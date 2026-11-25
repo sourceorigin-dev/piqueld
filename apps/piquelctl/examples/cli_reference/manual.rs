@@ -38,7 +38,11 @@ impl Manual {
              ran out of time. Work the daemon had started goes on.",
         ),
         ("5", "The operation the command waited for failed."),
-        ("6", "`doctor` or `builder check` found a failed check."),
+        (
+            "6",
+            "`doctor`, `builder check` or `backup repository check` found a \
+             failed check.",
+        ),
         (
             "7",
             "The daemon rejected the credential, or the credential lacks the \

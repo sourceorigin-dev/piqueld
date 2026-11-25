@@ -71,6 +71,8 @@ causes! {
         VolumeNameError(piqueld_core::VolumeNameError),
         DockerVolumeNameError(piqueld_core::DockerVolumeNameError),
         GithubLoginError(piqueld_core::github::GithubLoginError),
+        BackupRepositoryNameError(piqueld_core::backup::BackupRepositoryNameError),
+        RepositoryPathError(piqueld_core::backup::RepositoryPathError),
     }
 }
 

@@ -39,8 +39,9 @@ Retries use the captured deployment, not subsequent configuration edits.
 
 The piqueld logo links to the home page. The sidebar groups Overview,
 Applications, and Builds; the Observe section (Events, Errors, Analytics,
-Notifications); and the System section (Daemon status, Settings, Accounts,
-[Agents](accounts/agents.md), Audit). Notifications and Daemon status need `system:read`. Settings
+Notifications); and the System section (Daemon status, Settings, Backups, Accounts,
+[Agents](accounts/agents.md), Audit). Notifications and Daemon status need `system:read`.
+Backups needs `system:read` or `backups:manage`. Settings
 needs `system:read`, or `settings:manage`, which alone shows every tab but Host;
 retrying a failed notification delivery needs `system:operate`, and changing
 a [daemon setting](operations/settings.md) `settings:manage`.
@@ -67,6 +68,11 @@ With `settings:manage`, you can connect or disconnect them. **Resources**
 limits builds, previews, Git checkouts and local snapshot uploads. **Retention** controls
 how long to keep history and images. **Host** shows what only the
 configuration file sets, such as the HTTP listener and the Docker socket. Links to the former **Integrations** tab open **Connections**.
+Backups lists [backup repositories](operations/backup-repositories.md) and their
+latest check. With `backups:manage` it creates them, showing a new
+repository's recovery key until you select **Done**, and checks and removes them.
+Save the key before leaving or reloading the page: both ask first, and
+confirming loses the key. Creating another repository waits until **Done**.
 The sidebar footer links to **Documentation** and shows daemon connectivity and the signed-in account with a sign-out
 button. On a narrow screen, such as a phone, the sidebar is a bar at the top
 whose **Menu** button opens the navigation and the footer.

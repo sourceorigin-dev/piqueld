@@ -76,6 +76,8 @@ pub(super) enum Icon {
     Book,
     /// A link opening on another site.
     ExternalLink,
+    /// Backups.
+    Archive,
 }
 
 impl Icon {
@@ -158,6 +160,9 @@ impl Icon {
             Self::Book => r#"<path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/>"#,
             Self::ExternalLink => {
                 r#"<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>"#
+            }
+            Self::Archive => {
+                r#"<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>"#
             }
         }
     }

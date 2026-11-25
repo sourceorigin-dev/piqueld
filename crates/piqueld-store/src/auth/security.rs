@@ -56,11 +56,14 @@ pub enum SecurityEvent {
     /// changes where agents on the internet sign in, or the public
     /// addresses, which change where public hostnames' records point.
     AddressesChanged,
+    /// A backup repository was created or removed, which changes where
+    /// backups, and the secrets in them, are copied to.
+    BackupRepositoryChanged,
 }
 
 impl SecurityEvent {
     /// Every security event.
-    const ALL: [Self; 18] = [
+    const ALL: [Self; 19] = [
         Self::AdminGranted,
         Self::PrivilegedToken,
         Self::DenialBurst,
@@ -79,6 +82,7 @@ impl SecurityEvent {
         Self::BuildMachineChanged,
         Self::TelemetryExportChanged,
         Self::AddressesChanged,
+        Self::BackupRepositoryChanged,
     ];
 
     /// Event kind in daemon history.
@@ -103,6 +107,7 @@ impl SecurityEvent {
             Self::BuildMachineChanged => EventKind::BuildMachineChanged,
             Self::TelemetryExportChanged => EventKind::TelemetryExportChanged,
             Self::AddressesChanged => EventKind::AddressesChanged,
+            Self::BackupRepositoryChanged => EventKind::BackupRepositoryChanged,
         }
     }
 

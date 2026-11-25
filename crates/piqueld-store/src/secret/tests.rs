@@ -1130,7 +1130,7 @@ async fn requested_secret_deletions_and_recovery_record_each_committed_stage() {
             format!(
                 "{route} secret key recovery discarded 1 values across 0 environments \
                 and 1 applications, 0 notification destinations, \
-                0 DNS provider accounts, 0 GitHub Apps, 0 Tailscale Services credentials, 0 SSH repositories, 0 telemetry collectors, \
+                0 DNS provider accounts, 0 GitHub Apps, 0 Tailscale Services credentials, 0 SSH repositories, 0 telemetry collectors, 0 backup repositories, \
                 and 0 Cloudflare Tunnel credentials"
             ),
         ]
@@ -1226,7 +1226,7 @@ async fn key_recovery_records_the_dns_providers_and_github_app_it_discards() {
         [format!(
             "{route} secret key recovery discarded 0 values across 0 environments \
             and 0 applications, 0 notification destinations, \
-            1 DNS provider accounts, 1 GitHub Apps, 1 Tailscale Services credentials, 0 SSH repositories, 1 telemetry collectors, \
+            1 DNS provider accounts, 1 GitHub Apps, 1 Tailscale Services credentials, 0 SSH repositories, 1 telemetry collectors, 0 backup repositories, \
             and 0 Cloudflare Tunnel credentials"
         )]
     );

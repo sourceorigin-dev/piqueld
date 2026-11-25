@@ -471,6 +471,7 @@ impl From<StoreError> for ApiError {
                 "A GitHub App is already connected; disconnect it first",
             ),
             StoreError::Setting(error) => error.into(),
+            StoreError::Repository(error) => error.into(),
             StoreError::Retry(error) => error.into(),
             StoreError::Denied(denied) => denied.into(),
             StoreError::CredentialRevoked => crate::auth::AuthError::Unauthorized.into(),
@@ -589,6 +590,38 @@ impl From<piqueld_core::settings::SettingError> for ApiError {
     }
 }
 
+impl From<piqueld_store::RepositoryError> for ApiError {
+    /// Refuses a backup repository whose name or location is taken with 409.
+    fn from(error: piqueld_store::RepositoryError) -> Self {
+        Self::new(
+            StatusCode::CONFLICT,
+            ApiErrorCode::BackupRepositoryExists,
+            error.to_string(),
+        )
+    }
+}
+
+impl From<crate::backup::EngineError> for ApiError {
+    /// Refuses a directory holding files with 409; a repository piqueld
+    /// can't create, such as in a directory it can't write, is 503.
+    fn from(error: crate::backup::EngineError) -> Self {
+        use crate::backup::EngineError;
+        if let EngineError::NotEmpty(_) = error {
+            return Self::new(
+                StatusCode::CONFLICT,
+                ApiErrorCode::BackupRepositoryNotEmpty,
+                error.to_string(),
+            );
+        }
+        log_error!(WARN, error, "backup repository unavailable");
+        Self::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            ApiErrorCode::BackupRepositoryUnavailable,
+            "the backup repository could not be created; the daemon's log says why",
+        )
+    }
+}
+
 impl From<piqueld_store::RetryError> for ApiError {
     /// Refuses a delivery that cannot be retried with 409, saying why.
     fn from(error: piqueld_store::RetryError) -> Self {
@@ -698,6 +731,7 @@ invalid_input! {
     piqueld_core::api::DnsProviderNameError => ApiErrorCode::NameInvalid, |error| error.to_string();
     piqueld_core::api::SshRepositoryError => ApiErrorCode::SshHostInvalid, |error| error.to_string();
     piqueld_core::api::SshHostError => ApiErrorCode::SshHostInvalid, |error| error.to_string();
+    piqueld_core::backup::BackupRepositoryNameError => ApiErrorCode::BackupRepositoryNameInvalid, |error| error.to_string();
 }
 
 impl From<piqueld_core::ValidationErrors> for ApiError {
@@ -817,6 +851,7 @@ impl From<ApplicationError> for ApiError {
             E::Runtime(error) => error.into(),
             E::Auth(error) => error.into(),
             E::Snapshot(error) => error.into(),
+            E::Backup(error) => error.into(),
             E::PlanBlocked(diagnostics) => conflict(
                 ApiErrorCode::PlanBlocked,
                 "runtime plan contains blocking conflicts".into(),

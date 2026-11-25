@@ -147,6 +147,9 @@ permissions! {
         /// audit trail are kept, and add, change and remove stored DNS
         /// providers.
         SettingsManage => "settings:manage", "Change daemon settings",
+        /// Create, check and remove backup repositories. Creating one shows
+        /// its recovery key, which opens every backup in it.
+        BackupsManage => "backups:manage", "Manage backup repositories",
     }
 }
 
@@ -238,7 +241,8 @@ impl Permission {
                 | GlobalPermission::AuditRead
                 | GlobalPermission::TelemetryGrant
                 | GlobalPermission::NotificationsManage
-                | GlobalPermission::SettingsManage => false,
+                | GlobalPermission::SettingsManage
+                | GlobalPermission::BackupsManage => false,
             },
         }
     }
@@ -651,14 +655,16 @@ impl Grants {
 
     /// Whether these grants, replacing `before`, add privileged access:
     /// `admin` on an application `before` lacks it on, or `accounts:manage`,
-    /// `system:operate` or `settings:manage`, which `before` lacks. Handing that out needs a
-    /// recent passkey sign-in; removing access never does.
+    /// `system:operate`, `settings:manage` or `backups:manage`, which
+    /// `before` lacks. Handing that out needs a recent passkey sign-in;
+    /// removing access never does.
     #[must_use]
     pub fn escalates(&self, before: &Self) -> bool {
         let privileged = [
             GlobalPermission::AccountsManage,
             GlobalPermission::SystemOperate,
             GlobalPermission::SettingsManage,
+            GlobalPermission::BackupsManage,
         ];
         !before.admin_scope().covers(&self.admin_scope())
             || privileged

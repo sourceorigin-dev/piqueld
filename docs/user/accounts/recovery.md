@@ -191,7 +191,10 @@ Before the first account exists, there's nothing to recover:
 
 The daemon's secret key, `secrets.key` in its data directory, encrypts the
 values of stored secrets, the addresses of stored notification destinations, and
-the credentials of saved DNS providers and Git SSH repositories. Key recovery
+the credentials of saved DNS providers and Git SSH repositories, and the keys
+piqueld opens [backup repositories](../operations/backup-repositories.md) with.
+Key recovery removes every backup repository from piqueld: their backups
+remain, and their recovery keys still open them. Key recovery
 deletes the saved telemetry collector if it has encrypted headers. It also
 deletes saved SSH repositories. Restore them before fetching private repositories.
 If recovery stops while moving the old key aside, the database may already
