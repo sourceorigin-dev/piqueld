@@ -35,8 +35,7 @@ use leptos_router::NavigateOptions;
 use leptos_router::components::{A, ToHref};
 use leptos_router::hooks::use_navigate;
 use leptos_router::params::ParamsMap;
-use navigation::guard_navigation;
-pub(super) use navigation::{HistoryGuard, remember_tab};
+pub(super) use navigation::{HistoryGuard, guard_navigation, remember_tab};
 use pages::{ApplicationSections, EnvironmentPage};
 use piqueld_client::{
     ApplicationManifest, ApplicationSpec, ApplicationTemplate, ApplicationView,
@@ -1062,7 +1061,11 @@ fn ApplicationEditor(
             }
         });
     });
-    guard_navigation(context.dirty);
+    let dirty = context.dirty;
+    guard_navigation(
+        Signal::derive(move || !dirty.with(BTreeSet::is_empty)),
+        "Leave this application and discard unsaved form edits? Saved configuration is already stored.",
+    );
     match page {
         Page::Service(name) => view! { <services::ServiceEditor name={name} /> }.into_any(),
         Page::Environment(_) | Page::Preview(_) => view! { <EnvironmentPage /> }.into_any(),
