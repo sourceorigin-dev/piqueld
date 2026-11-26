@@ -4,17 +4,19 @@ use super::format::{now_ms, timestamp};
 use super::ui::{Icon, PageHeader, Tone, empty, key_values, loaded, metric, when};
 use super::{ClientErrorExt, UserError, access::can, dashboard_context, operation_events};
 use crate::diagnostics::{Advice, Failure};
-use crate::events::{EventFacts, words};
+use crate::events::{EventFacts, StepName, words};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use leptos_router::NavigateOptions;
 use leptos_router::components::A;
-use leptos_router::hooks::{use_params_map, use_query_map};
+use leptos_router::hooks::{use_location, use_navigate, use_params_map, use_query_map};
 use piqueld_client::{
-    Client, ClientError, DEFAULT_PAGE_SIZE, Event, EventActor,
+    Client, ClientError, DEFAULT_PAGE_SIZE, Event,
     access::{GlobalPermission, Permission},
     audit::{AuditEvent, AuditFilter, AuditLink, AuditOutcome},
     observability::{
-        Bytes, DaemonStats, DeploymentAnalytics, Elapsed, EventFilter, EventScope, Uptime,
+        Bytes, DaemonStats, DeploymentAnalytics, Diagnostic, Elapsed, EventFilter, EventScope,
+        Uptime,
     },
     system::{CheckStatus, SystemCheck},
 };
@@ -200,9 +202,12 @@ pub(super) fn ErrorsPage() -> impl IntoView {
 
 /// Filterable, paginated event list (`DEFAULT_PAGE_SIZE` per page), optionally
 /// scoped to one application (with all its environments), one environment,
-/// or one `operation`. Also honours an `?operation=` query filter; changing
-/// any filter or the operation resets to the newest page. Auto-refreshes via
-/// `Refresh`.
+/// or one `operation`. Unless `operation` is given, it can also be narrowed
+/// to one: by an event's "Events of this operation", which filters a scoped
+/// list in place and opens the Events page from an unscoped one, or by an
+/// `?operation=` query. The toolbar shows that filter, and removes it.
+/// Changing any filter or the operation resets to the newest page.
+/// Auto-refreshes via `Refresh`.
 #[component]
 #[expect(clippy::too_many_lines, reason = "flat view! markup")]
 pub(super) fn EventHistory(
@@ -224,10 +229,41 @@ pub(super) fn EventHistory(
     let owned = scoped || application.is_some();
     let scope_filter = StoredValue::new((application, environment, operation));
     let query = use_query_map();
+    let picked = RwSignal::new(None::<String>);
+    let fixed = scope_filter.with_value(|(_, _, operation)| operation.is_some());
     let operation = move || {
         scope_filter
             .with_value(|(_, _, operation)| operation.clone())
+            .or_else(|| picked.get())
             .or_else(|| query.with(|query| query.get("operation")))
+    };
+    let navigate = use_navigate();
+    let follow = (!fixed).then(|| {
+        let navigate = navigate.clone();
+        Callback::new(move |id: String| {
+            if owned {
+                picked.set(Some(id));
+            } else {
+                navigate(&operation_events(&id), NavigateOptions::default());
+            }
+        })
+    });
+    let location = use_location();
+    let unfollow = move |_| {
+        if picked.get_untracked().is_some() {
+            picked.set(None);
+        } else {
+            let mut rest = query.get_untracked();
+            rest.remove("operation");
+            navigate(
+                &format!(
+                    "{}{}",
+                    location.pathname.get_untracked(),
+                    rest.to_query_string()
+                ),
+                NavigateOptions::default(),
+            );
+        }
     };
     let cursor = RwSignal::new(None::<String>);
     let expanded = RwSignal::new(BTreeSet::new());
@@ -278,10 +314,7 @@ pub(super) fn EventHistory(
             reset();
         }
     };
-    let filtered_by_address = move || {
-        scope_filter.with_value(|(_, _, operation)| operation.is_none())
-            && query.with(|query| query.get("operation").is_some())
-    };
+    let followed = move || operation().filter(|_| !fixed);
     view! {
         <div class="toolbar">
             {period.select(true, reset)} <Show when={move || !owned}>
@@ -312,7 +345,30 @@ pub(super) fn EventHistory(
             </label> <label class="field">
                 <span>"Error code"</span>
                 <input placeholder="All codes" on:change={filter(code)} />
-            </label> <Show when={move || !errors_only}>
+            </label>
+            {move || {
+                followed()
+                    .map(|id| {
+                        view! {
+                            <div class="field">
+                                <span>"Operation"</span>
+                                <div class="filter-chip">
+                                    <code title={id.clone()}>{shortened(&id)}</code>
+                                    <button
+                                        type="button"
+                                        class="btn btn-ghost btn-icon"
+                                        aria-label="Show every operation's events"
+                                        title="Show every operation's events"
+                                        on:click={unfollow.clone()}
+                                    >
+                                        {Icon::Close.view()}
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    })
+            }}
+            <Show when={move || !errors_only}>
                 <label class="checkbox toolbar-check">
                     <input
                         type="checkbox"
@@ -339,20 +395,6 @@ pub(super) fn EventHistory(
                 </button>
             </div>
         </div>
-        {move || {
-            filtered_by_address()
-                .then(|| {
-                    let id = operation().unwrap_or_default();
-                    Tone::Info.notice(view! {
-                            <span>"Showing the events of operation " <code>{id}</code></span>
-                            <div class="btn-group">
-                                <A attr:class="btn btn-sm" href="/dashboard/events">
-                                    "Show all events"
-                                </A>
-                            </div>
-                        })
-                })
-        }}
         {loaded(
             data,
             "Loading history…",
@@ -362,11 +404,18 @@ pub(super) fn EventHistory(
                         {if page.items.is_empty() {
                             empty("No events match these filters.")
                         } else {
+                            let shown = operation();
                             page.items
                                 .into_iter()
                                 .map(|event| {
+                                    let follow = follow.filter(|_| event.operation_id != shown);
                                     view! {
-                                        <EventCard event={event} scoped={scoped} expanded={expanded} />
+                                        <EventCard
+                                            event={event}
+                                            scoped={scoped}
+                                            expanded={expanded}
+                                            follow={follow}
+                                        />
                                     }
                                 })
                                 .collect_view()
@@ -378,6 +427,18 @@ pub(super) fn EventHistory(
                     .into_any()
             },
         )}
+    }
+}
+
+/// An identifier cut short in its middle, such as `operation-01a2…a51500`,
+/// for where its whole length doesn't fit; short ones stay whole.
+fn shortened(id: &str) -> String {
+    match (
+        id.get(..14),
+        id.len().checked_sub(6).and_then(|at| id.get(at..)),
+    ) {
+        (Some(head), Some(tail)) if id.len() > 24 => format!("{head}…{tail}"),
+        _ => id.to_owned(),
     }
 }
 
@@ -409,10 +470,11 @@ pub(super) fn kind_badge(event: &Event) -> AnyView {
 }
 
 /// One event: when it happened, what it is about, its kind, and the context
-/// that tells it apart, with every recorded field behind **Details**. Links
-/// lead to its environment, its operation's events, the requester's audit
-/// trail and its diagnostic. `expanded` holds the IDs of the events showing
-/// their details: it belongs to the list, which redraws its cards on every
+/// that tells it apart. **Details** opens its diagnostic, with what to do
+/// about it, and every recorded field. Links lead to its environment and
+/// its deployment, and `follow`, when given, narrows the list to its
+/// operation's events. `expanded` holds the IDs of the events showing their
+/// details: it belongs to the list, which redraws its cards on every
 /// refresh, so an opened card stays open.
 #[component]
 fn EventCard(
@@ -423,38 +485,69 @@ fn EventCard(
     scoped: bool,
     /// IDs of the events showing their details, kept by the list.
     expanded: RwSignal<BTreeSet<i64>>,
+    /// Narrows the list to an operation's events; `None` where the list can't, or already is.
+    #[prop(optional_no_strip)]
+    follow: Option<Callback<String>>,
 ) -> impl IntoView {
     let signals = dashboard_context().signals;
     let id = event.id;
     let opened = move || expanded.with(|expanded| expanded.contains(&id));
     let title = event.headline();
-    let diagnostic = event.diagnostic.as_ref().map(|d| d.id.clone());
-    let unless_title = |value: &Option<String>| value.clone().filter(|value| *value != title);
+    let step = event
+        .phase
+        .map(|phase| phase.step(event.resource.as_deref()))
+        .filter(|step| *step != title);
     let meta = [
-        unless_title(&event.phase.map(|phase| phase.to_string())),
-        unless_title(&event.resource),
+        step,
         event.attempt.map(|attempt| format!("attempt {attempt}")),
         event
             .duration_ms
             .map(|ms| Elapsed(Duration::from_millis(ms)).to_string()),
     ];
-    let environment = event.environment_id.clone().filter(|_| !scoped);
-    let actor = event.actor.as_ref().map(ToString::to_string);
+    let environment = event.environment_id.clone();
+    let link = Signal::derive(move || {
+        environment
+            .as_ref()
+            .and_then(|id| signals.environment_link(id.as_str()))
+    });
+    let operation = event.operation_id.clone();
+    let deployment = {
+        let environment = event.environment_id.clone();
+        let operation = operation.clone();
+        move || signals.deployment_link(environment.as_ref()?.as_str(), operation.as_deref()?)
+    };
+    let actor = event.actor.as_ref().map(|actor| {
+        let audit = actor
+            .credential_id()
+            .map(|id| format!("/dashboard/audit?credential={id}"));
+        view! {
+            {actor.to_string()}
+            {audit.map(|href| view! { " · " <A href={href}>"Audit trail"</A> })}
+        }
+        .into_any()
+    });
+    let text = |value: Option<String>| value.map(IntoAny::into_any);
     let details = [
-        ("Kind", Some(event.kind.clone())),
-        ("Scope", Some(event.scope.as_str().to_owned())),
-        ("Message", event.message.clone()),
-        ("Resource", event.resource.clone()),
-        ("Phase", event.phase.map(|phase| phase.to_string())),
-        ("Attempt", event.attempt.map(|attempt| attempt.to_string())),
-        ("Request", event.retry.map(|retry| retry.to_string())),
-        ("Duration", event.duration_ms.map(|ms| format!("{ms} ms"))),
-        ("Error code", event.error_code.clone()),
-        ("Operation", event.operation_id.clone()),
-        ("Action", event.action_id.clone()),
-        ("Request ID", event.request_id.clone()),
+        ("Kind", text(Some(event.kind.clone()))),
+        ("Scope", text(Some(event.scope.as_str().to_owned()))),
+        ("Message", text(event.message.clone())),
+        ("Resource", text(event.resource.clone())),
+        ("Phase", text(event.phase.map(|phase| phase.to_string()))),
+        (
+            "Attempt",
+            text(event.attempt.map(|attempt| attempt.to_string())),
+        ),
+        ("Request", text(event.retry.map(|retry| retry.to_string()))),
+        (
+            "Duration",
+            text(event.duration_ms.map(|ms| format!("{ms} ms"))),
+        ),
+        ("Error code", text(event.error_code.clone())),
+        ("Operation", text(event.operation_id.clone())),
+        ("Action", text(event.action_id.clone())),
+        ("Request ID", text(event.request_id.clone())),
         ("By", actor),
-        ("Event", Some(event.id.to_string())),
+        ("Event", text(Some(event.id.to_string()))),
     ];
     view! {
         <article class="event" data-tone={event.error_code.as_ref().map(|_| "bad")}>
@@ -467,9 +560,8 @@ fn EventCard(
                 </div>
                 <div class="event-meta">
                     {move || {
-                        environment
-                            .as_ref()
-                            .and_then(|id| signals.environment_link(id.as_str()))
+                        link.get()
+                            .filter(|_| !scoped)
                             .map(|(label, href)| view! { <A href={href}>{label}</A> })
                     }}
                     {meta
@@ -479,40 +571,34 @@ fn EventCard(
                         .collect_view()}
                 </div>
                 <div class="event-links">
-                    {event
-                        .operation_id
-                        .clone()
-                        .map(|id| view! { <A href={operation_events(&id)}>"Operation"</A> })}
-                    {event
-                        .actor
-                        .as_ref()
-                        .and_then(EventActor::credential_id)
-                        .map(|id| {
+                    {move || deployment().map(|href| view! { <A href={href}>"Deployment"</A> })}
+                    {follow
+                        .zip(operation)
+                        .map(|(follow, id)| {
                             view! {
-                                <A href={format!(
-                                    "/dashboard/audit?credential={id}",
-                                )}>"Requester"</A>
+                                <button type="button" on:click={move |_| follow.run(id.clone())}>
+                                    "Events of this operation"
+                                </button>
                             }
                         })}
-                    {diagnostic
-                        .map(|id| {
-                            view! { <A href={format!("/dashboard/errors/{id}")}>"Diagnostic"</A> }
-                        })}
                 </div>
-                <dl class="kv event-details" hidden={move || !opened()}>
-                    {details
-                        .into_iter()
-                        .filter_map(|(label, value)| {
-                            value
-                                .map(|value| {
-                                    view! {
-                                        <dt>{label}</dt>
-                                        <dd>{value}</dd>
-                                    }
-                                })
-                        })
-                        .collect_view()}
-                </dl>
+                <div class="event-details" hidden={move || !opened()}>
+                    {event.diagnostic.as_ref().map(diagnostic_summary)}
+                    <dl class="kv">
+                        {details
+                            .into_iter()
+                            .filter_map(|(label, value)| {
+                                value
+                                    .map(|value| {
+                                        view! {
+                                            <dt>{label}</dt>
+                                            <dd>{value}</dd>
+                                        }
+                                    })
+                            })
+                            .collect_view()}
+                    </dl>
+                </div>
             </div>
             <button
                 type="button"
@@ -531,6 +617,28 @@ fn EventCard(
             </button>
         </article>
     }
+}
+
+/// What an event's `diagnostic` says, within its details: what to do, what
+/// led to it, and a link to its own page.
+fn diagnostic_summary(diagnostic: &Diagnostic) -> AnyView {
+    let causes = (!diagnostic.causes.is_empty()).then(|| {
+        view! {
+            <ul class="bullets">
+                {diagnostic
+                    .causes
+                    .iter()
+                    .map(|cause| view! { <li>{cause.clone()}</li> })
+                    .collect_view()}
+            </ul>
+        }
+    });
+    Tone::Info.notice(view! {
+        <strong>"What to do"</strong>
+        <span>{diagnostic.advice()}</span>
+        {causes}
+        <A href={format!("/dashboard/errors/{}", diagnostic.id)}>"Open the diagnostic"</A>
+    })
 }
 
 /// Why an operation's latest attempt failed, as an alert: where it stopped

@@ -70,7 +70,8 @@ scope, event kind or error code.
 
 ![The Errors page, listing an operation and an action of broken/production that failed with image_resolution_rejected](../../images/operations/errors.png)
 
-Each failure has a diagnostic. Select **Diagnostic** to read it:
+Each failure has a diagnostic. An event's **Details** say what to do about
+it, and **Open the diagnostic** opens its page:
 
 - its heading is a stable error code, such as `image_resolution_rejected`, and
   a summary of what went wrong;
@@ -82,10 +83,15 @@ Each failure has a diagnostic. Select **Diagnostic** to read it:
 - the events of its operation follow, so you can see what happened before and
   after it.
 
-Each event names its environment, and **Operation** lists the events of its
-deployment. **Details** shows every field recorded with it. **Requester**
-opens the audit trail of the session or token that started it. When a command fails, `piquelctl` prints the same code and
-message, with a hint for what to do next.
+Each event names its environment. On an event of an environment, though not
+of a preview, **Deployment** opens the timeline of the deployment it belongs
+to. **Events of this operation** narrows the list to
+that deployment's events: the toolbar then shows the operation, with a button
+that lists every event again. **Details** shows what to do about a failure,
+then every field recorded with the event; next to who caused it, **Audit
+trail** opens the requests of the session or token that started it. When a
+command fails, `piquelctl` prints the same code and message, with a hint for
+what to do next.
 
 ## Read logs and build output
 

@@ -31,7 +31,8 @@ use leptos_router::hooks::use_params_map;
 use leptos_router::path;
 use piqueld_client::system::ReadinessStatus;
 use piqueld_client::{
-    Client, ClientError, EnvironmentDetailView, ListApplicationsOptions, SystemStatus,
+    Client, ClientError, EnvironmentDetailView, ListApplicationsOptions, OperationKind,
+    SystemStatus,
 };
 use std::sync::{
     Arc,
@@ -277,6 +278,21 @@ impl DashboardSignals {
                     })
             })
         })
+    }
+
+    /// Dashboard address of deployment `operation` of an environment in the
+    /// current listing; `None` when it is not listed, or when `operation` is
+    /// its deletion, which is no deployment.
+    fn deployment_link(self, environment: &str, operation: &str) -> Option<String> {
+        let deletion = self.applications.with(|rows| {
+            rows.iter()
+                .flat_map(|row| &row.application.environments)
+                .filter_map(|listed| listed.latest_operation.as_ref())
+                .any(|latest| latest.id == operation && latest.kind == OperationKind::Delete)
+        });
+        self.environment_link(environment)
+            .filter(|_| !deletion)
+            .map(|(_, href)| deployment_href(&href, operation))
     }
 
     /// A link to an environment in the current listing, or its ID when it is
