@@ -258,10 +258,7 @@ impl EditorContext {
     /// Dashboard address of deployment `operation` of one of the
     /// application's environments or previews.
     fn deployment_href(self, environment: &str, operation: &str) -> String {
-        format!(
-            "{}/deployments/{operation}",
-            self.deployable_href(environment)
-        )
+        super::deployment_href(&self.deployable_href(environment), operation)
     }
 
     /// Name of one of the application's environments or previews; its ID

@@ -275,8 +275,9 @@ revision, and the Settings tab holds its repository connection and the delete
 action. Builds, below the releases on the Releases tab, and Events cover every
 environment, each linking to its environment, and include application-wide
 events such as edits and renames; a deleted environment's events remain until
-the application is deleted. Events has an **Errors only** filter. An environment's Overview shows the runtime status, the latest operation,
-a URLs card, a Links card when it imports services or others import its
+the application is deleted. Events has an **Errors only** filter. An environment's Overview shows the runtime status and the latest deployment,
+linking to its page, and when that deployment failed, where it stopped, why and what
+to do about it. It then shows a URLs card, a Links card when it imports services or others import its
 services, observed services, a
 [Volumes](applications/volumes-and-files.md#see-an-environments-volumes) card
 listing the volume each volume name is bound to with its size, and

@@ -441,7 +441,13 @@ pub(super) fn EnvironmentPage() -> impl IntoView {
                     <div class="stack">
                         <timeline::RunningProgress />
                         {preview.then(|| view! { <previews::PreviewSettings /> })}
-                        <RuntimeOverview />
+                        <RuntimeOverview
+                            page={context.deployable_href(&id)}
+                            events={context.can(AppPermission::EventsRead)}
+                            logs={context
+                                .can(AppPermission::LogsRead)
+                                .then(|| Callback::new(move |()| tabs.selected.set(Tab::Logs)))}
+                        />
                     </div>
                 },
             )}

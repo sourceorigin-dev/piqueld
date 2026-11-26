@@ -1,21 +1,106 @@
 //! Environment runtime overview: lifecycle status, URLs, links,
 //! observed services, and diagnostics.
 use super::format::timestamp;
+use super::observability::FailureNotice;
 use super::ui::{Icon, Tone, empty, operation_badge, route_name, when};
-use super::{DashboardSignals, dashboard_context, release_link};
+use super::{DashboardSignals, dashboard_context, deployment_href, release_link};
+use crate::diagnostics::Failure;
 use crate::state::ApplicationHealth;
 use leptos::prelude::*;
+use leptos_router::components::A;
 use piqueld_client::{
     Client, DiagnosticView, EnvironmentDetailView, ObservedApplicationView, ObservedServiceView,
-    RouteUrl, UrlState, links::ImportState, volumes::VolumeView,
+    Operation, OperationKind, OperationState, RouteUrl, UrlState, links::ImportState,
+    timeline::StepKey, volumes::VolumeView,
 };
 
-/// Live runtime detail for an environment page's Overview tab.
+/// Where an environment's overview leads.
+#[derive(Clone)]
+struct Overview {
+    /// Dashboard address of the environment's, or preview's, page.
+    page: String,
+}
+
+impl Overview {
+    /// Dashboard address of `operation`'s deployment; `None` for a
+    /// deletion, which is no deployment.
+    fn deployment_href(&self, operation: &Operation) -> Option<String> {
+        (operation.kind != OperationKind::Delete)
+            .then(|| deployment_href(&self.page, &operation.id))
+    }
+
+    /// What the runtime status card says of the environment's latest
+    /// `operation`: its state, its attempt once one started, linking to its
+    /// deployment, the step it is at or stopped at, and when it last changed.
+    fn latest(&self, operation: &Operation) -> AnyView {
+        let attempt = (operation.attempt > 0).then(|| format!("Attempt {}", operation.attempt));
+        let attempt = match self.deployment_href(operation) {
+            Some(href) => Some(
+                view! { <A href={href}>{attempt.unwrap_or_else(|| "Open deployment".to_owned())}</A> }
+                    .into_any(),
+            ),
+            None => attempt.map(IntoAny::into_any),
+        };
+        let step = match operation.state {
+            OperationState::Failed => Failure::of(operation).and_then(|failure| failure.place()),
+            OperationState::Running => operation.phase.map(|phase| {
+                StepKey {
+                    phase,
+                    resource: operation.resource.clone(),
+                }
+                .to_string()
+            }),
+            OperationState::Requested
+            | OperationState::Succeeded
+            | OperationState::Cancelled
+            | OperationState::Superseded => None,
+        };
+        view! {
+            <span class="btn-group">
+                {operation_badge(operation.state)}
+                {attempt.map(|attempt| view! { <span>{attempt}</span> })}
+                {step.map(|step| view! { <span class="muted">{step}</span> })}
+                <span class="muted">{when(operation.updated_at_ms)}</span>
+            </span>
+        }
+        .into_any()
+    }
+}
+
+/// Live runtime detail for an environment page's Overview tab, under why
+/// its latest deployment failed. `page` is the dashboard address of the
+/// environment's, or preview's, page, `events` whether the reader may read
+/// its events, and `logs` shows its logs.
 #[component]
-pub(super) fn RuntimeOverview() -> impl IntoView {
+pub(super) fn RuntimeOverview(
+    /// Dashboard address of the environment's, or preview's, page.
+    page: String,
+    /// Whether the reader may read the environment's events.
+    events: bool,
+    /// Shows the environment's logs; `None` when the reader may not read them.
+    logs: Option<Callback<()>>,
+) -> impl IntoView {
+    let overview = Overview { page };
     let dashboard = dashboard_context();
     let signals = dashboard.signals;
     let refresh = dashboard.refresh;
+    let failure = Memo::new(move |_| {
+        signals.detail.with(|detail| {
+            detail
+                .as_ref()?
+                .latest_operation
+                .as_ref()
+                .and_then(Failure::of)
+        })
+    });
+    let deployment = {
+        let overview = overview.clone();
+        Memo::new(move |_| {
+            signals.detail.with(|detail| {
+                overview.deployment_href(detail.as_ref()?.latest_operation.as_ref()?)
+            })
+        })
+    };
     view! {
         <Show when={move || signals.detail.get().is_none()}>
             <div class="card">
@@ -45,21 +130,44 @@ pub(super) fn RuntimeOverview() -> impl IntoView {
                 </div>
             </div>
         </Show>
+        <FailureNotice failure={failure} advised={events}>
+            {move || {
+                deployment
+                    .get()
+                    .map(|href| {
+                        view! {
+                            <A attr:class="btn btn-sm" href={href}>
+                                "Open deployment"
+                            </A>
+                        }
+                    })
+            }}
+            {logs
+                .map(|logs| {
+                    view! {
+                        <button type="button" class="btn btn-sm" on:click={move |_| logs.run(())}>
+                            "Open logs"
+                        </button>
+                    }
+                })}
+        </FailureNotice>
         {move || {
             signals
                 .detail
                 .get()
-                .map(|detail| detail_view(&detail, signals, dashboard.client.clone()))
+                .map(|detail| detail_view(&detail, signals, dashboard.client.clone(), &overview))
         }}
     }
 }
 
-/// Loaded detail: a stale-data warning if the last detail refresh failed, and
-/// the runtime status, URLs, links, observed services, and diagnostics cards.
+/// Loaded detail: a stale-data warning if the last detail refresh failed,
+/// and the runtime status, URLs, links, observed services, and diagnostics
+/// cards.
 fn detail_view(
     detail: &EnvironmentDetailView,
     signals: DashboardSignals,
     client: Client,
+    overview: &Overview,
 ) -> AnyView {
     view! {
         <div class="stack">
@@ -72,7 +180,8 @@ fn detail_view(
                                 "Showing the last successful detail; the latest refresh failed: {message}",
                             ))
                     })
-            }} {runtime_status_card(detail, signals, client)} {urls_card(detail.urls.as_deref())}
+            }} {runtime_status_card(detail, signals, client, overview)}
+            {urls_card(detail.urls.as_deref())}
             {links_card(detail)} {observed_card(&detail.observed)}
             {volumes_card(detail.volumes.as_deref(), detail.environment.preview().is_some())}
             {diagnostics_card(&detail.diagnostics)}
@@ -81,13 +190,14 @@ fn detail_view(
     .into_any()
 }
 
-/// The environment's lifecycle state, latest operation, release, and
+/// The environment's lifecycle state, latest deployment, release, and
 /// identity, with a button that reloads only this application's detail.
 #[expect(clippy::too_many_lines, reason = "flat view! markup")]
 fn runtime_status_card(
     detail: &EnvironmentDetailView,
     signals: DashboardSignals,
     client: Client,
+    overview: &Overview,
 ) -> AnyView {
     let refresh_detail = {
         let id = detail.application.application.id().to_string();
@@ -143,27 +253,16 @@ fn runtime_status_card(
                             .map(|at| view! { <span class="muted">"observed " {when(at)}</span> })}
                     </span>
                 </dd>
-                <dt>"Latest operation"</dt>
+                <dt>
+                    {if latest.as_ref().is_some_and(|op| op.kind == OperationKind::Delete) {
+                        "Deletion"
+                    } else {
+                        "Latest deployment"
+                    }}
+                </dt>
                 <dd>
                     {latest
-                        .map_or_else(
-                            || "None".into_any(),
-                            |op| {
-                                view! {
-                                    <span class="btn-group">
-                                        {operation_badge(op.state)}
-                                        <span>
-                                            {format!("{} #{}", op.kind.as_str(), op.generation)}
-                                        </span>
-                                        {op
-                                            .phase
-                                            .map(|phase| view! { <span class="muted">{phase.as_str()}</span> })}
-                                        <span class="muted">{when(op.updated_at_ms)}</span>
-                                    </span>
-                                }
-                                    .into_any()
-                            },
-                        )}
+                        .map_or_else(|| "None".into_any(), |op| overview.latest(&op))}
                 </dd>
                 <dt>"Release"</dt>
                 <dd>
@@ -177,7 +276,7 @@ fn runtime_status_card(
                             },
                         )}
                 </dd>
-                <dt>"Generation"</dt>
+                <dt>"Configuration revision"</dt>
                 <dd>
                     {format!(
                         "{} saved · {} resolved",
@@ -531,7 +630,7 @@ fn diagnostic_view(diagnostic: &DiagnosticView) -> AnyView {
         <li>
             {Tone::Warn.notice(view! {
                     <span class="btn-group">
-                        {Tone::Warn.badge(diagnostic.code.clone())}
+                        {Tone::Warn.code_badge(diagnostic.code.clone())}
                         <span>{diagnostic.message.clone()}</span>
                     </span>
                 })}

@@ -4,7 +4,8 @@ use super::ui::{
     Icon, PageHeader, Tone, empty, key_values, loading, logo, metric, operation_badge, when,
 };
 use super::{
-    ApplicationRow, ClientErrorExt, access::can, dashboard_context, deployment_href, management,
+    ApplicationRow, ClientErrorExt, access::can, dashboard_context, deployment_href,
+    environment_href, management,
 };
 use crate::overview::PreviewLoad;
 use crate::state::{ApplicationHealth, ConnectionState, DataState};
@@ -891,8 +892,10 @@ fn RecentDeployments() -> impl IntoView {
                                                 .into_iter()
                                                 .map(|(application, op)| {
                                                     let href = deployment_href(
-                                                        application.id.as_str(),
-                                                        op.environment_id.as_str(),
+                                                        &environment_href(
+                                                            application.id.as_str(),
+                                                            op.environment_id.as_str(),
+                                                        ),
                                                         &op.id,
                                                     );
                                                     let name = application.name.clone();

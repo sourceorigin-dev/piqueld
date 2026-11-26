@@ -743,13 +743,10 @@ fn environment_href(application: &str, environment: &str) -> String {
     format!("/dashboard/applications/{application}/environments/{environment}")
 }
 
-/// Dashboard address of deployment `operation` of one of `application`'s
-/// environments.
-fn deployment_href(application: &str, environment: &str, operation: &str) -> String {
-    format!(
-        "{}/deployments/{operation}",
-        environment_href(application, environment)
-    )
+/// Dashboard address of deployment `operation`, under `page`, the address
+/// of its environment's or preview's page.
+fn deployment_href(page: &str, operation: &str) -> String {
+    format!("{page}/deployments/{operation}")
 }
 
 /// Address of the events of operation `id`.
