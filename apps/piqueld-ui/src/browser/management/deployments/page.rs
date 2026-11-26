@@ -10,6 +10,7 @@ use crate::browser::ui::{Icon, Tone, empty, operation_badge, when};
 use crate::browser::{Alive, ClientErrorExt, confirm, operation_events, release_link};
 use crate::deployments::{Attempts, DeploymentFacts};
 use crate::diagnostics::Failure;
+use crate::events::StepName;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::NavigateOptions;
@@ -367,7 +368,8 @@ impl EditorContext {
         }
     }
 
-    /// A deployment's Details tab: its operation's fields, and why it failed.
+    /// A deployment's Details tab: its operation's fields, the step it is
+    /// at or ended at, and why it failed.
     fn deployment_details(self, deployment: &DeploymentView) -> AnyView {
         let op = deployment.operation.clone();
         let release = deployment.release.as_ref().map_or_else(
@@ -385,24 +387,19 @@ impl EditorContext {
                     <dd>{release}</dd>
                     <dt>"Origin"</dt>
                     <dd>{self.describe_origin(&deployment.origin)}</dd>
-                    <dt>"Kind"</dt>
-                    <dd>{op.kind.as_str()}</dd>
                     <dt>"Configuration revision"</dt>
                     <dd>{op.generation}</dd>
                     <dt>"Attempts"</dt>
                     <dd>{op.attempt}</dd>
-                    <dt>"Phase"</dt>
-                    <dd>{op.phase.map_or("Waiting", piqueld_client::Phase::as_str)}</dd>
-                    {op
-                        .resource
-                        .map(|resource| {
-                            view! {
-                                <dt>"Resource"</dt>
-                                <dd>
-                                    <code>{resource}</code>
-                                </dd>
-                            }
-                        })}
+                    <dt>"Latest step"</dt>
+                    <dd>
+                        {op
+                            .phase
+                            .map_or_else(
+                                || "Waiting".to_owned(),
+                                |phase| phase.step(op.resource.as_deref()),
+                            )}
+                    </dd>
                     <dt>"Created"</dt>
                     <dd>{timestamp(op.created_at_ms)}</dd>
                     <dt>"Updated"</dt>

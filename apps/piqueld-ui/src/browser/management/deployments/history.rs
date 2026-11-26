@@ -182,8 +182,9 @@ pub(in crate::browser::management) fn DeploymentHistory() -> impl IntoView {
 
 /// One deployment in its environment's history, opening its page: its
 /// state, what brought it (see `ApplicationViewExt::deployment_title`), the
-/// configuration revision and commit it deploys, and how long it ran, or
-/// while the page follows it running, its progress.
+/// configuration revision and commit it deploys, the attempt it is at once
+/// piqueld tried it again, and how long that attempt ran and when it ended,
+/// or while the page follows it running, its progress.
 #[component]
 fn DeploymentRow(
     /// The deployment to show.
@@ -209,7 +210,12 @@ fn DeploymentRow(
             </span>
             <span class="tag">
                 {move || format!("Revision {}", deployment.get().operation.generation)}
-            </span> {tag(|deployment| deployment.current_target, "Current target")}
+            </span>
+            {move || {
+                let attempt = deployment.with(|deployment| deployment.operation.attempt);
+                (attempt > 1).then(|| view! { <span class="tag">{format!("Attempt {attempt}")}</span> })
+            }}
+            {tag(|deployment| deployment.current_target, "Current target")}
             {tag(|deployment| deployment.last_successful, "Last successful")}
             <span class="meta">
                 {move || match live.get() {
@@ -220,9 +226,12 @@ fn DeploymentRow(
                                 let took = deployment
                                     .duration_ms()
                                     .map(|ms| format!("{} · ", duration(ms)));
+                                let operation = &deployment.operation;
                                 view! {
                                     {took}
-                                    {when(deployment.operation.created_at_ms)}
+                                    {when(
+                                        operation.finished_at_ms.unwrap_or(operation.updated_at_ms),
+                                    )}
                                 }
                                     .into_any()
                             })

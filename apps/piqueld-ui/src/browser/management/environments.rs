@@ -111,8 +111,9 @@ pub(super) fn EnvironmentList() -> impl IntoView {
     }
 }
 
-/// One row of `EnvironmentList`: environment `id`'s name and source, its
-/// latest deployment, health and action, each read live.
+/// One row of `EnvironmentList`: environment `id`'s name and source, how
+/// its latest deployment stands and when that last changed, its health and
+/// action, each read live.
 #[component]
 fn EnvironmentRow(
     /// ID of the environment.
@@ -179,8 +180,9 @@ fn EnvironmentRow(
                                         href={id.with_value(|id| context.deployment_href(id, &operation.id))}
                                         attr:class="btn-group latest-deployment"
                                     >
+                                        "Deployment"
                                         {operation_badge(operation.state)}
-                                        {when(operation.created_at_ms)}
+                                        {when(operation.updated_at_ms)}
                                     </A>
                                 }
                                     .into_any()
