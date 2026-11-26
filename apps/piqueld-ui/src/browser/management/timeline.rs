@@ -9,11 +9,12 @@
 //! task lanes are redrawn only when its step changes: the clock moves one
 //! CSS variable their open states reach.
 use super::super::format::clock;
-use super::super::observability::{headline, kind_badge};
+use super::super::observability::kind_badge;
 use super::super::stream::EventStream;
 use super::super::ui::{Icon, Tone, empty, loading};
 use super::super::{Alive, ClientErrorExt, document_hidden, format::now_ms, operation_events};
 use super::editor;
+use crate::events::EventFacts;
 use crate::log_output::LogLine;
 use crate::terminal::KeyName;
 use crate::timeline::{Lanes, Row, RowId, TabTitle, TaskLook, Waterfall, percent};
@@ -1394,7 +1395,7 @@ fn EventFeed(
                             <li class:fresh={settled.get_value()}>
                                 <time>{clock(event.created_at_ms)}</time>
                                 <span class="event-feed-kind">{kind_badge(&event)}</span>
-                                <span class="event-feed-message">{headline(&event)}</span>
+                                <span class="event-feed-message">{event.headline()}</span>
                             </li>
                         }
                     }}

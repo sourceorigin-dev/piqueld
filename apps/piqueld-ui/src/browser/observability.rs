@@ -4,6 +4,7 @@ use super::format::{now_ms, timestamp};
 use super::ui::{Icon, PageHeader, Tone, empty, key_values, loaded, metric, when};
 use super::{ClientErrorExt, UserError, access::can, dashboard_context, operation_events};
 use crate::diagnostics::{Advice, Failure};
+use crate::events::{EventFacts, words};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::components::A;
@@ -380,27 +381,6 @@ pub(super) fn EventHistory(
     }
 }
 
-/// An event kind or other identifier as words: `action_succeeded` reads
-/// "action succeeded".
-fn words(identifier: &str) -> String {
-    identifier.replace('_', " ")
-}
-
-/// What an event is about, read first: its message, unless that only
-/// repeats its kind; else the resource it concerns, else its phase (action
-/// events name their action there, such as `ensure_swarm`); else its kind as
-/// words.
-pub(super) fn headline(event: &Event) -> String {
-    let kind = words(&event.kind);
-    event
-        .message
-        .clone()
-        .filter(|message| !message.is_empty() && *message != kind)
-        .or_else(|| event.resource.clone())
-        .or_else(|| event.phase.map(|phase| phase.to_string()))
-        .unwrap_or(kind)
-}
-
 /// The event's kind as a badge, toned by its outcome: failures, successes
 /// and recoveries stand out; the rest is neutral.
 pub(super) fn kind_badge(event: &Event) -> AnyView {
@@ -447,7 +427,7 @@ fn EventCard(
     let signals = dashboard_context().signals;
     let id = event.id;
     let opened = move || expanded.with(|expanded| expanded.contains(&id));
-    let title = headline(&event);
+    let title = event.headline();
     let diagnostic = event.diagnostic.as_ref().map(|d| d.id.clone());
     let unless_title = |value: &Option<String>| value.clone().filter(|value| *value != title);
     let meta = [
@@ -657,7 +637,7 @@ fn DiagnosticDetails(
         |id| view! { {move || signals.environment_label(id.as_str())} }.into_any(),
     );
     let (code, summary, retryable) = detail.as_ref().map_or_else(
-        || (event.kind.clone(), headline(&event), None),
+        || (event.kind.clone(), event.headline(), None),
         |d| (d.code.clone(), d.summary.clone(), Some(d.retryable)),
     );
     let context = [
