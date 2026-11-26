@@ -3,6 +3,7 @@
 use super::format::{now_ms, timestamp};
 use super::ui::{Icon, PageHeader, Tone, empty, key_values, loaded, metric, when};
 use super::{ClientErrorExt, UserError, access::can, dashboard_context, operation_events};
+use crate::diagnostics::{Advice, Failure};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::components::A;
@@ -552,6 +553,73 @@ fn EventCard(
     }
 }
 
+/// Why an operation's latest attempt failed, as an alert: where it stopped
+/// and the error, then, with `advised` (the reader may read the operation's
+/// events), what its diagnostic says to do, and a link to it after the
+/// caller's own links. Hidden while `failure` is `None`.
+#[component]
+pub(super) fn FailureNotice(
+    /// The failure to explain; `None` hides the notice.
+    #[prop(into)]
+    failure: Signal<Option<Failure>>,
+    /// Whether the reader may read the operation's events, which hold its diagnostic.
+    advised: bool,
+    /// The caller's own links, shown before the one to the diagnostic.
+    children: Children,
+) -> impl IntoView {
+    let diagnostic = LocalResource::new(move || {
+        let failure = failure.get().filter(|_| advised);
+        async move {
+            match failure?.diagnostic(&Client::browser()).await {
+                Ok(diagnostic) => diagnostic,
+                Err(error) => {
+                    leptos::logging::warn!("Could not read the diagnostic: {error}");
+                    None
+                }
+            }
+        }
+    });
+    let diagnostic = move || diagnostic.get().flatten();
+    view! {
+        <div
+            class="notice failure"
+            data-tone="bad"
+            role="alert"
+            hidden={move || failure.with(Option::is_none)}
+        >
+            {move || {
+                failure
+                    .get()
+                    .map(|failure| {
+                        view! {
+                            <strong>{failure.title()}</strong>
+                            <span class="failure-error">
+                                {failure.message}
+                                {failure.code.map(|code| Tone::Bad.code_badge(code))}
+                            </span>
+                        }
+                    })
+            }} {move || diagnostic().map(|diagnostic| view! { <span>{diagnostic.advice()}</span> })}
+            <span class="btn-group">
+                {children()}
+                {move || {
+                    diagnostic()
+                        .map(|diagnostic| {
+                            view! {
+                                <A
+                                    attr:class="btn btn-sm"
+                                    href={format!("/dashboard/errors/{}", diagnostic.id)}
+                                >
+                                    "Diagnostic"
+                                </A>
+                            }
+                        })
+                }}
+            </span>
+        </div>
+    }
+}
+
 /// `/errors/:id` page: loads one diagnostic event by ID.
 #[component]
 pub(super) fn DiagnosticPage() -> impl IntoView {
@@ -652,12 +720,7 @@ fn DiagnosticDetails(
                     view! {
                         {Tone::Info.notice(view! {
                                 <strong>"What to do"</strong>
-                                {d.next_action}
-                                {if d.retryable {
-                                    " piqueld retries this on its own; the operation's events below show the latest outcome."
-                                } else {
-                                    " It will not recover on its own."
-                                }}
+                                {d.advice()}
                             })}
                         {(!d.causes.is_empty())
                             .then(|| {

@@ -76,7 +76,12 @@ impl LiveTimeline {
             live,
             waterfall: Memo::new(move |_| {
                 let now = live.get().then(|| now.get());
-                timeline.with(|t| t.as_ref().map_or_default(|t| Waterfall::new(&t.steps, now)))
+                timeline.with(|t| {
+                    t.as_ref().map_or_default(|t| match now {
+                        Some(now) => Waterfall::new(&t.steps, Some(now)),
+                        None => Waterfall::ended(&t.steps),
+                    })
+                })
             }),
             error: RwSignal::new(None),
             settled: StoredValue::new(false),
@@ -446,12 +451,12 @@ fn ProgressBar(
                 key={Clone::clone}
                 children={move |id| {
                     let segment = Memo::new(move |_| {
-                        waterfall.with(|w| w.row(&id).map(|row| (row.step.state, row.fill())))
+                        waterfall.with(|w| w.row(&id).map(|row| (row.state(), row.fill())))
                     });
                     view! {
                         <span
                             class="progress-segment"
-                            data-state={move || segment.get().map(|(state, _)| state.as_str())}
+                            data-state={move || segment.get().map(|(state, _)| state)}
                         >
                             <i style:width={move || {
                                 segment.get().map(|(_, fill)| format!("{fill}%"))
@@ -647,11 +652,11 @@ fn StepRow(
         row.with(|row| {
             row.as_ref().and_then(|row| {
                 row.stage
-                    .map(|stage| (stage, row.step.state == StepState::Forecast))
+                    .map(|stage| (stage, row.step.state == StepState::Forecast && !row.skipped))
             })
         })
     });
-    let state = move || row.with(|row| row.as_ref().map(|row| row.step.state.as_str()));
+    let state = move || row.with(|row| row.as_ref().map(Row::state));
     let slow = move || row.with(|row| row.as_ref().is_some_and(|row| row.slow));
     let span = move |read: fn(&Row) -> Option<crate::timeline::Span>| {
         move || row.with(|row| row.as_ref().and_then(read))
@@ -795,8 +800,17 @@ fn StepDetail(
     let logs = editor().can(AppPermission::LogsRead);
     let head = Memo::new(move |_| {
         row.with(|row| {
-            row.as_ref()
-                .map(|row| (row.step.key.to_string(), row.step.state))
+            row.as_ref().map(|row| {
+                let tone = match row.step.state {
+                    _ if row.skipped => Tone::Neutral,
+                    StepState::Succeeded => Tone::Ok,
+                    StepState::Failed | StepState::Interrupted => Tone::Bad,
+                    StepState::Retrying => Tone::Warn,
+                    StepState::Running => Tone::Info,
+                    StepState::Planned | StepState::Forecast => Tone::Pending,
+                };
+                (row.step.key.to_string(), tone, row.state())
+            })
         })
     });
     view! {
@@ -805,18 +819,19 @@ fn StepDetail(
                 {move || {
                     head.get()
                         .map_or_else(
-                            || empty("No step has started yet."),
-                            |(label, state)| {
-                                let tone = match state {
-                                    StepState::Succeeded => Tone::Ok,
-                                    StepState::Failed | StepState::Interrupted => Tone::Bad,
-                                    StepState::Retrying => Tone::Warn,
-                                    StepState::Running => Tone::Info,
-                                    StepState::Planned | StepState::Forecast => Tone::Pending,
-                                };
+                            || {
+                                empty(
+                                    if live.live.get() {
+                                        "No step has started yet."
+                                    } else {
+                                        "This attempt ended before any step started."
+                                    },
+                                )
+                            },
+                            |(label, tone, state)| {
                                 view! {
                                     <h3>{label}</h3>
-                                    {tone.badge(state.as_str())}
+                                    {tone.badge(state)}
                                 }
                                     .into_any()
                             },

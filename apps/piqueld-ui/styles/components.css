@@ -465,6 +465,18 @@
         color: var(--ink);
     }
 
+    /* Why an attempt failed: the error with its code, then what to do. */
+    .failure:not([hidden]) + .tabs {
+        margin-top: 16px;
+    }
+
+    .failure-error {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+    }
+
     .secret-box {
         margin: 0;
         padding: 10px 12px;
@@ -2072,6 +2084,14 @@
 
     [data-state="failed"] > .waterfall-label .step-icon::before {
         content: "✕";
+    }
+
+    [data-state="not run"] > .waterfall-label .step-icon::before {
+        content: "–";
+    }
+
+    [data-state="not run"] > .waterfall-label .step-name {
+        color: var(--muted);
     }
 
     [data-state="interrupted"] > .waterfall-label .step-icon {

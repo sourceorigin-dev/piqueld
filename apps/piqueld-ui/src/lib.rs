@@ -5,6 +5,7 @@ pub mod application;
 pub mod auth;
 pub mod changes;
 pub mod deployments;
+pub mod diagnostics;
 pub mod editor;
 pub mod environments;
 pub mod log_output;
