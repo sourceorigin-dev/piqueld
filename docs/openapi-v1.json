@@ -34103,7 +34103,7 @@
     },
     "/api/v1/system/builder/check": {
       "post": {
-        "description": "Connects to its `BuildKit` daemon, as before each build, and returns that\ncheck, which the system status then shows as its latest. It names no\naddress, so it needs no `system:read`. 404 `builder_not_configured` when\nthe host builds images itself.",
+        "description": "Connects to its `BuildKit` daemon and its build registry, as before each\nbuild, and returns that check, which the system status then shows as its\nlatest. It names no address, so it needs no `system:read`. 404\n`builder_not_configured` when the host builds images itself.",
         "operationId": "checkBuilder",
         "responses": {
           "200": {

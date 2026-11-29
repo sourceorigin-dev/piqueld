@@ -305,8 +305,9 @@ registry in `repository` accept a connection, for up to 5 seconds each.
 
 - `fail`, the default, fails the deployment with `builder_unavailable`.
   Nothing retries it: deploy again, or run `piquelctl env reconcile <app>
-  <environment>`, once the build machine and its registry are back. It counts as a build
-  failure for [notifications](../operations/notifications.md).
+  <environment>`, once the build machine and its registry are back. It
+  counts as a build failure for
+  [notifications](../operations/notifications.md).
 - `local` builds the image on the host's Docker Engine instead, as without a
   build machine, and the build's output says so. A build then competes with
   the applications the host runs.

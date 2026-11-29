@@ -82,7 +82,8 @@ pub struct RemoteBuilder {
     /// Where the build machine pushes images, and a client of that
     /// registry.
     pub(super) registry: crate::BuildRegistry,
-    /// The latest check of its `BuildKit` daemon; see [`Self::probe`].
+    /// The latest check of its `BuildKit` daemon and its build registry; see
+    /// [`Self::probe`].
     last_check: parking_lot::Mutex<Option<piqueld_core::api::BuilderCheck>>,
 }
 
@@ -93,8 +94,8 @@ impl RemoteBuilder {
 
     /// The builder's name in Buildx.
     const NAME: &str = "piqueld";
-    /// Longest a connection to the build machine may take before it counts
-    /// as unreachable. Buildx itself waits about 20 seconds.
+    /// Longest a connection to the build machine's `BuildKit` daemon, or to
+    /// its build registry, may take before it counts as unreachable. Buildx itself waits about 20 seconds.
     const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
     /// Registers `remote`'s `BuildKit` daemon in `<data_dir>/buildx`, replacing
