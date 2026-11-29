@@ -62,9 +62,8 @@ impl ApplicationService {
     }
 
     /// Checks the build machine's `BuildKit` daemon and its build registry
-    /// now, and returns that
-    /// check, which its status keeps as the latest; `None` without a build
-    /// machine.
+    /// now, and returns that check, which its status keeps as the latest;
+    /// `None` without a build machine.
     pub async fn check_builder(&self) -> Option<piqueld_core::api::BuilderCheck> {
         Some(self.builder.as_ref()?.check().await)
     }

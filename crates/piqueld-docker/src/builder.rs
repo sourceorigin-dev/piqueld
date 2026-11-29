@@ -32,7 +32,7 @@ pub struct BuilderUnavailable {
 
 impl BuilderUnavailable {
     /// What did not answer and why, without its address, which only
-    /// `system:read` may see: `build registry: connection refused`.
+    /// `system:read` may see: `build registry: no answer within 5 seconds`.
     pub(crate) fn reason(&self) -> String {
         format!("{}: {}", self.part, self.source)
     }
@@ -95,7 +95,8 @@ impl RemoteBuilder {
     /// The builder's name in Buildx.
     const NAME: &str = "piqueld";
     /// Longest a connection to the build machine's `BuildKit` daemon, or to
-    /// its build registry, may take before it counts as unreachable. Buildx itself waits about 20 seconds.
+    /// its build registry, may take before it counts as unreachable. Buildx
+    /// itself waits about 20 seconds.
     const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
     /// Registers `remote`'s `BuildKit` daemon in `<data_dir>/buildx`, replacing
@@ -148,7 +149,8 @@ impl RemoteBuilder {
     /// keeps the check as the latest for [`Self::status`]. A build needs
     /// both: the registry is where it pushes its image, and where this host
     /// then pulls it from. The first to fail is reported, without waiting for
-    /// the other.
+    /// the other, and the `BuildKit` daemon when both fail at once, as when
+    /// the build machine is off.
     async fn connect(
         &self,
     ) -> (
@@ -157,6 +159,7 @@ impl RemoteBuilder {
     ) {
         let registry = self.registry.address();
         let result = tokio::try_join!(
+            biased;
             Self::reach_within(BuildPart::BuildKit, self.endpoint.address()),
             Self::reach_within(BuildPart::Registry, &registry),
         )
@@ -322,6 +325,11 @@ mod tests {
                 BuildPart::Registry,
                 builder(daemon, closed_registry),
                 closed_registry,
+            ),
+            (
+                BuildPart::BuildKit,
+                builder(closed_daemon, closed_registry),
+                closed_daemon,
             ),
         ] {
             let error = unreachable
