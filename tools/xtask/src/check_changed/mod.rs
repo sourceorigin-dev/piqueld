@@ -28,53 +28,55 @@ use filters::{Filter, Filters};
 /// doesn't show: the daemon's build script compiles the dashboard it embeds.
 const BUILDS: [(&str, &str); 1] = [("piqueld", "piqueld-ui")];
 
-/// Runs the checks the change since the merge base of HEAD and `base` needs,
-/// and prints a summary of each check CI could run.
-pub(crate) fn run(workspace: &Workspace, base: &str) -> Result<ExitCode> {
-    let filters = Filters::load(workspace.root())?;
-    let (merge_base, paths) = workspace.changed_paths(base)?;
-    if paths.is_empty() {
-        println!("Nothing changed since {merge_base}, the merge base with {base}.");
-        return Ok(ExitCode::SUCCESS);
-    }
-    let change = Change::new(&filters, &workspace.metadata()?, workspace.root(), &paths);
-    let matched: Vec<_> = change.filters.iter().map(ToString::to_string).collect();
-    println!(
-        "{} paths changed since {merge_base}, the merge base with {base}, matching: {}.",
-        paths.len(),
-        matched.join(", ")
-    );
-    println!("Crates: {}.", change.scope);
-
-    let mut steps = Vec::new();
-    for job in Job::ALL {
-        for &recipe in job.recipes() {
-            let mut step = change.plan(job, recipe);
-            step.run(workspace)?;
-            steps.push(step);
+impl Workspace {
+    /// Runs the checks the change since the merge base of HEAD and `base` needs,
+    /// and prints a summary of each check CI could run.
+    pub(crate) fn check_changed(&self, base: &str) -> Result<ExitCode> {
+        let filters = Filters::load(self.root())?;
+        let (merge_base, paths) = self.changed_paths(base)?;
+        if paths.is_empty() {
+            println!("Nothing changed since {merge_base}, the merge base with {base}.");
+            return Ok(ExitCode::SUCCESS);
         }
-    }
-
-    println!("\nSummary:");
-    for step in &steps {
-        println!("{step}");
-    }
-    if steps
-        .iter()
-        .any(|step| matches!(step.outcome, Outcome::LeftToCi(_)))
-    {
+        let change = Change::new(&filters, &self.metadata()?, self.root(), &paths);
+        let matched: Vec<_> = change.filters.iter().map(ToString::to_string).collect();
         println!(
-            "\nCI runs the checks left to it once the pull request is ready for review. \
-             Run one here, with its command above, when the change risks breaking it."
+            "{} paths changed since {merge_base}, the merge base with {base}, matching: {}.",
+            paths.len(),
+            matched.join(", ")
         );
+        println!("Crates: {}.", change.scope);
+
+        let mut steps = Vec::new();
+        for job in Job::ALL {
+            for &recipe in job.recipes() {
+                let mut step = change.plan(job, recipe);
+                step.run(self)?;
+                steps.push(step);
+            }
+        }
+
+        println!("\nSummary:");
+        for step in &steps {
+            println!("{step}");
+        }
+        if steps
+            .iter()
+            .any(|step| matches!(step.outcome, Outcome::LeftToCi(_)))
+        {
+            println!(
+                "\nCI runs the checks left to it once the pull request is ready for review. \
+             Run one here, with its command above, when the change risks breaking it."
+            );
+        }
+        Ok(
+            if steps.iter().any(|step| step.outcome == Outcome::Failed) {
+                ExitCode::FAILURE
+            } else {
+                ExitCode::SUCCESS
+            },
+        )
     }
-    Ok(
-        if steps.iter().any(|step| step.outcome == Outcome::Failed) {
-            ExitCode::FAILURE
-        } else {
-            ExitCode::SUCCESS
-        },
-    )
 }
 
 impl Workspace {

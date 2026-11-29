@@ -36,7 +36,7 @@ impl Release<'_> {
     fn run(&self) -> Result<ExitCode> {
         self.check()?;
         let dry_run = self.dry_run.then(|| "--dry-run".to_owned());
-        let status = publish(self.workspace, dry_run.as_slice())?;
+        let status = self.workspace.cargo_publish(dry_run.as_slice())?;
         if !status.success() {
             return Ok(exit_code(status));
         }
@@ -155,55 +155,60 @@ impl Release<'_> {
     }
 }
 
-/// Runs [`Release::run`] for `cargo xtask release`, for the workspace version.
-pub(crate) fn release(workspace: &Workspace, dry_run: bool) -> Result<ExitCode> {
-    Release {
-        workspace,
-        version: workspace.version()?,
-        dry_run,
+impl Workspace {
+    /// Runs [`Release::run`] for `cargo xtask release`, for the workspace version.
+    pub(crate) fn release(&self, dry_run: bool) -> Result<ExitCode> {
+        Release {
+            workspace: self,
+            version: self.version()?,
+            dry_run,
+        }
+        .run()
     }
-    .run()
 }
 
-/// Runs [`publish`] for `cargo xtask publish`.
-pub(crate) fn run(workspace: &Workspace, args: &[String]) -> Result<ExitCode> {
-    publish(workspace, args).map(exit_code)
+impl Workspace {
+    /// Runs [`Workspace::cargo_publish`] for `cargo xtask publish`.
+    pub(crate) fn publish(&self, args: &[String]) -> Result<ExitCode> {
+        self.cargo_publish(args).map(exit_code)
+    }
 }
 
-/// Ships the dashboard in the daemon crate, then runs
-/// `cargo publish --workspace` with `args`, such as `--dry-run`. Cargo
-/// publishes the crates in dependency order and skips the unpublished ones.
-///
-/// Cargo counts the shipped dashboard, which is gitignored but packaged, as an
-/// uncommitted change, so this checks that the working tree is clean itself,
-/// unless `args` has `--allow-dirty`, and always passes `--allow-dirty`.
-fn publish(workspace: &Workspace, args: &[String]) -> Result<ExitStatus> {
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            string_literal_logic,
-            reason = "a command-line argument is free text, passed through to `cargo publish`; `--allow-dirty` also skips the clean-tree check"
-        )
-    )]
-    let allow_dirty = args.iter().any(|arg| arg == "--allow-dirty");
-    if !allow_dirty {
-        let changes = Workspace::git(
-            workspace.root(),
-            &["status", "--porcelain", "--untracked-files=all"],
-        )?;
-        ensure!(
-            changes.is_empty(),
-            "the working tree has uncommitted changes; commit them, or pass --allow-dirty:\n{changes}"
-        );
+impl Workspace {
+    /// Ships the dashboard in the daemon crate, then runs
+    /// `cargo publish --workspace` with `args`, such as `--dry-run`. Cargo
+    /// publishes the crates in dependency order and skips the unpublished ones.
+    ///
+    /// Cargo counts the shipped dashboard, which is gitignored but packaged, as an
+    /// uncommitted change, so this checks that the working tree is clean itself,
+    /// unless `args` has `--allow-dirty`, and always passes `--allow-dirty`.
+    fn cargo_publish(&self, args: &[String]) -> Result<ExitStatus> {
+        #[cfg_attr(
+            dylint_lib = "standard_lints",
+            expect(
+                string_literal_logic,
+                reason = "a command-line argument is free text, passed through to `cargo publish`; `--allow-dirty` also skips the clean-tree check"
+            )
+        )]
+        let allow_dirty = args.iter().any(|arg| arg == "--allow-dirty");
+        if !allow_dirty {
+            let changes = Workspace::git(
+                self.root(),
+                &["status", "--porcelain", "--untracked-files=all"],
+            )?;
+            ensure!(
+                changes.is_empty(),
+                "the working tree has uncommitted changes; commit them, or pass --allow-dirty:\n{changes}"
+            );
+        }
+        let _dashboard = ShippedDashboard::build(self)?;
+        self.cargo()
+            .args(["publish", "--locked", "--workspace"])
+            .args((!allow_dirty).then_some("--allow-dirty"))
+            .args(args)
+            .status()
+            .context("run cargo publish")
     }
-    let _dashboard = ShippedDashboard::build(workspace)?;
-    workspace
-        .cargo()
-        .args(["publish", "--locked", "--workspace"])
-        .args((!allow_dirty).then_some("--allow-dirty"))
-        .args(args)
-        .status()
-        .context("run cargo publish")
 }
 
 /// The dashboard bundle in `apps/piqueld/dashboard`, which the daemon's build

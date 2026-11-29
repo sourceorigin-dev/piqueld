@@ -123,15 +123,19 @@ async fn main() -> Result<ExitCode> {
             suite,
             partition,
             store,
-        } => docker_test::run(&workspace, suite, partition.as_deref(), store).await,
-        Task::Playwright { args } => playwright::run(&workspace, &args).await,
-        Task::Boundary => boundary::check(&workspace),
-        Task::CheckChanged { base } => check_changed::run(&workspace, &base),
+        } => {
+            workspace
+                .docker_test(suite, partition.as_deref(), store)
+                .await
+        }
+        Task::Playwright { args } => workspace.playwright(&args).await,
+        Task::Boundary => workspace.check_boundaries(),
+        Task::CheckChanged { base } => workspace.check_changed(&base),
         Task::Standard(standard) => standard.run(&workspace),
-        Task::Coverage { args } => coverage::run(&workspace, &args),
-        Task::Dist => dist::run(&workspace),
-        Task::Publish { args } => publish::run(&workspace, &args),
-        Task::Release { dry_run } => publish::release(&workspace, dry_run),
+        Task::Coverage { args } => workspace.coverage(&args),
+        Task::Dist => workspace.dist(),
+        Task::Publish { args } => workspace.publish(&args),
+        Task::Release { dry_run } => workspace.release(dry_run),
     }
 }
 

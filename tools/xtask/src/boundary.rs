@@ -97,49 +97,51 @@ const BOUNDARIES: [Boundary; 6] = [
     },
 ];
 
-/// Runs `cargo tree` for each boundary and prints the ones crossed; fails when any is.
-pub(crate) fn check(workspace: &Workspace) -> Result<ExitCode> {
-    let mut crossed = false;
-    for boundary in &BOUNDARIES {
-        let output = workspace
-            .cargo()
-            .args(["tree", "--locked", "--package", boundary.package])
-            .args([
-                "--edges",
-                boundary.edges,
-                "--target",
-                "all",
-                "--prefix",
-                "none",
-            ])
-            .output()
-            .context("run cargo tree")?;
-        let tree = checked_stdout("cargo tree", output)?;
-        let forbidden: Vec<&str> = tree
-            .lines()
-            .filter(|line| {
-                boundary
-                    .forbidden
-                    .contains(&line.split(' ').next().unwrap_or_default())
-            })
-            .collect();
-        if forbidden.is_empty() {
-            println!(
-                "{} dependency boundary is intact ({} dependencies)",
-                boundary.package, boundary.edges
-            );
-        } else {
-            eprintln!(
-                "{} {}, but depends on:\n{}",
-                boundary.package,
-                boundary.reason,
-                forbidden.join("\n")
-            );
-            crossed = true;
+impl Workspace {
+    /// Runs `cargo tree` for each boundary and prints the ones crossed; fails when any is.
+    pub(crate) fn check_boundaries(&self) -> Result<ExitCode> {
+        let mut crossed = false;
+        for boundary in &BOUNDARIES {
+            let output = self
+                .cargo()
+                .args(["tree", "--locked", "--package", boundary.package])
+                .args([
+                    "--edges",
+                    boundary.edges,
+                    "--target",
+                    "all",
+                    "--prefix",
+                    "none",
+                ])
+                .output()
+                .context("run cargo tree")?;
+            let tree = checked_stdout("cargo tree", output)?;
+            let forbidden: Vec<&str> = tree
+                .lines()
+                .filter(|line| {
+                    boundary
+                        .forbidden
+                        .contains(&line.split(' ').next().unwrap_or_default())
+                })
+                .collect();
+            if forbidden.is_empty() {
+                println!(
+                    "{} dependency boundary is intact ({} dependencies)",
+                    boundary.package, boundary.edges
+                );
+            } else {
+                eprintln!(
+                    "{} {}, but depends on:\n{}",
+                    boundary.package,
+                    boundary.reason,
+                    forbidden.join("\n")
+                );
+                crossed = true;
+            }
         }
+        if crossed {
+            bail!("a dependency boundary is crossed");
+        }
+        Ok(ExitCode::SUCCESS)
     }
-    if crossed {
-        bail!("a dependency boundary is crossed");
-    }
-    Ok(ExitCode::SUCCESS)
 }

@@ -52,43 +52,45 @@ pub(crate) enum Store {
     Containerd,
 }
 
-/// Runs `suite`, or every suite, against one engine keeping images in
-/// `store`. `partition`, nextest's `--partition` such as `count:1/2`, selects
-/// a shard of each suite's tests.
-pub(crate) async fn run(
-    workspace: &Workspace,
-    suite: Option<Suite>,
-    partition: Option<&str>,
-    store: Store,
-) -> Result<ExitCode> {
-    ensure!(
-        cfg!(target_os = "linux"),
-        "docker-test requires a Linux host with a local Docker-compatible daemon"
-    );
-    let engine = Engine::host().await?;
-    let mut shutdown = Shutdown::listen()?;
-    let runtime = tempfile::Builder::new()
-        .prefix("piqueld-dind.")
-        .tempdir()
-        .context("create the engine's directory")?;
-    let image = Engine::dind_image();
-    engine.pull_missing(&image).await?;
-    let container = engine
-        .launch(None, dind(image, runtime.path(), store))
-        .await?;
-    let suites = suite.as_ref().map_or(&Suite::ALL[..], std::slice::from_ref);
-    let result = test(
-        workspace,
-        &engine,
-        &container,
-        runtime.path(),
-        &mut shutdown,
-        suites,
-        partition,
-    )
-    .await;
-    engine.remove(&container).await?;
-    result
+impl Workspace {
+    /// Runs `suite`, or every suite, against one engine keeping images in
+    /// `store`. `partition`, nextest's `--partition` such as `count:1/2`, selects
+    /// a shard of each suite's tests.
+    pub(crate) async fn docker_test(
+        &self,
+        suite: Option<Suite>,
+        partition: Option<&str>,
+        store: Store,
+    ) -> Result<ExitCode> {
+        ensure!(
+            cfg!(target_os = "linux"),
+            "docker-test requires a Linux host with a local Docker-compatible daemon"
+        );
+        let engine = Engine::host().await?;
+        let mut shutdown = Shutdown::listen()?;
+        let runtime = tempfile::Builder::new()
+            .prefix("piqueld-dind.")
+            .tempdir()
+            .context("create the engine's directory")?;
+        let image = Engine::dind_image();
+        engine.pull_missing(&image).await?;
+        let container = engine
+            .launch(None, dind(image, runtime.path(), store))
+            .await?;
+        let suites = suite.as_ref().map_or(&Suite::ALL[..], std::slice::from_ref);
+        let result = self
+            .run_suite(
+                &engine,
+                &container,
+                runtime.path(),
+                &mut shutdown,
+                suites,
+                partition,
+            )
+            .await;
+        engine.remove(&container).await?;
+        result
+    }
 }
 
 /// Ports the ingress tests reach on random loopback ports, with the variable
@@ -141,66 +143,68 @@ fn dind(image: String, runtime: &Path, store: Store) -> ContainerCreateBody {
     body
 }
 
-/// Runs `suites`, in order, against the engine in `container` once it is ready, optionally only the `partition` shard of each. Returns the first failing suite's exit code, else success.
-async fn test(
-    workspace: &Workspace,
-    engine: &Engine,
-    container: &str,
-    runtime: &Path,
-    shutdown: &mut Shutdown,
-    suites: &[Suite],
-    partition: Option<&str>,
-) -> Result<ExitCode> {
-    engine.wait_for_dind(container).await?;
-    let ports = engine
-        .inspect_container(container, None::<InspectContainerOptions>)
-        .await?
-        .network_settings
-        .and_then(|settings| settings.ports)
-        .unwrap_or_default();
-    let port = |name: &str| {
-        ports
-            .get(name)
-            .and_then(|bindings| bindings.as_ref()?.first()?.host_port.clone())
-            .with_context(|| format!("the engine publishes no {name} port"))
-    };
-    let socket = runtime.join("docker.sock");
-    let nextest = |args: &[&str]| {
-        let mut command = Command::from(workspace.cargo());
-        command
-            .args([
-                "nextest",
-                "run",
-                "--locked",
-                "-p",
-                "piqueld",
-                "--run-ignored",
-                "only",
-            ])
-            .args(["--test-threads=1"])
-            .args(args)
-            .env("PIQUELD_DOCKER_ISOLATED", "1")
-            .env("PIQUELD_DOCKER_SOCKET", &socket);
-        command
-    };
-    let limit = Some(limit()?);
-    for &suite in suites {
-        let mut command = nextest(suite.filter());
-        if let Some(partition) = partition {
-            command.args(["--partition", partition]);
-        }
-        if suite == Suite::Ingress {
-            command.env("PIQUELD_DOCKER_DATA_DIR", runtime);
-            for (name, variable) in PUBLISHED {
-                command.env(variable, port(name)?);
+impl Workspace {
+    /// Runs `suites`, in order, against the engine in `container` once it is ready, optionally only the `partition` shard of each. Returns the first failing suite's exit code, else success.
+    async fn run_suite(
+        &self,
+        engine: &Engine,
+        container: &str,
+        runtime: &Path,
+        shutdown: &mut Shutdown,
+        suites: &[Suite],
+        partition: Option<&str>,
+    ) -> Result<ExitCode> {
+        engine.wait_for_dind(container).await?;
+        let ports = engine
+            .inspect_container(container, None::<InspectContainerOptions>)
+            .await?
+            .network_settings
+            .and_then(|settings| settings.ports)
+            .unwrap_or_default();
+        let port = |name: &str| {
+            ports
+                .get(name)
+                .and_then(|bindings| bindings.as_ref()?.first()?.host_port.clone())
+                .with_context(|| format!("the engine publishes no {name} port"))
+        };
+        let socket = runtime.join("docker.sock");
+        let nextest = |args: &[&str]| {
+            let mut command = Command::from(self.cargo());
+            command
+                .args([
+                    "nextest",
+                    "run",
+                    "--locked",
+                    "-p",
+                    "piqueld",
+                    "--run-ignored",
+                    "only",
+                ])
+                .args(["--test-threads=1"])
+                .args(args)
+                .env("PIQUELD_DOCKER_ISOLATED", "1")
+                .env("PIQUELD_DOCKER_SOCKET", &socket);
+            command
+        };
+        let limit = Some(limit()?);
+        for &suite in suites {
+            let mut command = nextest(suite.filter());
+            if let Some(partition) = partition {
+                command.args(["--partition", partition]);
+            }
+            if suite == Suite::Ingress {
+                command.env("PIQUELD_DOCKER_DATA_DIR", runtime);
+                for (name, variable) in PUBLISHED {
+                    command.env(variable, port(name)?);
+                }
+            }
+            let status = Job::spawn(&mut command)?.finish(limit, shutdown).await?;
+            if !status.success() {
+                return Ok(exit_code(status));
             }
         }
-        let status = Job::spawn(&mut command)?.finish(limit, shutdown).await?;
-        if !status.success() {
-            return Ok(exit_code(status));
-        }
+        Ok(ExitCode::SUCCESS)
     }
-    Ok(ExitCode::SUCCESS)
 }
 
 /// How long each test run may take: `PIQUELD_DOCKER_TEST_TIMEOUT`, such as
