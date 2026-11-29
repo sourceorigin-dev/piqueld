@@ -40,6 +40,109 @@ pub struct Key<'a> {
     pub shift: bool,
 }
 
+/// What `KeyboardEvent.key` names: a key the terminal encodes by name, or a
+/// single character.
+#[derive(Clone, Copy)]
+enum KeyName {
+    /// The up arrow.
+    ArrowUp,
+    /// The down arrow.
+    ArrowDown,
+    /// The right arrow.
+    ArrowRight,
+    /// The left arrow.
+    ArrowLeft,
+    /// Home.
+    Home,
+    /// End.
+    End,
+    /// Enter.
+    Enter,
+    /// Backspace.
+    Backspace,
+    /// Tab.
+    Tab,
+    /// Escape.
+    Escape,
+    /// Insert.
+    Insert,
+    /// Delete.
+    Delete,
+    /// Page Up.
+    PageUp,
+    /// Page Down.
+    PageDown,
+    /// F1.
+    F1,
+    /// F2.
+    F2,
+    /// F3.
+    F3,
+    /// F4.
+    F4,
+    /// F5.
+    F5,
+    /// F6.
+    F6,
+    /// F7.
+    F7,
+    /// F8.
+    F8,
+    /// F9.
+    F9,
+    /// F10.
+    F10,
+    /// F11.
+    F11,
+    /// F12.
+    F12,
+    /// A single character, such as `a` or `@`.
+    Character(char),
+    /// Any other key, which has no terminal encoding.
+    Other,
+}
+
+impl KeyName {
+    /// The key a `KeyboardEvent.key` value names.
+    fn parse(key: &str) -> Self {
+        match key {
+            "ArrowUp" => Self::ArrowUp,
+            "ArrowDown" => Self::ArrowDown,
+            "ArrowRight" => Self::ArrowRight,
+            "ArrowLeft" => Self::ArrowLeft,
+            "Home" => Self::Home,
+            "End" => Self::End,
+            "Enter" => Self::Enter,
+            "Backspace" => Self::Backspace,
+            "Tab" => Self::Tab,
+            "Escape" => Self::Escape,
+            "Insert" => Self::Insert,
+            "Delete" => Self::Delete,
+            "PageUp" => Self::PageUp,
+            "PageDown" => Self::PageDown,
+            "F1" => Self::F1,
+            "F2" => Self::F2,
+            "F3" => Self::F3,
+            "F4" => Self::F4,
+            "F5" => Self::F5,
+            "F6" => Self::F6,
+            "F7" => Self::F7,
+            "F8" => Self::F8,
+            "F9" => Self::F9,
+            "F10" => Self::F10,
+            "F11" => Self::F11,
+            "F12" => Self::F12,
+            key => {
+                let mut chars = key.chars();
+                match (chars.next(), chars.next()) {
+                    (Some(char), None) => Self::Character(char),
+                    _ => Self::Other,
+                }
+            }
+        }
+    }
+}
+
 impl Key<'_> {
     /// This key as typed with `AltGr` held (`alt_graph`), which reports
     /// Control and Alt on some systems, or Option on macOS (`mac`), which
@@ -62,7 +165,8 @@ impl Key<'_> {
     /// full-screen programs request.
     #[must_use]
     pub fn encode(&self, application_cursor: bool) -> Option<Vec<u8>> {
-        if self.ctrl && self.shift && matches!(self.key, "C" | "c" | "V" | "v") {
+        let name = KeyName::parse(self.key);
+        if self.ctrl && self.shift && matches!(name, KeyName::Character('C' | 'c' | 'V' | 'v')) {
             return None;
         }
         let modifiers = 1 + u8::from(self.shift) + 2 * u8::from(self.alt) + 4 * u8::from(self.ctrl);
@@ -76,45 +180,42 @@ impl Key<'_> {
             }
         };
         let tilde = |code: u8| format!("\x1b[{code}~").into_bytes();
-        let bytes = match self.key {
-            "ArrowUp" => return Some(cursor('A')),
-            "ArrowDown" => return Some(cursor('B')),
-            "ArrowRight" => return Some(cursor('C')),
-            "ArrowLeft" => return Some(cursor('D')),
-            "Home" => return Some(cursor('H')),
-            "End" => return Some(cursor('F')),
-            "Enter" => b"\r".to_vec(),
-            "Backspace" => vec![0x7f],
-            "Tab" if self.shift => b"\x1b[Z".to_vec(),
-            "Tab" => b"\t".to_vec(),
-            "Escape" => vec![0x1b],
-            "Insert" => tilde(2),
-            "Delete" => tilde(3),
-            "PageUp" => tilde(5),
-            "PageDown" => tilde(6),
-            "F1" => b"\x1bOP".to_vec(),
-            "F2" => b"\x1bOQ".to_vec(),
-            "F3" => b"\x1bOR".to_vec(),
-            "F4" => b"\x1bOS".to_vec(),
-            "F5" => tilde(15),
-            "F6" => tilde(17),
-            "F7" => tilde(18),
-            "F8" => tilde(19),
-            "F9" => tilde(20),
-            "F10" => tilde(21),
-            "F11" => tilde(23),
-            "F12" => tilde(24),
-            key => {
-                let mut chars = key.chars();
-                let (Some(char), None) = (chars.next(), chars.next()) else {
-                    return None;
-                };
+        let bytes = match name {
+            KeyName::ArrowUp => return Some(cursor('A')),
+            KeyName::ArrowDown => return Some(cursor('B')),
+            KeyName::ArrowRight => return Some(cursor('C')),
+            KeyName::ArrowLeft => return Some(cursor('D')),
+            KeyName::Home => return Some(cursor('H')),
+            KeyName::End => return Some(cursor('F')),
+            KeyName::Enter => b"\r".to_vec(),
+            KeyName::Backspace => vec![0x7f],
+            KeyName::Tab if self.shift => b"\x1b[Z".to_vec(),
+            KeyName::Tab => b"\t".to_vec(),
+            KeyName::Escape => vec![0x1b],
+            KeyName::Insert => tilde(2),
+            KeyName::Delete => tilde(3),
+            KeyName::PageUp => tilde(5),
+            KeyName::PageDown => tilde(6),
+            KeyName::F1 => b"\x1bOP".to_vec(),
+            KeyName::F2 => b"\x1bOQ".to_vec(),
+            KeyName::F3 => b"\x1bOR".to_vec(),
+            KeyName::F4 => b"\x1bOS".to_vec(),
+            KeyName::F5 => tilde(15),
+            KeyName::F6 => tilde(17),
+            KeyName::F7 => tilde(18),
+            KeyName::F8 => tilde(19),
+            KeyName::F9 => tilde(20),
+            KeyName::F10 => tilde(21),
+            KeyName::F11 => tilde(23),
+            KeyName::F12 => tilde(24),
+            KeyName::Character(char) => {
                 if self.ctrl {
                     vec![control(char)?]
                 } else {
                     char.to_string().into_bytes()
                 }
             }
+            KeyName::Other => return None,
         };
         Some(if self.alt {
             [&[0x1b], &bytes[..]].concat()

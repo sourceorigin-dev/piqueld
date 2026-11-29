@@ -1,6 +1,6 @@
 //! Field editing commands share confirmation, revision protection, and deployment output.
 use crate::{
-    cli::{CreateArgs, DeploymentArgs, expected_generation},
+    cli::{CreateArgs, DeploymentArgs, expected_generation, one_of},
     commands::{resolve_application, wait_for_operation},
     error::{CliError, ErrorKind, Result},
     output::{Console, reports::SavedDeploymentReport},
@@ -8,7 +8,7 @@ use crate::{
 };
 use clap::{
     Args,
-    builder::{PossibleValue, PossibleValuesParser, TypedValueParser},
+    builder::{PossibleValuesParser, TypedValueParser},
 };
 use piqueld_client::{
     ApplicationView, ApplyApplicationRequest, ApplyOptions, Client, SavedApplication, Template,
@@ -29,21 +29,38 @@ pub(crate) enum SyncMode {
 }
 
 impl SyncMode {
+    /// Every mode, in the order `--help` lists them.
+    const ALL: [Self; 3] = [Self::Off, Self::Poll, Self::Webhook];
+
+    /// The value that selects it.
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Poll => "poll",
+            Self::Webhook => "webhook",
+        }
+    }
+
+    /// The mode a value selects.
+    fn parse(value: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|mode| mode.as_str() == value)
+    }
+
+    /// What the mode does, for help and completions.
+    const fn help(self) -> &'static str {
+        match self {
+            Self::Off => "Deploy only when asked.",
+            Self::Poll => "List the branches every `--interval` seconds.",
+            Self::Webhook => {
+                "List the branches when GitHub reports a push (see `app repository webhook`)."
+            }
+        }
+    }
+
     /// Parses `off`, `poll`, or `webhook`, listing them with their help in
     /// help and completions.
     fn parser() -> impl TypedValueParser<Value = Self> {
-        PossibleValuesParser::new([
-            PossibleValue::new("off").help("Deploy only when asked."),
-            PossibleValue::new("poll").help("List the branches every `--interval` seconds."),
-            PossibleValue::new("webhook").help(
-                "List the branches when GitHub reports a push (see `app repository webhook`).",
-            ),
-        ])
-        .map(|value| match value.as_str() {
-            "poll" => Self::Poll,
-            "webhook" => Self::Webhook,
-            _ => Self::Off,
-        })
+        one_of!(Self::ALL, Self::parse, Self::help)
     }
 
     /// The setting, polling every `interval` seconds, by default 300. Only
@@ -81,7 +98,38 @@ pub(crate) fn visibility() -> impl TypedValueParser<Value = Visibility> {
 
 /// Parses `on` or `off`, listing both in help and completions.
 pub(crate) fn on_off() -> impl TypedValueParser<Value = bool> {
-    PossibleValuesParser::new(["on", "off"]).map(|value| value == "on")
+    /// A switch's two positions.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Switch {
+        /// `on`.
+        On,
+        /// `off`.
+        Off,
+    }
+
+    impl Switch {
+        /// Both positions, `on` first.
+        const ALL: [Self; 2] = [Self::On, Self::Off];
+
+        /// The value that selects it.
+        const fn as_str(self) -> &'static str {
+            match self {
+                Self::On => "on",
+                Self::Off => "off",
+            }
+        }
+
+        /// The position a value selects.
+        fn parse(value: &str) -> Option<Self> {
+            match value {
+                "on" => Some(Self::On),
+                "off" => Some(Self::Off),
+                _ => None,
+            }
+        }
+    }
+
+    one_of!(Switch::ALL, Switch::parse).map(|switch| switch == Switch::On)
 }
 
 /// Parses a `KEY=VALUE` flag such as `--build-arg` at its first `=`, so values
