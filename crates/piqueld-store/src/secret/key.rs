@@ -2,8 +2,8 @@
 use super::{Envelope, SecretCipher, SecretOwner, Store, StoreError};
 use crate::SecretFailure;
 use crate::secrets::{KeyFailure, SecretError};
-use piqueld_core::EventKind;
 use piqueld_core::api::{CheckStatus, SecretKeyRecovery, SystemCheck, SystemCheckId};
+use piqueld_core::{ErrorChain as _, EventKind};
 use sqlx::SqliteConnection;
 
 /// How a master key file relates to the database it should decrypt.
