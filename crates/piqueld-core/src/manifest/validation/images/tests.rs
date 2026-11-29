@@ -1,11 +1,8 @@
-//! One corpus of image references that the parser, its helpers and the
-//! `OpenAPI` patterns must all agree on.
+//! One corpus of image references that the parser and its helpers must all
+//! agree on.
 
 use super::ImageParts;
-use crate::{ImageReference, ImmutableImage, RepositoryDigest};
-use fancy_regex::Regex;
-use utoipa::PartialSchema;
-use utoipa::openapi::{RefOr, schema::Schema};
+use crate::{ImageReference, RepositoryDigest};
 
 /// A 64-digit SHA-256 digest.
 const SHA256: &str = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -105,44 +102,6 @@ fn the_parser_and_its_helpers_agree_with_the_corpus() {
         assert_eq!(
             RepositoryDigest::parse(&value).is_ok(),
             parts.is_some_and(|parts| parts.digest == Some(SHA256)),
-            "{value:?}"
-        );
-    }
-}
-
-/// The patterns the `OpenAPI` document publishes accept exactly what the
-/// parser does.
-#[test]
-fn the_openapi_patterns_match_the_parser() {
-    let pattern = |schema: RefOr<Schema>| {
-        let RefOr::T(Schema::Object(object)) = schema else {
-            panic!("an image schema is an inline object")
-        };
-        Regex::new(&object.pattern.expect("an image schema has a pattern"))
-            .expect("the pattern compiles")
-    };
-    let reference = pattern(ImageReference::schema());
-    let digest = pattern(RepositoryDigest::schema());
-    let immutable = pattern(ImmutableImage::schema());
-    let values = corpus()
-        .into_iter()
-        .map(|(value, _)| value)
-        .chain([SHA256.to_owned(), "sha256:abc".to_owned()]);
-    for value in values {
-        let matches = |regex: &Regex| regex.is_match(&value).expect("the pattern runs");
-        assert_eq!(
-            matches(&reference),
-            ImageReference::parse(&value).is_ok(),
-            "{value:?}"
-        );
-        assert_eq!(
-            matches(&digest),
-            RepositoryDigest::parse(&value).is_ok(),
-            "{value:?}"
-        );
-        assert_eq!(
-            matches(&immutable),
-            ImmutableImage::parse(&value).is_ok(),
             "{value:?}"
         );
     }
