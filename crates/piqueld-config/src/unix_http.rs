@@ -5,7 +5,7 @@
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::{Method, Request, StatusCode, body::Bytes};
 use hyper_util::rt::TokioIo;
-use piqueld_core::ErrorChain as _;
+use piqueld_core::{BodyError, ErrorChain as _};
 use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
@@ -43,33 +43,6 @@ impl ResponseError {
             status,
             body: String::from_utf8_lossy(body).chars().take(2048).collect(),
         })
-    }
-}
-
-/// Why a size-limited response body could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum BodyError {
-    /// The connection failed while the body streamed.
-    #[error("{0}")]
-    Hyper(#[from] hyper::Error),
-    /// The body is larger than the limit.
-    #[error("{0}")]
-    TooLarge(#[from] http_body_util::LengthLimitError),
-    /// A failure of neither kind, as its text.
-    #[error("{0}")]
-    Other(String),
-}
-
-impl From<Box<dyn std::error::Error + Send + Sync>> for BodyError {
-    /// Sorts what a `Limited` body returns into the failures it can have.
-    fn from(error: Box<dyn std::error::Error + Send + Sync>) -> Self {
-        match error.downcast::<hyper::Error>() {
-            Ok(error) => Self::Hyper(*error),
-            Err(error) => match error.downcast::<http_body_util::LengthLimitError>() {
-                Ok(error) => Self::TooLarge(*error),
-                Err(error) => Self::Other(error.to_string()),
-            },
-        }
     }
 }
 

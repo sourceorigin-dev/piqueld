@@ -2867,6 +2867,8 @@ dependencies = [
 name = "piqueld-core"
 version = "0.1.0"
 dependencies = [
+ "http-body-util",
+ "hyper",
  "piqueld-probe",
  "proptest",
  "serde",

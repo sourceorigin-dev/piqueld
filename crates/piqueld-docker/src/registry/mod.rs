@@ -10,6 +10,7 @@
 //! HEAD   https://registry.example.ts.net:5000/v2/piqueld/manifests/<instance ID>.<UUIDv7>
 //! DELETE https://registry.example.ts.net:5000/v2/piqueld/manifests/sha256:<64 hex>
 //! ```
+use crate::cause::ReachCause;
 use piqueld_core::{InstanceId, RepositoryDigest, Sha256Digest, build_machine::BuildRepository};
 use reqwest::{RequestBuilder, Response, StatusCode, header};
 use std::{
@@ -27,7 +28,7 @@ pub enum RegistryError {
         registry: String,
         /// Why the request failed.
         #[source]
-        source: Box<dyn std::error::Error + Send + Sync>,
+        source: ReachCause,
     },
     /// The registry answered a listing of the repository's images with an
     /// error, such as a proxy's 502 while the registry is stopped, or a

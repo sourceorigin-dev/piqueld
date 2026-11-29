@@ -34,7 +34,7 @@ fn operation_errors_retain_causes_without_exposing_them_publicly() {
     let diagnostic = "token=internal-secret";
     let error = OperationError::from(DockerError::RequestSource {
         operation: "inspect service",
-        source: Box::new(std::io::Error::other(diagnostic)),
+        source: Box::new(std::io::Error::other(diagnostic).into()),
     });
     assert_eq!(error.code(), "docker_request_failed");
     assert!(!error.message().contains(diagnostic));
@@ -42,6 +42,7 @@ fn operation_errors_retain_causes_without_exposing_them_publicly() {
         .source()
         .expect("source succeeds")
         .source()
+        .and_then(Error::source)
         .expect("source succeeds");
     assert!(cause.is::<std::io::Error>());
     assert_eq!(cause.to_string(), diagnostic);
@@ -96,7 +97,7 @@ fn docker_errors_classify_alike_for_retries_and_diagnostics() {
         DockerError::Unavailable("op"),
         DockerError::UnavailableSource {
             operation: "op",
-            source: "cause".into(),
+            source: Box::new(std::io::Error::other("cause").into()),
         },
         DockerError::NotManager,
         DockerError::IncompatibleSwarm,
@@ -117,7 +118,7 @@ fn docker_errors_classify_alike_for_retries_and_diagnostics() {
         DockerError::Request("op"),
         DockerError::RequestSource {
             operation: "op",
-            source: "cause".into(),
+            source: Box::new(std::io::Error::other("cause").into()),
         },
     ] {
         assert_eq!(

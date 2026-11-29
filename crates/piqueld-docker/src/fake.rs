@@ -403,7 +403,7 @@ impl FakeDocker {
         if self.registry_unreachable.load(Ordering::SeqCst) {
             return Err(crate::RegistryError::Unreachable {
                 registry: repository.registry().to_owned(),
-                source: Box::new(std::io::Error::from(std::io::ErrorKind::ConnectionRefused)),
+                source: std::io::Error::from(std::io::ErrorKind::ConnectionRefused).into(),
             }
             .into());
         }
@@ -766,7 +766,7 @@ impl DockerApi for FakeDocker {
             .await
             .map_err(|source| DockerError::RequestSource {
                 operation: "read the Dockerfile",
-                source: source.into(),
+                source: Box::new(source.into()),
             })?;
         #[cfg_attr(
             dylint_lib = "standard_lints",
@@ -782,7 +782,7 @@ impl DockerApi for FakeDocker {
         let id = Sha256Digest::parse(format!("sha256:{}", "b".repeat(64))).map_err(|source| {
             DockerError::RequestSource {
                 operation: "name the built image",
-                source: source.into(),
+                source: Box::new(source.into()),
             }
         })?;
         let pushed = self
@@ -815,7 +815,7 @@ impl DockerApi for FakeDocker {
         ))
         .map_err(|source| DockerError::RequestSource {
             operation: "name the base image",
-            source: source.into(),
+            source: Box::new(source.into()),
         })?;
         let builder = pushed
             .is_some()
@@ -827,7 +827,7 @@ impl DockerApi for FakeDocker {
             .transpose()
             .map_err(|source| DockerError::RequestSource {
                 operation: "name the build machine",
-                source: source.into(),
+                source: Box::new(source.into()),
             })?;
         Ok(crate::Built {
             provenance: piqueld_core::api::BuildProvenance {
@@ -899,9 +899,9 @@ impl DockerApi for FakeDocker {
             reference,
         )
         .await?;
-        let parse = |source: Box<dyn std::error::Error + Send + Sync>| DockerError::RequestSource {
+        let parse = |source: crate::RequestCause| DockerError::RequestSource {
             operation: "record the pulled image",
-            source,
+            source: Box::new(source),
         };
         let (_, id) = digest
             .split_once('@')
@@ -966,7 +966,7 @@ impl DockerApi for FakeDocker {
                 status: reqwest::StatusCode::from_u16(status).map_err(|source| {
                     DockerError::RequestSource {
                         operation: "refuse with a valid HTTP status",
-                        source: source.into(),
+                        source: Box::new(source.into()),
                     }
                 })?,
                 message: String::new(),

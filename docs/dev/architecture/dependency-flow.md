@@ -7,7 +7,10 @@ for the deployable unit that runtime names derive from), pure planning and
 operation records, how sizes, durations, counts, relative times and operation
 progress read for people (shared by the CLI and the dashboard), and shared API
 requests and responses. It has no HTTP server, database, Docker, or UI
-dependency. The daemon uses these contracts directly.
+dependency. The daemon uses these contracts directly. Outside wasm32 it also
+holds `BodyError`, why a size-limited HTTP response body could not be read,
+which `piqueld-config`'s `unix_http` and `piqueld-docker`'s engine share, so
+it uses `hyper`'s and `http-body-util`'s error types.
 `piqueld-client` adds HTTP transport and reexports the shared contracts for the
 CLI and dashboard. `piqueld-probe` is the static HTTP health probe, depending
 only on `thiserror`: `piqueld-docker`'s build script embeds its binary, and
