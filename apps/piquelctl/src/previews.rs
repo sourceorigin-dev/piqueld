@@ -378,7 +378,12 @@ impl DeployArgs {
                             bundle.snapshot.base.as_deref().unwrap_or("the base"),
                         ))
                     }
-                    error => error.into(),
+                    error @ (ClientError::Configuration { .. }
+                    | ClientError::Endpoint { .. }
+                    | ClientError::Transport { .. }
+                    | ClientError::Api { .. }
+                    | ClientError::Decode { .. }
+                    | ClientError::TextDecode { .. }) => error.into(),
                 })
         }
         .await;

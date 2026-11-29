@@ -82,7 +82,11 @@ impl EnvironmentEdit {
         match self {
             Self::Rename { .. } => Some(NAME_FORM),
             Self::Branch { .. } | Self::Source { .. } => Some(SOURCE_FORM),
-            _ => None,
+            Self::Create { .. }
+            | Self::Sync { .. }
+            | Self::Telemetry { .. }
+            | Self::Delete(_)
+            | Self::RetryDeletion(_) => None,
         }
     }
 

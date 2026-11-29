@@ -319,7 +319,7 @@ impl<D: DockerApi> Controller<D> {
                         .runtime_target(desired, &accepted_routes, &observed, stopped)
                         .await?,
                 },
-                _ => request.clone(),
+                PlanRequest::Delete { .. } | PlanRequest::Preview { .. } => request.clone(),
             };
             let plan = Plan::from_request(&runtime_request, &observed);
             self.check_plan(operation, &plan).await?;

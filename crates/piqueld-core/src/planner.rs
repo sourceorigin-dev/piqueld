@@ -175,7 +175,16 @@ impl ActionKind {
     pub fn secrets(&self) -> &[crate::resource::SecretFile] {
         match self {
             Self::EnsureService { service } => &service.secrets,
-            _ => &[],
+            Self::BuildGit { .. }
+            | Self::ResolveImage { .. }
+            | Self::EnsureNetwork { .. }
+            | Self::EnsureVolume { .. }
+            | Self::WaitForService { .. }
+            | Self::WaitForServiceRemoval { .. }
+            | Self::RemoveService { .. }
+            | Self::RemoveNetwork { .. }
+            | Self::RetainVolume { .. }
+            | Self::RunJob { .. } => &[],
         }
     }
 
@@ -628,7 +637,13 @@ impl Plan {
                 desired.name.as_str() == service
                     && dependencies.contains(desired.logical_name.as_str())
             }),
-            _ => false,
+            ActionKind::BuildGit { .. }
+            | ActionKind::ResolveImage { .. }
+            | ActionKind::WaitForServiceRemoval { .. }
+            | ActionKind::RemoveService { .. }
+            | ActionKind::RemoveNetwork { .. }
+            | ActionKind::RetainVolume { .. }
+            | ActionKind::RunJob { .. } => false,
         });
         prerequisite.cloned().or_else(|| {
             observed
@@ -694,7 +709,17 @@ impl Plan {
                 {
                     Some(service.name.to_string())
                 }
-                _ => None,
+                ActionKind::BuildGit { .. }
+                | ActionKind::ResolveImage { .. }
+                | ActionKind::EnsureNetwork { .. }
+                | ActionKind::EnsureVolume { .. }
+                | ActionKind::EnsureService { .. }
+                | ActionKind::WaitForService { .. }
+                | ActionKind::WaitForServiceRemoval { .. }
+                | ActionKind::RemoveService { .. }
+                | ActionKind::RemoveNetwork { .. }
+                | ActionKind::RetainVolume { .. }
+                | ActionKind::RunJob { .. } => None,
             })
             .collect::<BTreeSet<_>>();
         self.actions.retain(|action| match &action.kind {
@@ -717,7 +742,13 @@ impl Plan {
                         .iter()
                         .any(|network| network.name.as_str() == name)
             }
-            _ => true,
+            ActionKind::BuildGit { .. }
+            | ActionKind::ResolveImage { .. }
+            | ActionKind::EnsureNetwork { .. }
+            | ActionKind::EnsureVolume { .. }
+            | ActionKind::WaitForServiceRemoval { .. }
+            | ActionKind::RetainVolume { .. }
+            | ActionKind::RunJob { .. } => true,
         });
     }
 
@@ -1233,7 +1264,12 @@ impl Plan {
                 ActionKind::RemoveService { .. }
                 | ActionKind::RemoveNetwork { .. }
                 | ActionKind::WaitForServiceRemoval { .. } => false,
-                _ => true,
+                ActionKind::BuildGit { .. }
+                | ActionKind::ResolveImage { .. }
+                | ActionKind::EnsureNetwork { .. }
+                | ActionKind::EnsureVolume { .. }
+                | ActionKind::RetainVolume { .. }
+                | ActionKind::RunJob { .. } => true,
             };
             let (prerequisites, rest): (Vec<_>, Vec<_>) = remaining.into_iter().partition(prepares);
             self.actions.extend(prerequisites);

@@ -743,7 +743,7 @@ impl ApplicationSpec {
                         "RSA keys must use 2048, 3072, or 4096 bits",
                     ));
                 }
-                _ => {}
+                SecretGenerator::Random { .. } | SecretGenerator::Rsa { .. } => {}
             }
         }
     }

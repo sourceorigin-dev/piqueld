@@ -428,7 +428,10 @@ impl<D: DockerApi> ApplicationRuntime<D> {
                         GitBuildError::Git(crate::git::GitError::Build(
                             docker @ DockerError::BuilderUnavailable(_),
                         )) => BoundaryError::Runtime(docker),
-                        error => BoundaryError::GitBuild(error),
+                        error @ (GitBuildError::Git(_)
+                        | GitBuildError::Store(_)
+                        | GitBuildError::Docker(_)
+                        | GitBuildError::NoFetchedCommit) => BoundaryError::GitBuild(error),
                     })?;
                 Ok(ResolvedSource::Git {
                     requested: GitSource {

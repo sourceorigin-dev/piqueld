@@ -55,6 +55,32 @@ enum BuildError {
     Log(#[from] crate::command::LogError),
 }
 
+impl From<BuildError> for DockerError {
+    /// An unreachable build machine is an unavailable engine; any other
+    /// failure fails the build request.
+    fn from(error: BuildError) -> Self {
+        match error {
+            BuildError::Builder(super::engine::ReachError::Unavailable(unavailable)) => {
+                unavailable.into()
+            }
+            source @ (BuildError::Inputs
+            | BuildError::Directory(_)
+            | BuildError::Builder(_)
+            | BuildError::Platform(_)
+            | BuildError::Command(_)
+            | BuildError::ReadMetadata(_)
+            | BuildError::DecodeMetadata(_)
+            | BuildError::Digest(_)
+            | BuildError::Tag(_)
+            | BuildError::Pull(_)
+            | BuildError::Log(_)) => DockerError::RequestSource {
+                operation: "build Docker image",
+                source: source.into(),
+            },
+        }
+    }
+}
+
 /// An application's observed networks, with what service observation needs.
 struct NetworkSnapshot {
     /// The application's networks.
@@ -709,15 +735,7 @@ impl DockerApi for BollardDocker {
             })
         }
         .await;
-        result.map_err(|error: BuildError| match error {
-            BuildError::Builder(super::engine::ReachError::Unavailable(unavailable)) => {
-                unavailable.into()
-            }
-            source => DockerError::RequestSource {
-                operation: "build Docker image",
-                source: source.into(),
-            },
-        })
+        result.map_err(DockerError::from)
     }
 
     async fn images(&self) -> Result<Vec<super::LocalImage>, DockerError> {

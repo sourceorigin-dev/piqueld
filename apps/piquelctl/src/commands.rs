@@ -1057,7 +1057,10 @@ impl OperationProgress {
         match operation.state {
             OperationState::Succeeded => TaskOutcome::Succeeded,
             OperationState::Superseded => TaskOutcome::Skipped,
-            _ => TaskOutcome::Failed,
+            OperationState::Requested
+            | OperationState::Running
+            | OperationState::Failed
+            | OperationState::Cancelled => TaskOutcome::Failed,
         }
     }
 }

@@ -241,7 +241,7 @@ impl Ingress {
             .into_iter()
             .map(|(key, value)| json!({"handler":"log_append","key":key,"value":value}))
             .collect(),
-            _ => Vec::new(),
+            RouteTarget::Service { .. } | RouteTarget::Redirect { .. } => Vec::new(),
         }
     }
 

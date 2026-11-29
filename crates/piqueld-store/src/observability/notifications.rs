@@ -182,7 +182,10 @@ impl Store {
             | NotificationCategory::DaemonStarted
             | NotificationCategory::DaemonRolledBack
             | NotificationCategory::DeploymentSucceeded => {}
-            _ => {
+            NotificationCategory::BuildFailures
+            | NotificationCategory::DeploymentFailures
+            | NotificationCategory::ServiceDegradation
+            | NotificationCategory::DaemonFailures => {
                 let open = sqlx::query_scalar!(
                     "SELECT COUNT(*) FROM notification_conditions WHERE event_id=?1",
                     row.event_id,

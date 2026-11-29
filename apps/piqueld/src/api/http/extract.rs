@@ -192,7 +192,12 @@ impl Mutator {
         );
         match Box::pin(deployed).await? {
             MutationResponse::Preview(preview) => Ok(accepted(preview)),
-            _ => Err(piqueld_store::StoreError::Corrupt.into()),
+            MutationResponse::Saved(_)
+            | MutationResponse::Operation(_)
+            | MutationResponse::Environment(_)
+            | MutationResponse::Promotion(_)
+            | MutationResponse::Deleted(_)
+            | MutationResponse::Synced(_) => Err(piqueld_store::StoreError::Corrupt.into()),
         }
     }
 

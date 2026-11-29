@@ -110,7 +110,16 @@ impl BollardDocker {
         match state {
             TaskState::Running => Some(0),
             TaskState::Starting => Some(1),
-            _ => None,
+            TaskState::New
+            | TaskState::Pending
+            | TaskState::Assigned
+            | TaskState::Accepted
+            | TaskState::Preparing
+            | TaskState::Complete
+            | TaskState::Failed
+            | TaskState::Rejected
+            | TaskState::Shutdown
+            | TaskState::Unknown => None,
         }
     }
 

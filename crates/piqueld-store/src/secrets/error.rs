@@ -73,7 +73,15 @@ impl SecretError {
     pub const fn key_failure(&self) -> Option<KeyFailure> {
         match self {
             Self::Key(failure) => Some(*failure),
-            _ => None,
+            Self::Io { .. }
+            | Self::Open { .. }
+            | Self::NoKeyDirectory
+            | Self::InvalidNonce
+            | Self::Encryption
+            | Self::Random(_)
+            | Self::Rsa { .. }
+            | Self::Task(_)
+            | Self::Generating { .. } => None,
         }
     }
 }

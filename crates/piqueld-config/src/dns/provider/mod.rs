@@ -176,7 +176,7 @@ impl Record {
     fn ttl(&self) -> u32 {
         match self {
             Self::Txt(_) => 60,
-            _ => 300,
+            Self::A(_) | Self::Aaaa(_) | Self::Cname { .. } => 300,
         }
     }
 
@@ -213,7 +213,9 @@ impl std::fmt::Display for Record {
                 proxied: true,
             } => write!(f, "CNAME (proxied) {target}"),
             Self::Txt(text) => write!(f, "TXT {text:?}"),
-            record => write!(f, "{} {}", record.kind(), record.content()),
+            record @ (Self::A(_) | Self::Aaaa(_) | Self::Cname { .. }) => {
+                write!(f, "{} {}", record.kind(), record.content())
+            }
         }
     }
 }
@@ -298,7 +300,11 @@ impl DnsError {
             ApiError::Status { status, .. } => {
                 matches!(*status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN)
             }
-            _ => false,
+            ApiError::Request(_)
+            | ApiError::Decode(_)
+            | ApiError::Record(_)
+            | ApiError::TooLarge(_)
+            | ApiError::Pagination(_) => false,
         }
     }
 }
@@ -463,7 +469,13 @@ impl DnsProvider {
                     status: StatusCode::NOT_FOUND,
                     ..
                 } => Ok(()),
-                error => Err(error),
+                error @ (ApiError::Request(_)
+                | ApiError::Status { .. }
+                | ApiError::Decode(_)
+                | ApiError::Record(_)
+                | ApiError::Unsupported(_)
+                | ApiError::TooLarge(_)
+                | ApiError::Pagination(_)) => Err(error),
             })
             .map_err(self.error("delete record", Some(zone)))
     }

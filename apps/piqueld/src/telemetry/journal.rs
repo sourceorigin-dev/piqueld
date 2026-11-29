@@ -472,7 +472,7 @@ impl<'a> Key<'a> {
     fn trace(self) -> TraceId {
         let key = match self {
             Self::Attempt(id, _) => Self::Operation(id),
-            key => key,
+            key @ (Self::Operation(_) | Self::Action(_)) => key,
         };
         TraceId::from_bytes(
             key.digest()[..16]

@@ -1094,7 +1094,7 @@ impl Lifecycle {
         let (id, expected) = (environment.id.as_str(), flags.expected_generation);
         let before = match self {
             Self::Stop if !flags.no_wait => Baseline::latest(client, environment).await?,
-            _ => None,
+            Self::Reconcile | Self::Stop | Self::Start => None,
         };
         let accepted = retry_transport(|| async move {
             match self {
@@ -1111,7 +1111,9 @@ impl Lifecycle {
                     wait_until_stopped(console, client, environment, operation, before).await?;
                 console.emit(&Named::new(&environment, application))
             }
-            _ => wait_for_accepted(console, client, environment, flags.no_wait, &accepted).await,
+            Self::Reconcile | Self::Stop | Self::Start => {
+                wait_for_accepted(console, client, environment, flags.no_wait, &accepted).await
+            }
         }
     }
 }

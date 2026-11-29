@@ -202,7 +202,7 @@ impl Provider for Cloudflare {
             Record::Cname { proxied: true, .. } => {
                 json!({"type":"CNAME","name":name,"content":record.content(),"ttl":1,"proxied":true})
             }
-            _ => {
+            Record::A(_) | Record::Aaaa(_) | Record::Cname { .. } => {
                 json!({"type":record.kind(),"name":name,"content":record.content(),"ttl":record.ttl(),"proxied":false})
             }
         };

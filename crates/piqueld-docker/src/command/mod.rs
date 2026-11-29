@@ -110,7 +110,10 @@ impl CommandError {
     pub fn failure(&self) -> Option<&CommandFailure> {
         match self {
             Self::Failed(failure) => Some(failure),
-            _ => None,
+            CommandError::Spawn { .. }
+            | CommandError::Capture(_)
+            | CommandError::Output { .. }
+            | CommandError::Wait { .. } => None,
         }
     }
 
@@ -122,7 +125,11 @@ impl CommandError {
                 source: OutputError::Limit(limit),
                 ..
             } => Some(limit),
-            _ => None,
+            Self::Spawn { .. }
+            | Self::Capture(_)
+            | Self::Output { .. }
+            | Self::Wait { .. }
+            | Self::Failed(_) => None,
         }
     }
 }
