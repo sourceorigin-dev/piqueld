@@ -490,6 +490,13 @@ impl BollardDocker {
 
     /// Returns whether Docker reported the one transient update conflict that
     /// is safe for the caller to retry with a refreshed service version.
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "Docker reports this conflict only as message text, with no typed kind"
+        )
+    )]
     fn update_out_of_sequence(error: &WireError) -> bool {
         let WireError::Response { status, body, .. } = error else {
             return false;

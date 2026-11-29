@@ -5,6 +5,7 @@ use super::{
     ServiceSpecUpdateConfigFailureActionEnum, TaskSpec, TaskSpecContainerSpec,
     TaskSpecRestartPolicyConditionEnum, spec::ALL_CAPABILITIES,
 };
+use crate::wire::TaskRuntime;
 use piqueld_core::manifest::{ContainerUser, ServiceSecurity};
 
 /// The runtime policy emitted by the desired-service Docker specification builder.
@@ -52,6 +53,13 @@ impl ServiceRuntimePolicy {
 
     /// Rejects security-sensitive drift outside the supported single-node policy.
     /// Placement must be exactly the constraint pinning tasks to `node_id`.
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "Swarm reports a file's owner as the ID text piqueld wrote, `0`"
+        )
+    )]
     fn no_security_settings(
         task: &TaskSpec,
         container: &TaskSpecContainerSpec,
@@ -59,7 +67,7 @@ impl ServiceRuntimePolicy {
     ) -> bool {
         task.runtime
             .as_deref()
-            .is_none_or(|runtime| runtime.is_empty() || runtime == "container")
+            .is_none_or(|runtime| TaskRuntime::from(runtime) == TaskRuntime::Container)
             && task.log_driver.is_none()
             && task.plugin_spec.is_none()
             && task.network_attachment_spec.is_none()
@@ -126,6 +134,13 @@ impl ServiceRuntimePolicy {
     /// an in-memory mount, all capabilities dropped or none, and no new
     /// privileges as the only privilege setting.
     fn security(container: &TaskSpecContainerSpec) -> bool {
+        #[cfg_attr(
+            dylint_lib = "standard_lints",
+            expect(
+                string_literal_logic,
+                reason = "a mount's target is a free-form path; piqueld mounts `/tmp` at a known one"
+            )
+        )]
         let tmpfs = container.mounts.iter().flatten().any(|mount| {
             mount.typ == Some(MountTypeEnum::TMPFS)
                 && mount.target.as_deref() == Some(ServiceSecurity::TMPFS_TARGET)
@@ -207,6 +222,13 @@ impl ServiceRuntimePolicy {
     /// options, except one writable bind mount at the telemetry target and
     /// one read-only root's in-memory `/tmp`, with a target Swarm passes on
     /// as written.
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "a mount's target is a free-form path; piqueld mounts telemetry and `/tmp` at known ones"
+        )
+    )]
     fn mounts(container: &TaskSpecContainerSpec) -> bool {
         container.mounts.as_ref().is_none_or(|mounts| {
             let telemetry = |mount: &&bollard::models::Mount| {

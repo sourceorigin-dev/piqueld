@@ -109,6 +109,13 @@ impl BuilderEndpoint {
 /// loopback: `localhost`, or a loopback address, such as `127.0.0.1` or
 /// `[::1]`.
 #[must_use]
+#[cfg_attr(
+    dylint_lib = "standard_lints",
+    expect(
+        string_literal_logic,
+        reason = "a host is free text; `localhost` names this host"
+    )
+)]
 pub fn on_loopback(host: &str) -> bool {
     let address = host
         .strip_prefix('[')

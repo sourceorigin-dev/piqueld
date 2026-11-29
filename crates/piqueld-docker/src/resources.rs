@@ -178,6 +178,13 @@ impl BollardDocker {
             .into_iter()
             .filter_map(|network| {
                 let runtime_configuration_matches = Self::network_configuration_matches(&network);
+                #[cfg_attr(
+                    dylint_lib = "standard_lints",
+                    expect(
+                        string_literal_logic,
+                        reason = "a network endpoint's name is free text; Swarm names its load balancer's `lb-…`"
+                    )
+                )]
                 let in_use = network.containers.as_ref().is_some_and(|containers| {
                     containers
                         .keys()

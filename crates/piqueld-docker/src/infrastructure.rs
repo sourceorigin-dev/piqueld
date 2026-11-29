@@ -83,25 +83,25 @@ impl Infrastructure {
         })
     }
 
-    /// `path` under the pinned [`API_VERSION`], except `/version`, so an
-    /// engine too old for it still reports its version instead of rejecting
-    /// the request.
+    /// Sends one request with an optional JSON `body` to `path` under the
+    /// pinned [`API_VERSION`] and returns the bytes of a successful response.
     ///
     /// ```text
     /// /containers/gateway/json -> /v1.48/containers/gateway/json
-    /// /version                 -> /version
     /// ```
-    fn versioned(path: &str) -> String {
-        if path == "/version" {
-            path.to_owned()
-        } else {
-            format!("/v{API_VERSION}{path}")
-        }
+    async fn request(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<Vec<u8>, WireError> {
+        self.exchange(method, &format!("/v{API_VERSION}{path}"), body)
+            .await
     }
 
-    /// Sends one request with an optional JSON `body` to the [versioned
-    /// path](Self::versioned) and returns the bytes of a successful response.
-    async fn request(
+    /// Sends one request with an optional JSON `body` to the engine's own
+    /// `path`, unversioned, and returns the bytes of a successful response.
+    async fn exchange(
         &self,
         method: Method,
         path: &str,
@@ -115,7 +115,7 @@ impl Infrastructure {
         self.docker
             .engine_exchange(
                 method,
-                &Self::versioned(path),
+                path,
                 body,
                 BollardDocker::read_response::<MAX_RESPONSE_BYTES>,
             )
@@ -163,14 +163,19 @@ impl Infrastructure {
         serde_json::from_slice(bytes).map_err(|source| DockerError::request(operation, source))
     }
 
-    /// The engine's versions, as `GET /version` reports them.
+    /// The engine's versions, as `GET /version` reports them. The path is
+    /// unversioned, so an engine too old for [`API_VERSION`] still reports
+    /// its version instead of rejecting the request.
     ///
     /// # Errors
     /// The failed request.
     pub async fn version(&self) -> Result<EngineVersion, DockerError> {
-        let version = self
-            .send("read Docker version", Method::GET, "/version", None)
-            .await?;
+        const OPERATION: &str = "read Docker version";
+        let bytes = self
+            .exchange(Method::GET, "/version", None)
+            .await
+            .map_err(|error| error.sanitized(OPERATION))?;
+        let version = Self::decode(OPERATION, &bytes)?;
         let field = |name: &str| version[name].as_str().unwrap_or_default().to_owned();
         Ok(EngineVersion {
             engine: field("Version"),

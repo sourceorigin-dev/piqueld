@@ -61,6 +61,13 @@ impl HealthProbe {
 
     /// Whether a config reference mounts a file at the probe's path, which
     /// no service file may use.
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "a mounted file's path is free text; piqueld's probe is at a known one"
+        )
+    )]
     pub(super) fn at_probe_path(config: &TaskSpecContainerSpecConfigs) -> bool {
         config.file.as_ref().and_then(|file| file.name.as_deref())
             == Some(piqueld_probe::CONTAINER_PATH)

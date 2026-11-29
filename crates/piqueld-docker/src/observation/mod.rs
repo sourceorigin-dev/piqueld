@@ -7,6 +7,7 @@ use super::{
     NANOSECONDS_PER_SECOND, NetworkAttachment, ObservedMount, ObservedService, ObservedTask,
     ResourceLimits, ServiceSpec, TaskDiagnostic, TaskSpecContainerSpec, TaskState,
 };
+use crate::wire::LoopbackUrl;
 use bollard::models::{HealthStatusEnum, ServiceSpecUpdateConfigOrderEnum};
 use piqueld_core::manifest::{HealthTiming, RolloutOrder, RolloutPolicy, ServiceSecurity};
 use piqueld_core::resource::{RuntimeMessage, TELEMETRY_TARGET, TelemetryMount};
@@ -230,6 +231,13 @@ impl BollardDocker {
     }
 
     /// Returns the ingress range injected into an authored specification.
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "an environment variable's name is free text; piqueld injects the ingress range under a known one"
+        )
+    )]
     pub(super) fn spec_ingress_proxies(spec: &ServiceSpec) -> Option<&str> {
         spec.task_template
             .as_ref()?
@@ -282,6 +290,13 @@ impl BollardDocker {
     /// container's user, which is empty without one. Any such mount is
     /// reported, so one on a service that receives no telemetry, with a user
     /// or not, is `telemetry` drift.
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "a mount's target is a free-form path; piqueld mounts telemetry at a known one"
+        )
+    )]
     pub(super) fn observed_telemetry(container: &TaskSpecContainerSpec) -> Option<TelemetryMount> {
         container
             .mounts
@@ -523,6 +538,13 @@ impl BollardDocker {
     /// checks. Near matches, such as reordered flags or a timeout differing
     /// from Docker's, stay command checks so that authoring the observed check
     /// reproduces Docker's vector exactly.
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "a health check's executable is a free-form path; piqueld's probe is at a known one"
+        )
+    )]
     fn observed_probe_health(test: &[String], timing: HealthTiming) -> Option<HealthCheck> {
         let (executable, arguments) = test.get(1..)?.split_first()?;
         if executable != piqueld_probe::CONTAINER_PATH {
@@ -540,11 +562,8 @@ impl BollardDocker {
     /// http://127.0.0.1:8080        → port 8080, path /
     /// ```
     fn observed_http_health(url: &str, timing: HealthTiming) -> Option<HealthCheck> {
-        let url = url.strip_prefix("http://127.0.0.1:")?;
-        let (port, path) = url
-            .split_once('/')
-            .map_or((url, "/"), |(port, _)| (port, &url[port.len()..]));
-        Some(Self::http_health(port.parse().ok()?, path.into(), timing))
+        let url = url.parse::<LoopbackUrl>().ok()?;
+        Some(Self::http_health(url.port, url.path, timing))
     }
 
     /// An HTTP check probing `port` at `path` with `timing`.
