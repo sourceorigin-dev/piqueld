@@ -7,7 +7,8 @@
 //! X-Ovh-Signature: "$1$" + hex(sha1(secret + "+" + consumer + "+" + METHOD + "+" + url + "+" + body + "+" + time))
 //! ```
 use super::{ApiError, Found, Provider, Record, RecordId, Zone, send};
-use crate::{Credential, CredentialError, CredentialFile, schema_from_raw};
+use crate::{Credential, CredentialFile, schema_from_raw};
+use piqueld_core::ErrorChain as _;
 use piqueld_core::manifest::Hostname;
 use reqwest::Method;
 use serde::{Deserialize, de::DeserializeOwned};
@@ -115,16 +116,16 @@ struct RawOvh {
 schema_from_raw!(Ovh => RawOvh);
 
 impl TryFrom<RawOvh> for Ovh {
-    type Error = CredentialError;
+    type Error = String;
     fn try_from(raw: RawOvh) -> Result<Self, Self::Error> {
         Ok(Self {
             endpoint: raw.endpoint,
-            application_key: Credential::read("application_key", raw.application_key_file)?,
-            application_secret: Credential::read(
-                "application_secret",
-                raw.application_secret_file,
-            )?,
-            consumer_key: Credential::read("consumer_key", raw.consumer_key_file)?,
+            application_key: Credential::read("application_key", raw.application_key_file)
+                .map_err(|error| error.chain())?,
+            application_secret: Credential::read("application_secret", raw.application_secret_file)
+                .map_err(|error| error.chain())?,
+            consumer_key: Credential::read("consumer_key", raw.consumer_key_file)
+                .map_err(|error| error.chain())?,
             api: raw.endpoint.url().into(),
             clock: Clock::default(),
         })

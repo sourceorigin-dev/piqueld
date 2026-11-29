@@ -75,10 +75,9 @@ pub enum TailnetError {
         "failed to obtain the tailnet HTTPS certificate; enable HTTPS certificates for the tailnet"
     )]
     Certificate(#[source] LocalApiError),
-    /// The certificate's leaf could not be read. Its text already names the
-    /// failing part, so it is not repeated as a source.
-    #[error("invalid {0}")]
-    InvalidCertificate(LeafError),
+    /// The certificate's leaf could not be read.
+    #[error("invalid {}", .0.part())]
+    InvalidCertificate(#[source] LeafError),
     /// The loopback listener the HTTPS port forwards to could not be bound.
     #[error("failed to bind the tailnet forwarding listener")]
     BindForwarder(#[source] io::Error),

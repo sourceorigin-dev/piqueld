@@ -67,11 +67,12 @@ pub enum UnixHttpError {
     #[error(transparent)]
     Request(#[from] hyper::http::Error),
     /// The response body failed or exceeded its limit.
-    #[error("read bounded {path} response: {cause}")]
+    #[error("read bounded {path} response")]
     Body {
         /// Request path.
         path: String,
         /// The read failure.
+        #[source]
         cause: Box<dyn std::error::Error + Send + Sync>,
     },
     /// The request took longer than its timeout.

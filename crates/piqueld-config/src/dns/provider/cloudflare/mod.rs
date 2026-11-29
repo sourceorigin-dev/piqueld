@@ -1,6 +1,7 @@
 //! Cloudflare API v4 with a bearer token scoped to Zone:Read and DNS:Edit.
 use super::{ApiError, Found, Provider, Record, RecordId, Zone, send};
-use crate::{Credential, CredentialError, CredentialFile, schema_from_raw};
+use crate::{Credential, CredentialFile, schema_from_raw};
+use piqueld_core::ErrorChain as _;
 use piqueld_core::manifest::Hostname;
 use serde::Deserialize;
 use serde_json::json;
@@ -39,10 +40,11 @@ struct RawCloudflare {
 schema_from_raw!(Cloudflare => RawCloudflare);
 
 impl TryFrom<RawCloudflare> for Cloudflare {
-    type Error = CredentialError;
+    type Error = String;
     fn try_from(raw: RawCloudflare) -> Result<Self, Self::Error> {
         Ok(Self {
-            api_token: Credential::read("api_token", raw.api_token_file)?,
+            api_token: Credential::read("api_token", raw.api_token_file)
+                .map_err(|error| error.chain())?,
             api: API.into(),
         })
     }

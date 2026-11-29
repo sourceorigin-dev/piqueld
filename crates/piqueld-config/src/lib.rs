@@ -21,6 +21,7 @@ pub use listeners::ListenError;
 pub use telemetry::{Headers, HeadersError, OtlpEndpoint, TelemetryConfig};
 pub use tunnel::{TunnelConfig, TunnelConfigError, TunnelCredentials};
 
+use piqueld_core::ErrorChain as _;
 use piqueld_core::TomlDiagnostic;
 use piqueld_core::names::{DNS_LABEL, is_label};
 use piqueld_core::settings::{ConfiguredSettings, Requirement};
@@ -537,7 +538,7 @@ impl Default for RawPrivateIngressConfig {
 }
 
 impl TryFrom<RawPrivateIngressConfig> for PrivateIngressConfig {
-    type Error = CredentialError;
+    type Error = String;
     fn try_from(raw: RawPrivateIngressConfig) -> Result<Self, Self::Error> {
         Ok(Self {
             enabled: raw.enabled,
@@ -545,7 +546,8 @@ impl TryFrom<RawPrivateIngressConfig> for PrivateIngressConfig {
             auth_key: raw
                 .auth_key_file
                 .map(|file| Credential::read("auth_key", file))
-                .transpose()?,
+                .transpose()
+                .map_err(|error| error.chain())?,
             dashboard_hostname: raw.dashboard_hostname,
         })
     }

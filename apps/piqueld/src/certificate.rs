@@ -9,16 +9,28 @@ pub(crate) struct Validity {
     pub(crate) not_after_ms: i64,
 }
 
-/// Why a chain's leaf certificate could not be read. Callers prefix their own
-/// verb, as in "invalid certificate PEM: ...".
+/// Why a chain's leaf certificate could not be read. Its text is the parser's;
+/// callers keep it as their source and name the failing [`part`](Self::part)
+/// after their own verb, as in "invalid certificate PEM: ...".
 #[derive(Debug, thiserror::Error)]
 pub enum LeafError {
     /// The first PEM block could not be decoded.
-    #[error("certificate PEM: {0}")]
+    #[error(transparent)]
     Pem(x509_parser::nom::Err<x509_parser::error::PEMError>),
     /// The first PEM block is not an X.509 certificate.
-    #[error("certificate: {0}")]
+    #[error(transparent)]
     X509(x509_parser::nom::Err<x509_parser::error::X509Error>),
+}
+
+impl LeafError {
+    /// The part of the chain that failed: `certificate PEM` or `certificate`.
+    #[must_use]
+    pub const fn part(&self) -> &'static str {
+        match self {
+            Self::Pem(_) => "certificate PEM",
+            Self::X509(_) => "certificate",
+        }
+    }
 }
 
 impl Validity {
