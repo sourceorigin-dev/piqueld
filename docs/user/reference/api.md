@@ -124,7 +124,7 @@ when the complete normalized manifest is needed.
 | DELETE | `/api/v1/system/settings/{key}` | Reset a daemon setting to its default, at once (`settings:manage`); 404 `setting_unknown` |
 | GET | `/api/v1/system/checks` | Installation checks, each `pass`, `warn`, `fail` or `skip` with a next step (`system:read`); see [`piquelctl doctor`](cli.md#installation-checks) |
 | POST | `/api/v1/system/dns/refresh` | Check DNS provider credentials and zones now (`system:operate`); returns `DnsStatus`, empty without `system:read` |
-| POST | `/api/v1/system/builder/check` | Check that the [build machine](configuration.md#build-machine)'s BuildKit daemon answers now (`system:operate`); returns that `BuilderCheck`, which names no address and becomes the status's latest check, or 404 `builder_not_configured` without a build machine |
+| POST | `/api/v1/system/builder/check` | Check that the [build machine](configuration.md#build-machine)'s BuildKit daemon and its registry answer now (`system:operate`); returns that `BuilderCheck`, which names no address and becomes the status's latest check, or 404 `builder_not_configured` without a build machine |
 | GET | `/api/v1/openapi.json` | Generated API schema |
 | GET | `/api/v1/applications?name=…` | Paginated application summaries (up to 100 per page), each environment with its `status` and `latest_operation`; `name` returns only the application with exactly that name |
 | GET | `/api/v1/applications/{id}` | Full latest accepted application intent and its environments, with `drift`: how they differ from the environments the saved manifest [declares](manifest.md#declared-environments) |

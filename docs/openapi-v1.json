@@ -1776,7 +1776,7 @@
         "type": "string"
       },
       "BuilderCheck": {
-        "description": "One check of a build machine's `BuildKit` daemon.",
+        "description": "One check of a build machine's `BuildKit` daemon and its build registry.",
         "properties": {
           "checked_at_ms": {
             "description": "When it was checked, in Unix milliseconds.",
@@ -1784,12 +1784,12 @@
             "type": "integer"
           },
           "message": {
-            "description": "Why connecting failed, such as a refused connection or a timeout.",
+            "description": "Which did not answer and why, such as\n`build registry: no answer within 5 seconds`.",
             "nullable": true,
             "type": "string"
           },
           "reachable": {
-            "description": "Whether it accepted a connection.",
+            "description": "Whether both accepted a connection.",
             "type": "boolean"
           }
         },
@@ -1800,7 +1800,7 @@
         "type": "object"
       },
       "BuilderStatus": {
-        "description": "A build machine: where it is, and whether its `BuildKit` daemon answered.",
+        "description": "A build machine: where it is, and whether its `BuildKit` daemon and its\nbuild registry answered.",
         "properties": {
           "endpoint": {
             "description": "Its `BuildKit` daemon, as `tcp://host:port`.",
@@ -1814,7 +1814,7 @@
                     "$ref": "#/components/schemas/BuilderCheck"
                   }
                 ],
-                "description": "The latest check of its `BuildKit` daemon, before a build or on\nrequest; absent until the first."
+                "description": "The latest check of its `BuildKit` daemon and its build registry,\nbefore a build or on request; absent until the first."
               },
               {
                 "enum": [
@@ -4142,7 +4142,7 @@
         "description": "Successful API response envelope.",
         "properties": {
           "data": {
-            "description": "One check of a build machine's `BuildKit` daemon.",
+            "description": "One check of a build machine's `BuildKit` daemon and its build registry.",
             "properties": {
               "checked_at_ms": {
                 "description": "When it was checked, in Unix milliseconds.",
@@ -4150,12 +4150,12 @@
                 "type": "integer"
               },
               "message": {
-                "description": "Why connecting failed, such as a refused connection or a timeout.",
+                "description": "Which did not answer and why, such as\n`build registry: no answer within 5 seconds`.",
                 "nullable": true,
                 "type": "string"
               },
               "reachable": {
-                "description": "Whether it accepted a connection.",
+                "description": "Whether both accepted a connection.",
                 "type": "boolean"
               }
             },
@@ -34103,7 +34103,7 @@
     },
     "/api/v1/system/builder/check": {
       "post": {
-        "description": "Connects to its `BuildKit` daemon, as before each build, and returns that\ncheck, which the system status then shows as its latest. It names no\naddress, so it needs no `system:read`. 404 `builder_not_configured` when\nthe host builds images itself.",
+        "description": "Connects to its `BuildKit` daemon and its build registry, as before each\nbuild, and returns that check, which the system status then shows as its\nlatest. It names no address, so it needs no `system:read`. 404\n`builder_not_configured` when the host builds images itself.",
         "operationId": "checkBuilder",
         "responses": {
           "200": {

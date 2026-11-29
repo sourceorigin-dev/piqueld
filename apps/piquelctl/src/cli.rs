@@ -517,7 +517,7 @@ pub(crate) enum DnsCommand {
 /// `piquelctl builder` subcommands.
 #[derive(Debug, Subcommand)]
 pub(crate) enum BuilderCommand {
-    /// Check that the build machine answers now.
+    /// Check that the build machine and its registry answer now.
     ///
     /// The daemon otherwise checks it before each build, and `piquelctl
     /// status` shows the latest check. Fails when the host has no build

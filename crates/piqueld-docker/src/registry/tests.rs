@@ -110,20 +110,37 @@ async fn deletes_by_digest_and_reports_why_the_registry_kept_an_image() {
 
 #[test]
 fn only_a_registry_on_this_hosts_loopback_is_reached_over_http() {
-    for (repository, base) in [
-        ("localhost:5000/piqueld", "http://localhost:5000"),
-        ("127.0.0.1:5000/piqueld", "http://127.0.0.1:5000"),
+    for (repository, base, address) in [
+        (
+            "localhost:5000/piqueld",
+            "http://localhost:5000",
+            "localhost:5000",
+        ),
+        ("localhost/piqueld", "http://localhost", "localhost:80"),
+        (
+            "127.0.0.1:5000/piqueld",
+            "http://127.0.0.1:5000",
+            "127.0.0.1:5000",
+        ),
         (
             "registry.example.ts.net:5000/piqueld",
             "https://registry.example.ts.net:5000",
+            "registry.example.ts.net:5000",
         ),
-        ("registry.example/team/piqueld", "https://registry.example"),
+        (
+            "registry.example/team/piqueld",
+            "https://registry.example",
+            "registry.example:443",
+        ),
     ] {
         let registry = BuildRegistry::new(
             BuildRepository::try_from(repository.to_owned()).expect("the repository parses"),
         )
         .expect("the registry builds");
-        assert_eq!(registry.base(), base);
+        assert_eq!(
+            (registry.base().as_str(), registry.address().as_str()),
+            (base, address)
+        );
     }
 }
 

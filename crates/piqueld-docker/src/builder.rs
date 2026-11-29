@@ -16,16 +16,44 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::process::Command;
 
-/// A build machine whose `BuildKit` daemon did not accept a connection
-/// before a build.
+/// A build machine whose `BuildKit` daemon, or the build registry it pushes
+/// to, did not accept a connection before a build.
 #[derive(Debug, thiserror::Error)]
-#[error("the build machine's BuildKit daemon at {address} is unreachable")]
+#[error("the build machine's {part} at {address} is unreachable")]
 pub struct BuilderUnavailable {
+    /// Which of the two did not answer.
+    pub(crate) part: BuildPart,
     /// The `host:port` tried.
     pub(crate) address: String,
     /// Why connecting failed.
     #[source]
     pub(crate) source: std::io::Error,
+}
+
+impl BuilderUnavailable {
+    /// What did not answer and why, without its address, which only
+    /// `system:read` may see: `build registry: no answer within 5 seconds`.
+    pub(crate) fn reason(&self) -> String {
+        format!("{}: {}", self.part, self.source)
+    }
+}
+
+/// A part of a build machine that a build needs to reach.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum BuildPart {
+    /// The `BuildKit` daemon that runs the build.
+    BuildKit,
+    /// The registry the build pushes its image to, `build.repository`'s.
+    Registry,
+}
+
+impl std::fmt::Display for BuildPart {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::BuildKit => "BuildKit daemon",
+            Self::Registry => "build registry",
+        })
+    }
 }
 
 /// Why a build machine could not be registered with Buildx.
@@ -54,7 +82,8 @@ pub struct RemoteBuilder {
     /// Where the build machine pushes images, and a client of that
     /// registry.
     pub(super) registry: crate::BuildRegistry,
-    /// The latest check of its `BuildKit` daemon; see [`Self::probe`].
+    /// The latest check of its `BuildKit` daemon and its build registry; see
+    /// [`Self::probe`].
     last_check: parking_lot::Mutex<Option<piqueld_core::api::BuilderCheck>>,
 }
 
@@ -65,8 +94,9 @@ impl RemoteBuilder {
 
     /// The builder's name in Buildx.
     const NAME: &str = "piqueld";
-    /// Longest a connection to the build machine may take before it counts
-    /// as unreachable. Buildx itself waits about 20 seconds.
+    /// Longest a connection to the build machine's `BuildKit` daemon, or to
+    /// its build registry, may take before it counts as unreachable. Buildx
+    /// itself waits about 20 seconds.
     const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
     /// Registers `remote`'s `BuildKit` daemon in `<data_dir>/buildx`, replacing
@@ -98,8 +128,9 @@ impl RemoteBuilder {
         Ok(builder)
     }
 
-    /// Checks that the build machine's `BuildKit` daemon accepts a
-    /// connection, as before a build; see [`Self::connect`].
+    /// Checks that the build machine's `BuildKit` daemon and its build
+    /// registry accept a connection, as before a build; see
+    /// [`Self::connect`].
     ///
     /// # Errors
     /// Returns why it could not be reached.
@@ -107,28 +138,49 @@ impl RemoteBuilder {
         self.connect().await.1
     }
 
-    /// Checks the build machine's `BuildKit` daemon on request, returning
-    /// this check; see [`Self::connect`].
+    /// Checks the build machine's `BuildKit` daemon and its build registry
+    /// on request, returning this check; see [`Self::connect`].
     pub async fn check(&self) -> piqueld_core::api::BuilderCheck {
         self.connect().await.0
     }
 
-    /// Connects to the build machine's `BuildKit` daemon, waiting up to
-    /// [`Self::PROBE_TIMEOUT`], and keeps the check as the latest for
-    /// [`Self::status`]. It checks only `BuildKit`: the build registry is
-    /// reached by the engine, and by image cleanup.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "`Elapsed` carries nothing the timeout variant does not already say"
-    )]
+    /// Connects to the build machine's `BuildKit` daemon and to its build
+    /// registry at once, waiting up to [`Self::PROBE_TIMEOUT`] for each, and
+    /// keeps the check as the latest for [`Self::status`]. A build needs
+    /// both: the registry is where it pushes its image, and where this host
+    /// then pulls it from. The first to fail is reported, without waiting for
+    /// the other, and the `BuildKit` daemon when both fail at once, as when
+    /// the build machine is off.
     async fn connect(
         &self,
     ) -> (
         piqueld_core::api::BuilderCheck,
         Result<(), BuilderUnavailable>,
     ) {
-        let address = self.endpoint.address();
-        let result = tokio::time::timeout(Self::PROBE_TIMEOUT, Self::reach(address))
+        let registry = self.registry.address();
+        let result = tokio::try_join!(
+            biased;
+            Self::reach_within(BuildPart::BuildKit, self.endpoint.address()),
+            Self::reach_within(BuildPart::Registry, &registry),
+        )
+        .map(drop);
+        let check = piqueld_core::api::BuilderCheck {
+            reachable: result.is_ok(),
+            checked_at_ms: crate::now_ns() / 1_000_000,
+            message: result.as_ref().err().map(BuilderUnavailable::reason),
+        };
+        *self.last_check.lock() = Some(check.clone());
+        (check, result)
+    }
+
+    /// Connects to `part` at `address`, waiting up to
+    /// [`Self::PROBE_TIMEOUT`]; see [`Self::reach`].
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "`Elapsed` carries nothing the timeout variant does not already say"
+    )]
+    async fn reach_within(part: BuildPart, address: &str) -> Result<(), BuilderUnavailable> {
+        tokio::time::timeout(Self::PROBE_TIMEOUT, Self::reach(address))
             .await
             .map_err(|_| {
                 std::io::Error::new(
@@ -137,18 +189,11 @@ impl RemoteBuilder {
                 )
             })
             .flatten()
-            .map(drop)
             .map_err(|source| BuilderUnavailable {
+                part,
                 address: address.to_owned(),
                 source,
-            });
-        let check = piqueld_core::api::BuilderCheck {
-            reachable: result.is_ok(),
-            checked_at_ms: crate::now_ns() / 1_000_000,
-            message: result.as_ref().err().map(|error| error.source.to_string()),
-        };
-        *self.last_check.lock() = Some(check.clone());
-        (check, result)
+            })
     }
 
     /// Where the build machine is, and its latest check.
@@ -210,15 +255,17 @@ impl RemoteBuilder {
 mod tests {
     use super::*;
     use piqueld_core::build_machine::BuildRepository;
+    use std::net::SocketAddr;
 
-    /// A builder whose `BuildKit` daemon listens at `daemon`.
-    fn builder(daemon: std::net::SocketAddr) -> RemoteBuilder {
+    /// A builder whose `BuildKit` daemon listens at `daemon`, pushing to a
+    /// registry at `registry`.
+    fn builder(daemon: SocketAddr, registry: SocketAddr) -> RemoteBuilder {
         RemoteBuilder {
             config: PathBuf::from("/var/lib/piqueld/buildx"),
             endpoint: BuilderEndpoint::try_from(format!("tcp://{daemon}"))
                 .expect("the builder endpoint parses"),
             registry: crate::BuildRegistry::new(
-                BuildRepository::try_from("registry.example.ts.net:5000/piqueld".to_owned())
+                BuildRepository::try_from(format!("{registry}/piqueld"))
                     .expect("the builder repository parses"),
             )
             .expect("the build registry builds"),
@@ -226,25 +273,38 @@ mod tests {
         }
     }
 
+    /// An address that accepts connections, while `listener` lives.
+    async fn listening() -> (tokio::net::TcpListener, SocketAddr) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("the listener binds");
+        let address = listener.local_addr().expect("the listener has an address");
+        (listener, address)
+    }
+
+    /// An address that refuses connections.
+    async fn closed() -> SocketAddr {
+        listening().await.1
+    }
+
     #[test]
     fn builds_run_on_the_builder_for_the_engines_platform_and_push_under_their_tag() {
+        let address = "127.0.0.1:1234".parse().expect("the address parses");
         assert_eq!(
-            builder("127.0.0.1:1234".parse().expect("the address parses"))
-                .options("linux/arm64", "instance-1.0a"),
+            builder(address, address).options("linux/arm64", "instance-1.0a"),
             [
                 "--builder=piqueld",
                 "--platform=linux/arm64",
-                "--output=type=image,name=registry.example.ts.net:5000/piqueld:instance-1.0a,push=true",
+                "--output=type=image,name=127.0.0.1:1234/piqueld:instance-1.0a,push=true",
             ]
         );
     }
 
     #[tokio::test]
-    async fn a_build_machine_is_reachable_once_its_daemon_accepts_connections() {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("the listener binds");
-        let reachable = builder(listener.local_addr().expect("the listener has an address"));
+    async fn a_build_machine_is_reachable_once_its_daemon_and_its_registry_accept_connections() {
+        let (_daemon, daemon) = listening().await;
+        let (_registry, registry) = listening().await;
+        let reachable = builder(daemon, registry);
         assert_eq!(reachable.status().last_check, None);
         reachable.probe().await.expect("the probe runs");
         assert!(
@@ -254,25 +314,38 @@ mod tests {
                 .expect("the probe recorded a check")
                 .reachable
         );
-        let closed = tokio::net::TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("the listener binds")
-            .local_addr()
-            .expect("the listener has an address");
-        let unreachable = builder(closed);
-        let error = unreachable
-            .probe()
-            .await
-            .expect_err("the unreachable builder fails its probe");
-        assert_eq!(
-            error.to_string(),
-            format!("the build machine's BuildKit daemon at {closed} is unreachable")
-        );
-        let check = unreachable
-            .status()
-            .last_check
-            .expect("the probe recorded a check");
-        assert!(!check.reachable);
-        assert_eq!(check.message, Some(error.source.to_string()));
+        let (closed_daemon, closed_registry) = (closed().await, closed().await);
+        for (part, unreachable, closed) in [
+            (
+                BuildPart::BuildKit,
+                builder(closed_daemon, registry),
+                closed_daemon,
+            ),
+            (
+                BuildPart::Registry,
+                builder(daemon, closed_registry),
+                closed_registry,
+            ),
+            (
+                BuildPart::BuildKit,
+                builder(closed_daemon, closed_registry),
+                closed_daemon,
+            ),
+        ] {
+            let error = unreachable
+                .probe()
+                .await
+                .expect_err("the unreachable part fails the probe");
+            assert_eq!(
+                error.to_string(),
+                format!("the build machine's {part} at {closed} is unreachable")
+            );
+            let check = unreachable
+                .status()
+                .last_check
+                .expect("the probe recorded a check");
+            assert!(!check.reachable);
+            assert_eq!(check.message, Some(format!("{part}: {}", error.source)));
+        }
     }
 }

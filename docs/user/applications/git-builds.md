@@ -361,7 +361,7 @@ prints the earlier part.
   SSH URL, such as `git@github.com:example/notes.git`, and a key instead.
 - **The deployment fails with `builder_unavailable`.** The host has a [build
   machine](../reference/configuration.md#build-machine), and could not reach
-  its BuildKit daemon. Start the build machine, then deploy again, or run
+  its BuildKit daemon or its registry. Start them, then deploy again, or run
   `piquelctl env reconcile <app> <environment>`.
 - **A Git setting of the host doesn't apply,** such as a rule rewriting
   GitHub URLs to SSH. Git ignores `/etc/gitconfig`: add the setting to the

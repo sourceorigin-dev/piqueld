@@ -28,9 +28,9 @@ impl Client {
         self.generated.refresh_dns().data().await
     }
 
-    /// Checks the build machine's `BuildKit` daemon now, returning that
-    /// check. Fails with `builder_not_configured` when the host builds images
-    /// itself.
+    /// Checks the build machine's `BuildKit` daemon and its build registry
+    /// now, returning that check. Fails with `builder_not_configured` when the
+    /// host builds images itself.
     ///
     /// # Errors
     /// Returns [`ClientError`] when transport, decoding, or API response handling fails.

@@ -310,7 +310,7 @@ async fn check_builder(client: &Client, console: &mut Console) -> Result<()> {
     } else {
         Err(CliError::new(
             ErrorKind::Unhealthy,
-            "the build machine is unreachable; start it, then check again",
+            "the build machine or its registry is unreachable; start it, then check again",
         ))
     }
 }

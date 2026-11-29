@@ -31,7 +31,7 @@ Where images build.
 
 Type: `"fail"` or `"local"`. Default: `"fail"`.
 
-What a deployment that has to build does while the build machine can't be reached: `fail`, the default, fails it with `builder_unavailable`, and `local` builds on this host's Docker Engine instead, where a build competes with the applications the host runs.
+What a deployment that has to build does while the build machine or its registry can't be reached: `fail`, the default, fails it with `builder_unavailable`, and `local` builds on this host's Docker Engine instead, where a build competes with the applications the host runs.
 
 ## `build_history` section
 

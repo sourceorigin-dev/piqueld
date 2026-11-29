@@ -299,14 +299,15 @@ The build machine only has to be reachable while a deployment builds; see
 [what works while it is
 off](../applications/build-machine.md#while-the-build-machine-is-off).
 
-Before each build, the host checks that the BuildKit daemon accepts a
-connection, for up to 5 seconds. `unavailable` says what happens when it
-doesn't:
+Before each build, the host checks that the BuildKit daemon and the
+registry in `repository` accept a connection, for up to 5 seconds each.
+`unavailable` says what happens when either doesn't:
 
 - `fail`, the default, fails the deployment with `builder_unavailable`.
   Nothing retries it: deploy again, or run `piquelctl env reconcile <app>
-  <environment>`, once the build machine is back. It counts as a build
-  failure for [notifications](../operations/notifications.md).
+  <environment>`, once the build machine and its registry are back. It
+  counts as a build failure for
+  [notifications](../operations/notifications.md).
 - `local` builds the image on the host's Docker Engine instead, as without a
   build machine, and the build's output says so. A build then competes with
   the applications the host runs.
