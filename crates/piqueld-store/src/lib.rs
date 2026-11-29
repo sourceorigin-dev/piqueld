@@ -1060,7 +1060,7 @@ impl Paging {
     /// ```
     fn cursor(cursor: Option<&str>) -> Result<Option<&str>, StoreError> {
         cursor
-            .map(|cursor| cursor.strip_prefix("v1:").ok_or(StoreError::InvalidInput))
+            .map(|cursor| Cursor::parse(cursor).map(Cursor::key))
             .transpose()
     }
 
@@ -1079,7 +1079,7 @@ impl Paging {
         key: impl FnOnce(&R) -> K,
     ) -> Option<String> {
         if self.truncate(rows) {
-            rows.last().map(|row| format!("v1:{}", key(row)))
+            rows.last().map(|row| Cursor::after(key(row)))
         } else {
             None
         }
@@ -1146,6 +1146,32 @@ impl<'a> CreationCursor<'a> {
 impl std::fmt::Display for CreationCursor<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}:{}", self.created_at_ms, self.id)
+    }
+}
+
+/// An opaque page cursor, `v1:<key>`, naming the last row already returned.
+#[derive(Clone, Copy)]
+struct Cursor<'a>(&'a str);
+
+impl<'a> Cursor<'a> {
+    /// What every cursor starts with.
+    const PREFIX: &'static str = "v1:";
+
+    /// The cursor `text` is, or [`StoreError::InvalidInput`].
+    fn parse(text: &'a str) -> Result<Self, StoreError> {
+        text.strip_prefix(Self::PREFIX)
+            .map(Self)
+            .ok_or(StoreError::InvalidInput)
+    }
+
+    /// The cursor after the row `key` names.
+    fn after(key: impl std::fmt::Display) -> String {
+        format!("{}{key}", Self::PREFIX)
+    }
+
+    /// The key of the last row returned.
+    fn key(self) -> &'a str {
+        self.0
     }
 }
 
