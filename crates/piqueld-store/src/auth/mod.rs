@@ -13,6 +13,7 @@ pub use security::SecurityEvent;
 use super::{
     Actor, Attribution, AuditPrincipal, AuditRequest, Author, Store, StoreError, now_secs,
 };
+use crate::CorruptCause;
 use access::{Authority, Caller, Holder};
 pub use lineage::Cascade;
 use lineage::{AccountRoots, Issued};
@@ -34,7 +35,9 @@ fn binding(stored: Option<String>) -> Result<Option<TailnetBinding>, StoreError>
         .map(TailnetBinding::try_from)
         .transpose()
         .map_err(|reason| {
-            StoreError::CorruptSource(format!("auth_credentials.tailnet: {reason}").into())
+            StoreError::corrupt(CorruptCause::Described(format!(
+                "auth_credentials.tailnet: {reason}"
+            )))
         })
 }
 

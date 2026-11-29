@@ -9,8 +9,10 @@ mod audit;
 mod auth;
 mod backup;
 mod build;
+mod cause;
 mod deployment;
 mod environment;
+pub use cause::{CorruptCause, InputCause, SchemaCause};
 pub use environment::EnvironmentError;
 mod history;
 mod images;
@@ -83,7 +85,6 @@ use sqlx::{
     },
 };
 use std::{
-    error::Error as StdError,
     fs,
     path::Path,
     str::FromStr,
@@ -134,7 +135,7 @@ pub enum StoreError {
     SchemaMismatch,
     /// Schema metadata could not be read or decoded.
     #[error("database schema is incompatible")]
-    SchemaMismatchSource(#[source] Box<dyn StdError + Send + Sync>),
+    SchemaMismatchSource(#[source] SchemaCause),
     /// The configured database path could not be prepared safely.
     #[error("database path could not be prepared")]
     PathSource(#[source] std::io::Error),
@@ -196,7 +197,7 @@ pub enum StoreError {
     Corrupt,
     /// Persisted state could not be decoded into its domain representation.
     #[error("stored application state is corrupt")]
-    CorruptSource(#[source] Box<dyn StdError + Send + Sync>),
+    CorruptSource(#[source] CorruptCause),
     /// The requested durable state transition is illegal.
     #[error("illegal durable state transition")]
     IllegalTransition,
@@ -208,7 +209,7 @@ pub enum StoreError {
     HistoryExpired,
     /// Repository input could not be converted to its bounded representation.
     #[error("repository input is invalid")]
-    InvalidInputSource(#[source] Box<dyn StdError + Send + Sync>),
+    InvalidInputSource(#[source] InputCause),
 }
 
 /// Describes environments in an error message.
@@ -249,18 +250,18 @@ impl StoreError {
     }
 
     /// Wraps a decoding failure for persisted state that should always be valid.
-    fn corrupt(source: impl StdError + Send + Sync + 'static) -> Self {
-        Self::CorruptSource(Box::new(source))
+    fn corrupt(source: impl Into<CorruptCause>) -> Self {
+        Self::CorruptSource(source.into())
     }
 
     /// Wraps a failure to read or convert schema version metadata.
-    fn schema_mismatch(source: impl StdError + Send + Sync + 'static) -> Self {
-        Self::SchemaMismatchSource(Box::new(source))
+    fn schema_mismatch(source: impl Into<SchemaCause>) -> Self {
+        Self::SchemaMismatchSource(source.into())
     }
 
     /// Wraps a caller-supplied value that failed conversion or parsing.
-    fn invalid_input(source: impl StdError + Send + Sync + 'static) -> Self {
-        Self::InvalidInputSource(Box::new(source))
+    fn invalid_input(source: impl Into<InputCause>) -> Self {
+        Self::InvalidInputSource(source.into())
     }
 
     /// Wraps an I/O failure while checking the database path.
@@ -1129,7 +1130,7 @@ impl<'a> CreationCursor<'a> {
     /// Returns `InvalidInput` without a time and an ID that parses as an `I`.
     fn read<I: FromStr>(cursor: Option<&'a str>) -> Result<Self, StoreError>
     where
-        I::Err: StdError + Send + Sync + 'static,
+        I::Err: Into<InputCause>,
     {
         let Some(cursor) = Paging::cursor(cursor)? else {
             return Ok(Self::NEWEST);
