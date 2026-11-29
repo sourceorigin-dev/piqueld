@@ -61,6 +61,35 @@ impl ReleaseRow {
     }
 }
 
+/// Where a page of [`Store::releases`] resumes, written `<created_at_ms>:<id>`:
+/// after the release created at `created_at_ms` with ID `id`.
+struct ReleaseCursor<'a> {
+    /// Creation time of the page's last release.
+    created_at_ms: i64,
+    /// ID of the page's last release.
+    id: &'a str,
+}
+
+impl<'a> ReleaseCursor<'a> {
+    /// Reads a cursor [`Display`](std::fmt::Display) wrote.
+    /// # Errors
+    /// Returns `InvalidInput` without a time and a valid release ID.
+    fn parse(cursor: &'a str) -> Result<Self, StoreError> {
+        let (created, id) = cursor.split_once(':').ok_or(StoreError::InvalidInput)?;
+        ReleaseId::parse(id).map_err(StoreError::invalid_input)?;
+        Ok(Self {
+            created_at_ms: created.parse().map_err(StoreError::invalid_input)?,
+            id,
+        })
+    }
+}
+
+impl std::fmt::Display for ReleaseCursor<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}:{}", self.created_at_ms, self.id)
+    }
+}
+
 impl Store {
     /// Records the release deployment `id`'s prepared `target` runs, when its
     /// environment records releases, and references it from the deployment.
@@ -137,7 +166,8 @@ impl Store {
             .and_then(|current| current.release))
     }
 
-    /// Lists an application's releases, newest first.
+    /// Lists an application's releases, newest first by creation time, then
+    /// by highest ID.
     /// # Errors
     /// Returns storage, decoding, absence, or invalid cursor errors.
     pub async fn releases(
@@ -148,20 +178,31 @@ impl Store {
     ) -> Result<Page<ReleaseView>, StoreError> {
         self.application(application).await?;
         let paging = Paging::new(limit)?;
-        let before = Paging::cursor(cursor)?;
+        let (before_ms, before_id) = Paging::cursor(cursor)?
+            .map(ReleaseCursor::parse)
+            .transpose()?
+            .map(|before| (before.created_at_ms, before.id))
+            .unzip();
         let application = application.as_str();
         let mut snapshot = self.snapshot().await?;
         let mut rows = sqlx::query_as!(
             ReleaseRow,
-            r#"SELECT id AS "id!",application_id,content_hash,release_json,created_at_ms FROM releases WHERE application_id=?1 AND (?2 IS NULL OR id<?2) ORDER BY id DESC LIMIT ?3"#,
+            r#"SELECT id AS "id!",application_id,content_hash,release_json,created_at_ms FROM releases WHERE application_id=?1 AND (?2 IS NULL OR (created_at_ms,id)<(?2,?3)) ORDER BY created_at_ms DESC,id DESC LIMIT ?4"#,
             application,
-            before,
+            before_ms,
+            before_id,
             paging.fetch
         )
         .fetch_all(&mut *snapshot)
         .await
         .map_err(StoreError::database)?;
-        let next_cursor = paging.next_cursor(&mut rows, |row| row.id.clone());
+        let next_cursor = paging.next_cursor(&mut rows, |row| {
+            ReleaseCursor {
+                created_at_ms: row.created_at_ms,
+                id: &row.id,
+            }
+            .to_string()
+        });
         let mut items = Vec::with_capacity(rows.len());
         for row in rows {
             items.push(row.view(&mut snapshot).await?);

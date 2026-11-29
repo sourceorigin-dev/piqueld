@@ -195,3 +195,40 @@ async fn a_release_recorded_with_the_clock_behind_comes_after_the_newest() {
             .expect("list release times succeeds");
     assert_eq!(created, [ahead, ahead + 1]);
 }
+
+#[tokio::test]
+async fn releases_page_newest_first_by_creation_time_not_by_id() {
+    let (_temp, store) = Store::temporary().await;
+    let (application, production, _) = save_with_staging(&store).await;
+    let first = prepare(&store, &production, pulled('a')).await;
+    let second = prepare(&store, &production, pulled('b')).await;
+    let releases = deployment_releases(&store, &production).await;
+    let release = |deployment: &str| {
+        releases[deployment]
+            .clone()
+            .expect("the deployment has a release")
+    };
+    let (first, second) = (release(&first), release(&second));
+    sqlx::query("UPDATE releases SET created_at_ms=created_at_ms+60000 WHERE id=?1")
+        .bind(first.as_str())
+        .execute(&store.pool)
+        .await
+        .expect("move release time succeeds");
+
+    let newest = store
+        .releases(&application, None, 1)
+        .await
+        .expect("releases succeeds");
+    let older = store
+        .releases(&application, newest.next_cursor.as_deref(), 1)
+        .await
+        .expect("releases after the cursor succeeds");
+    let listed: Vec<_> = newest
+        .items
+        .iter()
+        .chain(&older.items)
+        .map(|release| &release.id)
+        .collect();
+    assert_eq!(listed, [&first, &second]);
+    assert_eq!(older.next_cursor, None);
+}
