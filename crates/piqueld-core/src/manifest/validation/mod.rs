@@ -27,7 +27,7 @@ const MAX_PROCESS_ELEMENTS: usize = 128;
 /// Longest single element of such a list, in bytes.
 const MAX_PROCESS_ELEMENT_BYTES: usize = 4_096;
 /// Most CPU a service may limit itself to, in millicores.
-pub(super) const MAX_CPU_MILLIS: u32 = 1_048_576;
+pub(crate) const MAX_CPU_MILLIS: u32 = 1_048_576;
 /// Accepted replica counts of a service.
 pub const REPLICAS: std::ops::RangeInclusive<u16> = 1..=100;
 /// Most generated secrets an application may declare.
