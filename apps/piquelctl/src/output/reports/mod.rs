@@ -562,9 +562,7 @@ impl ChangeValue {
             Value::String(value) => value.clone(),
             Value::Array(values) => join_or(values.iter().map(Self::prose), "none"),
             Value::Object(values) => {
-                if values.get("type").and_then(Value::as_str) == Some("image")
-                    && let Some(image) = values.get("image").and_then(Value::as_str)
-                {
+                if let Ok(Source::Image { image }) = serde::Deserialize::deserialize(value) {
                     return format!("image {image}");
                 }
                 join_or(
@@ -577,6 +575,17 @@ impl ChangeValue {
             value => value.to_string(),
         }
     }
+}
+
+/// A volume source a setting's object value describes.
+#[derive(serde::Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum Source {
+    /// An image's contents.
+    Image {
+        /// The image reference.
+        image: String,
+    },
 }
 
 mod applications;

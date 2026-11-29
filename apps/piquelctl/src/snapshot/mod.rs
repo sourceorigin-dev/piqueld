@@ -196,8 +196,8 @@ impl Worktree {
         )
         .await?
         .split('\0')
-        .filter_map(|entry| entry.strip_prefix("160000 "))
-        .filter_map(|entry| entry.split_once('\t').map(|(_, path)| path.to_owned()))
+        .filter_map(|entry| entry.parse::<Submodule>().ok())
+        .map(|submodule| submodule.0)
         .collect::<Vec<_>>();
         if !submodules.is_empty() {
             return Err(CliError::new(
@@ -270,6 +270,13 @@ impl Worktree {
     /// SSH keys `id_*`; `*.pem`, `*.key`, `*.p12` and `*.pfx` keys and
     /// certificates; `credentials` and `*credentials.json`, such as gcloud's;
     /// `.npmrc`, `.pypirc`, `.netrc` and `.git-credentials`.
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "a file name is free text; these are the names that usually hold credentials"
+        )
+    )]
     fn secret_name(name: &str) -> bool {
         let name = name.to_ascii_lowercase();
         if name.starts_with(".env") {
@@ -364,7 +371,7 @@ impl Worktree {
             "read the object format",
         )
         .await?;
-        if format != "sha1" {
+        if ObjectFormat::from(format.as_str()) != ObjectFormat::Sha1 {
             return Err(CliError::new(
                 ErrorKind::Input,
                 format!("--local supports SHA-1 repositories only, not {format}"),
@@ -401,8 +408,8 @@ impl Worktree {
         };
         let drivers = drivers
             .lines()
-            .filter_map(|key| key.strip_prefix("filter.")?.rsplit_once('.'))
-            .map(|(driver, _)| driver.to_owned())
+            .filter_map(|key| key.parse::<FilterKey>().ok())
+            .map(|key| key.0)
             .collect::<BTreeSet<_>>();
         let attributes = Git::run_with_input(
             Git::command(&self.root).args(["check-attr", "--stdin", "-z", "filter"]),
@@ -653,6 +660,57 @@ impl Snapshot<'_> {
     /// Where Git writes the snapshot's new objects.
     fn objects(&self) -> PathBuf {
         self.directory.path().join("objects")
+    }
+}
+
+/// A repository's object format, as `git rev-parse --show-object-format`
+/// prints it.
+#[derive(Eq, PartialEq)]
+enum ObjectFormat {
+    /// `sha1`.
+    Sha1,
+    /// `sha256`.
+    Sha256,
+    /// A format a later Git added.
+    Unknown,
+}
+
+impl From<&str> for ObjectFormat {
+    fn from(format: &str) -> Self {
+        match format {
+            "sha1" => Self::Sha1,
+            "sha256" => Self::Sha256,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+/// An entry of `git ls-files --stage` that is a submodule, reduced to its path.
+struct Submodule(String);
+
+impl std::str::FromStr for Submodule {
+    type Err = ();
+
+    fn from_str(entry: &str) -> std::result::Result<Self, ()> {
+        entry
+            .strip_prefix("160000 ")
+            .and_then(|entry| entry.split_once('\t'))
+            .map(|(_, path)| Self(path.to_owned()))
+            .ok_or(())
+    }
+}
+
+/// A `filter.<driver>.<option>` key of `git config`, reduced to its driver.
+struct FilterKey(String);
+
+impl std::str::FromStr for FilterKey {
+    type Err = ();
+
+    fn from_str(key: &str) -> std::result::Result<Self, ()> {
+        key.strip_prefix("filter.")
+            .and_then(|key| key.rsplit_once('.'))
+            .map(|(driver, _)| Self(driver.to_owned()))
+            .ok_or(())
     }
 }
 

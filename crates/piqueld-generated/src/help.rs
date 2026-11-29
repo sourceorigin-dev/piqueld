@@ -32,6 +32,13 @@ impl CommandHelp {
     }
 
     /// Reads a built `command`, the program itself when `root`.
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "a subcommand's name is free text; clap adds `help`, which the reference leaves out"
+        )
+    )]
     fn read(command: &mut Command, root: bool) -> Self {
         let path = command
             .get_bin_name()

@@ -134,6 +134,13 @@ impl Console {
     /// Real stdout/stderr console. Progress animates only when stderr is a
     /// terminal with a non-`dumb` `TERM`; JSON output bypasses ANSI stripping.
     pub(crate) fn new(cli: &Cli) -> Self {
+        #[cfg_attr(
+            dylint_lib = "standard_lints",
+            expect(
+                string_literal_logic,
+                reason = "`TERM` is free text; `dumb` names a terminal without cursor control"
+            )
+        )]
         let terminal =
             io::stderr().is_terminal() && std::env::var("TERM").is_ok_and(|term| term != "dumb");
         let stdout: Writer = if cli.json {

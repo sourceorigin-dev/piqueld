@@ -135,6 +135,13 @@ fn invoked(matches: &clap::ArgMatches) -> clap::Command {
 /// help and version) clap prints its own report; with it, the report is one
 /// `usage` error event, like every other failure.
 fn usage_error(error: &clap::Error) -> ExitCode {
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "a command-line argument is free text; clap rejected these, so they are read by hand"
+        )
+    )]
     let json = std::env::args_os()
         .skip(1)
         .take_while(|argument| argument != "--")
