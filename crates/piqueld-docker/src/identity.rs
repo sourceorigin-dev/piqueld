@@ -5,6 +5,7 @@ use super::{
     DockerError, EnvironmentId, HashMap, INSTANCE_LABEL, ImageSource, MANAGED_LABEL, ResourceKind,
     SERVICE_LABEL, TryStreamExt, docker_resource_name, docker_resource_readable_prefix,
 };
+use crate::Driver;
 use piqueld_core::resource::{LINK_LABEL, label_flag_set};
 
 /// Label Swarm puts on every task container, naming its service's ID.
@@ -113,7 +114,7 @@ impl BollardDocker {
         )
     )]
     pub(super) fn network_configuration_matches(network: &bollard::models::Network) -> bool {
-        network.driver.as_deref() == Some("overlay")
+        network.driver.as_deref().map(Driver::from) == Some(Driver::Overlay)
             && !network.internal.unwrap_or(false)
             && network.attachable.unwrap_or(false)
             && !network.enable_ipv6.unwrap_or(false)
@@ -132,7 +133,7 @@ impl BollardDocker {
 
     /// Checks the local, option-free volume settings supported by piqueld.
     pub(super) fn volume_configuration_matches(volume: &bollard::models::Volume) -> bool {
-        volume.driver == "local"
+        Driver::from(volume.driver.as_str()) == Driver::Local
             && volume.options.is_empty()
             && volume.cluster_volume.is_none()
             && volume.scope.is_none_or(|scope| {
