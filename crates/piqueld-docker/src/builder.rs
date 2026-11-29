@@ -147,7 +147,8 @@ impl RemoteBuilder {
     /// registry at once, waiting up to [`Self::PROBE_TIMEOUT`] for each, and
     /// keeps the check as the latest for [`Self::status`]. A build needs
     /// both: the registry is where it pushes its image, and where this host
-    /// then pulls it from. A `BuildKit` daemon that fails is reported first.
+    /// then pulls it from. The first to fail is reported, without waiting for
+    /// the other.
     async fn connect(
         &self,
     ) -> (
@@ -155,11 +156,11 @@ impl RemoteBuilder {
         Result<(), BuilderUnavailable>,
     ) {
         let registry = self.registry.address();
-        let (buildkit, registry) = tokio::join!(
+        let result = tokio::try_join!(
             Self::reach_within(BuildPart::BuildKit, self.endpoint.address()),
             Self::reach_within(BuildPart::Registry, &registry),
-        );
-        let result = buildkit.and(registry);
+        )
+        .map(drop);
         let check = piqueld_core::api::BuilderCheck {
             reachable: result.is_ok(),
             checked_at_ms: crate::now_ns() / 1_000_000,

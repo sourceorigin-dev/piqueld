@@ -238,7 +238,7 @@ Give each piqueld installation its own repository.
 
 ## Check that it works
 
-On the host, check that BuildKit and the registry answer:
+On the host, check that BuildKit and the registry accept connections:
 
 ```console
 $ piquelctl builder check
