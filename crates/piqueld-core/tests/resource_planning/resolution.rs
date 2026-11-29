@@ -3,7 +3,6 @@
 use piqueld_core::planner::{ActionKind, PlanRequest};
 use piqueld_core::resource::{
     ObservedApplication, ResolutionRequirement, ResolutionSet, ResolvedSource, TaskState,
-    compile_application, preview_resolution,
 };
 use piqueld_core::{DesiredService, Plan, image_repository};
 
@@ -14,16 +13,17 @@ fn image_resolution_is_the_only_pending_compilation_input() {
     let app = application();
     let missing = ResolutionSet::default();
     assert!(
-        matches!(preview_resolution(&app, &missing).as_slice(), [ResolutionRequirement::ResolveImage { service, .. }] if service.as_str() == "web")
+        matches!(app.preview_resolution(&missing).as_slice(), [ResolutionRequirement::ResolveImage { service, .. }] if service.as_str() == "web")
     );
-    let desired = compile_application(&app, &environment(), instance(), &resolutions())
+    let desired = app
+        .compile_application(&environment(), instance(), &resolutions())
         .expect("the application compiles");
     assert_eq!(
         desired.services[0].image().as_str(),
         format!("ghcr.io/example/notes@sha256:{}", "a".repeat(64))
     );
     assert_eq!(
-        preview_resolution(&app, &resolutions()),
+        app.preview_resolution(&resolutions()),
         [] as [ResolutionRequirement; 0]
     );
 }
@@ -32,7 +32,8 @@ fn image_resolution_is_the_only_pending_compilation_input() {
 /// its source.
 #[test]
 fn a_stored_service_image_must_be_its_sources() {
-    let desired = compile_application(&application(), &environment(), instance(), &resolutions())
+    let desired = application()
+        .compile_application(&environment(), instance(), &resolutions())
         .expect("the application compiles");
     let service = &desired.services[0];
     let mut stored = serde_json::to_value(service).expect("the service serializes");
@@ -74,7 +75,7 @@ fn docker_registry_aliases_are_canonicalized() {
 #[test]
 fn preview_plans_splice_resolution_actions_first() {
     let app = application();
-    let unresolved = preview_resolution(&app, &ResolutionSet::default());
+    let unresolved = app.preview_resolution(&ResolutionSet::default());
     let plan = Plan::from_request(
         &PlanRequest::Preview {
             unresolved,
@@ -88,7 +89,8 @@ fn preview_plans_splice_resolution_actions_first() {
     ));
     assert!(!plan.is_blocked());
 
-    let desired = compile_application(&app, &environment(), instance(), &resolutions())
+    let desired = app
+        .compile_application(&environment(), instance(), &resolutions())
         .expect("the application compiles");
     let with_desired = Plan::from_request(
         &PlanRequest::Preview {

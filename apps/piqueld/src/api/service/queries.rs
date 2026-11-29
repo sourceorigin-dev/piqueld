@@ -10,12 +10,10 @@ use piqueld_core::{
         EnvironmentStatusView, EnvironmentView, MAX_PAGE_SIZE, ManifestChange, Page, PlanView,
         RouteUrl, RuntimeCoverage, ServiceRolloutView,
     },
-    compile_application,
     manifest::{
         ApplicationTemplate, Declaration, RenderContext, RenderTarget, Rendering,
         RepositoryManifest, Rollback, ValidatedTemplate,
     },
-    preview_resolution,
 };
 use piqueld_store::{StoreError, StoredApplication, StoredEnvironment};
 
@@ -476,16 +474,12 @@ impl ApplicationService {
         };
         let granted = self.store.telemetry_granted(environment).await?;
         let resolutions = ResolutionSet::default();
-        let unresolved = preview_resolution(app, &resolutions);
+        let unresolved = app.preview_resolution(&resolutions);
         let desired = if unresolved.is_empty() {
-            let mut desired = compile_application(
-                app,
-                environment,
-                self.store.instance_id().clone(),
-                &resolutions,
-            )
-            .map_err(BoundaryError::Compilation)?
-            .with_ingress(self.ingress_enabled());
+            let mut desired = app
+                .compile_application(environment, self.store.instance_id().clone(), &resolutions)
+                .map_err(BoundaryError::Compilation)?
+                .with_ingress(self.ingress_enabled());
             self.store.bind_existing_volumes(&mut desired).await?;
             let desired = self.store.with_links(desired, &observed).await?;
             Some(self.telemetry.project(desired, granted))

@@ -3,7 +3,7 @@
 use super::{
     APPLICATION_LABEL, BTreeMap, BollardDocker, BollardResult, CreateImageOptionsBuilder, Docker,
     DockerError, EnvironmentId, HashMap, INSTANCE_LABEL, ImageSource, MANAGED_LABEL, ResourceKind,
-    SERVICE_LABEL, TryStreamExt, docker_resource_name, docker_resource_readable_prefix,
+    SERVICE_LABEL, TryStreamExt,
 };
 use crate::Driver;
 use piqueld_core::resource::{LINK_LABEL, label_flag_set};
@@ -57,7 +57,7 @@ impl BollardDocker {
     pub(super) fn application_name_filter(application: &EnvironmentId) -> Filters {
         HashMap::from([(
             "name".to_owned(),
-            vec![docker_resource_readable_prefix(application)],
+            vec![application.docker_resource_readable_prefix()],
         )])
     }
 
@@ -92,14 +92,14 @@ impl BollardDocker {
                     ResourceKind::Network
                 };
                 let logical_name = labels.get(SERVICE_LABEL).map(String::as_str);
-                if name == docker_resource_name(&owner, kind, logical_name)
-                    && name != docker_resource_name(app, kind, logical_name)
+                if name == owner.docker_resource_name(kind, logical_name)
+                    && name != app.docker_resource_name(kind, logical_name)
                 {
                     return false;
                 }
             }
         }
-        name.starts_with(&docker_resource_readable_prefix(app))
+        name.starts_with(&app.docker_resource_readable_prefix())
     }
 
     /// Checks the immutable overlay-network settings supported by piqueld.
@@ -284,8 +284,8 @@ mod tests {
         let foreign =
             EnvironmentId::parse(format!("{prefix}-two")).expect("the environment id parses");
         assert_eq!(
-            docker_resource_readable_prefix(&app),
-            docker_resource_readable_prefix(&foreign)
+            app.docker_resource_readable_prefix(),
+            foreign.docker_resource_readable_prefix()
         );
         for (kind, logical_name) in [
             (ResourceKind::Network, None),
@@ -298,9 +298,9 @@ mod tests {
             {
                 labels.insert(SERVICE_LABEL.into(), logical_name.into());
             }
-            let foreign_name = docker_resource_name(&foreign, kind, logical_name);
+            let foreign_name = foreign.docker_resource_name(kind, logical_name);
             assert!(!BollardDocker::relevant(&foreign_name, &labels, &app));
-            let own_name = docker_resource_name(&app, kind, logical_name);
+            let own_name = app.docker_resource_name(kind, logical_name);
             assert!(BollardDocker::relevant(&own_name, &labels, &app));
             assert!(BollardDocker::relevant(&own_name, &BTreeMap::new(), &app));
         }

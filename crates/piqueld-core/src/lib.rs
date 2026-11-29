@@ -46,8 +46,7 @@ pub use error_chain::ErrorChain;
 pub use event::{Event, EventActor, EventDetail, EventKind};
 pub use identity::{
     ApplicationId, ApplicationIdError, EnvironmentId, EnvironmentIdError, ReleaseId,
-    ReleaseIdError, ResourceKind, VolumeId, VolumeIdError, docker_resource_name,
-    docker_resource_readable_prefix,
+    ReleaseIdError, ResourceKind, VolumeId, VolumeIdError,
 };
 pub use images::{
     BuiltImage, ImageReference, ImageReferenceError, ImmutableImage, ImmutableImageError,
@@ -75,8 +74,7 @@ pub use resource::{
     DesiredNetwork, DesiredService, DesiredVolume, GitSource, InstanceId, NotGitSource,
     ObservedApplication, ObservedService, Ownership, OwnershipState, ResolutionRequirement,
     ResolutionSet, ResolvedApplication, ResolvedSource, RuntimeMessage, Sha256Digest,
-    Sha256DigestError, TaskState, compile_application, compile_release, image_repository,
-    preview_resolution, valid_logical_name,
+    Sha256DigestError, TaskState, image_repository, valid_logical_name,
 };
 pub use retention::{LocalImages, ReleaseAvailability, RetentionRoot, ServiceImage};
 pub use settings::{

@@ -8,7 +8,6 @@ use piqueld_core::{
         AcceptedPromotion, ManifestChange, PlanView, PromotionSelection, ReleasePlan,
         RuntimeCoverage, SecretProblem, ServiceRolloutView,
     },
-    compile_release,
     manifest::{PREVIEW_DEPLOYMENT_ID, Rendering},
 };
 use piqueld_store::{Promotion, PromotionCandidate, PromotionError, StoreError, StoredEnvironment};
@@ -263,14 +262,14 @@ impl ApplicationService {
                 (name.to_owned(), pinned.to_owned())
             })
             .collect();
-        let resolved = compile_release(
-            app,
-            target.id(),
-            self.store.instance_id().clone(),
-            &candidate.release,
-            pins,
-        )
-        .map_err(ValidationErrors::from)?;
+        let resolved = app
+            .compile_release(
+                target.id(),
+                self.store.instance_id().clone(),
+                &candidate.release,
+                pins,
+            )
+            .map_err(ValidationErrors::from)?;
         let secrets = self.store.secret_problems(&target.environment, app).await?;
         Ok((rendering, resolved, secrets))
     }

@@ -5,7 +5,6 @@ use crate::{Mutation, MutationResponse, PreviewMutation};
 use crate::{Operation, OperationState};
 use piqueld_core::{
     ApplicationId, EnvironmentId, GitBranch, ResolutionSet, ResolvedSource, ServiceName,
-    compile_application,
 };
 use std::collections::BTreeMap;
 
@@ -55,19 +54,19 @@ async fn prepare(store: &Store, environment: &EnvironmentId, byte: char) -> Oper
     let application = crate::testing::prebuilt("app-notes-test");
     let web = ResolvedSource::parse_image("ghcr.io/example/notes:1.4.0", image(byte).as_str())
         .expect("parse image succeeds");
-    let target = compile_application(
-        &application,
-        environment,
-        store.instance_id().clone(),
-        &ResolutionSet {
-            sources: BTreeMap::from([(
-                ServiceName::parse("web").expect("the service name parses"),
-                web,
-            )]),
-            secret_names: BTreeMap::new(),
-        },
-    )
-    .expect("compile application succeeds");
+    let target = application
+        .compile_application(
+            environment,
+            store.instance_id().clone(),
+            &ResolutionSet {
+                sources: BTreeMap::from([(
+                    ServiceName::parse("web").expect("the service name parses"),
+                    web,
+                )]),
+                secret_names: BTreeMap::new(),
+            },
+        )
+        .expect("compile application succeeds");
     store
         .save_prepared(&operation, &target)
         .await

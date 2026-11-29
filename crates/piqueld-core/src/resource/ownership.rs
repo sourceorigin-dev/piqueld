@@ -9,9 +9,7 @@ use super::{
     APPLICATION_LABEL, INSTANCE_LABEL, InstanceId, JOB_LABEL, MANAGED_LABEL, SERVICE_LABEL,
     SPEC_HASH_LABEL, label_flag_set, valid_sha256,
 };
-use crate::{
-    DockerNetworkName, EnvironmentId, JobName, ResourceKind, ServiceName, docker_resource_name,
-};
+use crate::{DockerNetworkName, EnvironmentId, JobName, ResourceKind, ServiceName};
 
 /// Ownership metadata used to label runtime resources.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -120,7 +118,7 @@ impl OwnershipState {
         let valid_role = match kind {
             ResourceKind::Service => labels.get(SERVICE_LABEL).is_some_and(|service| {
                 ServiceName::parse(service.clone()).is_ok()
-                    && name == docker_resource_name(application, kind, Some(service))
+                    && name == application.docker_resource_name(kind, Some(service))
             }),
             ResourceKind::Network => {
                 !labels.contains_key(SERVICE_LABEL)
@@ -132,7 +130,7 @@ impl OwnershipState {
                 !labels.contains_key(SERVICE_LABEL)
                     && labels.get(JOB_LABEL).is_some_and(|job| {
                         JobName::parse(job.clone()).is_ok()
-                            && name == docker_resource_name(application, kind, Some(job))
+                            && name == application.docker_resource_name(kind, Some(job))
                     })
             }
         };

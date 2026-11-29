@@ -28,7 +28,7 @@ use piqueld_client::{ApplyApplicationRequest, ApplyOptions, Client, ClientError}
 use piqueld_config::DaemonConfig;
 use piqueld_core::api::SavedApplication;
 use piqueld_core::{
-    InstanceId, NormalizedApplication, ObservedApplication, ResolutionSet, compile_application,
+    InstanceId, NormalizedApplication, ObservedApplication, ResolutionSet,
     manifest::{ApplicationManifest, ApplicationTemplate, Source, ValidatedSource},
     planner::ActionKind,
     resource::{ResolvedSource, image_repository},
@@ -171,8 +171,7 @@ impl FakeRuntime {
                 )
             })
             .collect::<BTreeMap<_, _>>();
-        compile_application(
-            application,
+        application.compile_application(
             environment,
             self.instance.clone(),
             &ResolutionSet {

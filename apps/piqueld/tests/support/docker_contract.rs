@@ -14,7 +14,7 @@ use piqueld_core::resource::{
     Convergence, DesiredNetwork, DesiredService, DesiredVolume, JOB_LABEL, ObservedApplication,
     ObservedService, Ownership, ResolvedSource, SERVICE_LABEL, TaskState,
 };
-use piqueld_core::{EnvironmentId, InstanceId, ResourceKind, docker_resource_name};
+use piqueld_core::{EnvironmentId, InstanceId, ResourceKind};
 use piqueld_docker::{DockerApi, DockerError, Exec, ExecIo, JobOutput, JobRuns, JobStatus};
 use std::{collections::BTreeMap, time::Duration};
 
@@ -120,11 +120,9 @@ impl Environment {
     /// Its private network.
     pub(crate) fn network(&self) -> DesiredNetwork {
         DesiredNetwork {
-            name: piqueld_core::DockerNetworkName::parse(docker_resource_name(
-                &self.app,
-                ResourceKind::Network,
-                None,
-            ))
+            name: piqueld_core::DockerNetworkName::parse(
+                self.app.docker_resource_name(ResourceKind::Network, None),
+            )
             .expect("the docker network name parses"),
             labels: self.labels.clone(),
         }
@@ -134,11 +132,10 @@ impl Environment {
     pub(crate) fn volume(&self) -> DesiredVolume {
         DesiredVolume {
             logical_name: piqueld_core::VolumeName::parse("data").expect("the volume name parses"),
-            name: piqueld_core::DockerVolumeName::parse(docker_resource_name(
-                &self.app,
-                ResourceKind::Volume,
-                Some("data"),
-            ))
+            name: piqueld_core::DockerVolumeName::parse(
+                self.app
+                    .docker_resource_name(ResourceKind::Volume, Some("data")),
+            )
             .expect("the docker volume name parses"),
             labels: self.labels.clone(),
         }
@@ -163,11 +160,10 @@ impl Environment {
             secrets: Vec::new(),
             files: Vec::new(),
             logical_name: piqueld_core::ServiceName::parse(name).expect("the service name parses"),
-            name: piqueld_core::DockerServiceName::parse(docker_resource_name(
-                &self.app,
-                ResourceKind::Service,
-                Some(name),
-            ))
+            name: piqueld_core::DockerServiceName::parse(
+                self.app
+                    .docker_resource_name(ResourceKind::Service, Some(name)),
+            )
             .expect("the docker service name parses"),
             source: ResolvedSource::parse_image(IMAGE, self.image.clone())
                 .expect("the image source parses"),

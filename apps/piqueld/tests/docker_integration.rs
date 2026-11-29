@@ -1506,8 +1506,7 @@ fn compile_images(
             )
         })
         .collect();
-    piqueld_core::compile_application(
-        &app,
+    app.compile_application(
         &EnvironmentId::parse(format!("env-{name}")).expect("the environment id parses"),
         InstanceId::parse("integration-instance").expect("the instance id parses"),
         &piqueld_core::ResolutionSet {
