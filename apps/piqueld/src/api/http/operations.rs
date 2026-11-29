@@ -19,16 +19,18 @@ use piqueld_core::access::{AppPermission, Grants};
 use piqueld_core::api::{Envelope, StreamMessage};
 use piqueld_core::timeline::Timeline;
 
-/// Requires `grants` to read operation `id`'s environment, returning the
-/// operation.
-async fn authorize(state: &ApiState, grants: &Grants, id: &str) -> Result<Operation, ApiError> {
-    let operation = state.operation(id).await?;
-    let owner = state.environment_owner(&operation.environment_id).await?;
-    grants.require_change(
-        &[AppPermission::Read],
-        piqueld_store::EnvironmentOwner::target(owner.as_ref()),
-    )?;
-    Ok(operation)
+impl ApiState {
+    /// Requires `grants` to read operation `id`'s environment, returning the
+    /// operation.
+    async fn authorize(&self, grants: &Grants, id: &str) -> Result<Operation, ApiError> {
+        let operation = self.operation(id).await?;
+        let owner = self.environment_owner(&operation.environment_id).await?;
+        grants.require_change(
+            &[AppPermission::Read],
+            piqueld_store::EnvironmentOwner::target(owner.as_ref()),
+        )?;
+        Ok(operation)
+    }
 }
 
 /// Returns one operation.
@@ -48,7 +50,7 @@ pub(super) async fn get(
     Extension(identity): Extension<Identity>,
     ApiPath(id): ApiPath<String>,
 ) -> Result<impl IntoResponse, ApiError> {
-    Ok(ok(authorize(&state, &identity.grants, &id).await?))
+    Ok(ok(state.authorize(&identity.grants, &id).await?))
 }
 
 /// Gets an operation's timeline.
@@ -72,7 +74,7 @@ pub(super) async fn timeline(
     Extension(identity): Extension<Identity>,
     ApiPath(id): ApiPath<String>,
 ) -> Result<impl IntoResponse, ApiError> {
-    authorize(&state, &identity.grants, &id).await?;
+    state.authorize(&identity.grants, &id).await?;
     Ok(ok(state.timeline(&id).await?))
 }
 
@@ -102,7 +104,7 @@ pub(super) async fn stream_timeline(
     source: Option<TailnetSource>,
     ApiPath(id): ApiPath<String>,
 ) -> Result<impl IntoResponse, ApiError> {
-    authorize(&state, &identity.grants, &id).await?;
+    state.authorize(&identity.grants, &id).await?;
     let admitted = state.admit(Expensive::EventStream)?;
     let written = state.written();
     let timeline = state.timeline(&id).await?;
@@ -149,7 +151,7 @@ impl Follow for FollowTimeline {
                     .lease
                     .recheck(|state: ApiState, identity: Identity| async move {
                         let grants = state.grants(identity.actor()).await?;
-                        authorize(&state, &grants, &id).await.map(|_| ())
+                        state.authorize(&grants, &id).await.map(|_| ())
                     })
                     .await;
                 if let Err(ended) = checked {

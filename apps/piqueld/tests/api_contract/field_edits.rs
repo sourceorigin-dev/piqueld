@@ -725,7 +725,7 @@ async fn field_edit_requires_an_explicit_value_and_revision() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
     let state = state(&temp).await;
     let saved = save(&state, manifest()).await;
-    let app = router(state, FakeAuth);
+    let app = state.router(FakeAuth);
     for (query, body, status) in [
         ("?expected_generation=1", "{}", StatusCode::BAD_REQUEST),
         (

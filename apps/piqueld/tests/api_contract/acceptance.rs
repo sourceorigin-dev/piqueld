@@ -6,7 +6,7 @@ use piqueld_client::edit::{EditOptions, StringValue};
 #[tokio::test]
 async fn generations_deploy_reconcile_and_event_pagination_share_the_http_contract() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
-    let server = Server::tcp(router(state(&temp).await, FakeAuth)).await;
+    let server = Server::tcp(state(&temp).await.router(FakeAuth)).await;
     let client = server.client();
     let mut request = new_application();
     let first = client
@@ -830,7 +830,7 @@ async fn receipts_replay_only_for_their_account() {
 #[tokio::test]
 async fn event_kinds_list_each_recorded_kind_once_in_name_order() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
-    let server = Server::tcp(router(state(&temp).await, FakeAuth)).await;
+    let server = Server::tcp(state(&temp).await.router(FakeAuth)).await;
     let client = server.client();
     let request = new_application();
     let deployed = client

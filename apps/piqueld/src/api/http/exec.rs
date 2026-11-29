@@ -108,7 +108,7 @@ pub(super) async fn exec(
                     Err(Ended::Shutdown) => return Ok(None),
                 }
                 let ended = lease.ended(check);
-                Ok(relay(session, reader, &mut writer, ended, timing).await)
+                Ok(session.relay(reader, &mut writer, ended, timing).await)
             }
             .await;
             let last = match result.unwrap_or_else(|error| Some(Err(error))) {
@@ -187,83 +187,85 @@ async fn read_request(reader: &mut SplitStream<WebSocket>) -> Result<ExecRequest
         })
 }
 
-/// Relays messages between the client and the running command until it
-/// exits, the client leaves, or `ended` resolves, paced by `timing`. Returns `None` when the
-/// command failed because the client left, since that is neither a failure to
-/// record nor one anybody can receive, and when the daemon shuts down.
-async fn relay(
-    session: ExecSession,
-    mut reader: SplitStream<WebSocket>,
-    writer: &mut SplitSink<WebSocket, Message>,
-    ended: impl Future<Output = Ended>,
-    timing: ConnectionTiming,
-) -> Option<Result<i64, ApiError>> {
-    let (input, input_rx) = mpsc::channel(16);
-    let (output_tx, mut output) = mpsc::channel::<ExecOutput>(16);
-    let stop = CancellationToken::new();
-    let reading = tokio::spawn({
-        let stop = stop.clone();
-        async move {
-            let left = read_input(&mut reader, input).await;
-            if left {
-                stop.cancel();
+impl ExecSession {
+    /// Relays messages between the client and the running command until it
+    /// exits, the client leaves, or `ended` resolves, paced by `timing`. Returns `None` when the
+    /// command failed because the client left, since that is neither a failure to
+    /// record nor one anybody can receive, and when the daemon shuts down.
+    async fn relay(
+        self,
+        mut reader: SplitStream<WebSocket>,
+        writer: &mut SplitSink<WebSocket, Message>,
+        ended: impl Future<Output = Ended>,
+        timing: ConnectionTiming,
+    ) -> Option<Result<i64, ApiError>> {
+        let (input, input_rx) = mpsc::channel(16);
+        let (output_tx, mut output) = mpsc::channel::<ExecOutput>(16);
+        let stop = CancellationToken::new();
+        let reading = tokio::spawn({
+            let stop = stop.clone();
+            async move {
+                let left = read_input(&mut reader, input).await;
+                if left {
+                    stop.cancel();
+                }
+                left
             }
-            left
-        }
-    });
-    let writing = async {
-        let mut ping = tokio::time::interval_at(Instant::now() + timing.ping, timing.ping);
-        loop {
-            let message = tokio::select! {
-                frame = output.recv() => match frame {
-                    Some(frame) => Message::Binary(frame.encode().into()),
-                    None => return true,
-                },
-                _ = ping.tick() => Message::Ping(Bytes::new()),
-            };
-            let sent = tokio::select! {
-                biased;
-                () = stop.cancelled() => false,
-                sent = writer.send(message) => sent.is_ok(),
-            };
-            if !sent {
-                stop.cancel();
-                return false;
+        });
+        let writing = async {
+            let mut ping = tokio::time::interval_at(Instant::now() + timing.ping, timing.ping);
+            loop {
+                let message = tokio::select! {
+                    frame = output.recv() => match frame {
+                        Some(frame) => Message::Binary(frame.encode().into()),
+                        None => return true,
+                    },
+                    _ = ping.tick() => Message::Ping(Bytes::new()),
+                };
+                let sent = tokio::select! {
+                    biased;
+                    () = stop.cancelled() => false,
+                    sent = writer.send(message) => sent.is_ok(),
+                };
+                if !sent {
+                    stop.cancel();
+                    return false;
+                }
             }
+        };
+        let io = ExecIo {
+            input: input_rx,
+            output: output_tx,
+            stop: stop.clone(),
+        };
+        let running = async { tokio::join!(self.run(io), writing) };
+        tokio::pin!(running);
+        let mut early = None;
+        let mut finished = tokio::select! {
+            biased;
+            finished = &mut running => Some(finished),
+            ended = ended => {
+                early = Some(ended);
+                None
+            }
+            () = stop.cancelled() => None,
+        };
+        reading.abort();
+        if finished.is_none() {
+            stop.cancel();
+            finished = tokio::time::timeout(timing.close, &mut running).await.ok();
         }
-    };
-    let io = ExecIo {
-        input: input_rx,
-        output: output_tx,
-        stop: stop.clone(),
-    };
-    let running = async { tokio::join!(session.run(io), writing) };
-    tokio::pin!(running);
-    let mut early = None;
-    let mut finished = tokio::select! {
-        biased;
-        finished = &mut running => Some(finished),
-        ended = ended => {
-            early = Some(ended);
-            None
+        match early {
+            Some(Ended::Refused(error)) => return Some(Err(error)),
+            Some(Ended::Shutdown) => return None,
+            None => {}
         }
-        () = stop.cancelled() => None,
-    };
-    reading.abort();
-    if finished.is_none() {
-        stop.cancel();
-        finished = tokio::time::timeout(timing.close, &mut running).await.ok();
-    }
-    match early {
-        Some(Ended::Refused(error)) => return Some(Err(error)),
-        Some(Ended::Shutdown) => return None,
-        None => {}
-    }
-    let (result, delivered) = finished?;
-    let left = !delivered || matches!(reading.await, Ok(true));
-    match result {
-        Err(_) if left => None,
-        result => Some(result.map_err(ApiError::from)),
+        let (result, delivered) = finished?;
+        let left = !delivered || matches!(reading.await, Ok(true));
+        match result {
+            Err(_) if left => None,
+            result => Some(result.map_err(ApiError::from)),
+        }
     }
 }
 

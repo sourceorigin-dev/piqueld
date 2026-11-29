@@ -19,9 +19,7 @@ use http_body_util::{BodyExt, Full};
 use hyper::body::Bytes;
 use hyper_util::rt::TokioIo;
 use piqueld::api::Actor::Daemon;
-use piqueld::api::http::{
-    ApiState, Authenticator, EmbeddedBundle, UiAssets, api_router, router, web_router,
-};
+use piqueld::api::http::{ApiState, Authenticator, EmbeddedBundle, UiAssets};
 use piqueld::application::{BoundaryError, RuntimeBoundary};
 use piqueld::git::Sources;
 use piqueld_client::{ApplyApplicationRequest, ApplyOptions, Client, ClientError};
@@ -950,7 +948,7 @@ impl AcceptanceApi {
         );
         let (runtime, state) =
             contract_state(temp, Arc::clone(&store), &DaemonConfig::default()).await;
-        let server = Server::tcp(router(state.clone(), FakeAuth)).await;
+        let server = Server::tcp(state.clone().router(FakeAuth)).await;
         Self {
             client: server.client(),
             runtime,
@@ -978,7 +976,7 @@ impl AcceptanceApi {
 
     /// The same daemon, routed in process.
     fn router(&self) -> axum::Router {
-        router(self.state.clone(), FakeAuth)
+        self.state.clone().router(FakeAuth)
     }
 
     /// Runs operation `id` to success, or to `failure`.
@@ -1187,7 +1185,7 @@ impl GrantFixture {
         let shop_production = production(&state, &shop).await.to_string();
         Self {
             temp,
-            router: api_router(state.clone(), auth.clone()),
+            router: state.clone().api_router(auth.clone()),
             runtime,
             state,
             auth,

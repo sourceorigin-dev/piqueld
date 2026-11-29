@@ -17,8 +17,8 @@ use super::{ApiError, ApiJson, ApiPath, ApiState, ok, openapi::ApiErrors};
 /// Gets daemon status.
 ///
 /// DNS providers and certificates are empty without `system:read`, and the
-/// build machine is absent; see [`redact_host`]. Preview counts per
-/// application list only readable applications.
+/// build machine is absent; see [`Identity::redact_host`]. Preview counts
+/// per application list only readable applications.
 #[utoipa::path(
     get,
     path = "/api/v1/system/status",
@@ -35,24 +35,28 @@ pub(super) async fn status(
     let mut status = state
         .system_status(&identity.grants.app_scope(AppPermission::Read))
         .await;
-    redact_host(&identity, &mut status);
+    identity.redact_host(&mut status);
     ok(status)
 }
 
-/// Empties host configuration in `status` without `system:read`: DNS
-/// providers and certificates, which name every application's routed
-/// hostnames, and the build machine.
-fn redact_host(identity: &Identity, status: &mut SystemStatus) {
-    if !identity.grants.has_global(GlobalPermission::SystemRead) {
-        status.dns = DnsStatus::default();
-        status.builder = None;
+impl Identity {
+    /// Empties host configuration in `status` without `system:read`: DNS
+    /// providers and certificates, which name every application's routed
+    /// hostnames, and the build machine.
+    fn redact_host(&self, status: &mut SystemStatus) {
+        if !self.grants.has_global(GlobalPermission::SystemRead) {
+            status.dns = DnsStatus::default();
+            status.builder = None;
+        }
     }
 }
 
-/// Empties `dns` without `system:read`; see [`redact_host`].
-fn redact_dns(identity: &Identity, dns: &mut DnsStatus) {
-    if !identity.grants.has_global(GlobalPermission::SystemRead) {
-        *dns = DnsStatus::default();
+impl Identity {
+    /// Empties `dns` without `system:read`; see [`Self::redact_host`].
+    fn redact_dns(&self, dns: &mut DnsStatus) {
+        if !self.grants.has_global(GlobalPermission::SystemRead) {
+            *dns = DnsStatus::default();
+        }
     }
 }
 
@@ -103,7 +107,7 @@ pub(super) async fn refresh_dns(
     Extension(identity): Extension<Identity>,
 ) -> impl IntoResponse {
     let mut dns = state.refresh_dns().await;
-    redact_dns(&identity, &mut dns);
+    identity.redact_dns(&mut dns);
     ok(dns)
 }
 
@@ -241,7 +245,7 @@ mod tests {
                 builder: Some(builder.clone()),
                 ..SystemStatus::default()
             };
-            redact_host(&identity, &mut status);
+            identity.redact_host(&mut status);
             assert_eq!(status.builder.is_some(), shown);
         }
     }

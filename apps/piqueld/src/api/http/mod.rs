@@ -49,7 +49,6 @@ mod traffic;
 mod ui;
 mod volumes;
 mod webhooks;
-pub use webhooks::webhook_router;
 
 pub use crate::api::ApplicationService as ApiState;
 use error::ApiError;
@@ -67,9 +66,11 @@ const TOML: &str = "application/toml";
 /// idle timeout, which reports theirs as `snapshot_timed_out`.
 const BODY_IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(1);
 
-/// Builds the TCP router, registering the dashboard when the binary embeds it.
-pub fn router(state: ApiState, auth: impl Authenticator) -> Router {
-    web_router(state, UiAssets::resolve(), auth)
+impl ApiState {
+    /// Builds the TCP router, registering the dashboard when the binary embeds it.
+    pub fn router(self, auth: impl Authenticator) -> Router {
+        self.web_router(UiAssets::resolve(), auth)
+    }
 }
 
 /// Marks requests that arrived over the Unix socket, whose group-restricted
@@ -112,55 +113,62 @@ impl
     }
 }
 
-/// Builds the API-only router used by the Unix-socket client transport.
-pub fn api_router(state: ApiState, auth: impl Authenticator) -> Router {
-    let (router, openapi) = documented_router().split_for_parts();
-    finish_router(router.fallback(api_fallback), state, &openapi, auth, None)
-        .layer(Extension(UnixSocket))
-}
-
-/// Builds the TCP router from the API, liveness, and optional UI boundaries,
-/// trusting only localhost and literal IP hosts.
-pub fn web_router(state: ApiState, ui_assets: UiAssets, auth: impl Authenticator) -> Router {
-    web_router_with_hosts(state, ui_assets, auth, Vec::new())
-}
-
-/// Builds a TCP router allowing additional explicitly trusted DNS hostnames.
-/// Literal IP addresses and localhost are always allowed.
-pub fn web_router_with_hosts(
-    state: ApiState,
-    ui_assets: UiAssets,
-    auth: impl Authenticator,
-    allowed_hosts: Vec<String>,
-) -> Router {
-    let (router, openapi) = documented_router().split_for_parts();
-    let router = router.merge(health_router());
-    let router = match ui_assets {
-        UiAssets::Disabled => router.fallback(api_fallback),
-        UiAssets::Embedded(bundle) => router
-            .route("/", get(ui::redirect))
-            .route("/dashboard", get(ui::redirect))
-            .fallback(move |request: Request| ui_fallback(bundle, request)),
-    };
-    let router = finish_router(
-        router,
-        state,
-        &openapi,
-        auth,
-        Some(browser::BrowserPolicy::new(allowed_hosts)),
-    );
-    match ui_assets {
-        UiAssets::Disabled => router,
-        UiAssets::Embedded(_) => router.layer(middleware::from_fn(ui::security_headers)),
+impl ApiState {
+    /// Builds the API-only router used by the Unix-socket client transport.
+    pub fn api_router(self, auth: impl Authenticator) -> Router {
+        let (router, openapi) = documented_router().split_for_parts();
+        finish_router(router.fallback(api_fallback), self, &openapi, auth, None)
+            .layer(Extension(UnixSocket))
     }
 }
 
-/// Wraps a [`web_router_with_hosts`] router for the dashboard socket, which
-/// the gateway's private listener forwards `ingress.private.dashboard_hostname`
-/// to. One upstream connection carries many tailnet clients' requests, so each
-/// request's client address comes from the `X-Forwarded-For` header the
-/// gateway sets. Only the daemon's user, which the gateway runs as, can
-/// connect; a request without a single client address is refused.
+impl ApiState {
+    /// Builds the TCP router from the API, liveness, and optional UI boundaries,
+    /// trusting only localhost and literal IP hosts.
+    pub fn web_router(self, ui_assets: UiAssets, auth: impl Authenticator) -> Router {
+        self.web_router_with_hosts(ui_assets, auth, Vec::new())
+    }
+}
+
+impl ApiState {
+    /// Builds a TCP router allowing additional explicitly trusted DNS hostnames.
+    /// Literal IP addresses and localhost are always allowed.
+    pub fn web_router_with_hosts(
+        self,
+        ui_assets: UiAssets,
+        auth: impl Authenticator,
+        allowed_hosts: Vec<String>,
+    ) -> Router {
+        let (router, openapi) = documented_router().split_for_parts();
+        let router = router.merge(health_router());
+        let router = match ui_assets {
+            UiAssets::Disabled => router.fallback(api_fallback),
+            UiAssets::Embedded(bundle) => router
+                .route("/", get(ui::redirect))
+                .route("/dashboard", get(ui::redirect))
+                .fallback(move |request: Request| ui_fallback(bundle, request)),
+        };
+        let router = finish_router(
+            router,
+            self,
+            &openapi,
+            auth,
+            Some(browser::BrowserPolicy::new(allowed_hosts)),
+        );
+        match ui_assets {
+            UiAssets::Disabled => router,
+            UiAssets::Embedded(_) => router.layer(middleware::from_fn(ui::security_headers)),
+        }
+    }
+}
+
+/// Wraps an [`ApiState::web_router_with_hosts`] router for the dashboard
+/// socket, which the gateway's private listener forwards
+/// `ingress.private.dashboard_hostname` to. One upstream connection carries
+/// many tailnet clients' requests, so each request's client address comes from
+/// the `X-Forwarded-For` header the gateway sets. Only the daemon's user, which
+/// the gateway runs as, can connect; a request without a single client address
+/// is refused.
 pub fn gateway_router(router: Router) -> Router {
     router.layer(middleware::from_fn(
         |mut request: Request, next: Next| async move {
@@ -212,7 +220,7 @@ fn finish_router(
     let published = openapi::PublishedDocument::new(openapi);
     let router = router.method_not_allowed_fallback(move |matched: Option<MatchedPath>| {
         let allow_routes = Arc::clone(&allow_routes);
-        async move { method_not_allowed(&allow_routes, matched.as_ref()) }
+        async move { allow_routes.method_not_allowed(matched.as_ref()) }
     });
     let router = router.layer(middleware::from_fn_with_state(
         (Arc::clone(&route_access), state.clone()),
@@ -557,21 +565,23 @@ async fn api_fallback(request: Request) -> Response {
     }
     ui::not_found()
 }
-/// Builds the 405 response for a route that exists but not for this method.
-/// `/health` is special-cased because it is not in the `OpenAPI` document.
-fn method_not_allowed(allow_routes: &AllowRoutes, matched: Option<&MatchedPath>) -> ApiError {
-    let mut error = ApiError::new(
-        StatusCode::METHOD_NOT_ALLOWED,
-        ApiErrorCode::MethodNotAllowed,
-        "HTTP method is not allowed",
-    );
-    error.allow = if matched.is_some_and(|path| ui::Route::from(path.as_str()) == ui::Route::Health)
-    {
-        Some("GET, HEAD".into())
-    } else {
-        matched.and_then(|path| allow_routes.0.get(path.as_str()).cloned())
-    };
-    error
+impl AllowRoutes {
+    /// Builds the 405 response for a route that exists but not for this method.
+    /// `/health` is special-cased because it is not in the `OpenAPI` document.
+    fn method_not_allowed(&self, matched: Option<&MatchedPath>) -> ApiError {
+        let mut error = ApiError::new(
+            StatusCode::METHOD_NOT_ALLOWED,
+            ApiErrorCode::MethodNotAllowed,
+            "HTTP method is not allowed",
+        );
+        error.allow =
+            if matched.is_some_and(|path| ui::Route::from(path.as_str()) == ui::Route::Health) {
+                Some("GET, HEAD".into())
+            } else {
+                matched.and_then(|path| self.0.get(path.as_str()).cloned())
+            };
+        error
+    }
 }
 
 /// Per-route `Allow` values derived from the `OpenAPI` document.

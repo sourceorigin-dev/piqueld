@@ -7,7 +7,7 @@ use super::*;
 async fn typed_client_exercises_the_lifecycle_over_tcp_and_a_unix_socket() {
     for unix in [false, true] {
         let temp = tempfile::tempdir().expect("temporary directory");
-        let daemon = router(state(&temp).await, FakeAuth);
+        let daemon = state(&temp).await.router(FakeAuth);
         let server = if unix {
             Server::unix(daemon, &temp.path().join("contract.sock"))
         } else {
@@ -158,8 +158,8 @@ async fn transport_failures_are_structured_safe_and_request_ids_pair() {
     let temp = tempfile::tempdir().expect("temporary directory");
     let state = state(&temp).await;
     let servers = [
-        Server::tcp(router(state.clone(), FakeAuth)).await,
-        Server::unix(api_router(state, FakeAuth), &temp.path().join("api.sock")),
+        Server::tcp(state.clone().router(FakeAuth)).await,
+        Server::unix(state.api_router(FakeAuth), &temp.path().join("api.sock")),
     ];
     for server in &servers {
         assert_transport_failures(server).await;
@@ -246,7 +246,7 @@ async fn assert_transport_failures(server: &Server) {
 #[tokio::test]
 async fn method_not_allowed_advertises_only_the_matched_route_methods() {
     let temp = tempfile::tempdir().expect("temporary directory");
-    let server = Server::tcp(router(state(&temp).await, FakeAuth)).await;
+    let server = Server::tcp(state(&temp).await.router(FakeAuth)).await;
 
     for (method, path, allowed) in [
         (Method::PUT, "/api/v1/applications", "GET, HEAD, POST"),
@@ -270,7 +270,7 @@ async fn method_not_allowed_advertises_only_the_matched_route_methods() {
 #[tokio::test]
 async fn manifest_validation_media_types_and_unknown_fields_are_rejected_safely() {
     let temp = tempfile::tempdir().expect("temporary directory");
-    let server = Server::tcp(router(state(&temp).await, FakeAuth)).await;
+    let server = Server::tcp(state(&temp).await.router(FakeAuth)).await;
 
     let invalid_manifest = r#"
 api_version = "piqueld.dev/v1alpha1"
@@ -330,8 +330,7 @@ image = ""
 #[tokio::test]
 async fn tcp_rejects_untrusted_authorities() {
     let temp = tempfile::tempdir().expect("temporary directory");
-    let server = Server::tcp(piqueld::api::http::web_router_with_hosts(
-        state(&temp).await,
+    let server = Server::tcp(state(&temp).await.web_router_with_hosts(
         UiAssets::Disabled,
         FakeAuth,
         vec!["daemon.example.ts.net".into()],
@@ -371,8 +370,7 @@ async fn tcp_login_uses_canonical_origin_behind_https_proxy() {
         .expect("the store opens");
     let origin = "https://daemon.example.ts.net:8443";
     let auth = piqueld::auth::Auth::new(&store, origin).expect("auth builds");
-    let server = Server::tcp(piqueld::api::http::web_router_with_hosts(
-        state,
+    let server = Server::tcp(state.web_router_with_hosts(
         UiAssets::Disabled,
         auth,
         vec!["daemon.example.ts.net".into()],
@@ -466,7 +464,7 @@ async fn tcp_login_uses_canonical_origin_behind_https_proxy() {
 #[tokio::test]
 async fn tcp_rejects_cross_site_mutations_without_creating_deployments() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
-    let server = Server::tcp(router(state(&temp).await, FakeAuth)).await;
+    let server = Server::tcp(state(&temp).await.router(FakeAuth)).await;
     for (headers, expected) in [
         (
             vec![("sec-fetch-site", "cross-site")],
@@ -662,7 +660,7 @@ async fn diagnostic_ids_correlate_api_failures() {
 async fn expensive_requests_beyond_their_budget_are_refused() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
     let state = state(&temp).await;
-    let server = Server::tcp(router(state.clone(), FakeAuth)).await;
+    let server = Server::tcp(state.clone().router(FakeAuth)).await;
     let analytics = async || {
         let path = "/api/v1/analytics/deployments";
         server.send(Method::GET, path, &[], Vec::new()).await
@@ -679,7 +677,7 @@ async fn expensive_requests_beyond_their_budget_are_refused() {
 #[tokio::test]
 async fn invalid_path_parameters_return_correlated_json_errors() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
-    let application = api_router(state(&temp).await, FakeAuth);
+    let application = state(&temp).await.api_router(FakeAuth);
     for (method, path) in [
         (Method::GET, "/api/v1/builds/not-a-number/logs"),
         (Method::GET, "/api/v1/diagnostics/%FF"),

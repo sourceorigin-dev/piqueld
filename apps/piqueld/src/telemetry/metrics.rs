@@ -38,14 +38,14 @@ type Read = fn(&Snapshot) -> Vec<(u64, Vec<KeyValue>)>;
 /// Integer gauges: name, unit, description, and how to read them.
 const GAUGES: &[(&str, &str, &str, Read)] = &[
     ("piqueld.uptime", "s", "Daemon process uptime", |s| {
-        stat(s, |stats| vec![(stats.uptime_seconds, vec![])])
+        s.stat(|stats| vec![(stats.uptime_seconds, vec![])])
     }),
     (
         "process.memory.usage",
         "By",
         "Resident memory of the daemon process",
         |s| {
-            stat(s, |stats| {
+            s.stat(|stats| {
                 stats
                     .memory_bytes
                     .map(|bytes| (bytes, vec![]))
@@ -59,7 +59,7 @@ const GAUGES: &[(&str, &str, &str, Read)] = &[
         "By",
         "SQLite database and write-ahead log sizes",
         |s| {
-            stat(s, |stats| {
+            s.stat(|stats| {
                 vec![
                     (
                         stats.database_bytes,
@@ -75,7 +75,7 @@ const GAUGES: &[(&str, &str, &str, Read)] = &[
         "By",
         "Disk space available to the daemon on its data filesystem",
         |s| {
-            stat(s, |stats| {
+            s.stat(|stats| {
                 stats
                     .available_disk_bytes
                     .map(|bytes| (bytes, vec![]))
@@ -88,26 +88,26 @@ const GAUGES: &[(&str, &str, &str, Read)] = &[
         "piqueld.events",
         "{event}",
         "Retained history events",
-        |s| stat(s, |stats| vec![(count(stats.events), vec![])]),
+        |s| s.stat(|stats| vec![(count(stats.events), vec![])]),
     ),
     (
         "piqueld.diagnostics",
         "{diagnostic}",
         "Retained distinct diagnostic occurrences",
-        |s| stat(s, |stats| vec![(count(stats.diagnostics), vec![])]),
+        |s| s.stat(|stats| vec![(count(stats.diagnostics), vec![])]),
     ),
     (
         "piqueld.build_output.size",
         "By",
         "Retained build output",
-        |s| stat(s, |stats| vec![(count(stats.build_output_bytes), vec![])]),
+        |s| s.stat(|stats| vec![(count(stats.build_output_bytes), vec![])]),
     ),
     (
         "piqueld.operations",
         "{operation}",
         "Operations running or queued to run",
         |s| {
-            stat(s, |stats| {
+            s.stat(|stats| {
                 vec![
                     (
                         count(stats.running_operations),
@@ -126,7 +126,7 @@ const GAUGES: &[(&str, &str, &str, Read)] = &[
         "{delivery}",
         "Webhook deliveries awaiting a retry or failed for good",
         |s| {
-            stat(s, |stats| {
+            s.stat(|stats| {
                 vec![
                     (
                         count(stats.pending_deliveries),
@@ -144,7 +144,7 @@ const GAUGES: &[(&str, &str, &str, Read)] = &[
         "piqueld.database.write.waiting",
         "{write}",
         "Database writes waiting for their turn",
-        |s| stat(s, |stats| vec![(stats.waiting_writes, vec![])]),
+        |s| s.stat(|stats| vec![(stats.waiting_writes, vec![])]),
     ),
     (
         "piqueld.service.replicas",
@@ -179,12 +179,14 @@ const GAUGES: &[(&str, &str, &str, Read)] = &[
 /// Reads one duration's points from the daemon statistics, in milliseconds.
 type ReadMillis = fn(&DaemonStats) -> Vec<(u64, Vec<KeyValue>)>;
 
-/// Points read from the daemon statistics, none before the first sample.
-fn stat(
-    snapshot: &Snapshot,
-    read: impl Fn(&DaemonStats) -> Vec<(u64, Vec<KeyValue>)>,
-) -> Vec<(u64, Vec<KeyValue>)> {
-    snapshot.stats.as_ref().map_or_default(read)
+impl Snapshot {
+    /// Points read from the daemon statistics, none before the first sample.
+    fn stat(
+        &self,
+        read: impl Fn(&DaemonStats) -> Vec<(u64, Vec<KeyValue>)>,
+    ) -> Vec<(u64, Vec<KeyValue>)> {
+        self.stats.as_ref().map_or_default(read)
+    }
 }
 
 /// A stored count, which is never negative.
@@ -291,7 +293,7 @@ impl Instruments {
             .with_unit("{write}")
             .with_description("Database writes that had to wait for their turn")
             .with_callback(observe(|s| {
-                stat(s, |stats| vec![(stats.write_waits, vec![])])
+                s.stat(|stats| vec![(stats.write_waits, vec![])])
             }))
             .build();
         let seconds = |read: ReadMillis| {

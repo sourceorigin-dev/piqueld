@@ -35,8 +35,10 @@ async fn every_documented_operation_requires_authentication() {
         .expect("the value is an object");
     let mut checked = 0;
     for listener in [
-        web_router(state.clone(), UiAssets::Embedded(TEST_BUNDLE), auth.clone()),
-        api_router(state.clone(), auth.clone()),
+        state
+            .clone()
+            .web_router(UiAssets::Embedded(TEST_BUNDLE), auth.clone()),
+        state.clone().api_router(auth.clone()),
     ] {
         for (path, item) in paths {
             if PUBLIC.contains(&path.as_str()) {
@@ -148,10 +150,12 @@ async fn setup_link_is_served_only_over_the_unix_socket() {
     let link = std::fs::read_to_string(&path).expect("the file reads");
     for (listener, status) in [
         (
-            web_router(state.clone(), UiAssets::Embedded(TEST_BUNDLE), auth.clone()),
+            state
+                .clone()
+                .web_router(UiAssets::Embedded(TEST_BUNDLE), auth.clone()),
             404,
         ),
-        (api_router(state.clone(), auth.clone()), 200),
+        (state.clone().api_router(auth.clone()), 200),
     ] {
         let response = listener.send(request("/api/v1/auth/setup-link")).await;
         assert_eq!(response.status, status);
@@ -240,8 +244,10 @@ async fn admin_recovery_requires_the_host_operator_over_the_unix_socket() {
     let database = database(&temp);
     let auth = auth(&temp).await;
     let (operator, stranger) = unix_peers();
-    let unix = api_router(state.clone(), auth.clone());
-    let web = web_router(state.clone(), UiAssets::Embedded(TEST_BUNDLE), auth);
+    let unix = state.clone().api_router(auth.clone());
+    let web = state
+        .clone()
+        .web_router(UiAssets::Embedded(TEST_BUNDLE), auth);
     let recover = async |router: &axum::Router, uid: Option<u32>| {
         let (status, body, _) =
             as_peer(router, Request::post("/api/v1/auth/recovery"), uid, None).await;
@@ -287,8 +293,10 @@ async fn the_host_operator_acts_without_a_token_over_the_unix_socket() {
     let state = state(&temp).await;
     let auth = auth(&temp).await;
     let (operator, stranger) = unix_peers();
-    let unix = api_router(state.clone(), auth.clone());
-    let web = web_router(state.clone(), UiAssets::Embedded(TEST_BUNDLE), auth);
+    let unix = state.clone().api_router(auth.clone());
+    let web = state
+        .clone()
+        .web_router(UiAssets::Embedded(TEST_BUNDLE), auth);
     let me = "/api/v1/auth/me";
     for uid in [operator, 0] {
         let (status, body, _) = as_peer(&unix, Request::get(me), Some(uid), None).await;
@@ -380,7 +388,7 @@ async fn credentials_presented_by_the_host_operator_keep_their_meaning() {
     let state = state(&temp).await;
     let auth = auth(&temp).await;
     let (operator, _) = unix_peers();
-    let unix = api_router(state, auth);
+    let unix = state.api_router(auth);
     let me = "/api/v1/auth/me";
     let token = admin_token();
     for scheme in ["Bearer", "bearer"] {
@@ -470,7 +478,7 @@ async fn tailnet_bound_token(temp: &TempDir) -> (ApiState, piqueld::auth::Auth, 
                 .expect("the tailnet binding parses"),
         ),
     };
-    let unix = api_router(state.clone(), auth.clone());
+    let unix = state.clone().api_router(auth.clone());
     let (_, managed) = unix
         .call(
             &admin,
@@ -490,9 +498,11 @@ async fn tailnet_bound_token(temp: &TempDir) -> (ApiState, piqueld::auth::Auth, 
 async fn tailnet_bound_tokens_work_only_from_matching_devices() {
     let temp = TempDir::new().expect("the temporary directory is created");
     let (state, auth, token) = tailnet_bound_token(&temp).await;
-    let unix = api_router(state.clone(), auth.clone());
+    let unix = state.clone().api_router(auth.clone());
     let lookup: Arc<dyn piqueld::tailnet::TailnetLookup> = Arc::new(FakeTailnet);
-    let tailnet = web_router(state.clone(), UiAssets::Embedded(TEST_BUNDLE), auth)
+    let tailnet = state
+        .clone()
+        .web_router(UiAssets::Embedded(TEST_BUNDLE), auth)
         .layer(axum::Extension(lookup));
     let me = async |router: &axum::Router, peer: Option<[u8; 4]>| {
         let mut request = Request::get("/api/v1/auth/me")
@@ -551,7 +561,9 @@ async fn the_dashboard_socket_names_clients_by_the_gateways_header() {
     let (state, auth, token) = tailnet_bound_token(&temp).await;
     let lookup: Arc<dyn piqueld::tailnet::TailnetLookup> = Arc::new(FakeTailnet);
     let gateway = piqueld::api::http::gateway_router(
-        web_router(state.clone(), UiAssets::Embedded(TEST_BUNDLE), auth)
+        state
+            .clone()
+            .web_router(UiAssets::Embedded(TEST_BUNDLE), auth)
             .layer(axum::Extension(lookup)),
     );
     let through_gateway = async |client: Option<&str>| {
@@ -611,7 +623,9 @@ async fn tailnet_bindings_are_rechecked_when_a_command_starts() {
     let saved = save(&state, manifest()).await;
     let lookup: Arc<dyn piqueld::tailnet::TailnetLookup> =
         Arc::new(Retagged(std::sync::atomic::AtomicUsize::new(0)));
-    let tailnet = web_router(state.clone(), UiAssets::Embedded(TEST_BUNDLE), auth)
+    let tailnet = state
+        .clone()
+        .web_router(UiAssets::Embedded(TEST_BUNDLE), auth)
         .layer(axum::Extension(lookup));
     let server = Server::tcp_with_peers(tailnet).await;
     let client = server
@@ -667,9 +681,11 @@ async fn authentication_errors_preserve_request_and_diagnostic_ids() {
         let auth =
             piqueld::auth::Auth::new(&store, "https://piqueld.example").expect("auth builds");
         let listener = if website {
-            web_router(state.clone(), UiAssets::Embedded(TEST_BUNDLE), auth)
+            state
+                .clone()
+                .web_router(UiAssets::Embedded(TEST_BUNDLE), auth)
         } else {
-            api_router(state.clone(), auth)
+            state.clone().api_router(auth)
         };
         for (method, path, bearer, origin, status, code) in [
             (
@@ -748,7 +764,7 @@ async fn authentication_errors_preserve_request_and_diagnostic_ids() {
 #[tokio::test]
 async fn authentication_bodies_fail_with_structured_errors() {
     let temp = TempDir::new().expect("the temporary directory is created");
-    let unix = api_router(state(&temp).await, auth(&temp).await);
+    let unix = state(&temp).await.api_router(auth(&temp).await);
     let oversized = format!(r#"{{"device_code":"{}"}}"#, "x".repeat(64 * 1024));
     for (content_type, body, status, code) in [
         ("application/json", "{", 400, "json_malformed"),
@@ -782,7 +798,7 @@ async fn authentication_bodies_fail_with_structured_errors() {
 async fn device_starts_echo_their_limits_and_refuse_large_bodies() {
     let temp = TempDir::new().expect("the temporary directory is created");
     let state = state(&temp).await;
-    let router = api_router(state, auth(&temp).await);
+    let router = state.api_router(auth(&temp).await);
     let start = |body: String| {
         let request = Request::builder()
             .method("POST")

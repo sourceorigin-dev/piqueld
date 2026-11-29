@@ -247,42 +247,45 @@ pub(super) async fn enforce(
     let access = routes.get(matched.as_ref(), request.method());
     let owner = PathOwner::find(matched.as_ref(), params);
     let identity = request.extensions().get::<Identity>().cloned();
-    match refusal(&state, access, identity.as_ref(), owner).await {
+    match state.refusal(access, identity.as_ref(), owner).await {
         None => next.run(request).await,
         Some(response) => response,
     }
 }
 
-/// Checks the route's requirement for `identity`, returning the refusal
-/// response when it is not met.
-async fn refusal(
-    state: &ApiState,
-    access: Access,
-    identity: Option<&Identity>,
-    owner: Option<(PathOwner, String)>,
-) -> Option<Response> {
-    if access == Access::Public {
-        return None;
+impl ApiState {
+    /// Checks the route's requirement for `identity`, returning the refusal
+    /// response when it is not met.
+    async fn refusal(
+        &self,
+        access: Access,
+        identity: Option<&Identity>,
+        owner: Option<(PathOwner, String)>,
+    ) -> Option<Response> {
+        if access == Access::Public {
+            return None;
+        }
+        let Some(identity) = identity else {
+            return Some(ApiError::from(AuthError::Unauthorized).into_response());
+        };
+        let Access::Granted(permission) = access else {
+            return None;
+        };
+        let owner = match owner {
+            Some((owner, id)) => match owner.owner(self, &id).await {
+                Ok(owner) => Some(owner),
+                Err(error) => return Some(error.into_response()),
+            },
+            None => None,
+        };
+        let target = owner
+            .as_ref()
+            .map(|owner| EnvironmentOwner::target(owner.as_ref()));
+        identity
+            .check(permission, target)
+            .err()
+            .map(|denied| ApiError::from(denied).into_response())
     }
-    let Some(identity) = identity else {
-        return Some(ApiError::from(AuthError::Unauthorized).into_response());
-    };
-    let Access::Granted(permission) = access else {
-        return None;
-    };
-    let owner = match owner {
-        Some((owner, id)) => match owner.owner(state, &id).await {
-            Ok(owner) => Some(owner),
-            Err(error) => return Some(error.into_response()),
-        },
-        None => None,
-    };
-    let target = owner
-        .as_ref()
-        .map(|owner| EnvironmentOwner::target(owner.as_ref()));
-    check(identity, permission, target)
-        .err()
-        .map(|denied| ApiError::from(denied).into_response())
 }
 
 /// Audit middleware for API paths, wrapping authentication so its refusals
@@ -574,19 +577,19 @@ impl Audit {
     }
 }
 
-/// Checks `permission`, on the route's `target` application when it names
-/// one. An unknown one, including a malformed ID, passes only for callers who
-/// hold the permission on every application, so the handler reports it
-/// without revealing anything to others.
-fn check(
-    identity: &Identity,
-    permission: Permission,
-    target: Option<Target<'_>>,
-) -> Result<(), Denied> {
-    let grants = &identity.grants;
-    match (permission, target) {
-        (Permission::App(permission), Some(target)) => grants.require_change(&[permission], target),
-        (permission, _) => grants.require(permission),
+impl Identity {
+    /// Checks `permission`, on the route's `target` application when it names
+    /// one. An unknown one, including a malformed ID, passes only for callers who
+    /// hold the permission on every application, so the handler reports it
+    /// without revealing anything to others.
+    fn check(&self, permission: Permission, target: Option<Target<'_>>) -> Result<(), Denied> {
+        let grants = &self.grants;
+        match (permission, target) {
+            (Permission::App(permission), Some(target)) => {
+                grants.require_change(&[permission], target)
+            }
+            (permission, _) => grants.require(permission),
+        }
     }
 }
 

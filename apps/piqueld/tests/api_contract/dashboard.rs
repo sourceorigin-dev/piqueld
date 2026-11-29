@@ -6,11 +6,9 @@ use super::*;
 async fn dashboard_fallback_preserves_api_and_asset_route_precedence() {
     let temp = tempfile::tempdir().expect("temporary directory");
 
-    let application = web_router(
-        state(&temp).await,
-        UiAssets::Embedded(TEST_BUNDLE),
-        FakeAuth,
-    );
+    let application = state(&temp)
+        .await
+        .web_router(UiAssets::Embedded(TEST_BUNDLE), FakeAuth);
     assert_dashboard_routes(&application).await;
     assert_api_routes(&application).await;
     assert_api_only_and_ui_modes(&temp).await;
@@ -26,7 +24,7 @@ async fn compiled_dashboard_serves_assets_without_inline_scripts() {
     let UiAssets::Embedded(bundle) = assets else {
         panic!("an embedded dashboard must resolve to its bundle");
     };
-    let application = web_router(state(&temp).await, assets, FakeAuth);
+    let application = state(&temp).await.web_router(assets, FakeAuth);
     let shell = application.send(request("/dashboard/")).await;
     assert_eq!(shell.status, StatusCode::OK);
     let csp = shell.header("content-security-policy").expect("CSP");
@@ -116,7 +114,7 @@ async fn assert_api_routes(application: &axum::Router) {
 }
 
 async fn assert_api_only_and_ui_modes(temp: &TempDir) {
-    let api_only = api_router(state(temp).await, FakeAuth);
+    let api_only = state(temp).await.api_router(FakeAuth);
     let root = api_only.send(request("/")).await;
     assert_eq!(root.status, StatusCode::NOT_FOUND);
     assert!(!root.text().contains("endpoint_not_found"));
@@ -126,7 +124,7 @@ async fn assert_api_only_and_ui_modes(temp: &TempDir) {
     assert_eq!(unknown.status, StatusCode::NOT_FOUND);
     assert!(unknown.text().contains("endpoint_not_found"));
 
-    let disabled = web_router(state(temp).await, UiAssets::Disabled, FakeAuth);
+    let disabled = state(temp).await.web_router(UiAssets::Disabled, FakeAuth);
     for uri in ["/", "/dashboard/"] {
         let response = disabled.send(request(uri)).await;
         assert_eq!(response.status, StatusCode::NOT_FOUND, "{uri}");
@@ -136,11 +134,9 @@ async fn assert_api_only_and_ui_modes(temp: &TempDir) {
 #[tokio::test]
 async fn dashboard_responses_carry_security_headers() {
     let temp = tempfile::tempdir().expect("temporary directory");
-    let application = web_router(
-        state(&temp).await,
-        UiAssets::Embedded(TEST_BUNDLE),
-        FakeAuth,
-    );
+    let application = state(&temp)
+        .await
+        .web_router(UiAssets::Embedded(TEST_BUNDLE), FakeAuth);
     let shell = application.send(request("/dashboard/")).await;
     assert_eq!(shell.status, StatusCode::OK);
     let csp = shell
@@ -195,11 +191,9 @@ async fn dashboard_responses_carry_security_headers() {
 #[tokio::test]
 async fn dashboard_cache_policy_tracks_content_hashing_and_shell_fallbacks() {
     let temp = tempfile::tempdir().expect("temporary directory");
-    let application = web_router(
-        state(&temp).await,
-        UiAssets::Embedded(TEST_BUNDLE),
-        FakeAuth,
-    );
+    let application = state(&temp)
+        .await
+        .web_router(UiAssets::Embedded(TEST_BUNDLE), FakeAuth);
 
     let hashed = application
         .send(request("/dashboard/piqueld-ui-a1b2c3d4_bg.wasm"))

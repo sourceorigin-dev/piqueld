@@ -266,8 +266,11 @@ impl Listeners {
     ) {
         let ui_assets = UiAssets::resolve();
         log_ui_status(&ui_assets);
-        let web_router =
-            |hosts| http::web_router_with_hosts(state.clone(), ui_assets, auth.clone(), hosts);
+        let web_router = |hosts| {
+            state
+                .clone()
+                .web_router_with_hosts(ui_assets, auth.clone(), hosts)
+        };
         let mut apis: Vec<_> = self
             .tcp
             .into_iter()
@@ -304,7 +307,7 @@ impl Listeners {
         });
         apis.push(spawn_api::<_, UnixPeer>(
             self.unix,
-            http::api_router(state, auth),
+            state.api_router(auth),
             cancellation.clone(),
         ));
         (apis, supervisor)
