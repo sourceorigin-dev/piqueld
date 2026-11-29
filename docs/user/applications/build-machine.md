@@ -238,7 +238,7 @@ Give each piqueld installation its own repository.
 
 ## Check that it works
 
-On the host, check that BuildKit answers:
+On the host, check that BuildKit and the registry answer:
 
 ```console
 $ piquelctl builder check
@@ -265,11 +265,11 @@ keep running without it, and so do restores, promotions, restarts and
 deployments that [reuse an image](git-builds.md#how-it-builds), such as one
 that only changes a secret.
 
-A deployment that has to build fails with `builder_unavailable`. Deploy it
-again once the build machine is back, or build on the host instead, where
-builds compete with your applications: set **While the build machine is
-unreachable** to `local` on the dashboard's **Settings** page, or run on your
-machine:
+A deployment that has to build fails with `builder_unavailable`, as it does
+while the registry is off. Deploy it again once both are back, or build on
+the host instead, where builds compete with your applications: set **While
+the build machine is unreachable** to `local` on the dashboard's **Settings**
+page, or run on your machine:
 
 ```console
 piquelctl settings set build.unavailable local
@@ -285,10 +285,13 @@ so it needs the registry to be reachable, wherever it runs.
 
 ## Troubleshooting
 
-- **`piquelctl builder check` says the build machine is unreachable.** Check
-  that BuildKit runs, with `systemctl status buildkitd` on NixOS, that
-  `tailscale serve status` on the build machine lists port 1234, and that
-  your access rules let the host reach it.
+- **`piquelctl builder check` says the build machine's BuildKit daemon is
+  unreachable.** Check that BuildKit runs, with `systemctl status buildkitd`
+  on NixOS, that `tailscale serve status` on the build machine lists port
+  1234, and that your access rules let the host reach it.
+- **`piquelctl builder check` says the build registry is unreachable.** Check
+  that the machine running the registry is on, with `tailscale status` on the
+  host, then that it answers, as the next entry says.
 - **The build fails to push, or the host fails to pull.** The build machine
   or the host can't reach the registry under its name. Check that
   `curl https://registry.example.ts.net:5000/v2/` answers `{}` on both. A

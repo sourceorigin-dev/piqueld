@@ -739,6 +739,7 @@ impl DockerApi for FakeDocker {
         }
         if self.builder_unavailable.load(Ordering::SeqCst) {
             return Err(crate::BuilderUnavailable {
+                part: crate::builder::BuildPart::BuildKit,
                 address: "build.example.ts.net:1234".into(),
                 source: std::io::ErrorKind::ConnectionRefused.into(),
             }

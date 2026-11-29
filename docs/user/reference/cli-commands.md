@@ -919,11 +919,11 @@ piquelctl builder [OPTIONS] <COMMAND>
 
 Commands:
 
-- [`piquelctl builder check`](#piquelctl-builder-check): Check that the build machine answers now.
+- [`piquelctl builder check`](#piquelctl-builder-check): Check that the build machine and its registry answer now.
 
 ## `piquelctl builder check`
 
-Check that the build machine answers now.
+Check that the build machine and its registry answer now.
 
 The daemon otherwise checks it before each build, and `piquelctl status` shows the latest check. Fails when the host has no build machine. Needs `system:operate`.
 

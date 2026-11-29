@@ -557,12 +557,13 @@ impl BollardDocker {
         Ok(info.swarm.unwrap_or_default())
     }
 
-    /// The build machine a build runs on: the configured one, once it
-    /// accepts connections. While it does not, the build fails with
+    /// The build machine a build runs on: the configured one, once its
+    /// `BuildKit` daemon and its build registry accept connections. While
+    /// either does not, the build fails with
     /// [`super::BuilderUnavailable`], or runs on the engine if
     /// `when_unavailable`, the build's `build.unavailable` setting, is
-    /// `local`; `log` says which and why, without the
-    /// `BuildKit` daemon's address, which only `system:read` may see.
+    /// `local`; `log` says which and why, without the address of what did
+    /// not answer, which only `system:read` may see.
     pub(super) async fn reachable_builder(
         &self,
         when_unavailable: piqueld_core::build_machine::WhenUnavailable,
@@ -580,12 +581,12 @@ impl BollardDocker {
             let outcome = if local {
                 "WARN Building on this host instead, as build.unavailable allows"
             } else {
-                "ERROR Start the build machine, then deploy again"
+                "ERROR Start it, then deploy again"
             };
             log.append(
                 format!(
-                    "The build machine's BuildKit daemon is unreachable: {}\n{outcome}.\n",
-                    unavailable.source
+                    "The build machine's {} is unreachable: {}\n{outcome}.\n",
+                    unavailable.part, unavailable.source
                 )
                 .as_bytes(),
                 piqueld_core::api::LogStream::Stderr,

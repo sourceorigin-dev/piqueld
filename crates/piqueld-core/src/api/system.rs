@@ -44,26 +44,28 @@ pub struct SystemStatus {
     pub builder: Option<BuilderStatus>,
 }
 
-/// A build machine: where it is, and whether its `BuildKit` daemon answered.
+/// A build machine: where it is, and whether its `BuildKit` daemon and its
+/// build registry answered.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct BuilderStatus {
     /// Its `BuildKit` daemon, as `tcp://host:port`.
     pub endpoint: String,
     /// The image repository it pushes to, and the host pulls from.
     pub repository: String,
-    /// The latest check of its `BuildKit` daemon, before a build or on
-    /// request; absent until the first.
+    /// The latest check of its `BuildKit` daemon and its build registry,
+    /// before a build or on request; absent until the first.
     pub last_check: Option<BuilderCheck>,
 }
 
-/// One check of a build machine's `BuildKit` daemon.
+/// One check of a build machine's `BuildKit` daemon and its build registry.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct BuilderCheck {
-    /// Whether it accepted a connection.
+    /// Whether both accepted a connection.
     pub reachable: bool,
     /// When it was checked, in Unix milliseconds.
     pub checked_at_ms: i64,
-    /// Why connecting failed, such as a refused connection or a timeout.
+    /// Which did not answer and why, such as
+    /// `build registry: no answer within 5 seconds`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
 }

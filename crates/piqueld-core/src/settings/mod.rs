@@ -325,7 +325,7 @@ settings! {
     /// Where images build.
     build("Builds") BuildSettings {
         /// What a deployment that has to build does while the build machine
-        /// can't be reached: `fail`, the default, fails it with
+        /// or its registry can't be reached: `fail`, the default, fails it with
         /// `builder_unavailable`, and `local` builds on this host's Docker Engine
         /// instead, where a build competes with the applications the host runs.
         unavailable("While the build machine is unreachable"): WhenUnavailable

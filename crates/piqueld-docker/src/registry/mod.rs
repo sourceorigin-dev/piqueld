@@ -350,14 +350,36 @@ impl BuildRegistry {
     /// another machine, or HTTP for one on this host's loopback, which
     /// Docker allows without it.
     fn base(&self) -> String {
+        let scheme = if self.on_loopback() { "http" } else { "https" };
+        format!("{scheme}://{}", self.repository.registry())
+    }
+
+    /// The registry's `host:port`, to connect to: its own port, else that of
+    /// the scheme [`Self::base`] picks, such as `registry.example.ts.net:443`.
+    pub(crate) fn address(&self) -> String {
         let registry = self.repository.registry();
-        let host = registry.rsplit_once(':').map_or(registry, |(host, _)| host);
-        let loopback = host == "localhost"
+        match Self::split_port(registry) {
+            Some(_) => registry.to_owned(),
+            None if self.on_loopback() => format!("{registry}:80"),
+            None => format!("{registry}:443"),
+        }
+    }
+
+    /// Whether the registry is on this host's loopback.
+    fn on_loopback(&self) -> bool {
+        let registry = self.repository.registry();
+        let host = Self::split_port(registry).map_or(registry, |(host, _)| host);
+        host == "localhost"
             || host
                 .parse::<std::net::Ipv4Addr>()
-                .is_ok_and(|address| address.is_loopback());
-        let scheme = if loopback { "http" } else { "https" };
-        format!("{scheme}://{registry}")
+                .is_ok_and(|address| address.is_loopback())
+    }
+
+    /// `registry` split into its host and its port, if it names one.
+    fn split_port(registry: &str) -> Option<(&str, &str)> {
+        registry
+            .rsplit_once(':')
+            .filter(|(_, port)| port.parse::<u16>().is_ok())
     }
 
     /// [`RegistryError::Unreachable`], for why a request got no answer.
