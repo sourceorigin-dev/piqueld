@@ -85,7 +85,12 @@ impl Sockets {
             .mode(0o700)
             .create(directory)
         {
-            tracing::error!(?error, directory = %directory.display(), "telemetry socket directory could not be created");
+            log_error!(
+                ERROR,
+                error,
+                directory = %directory.display(),
+                "telemetry socket directory could not be created",
+            );
         }
     }
 
@@ -142,7 +147,12 @@ impl Sockets {
     fn remove_directory(directory: &Path) {
         match std::fs::remove_dir_all(directory) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                tracing::warn!(?error, directory = %directory.display(), "telemetry socket directory could not be removed");
+                log_error!(
+                    WARN,
+                    error,
+                    directory = %directory.display(),
+                    "telemetry socket directory could not be removed",
+                );
             }
             _ => {}
         }

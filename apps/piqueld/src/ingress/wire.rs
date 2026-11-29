@@ -104,7 +104,11 @@ impl<'a> Journaled<'a> {
             (Ok(_), Err(error)) => Err(error.into()),
             (Err(error), recorded) => {
                 if let Err(journal) = recorded {
-                    tracing::error!(error=?journal, "ingress action outcome could not be recorded");
+                    log_error!(
+                        ERROR,
+                        journal,
+                        "ingress action outcome could not be recorded"
+                    );
                 }
                 Err(error)
             }

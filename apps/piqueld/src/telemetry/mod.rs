@@ -370,7 +370,12 @@ impl Telemetry {
             let destination = match Destination::new(endpoint, None, Some(id.clone())) {
                 Ok(destination) => Arc::new(destination),
                 Err(error) => {
-                    tracing::error!(?error, environment_id = %id, "telemetry receiver could not be prepared");
+                    log_error!(
+                        ERROR,
+                        error,
+                        environment_id = %id,
+                        "telemetry receiver could not be prepared",
+                    );
                     continue;
                 }
             };

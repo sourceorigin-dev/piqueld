@@ -169,7 +169,7 @@ impl Ingress {
             return Err(failure);
         }
         if let Err(error) = self.remove_edge_network().await {
-            tracing::warn!(network=%self.name, error=error.chain(), "managed ingress edge network not removed");
+            log_error!(WARN, error, network=%self.name, "managed ingress edge network not removed");
         }
         Ok(())
     }
@@ -338,12 +338,22 @@ impl Ingress {
                         switching = Some(self.switches_mode().await.unwrap_or(false));
                     }
                     if overlap || switching == Some(true) {
-                        tracing::error!(environment_id=%id, network=%name, error=?error,
-                            "withdrawing the application's routes; other applications can still update");
+                        log_error!(
+                            ERROR,
+                            error,
+                            environment_id=%id,
+                            network=%name,
+                            "withdrawing the application's routes; other applications can still update",
+                        );
                         routes.clear();
                     } else {
-                        tracing::error!(environment_id=%id, network=%name, error=?error,
-                            "preserving accepted destinations; other applications can still update");
+                        log_error!(
+                            ERROR,
+                            error,
+                            environment_id=%id,
+                            network=%name,
+                            "preserving accepted destinations; other applications can still update",
+                        );
                         let mut accepted = self.store.applied_routes(id).await?;
                         accepted.retain(|old| routes.iter().any(|new| new.same_listener(old)));
                         *routes = accepted;
@@ -666,8 +676,12 @@ impl Ingress {
         let result = self.cut_over(&journal, table, networks, spec).await;
         journal.finish(result).await?;
         if let Err(error) = self.remove_stale_container(&self.previous_name()).await {
-            tracing::warn!(gateway=%self.name, error=%error.chain(),
-                "replaced gateway could not be removed; recovery retries the cleanup");
+            log_error!(
+                WARN,
+                error,
+                gateway=%self.name,
+                "replaced gateway could not be removed; recovery retries the cleanup",
+            );
         }
         Ok(())
     }
@@ -892,7 +906,7 @@ impl Ingress {
             match self.caddy.get("/config/").await {
                 Ok(_) => Some(()),
                 Err(error) => {
-                    tracing::debug!(?error, "waiting for Caddy administration");
+                    log_error!(DEBUG, error, "waiting for Caddy administration");
                     None
                 }
             }

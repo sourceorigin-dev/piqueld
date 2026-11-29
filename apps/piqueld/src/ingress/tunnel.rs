@@ -170,7 +170,7 @@ impl Ingress {
                     "cloudflared is not connected to Cloudflare. Check the tunnel credentials and outbound connectivity in daemon logs",
                 ),
                 Err(error) => {
-                    tracing::warn!(error=?error, "cloudflared's state is unavailable");
+                    log_error!(WARN, error, "cloudflared's state is unavailable");
                     (
                         false,
                         "cloudflared is not running, or its state could not be read. See daemon logs for details.",

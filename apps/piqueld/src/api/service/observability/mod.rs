@@ -68,7 +68,15 @@ impl ApplicationService {
             .record_diagnostic(diagnostic, request_id, application, actor)
             .await
         {
-            tracing::error!(diagnostic_id=%diagnostic.id,?request_id,code=%diagnostic.code,summary=%diagnostic.summary,error=?error,"diagnostic could not be persisted");
+            log_error!(
+                ERROR,
+                error,
+                diagnostic_id=%diagnostic.id,
+                ?request_id,
+                code=%diagnostic.code,
+                summary=%diagnostic.summary,
+                "diagnostic could not be persisted",
+            );
         }
     }
     /// Returns cached resource statistics.
@@ -183,7 +191,7 @@ impl ApplicationService {
         let what = what.to_owned();
         tokio::spawn(async move {
             if let Err(error) = write.await {
-                tracing::error!(?error, what, "audit record could not be written");
+                log_error!(ERROR, error, what, "audit record could not be written");
             }
             drop((slot, held));
         });

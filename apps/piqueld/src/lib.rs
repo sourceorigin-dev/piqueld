@@ -1,5 +1,7 @@
 //! Daemon bootstrap and internal module boundaries.
 
+#[macro_use]
+mod error_log;
 pub mod api;
 pub mod application;
 /// Passkey authentication and durable sessions.

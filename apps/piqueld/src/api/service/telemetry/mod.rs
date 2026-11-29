@@ -66,7 +66,7 @@ impl ApplicationService {
     /// from the present, logging a failure.
     async fn forget_container_cursors(&self) {
         if let Err(error) = self.store.clear_container_cursors().await {
-            tracing::error!(?error, "container log cursors could not be cleared");
+            log_error!(ERROR, error, "container log cursors could not be cleared");
         }
     }
 
@@ -255,7 +255,7 @@ impl ApplicationService {
             .store
             .daemon_stats()
             .await
-            .inspect_err(|error| tracing::warn!(?error, "daemon statistics are unavailable"))
+            .inspect_err(|error| log_error!(WARN, error, "daemon statistics are unavailable"))
             .ok();
         self.telemetry.sample(|snapshot| snapshot.stats = stats);
         Ok(())
@@ -346,7 +346,7 @@ async fn step(
         () = cancellation.cancelled() => false,
         result = work => {
             if let Err(error) = result {
-                tracing::error!(?error, "telemetry export failed");
+                log_error!(ERROR, error, "telemetry export failed");
             }
             true
         }

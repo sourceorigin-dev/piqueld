@@ -550,7 +550,7 @@ impl Ingress {
                 match self.store.routing_table().await {
                     Ok(table) => self.dns01_hostnames(&table),
                     Err(error) => {
-                        tracing::warn!(error=?error, "could not read routes needing certificates");
+                        log_error!(WARN, error, "could not read routes needing certificates");
                         continue;
                     }
                 }
@@ -584,12 +584,12 @@ impl Ingress {
             }
             let pass = async {
                 if let Err(error) = self.refresh().await {
-                    tracing::warn!(?error, "ingress reconciliation failed; will retry");
+                    log_error!(WARN, error, "ingress reconciliation failed; will retry");
                 }
                 match tokio::time::timeout(LOG_RELAY_TIMEOUT, self.relay_logs()).await {
                     Ok(Ok(())) => {}
                     Ok(Err(error)) => {
-                        tracing::debug!(?error, "could not read Caddy diagnostics");
+                        log_error!(DEBUG, error, "could not read Caddy diagnostics");
                     }
                     Err(_) => tracing::debug!("reading Caddy diagnostics timed out"),
                 }
@@ -703,7 +703,7 @@ impl Ingress {
             }
             Ok(()) => "Ingress is disabled in daemon TOML; its listeners are stopped".into(),
             Err(error) => {
-                tracing::error!(error=?error, "managed ingress is unhealthy");
+                log_error!(ERROR, error, "managed ingress is unhealthy");
                 let cause = error
                     .unmet()
                     .map_or_default(|unmet| format!(": {unmet}"));
@@ -744,7 +744,11 @@ impl Ingress {
             )
             .await
         {
-            tracing::error!(error=?error, "ingress health observation could not be recorded");
+            log_error!(
+                ERROR,
+                error,
+                "ingress health observation could not be recorded"
+            );
         }
     }
 
@@ -779,7 +783,11 @@ impl Ingress {
                     "Private ingress is disabled in daemon TOML ([ingress.private]); the apps node is stopped",
                 ),
                 Err(error) => {
-                    tracing::error!(error=?error, "the disabled apps tailnet node could not be removed");
+                    log_error!(
+                        ERROR,
+                        error,
+                        "the disabled apps tailnet node could not be removed"
+                    );
                     status(
                         false,
                         "Removing the apps node is not confirmed; private routes may still be reachable from the tailnet. See daemon logs for details.",
@@ -794,14 +802,14 @@ impl Ingress {
             );
         }
         if let Err(error) = self.ensure_node().await {
-            tracing::error!(error=?error, "apps tailnet node is unavailable");
+            log_error!(ERROR, error, "apps tailnet node is unavailable");
             return status(
                 false,
                 "Apps node unavailable: could not run its container. See daemon logs for details.",
             );
         }
         self.node_status(node).await.unwrap_or_else(|error| {
-            tracing::warn!(error=?error, "apps tailnet node status is unavailable");
+            log_error!(WARN, error, "apps tailnet node status is unavailable");
             status(false, "Apps node starting: its LocalAPI did not answer yet. See daemon logs if this persists.")
         })
     }
@@ -944,7 +952,13 @@ impl Ingress {
             Ok(()) if self.tunnel.is_some() => (RouteState::Ready, "DNS and trusted HTTPS through the Cloudflare Tunnel verified from this daemon; backend health is reported separately".into()),
             Ok(()) => (RouteState::Ready, "DNS and trusted HTTPS verified from this daemon; backend health is reported separately".into()),
             Err(error) => {
-                tracing::debug!(hostname=%route.hostname, visibility=%route.visibility, error=?error, "HTTPS is not ready");
+                log_error!(
+                    DEBUG,
+                    error,
+                    hostname=%route.hostname,
+                    visibility=%route.visibility,
+                    "HTTPS is not ready",
+                );
                 let message = match &self.tunnel {
                     _ if is_private => "Private HTTPS is not verified yet. Check that DNS A/AAAA records point at the apps node's tailnet addresses, and DNS-01 certificate diagnostics in daemon logs".into(),
                     Some(tunnel) => format!("Public HTTPS is not verified yet. Check the proxied CNAME record to {}, the tunnel's connection state, and daemon logs", tunnel.hostname()),

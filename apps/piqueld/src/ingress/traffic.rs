@@ -112,7 +112,7 @@ impl Traffic {
                         });
                     }
                     Err(error) => {
-                        tracing::warn!(?error, "could not accept the gateway's access log");
+                        log_error!(WARN, error, "could not accept the gateway's access log");
                         wait::pause(ACCEPT_RETRY).await;
                     }
                 }
@@ -156,13 +156,15 @@ impl Traffic {
                     continue;
                 }
                 Err(error) => {
-                    tracing::debug!(?error, "the gateway's access log connection failed");
+                    log_error!(DEBUG, error, "the gateway's access log connection failed");
                     return;
                 }
             }
             match serde_json::from_slice::<AccessLine>(&line) {
                 Ok(access) => counter.lock().count(&access),
-                Err(error) => tracing::debug!(?error, "skipped an unreadable access log line"),
+                Err(error) => {
+                    log_error!(DEBUG, error, "skipped an unreadable access log line");
+                }
             }
         }
     }
@@ -176,7 +178,11 @@ impl Traffic {
             return;
         }
         if let Err(error) = self.store.record_traffic(&tally).await {
-            tracing::warn!(?error, "could not record traffic counts; they are dropped");
+            log_error!(
+                WARN,
+                error,
+                "could not record traffic counts; they are dropped"
+            );
         }
     }
 }

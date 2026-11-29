@@ -25,7 +25,6 @@ use super::{
 use super::{IngressError, Result};
 use crate::ticker::Ticker;
 use piqueld_config::dns::provider::{DnsProvider, Found, Record, RecordId, Zone};
-use piqueld_core::ErrorChain as _;
 use piqueld_core::Phase;
 use piqueld_core::{
     api::DnsRecordState,
@@ -247,7 +246,7 @@ impl Ingress {
             let plan = match self.plan_records().await {
                 Ok(plan) => plan,
                 Err(error) => {
-                    tracing::warn!(error=?error, "could not plan route DNS records");
+                    log_error!(WARN, error, "could not plan route DNS records");
                     continue;
                 }
             };
@@ -432,7 +431,12 @@ impl Ingress {
                 return None;
             }
             let state = self.converge(hostname, plan).await.unwrap_or_else(|error| {
-                tracing::warn!(%hostname, error=error.chain(), "route DNS records could not be updated; will retry");
+                log_error!(
+                    WARN,
+                    error,
+                    %hostname,
+                    "route DNS records could not be updated; will retry",
+                );
                 failed.insert(hostname.clone());
                 RouteDns::new(
                     DnsRecordState::Pending,

@@ -306,7 +306,12 @@ impl Certificates {
                     );
                 }
                 Err(error) => {
-                    tracing::warn!(certificate=%name, error=error.chain(), "ignoring unreadable stored certificate");
+                    log_error!(
+                        WARN,
+                        error,
+                        certificate=%name,
+                        "ignoring unreadable stored certificate",
+                    );
                 }
             }
         }
@@ -528,7 +533,13 @@ impl Ingress {
                     };
                 }
                 Err(error) => {
-                    tracing::warn!(certificate=%due.name, phase=%phase, error=error.chain(), "DNS-01 certificate failed; will retry with backoff");
+                    log_error!(
+                        WARN,
+                        error,
+                        certificate=%due.name,
+                        phase=%phase,
+                        "DNS-01 certificate failed; will retry with backoff",
+                    );
                     let failed_at_ms = now_ms.saturating_add(
                         i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX),
                     );
@@ -561,7 +572,11 @@ impl Ingress {
             )
             .await
         {
-            tracing::error!(error=?error, "certificate expiry observation could not be recorded");
+            log_error!(
+                ERROR,
+                error,
+                "certificate expiry observation could not be recorded"
+            );
         }
     }
 
@@ -605,7 +620,12 @@ impl Ingress {
                     self.certificates.entries.write().remove(&name);
                 }
                 Err(error) => {
-                    tracing::warn!(certificate=%name, error=error.chain(), "expired certificate could not be deleted; will retry");
+                    log_error!(
+                        WARN,
+                        error,
+                        certificate=%name,
+                        "expired certificate could not be deleted; will retry",
+                    );
                 }
             }
         }
@@ -674,7 +694,12 @@ impl Ingress {
         }
         .await;
         if let Err(error) = deleted {
-            tracing::warn!(certificate=%due.name, error=error.chain(), "ACME challenge record could not be deleted; the next pass retries");
+            log_error!(
+                WARN,
+                error,
+                certificate=%due.name,
+                "ACME challenge record could not be deleted; the next pass retries",
+            );
         }
         result
     }
@@ -688,7 +713,11 @@ impl Ingress {
         let challenges = match self.store.acme_challenges().await {
             Ok(challenges) => challenges,
             Err(error) => {
-                tracing::warn!(error=?error, "could not read leftover ACME challenge records");
+                log_error!(
+                    WARN,
+                    error,
+                    "could not read leftover ACME challenge records"
+                );
                 return;
             }
         };
@@ -704,7 +733,12 @@ impl Ingress {
             let owner = match self.certificates.dns.zone_for(&challenge.zone).await {
                 Ok(owner) => owner,
                 Err(error) => {
-                    tracing::warn!(record=%challenge.name, error=error.chain(), "leftover ACME challenge record's zone is unknown; keeping it");
+                    log_error!(
+                        WARN,
+                        error,
+                        record=%challenge.name,
+                        "leftover ACME challenge record's zone is unknown; keeping it",
+                    );
                     continue;
                 }
             };
@@ -717,7 +751,12 @@ impl Ingress {
             }
             .await;
             if let Err(error) = result {
-                tracing::warn!(record=%challenge.name, error=error.chain(), "leftover ACME challenge record could not be deleted; will retry with backoff");
+                log_error!(
+                    WARN,
+                    error,
+                    record=%challenge.name,
+                    "leftover ACME challenge record could not be deleted; will retry with backoff",
+                );
                 let mut backoff = backoff.lock();
                 let entry = backoff.entry(challenge.name).or_default();
                 entry.fail(CHALLENGE_BACKOFF, now_ms);
@@ -749,7 +788,12 @@ impl Ingress {
                     .map(|found| found.id)
                     .collect(),
                 Err(error) if error.is_denied() => {
-                    tracing::warn!(record=%challenge.name, error=error.chain(), "could not look for an ACME challenge record created without an ID; it is left in place");
+                    log_error!(
+                        WARN,
+                        error,
+                        record=%challenge.name,
+                        "could not look for an ACME challenge record created without an ID; it is left in place",
+                    );
                     Vec::new()
                 }
                 Err(error) => return Err(error.into()),

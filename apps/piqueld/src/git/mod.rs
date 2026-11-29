@@ -113,7 +113,7 @@ impl Heads {
         .await
         .map_err(GitError::ListTimedOut)?
         .map_err(|error| {
-            tracing::warn!(?error, "git ls-remote failed");
+            log_error!(WARN, error, "git ls-remote failed");
             match error.failure() {
                 Some(failure) => GitError::ListFailed {
                     status: failure.status,
@@ -589,7 +589,7 @@ impl Checkouts {
     async fn measured(directory: &Path) -> Option<u64> {
         Self::disk_usage(directory)
             .await
-            .inspect_err(|error| tracing::warn!(?error, "measuring a Git download failed"))
+            .inspect_err(|error| log_error!(WARN, error, "measuring a Git download failed"))
             .ok()
     }
 

@@ -1,4 +1,5 @@
 //! Shared process execution for Git and Docker, retaining only diagnostic tails.
+use piqueld_core::ErrorChain as _;
 use std::{collections::VecDeque, io, process::Stdio};
 use tokio::{
     io::{AsyncRead, AsyncReadExt},
@@ -18,7 +19,7 @@ impl Drop for ProcessGroup {
         if let Err(error) = rustix::process::kill_process_group(id, rustix::process::Signal::KILL)
             && error != rustix::io::Errno::SRCH
         {
-            tracing::warn!(?error, "failed to stop command process group");
+            tracing::warn!(error = %error.chain_line(), "failed to stop command process group");
         }
     }
 }
@@ -149,6 +150,27 @@ pub struct CommandFailure {
     stdout: String,
     /// The tail of what it printed on stderr.
     stderr: String,
+}
+
+/// The output tails of a [`CommandFailure`], apart, as a log field records
+/// them.
+#[derive(Debug)]
+pub struct Streams<'a> {
+    /// The tail of what the command printed on stdout.
+    pub stdout: &'a str,
+    /// The tail of what it printed on stderr.
+    pub stderr: &'a str,
+}
+
+impl CommandFailure {
+    /// Its stdout and stderr tails, apart.
+    #[must_use]
+    pub fn streams(&self) -> Streams<'_> {
+        Streams {
+            stdout: &self.stdout,
+            stderr: &self.stderr,
+        }
+    }
 }
 
 /// A command printed more than [`LoggedCommand::output`] reads.

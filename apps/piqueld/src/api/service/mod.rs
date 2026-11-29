@@ -575,7 +575,11 @@ impl ApplicationService {
             && let Some(ingress) = &self.ingress
             && let Err(error) = ingress.refresh().await
         {
-            tracing::warn!(?error, "withdrawing a stopped environment's routes failed");
+            log_error!(
+                WARN,
+                error,
+                "withdrawing a stopped environment's routes failed"
+            );
         }
         if wake {
             self.runtime.trigger_reconciliation();

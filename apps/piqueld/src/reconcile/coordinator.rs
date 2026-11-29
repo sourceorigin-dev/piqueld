@@ -177,7 +177,12 @@ impl<D: DockerApi> Controller<D> {
                 .record_scan_diagnostic(&id, &error.diagnostic(), &failures)
                 .await
             {
-                tracing::error!(environment_id = %id, error = ?report_error, "health diagnostic could not be persisted");
+                log_error!(
+                    ERROR,
+                    report_error,
+                    environment_id = %id,
+                    "health diagnostic could not be persisted",
+                );
             }
             tracing::warn!(environment_id = %id, operation_id = %operation_id, generation, %error, "health reporting failed");
         }

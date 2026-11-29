@@ -84,7 +84,7 @@ async fn receive(
             StatusCode::UNAUTHORIZED
         }
         Err(WebhookError::Unavailable(error)) => {
-            tracing::error!(%application, ?error, "webhook delivery could not be verified");
+            log_error!(ERROR, error, %application, "webhook delivery could not be verified");
             StatusCode::SERVICE_UNAVAILABLE
         }
     }

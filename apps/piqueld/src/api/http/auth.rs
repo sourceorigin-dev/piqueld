@@ -233,7 +233,7 @@ impl From<AuthError> for ApiError {
             | AuthError::RemoveSetupLink(_)
             | AuthError::ReadSetupLink { .. }
             | AuthError::WriteSetupLink(_)) => {
-                tracing::error!(error = ?error, "authentication operation failed");
+                log_error!(ERROR, error, "authentication operation failed");
                 Self::new(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     ApiErrorCode::AuthenticationFailed,

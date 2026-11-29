@@ -167,7 +167,7 @@ impl ApplicationService {
         let applications = match self.store.sync_applications().await {
             Ok(applications) => applications,
             Err(error) => {
-                tracing::warn!(?error, "sync could not read applications");
+                log_error!(WARN, error, "sync could not read applications");
                 self.hints.restore(hinted);
                 return;
             }
@@ -218,7 +218,7 @@ impl ApplicationService {
                     .record_sync_check(&application.id, error.as_deref())
                     .await
                 {
-                    tracing::warn!(?error, "sync could not record its check");
+                    log_error!(WARN, error, "sync could not record its check");
                 }
             }
             let (state, done) = (schedule.0.entry(url).or_default(), now + started.elapsed());

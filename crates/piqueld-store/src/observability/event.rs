@@ -5,7 +5,7 @@ use crate::{
     new_id, now_ms,
 };
 use piqueld_core::{
-    Event, EventActor, EventDetail, EventKind, Operation,
+    ErrorChain as _, Event, EventActor, EventDetail, EventKind, Operation,
     api::Page,
     observability::{Diagnostic, EventFilter, EventScope},
     sync::SystemActor,
@@ -486,7 +486,11 @@ impl Store {
             .record_diagnostic(diagnostic, None, application, daemon)
             .await
         {
-            tracing::error!(diagnostic_id=%diagnostic.id,error=?error,"diagnostic journal unavailable; occurrence retained in daemon logs");
+            tracing::error!(
+                diagnostic_id = %diagnostic.id,
+                error = %error.chain_line(),
+                "diagnostic journal unavailable; occurrence retained in daemon logs"
+            );
         }
     }
 

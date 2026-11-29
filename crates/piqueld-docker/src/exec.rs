@@ -7,6 +7,7 @@ use bollard::{
     query_parameters::{ListTasksOptionsBuilder, ResizeExecOptions},
 };
 use futures_util::StreamExt;
+use piqueld_core::ErrorChain as _;
 use piqueld_core::{
     EnvironmentId, InstanceId,
     exec::{ExecInput, ExecOutput, ExecRequest},
@@ -178,7 +179,7 @@ impl BollardDocker {
                 match frame {
                     ExecInput::Stdin(data) if input_open => {
                         if let Err(error) = input.write_all(&data).await {
-                            tracing::debug!(?error, "exec standard input closed");
+                            tracing::debug!(error = %error.chain_line(), "exec standard input closed");
                             input_open = false;
                         }
                     }
@@ -189,14 +190,14 @@ impl BollardDocker {
                             w: size.width.into(),
                         };
                         if let Err(error) = client.resize_exec(&exec.id, options).await {
-                            tracing::debug!(?error, "exec terminal resize failed");
+                            tracing::debug!(error = %error.chain_line(), "exec terminal resize failed");
                         }
                     }
                     ExecInput::CloseStdin if exec.tty => {}
                     ExecInput::CloseStdin => {
                         input_open = false;
                         if let Err(error) = input.shutdown().await {
-                            tracing::debug!(?error, "exec standard input shutdown failed");
+                            tracing::debug!(error = %error.chain_line(), "exec standard input shutdown failed");
                         }
                     }
                 }
