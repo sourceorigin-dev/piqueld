@@ -134,9 +134,9 @@ impl Messages {
                     .map_or((line.as_str(), ""), |(field, value)| {
                         (field, value.strip_prefix(' ').unwrap_or(value))
                     });
-                match field {
-                    "event" => self.event = Some(value.to_owned()),
-                    "data" => {
+                match Field::from(field) {
+                    Field::Event => self.event = Some(value.to_owned()),
+                    Field::Data => {
                         if let Some(data) = &mut self.data {
                             data.push('\n');
                             data.push_str(value);
@@ -144,7 +144,7 @@ impl Messages {
                             self.data = Some(value.to_owned());
                         }
                     }
-                    _ => {}
+                    Field::Id | Field::Retry | Field::Other => {}
                 }
             }
             let chunk = match self.body.next().await? {
@@ -194,5 +194,32 @@ mod tests {
                 ("message".to_owned(), "plain".to_owned()),
             ]
         );
+    }
+}
+
+/// A field of a server-sent event line, `name: value`, as the WHATWG
+/// event stream format names them.
+enum Field {
+    /// `event`: the message's name.
+    Event,
+    /// `data`: a line of the message's data.
+    Data,
+    /// `id`: the last event ID, which this reader doesn't resume from.
+    Id,
+    /// `retry`: the reconnection time, which this reader doesn't use.
+    Retry,
+    /// A field the format doesn't define, which readers ignore.
+    Other,
+}
+
+impl From<&str> for Field {
+    fn from(name: &str) -> Self {
+        match name {
+            "event" => Self::Event,
+            "data" => Self::Data,
+            "id" => Self::Id,
+            "retry" => Self::Retry,
+            _ => Self::Other,
+        }
     }
 }

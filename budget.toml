@@ -4,15 +4,16 @@
 [expect]
 piquelctl = 27
 piqueld = 68
-piqueld-build = 1
+piqueld-build = 2
 piqueld-client = 19
 piqueld-config = 6
 piqueld-core = 23
 piqueld-docker = 9
+piqueld-generated = 2
 piqueld-probe = 2
-piqueld-store = 20
+piqueld-store = 21
 piqueld-ui = 59
-xtask = 4
+xtask = 7
 
 [wall-clock]
 piquelctl = 2

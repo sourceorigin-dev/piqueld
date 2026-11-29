@@ -178,6 +178,13 @@ pub(crate) fn run(workspace: &Workspace, args: &[String]) -> Result<ExitCode> {
 /// uncommitted change, so this checks that the working tree is clean itself,
 /// unless `args` has `--allow-dirty`, and always passes `--allow-dirty`.
 fn publish(workspace: &Workspace, args: &[String]) -> Result<ExitStatus> {
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "a command-line argument is free text, passed through to `cargo publish`; `--allow-dirty` also skips the clean-tree check"
+        )
+    )]
     let allow_dirty = args.iter().any(|arg| arg == "--allow-dirty");
     if !allow_dirty {
         let changes = Workspace::git(

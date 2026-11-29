@@ -65,10 +65,10 @@ impl Engine {
             Ok(host) => host,
             Err(_) => Self::context_endpoint()?,
         };
-        let path = endpoint.strip_prefix("unix://").with_context(|| {
-            format!("xtask needs a local Unix-socket Docker endpoint, found {endpoint}")
+        let socket = endpoint.parse::<UnixSocket>().map_err(|()| {
+            anyhow::anyhow!("xtask needs a local Unix-socket Docker endpoint, found {endpoint}")
         })?;
-        let docker = Docker::connect_with_unix(path, 120, bollard::API_DEFAULT_VERSION)?;
+        let docker = Docker::connect_with_unix(&socket.0, 120, bollard::API_DEFAULT_VERSION)?;
         docker
             .ping()
             .await
@@ -296,5 +296,19 @@ impl Engine {
             eprintln!("gave up reading the output of container {container} after 10 seconds");
         }
         bail!("{failure}")
+    }
+}
+
+/// A `unix://` Docker endpoint, reduced to its socket path.
+struct UnixSocket(String);
+
+impl std::str::FromStr for UnixSocket {
+    type Err = ();
+
+    fn from_str(endpoint: &str) -> Result<Self, ()> {
+        endpoint
+            .strip_prefix("unix://")
+            .map(|path| Self(path.to_owned()))
+            .ok_or(())
     }
 }

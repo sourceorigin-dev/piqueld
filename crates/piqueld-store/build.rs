@@ -44,6 +44,13 @@ fn embed_migrations(manifest_dir: &Path) -> Result<(), Box<dyn Error>> {
     let mut migrations = fs::read_dir(&migrations_dir)?
         .map(|entry| entry.map(|entry| entry.path()))
         .collect::<Result<Vec<_>, _>>()?;
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "a file extension in a directory listing is free text; migrations are the `.sql` files"
+        )
+    )]
     migrations.retain(|path| path.extension().is_some_and(|extension| extension == "sql"));
     migrations.sort();
 
