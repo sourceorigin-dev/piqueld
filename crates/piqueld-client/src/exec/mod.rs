@@ -41,7 +41,7 @@ impl Client {
             paths::exec_environment_command(id)
         );
         let request = serde_json::to_string(request).map_err(ClientError::invalid_request)?;
-        let (reader, writer) = socket::open(self, url, request).await?;
+        let (reader, writer) = self.open_socket(url, request).await?;
         Ok((ExecReader(reader), ExecWriter(writer)))
     }
 }
