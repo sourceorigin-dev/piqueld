@@ -26,7 +26,7 @@ use super::{Ingress, TAILSCALE_IMAGE, gateway::TMPFS};
 use super::{IngressError, Result};
 use crate::tailnet::ProxyListener;
 use piqueld_config::directories::PrivateFile;
-use piqueld_config::tailscale::LocalApi;
+use piqueld_config::tailscale::{BackendState, LocalApi};
 use piqueld_config::{Credential, PrivateIngressConfig};
 use piqueld_core::Phase;
 use piqueld_core::api::PrivateIngressStatus;
@@ -192,7 +192,7 @@ impl Ingress {
             healthy: running,
             message: if running {
                 "The apps node is on the tailnet and forwards to the private listener".into()
-            } else if status.backend_state == "NeedsLogin" {
+            } else if status.backend_state == BackendState::NeedsLogin {
                 "The apps node needs login: open the login URL from the daemon logs, or set [ingress.private] auth_key_file".into()
             } else {
                 format!("The apps node is {}", status.backend_state)
@@ -202,7 +202,7 @@ impl Ingress {
                 .addresses()
                 .map(|address| address.to_string())
                 .collect(),
-            state: status.backend_state,
+            state: status.backend_state.to_string(),
         })
     }
 }

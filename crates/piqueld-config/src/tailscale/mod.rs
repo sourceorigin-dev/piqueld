@@ -128,12 +128,66 @@ impl LocalApi {
     }
 }
 
+/// A `tailscaled` node's state, as `BackendState` reports it, from
+/// `ipn/backend.go`. It reads from a string and displays as `tailscaled`
+/// spells it, the variant's name.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[serde(from = "String")]
+pub enum BackendState {
+    /// The backend has not started yet.
+    NoState,
+    /// Another user of the machine runs the node.
+    InUseOtherUser,
+    /// Waiting for a login.
+    NeedsLogin,
+    /// Logged in, waiting for an admin to approve the node.
+    NeedsMachineAuth,
+    /// Logged in and disconnected.
+    Stopped,
+    /// Logged in and connecting.
+    Starting,
+    /// Logged in and connected.
+    Running,
+    /// A state a later `tailscaled` added, as it spelled it.
+    Unknown(String),
+}
+
+impl From<String> for BackendState {
+    fn from(state: String) -> Self {
+        match state.as_str() {
+            "NoState" => Self::NoState,
+            "InUseOtherUser" => Self::InUseOtherUser,
+            "NeedsLogin" => Self::NeedsLogin,
+            "NeedsMachineAuth" => Self::NeedsMachineAuth,
+            "Stopped" => Self::Stopped,
+            "Starting" => Self::Starting,
+            "Running" => Self::Running,
+            _ => Self::Unknown(state),
+        }
+    }
+}
+
+impl std::fmt::Display for BackendState {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoState
+            | Self::InUseOtherUser
+            | Self::NeedsLogin
+            | Self::NeedsMachineAuth
+            | Self::Stopped
+            | Self::Starting
+            | Self::Running => write!(formatter, "{self:?}"),
+            Self::Unknown(state) => formatter.write_str(state),
+        }
+    }
+}
+
 /// The fields piqueld reads from a `tailscaled`'s status.
 #[derive(Debug, Deserialize)]
 pub struct Status {
-    /// The node's state, such as `Running` or `NeedsLogin`.
+    /// The node's state.
     #[serde(rename = "BackendState")]
-    pub backend_state: String,
+    pub backend_state: BackendState,
     /// Interactive login URL while the node needs login.
     #[serde(rename = "AuthURL", default)]
     pub auth_url: String,
@@ -157,7 +211,7 @@ impl Status {
     /// Whether the node is logged in and connected.
     #[must_use]
     pub fn running(&self) -> bool {
-        self.backend_state == "Running"
+        self.backend_state == BackendState::Running
     }
 
     /// The node's DNS name, without its trailing dot, once it has one.

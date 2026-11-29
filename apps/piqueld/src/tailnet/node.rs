@@ -89,7 +89,7 @@ impl Node {
         if !status.running() {
             return Err(TailnetError::NotRunning {
                 socket: tailscaled.api.socket().to_owned(),
-                state: status.backend_state,
+                state: status.backend_state.to_string(),
             });
         }
         let dns_name = status.dns_name().ok_or(TailnetError::NoDnsName)?;
@@ -136,7 +136,7 @@ impl Node {
         }
         tracing::info!(%url, "tailnet node is serving HTTPS");
         let observation = Observation {
-            state: status.backend_state,
+            state: status.backend_state.to_string(),
             certificate_error: false,
             expires_at_ms,
         };
@@ -385,7 +385,7 @@ impl Monitor {
     /// Reads the node's login state and certificate expiry and publishes the status.
     async fn refresh(&mut self) {
         let state = match self.tailscaled.api.status().await {
-            Ok(status) => status.backend_state,
+            Ok(status) => status.backend_state.to_string(),
             Err(error) => {
                 tracing::warn!(error = %error.chain(), "tailnet status refresh failed");
                 "Unknown".into()

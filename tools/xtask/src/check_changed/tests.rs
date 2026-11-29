@@ -6,7 +6,7 @@ use super::ci::{Job, Recipe};
 use super::filters::{Filter, Filters};
 use super::{Change, Crate, Outcome, Scope};
 use crate::Workspace;
-use crate::metadata::{Dependency, Metadata, Package, Target};
+use crate::metadata::{Dependency, Metadata, Package, Target, TargetKind};
 
 /// Filters naming every [`Filter`], `rust` reaching `workspace` through an
 /// alias of an alias.
@@ -94,7 +94,11 @@ fn package(dir: &str, dependencies: &[&str], library: bool) -> Package {
             })
             .collect(),
         targets: vec![Target {
-            kind: vec![if library { "lib" } else { "bin" }.to_owned()],
+            kind: vec![if library {
+                TargetKind::Lib
+            } else {
+                TargetKind::Bin
+            }],
         }],
     }
 }

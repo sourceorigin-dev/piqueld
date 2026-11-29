@@ -108,7 +108,7 @@ impl Status {
     /// loopback, or multicast).
     fn listen_addresses(&self) -> Result<Vec<IpAddr>, ListenError> {
         if !self.running() {
-            return Err(ListenError::NotRunning(self.backend_state.clone()));
+            return Err(ListenError::NotRunning(self.backend_state.to_string()));
         }
         let mut addresses: Vec<IpAddr> = self.addresses().collect();
         if addresses.is_empty() {
