@@ -46,6 +46,33 @@ impl ResponseError {
     }
 }
 
+/// Why a size-limited response body could not be read.
+#[derive(Debug, thiserror::Error)]
+pub enum BodyError {
+    /// The connection failed while the body streamed.
+    #[error("{0}")]
+    Hyper(#[from] hyper::Error),
+    /// The body is larger than the limit.
+    #[error("{0}")]
+    TooLarge(#[from] http_body_util::LengthLimitError),
+    /// A failure of neither kind, as its text.
+    #[error("{0}")]
+    Other(String),
+}
+
+impl From<Box<dyn std::error::Error + Send + Sync>> for BodyError {
+    /// Sorts what a `Limited` body returns into the failures it can have.
+    fn from(error: Box<dyn std::error::Error + Send + Sync>) -> Self {
+        match error.downcast::<hyper::Error>() {
+            Ok(error) => Self::Hyper(*error),
+            Err(error) => match error.downcast::<http_body_util::LengthLimitError>() {
+                Ok(error) => Self::TooLarge(*error),
+                Err(error) => Self::Other(error.to_string()),
+            },
+        }
+    }
+}
+
 /// Why a request to a local HTTP API failed.
 #[derive(Debug, thiserror::Error)]
 pub enum UnixHttpError {
@@ -74,7 +101,7 @@ pub enum UnixHttpError {
         path: String,
         /// The read failure.
         #[source]
-        cause: Box<dyn std::error::Error + Send + Sync>,
+        cause: BodyError,
     },
     /// The request took longer than its timeout.
     #[error("{path} through {} timed out after {timeout:?}", socket.display())]
@@ -183,7 +210,7 @@ impl UnixHttp {
                 .await
                 .map_err(|cause| UnixHttpError::Body {
                     path: path.to_owned(),
-                    cause,
+                    cause: cause.into(),
                 })?
                 .to_bytes();
             Ok((status, bytes.to_vec()))
