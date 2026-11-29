@@ -91,6 +91,9 @@ struct EditorContext {
     busy: RwSignal<bool>,
     /// Whether the last request's outcome is unknown, after a transport failure.
     uncertain: RwSignal<bool>,
+    /// The dashboard's confirmation dialog, whose open question may act on
+    /// the saved view by position.
+    confirmation: super::ui::Confirmation,
     /// The error shown to the user; `None` when there is none.
     error: RwSignal<Option<String>>,
     /// ID of the diagnostic event behind `error`, for a link to it.
@@ -434,10 +437,12 @@ impl EditorContext {
         });
     }
 
-    /// Whether forms have edits or a request is pending or has an unknown
-    /// outcome, so the saved view must not be replaced under them.
+    /// Whether forms have edits, a confirmation is open, or a request is
+    /// pending or has an unknown outcome, so the saved view must not be
+    /// replaced under them.
     fn editing(self) -> bool {
         !self.dirty.get_untracked().is_empty()
+            || self.confirmation.is_open()
             || self.busy.get_untracked()
             || self.uncertain.get_untracked()
     }
@@ -986,6 +991,7 @@ fn ApplicationEditor(
         dirty: RwSignal::new(BTreeSet::new()),
         busy: RwSignal::new(false),
         uncertain: RwSignal::new(false),
+        confirmation: expect_context(),
         error: RwSignal::new(None),
         diagnostic_id: RwSignal::new(None),
         notice: RwSignal::new(String::new()),

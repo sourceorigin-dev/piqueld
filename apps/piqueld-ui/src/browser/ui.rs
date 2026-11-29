@@ -758,6 +758,11 @@ impl Confirmation {
         self.opened.set(true);
     }
 
+    /// Whether a question is open, waiting for an answer.
+    pub(super) fn is_open(self) -> bool {
+        self.opened.get_untracked()
+    }
+
     /// Closes the dialog without running the pending action.
     fn cancel(self) {
         self.opened.set(false);

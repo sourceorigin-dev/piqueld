@@ -243,6 +243,36 @@ test('a repository-backed application page reloads what environments fetch', asy
   await expect(conflict).toBeVisible();
 });
 
+test('a row removed after confirming is the row asked about, though a fetch landed meanwhile', async ({ page, account }) => {
+  void account;
+  const volumes = [{ name: 'alpha' }, { name: 'beta' }];
+  const { app } = await apply(page, webManifest('notes', { manifest: repositoryManifest, volumes }));
+  await page.clock.install();
+  await page.goto(`/dashboard/applications/${app}`);
+  await applicationTab(page, 'Volumes').click();
+  const rows = page.getByRole('list', { name: 'Named volumes' }).getByRole('listitem');
+  await expect(rows).toHaveCount(2);
+
+  // Model a fetch, at the same revision, whose manifest adds a volume first.
+  await rewrite(page, '/api/v1/applications', data => {
+    for (const row of data.items.filter((row: { id: string }) => row.id === app)) row.updated_at_ms += 1_000;
+  });
+  await rewrite(page, `/api/v1/applications/${app}`, data => {
+    data.application.spec.volumes.unshift({ name: 'fetched' });
+    data.updated_at_ms += 1_000;
+  });
+  await rows.filter({ hasText: 'beta' }).getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(page.getByRole('alertdialog', { name: 'Remove volume', exact: true })).toBeVisible();
+  for (let poll = 0; poll < 2; poll += 1) {
+    const listed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/applications');
+    await page.clock.runFor(16_000);
+    await listed;
+  }
+  const saved = page.waitForRequest(request => request.method() === 'PUT' && new URL(request.url()).pathname === `/api/v1/applications/${app}/volumes`);
+  await confirmDialog(page, 'Remove volume');
+  expect((await saved).postDataJSON().value).toEqual([{ name: 'alpha' }]);
+});
+
 test('a preview created from the dashboard opens on its own page, also from its row, and is deleted from it', async ({ page, account }) => {
   void account;
   const { app } = await createRepositoryApplication(page);
