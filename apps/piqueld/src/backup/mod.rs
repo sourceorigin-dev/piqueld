@@ -53,6 +53,30 @@ const DATABASE: &str = "piqueld.db";
 const SECRET_KEY: &str = "secrets.key";
 /// Directories copied whole: the tailnet node's and the ingress gateway's.
 const TREES: [&str; 2] = ["tailscale", "ingress"];
+
+/// What a backup directory's entry is.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum BackupEntry {
+    /// The manifest, [`MANIFEST`].
+    Manifest,
+    /// The database, [`DATABASE`], or the secret master key, [`SECRET_KEY`].
+    File,
+    /// A directory of [`TREES`], copied whole.
+    Tree,
+}
+
+impl BackupEntry {
+    /// The kind of entry `name` is, if a backup holds it.
+    fn parse(name: &str) -> Option<Self> {
+        match name {
+            MANIFEST => Some(Self::Manifest),
+            DATABASE | SECRET_KEY => Some(Self::File),
+            tree if TREES.contains(&tree) => Some(Self::Tree),
+            _ => None,
+        }
+    }
+}
+
 /// The gateway's runtime sockets, left out of `ingress/`.
 const INGRESS_CONTROL: &str = "ingress/control";
 /// The data directory's subdirectory holding pre-migration backups.

@@ -4,7 +4,7 @@ use piqueld_core::ErrorChain as _;
 
 #[tokio::test(start_paused = true)]
 async fn noninteractive_commands_time_out_but_login_can_wait() {
-    for operation in ["serve", "up"] {
+    for operation in [Subcommand::Serve, Subcommand::Up] {
         let mut command = Command::new("sh");
         command.args(["-c", "exec sleep 600"]);
         let result = tokio::time::timeout(
@@ -12,7 +12,7 @@ async fn noninteractive_commands_time_out_but_login_can_wait() {
             Tailscaled::run_command(&mut command, operation),
         )
         .await;
-        if operation == "up" {
+        if operation == Subcommand::Up {
             assert!(result.is_err(), "interactive login must keep waiting");
         } else {
             let error = result
@@ -20,7 +20,7 @@ async fn noninteractive_commands_time_out_but_login_can_wait() {
                 .expect_err("the command fails")
                 .to_string();
             assert!(
-                error.contains(&format!("tailscale {operation} timed out")),
+                error.contains(&format!("tailscale {} timed out", operation.as_str())),
                 "{error}"
             );
         }

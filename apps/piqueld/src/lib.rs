@@ -16,6 +16,7 @@ pub mod telemetry;
 
 mod certificate;
 pub mod git;
+mod tcp_state;
 mod ticker;
 mod ui_bundle;
 

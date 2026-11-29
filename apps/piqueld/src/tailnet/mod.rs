@@ -38,6 +38,25 @@ struct Tailscaled {
     api: LocalApi,
 }
 
+/// The `tailscale` subcommands piqueld runs.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Subcommand {
+    /// `up`: logs in, which may wait indefinitely for interactive approval.
+    Up,
+    /// `serve`: changes what the node serves.
+    Serve,
+}
+
+impl Subcommand {
+    /// The name on the command line.
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Up => "up",
+            Self::Serve => "serve",
+        }
+    }
+}
+
 impl Tailscaled {
     /// The `tailscaled` listening on `socket`.
     fn at(socket: PathBuf) -> Self {
@@ -85,22 +104,26 @@ impl Tailscaled {
     /// logged as it arrives, which is how interactive login URLs from `up`
     /// reach the operator, and is included in the error on failure. Only `up`
     /// may wait indefinitely for interactive approval.
-    async fn run(&self, args: &[&str]) -> Result<Vec<u8>, CommandError> {
-        let operation = args.first().copied().unwrap_or_default();
+    async fn run(&self, subcommand: Subcommand, args: &[&str]) -> Result<Vec<u8>, CommandError> {
         Self::run_command(
             Command::new("tailscale")
                 .arg(format!("--socket={}", self.api.socket().display()))
+                .arg(subcommand.as_str())
                 .args(args),
-            operation,
+            subcommand,
         )
         .await
     }
 
     /// Runs `command` to completion and returns its standard output; fails with `operation` in the
     /// context if it exits unsuccessfully.
-    async fn run_command(command: &mut Command, operation: &str) -> Result<Vec<u8>, CommandError> {
+    async fn run_command(
+        command: &mut Command,
+        subcommand: Subcommand,
+    ) -> Result<Vec<u8>, CommandError> {
+        let operation = subcommand.as_str();
         let output = Self::output(command, operation);
-        if operation == "up" {
+        if subcommand == Subcommand::Up {
             output.await
         } else {
             tokio::time::timeout(COMMAND_TIMEOUT, output)
