@@ -163,7 +163,7 @@ impl BollardDocker {
     fn container_spec(desired: &DesiredService) -> TaskSpecContainerSpec {
         let security = desired.security;
         TaskSpecContainerSpec {
-            image: Some(desired.image.to_string()),
+            image: Some(desired.image().to_string()),
             command: Self::nonempty(&desired.command),
             args: Self::nonempty(&desired.arguments),
             env: Some(
