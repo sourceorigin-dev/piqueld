@@ -332,11 +332,12 @@ impl Store {
             let rolled_back = NotificationCategory::DaemonRolledBack;
             return Self::enqueue(tx, event.id, rolled_back).await;
         }
-        let category = match (known, event.scope, event.error_code.as_deref()) {
+        let code = event.error_code.as_deref().map(DiagnosticCode::parse);
+        let category = match (known, event.scope, code) {
             (
                 Some(EventKind::OperationFailed),
                 EventScope::Application,
-                Some("git_build_failed" | "builder_unavailable"),
+                Some(Some(DiagnosticCode::GitBuildFailed | DiagnosticCode::BuilderUnavailable)),
             ) => NotificationCategory::BuildFailures,
             (Some(EventKind::OperationFailed), EventScope::Application, _) => {
                 NotificationCategory::DeploymentFailures
@@ -347,10 +348,12 @@ impl Store {
                 Some(code),
             ) if !matches!(
                 code,
-                "docker_unavailable"
-                    | "swarm_manager_unavailable"
-                    | "swarm_topology_unsupported"
-                    | "ingress_unavailable"
+                Some(
+                    DiagnosticCode::DockerUnavailable
+                        | DiagnosticCode::SwarmManagerUnavailable
+                        | DiagnosticCode::SwarmTopologyUnsupported
+                        | DiagnosticCode::IngressUnavailable
+                )
             ) =>
             {
                 NotificationCategory::DaemonFailures
@@ -552,16 +555,16 @@ impl Store {
             .or_else(|| Some(id.to_owned())),
             None => None,
         };
-        let subject = match (environment, key) {
-            (Some(name), key) if key.starts_with("telemetry_export_failed:") => {
+        let subject = match (environment, code) {
+            (Some(name), DiagnosticCode::TelemetryExportFailed) => {
                 format!("Telemetry export to {name}")
             }
             (Some(name), _) => format!("Service health of {name}"),
-            (None, "docker_unavailable") => "Docker Engine".into(),
-            (None, "swarm_manager_unavailable") => "Swarm manager".into(),
-            (None, "ingress_unavailable") => "Managed ingress".into(),
-            (None, "certificate_renewal_failed") => "DNS-01 certificate renewal".into(),
-            (None, "telemetry_export_failed") => "Telemetry export".into(),
+            (None, DiagnosticCode::DockerUnavailable) => "Docker Engine".into(),
+            (None, DiagnosticCode::SwarmManagerUnavailable) => "Swarm manager".into(),
+            (None, DiagnosticCode::IngressUnavailable) => "Managed ingress".into(),
+            (None, DiagnosticCode::CertificateRenewalFailed) => "DNS-01 certificate renewal".into(),
+            (None, DiagnosticCode::TelemetryExportFailed) => "Telemetry export".into(),
             _ => key.to_owned(),
         };
         let summary = if failed {

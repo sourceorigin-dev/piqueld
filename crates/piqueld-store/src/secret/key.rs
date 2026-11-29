@@ -17,6 +17,32 @@ pub(crate) enum KeyBinding {
     Matches,
 }
 
+/// The `kind` of a row `probe_ciphertext_on` reads.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum SecretRowKind {
+    /// A value of an environment's secret.
+    Environment,
+    /// A value of an application's secret.
+    Application,
+    /// A webhook's secret.
+    Webhook,
+    /// A notification destination's URL.
+    Destination,
+}
+
+impl SecretRowKind {
+    /// The kind a `probe_ciphertext_on` row names.
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "environment" => Some(Self::Environment),
+            "application" => Some(Self::Application),
+            "webhook" => Some(Self::Webhook),
+            "destination" => Some(Self::Destination),
+            _ => None,
+        }
+    }
+}
+
 /// What a master key makes of the stored values and webhook secrets.
 enum Ciphertext {
     /// Nothing is stored.
@@ -216,15 +242,17 @@ impl Store {
                 ciphertext: row.ciphertext,
             };
             let decrypt = |owner| cipher.decrypt(owner, &row.name, row.generation, &envelope);
-            let decrypted = match row.kind.as_str() {
-                "environment" => {
+            let decrypted = match SecretRowKind::parse(&row.kind).ok_or(StoreError::Corrupt)? {
+                SecretRowKind::Environment => {
                     let id = EnvironmentId::parse(row.owner).map_err(StoreError::corrupt)?;
                     decrypt(SecretOwner::Environment(&id)).is_ok()
                 }
-                "destination" => decrypt(SecretOwner::NotificationDestination(&row.owner)).is_ok(),
-                kind => {
+                SecretRowKind::Destination => {
+                    decrypt(SecretOwner::NotificationDestination(&row.owner)).is_ok()
+                }
+                kind @ (SecretRowKind::Application | SecretRowKind::Webhook) => {
                     let id = ApplicationId::parse(row.owner).map_err(StoreError::corrupt)?;
-                    let owner = if kind == "webhook" {
+                    let owner = if kind == SecretRowKind::Webhook {
                         SecretOwner::Webhook(&id)
                     } else {
                         SecretOwner::Application(&id)

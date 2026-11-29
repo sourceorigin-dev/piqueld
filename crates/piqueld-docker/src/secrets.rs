@@ -4,7 +4,7 @@ use base64::Engine as _;
 use bollard::models::{
     Secret, SecretSpec, TaskSpecContainerSpecFile, TaskSpecContainerSpecSecrets,
 };
-use piqueld_core::resource::MANAGED_LABEL;
+use piqueld_core::resource::{MANAGED_LABEL, label_flag_set};
 use std::collections::BTreeMap;
 
 impl BollardDocker {
@@ -28,7 +28,7 @@ impl BollardDocker {
             return Ok(None);
         };
         let labels = secret.spec.as_ref().and_then(|spec| spec.labels.as_ref());
-        let owned = ownership.get(MANAGED_LABEL).map(String::as_str) == Some("true")
+        let owned = label_flag_set(ownership.get(MANAGED_LABEL).map(String::as_str))
             && Self::environment_labels(ownership, "secret ownership").is_ok_and(|expected| {
                 expected.iter().all(|(key, value)| {
                     labels

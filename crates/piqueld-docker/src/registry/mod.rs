@@ -206,7 +206,7 @@ impl BuildRegistry {
             if response.status() == StatusCode::NOT_FOUND {
                 let status = response.status();
                 let answer = RegistryAnswer::read(response).await;
-                if answer.code == "NAME_UNKNOWN" {
+                if answer.code == RegistryCode::NameUnknown {
                     break;
                 }
                 return Err(RegistryError::Unavailable {
@@ -392,12 +392,61 @@ impl BuildRegistry {
 /// specification: `{"errors":[{"code":"UNSUPPORTED","message":"…"}]}`.
 #[derive(Default, serde::Deserialize)]
 struct RegistryAnswer {
-    /// Its code, such as `MANIFEST_UNKNOWN`.
-    #[serde(default)]
-    code: String,
+    /// Its code, a string.
+    #[serde(default, deserialize_with = "RegistryCode::from_string")]
+    code: RegistryCode,
     /// Its message, for people.
     #[serde(default)]
     message: String,
+}
+
+/// A registry error's code, as the distribution specification names them.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+enum RegistryCode {
+    /// The blob isn't in the repository.
+    BlobUnknown,
+    /// The blob upload is invalid.
+    BlobUploadInvalid,
+    /// The blob upload isn't known.
+    BlobUploadUnknown,
+    /// The content doesn't match its digest.
+    DigestInvalid,
+    /// A blob the manifest references isn't known.
+    ManifestBlobUnknown,
+    /// The manifest is invalid.
+    ManifestInvalid,
+    /// The manifest doesn't exist.
+    ManifestUnknown,
+    /// The repository name is invalid.
+    NameInvalid,
+    /// The repository doesn't exist.
+    NameUnknown,
+    /// The content doesn't match its length.
+    SizeInvalid,
+    /// Authentication is required.
+    Unauthorized,
+    /// Access to the resource is denied.
+    Denied,
+    /// The operation isn't supported.
+    Unsupported,
+    /// Too many requests.
+    #[serde(rename = "TOOMANYREQUESTS")]
+    TooManyRequests,
+    /// A code the specification doesn't name, or none.
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
+impl RegistryCode {
+    /// Reads a code from a string, failing on any other JSON value, such
+    /// as an object naming a code.
+    fn from_string<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::{Deserialize as _, de::IntoDeserializer as _};
+        let code = String::deserialize(deserializer)?;
+        Self::deserialize(code.into_deserializer())
+    }
 }
 
 impl RegistryAnswer {
@@ -419,7 +468,10 @@ impl RegistryAnswer {
 
     /// Whether the registry doesn't have the manifest or the repository.
     fn unknown(&self) -> bool {
-        matches!(self.code.as_str(), "MANIFEST_UNKNOWN" | "NAME_UNKNOWN")
+        matches!(
+            self.code,
+            RegistryCode::ManifestUnknown | RegistryCode::NameUnknown
+        )
     }
 
     /// The message, after a colon, if any.

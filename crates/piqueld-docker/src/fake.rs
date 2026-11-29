@@ -12,7 +12,7 @@ use futures_util::StreamExt as _;
 use piqueld_core::resource::{
     APPLICATION_LABEL, Convergence, DesiredService, INSTANCE_LABEL, MANAGED_LABEL, ManagedVolume,
     ObservedApplication, ObservedNetwork, ObservedService, ObservedTask, ObservedVolume, Ownership,
-    RuntimeMessage, SERVICE_LABEL, SPEC_HASH_LABEL, TaskState, image_repository,
+    RuntimeMessage, SERVICE_LABEL, SPEC_HASH_LABEL, TaskState, image_repository, label_flag_set,
 };
 use piqueld_core::wait;
 use piqueld_core::{EnvironmentId, InstanceId, Sha256Digest};
@@ -461,7 +461,7 @@ impl FakeDocker {
         observed: &BTreeMap<String, String>,
         expected: &BTreeMap<String, String>,
     ) -> bool {
-        expected.get(MANAGED_LABEL).map(String::as_str) == Some("true")
+        label_flag_set(expected.get(MANAGED_LABEL).map(String::as_str))
             && [MANAGED_LABEL, INSTANCE_LABEL, APPLICATION_LABEL]
                 .iter()
                 .all(|key| {

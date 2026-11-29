@@ -30,7 +30,7 @@ use piqueld_core::resource::{
     APPLICATION_LABEL, Convergence, DesiredNetwork, DesiredService, DesiredVolume,
     INGRESS_PROXIES_ENV, INSTANCE_LABEL, MANAGED_LABEL, ManagedVolume, NetworkAttachment,
     ObservedMount, ObservedNetwork, ObservedService, ObservedTask, ObservedVolume, SERVICE_LABEL,
-    TaskDiagnostic, TaskState,
+    TaskDiagnostic, TaskState, label_flag_set,
 };
 use piqueld_core::wait;
 use piqueld_core::{
@@ -305,7 +305,7 @@ impl LocalImage {
 
     /// Whether `labels` mark an image `instance` built.
     fn labelled_for(labels: &BTreeMap<String, String>, instance: &InstanceId) -> bool {
-        labels.get(MANAGED_LABEL).map(String::as_str) == Some("true")
+        label_flag_set(labels.get(MANAGED_LABEL).map(String::as_str))
             && labels.get(INSTANCE_LABEL).map(String::as_str) == Some(instance.as_str())
     }
 
