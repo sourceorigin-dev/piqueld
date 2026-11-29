@@ -3,12 +3,8 @@
 //! order. Creating, deploying, and deleting one need no application revision.
 use crate::{
     cli::LogArgs,
-    commands::{resolve_application, wait_for_deletion, wait_for_operation},
-    deployments::{
-        AttemptsArgs, Deployed, HistoryArgs, RestoreArgs, Target, UrlArgs, WaitArgs,
-        wait_for_accepted,
-    },
-    environments::logs,
+    commands::resolve_application,
+    deployments::{AttemptsArgs, Deployed, HistoryArgs, RestoreArgs, Target, UrlArgs, WaitArgs},
     error::{CliError, ErrorKind, Result},
     exec::ExecArgs,
     output::{
@@ -269,7 +265,7 @@ impl PreviewCommand {
             }
             Self::Logs { target, window } => {
                 let (_, preview) = target.resolve(client).await?;
-                logs(console, client, &preview, window).await
+                console.logs(client, &preview, window).await
             }
             Self::History(args) => args.run(console, client).await,
             Self::Attempts(args) => args.run(console, client).await,
@@ -300,7 +296,9 @@ impl DeployArgs {
         };
         let (_, preview) = target.resolve(client).await?;
         let accepted = retry_transport(|| client.deploy_preview(preview.id.as_str())).await?;
-        wait_for_accepted(console, client, &preview, self.no_wait, &accepted).await
+        console
+            .wait_for_accepted(client, &preview, self.no_wait, &accepted)
+            .await
     }
 
     /// Snapshots the current worktree (see `snapshot`) within the daemon's
@@ -388,7 +386,7 @@ impl DeployArgs {
         }
         .await;
         let created = progress.settle(uploaded, |_| "uploaded".to_owned())?;
-        let mut deployed = deployed(console, client, &created, self.no_wait).await?;
+        let mut deployed = console.deployed(client, &created, self.no_wait).await?;
         if self.no_wait {
             deployed = deployed.snapshot(&branch, &bundle.snapshot);
         }
@@ -411,27 +409,29 @@ async fn create(
     let application = resolve_application(client, application).await?;
     let id = application.application.id().as_str();
     let created = retry_transport(|| client.create_preview(id, request)).await?;
-    let deployed = deployed(console, client, &created, no_wait).await?;
+    let deployed = console.deployed(client, &created, no_wait).await?;
     console.emit(&CreatedPreviewReport {
         created: &created,
         deployed,
     })
 }
 
-/// The deployment that created or deployed a preview: as accepted with
-/// `no_wait`, else read back once it ended.
-async fn deployed(
-    console: &mut Console,
-    client: &Client,
-    created: &CreatedPreview,
-    no_wait: bool,
-) -> Result<Deployed> {
-    let operation_id = &created.operation.operation_id;
-    if no_wait {
-        return Ok(Deployed::accepted(&created.preview, operation_id));
+impl Console {
+    /// The deployment that created or deployed a preview: as accepted with
+    /// `no_wait`, else read back once it ended.
+    async fn deployed(
+        &mut self,
+        client: &Client,
+        created: &CreatedPreview,
+        no_wait: bool,
+    ) -> Result<Deployed> {
+        let operation_id = &created.operation.operation_id;
+        if no_wait {
+            return Ok(Deployed::accepted(&created.preview, operation_id));
+        }
+        let operation = self.wait_for_operation(client, operation_id).await?;
+        Deployed::read(client, &created.preview, operation).await
     }
-    let operation = wait_for_operation(console, client, operation_id).await?;
-    Deployed::read(client, &created.preview, operation).await
 }
 
 /// Confirms and deletes a preview and its volumes. Waits until it is gone
@@ -458,13 +458,13 @@ async fn delete(
     if flags.no_wait {
         return console.emit(&DeletionReport::accepted(&accepted).removing_volumes());
     }
-    wait_for_deletion(
-        console,
-        client,
-        || client.environment(preview.id.as_str()),
-        std::slice::from_ref(&accepted.operation_id),
-    )
-    .await?;
+    console
+        .wait_for_deletion(
+            client,
+            || client.environment(preview.id.as_str()),
+            std::slice::from_ref(&accepted.operation_id),
+        )
+        .await?;
     console.emit(&DeletionReport::completed(&accepted).removing_volumes())
 }
 
@@ -523,13 +523,13 @@ async fn prune(
     }
     if !flags.no_wait {
         for deleted in &deleted {
-            wait_for_deletion(
-                console,
-                client,
-                || client.environment(deleted.preview.id.as_str()),
-                std::slice::from_ref(&deleted.operation.operation_id),
-            )
-            .await?;
+            console
+                .wait_for_deletion(
+                    client,
+                    || client.environment(deleted.preview.id.as_str()),
+                    std::slice::from_ref(&deleted.operation.operation_id),
+                )
+                .await?;
         }
     }
     console.emit(&deleted)

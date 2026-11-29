@@ -1,7 +1,7 @@
 //! Field editing commands share confirmation, revision protection, and deployment output.
 use crate::{
     cli::{CreateArgs, DeploymentArgs, expected_generation, one_of},
-    commands::{resolve_application, wait_for_operation},
+    commands::resolve_application,
     error::{CliError, ErrorKind, Result},
     output::{Console, reports::SavedDeploymentReport},
     support::retry_transport,
@@ -498,7 +498,7 @@ impl DeploymentArgs {
         }
         let mut operations = Vec::with_capacity(deployments.len());
         for id in deployments {
-            operations.push(wait_for_operation(console, client, id).await?);
+            operations.push(console.wait_for_operation(client, id).await?);
         }
         console.emit(&SavedDeploymentReport {
             saved,

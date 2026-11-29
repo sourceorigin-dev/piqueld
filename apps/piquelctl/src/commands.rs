@@ -31,176 +31,182 @@ use serde_json::json;
 use std::{cell::Cell, collections::BTreeSet, path::Path, time::Duration};
 use tokio::time;
 
-/// Dispatches every connected command. `login`, `profiles` and
-/// `completions` never reach here: `main` handles them before the timeout
-/// supervisor starts.
-pub(crate) async fn run(cli: &Cli, client: &Client, console: &mut Console) -> Result<()> {
-    match &cli.command {
-        Command::Login { .. } => Err(CliError::misrouted(
-            "login has its own interactive deadline",
-        )),
-        Command::Logout => crate::auth::logout(cli, client, console).await,
-        Command::Whoami => console.emit(&crate::accounts::SessionReport {
-            session: client.auth_me().await?,
-            names: crate::accounts::Names::load(client).await,
-        }),
-        Command::Account { command } => command.run(cli, client, console).await,
-        Command::Token { command } => command.run(client, console).await,
-        Command::Audit(args) => args.run(client, console).await,
-        Command::SetupLink { open } => crate::auth::setup_link(cli, client, console, *open).await,
-        Command::RecoverAdmin => crate::auth::recover_admin(cli, client, console).await,
-        Command::SignInLink => crate::auth::sign_in_link(cli, client, console).await,
-        Command::Profiles => Err(CliError::misrouted("profiles are listed before connecting")),
-        Command::Completions { .. } => Err(CliError::misrouted(
-            "completions are printed before connecting",
-        )),
-        Command::Secrets { action } => action.run(client, console).await,
-        Command::Notification { command } => command.run(client, console).await,
-        Command::Volume { command } => command.run(client, console).await,
-        Command::Status => status(cli, client, console).await,
-        Command::Resources => console.emit(&client.daemon_stats().await?),
-        Command::Settings { command } => {
-            crate::settings::SettingsCommand::run(command.as_ref(), client, console).await
-        }
-        Command::Doctor => Err(CliError::misrouted(
-            "doctor runs without the command timeout",
-        )),
-        Command::Dns {
-            command: DnsCommand::Refresh,
-        } => refresh_dns(client, console).await,
-        Command::Builder {
-            command: BuilderCommand::Check,
-        } => check_builder(client, console).await,
-        Command::App { command } => app(cli, client, console, command).await,
-        Command::Env { command } => command.run(cli, client, console).await,
-        Command::Preview { command } => command.run(client, console).await,
-        Command::Build(args) => match &args.command {
-            BuildCommand::List { scope, page } => {
-                let (application, environment) = scope.ids(client).await?;
+impl Cli {
+    /// Dispatches every connected command. `login`, `profiles` and
+    /// `completions` never reach here: `main` handles them before the timeout
+    /// supervisor starts.
+    pub(crate) async fn run(&self, client: &Client, console: &mut Console) -> Result<()> {
+        match &self.command {
+            Command::Login { .. } => Err(CliError::misrouted(
+                "login has its own interactive deadline",
+            )),
+            Command::Logout => self.logout(client, console).await,
+            Command::Whoami => console.emit(&crate::accounts::SessionReport {
+                session: client.auth_me().await?,
+                names: crate::accounts::Names::load(client).await,
+            }),
+            Command::Account { command } => command.run(self, client, console).await,
+            Command::Token { command } => command.run(client, console).await,
+            Command::Audit(args) => args.run(client, console).await,
+            Command::SetupLink { open } => self.setup_link(client, console, *open).await,
+            Command::RecoverAdmin => self.recover_admin(client, console).await,
+            Command::SignInLink => self.sign_in_link(client, console).await,
+            Command::Profiles => Err(CliError::misrouted("profiles are listed before connecting")),
+            Command::Completions { .. } => Err(CliError::misrouted(
+                "completions are printed before connecting",
+            )),
+            Command::Secrets { action } => action.run(client, console).await,
+            Command::Notification { command } => command.run(client, console).await,
+            Command::Volume { command } => command.run(client, console).await,
+            Command::Status => self.status(client, console).await,
+            Command::Resources => console.emit(&client.daemon_stats().await?),
+            Command::Settings { command } => {
+                crate::settings::SettingsCommand::run(command.as_ref(), client, console).await
+            }
+            Command::Doctor => Err(CliError::misrouted(
+                "doctor runs without the command timeout",
+            )),
+            Command::Dns {
+                command: DnsCommand::Refresh,
+            } => refresh_dns(client, console).await,
+            Command::Builder {
+                command: BuilderCommand::Check,
+            } => check_builder(client, console).await,
+            Command::App { command } => self.app(client, console, command).await,
+            Command::Env { command } => command.run(self, client, console).await,
+            Command::Preview { command } => command.run(client, console).await,
+            Command::Build(args) => match &args.command {
+                BuildCommand::List { scope, page } => {
+                    let (application, environment) = scope.ids(client).await?;
+                    console.emit(
+                        &client
+                            .builds(
+                                application.as_deref(),
+                                environment.as_deref(),
+                                page.cursor.as_deref(),
+                                Some(page.limit),
+                            )
+                            .await?,
+                    )
+                }
+                BuildCommand::Logs { id, before } => {
+                    build_logs(client, console, *id, *before).await
+                }
+            },
+            Command::Operation(args) => args.run(client, console).await,
+            Command::Analytics(args) => args.run(client, console).await,
+            Command::Event {
+                scope,
+                kind,
+                errors_only,
+                page,
+            } => {
+                let (application_id, environment_id) = scope.ids(client).await?;
+                let filter = EventFilter {
+                    application_id,
+                    environment_id,
+                    kind: kind.clone(),
+                    errors_only: *errors_only,
+                    descending: true,
+                    ..EventFilter::default()
+                };
                 console.emit(
                     &client
-                        .builds(
-                            application.as_deref(),
-                            environment.as_deref(),
-                            page.cursor.as_deref(),
-                            Some(page.limit),
-                        )
+                        .filtered_events(&filter, page.cursor.as_deref(), page.limit)
                         .await?,
                 )
             }
-            BuildCommand::Logs { id, before } => build_logs(client, console, *id, *before).await,
-        },
-        Command::Operation(args) => args.run(client, console).await,
-        Command::Analytics(args) => args.run(client, console).await,
-        Command::Event {
-            scope,
-            kind,
-            errors_only,
-            page,
-        } => {
-            let (application_id, environment_id) = scope.ids(client).await?;
-            let filter = EventFilter {
-                application_id,
-                environment_id,
-                kind: kind.clone(),
-                errors_only: *errors_only,
-                descending: true,
-                ..EventFilter::default()
-            };
-            console.emit(
-                &client
-                    .filtered_events(&filter, page.cursor.as_deref(), page.limit)
-                    .await?,
-            )
         }
     }
 }
 
-/// Dispatches `piquelctl app` subcommands.
-async fn app(
-    cli: &Cli,
-    client: &Client,
-    console: &mut Console,
-    command: &AppCommand,
-) -> Result<()> {
-    match command {
-        AppCommand::List => list(cli, client, console).await,
-        AppCommand::Show { name_or_id } => show(cli, client, console, name_or_id).await,
-        AppCommand::Logs { name_or_id, window } => {
-            let (_, environment) = environments::select(client, name_or_id, None).await?;
-            environments::logs(console, client, &environment, window).await
-        }
-        AppCommand::Exec(_) => Err(CliError::misrouted(
-            "exec sessions run without the command timeout",
-        )),
-        AppCommand::Secret {
-            application,
-            action,
-        } => action.run(client, console, application).await,
-        AppCommand::GeneratedSecret { command } => command.run(client, console).await,
-        AppCommand::Validate { .. } => {
-            Err(CliError::misrouted("validation runs before connecting"))
-        }
-        AppCommand::Plan(args) => args.run(client, console).await,
-        AppCommand::Apply(args) => args.run(client, console).await,
-        AppCommand::Delete(args) => args.run(client, console).await,
-        AppCommand::Reconcile(args) => {
-            environments::Lifecycle::Reconcile
-                .run_on_application(client, console, args)
+impl Cli {
+    /// Dispatches `piquelctl app` subcommands.
+    async fn app(
+        &self,
+        client: &Client,
+        console: &mut Console,
+        command: &AppCommand,
+    ) -> Result<()> {
+        match command {
+            AppCommand::List => self.list(client, console).await,
+            AppCommand::Show { name_or_id } => self.show(client, console, name_or_id).await,
+            AppCommand::Logs { name_or_id, window } => {
+                let (_, environment) = environments::select(client, name_or_id, None).await?;
+                console.logs(client, &environment, window).await
+            }
+            AppCommand::Exec(_) => Err(CliError::misrouted(
+                "exec sessions run without the command timeout",
+            )),
+            AppCommand::Secret {
+                application,
+                action,
+            } => action.run(client, console, application).await,
+            AppCommand::GeneratedSecret { command } => command.run(client, console).await,
+            AppCommand::Validate { .. } => {
+                Err(CliError::misrouted("validation runs before connecting"))
+            }
+            AppCommand::Plan(args) => args.run(client, console).await,
+            AppCommand::Apply(args) => args.run(client, console).await,
+            AppCommand::Delete(args) => args.run(client, console).await,
+            AppCommand::Reconcile(args) => {
+                environments::Lifecycle::Reconcile
+                    .run_on_application(client, console, args)
+                    .await
+            }
+            AppCommand::Stop(args) => {
+                environments::Lifecycle::Stop
+                    .run_on_application(client, console, args)
+                    .await
+            }
+            AppCommand::Start(args) => {
+                environments::Lifecycle::Start
+                    .run_on_application(client, console, args)
+                    .await
+            }
+            AppCommand::Rename(args) => {
+                let edit = piqueld_client::edit::ApplicationEdit::Name(args.new_name.clone());
+                args.edit
+                    .save(client, console, &args.name_or_id, &edit)
+                    .await
+            }
+            AppCommand::Deploy(args) => {
+                let (application, environment) =
+                    environments::select(client, &args.target.name_or_id, None).await?;
+                environments::deploy(
+                    client,
+                    console,
+                    &application,
+                    &environment,
+                    &args.target.flags,
+                    &args.overrides,
+                )
                 .await
-        }
-        AppCommand::Stop(args) => {
-            environments::Lifecycle::Stop
-                .run_on_application(client, console, args)
-                .await
-        }
-        AppCommand::Start(args) => {
-            environments::Lifecycle::Start
-                .run_on_application(client, console, args)
-                .await
-        }
-        AppCommand::Rename(args) => {
-            let edit = piqueld_client::edit::ApplicationEdit::Name(args.new_name.clone());
-            args.edit
-                .save(client, console, &args.name_or_id, &edit)
-                .await
-        }
-        AppCommand::Deploy(args) => {
-            let (application, environment) =
-                environments::select(client, &args.target.name_or_id, None).await?;
-            environments::deploy(
-                client,
-                console,
-                &application,
-                &environment,
-                &args.target.flags,
-                &args.overrides,
-            )
-            .await
-        }
-        AppCommand::Create(args) => args.run(client, console).await,
-        AppCommand::Service { command } => command.run(client, console).await,
-        AppCommand::File { command } => command.run(client, console).await,
-        AppCommand::Volume { command } => command.run(client, console).await,
-        AppCommand::Route { command } => command.run(client, console).await,
-        AppCommand::Job { command } => command.run(client, console).await,
-        AppCommand::Export { command } => command.run(client, console).await,
-        AppCommand::Import { command } => command.run(client, console).await,
-        AppCommand::Repository { command } => command.run(client, console).await,
-        AppCommand::Variable { command } => command.run(client, console).await,
-        AppCommand::Manifest { name_or_id } => {
-            let app = resolve_application(client, name_or_id).await?;
-            let manifest = client
-                .application_manifest(app.application.id().as_str())
-                .await?;
-            console.emit(&ManifestReport(manifest))
-        }
-        AppCommand::Releases { name_or_id, cursor } => {
-            let app = resolve_application(client, name_or_id).await?;
-            let releases = client
-                .releases(app.application.id().as_str(), cursor.as_deref())
-                .await?;
-            console.emit(&Named::new(&releases, &app))
+            }
+            AppCommand::Create(args) => args.run(client, console).await,
+            AppCommand::Service { command } => command.run(client, console).await,
+            AppCommand::File { command } => command.run(client, console).await,
+            AppCommand::Volume { command } => command.run(client, console).await,
+            AppCommand::Route { command } => command.run(client, console).await,
+            AppCommand::Job { command } => command.run(client, console).await,
+            AppCommand::Export { command } => command.run(client, console).await,
+            AppCommand::Import { command } => command.run(client, console).await,
+            AppCommand::Repository { command } => command.run(client, console).await,
+            AppCommand::Variable { command } => command.run(client, console).await,
+            AppCommand::Manifest { name_or_id } => {
+                let app = resolve_application(client, name_or_id).await?;
+                let manifest = client
+                    .application_manifest(app.application.id().as_str())
+                    .await?;
+                console.emit(&ManifestReport(manifest))
+            }
+            AppCommand::Releases { name_or_id, cursor } => {
+                let app = resolve_application(client, name_or_id).await?;
+                let releases = client
+                    .releases(app.application.id().as_str(), cursor.as_deref())
+                    .await?;
+                console.emit(&Named::new(&releases, &app))
+            }
         }
     }
 }
@@ -227,68 +233,76 @@ async fn build_logs(
     Ok(())
 }
 
-/// Builds the API client from resolved connection settings: TCP for `--url`, else the
-/// Unix socket (default path if unset), plus insecure-HTTP opt-in, saved or
-/// `PIQUELD_TOKEN` credentials, the per-request timeout, and the request ID:
-/// `--request-id`, `PIQUELD_REQUEST_ID`, or a fresh one. Fails on invalid
-/// endpoint input or request ID before any request is sent.
-pub(crate) fn build_client(cli: &Cli) -> Result<Client> {
-    let client = cli.endpoint().client()?;
-    let client = if cli.auth.allow_insecure_http {
-        client.with_insecure_http()
-    } else {
-        client
-    };
-    let client = crate::auth::Credentials::attach(cli, client)?;
-    let request_id = match (&cli.request_id, std::env::var("PIQUELD_REQUEST_ID")) {
-        (Some(id), _) => id.clone(),
-        (None, Ok(id)) => crate::cli::parse_request_id(&id).map_err(|problem| {
-            CliError::new(
-                ErrorKind::Input,
-                format!("invalid PIQUELD_REQUEST_ID: {problem}"),
-            )
-        })?,
-        (None, Err(_)) => uuid::Uuid::now_v7().to_string(),
-    };
-    Ok(client.with_timeout(cli.timeout).with_request_id(request_id))
-}
-
-/// Reports daemon status together with the transport that was used.
-async fn status(cli: &Cli, client: &Client, console: &mut Console) -> Result<()> {
-    let status = client.system_status().await?;
-    let readiness = client.system_readiness().await.ok();
-    console.emit(&StatusReport {
-        status: &status,
-        transport: &cli.endpoint().describe(),
-        ingress: readiness.as_ref().map(|readiness| &readiness.ingress),
-    })
-}
-
-/// Reports the resolved connection, then the daemon's installation checks.
-/// The connection is reported even when the daemon cannot be reached or the
-/// request is interrupted, before that error. Fails with exit 6 when any
-/// check fails.
-pub(crate) async fn doctor(cli: &Cli, client: &Client, console: &mut Console) -> Result<()> {
-    let connection = Connection {
-        endpoint: cli.endpoint().describe(),
-        endpoint_source: cli.connection_sources.endpoint.to_string(),
-        credential: crate::auth::Credentials::token(cli)?.1.to_string(),
-    };
-    let checks = tokio::select! {
-        checks = client.system_checks() => checks.map_err(CliError::from),
-        error = CliError::on_interrupt("doctor interrupted") => Err(error),
-    };
-    console.emit(&DoctorReport {
-        connection: &connection,
-        checks: checks.as_ref().ok().map(|checks| checks.checks.as_slice()),
-    })?;
-    if checks?.failed() {
-        return Err(CliError::new(
-            ErrorKind::Unhealthy,
-            "an installation check failed; follow its next step",
-        ));
+impl Cli {
+    /// Builds the API client from resolved connection settings: TCP for `--url`, else the
+    /// Unix socket (default path if unset), plus insecure-HTTP opt-in, saved or
+    /// `PIQUELD_TOKEN` credentials, the per-request timeout, and the request ID:
+    /// `--request-id`, `PIQUELD_REQUEST_ID`, or a fresh one. Fails on invalid
+    /// endpoint input or request ID before any request is sent.
+    pub(crate) fn build_client(&self) -> Result<Client> {
+        let client = self.endpoint().client()?;
+        let client = if self.auth.allow_insecure_http {
+            client.with_insecure_http()
+        } else {
+            client
+        };
+        let client = crate::auth::Credentials::attach(self, client)?;
+        let request_id = match (&self.request_id, std::env::var("PIQUELD_REQUEST_ID")) {
+            (Some(id), _) => id.clone(),
+            (None, Ok(id)) => crate::cli::parse_request_id(&id).map_err(|problem| {
+                CliError::new(
+                    ErrorKind::Input,
+                    format!("invalid PIQUELD_REQUEST_ID: {problem}"),
+                )
+            })?,
+            (None, Err(_)) => uuid::Uuid::now_v7().to_string(),
+        };
+        Ok(client
+            .with_timeout(self.timeout)
+            .with_request_id(request_id))
     }
-    Ok(())
+}
+
+impl Cli {
+    /// Reports daemon status together with the transport that was used.
+    async fn status(&self, client: &Client, console: &mut Console) -> Result<()> {
+        let status = client.system_status().await?;
+        let readiness = client.system_readiness().await.ok();
+        console.emit(&StatusReport {
+            status: &status,
+            transport: &self.endpoint().describe(),
+            ingress: readiness.as_ref().map(|readiness| &readiness.ingress),
+        })
+    }
+}
+
+impl Cli {
+    /// Reports the resolved connection, then the daemon's installation checks.
+    /// The connection is reported even when the daemon cannot be reached or the
+    /// request is interrupted, before that error. Fails with exit 6 when any
+    /// check fails.
+    pub(crate) async fn doctor(&self, client: &Client, console: &mut Console) -> Result<()> {
+        let connection = Connection {
+            endpoint: self.endpoint().describe(),
+            endpoint_source: self.connection_sources.endpoint.to_string(),
+            credential: crate::auth::Credentials::token(self)?.1.to_string(),
+        };
+        let checks = tokio::select! {
+            checks = client.system_checks() => checks.map_err(CliError::from),
+            error = CliError::on_interrupt("doctor interrupted") => Err(error),
+        };
+        console.emit(&DoctorReport {
+            connection: &connection,
+            checks: checks.as_ref().ok().map(|checks| checks.checks.as_slice()),
+        })?;
+        if checks?.failed() {
+            return Err(CliError::new(
+                ErrorKind::Unhealthy,
+                "an installation check failed; follow its next step",
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// Checks DNS provider credentials now and prints the updated providers and
@@ -316,50 +330,55 @@ async fn check_builder(client: &Client, console: &mut Console) -> Result<()> {
     }
 }
 
-/// Lists every application with its environments' statuses, which the
-/// listing carries.
-async fn list(cli: &Cli, client: &Client, console: &mut Console) -> Result<()> {
-    let applications = all_applications(client).await?;
-    let mut items = Vec::with_capacity(applications.len());
-    for application in applications {
-        let listed = application
-            .environments
-            .iter()
-            .map(|listed| (listed.environment.clone(), Ok(listed.status.clone())))
-            .collect();
-        let environments = environments::rows(cli, console, &application.name, listed)?;
-        items.push(ApplicationRow {
-            application,
-            environments,
-        });
+impl Cli {
+    /// Lists every application with its environments' statuses, which the
+    /// listing carries.
+    async fn list(&self, client: &Client, console: &mut Console) -> Result<()> {
+        let applications = all_applications(client).await?;
+        let mut items = Vec::with_capacity(applications.len());
+        for application in applications {
+            let listed = application
+                .environments
+                .iter()
+                .map(|listed| (listed.environment.clone(), Ok(listed.status.clone())))
+                .collect();
+            let environments = self.rows(console, &application.name, listed)?;
+            items.push(ApplicationRow {
+                application,
+                environments,
+            });
+        }
+        console.emit(&Page {
+            items,
+            next_cursor: None,
+        })
     }
-    console.emit(&Page {
-        items,
-        next_cursor: None,
-    })
 }
 
-/// Shows one application and its environments' statuses.
-async fn show(cli: &Cli, client: &Client, console: &mut Console, name_or_id: &str) -> Result<()> {
-    let application = resolve_application(client, name_or_id).await?;
-    let environments = environments::rows(
-        cli,
-        console,
-        application.application.metadata().name.as_str(),
-        environments::statuses(client, &application.environments).await,
-    )?;
-    console.emit(&ShowReport {
-        application: &application,
-        environments: &environments,
-    })
+impl Cli {
+    /// Shows one application and its environments' statuses.
+    async fn show(&self, client: &Client, console: &mut Console, name_or_id: &str) -> Result<()> {
+        let application = resolve_application(client, name_or_id).await?;
+        let environments = self.rows(
+            console,
+            application.application.metadata().name.as_str(),
+            environments::statuses(client, &application.environments).await,
+        )?;
+        console.emit(&ShowReport {
+            application: &application,
+            environments: &environments,
+        })
+    }
 }
 
-/// Validates a manifest with the same rules as the daemon, without a daemon.
-pub(crate) async fn validate(console: &mut Console, file: &Path) -> Result<()> {
-    let manifest = read_manifest(file).await?;
-    console.emit(&ValidManifestReport {
-        application: manifest_name(&manifest, file)?,
-    })
+impl Console {
+    /// Validates a manifest with the same rules as the daemon, without a daemon.
+    pub(crate) async fn validate(&mut self, file: &Path) -> Result<()> {
+        let manifest = read_manifest(file).await?;
+        self.emit(&ValidManifestReport {
+            application: manifest_name(&manifest, file)?,
+        })
+    }
 }
 
 impl ManifestArgs {
@@ -513,13 +532,13 @@ impl DeleteArgs {
             .iter()
             .map(|operation| operation.operation_id.clone())
             .collect::<Vec<_>>();
-        wait_for_deletion(
-            console,
-            client,
-            || client.application(deleted.application_id.as_str()),
-            &operations,
-        )
-        .await?;
+        console
+            .wait_for_deletion(
+                client,
+                || client.application(deleted.application_id.as_str()),
+                &operations,
+            )
+            .await?;
         console.emit(&ApplicationDeletionReport::completed(&deleted))
     }
 }
@@ -530,7 +549,9 @@ impl OperationArgs {
         let operation = if self.no_wait {
             client.operation(&self.operation_id).await?
         } else {
-            wait_for_operation(console, client, &self.operation_id).await?
+            console
+                .wait_for_operation(client, &self.operation_id)
+                .await?
         };
         console.emit(&operation)?;
         if let Some(message) = &operation.error_message {
@@ -780,18 +801,20 @@ impl<P: Progress> Wait<P> {
     }
 }
 
-/// Follows an operation's timeline, showing its steps live, until it is
-/// terminal. Returns an `ErrorKind::Operation` error unless it succeeded or
-/// was superseded.
-pub(crate) async fn wait_for_operation(
-    console: &mut Console,
-    client: &Client,
-    operation_id: &str,
-) -> Result<Operation> {
-    wait_for_operation_until(console, client, operation_id, async |operation| {
-        Ok(Settled::Done(operation))
-    })
-    .await
+impl Console {
+    /// Follows an operation's timeline, showing its steps live, until it is
+    /// terminal. Returns an `ErrorKind::Operation` error unless it succeeded or
+    /// was superseded.
+    pub(crate) async fn wait_for_operation(
+        &mut self,
+        client: &Client,
+        operation_id: &str,
+    ) -> Result<Operation> {
+        self.wait_for_operation_until(client, operation_id, async |operation| {
+            Ok(Settled::Done(operation))
+        })
+        .await
+    }
 }
 
 /// Whether a terminal operation's caller is done waiting.
@@ -802,57 +825,59 @@ pub(crate) enum Settled<T> {
     Waiting(String),
 }
 
-/// Follows an operation like [`wait_for_operation`], through a [`Wait`]
-/// shown as its timeline. A failure the daemon retries on its own keeps the
-/// wait going, until the timeline shows the retry or another operation
-/// replaces it. Once it succeeded or was
-/// superseded, `settle` decides whether waiting is over; while it is not,
-/// `settle` runs again each `SETTLE_INTERVAL`, or as soon as the timeline
-/// changes, so a retry that ends differently counts.
-pub(crate) async fn wait_for_operation_until<T>(
-    console: &mut Console,
-    client: &Client,
-    operation_id: &str,
-    mut settle: impl AsyncFnMut(Operation) -> Result<Settled<T>>,
-) -> Result<T> {
-    let mut wait = Wait::new(console.follow_timeline(operation_id));
-    let mut timelines = TimelineFollower::new(client, operation_id);
-    let mut timeline = timelines.next(&mut wait).await?;
-    loop {
-        wait.progress.update(&timeline);
-        if !timeline.operation.state.terminal() {
-            timeline = timelines.next(&mut wait).await?;
-            continue;
-        }
-        if wait.retried(client, &timeline.operation).await? {
+impl Console {
+    /// Follows an operation like [`Self::wait_for_operation`], through a
+    /// [`Wait`] shown as its timeline. A failure the daemon retries on its own
+    /// keeps the wait going, until the timeline shows the retry or another
+    /// operation replaces it. Once it succeeded or was superseded, `settle`
+    /// decides whether waiting is over; while it is not, `settle` runs again
+    /// each `SETTLE_INTERVAL`, or as soon as the timeline changes, so a retry
+    /// that ends differently counts.
+    pub(crate) async fn wait_for_operation_until<T>(
+        &mut self,
+        client: &Client,
+        operation_id: &str,
+        mut settle: impl AsyncFnMut(Operation) -> Result<Settled<T>>,
+    ) -> Result<T> {
+        let mut wait = Wait::new(self.follow_timeline(operation_id));
+        let mut timelines = TimelineFollower::new(client, operation_id);
+        let mut timeline = timelines.next(&mut wait).await?;
+        loop {
+            wait.progress.update(&timeline);
+            if !timeline.operation.state.terminal() {
+                timeline = timelines.next(&mut wait).await?;
+                continue;
+            }
+            if wait.retried(client, &timeline.operation).await? {
+                if let Ok(next) = time::timeout(SETTLE_INTERVAL, timelines.next(&mut wait)).await {
+                    timeline = next?;
+                }
+                continue;
+            }
+            let outcome = OperationProgress::outcome(&timeline.operation);
+            let settled = match finish_operation(timeline.operation.clone()) {
+                Ok(operation) => wait.read(settle(operation).await),
+                Err(error) => {
+                    wait.progress.finish(outcome, None);
+                    return Err(error);
+                }
+            };
+            match settled {
+                Ok(Some(Settled::Done(value))) => {
+                    wait.progress.finish(outcome, None);
+                    return Ok(value);
+                }
+                Ok(Some(Settled::Waiting(waiting))) => wait.progress.show(&waiting),
+                Ok(None) => {}
+                Err(error) => {
+                    wait.progress
+                        .finish(TaskOutcome::Failed, Some(&error.to_string()));
+                    return Err(error);
+                }
+            }
             if let Ok(next) = time::timeout(SETTLE_INTERVAL, timelines.next(&mut wait)).await {
                 timeline = next?;
             }
-            continue;
-        }
-        let outcome = OperationProgress::outcome(&timeline.operation);
-        let settled = match finish_operation(timeline.operation.clone()) {
-            Ok(operation) => wait.read(settle(operation).await),
-            Err(error) => {
-                wait.progress.finish(outcome, None);
-                return Err(error);
-            }
-        };
-        match settled {
-            Ok(Some(Settled::Done(value))) => {
-                wait.progress.finish(outcome, None);
-                return Ok(value);
-            }
-            Ok(Some(Settled::Waiting(waiting))) => wait.progress.show(&waiting),
-            Ok(None) => {}
-            Err(error) => {
-                wait.progress
-                    .finish(TaskOutcome::Failed, Some(&error.to_string()));
-                return Err(error);
-            }
-        }
-        if let Ok(next) = time::timeout(SETTLE_INTERVAL, timelines.next(&mut wait)).await {
-            timeline = next?;
         }
     }
 }
@@ -980,55 +1005,57 @@ pub(crate) fn finish_operation(operation: Operation) -> Result<Operation> {
     }
 }
 
-/// Polls until `resource` returns 404, which is the success condition.
-/// Meanwhile tracks the delete operations for progress and fails early if one
-/// ends unsuccessfully. A 404 for an operation itself is tolerated.
-pub(crate) async fn wait_for_deletion<T, F>(
-    console: &mut Console,
-    client: &Client,
-    resource: impl Fn() -> F,
-    operation_ids: &[String],
-) -> Result<()>
-where
-    F: Future<Output = std::result::Result<T, ClientError>>,
-{
-    let mut wait = Wait::start(
-        console,
-        operation_ids.first().map_or("deletion", String::as_str),
-    );
-    'poll: loop {
-        match resource().await {
-            Err(error) if error.is_not_found() => {
-                wait.progress.finish(TaskOutcome::Succeeded, "deleted");
-                return Ok(());
-            }
-            result => {
-                if wait.read(result)?.is_none() {
-                    wait.pause().await;
-                    continue;
+impl Console {
+    /// Polls until `resource` returns 404, which is the success condition.
+    /// Meanwhile tracks the delete operations for progress and fails early if one
+    /// ends unsuccessfully. A 404 for an operation itself is tolerated.
+    pub(crate) async fn wait_for_deletion<T, F>(
+        &mut self,
+        client: &Client,
+        resource: impl Fn() -> F,
+        operation_ids: &[String],
+    ) -> Result<()>
+    where
+        F: Future<Output = std::result::Result<T, ClientError>>,
+    {
+        let mut wait = Wait::start(
+            self,
+            operation_ids.first().map_or("deletion", String::as_str),
+        );
+        'poll: loop {
+            match resource().await {
+                Err(error) if error.is_not_found() => {
+                    wait.progress.finish(TaskOutcome::Succeeded, "deleted");
+                    return Ok(());
+                }
+                result => {
+                    if wait.read(result)?.is_none() {
+                        wait.pause().await;
+                        continue;
+                    }
                 }
             }
-        }
-        for operation_id in operation_ids {
-            let operation = match client.operation(operation_id).await {
-                Err(error) if error.is_not_found() => continue,
-                result => wait.read(result)?,
-            };
-            let Some(operation) = operation else {
-                wait.pause().await;
-                continue 'poll;
-            };
-            let message = OperationProgress::message(&operation);
-            wait.progress.update(&message);
-            if operation.state.terminal()
-                && !wait.retried(client, &operation).await?
-                && let Err(error) = finish_operation(operation)
-            {
-                wait.progress.finish(TaskOutcome::Failed, &message);
-                return Err(error);
+            for operation_id in operation_ids {
+                let operation = match client.operation(operation_id).await {
+                    Err(error) if error.is_not_found() => continue,
+                    result => wait.read(result)?,
+                };
+                let Some(operation) = operation else {
+                    wait.pause().await;
+                    continue 'poll;
+                };
+                let message = OperationProgress::message(&operation);
+                wait.progress.update(&message);
+                if operation.state.terminal()
+                    && !wait.retried(client, &operation).await?
+                    && let Err(error) = finish_operation(operation)
+                {
+                    wait.progress.finish(TaskOutcome::Failed, &message);
+                    return Err(error);
+                }
             }
+            wait.pause().await;
         }
-        wait.pause().await;
     }
 }
 

@@ -66,9 +66,7 @@ pub async fn run() -> ExitCode {
             command: cli::AppCommand::Validate { file },
         } = &cli.command
         {
-            return commands::validate(&mut console, file)
-                .await
-                .map(|()| ExitCode::SUCCESS);
+            return console.validate(file).await.map(|()| ExitCode::SUCCESS);
         }
         let profiles = profiles::Profiles::load(&cli)?;
         if matches!(cli.command, cli::Command::Profiles) {
@@ -79,16 +77,16 @@ pub async fn run() -> ExitCode {
                 .map(|()| ExitCode::SUCCESS);
         }
         profiles.resolve(&mut cli, &matches)?;
-        let client = commands::build_client(&cli)?;
+        let client = cli.build_client()?;
         match &cli.command {
-            cli::Command::Login { .. } => auth::login(&cli, &client, &mut console).await?,
-            cli::Command::Doctor => commands::doctor(&cli, &client, &mut console).await?,
+            cli::Command::Login { .. } => cli.login(&client, &mut console).await?,
+            cli::Command::Doctor => cli.doctor(&client, &mut console).await?,
             cli::Command::App {
                 command: cli::AppCommand::Exec(args),
-            } => return run_with_timeout(&cli, args.run(&client)).await,
+            } => return cli.run_with_timeout(args.run(&client)).await,
             cli::Command::Preview {
                 command: previews::PreviewCommand::Exec(args),
-            } => return run_with_timeout(&cli, args.run(&client)).await,
+            } => return cli.run_with_timeout(args.run(&client)).await,
             cli::Command::Logout
             | cli::Command::Whoami
             | cli::Command::Account { .. }
@@ -114,8 +112,8 @@ pub async fn run() -> ExitCode {
             | cli::Command::Operation(_)
             | cli::Command::Analytics(_)
             | cli::Command::Event { .. } => {
-                let command = Box::pin(commands::run(&cli, &client, &mut console));
-                run_with_timeout(&cli, command).await?;
+                let command = Box::pin(cli.run(&client, &mut console));
+                cli.run_with_timeout(command).await?;
             }
         }
         Ok(ExitCode::SUCCESS)
@@ -190,71 +188,78 @@ fn usage_error(error: &clap::Error) -> ExitCode {
     ExitCode::from(error.exit_code())
 }
 
-/// Bounds `command` by `--timeout` while excluding interactive prompts and
-/// sessions: operator time must not consume the network-phase budget. Waits
-/// for the daemon are excluded too, and each is bounded by `--wait-timeout`
-/// instead. Ends it on Ctrl-C, SIGTERM or SIGHUP; dropping it restores a raw
-/// terminal and closes its connections. The command future stays polled even
-/// while a prompt is open so its completion and signal handling keep making
-/// progress.
-async fn run_with_timeout<T>(
-    cli: &Cli,
-    command: impl Future<Output = Result<T, CliError>>,
-) -> Result<T, CliError> {
-    let interrupt =
-        CliError::on_interrupt("command interrupted; any server-side operation was not cancelled");
-    tokio::pin!(command, interrupt);
-    let mut deadline = checked_deadline(Instant::now(), cli.timeout)
-        .map_err(|error| error.configuration(cli.connection_sources.timeout.to_string()))?;
-    checked_deadline(Instant::now(), cli.wait_timeout)
-        .map_err(|error| error.configuration(cli.connection_sources.wait_timeout.to_string()))?;
-    let mut suspended: Option<Instant> = None;
-    let mut wait: Option<(NonZeroU64, Instant)> = None;
-    loop {
-        let waiting = Waiting::current();
-        match (
-            support::interaction_active() || waiting.is_some(),
-            suspended,
-        ) {
-            (true, None) => suspended = Some(Instant::now()),
-            (false, Some(started)) => {
-                deadline = checked_deadline(deadline, started.elapsed())?;
-                suspended = None;
-            }
-            _ => {}
-        }
-        wait = match (waiting, wait) {
-            (Some(current), Some((number, until))) if current == number => Some((number, until)),
-            (Some(current), _) => {
-                Some((current, checked_deadline(Instant::now(), cli.wait_timeout)?))
-            }
-            (None, _) => None,
-        };
-        tokio::select! {
-            result = &mut command => {
-                return match result {
-                    Err(error)
-                        if error.is_request_timeout()
-                            && suspended.is_none()
-                            && Instant::now() >= deadline =>
-                    {
-                        Err(timeout_error(cli.timeout))
-                    }
-                    result => result,
-                };
-            }
-            error = &mut interrupt => return Err(error),
-            () = support::interaction_changed() => {}
-            () = wait::pause(deadline), if suspended.is_none() => {
-                if !support::interaction_active() && Waiting::current().is_none() {
-                    return Err(timeout_error(cli.timeout));
+impl Cli {
+    /// Bounds `command` by `--timeout` while excluding interactive prompts and
+    /// sessions: operator time must not consume the network-phase budget. Waits
+    /// for the daemon are excluded too, and each is bounded by `--wait-timeout`
+    /// instead. Ends it on Ctrl-C, SIGTERM or SIGHUP; dropping it restores a raw
+    /// terminal and closes its connections. The command future stays polled even
+    /// while a prompt is open so its completion and signal handling keep making
+    /// progress.
+    async fn run_with_timeout<T>(
+        &self,
+        command: impl Future<Output = Result<T, CliError>>,
+    ) -> Result<T, CliError> {
+        let interrupt = CliError::on_interrupt(
+            "command interrupted; any server-side operation was not cancelled",
+        );
+        tokio::pin!(command, interrupt);
+        let mut deadline = checked_deadline(Instant::now(), self.timeout)
+            .map_err(|error| error.configuration(self.connection_sources.timeout.to_string()))?;
+        checked_deadline(Instant::now(), self.wait_timeout).map_err(|error| {
+            error.configuration(self.connection_sources.wait_timeout.to_string())
+        })?;
+        let mut suspended: Option<Instant> = None;
+        let mut wait: Option<(NonZeroU64, Instant)> = None;
+        loop {
+            let waiting = Waiting::current();
+            match (
+                support::interaction_active() || waiting.is_some(),
+                suspended,
+            ) {
+                (true, None) => suspended = Some(Instant::now()),
+                (false, Some(started)) => {
+                    deadline = checked_deadline(deadline, started.elapsed())?;
+                    suspended = None;
                 }
+                _ => {}
             }
-            () = wait::pause(wait.map_or(deadline, |(_, until)| until)),
-                if wait.is_some() =>
-            {
-                if Waiting::current() == wait.map(|(number, _)| number) {
-                    return Err(wait_timeout_error(cli));
+            wait = match (waiting, wait) {
+                (Some(current), Some((number, until))) if current == number => {
+                    Some((number, until))
+                }
+                (Some(current), _) => Some((
+                    current,
+                    checked_deadline(Instant::now(), self.wait_timeout)?,
+                )),
+                (None, _) => None,
+            };
+            tokio::select! {
+                result = &mut command => {
+                    return match result {
+                        Err(error)
+                            if error.is_request_timeout()
+                                && suspended.is_none()
+                                && Instant::now() >= deadline =>
+                        {
+                            Err(timeout_error(self.timeout))
+                        }
+                        result => result,
+                    };
+                }
+                error = &mut interrupt => return Err(error),
+                () = support::interaction_changed() => {}
+                () = wait::pause(deadline), if suspended.is_none() => {
+                    if !support::interaction_active() && Waiting::current().is_none() {
+                        return Err(timeout_error(self.timeout));
+                    }
+                }
+                () = wait::pause(wait.map_or(deadline, |(_, until)| until)),
+                    if wait.is_some() =>
+                {
+                    if Waiting::current() == wait.map(|(number, _)| number) {
+                        return Err(self.wait_timeout_error());
+                    }
                 }
             }
         }
@@ -269,29 +274,31 @@ fn checked_deadline(start: Instant, duration: Duration) -> Result<Instant, CliEr
         .ok_or_else(|| CliError::new(ErrorKind::Input, "timeout is too large"))
 }
 
-/// A wait that exceeded `--wait-timeout`. The daemon goes on with the
-/// operation, so it is reported like a command timeout, with the timeout,
-/// its source, and the last failure the wait went on through, such as one
-/// the daemon kept retrying.
-fn wait_timeout_error(cli: &Cli) -> CliError {
-    let timeout = support::format_duration(cli.wait_timeout);
-    let last = Waiting::last_failure();
-    let mut details = serde_json::json!({
-        "timeout": timeout,
-        "timeout_source": cli.connection_sources.wait_timeout.to_string(),
-    });
-    if let Some(code) = &last {
-        details["last_error_code"] = code.as_str().into();
+impl Cli {
+    /// A wait that exceeded `--wait-timeout`. The daemon goes on with the
+    /// operation, so it is reported like a command timeout, with the timeout,
+    /// its source, and the last failure the wait went on through, such as one
+    /// the daemon kept retrying.
+    fn wait_timeout_error(&self) -> CliError {
+        let timeout = support::format_duration(self.wait_timeout);
+        let last = Waiting::last_failure();
+        let mut details = serde_json::json!({
+            "timeout": timeout,
+            "timeout_source": self.connection_sources.wait_timeout.to_string(),
+        });
+        if let Some(code) = &last {
+            details["last_error_code"] = code.as_str().into();
+        }
+        CliError::new(
+            ErrorKind::Unavailable,
+            format!(
+                "stopped waiting after {timeout} (--wait-timeout); the operation goes on{}",
+                last.map_or_else(String::new, |code| format!(", and last failed with {code}"))
+            ),
+        )
+        .code(CliCode::Timeout)
+        .with_details(details)
     }
-    CliError::new(
-        ErrorKind::Unavailable,
-        format!(
-            "stopped waiting after {timeout} (--wait-timeout); the operation goes on{}",
-            last.map_or_else(String::new, |code| format!(", and last failed with {code}"))
-        ),
-    )
-    .code(CliCode::Timeout)
-    .with_details(details)
 }
 
 /// Whole-command timeout error, tagged so the report shows timeout sources and hints.
