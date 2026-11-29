@@ -137,7 +137,8 @@ impl Store {
             .and_then(|current| current.release))
     }
 
-    /// Lists an application's releases, newest first.
+    /// Lists an application's releases, newest first by creation time, then
+    /// by highest ID, the order history pruning keeps them in.
     /// # Errors
     /// Returns storage, decoding, absence, or invalid cursor errors.
     pub async fn releases(
@@ -148,20 +149,31 @@ impl Store {
     ) -> Result<Page<ReleaseView>, StoreError> {
         self.application(application).await?;
         let paging = Paging::new(limit)?;
-        let before = Paging::cursor(cursor)?;
+        let (before_ms, before_id) = Paging::cursor(cursor)?
+            .map(|cursor| {
+                let (created, id) = cursor.split_once(':').ok_or(StoreError::InvalidInput)?;
+                Ok::<_, StoreError>((
+                    created.parse::<i64>().map_err(StoreError::invalid_input)?,
+                    id,
+                ))
+            })
+            .transpose()?
+            .unzip();
         let application = application.as_str();
         let mut snapshot = self.snapshot().await?;
         let mut rows = sqlx::query_as!(
             ReleaseRow,
-            r#"SELECT id AS "id!",application_id,content_hash,release_json,created_at_ms FROM releases WHERE application_id=?1 AND (?2 IS NULL OR id<?2) ORDER BY id DESC LIMIT ?3"#,
+            r#"SELECT id AS "id!",application_id,content_hash,release_json,created_at_ms FROM releases WHERE application_id=?1 AND (?2 IS NULL OR (created_at_ms,id)<(?2,?3)) ORDER BY created_at_ms DESC,id DESC LIMIT ?4"#,
             application,
-            before,
+            before_ms,
+            before_id,
             paging.fetch
         )
         .fetch_all(&mut *snapshot)
         .await
         .map_err(StoreError::database)?;
-        let next_cursor = paging.next_cursor(&mut rows, |row| row.id.clone());
+        let next_cursor =
+            paging.next_cursor(&mut rows, |row| format!("{}:{}", row.created_at_ms, row.id));
         let mut items = Vec::with_capacity(rows.len());
         for row in rows {
             items.push(row.view(&mut snapshot).await?);
