@@ -206,7 +206,9 @@ async fn pruning_keeps_the_current_deployment_when_an_older_one_has_a_higher_id(
         .prune_deployment_history()
         .await
         .expect("prune deployment history succeeds");
-    assert_eq!(remaining(&store, &production).await, ids);
+    let mut oldest_first = ids;
+    oldest_first.swap(0, 1);
+    assert_eq!(remaining(&store, &production).await, oldest_first);
 }
 
 #[tokio::test]
