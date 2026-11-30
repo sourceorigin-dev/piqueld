@@ -26,8 +26,7 @@ users notice, so the release notes say so.
 
 Each release is tagged `v<version>`, such as `v0.1.0`, on a commit of `main`.
 A released [migration](architecture/persistence.md#adding-a-migration) is
-never edited, since databases that applied it won't run it again; the store's build
-fails while one differs from its line in `migrations/checksums`.
+never edited, since databases that applied it won't run it again.
 
 ## What gets published
 

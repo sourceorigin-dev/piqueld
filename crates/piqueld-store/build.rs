@@ -10,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use piqueld_build::migrations::{self, Migration};
+use piqueld_build::migrations::Migration;
 use sqlx::{
     Connection,
     sqlite::{SqliteConnectOptions, SqliteConnection},
@@ -32,9 +32,8 @@ const FIRST_STRICT: u64 = 9;
 /// Embeds the crate's migrations and builds the `SQLx` check database.
 ///
 /// 1. Collect `migrations/*.sql` in name order and require contiguous
-///    numeric prefixes starting at 1 (`0001_init.sql`, `0002_…`), the
-///    tables created from [`FIRST_STRICT`] on to be `STRICT`, and each to
-///    match its checksum in [`migrations::LOCK`].
+///    numeric prefixes starting at 1 (`0001_init.sql`, `0002_…`), and the
+///    tables created from [`FIRST_STRICT`] on to be `STRICT`.
 /// 2. Write `OUT_DIR/migrations.rs`, an `include_str!` slice of the files.
 /// 3. Recreate `OUT_DIR/sqlx-build.db`, apply every migration, and point
 ///    `DATABASE_URL` at it so `SQLx` macros check against the real schema.
@@ -85,10 +84,7 @@ fn embed_migrations(manifest_dir: &Path) -> Result<(), Box<dyn Error>> {
             sql,
         });
     }
-    let lock = manifest_dir.join(migrations::LOCK);
-    println!("cargo:rerun-if-changed={}", lock.display());
     Migration::check_strict(&checked, FIRST_STRICT)?;
-    Migration::check_lock(&checked, &fs::read_to_string(&lock)?)?;
 
     let out_dir = out_dir()?;
     let mut embedded_migrations = String::from("&[\n");

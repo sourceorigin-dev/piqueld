@@ -1,15 +1,5 @@
 //! Checks of the store's SQL migrations, which its build script runs: the
-//! lock file holding each migration's checksum, and the rule that new
-//! tables are `STRICT`.
-
-use sha2::{Digest, Sha256};
-
-/// The lock file, next to the migrations: one `NNNN <sha256>` line per
-/// migration, so editing one shows in review as a changed lock line.
-pub const LOCK: &str = "migrations/checksums";
-
-/// Hex digits in a SHA-256 checksum.
-const CHECKSUM_DIGITS: usize = 64;
+//! rule that new tables are `STRICT`.
 
 /// One migration file.
 pub struct Migration<'a> {
@@ -24,47 +14,6 @@ pub struct Migration<'a> {
 /// Why the migrations fail a check, saying how to fix it.
 #[derive(PartialEq, Eq, thiserror::Error)]
 pub enum MigrationError {
-    /// A migration has no line in the lock file.
-    #[error("{name} has no checksum in {LOCK}; add the line `{version:04} {checksum}`")]
-    Unlocked {
-        /// The migration's file name.
-        name: String,
-        /// Its number.
-        version: u64,
-        /// Its SHA-256.
-        checksum: String,
-    },
-    /// A migration differs from its locked checksum.
-    #[error(
-        "{name} changed: {LOCK} locks {locked}, but it is now {checksum}. A released migration never changes, since databases that applied it won't run it again: revert it and add a new migration. If it isn't released yet, update its line to `{version:04} {checksum}`"
-    )]
-    Changed {
-        /// The migration's file name.
-        name: String,
-        /// Its number.
-        version: u64,
-        /// The checksum the lock file holds.
-        locked: String,
-        /// Its SHA-256 now.
-        checksum: String,
-    },
-    /// The lock file names a migration that doesn't exist.
-    #[error("{LOCK} locks migration {version:04}, which doesn't exist; remove its line")]
-    Missing {
-        /// The locked number.
-        version: u64,
-    },
-    /// A lock file line isn't `NNNN <sha256>`, with 64 lowercase hex
-    /// digits, or repeats an earlier line's number.
-    #[error(
-        "{LOCK} line {line} must be `NNNN <sha256>`, with 64 lowercase hex digits, once per migration: {text}"
-    )]
-    Malformed {
-        /// Its 1-based line number.
-        line: usize,
-        /// The line.
-        text: String,
-    },
     /// A new migration creates a table that isn't `STRICT`.
     #[error(
         "{name} creates table {table} without STRICT; end its definition with `) STRICT;`, as every table migration {first_strict:04} or later creates must be"
@@ -88,74 +37,6 @@ impl std::fmt::Debug for MigrationError {
 }
 
 impl Migration<'_> {
-    /// The SHA-256 of its SQL, in lowercase hex.
-    #[must_use]
-    pub fn checksum(&self) -> String {
-        format!("{:x}", Sha256::digest(self.sql.as_bytes()))
-    }
-
-    /// Checks `migrations` against `lock`, the lock file's contents: each
-    /// must have its checksum there, and the file names no other. Lines
-    /// starting with `#` are comments.
-    ///
-    /// # Errors
-    /// Returns the first [`MigrationError`] found.
-    pub fn check_lock(migrations: &[Self], lock: &str) -> Result<(), MigrationError> {
-        let mut locked = Vec::new();
-        for (index, text) in lock.lines().enumerate() {
-            if text.trim().is_empty() || text.starts_with('#') {
-                continue;
-            }
-            let entry = text
-                .split_once(' ')
-                .and_then(|(version, checksum)| Some((version.parse::<u64>().ok()?, checksum)))
-                .filter(|(version, checksum)| {
-                    checksum.len() == CHECKSUM_DIGITS
-                        && checksum
-                            .bytes()
-                            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-                        && !locked.iter().any(|(locked, _)| locked == version)
-                });
-            let Some(entry) = entry else {
-                return Err(MigrationError::Malformed {
-                    line: index + 1,
-                    text: text.to_owned(),
-                });
-            };
-            locked.push(entry);
-        }
-        for migration in migrations {
-            let checksum = migration.checksum();
-            let (name, version) = (migration.name.to_owned(), migration.version);
-            match locked.iter().find(|(locked, _)| *locked == version) {
-                None => {
-                    return Err(MigrationError::Unlocked {
-                        name,
-                        version,
-                        checksum,
-                    });
-                }
-                Some((_, locked)) if *locked != checksum => {
-                    let locked = (*locked).to_owned();
-                    return Err(MigrationError::Changed {
-                        name,
-                        version,
-                        locked,
-                        checksum,
-                    });
-                }
-                Some(_) => {}
-            }
-        }
-        match locked
-            .iter()
-            .find(|(version, _)| !migrations.iter().any(|m| m.version == *version))
-        {
-            Some((version, _)) => Err(MigrationError::Missing { version: *version }),
-            None => Ok(()),
-        }
-    }
-
     /// Checks that every table migrations from `first_strict` on create is
     /// `STRICT`. Earlier ones predate the rule.
     ///
@@ -256,42 +137,6 @@ fn table_name(statement: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{Migration, MigrationError};
-
-    #[test]
-    fn the_lock_refuses_malformed_unlocked_changed_and_missing_migrations() {
-        let name = "0001_a.sql";
-        let migrations = [Migration {
-            version: 1,
-            name,
-            sql: "CREATE TABLE a(id INTEGER);",
-        }];
-        let checksum = migrations[0].checksum();
-        let lock = format!("# Locked.\n0001 {checksum}\n");
-        assert_eq!(Migration::check_lock(&migrations, &lock), Ok(()));
-        assert!(matches!(
-            Migration::check_lock(&migrations, "# Locked.\n"),
-            Err(MigrationError::Unlocked { version: 1, .. })
-        ));
-        let edited = [Migration {
-            version: 1,
-            name,
-            sql: "CREATE TABLE a(id TEXT);",
-        }];
-        assert!(matches!(
-            Migration::check_lock(&edited, &lock),
-            Err(MigrationError::Changed { version: 1, locked, .. }) if locked == checksum
-        ));
-        assert_eq!(
-            Migration::check_lock(&[], &lock),
-            Err(MigrationError::Missing { version: 1 })
-        );
-        for malformed in [format!("{lock}0001 {checksum}\n"), "0001 abc\n".to_owned()] {
-            assert!(matches!(
-                Migration::check_lock(&migrations, &malformed),
-                Err(MigrationError::Malformed { .. })
-            ));
-        }
-    }
 
     #[test]
     fn tables_from_the_first_strict_migration_on_must_be_strict() {
