@@ -84,6 +84,9 @@ pub enum ValidatedSource {
     Image {
         /// Image reference, with its registry canonicalized.
         image: ImageReference,
+        /// Stored secret holding the registry login to pull it with.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        credentials: Option<String>,
     },
     /// Build a checked-out Git revision.
     Git {
@@ -520,13 +523,14 @@ impl ValidatedSource {
     /// Requires literal source settings; `base` locates error paths.
     fn from_input(value: input::Source, base: &str) -> Result<Self, ValidationErrors> {
         Ok(match value {
-            input::Source::Image { image } => {
+            input::Source::Image { image, credentials } => {
                 let path = format!("{base}.image");
                 let image = image.into_text(|| path.clone())?;
                 Self::Image {
                     image: ImageReference::parse(image).map_err(|error| {
                         ValidationError::new(ApiErrorCode::ImageInvalid, path, error.to_string())
                     })?,
+                    credentials,
                 }
             }
             input::Source::Git {
@@ -556,8 +560,9 @@ impl ValidatedSource {
     #[must_use]
     pub fn to_input(&self) -> input::Source {
         match self {
-            Self::Image { image } => input::Source::Image {
+            Self::Image { image, credentials } => input::Source::Image {
                 image: Template::literal(image.as_str()),
+                credentials: credentials.clone(),
             },
             Self::Git {
                 repository,
@@ -748,7 +753,8 @@ impl ValidatedSpec {
         })
     }
 
-    /// Names of the secrets that at least one service or job mounts.
+    /// Names of the secrets that at least one service or job mounts, or that
+    /// an image source pulls with. Deployments pin each one.
     #[must_use]
     pub fn mounted_secret_names(&self) -> BTreeSet<&str> {
         self.services
@@ -756,11 +762,19 @@ impl ValidatedSpec {
             .flat_map(|service| &service.secrets)
             .chain(self.jobs.iter().flat_map(|job| &job.secrets))
             .map(|secret| secret.name.as_str())
+            .chain(
+                self.services
+                    .iter()
+                    .filter_map(|service| match &service.source {
+                        ValidatedSource::Image { credentials, .. } => credentials.as_deref(),
+                        ValidatedSource::Git { .. } => None,
+                    }),
+            )
             .collect()
     }
 
-    /// Each mounted secret and where its value comes from: generated when
-    /// `spec.secrets` declares it, stored otherwise.
+    /// Each secret of [`Self::mounted_secret_names`] and where its value comes
+    /// from: generated when `spec.secrets` declares it, stored otherwise.
     #[must_use]
     pub fn mounted_secrets(&self) -> BTreeMap<&str, SecretSource> {
         self.mounted_secret_names()

@@ -47,8 +47,9 @@ pub enum SecretFailure {
         /// Logical names only, never values.
         names: String,
     },
-    /// An environment mounts a stored secret whose access list excludes it.
-    #[error("environment {environment} may not mount secret {secret}: its access list excludes it")]
+    /// An environment mounts or pulls with a stored secret whose access list
+    /// excludes it.
+    #[error("environment {environment} may not use secret {secret}: its access list excludes it")]
     AccessDenied {
         /// Environment being deployed or planned.
         environment: piqueld_core::EnvironmentName,

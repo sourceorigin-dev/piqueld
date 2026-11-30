@@ -50,7 +50,8 @@ pub use identity::{
 };
 pub use images::{
     BuiltImage, ImageReference, ImageReferenceError, ImmutableImage, ImmutableImageError,
-    RepositoryDigest, RepositoryDigestError,
+    RegistryCredentials, RegistryCredentialsError, RegistryCredentialsProblem, RepositoryDigest,
+    RepositoryDigestError,
 };
 pub use manifest::{
     NormalizedApplication, Service, Source, ValidatedApplication, ValidationError,

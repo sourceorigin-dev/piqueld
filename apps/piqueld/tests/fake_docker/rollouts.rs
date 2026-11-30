@@ -13,7 +13,11 @@ impl ImageSource for FixedImageSource {
         Ok(Some(self.0.clone()))
     }
 
-    async fn pull(&self, _reference: &str) -> Result<(), DockerError> {
+    async fn pull(
+        &self,
+        _reference: &str,
+        _credentials: Option<&piqueld_core::RegistryCredentials>,
+    ) -> Result<(), DockerError> {
         Ok(())
     }
 }
@@ -46,14 +50,14 @@ async fn image_resolution_repairs_a_single_tag_flip_through_a_retry() {
     let pinned = format!("ghcr.io/example/notes@sha256:{}", "c".repeat(64));
     assert_eq!(
         docker
-            .resolve_image(&pinned)
+            .resolve_image(&pinned, None)
             .await
             .expect("resolve image succeeds"),
         pinned
     );
 
     let resolved = docker
-        .resolve_image("ghcr.io/example/notes:1.4.0")
+        .resolve_image("ghcr.io/example/notes:1.4.0", None)
         .await
         .expect("a single tag flip converges through the bounded retry");
 
@@ -81,7 +85,7 @@ async fn image_resolution_preserves_a_requested_digest() {
     ]);
 
     assert_eq!(
-        resolve_image_digest(&source, &requested)
+        resolve_image_digest(&source, &requested, None)
             .await
             .expect("resolve image digest succeeds"),
         requested
@@ -94,7 +98,7 @@ async fn image_resolution_fails_sanitized_when_the_tag_never_settles() {
     docker.arm_tag_flips(usize::MAX).await;
 
     let error = docker
-        .resolve_image("ghcr.io/example/notes:1.4.0")
+        .resolve_image("ghcr.io/example/notes:1.4.0", None)
         .await
         .expect_err("an always-flipping tag never converges");
 
@@ -432,6 +436,7 @@ async fn pending_pulls_do_not_block_other_apps_and_superseded_preparation_is_dis
         .expect("the resolved is present");
     slow.spec.services[0].source = piqueld_core::Source::Image {
         image: "ghcr.io/example/slow:1".into(),
+        credentials: None,
     };
     let accepted = applications
         .apply(
@@ -516,7 +521,7 @@ async fn saving_preserves_active_images_until_deploy_and_rename_preserves_resour
     let first = harness.apply(input.clone(), Some(0)).await;
     harness.finish(&first).await;
     let pulls = harness.pulls().await;
-    let piqueld_core::Source::Image { image } = &input.spec.services[0].source else {
+    let piqueld_core::Source::Image { image, .. } = &input.spec.services[0].source else {
         panic!("expected image fixture")
     };
     harness
@@ -616,6 +621,7 @@ async fn failed_preparation_preserves_active_repair_and_save_does_not_retry() {
     harness.finish(&first).await;
     input.spec.services[0].source = piqueld_core::Source::Image {
         image: "ghcr.io/example/unstable:1".into(),
+        credentials: None,
     };
     harness.docker.arm_tag_flips(100).await;
     let failed = harness.apply(input.clone(), None).await;
@@ -908,6 +914,7 @@ async fn mixed_sources_report_the_failing_source() {
             git_service.source = fixture.source.clone();
             input.spec.services[0].source = piqueld_core::Source::Image {
                 image: "ghcr.io/example/unstable:1".into(),
+                credentials: None,
             };
             harness.docker.arm_tag_flips(100).await;
         }
@@ -941,6 +948,7 @@ async fn preparation_timeout_is_retried_after_backoff() {
     let mut manifest = manifest();
     manifest.spec.services[0].source = piqueld_core::Source::Image {
         image: "ghcr.io/example/slow:1".into(),
+        credentials: None,
     };
     let operation = harness.apply(manifest, None).await;
     harness.scan().await;
@@ -1007,6 +1015,7 @@ async fn topology_change_during_preparation_blocks_promotion_and_mutation() {
     let mut manifest = manifest();
     manifest.spec.services[0].source = piqueld_core::Source::Image {
         image: "ghcr.io/example/slow:1".into(),
+        credentials: None,
     };
     let operation = harness.apply(manifest, None).await;
     let cancellation = CancellationToken::new();

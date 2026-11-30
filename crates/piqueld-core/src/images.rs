@@ -183,6 +183,93 @@ impl From<BuiltImage> for ImmutableImage {
     }
 }
 
+/// A registry login an image source pulls with: the value of the stored
+/// secret its `credentials` names, JSON `{"username": "...", "password":
+/// "..."}`. Its `Debug` output leaves out the password.
+#[derive(Clone, serde::Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct RegistryCredentials {
+    /// The registry user.
+    pub username: String,
+    /// The user's password or access token.
+    pub password: String,
+}
+
+/// The value of the secret an image source names as its `credentials` isn't
+/// a registry login.
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "secret {secret} doesn't hold registry credentials ({problem}): its value must be JSON {{\"username\": \"...\", \"password\": \"...\"}}, both nonempty"
+)]
+pub struct RegistryCredentialsError {
+    /// The secret's name.
+    pub secret: String,
+    /// What is wrong with its value.
+    pub problem: RegistryCredentialsProblem,
+}
+
+/// What is wrong with a registry login's value, without quoting it.
+#[derive(Debug, Eq, PartialEq, thiserror::Error)]
+pub enum RegistryCredentialsProblem {
+    /// It isn't JSON, or ends early.
+    #[error("not JSON: error at line {line}, column {column}")]
+    NotJson {
+        /// The line of the first error.
+        line: usize,
+        /// The column of the first error.
+        column: usize,
+    },
+    /// It is JSON, without exactly a string `username` and `password`.
+    #[error("wrong fields")]
+    Fields,
+    /// Its username or password is empty.
+    #[error("empty username or password")]
+    Empty,
+}
+
+impl From<&serde_json::Error> for RegistryCredentialsProblem {
+    fn from(error: &serde_json::Error) -> Self {
+        match error.classify() {
+            serde_json::error::Category::Data => Self::Fields,
+            serde_json::error::Category::Syntax
+            | serde_json::error::Category::Eof
+            | serde_json::error::Category::Io => Self::NotJson {
+                line: error.line(),
+                column: error.column(),
+            },
+        }
+    }
+}
+
+impl RegistryCredentials {
+    /// Reads `value`, the value of the secret named `secret`.
+    ///
+    /// # Errors
+    /// `RegistryCredentialsError` when it isn't JSON with exactly a nonempty
+    /// `username` and `password`.
+    pub fn parse(secret: &str, value: &[u8]) -> Result<Self, RegistryCredentialsError> {
+        let invalid = |problem| RegistryCredentialsError {
+            secret: secret.to_owned(),
+            problem,
+        };
+        let credentials = serde_json::from_slice::<Self>(value)
+            .map_err(|error| invalid(RegistryCredentialsProblem::from(&error)))?;
+        if credentials.username.is_empty() || credentials.password.is_empty() {
+            return Err(invalid(RegistryCredentialsProblem::Empty));
+        }
+        Ok(credentials)
+    }
+}
+
+impl std::fmt::Debug for RegistryCredentials {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("RegistryCredentials")
+            .field("username", &self.username)
+            .finish_non_exhaustive()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -226,5 +313,31 @@ mod tests {
         );
         ImmutableImage::parse(format!("alpine@sha256:{}", "A".repeat(64)))
             .expect_err("`ImmutableImage::parse` should be rejected");
+    }
+
+    #[test]
+    fn registry_credentials_need_a_nonempty_username_and_password() {
+        let credentials =
+            RegistryCredentials::parse("ghcr", br#"{"username":"bot","password":"token"}"#)
+                .expect("the login is valid");
+        assert_eq!(credentials.username, "bot");
+        assert!(!format!("{credentials:?}").contains("token"));
+        for (value, problem) in [
+            (
+                &b"bot:token"[..],
+                RegistryCredentialsProblem::NotJson { line: 1, column: 1 },
+            ),
+            (br#""token""#, RegistryCredentialsProblem::Fields),
+            (br#"{"username":"bot"}"#, RegistryCredentialsProblem::Fields),
+            (
+                br#"{"username":"","password":"token"}"#,
+                RegistryCredentialsProblem::Empty,
+            ),
+        ] {
+            let error =
+                RegistryCredentials::parse("ghcr", value).expect_err("the value is rejected");
+            assert!(!error.to_string().contains("token"));
+            assert_eq!(error.problem, problem);
+        }
     }
 }

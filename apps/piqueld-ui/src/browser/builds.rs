@@ -551,7 +551,7 @@ fn build_duration(build: &BuildRecord) -> String {
 /// Definition-list rows describing the image or Git source that was built.
 fn source_details(source: Source) -> AnyView {
     match source {
-        Source::Image { image } => view! {
+        Source::Image { image, .. } => view! {
             <dt>"Source"</dt>
             <dd>
                 <code>{image.to_string()}</code>

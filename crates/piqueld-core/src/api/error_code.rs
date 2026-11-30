@@ -303,6 +303,9 @@ string_enum! {
         ReplicasOutOfRange => "replicas_out_of_range",
         /// Image reference is not a safe registry reference.
         ImageInvalid => "image_invalid",
+        /// An image source's `credentials` names a secret `spec.secrets`
+        /// generates, whose value can't be a registry login.
+        RegistryCredentialsGenerated => "registry_credentials_generated",
         /// Git repository URL embeds credentials.
         GitCredentialsInline => "git_credentials_inline",
         /// Git repository URL is empty, oversized, or option-like.

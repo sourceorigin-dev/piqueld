@@ -1,8 +1,7 @@
 //! Editing where an application comes from: images, Git sources and builds.
 
 use super::{
-    CommitArgs, ContextArgs, DockerfileArgs, GitBranchArgs, GitUrlArgs, ImageArgs, ServiceTarget,
-    key_value,
+    CommitArgs, ContextArgs, DockerfileArgs, GitBranchArgs, GitUrlArgs, ServiceTarget, key_value,
 };
 use crate::error::{CliError, ErrorKind, Result};
 use clap::{Args, Subcommand};
@@ -15,6 +14,9 @@ use piqueld_client::{
 #[derive(Debug, Subcommand)]
 pub(crate) enum SourceCommand {
     /// Run a prebuilt image, replacing the service's source.
+    ///
+    /// The service pulls without credentials unless you pass
+    /// `--credentials`, also when it pulled with them before.
     Image(ImageArgs),
     /// Build a Git repository with Docker, replacing the service's source.
     ///
@@ -31,6 +33,39 @@ pub(crate) enum SourceCommand {
     Dockerfile(DockerfileArgs),
     /// Change the directory the service's build uses as its context.
     Context(ContextArgs),
+}
+/// Arguments of `app service source image`: the service, the image, and the
+/// secret to pull it with.
+#[derive(Debug, Args)]
+pub(crate) struct ImageArgs {
+    /// The service to change.
+    #[command(flatten)]
+    target: ServiceTarget,
+    /// Image reference, such as `nginx:stable`. It may reference variables.
+    #[arg(value_name = "IMAGE")]
+    image: Template,
+    /// The secret to pull the image with.
+    #[command(flatten)]
+    credentials: CredentialsArg,
+}
+/// The `--credentials` flag of the commands that set an image source.
+#[derive(Debug, Args)]
+pub(crate) struct CredentialsArg {
+    /// Stored secret to pull the image with from a private registry, set with
+    /// `app secret set` to JSON `{"username": "...", "password": "..."}`.
+    /// Every environment that deploys the service must be on its access
+    /// list.
+    #[arg(long, value_name = "SECRET", requires = "image")]
+    credentials: Option<String>,
+}
+impl CredentialsArg {
+    /// The image source that runs `image`, pulled with these credentials.
+    pub(super) fn source(&self, image: &Template) -> Source {
+        Source::Image {
+            image: image.clone(),
+            credentials: self.credentials.clone(),
+        }
+    }
 }
 /// Arguments of `app service source git`: the service, the repository, and its
 /// build settings.
@@ -135,7 +170,9 @@ impl SourceCommand {
     /// Maps the subcommand to its target service and source edit.
     pub(super) fn edit(&self) -> Result<(&ServiceTarget, ApplicationEdit)> {
         Ok(match self {
-            Self::Image(args) => args.target.field(ServiceEdit::Image(args.value.clone())),
+            Self::Image(args) => args
+                .target
+                .field(ServiceEdit::Source(args.credentials.source(&args.image))),
             Self::Git(args) => args
                 .target
                 .field(ServiceEdit::Source(args.build.source(&args.repository)?)),

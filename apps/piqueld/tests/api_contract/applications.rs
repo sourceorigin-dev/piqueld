@@ -7,7 +7,7 @@ use super::*;
 #[tokio::test]
 async fn digest_pinned_requested_images_compile() {
     let mut input = manifest();
-    let Source::Image { image } = &mut input.spec.services[0].source else {
+    let Source::Image { image, .. } = &mut input.spec.services[0].source else {
         panic!("expected image fixture")
     };
     *image = format!("ghcr.io/example/notes@sha256:{}", "b".repeat(64)).into();

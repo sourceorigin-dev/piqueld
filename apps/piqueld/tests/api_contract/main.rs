@@ -156,7 +156,7 @@ impl FakeRuntime {
             .services
             .iter()
             .map(|service| {
-                let ValidatedSource::Image { image } = &service.source else {
+                let ValidatedSource::Image { image, .. } = &service.source else {
                     panic!("expected image fixture")
                 };
                 let repository = image_repository(image.as_str())

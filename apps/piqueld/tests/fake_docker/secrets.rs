@@ -128,6 +128,58 @@ async fn missing_stored_secrets_fail_deployment_with_their_names() {
     );
 }
 
+/// An image source pulls with the registry login its `credentials` secret
+/// holds, without mounting it, and a deployment fails as
+/// `registry_credentials_invalid`, naming the secret, while it holds none.
+#[tokio::test]
+async fn image_sources_pull_with_the_login_their_credentials_secret_holds() {
+    let harness = ControllerHarness::new().await;
+    let first = harness.apply(manifest(), Some(0)).await;
+    harness.finish(&first).await;
+    harness
+        .store_token(&first.environment_id, 0, b"bot:token")
+        .await;
+    let mut private = manifest();
+    let piqueld_core::Source::Image { image, credentials } = &mut private.spec.services[0].source
+    else {
+        panic!("expected image fixture")
+    };
+    *image = "ghcr.io/example/private:1".into();
+    *credentials = Some("token".into());
+    let failed = harness.apply(private, Some(1)).await;
+    harness.scan().await;
+    let result = harness.operation(&failed.id).await;
+    assert_eq!(
+        result.error_code.as_deref(),
+        Some("registry_credentials_invalid")
+    );
+    assert!(
+        result
+            .error_message
+            .as_deref()
+            .expect("the value is present")
+            .starts_with("secret token doesn't hold registry credentials")
+    );
+    harness
+        .store_token(
+            &first.environment_id,
+            1,
+            br#"{"username":"bot","password":"token"}"#,
+        )
+        .await;
+    let deployed = harness
+        .applications()
+        .deploy(&first.environment_id, None)
+        .await
+        .expect("deploy succeeds");
+    harness.finish(&deployed).await;
+    assert_eq!(
+        harness.docker.registry.lock().await.logins["ghcr.io/example/private:1"],
+        Some("bot".into())
+    );
+    assert!(harness.docker.secrets.lock().await.is_empty());
+}
+
 #[tokio::test]
 async fn secret_key_recovery_leaves_running_services_and_blocks_discarded_rollouts() {
     let harness = ControllerHarness::new().await;

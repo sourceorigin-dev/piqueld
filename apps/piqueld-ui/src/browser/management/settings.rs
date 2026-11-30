@@ -788,7 +788,16 @@ fn general_fields(form: RwSignal<ServiceForm>) -> AnyView {
             {text_input("Replicas", form, |v| v.replicas.clone(), |v, s| v.replicas = s)}
             {move || {
                 if kind.get() == SourceKind::Image {
-                    text_input("Container image", form, |v| v.image.clone(), |v, s| v.image = s)
+                    view! {
+                        {text_input("Container image", form, |v| v.image.clone(), |v, s| v.image = s)}
+                        {text_input(
+                            "Registry credentials secret (optional)",
+                            form,
+                            |v| v.credentials.clone(),
+                            |v, s| v.credentials = s,
+                        )}
+                    }
+                        .into_any()
                 } else {
                     view! {
                         <Show when={move || {
@@ -1298,6 +1307,7 @@ pub(super) fn NewService() -> impl IntoView {
             name,
             source: Source::Image {
                 image: image.into(),
+                credentials: None,
             },
             replicas: Typed::Literal(1),
             environment: BTreeMap::new(),

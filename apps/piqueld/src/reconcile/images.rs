@@ -91,7 +91,7 @@ impl ImagesInUse {
                     source: None,
                 });
             };
-            if let Err(error) = docker.resolve_image(digest.as_str()).await {
+            if let Err(error) = docker.resolve_image(digest.as_str(), None).await {
                 return Err(OperationError::ImageUnavailable {
                     image,
                     source: Some(error),

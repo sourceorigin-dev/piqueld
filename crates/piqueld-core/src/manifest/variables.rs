@@ -681,7 +681,7 @@ impl super::Source {
     /// source's field path. Release fingerprints read the same list.
     fn visit_values(&mut self, base: &str, visit: &mut impl FnMut(&str, Slot<'_>)) {
         match self {
-            Self::Image { image } => visit(&format!("{base}.image"), Slot::Text(image)),
+            Self::Image { image, .. } => visit(&format!("{base}.image"), Slot::Text(image)),
             Self::Git {
                 build:
                     super::Build::Docker {

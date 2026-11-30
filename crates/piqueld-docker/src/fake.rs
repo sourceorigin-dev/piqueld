@@ -15,7 +15,7 @@ use piqueld_core::resource::{
     RuntimeMessage, SERVICE_LABEL, SPEC_HASH_LABEL, TaskState, image_repository,
 };
 use piqueld_core::wait;
-use piqueld_core::{EnvironmentId, InstanceId, Sha256Digest};
+use piqueld_core::{EnvironmentId, InstanceId, RegistryCredentials, Sha256Digest};
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::{
@@ -281,6 +281,8 @@ pub struct RegistryState {
     pub digests: BTreeMap<String, String>,
     /// References the registry doesn't have; every other one exists.
     pub missing: BTreeSet<String>,
+    /// The user the last pull of each reference logged in as, if any.
+    pub logins: BTreeMap<String, Option<String>>,
     /// How many more pulls of an unpinned tag flip its digest.
     flips_remaining: usize,
 }
@@ -352,8 +354,13 @@ impl ImageSource for RegistryView {
         )]))
     }
 
-    /// Fails a missing reference as the registry's 404, as the Engine does.
-    async fn pull(&self, reference: &str) -> Result<(), DockerError> {
+    /// Fails a missing reference as the registry's 404, as the Engine does,
+    /// and records the user of `credentials` for each pull.
+    async fn pull(
+        &self,
+        reference: &str,
+        credentials: Option<&RegistryCredentials>,
+    ) -> Result<(), DockerError> {
         let mut state = self.registry.lock().await;
         if state.missing.contains(reference) {
             return Err(DockerError::ImageResolutionSource {
@@ -365,6 +372,10 @@ impl ImageSource for RegistryView {
             });
         }
         state.pull(reference);
+        state.logins.insert(
+            reference.to_owned(),
+            credentials.map(|credentials| credentials.username.clone()),
+        );
         Ok(())
     }
 }
@@ -827,7 +838,11 @@ impl DockerApi for FakeDocker {
         Ok(0)
     }
 
-    async fn resolve_image(&self, reference: &str) -> Result<String, DockerError> {
+    async fn resolve_image(
+        &self,
+        reference: &str,
+        credentials: Option<&RegistryCredentials>,
+    ) -> Result<String, DockerError> {
         let _probe = self.images.enter().await;
         if reference.contains("/slow:")
             && let Some(gate) = &self.resolution_gate
@@ -839,6 +854,7 @@ impl DockerApi for FakeDocker {
                 registry: Arc::clone(&self.registry),
             },
             reference,
+            credentials,
         )
         .await?;
         let parse = |source: Box<dyn std::error::Error + Send + Sync>| DockerError::RequestSource {

@@ -613,7 +613,7 @@ impl SwarmScenario {
         let image = self
             .engine
             .docker
-            .resolve_image(reference)
+            .resolve_image(reference, None)
             .await
             .expect("resolve image succeeds");
         http_service.source =
@@ -1451,7 +1451,8 @@ fn compile_images(
         .services
         .iter()
         .map(|service| {
-            let piqueld_core::manifest::ValidatedSource::Image { image } = &service.source else {
+            let piqueld_core::manifest::ValidatedSource::Image { image, .. } = &service.source
+            else {
                 panic!("image sources only")
             };
             let digest = images[image.as_str()].clone();
@@ -1491,12 +1492,12 @@ async fn links_reach_only_the_imported_service_until_removed() {
     let exporter_name = format!("auth-{suffix}");
     let whoami = engine
         .docker
-        .resolve_image("traefik/whoami:v1.10")
+        .resolve_image("traefik/whoami:v1.10", None)
         .await
         .expect("resolve image succeeds");
     let alpine = engine
         .docker
-        .resolve_image("alpine:3.20")
+        .resolve_image("alpine:3.20", None)
         .await
         .expect("resolve image succeeds");
     let images = BTreeMap::from([("traefik/whoami:v1.10", whoami), ("alpine:3.20", alpine)]);

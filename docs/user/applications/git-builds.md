@@ -258,6 +258,28 @@ Git uses the daemon user's `~/.ssh` and `~/.gitconfig`, but not the host's
 `/etc/gitconfig`. piqueld refuses credentials written in a URL, such as
 `https://token@github.com/…`.
 
+## Build from a private base image
+
+A Dockerfile whose `FROM` names an image on a private registry needs a login
+for that registry when it builds. Builds run the `docker` command as the
+daemon's user, `piqueld`, so they use that user's Docker logins. Log it in
+once, on the host:
+
+```console
+sudo -u piqueld docker login ghcr.io
+```
+
+The login is host-wide: every application's builds may pull what it may read.
+It is stored in the user's home directory, `/var/lib/piqueld/.docker`, and a
+build on the [build machine](build-machine.md) uses it too, since the host
+runs its `docker` command. This setup hasn't been tested against every
+registry and builder: if a build still can't pull its base image, its build
+output shows the registry's error.
+
+A service's own registry credentials, from
+[pulling from a private registry](services.md#pull-from-a-private-registry),
+apply only to pulling a prebuilt image, not to builds.
+
 ## Build from the manifest's own repository
 
 When piqueld reads an application's manifest from Git, as described in

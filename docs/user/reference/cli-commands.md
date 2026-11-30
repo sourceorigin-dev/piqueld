@@ -1040,6 +1040,7 @@ Options:
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
 - `-y, --yes`: Skip the confirmation prompt. You need it when not on a terminal.
+- `--credentials <SECRET>`: Stored secret to pull the image with from a private registry, set with `app secret set` to JSON `{"username": "...", "password": "..."}`. Every environment that deploys the service must be on its access list.
 - `--git <URL|self>`: Build this Git repository with Docker instead of running an image. It takes a clone URL, a path on the daemon's host, or `self`: the manifest's own repository, at the commit the manifest was read from.
 - `--branch <BRANCH>`: Branch to build when no commit is pinned. Default: `main`. `self` doesn't take one.
 - `--commit <COMMIT>`: Build this full commit hash instead of the branch head. `self` doesn't take one.
@@ -1141,6 +1142,8 @@ Commands:
 
 Run a prebuilt image, replacing the service's source.
 
+The service pulls without credentials unless you pass `--credentials`, also when it pulled with them before.
+
 ```text
 piquelctl app service source image [OPTIONS] <APP> <SERVICE> <IMAGE>
 ```
@@ -1158,6 +1161,7 @@ Options:
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
 - `-y, --yes`: Skip the confirmation prompt. You need it when not on a terminal.
+- `--credentials <SECRET>`: Stored secret to pull the image with from a private registry, set with `app secret set` to JSON `{"username": "...", "password": "..."}`. Every environment that deploys the service must be on its access list.
 
 ## `piquelctl app service source git`
 

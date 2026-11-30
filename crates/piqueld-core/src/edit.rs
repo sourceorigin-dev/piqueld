@@ -256,7 +256,8 @@ pub enum ServiceEdit {
     Name(String),
     /// Switch source variant.
     Source(Source),
-    /// Set an image source.
+    /// Set the image of an image source, keeping its credentials, or replace
+    /// a Git source with that image.
     Image(Template),
     /// Git repository URL.
     GitUrl(String),
@@ -555,7 +556,15 @@ impl ServiceEdit {
         match self {
             Self::Name(value) => service.name = value,
             Self::Source(value) => service.source = value,
-            Self::Image(image) => service.source = Source::Image { image },
+            Self::Image(value) => match &mut service.source {
+                Source::Image { image, .. } => *image = value,
+                Source::Git { .. } => {
+                    service.source = Source::Image {
+                        image: value,
+                        credentials: None,
+                    };
+                }
+            },
             Self::GitUrl(value) => Self::git(service)?.url = value,
             Self::GitBranch(value) => Self::git(service)?.branch = value,
             Self::GitCommit(value) => Self::git(service)?.commit = value,
@@ -851,12 +860,13 @@ mod tests {
         ApplicationManifest, ApplicationSpec, Job, JobRun, Metadata, Route, Service, Source,
     };
 
-    #[test]
-    fn service_edits_keep_routes_jobs_and_dependencies_attached_to_existing_services() {
-        let service = |name: &str, depends_on: &[&str]| Service {
+    /// An `nginx:alpine` service named `name`, depending on `depends_on`.
+    fn service(name: &str, depends_on: &[&str]) -> Service {
+        Service {
             name: name.into(),
             source: Source::Image {
                 image: "nginx:alpine".into(),
+                credentials: None,
             },
             replicas: 1.into(),
             environment: std::collections::BTreeMap::default(),
@@ -871,7 +881,30 @@ mod tests {
             rollout: crate::manifest::Rollout::default(),
             security: crate::manifest::ServiceSecurity::default(),
             receives_telemetry: false,
+        }
+    }
+
+    #[test]
+    fn image_edits_keep_the_credentials_of_an_image_source() {
+        let mut web = service("web", &[]);
+        let Source::Image { credentials, .. } = &mut web.source else {
+            panic!("the service runs an image")
         };
+        *credentials = Some("ghcr".into());
+        ServiceEdit::Image("nginx:stable".into())
+            .apply(&mut web)
+            .expect("the edit applies");
+        assert_eq!(
+            web.source,
+            Source::Image {
+                image: "nginx:stable".into(),
+                credentials: Some("ghcr".into()),
+            }
+        );
+    }
+
+    #[test]
+    fn service_edits_keep_routes_jobs_and_dependencies_attached_to_existing_services() {
         let mut manifest = ApplicationManifest {
             api_version: crate::manifest::APPLICATION_API_VERSION.into(),
             kind: crate::manifest::APPLICATION_KIND.into(),

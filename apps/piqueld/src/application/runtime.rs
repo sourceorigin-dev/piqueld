@@ -6,13 +6,14 @@ use async_trait::async_trait;
 use futures_util::{StreamExt, TryStreamExt, stream};
 use piqueld_core::timeline::{PlanCoverage, StepKey};
 use piqueld_core::{
-    EnvironmentId, EnvironmentKind, GitCommit, InstanceId, NormalizedApplication, ResolutionSet,
-    compile_application,
+    EnvironmentId, EnvironmentKind, GitCommit, InstanceId, NormalizedApplication,
+    RegistryCredentials, ResolutionSet, compile_application,
     manifest::{SourceRepository, ValidatedSource as Source},
     resource::{GitSource, ResolvedSource},
 };
 use piqueld_docker::{BuildPriority, DockerApi, DockerError, DockerTimeout};
 use piqueld_store::StoredEnvironment;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Notify;
@@ -56,6 +57,8 @@ pub struct ApplicationRuntime<D> {
     mutations: Arc<tokio::sync::Mutex<()>>,
     /// Admission for the checkouts Git sources build in.
     checkouts: Arc<crate::git::Checkouts>,
+    /// The registry login of each secret image sources pull with, by name.
+    registry_credentials: BTreeMap<String, RegistryCredentials>,
 }
 
 impl<D> ApplicationRuntime<D> {
@@ -88,6 +91,7 @@ impl<D> ApplicationRuntime<D> {
             images,
             mutations,
             checkouts: Arc::clone(sources.checkouts()),
+            registry_credentials: BTreeMap::new(),
         }
     }
     /// The preparation budget in effect now.
@@ -141,6 +145,17 @@ impl<D> ApplicationRuntime<D> {
         snapshot: Option<crate::git::snapshot::SnapshotSource>,
     ) -> Self {
         self.snapshot = snapshot;
+        self
+    }
+
+    /// Pulls image sources with `credentials`, the registry login of each
+    /// secret they name, by name.
+    #[must_use]
+    pub(crate) fn with_registry_credentials(
+        mut self,
+        credentials: BTreeMap<String, RegistryCredentials>,
+    ) -> Self {
+        self.registry_credentials = credentials;
         self
     }
 }
@@ -296,7 +311,7 @@ impl<D: DockerApi> RuntimeBoundary for ApplicationRuntime<D> {
 
     async fn reuse_images(
         &self,
-        sources: &std::collections::BTreeMap<piqueld_core::ServiceName, ResolvedSource>,
+        sources: &BTreeMap<piqueld_core::ServiceName, ResolvedSource>,
     ) -> Result<ImagesInUse, BoundaryError> {
         let in_use = ImagesInUse::hold(Arc::clone(&self.images)).await;
         tokio::time::timeout(
@@ -383,8 +398,9 @@ impl<D: DockerApi> ApplicationRuntime<D> {
         result.map(|source| (name, source))
     }
 
-    /// Pins an image reference to its registry digest, or checks out and builds a
-    /// Git source into a local image.
+    /// Pins an image reference to its registry digest, pulling with the login
+    /// of the secret it names, or checks out and builds a Git source into a
+    /// local image.
     async fn resolve_source(
         &self,
         environment: &EnvironmentId,
@@ -392,9 +408,15 @@ impl<D: DockerApi> ApplicationRuntime<D> {
         source: Source,
     ) -> Result<ResolvedSource, BoundaryError> {
         match &source {
-            Source::Image { image } => {
+            Source::Image { image, credentials } => {
+                let credentials = credentials
+                    .as_ref()
+                    .and_then(|secret| self.registry_credentials.get(secret));
                 let digest = DockerTimeout::ImageResolution
-                    .run("resolve image", self.docker.resolve_image(image.as_str()))
+                    .run(
+                        "resolve image",
+                        self.docker.resolve_image(image.as_str(), credentials),
+                    )
                     .await?;
                 ResolvedSource::parse_image(image.clone(), digest).map_err(|source| {
                     BoundaryError::Runtime(DockerError::RequestSource {

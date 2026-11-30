@@ -2,8 +2,9 @@
 //! and checks that find and verify them.
 use super::{
     APPLICATION_LABEL, BTreeMap, BollardDocker, BollardResult, CreateImageOptionsBuilder, Docker,
-    DockerError, EnvironmentId, HashMap, INSTANCE_LABEL, ImageSource, MANAGED_LABEL, ResourceKind,
-    SERVICE_LABEL, TryStreamExt, docker_resource_name, docker_resource_readable_prefix,
+    DockerError, EnvironmentId, HashMap, INSTANCE_LABEL, ImageSource, MANAGED_LABEL,
+    RegistryCredentials, ResourceKind, SERVICE_LABEL, TryStreamExt, docker_resource_name,
+    docker_resource_readable_prefix,
 };
 use piqueld_core::resource::LINK_LABEL;
 
@@ -222,8 +223,13 @@ impl ImageSource for Docker {
             .map(|image| image.repo_digests.unwrap_or_default()))
     }
 
-    /// Pulls through the Engine, draining and discarding the progress stream.
-    async fn pull(&self, reference: &str) -> Result<(), DockerError> {
+    /// Pulls through the Engine, sending `credentials` as `X-Registry-Auth`,
+    /// draining and discarding the progress stream.
+    async fn pull(
+        &self,
+        reference: &str,
+        credentials: Option<&RegistryCredentials>,
+    ) -> Result<(), DockerError> {
         self.create_image(
             Some(
                 CreateImageOptionsBuilder::default()
@@ -231,7 +237,11 @@ impl ImageSource for Docker {
                     .build(),
             ),
             None,
-            None,
+            credentials.map(|credentials| bollard::auth::DockerCredentials {
+                username: Some(credentials.username.clone()),
+                password: Some(credentials.password.clone()),
+                ..Default::default()
+            }),
         )
         .try_for_each(|_| std::future::ready(Ok(())))
         .await

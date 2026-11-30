@@ -121,7 +121,14 @@ fn SnapshotService(
     service: Service,
 ) -> impl IntoView {
     let source = match service.source.clone() {
-        Source::Image { image } => image.to_string(),
+        Source::Image {
+            image,
+            credentials: None,
+        } => image.to_string(),
+        Source::Image {
+            image,
+            credentials: Some(credentials),
+        } => format!("{image}, pulled with secret {credentials}"),
         Source::Git {
             repository,
             build:

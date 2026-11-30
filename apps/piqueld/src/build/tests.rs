@@ -90,6 +90,7 @@ async fn attempt(directory: &std::path::Path, cap: u32) -> BuildAttempt {
         .expect("save application succeeds");
     let source = Source::Image {
         image: piqueld_core::ImageReference::parse("nginx").expect("the image is valid"),
+        credentials: None,
     };
     BuildAttempt::start(
         Arc::new(store),

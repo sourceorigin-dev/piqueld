@@ -145,6 +145,16 @@ impl ApplicationSpec {
             .chain(self.jobs.iter().flat_map(|job| &job.secrets))
     }
 
+    /// The secret every image source pulls with, by name.
+    pub fn registry_credentials(&self) -> impl Iterator<Item = &str> {
+        self.services
+            .iter()
+            .filter_map(|service| match &service.source {
+                Source::Image { credentials, .. } => credentials.as_deref(),
+                Source::Git { .. } => None,
+            })
+    }
+
     /// Disconnects the manifest repository. "self" sources keep building from
     /// the former repository, and declared environments return to the saved
     /// manifest, which has no branches to follow.
@@ -625,6 +635,12 @@ pub enum Source {
         /// optional tag or digest. It can't contain a URL scheme or
         /// credentials.
         image: Template,
+        /// Name of the application's stored secret to pull the image with,
+        /// for a private registry. Its value is JSON
+        /// `{"username": "...", "password": "..."}`, and each environment
+        /// that deploys the service must be on its access list.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        credentials: Option<String>,
     },
     /// Build the image from a Git repository.
     Git {

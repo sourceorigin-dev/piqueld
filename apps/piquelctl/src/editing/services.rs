@@ -1,10 +1,10 @@
 //! Editing services: adding, renaming and listing them, their environment variables, health checks, rollout and security settings.
 
 use super::{
-    ArgumentsArgs, BuildRepository, CommandArgs, CpuArgs, DependsOnArgs, EditFlags, GitBuildArgs,
-    HealthCommandArgs, HealthIntervalArgs, HealthPathArgs, HealthPortArgs, HealthRetriesArgs,
-    HealthStartPeriodArgs, HealthTimeoutArgs, MemoryArgs, MountCommand, RenameArgs, ReplicasArgs,
-    SecretMountCommand, SourceCommand, on_off,
+    ArgumentsArgs, BuildRepository, CommandArgs, CpuArgs, CredentialsArg, DependsOnArgs, EditFlags,
+    GitBuildArgs, HealthCommandArgs, HealthIntervalArgs, HealthPathArgs, HealthPortArgs,
+    HealthRetriesArgs, HealthStartPeriodArgs, HealthTimeoutArgs, MemoryArgs, MountCommand,
+    RenameArgs, ReplicasArgs, SecretMountCommand, SourceCommand, on_off,
 };
 use crate::{
     commands::resolve_application,
@@ -13,8 +13,8 @@ use crate::{
 };
 use clap::{Args, Subcommand};
 use piqueld_client::{
-    Client, ContainerUser, HealthCheck, Rollout, RolloutOrder, Service, ServiceSecurity, Source,
-    Template, Typed,
+    Client, ContainerUser, HealthCheck, Rollout, RolloutOrder, Service, ServiceSecurity, Template,
+    Typed,
     edit::{ApplicationEdit, ServiceEdit},
 };
 use std::collections::BTreeMap;
@@ -206,6 +206,9 @@ struct NewSourceFlags {
     /// Omit it when you pass `--git`.
     #[arg(required_unless_present = "git", conflicts_with_all = ["git", "GitBuildArgs"])]
     image: Option<Template>,
+    /// The secret to pull the image with.
+    #[command(flatten)]
+    credentials: CredentialsArg,
     /// Build this Git repository with Docker instead of running an image.
     /// It takes a clone URL, a path on the daemon's host, or `self`: the
     /// manifest's own repository, at the commit the manifest was read from.
@@ -218,17 +221,22 @@ struct NewSourceFlags {
 /// The image `app service add` runs, or the repository it builds and how.
 #[derive(Debug)]
 enum NewSource {
-    /// Runs this image.
-    Image(Template),
+    /// Runs this image, pulled with these credentials.
+    Image(Template, CredentialsArg),
     /// Builds this repository, with these build settings.
     Git(BuildRepository, Box<GitBuildArgs>),
 }
 impl NewSourceFlags {
     /// The image or repository the flags select.
     fn choice(self) -> Option<NewSource> {
-        let Self { image, git, build } = self;
+        let Self {
+            image,
+            credentials,
+            git,
+            build,
+        } = self;
         image
-            .map(NewSource::Image)
+            .map(|image| NewSource::Image(image, credentials))
             .or_else(|| git.map(|repository| NewSource::Git(repository, build)))
     }
 }
@@ -380,9 +388,7 @@ impl AddServiceArgs {
         Ok(Service {
             name: self.target.service.clone(),
             source: match &self.source {
-                NewSource::Image(image) => Source::Image {
-                    image: image.clone(),
-                },
+                NewSource::Image(image, credentials) => credentials.source(image),
                 NewSource::Git(repository, build) => build.source(repository)?,
             },
             replicas: Typed::Literal(1),

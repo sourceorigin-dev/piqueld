@@ -68,6 +68,9 @@ pub enum OperationError {
     /// The environment mounts a stored secret its access list excludes.
     #[error("{0}")]
     SecretAccessDenied(#[source] piqueld_store::StoreError),
+    /// The secret an image source pulls with doesn't hold a registry login.
+    #[error(transparent)]
+    RegistryCredentialsInvalid(#[from] piqueld_core::RegistryCredentialsError),
     /// A build or fetch was requested for an environment that is now promoted.
     #[error("{0}")]
     EnvironmentPromoted(#[source] piqueld_store::StoreError),
@@ -206,6 +209,7 @@ impl OperationError {
             Self::SecretUnavailable { .. } => DiagnosticCode::SecretUnavailable,
             Self::SecretMissing(_) => DiagnosticCode::SecretMissing,
             Self::SecretAccessDenied(_) => DiagnosticCode::SecretAccessDenied,
+            Self::RegistryCredentialsInvalid(_) => DiagnosticCode::RegistryCredentialsInvalid,
             Self::EnvironmentPromoted(_) => DiagnosticCode::EnvironmentPromoted,
             Self::ManifestInput {
                 not_found: true, ..

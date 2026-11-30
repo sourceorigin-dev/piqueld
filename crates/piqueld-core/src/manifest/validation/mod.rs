@@ -109,6 +109,7 @@ pub fn safe_decode_path(path: &str) -> String {
         "resources",
         "type",
         "image",
+        "credentials",
         "repository",
         "url",
         "branch",
@@ -439,6 +440,7 @@ impl ApplicationManifest {
         }
         self.spec.validate_volumes(&mut errors);
         self.spec.validate_generated_secrets(&mut errors);
+        self.spec.validate_registry_credentials(&mut errors);
         self.spec.validate_jobs(&mut errors);
         self.spec.validate_links(&mut errors);
         self.spec.check_variables(&mut errors);
@@ -449,7 +451,7 @@ impl ApplicationManifest {
             return Err(ValidationErrors::sorted(errors));
         }
         for service in &mut self.spec.services {
-            if let Source::Image { image } = &mut service.source
+            if let Source::Image { image, .. } = &mut service.source
                 && let Some(literal) = image.as_literal()
                 && let Some(parts) = ImageParts::parse(&literal)
             {
@@ -706,6 +708,30 @@ impl ApplicationSpec {
     fn validate_volumes(&self, errors: &mut Vec<ValidationError>) {
         for (index, volume) in self.volumes.iter().enumerate() {
             validate_name(&volume.name, &format!("spec.volumes[{index}].name"), errors);
+        }
+    }
+
+    /// Rejects an image source whose `credentials` names a secret
+    /// `spec.secrets` generates, with `registry_credentials_generated`.
+    fn validate_registry_credentials(&self, errors: &mut Vec<ValidationError>) {
+        for (index, service) in self.services.iter().enumerate() {
+            if let Source::Image {
+                credentials: Some(credentials),
+                ..
+            } = &service.source
+                && self
+                    .secrets
+                    .iter()
+                    .any(|secret| secret.name == *credentials)
+            {
+                errors.push(ValidationError::new(
+                    ApiErrorCode::RegistryCredentialsGenerated,
+                    format!("spec.services[{index}].source.credentials"),
+                    format!(
+                        "registry credentials must be a stored secret, but spec.secrets generates {credentials}"
+                    ),
+                ));
+            }
         }
     }
 

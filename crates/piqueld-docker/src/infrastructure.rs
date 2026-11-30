@@ -306,7 +306,7 @@ impl InfrastructureChanges {
     /// # Errors
     /// The failed pull.
     pub async fn pull_image(&self, image: &str) -> Result<(), DockerError> {
-        ImageSource::pull(self.0.docker.client()?, image).await
+        ImageSource::pull(self.0.docker.client()?, image, None).await
     }
 
     /// Creates the container `name` from `spec` without starting it.

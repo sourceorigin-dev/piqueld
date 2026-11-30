@@ -239,7 +239,11 @@ impl Store {
             .collect::<Vec<_>>();
         Self::check_secret_references(
             tx,
-            &mounted.iter().map(String::as_str).collect(),
+            &mounted
+                .iter()
+                .map(String::as_str)
+                .chain(app.spec().registry_credentials())
+                .collect(),
             super::secret::SecretScope::Application(app.id()),
         )
         .await?;

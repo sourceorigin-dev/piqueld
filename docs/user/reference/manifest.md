@@ -60,6 +60,14 @@ fields for directly published ports. HTTP routes, by exact or wildcard
 hostname, are declared in `spec.routes`; see [Routes](#routes) and
 [managed ingress](../networking/routes.md).
 
+An image source pulls from a private registry with `credentials`, the name of a
+stored secret whose value is JSON `{"username": "...", "password": "..."}`.
+Each environment that deploys the service must be on the secret's access list,
+and `credentials` can't name a secret `spec.secrets` generates
+(`registry_credentials_generated`). It names a secret, not a value, so it never
+affects a release's build fingerprint; see
+[pulling from a private registry](../applications/services.md#pull-from-a-private-registry).
+
 Rollouts start each replacement task before stopping the old one, except for
 services that mount any volume without `read_only = true`, or that receive the
 daemon's [telemetry](#telemetry-receivers). Those stop the old task first so

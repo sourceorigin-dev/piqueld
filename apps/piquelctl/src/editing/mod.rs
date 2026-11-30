@@ -190,12 +190,6 @@ value_args! {
         #[arg(last = true, value_name = "SERVICES")]
         value: Vec<String>,
     }
-    ImageArgs(ServiceTarget) {
-        /// Image reference, such as `nginx:stable`. It may reference
-        /// variables.
-        #[arg(value_name = "IMAGE")]
-        value: Template,
-    }
     GitUrlArgs(ServiceTarget) {
         /// Git clone URL, or a path on the daemon's host.
         #[arg(value_name = "URL")]

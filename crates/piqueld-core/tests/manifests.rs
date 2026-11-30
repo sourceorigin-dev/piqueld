@@ -468,7 +468,7 @@ fn registry_host_case_is_canonicalized_and_ipv6_is_rejected() {
             .expect("uppercase registry hosts are accepted")
             .normalize(ApplicationId::parse("app-notes-01").expect("the application id is valid"));
         match &app.spec().services[0].source {
-            piqueld_core::manifest::ValidatedSource::Image { image } => {
+            piqueld_core::manifest::ValidatedSource::Image { image, .. } => {
                 assert_eq!(image.as_str(), canonical);
             }
             piqueld_core::manifest::ValidatedSource::Git { .. } => panic!("expected image source"),
@@ -1255,6 +1255,46 @@ generate = { type = "random", bytes = 8, encoding = "base64url" }
             ("secret_generator_invalid", "spec.secrets[1].generate.bytes"),
             ("secret_name_duplicate", "spec.secrets[1].name"),
         ]
+    );
+}
+
+#[test]
+fn image_credentials_name_a_stored_secret_deployments_pin() {
+    use piqueld_core::manifest::SecretSource;
+    let with = |credentials: &str, secrets: &str| {
+        format!(
+            "{}credentials = \"{credentials}\"\n{secrets}",
+            valid_manifest("notes")
+        )
+    };
+    let app = parse_toml(&with("ghcr", ""))
+        .expect("the toml parses")
+        .normalize(ApplicationId::parse("app-notes-01").expect("the application id is valid"));
+    assert_eq!(
+        app.spec().mounted_secrets(),
+        std::collections::BTreeMap::from([("ghcr", SecretSource::Stored)])
+    );
+    let reparsed = parse_toml(&app.export_toml().expect("the manifest exports"))
+        .expect("the toml parses")
+        .normalize(app.id().clone());
+    assert_eq!(app, reparsed);
+
+    let error = parse_toml(&with(
+        "signing-key",
+        "[[spec.secrets]]\nname = \"signing-key\"\ngenerate = { type = \"random\", bytes = 32 }\n",
+    ))
+    .expect_err("the manifest is rejected");
+    let found = error
+        .0
+        .iter()
+        .map(|error| (error.code.as_str(), error.path.as_str()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        found,
+        [(
+            "registry_credentials_generated",
+            "spec.services[0].source.credentials"
+        )]
     );
 }
 

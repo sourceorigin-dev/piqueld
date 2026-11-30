@@ -41,6 +41,7 @@ fn rendering_selects_each_environments_values_and_never_reevaluates_text() {
         .insert("TAG".into(), "${{ vars.tag }}".into());
     manifest.spec.services[0].source = Source::Image {
         image: "nginx:stable".into(),
+        credentials: None,
     };
     let rendered = render(
         &manifest
@@ -611,7 +612,10 @@ fn text_budget_accepts_exact_limit_and_reports_only_first_overflow() {
     const LIMIT: usize = 4 * 1024 * 1024;
     for (bytes, expected_errors) in [(LIMIT, 0), (LIMIT + 1, 1)] {
         let mut spec = base().spec;
-        spec.services[0].source = Source::Image { image: "".into() };
+        spec.services[0].source = Source::Image {
+            image: "".into(),
+            credentials: None,
+        };
         spec.services[0].environment = std::collections::BTreeMap::from([
             ("A".into(), "é".repeat(bytes / 2).into()),
             ("B".into(), "x".repeat(bytes % 2).into()),

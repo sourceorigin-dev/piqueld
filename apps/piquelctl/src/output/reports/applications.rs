@@ -205,7 +205,17 @@ report!(ShowReport<'_>, self, out, {
         out.label("Service", &service.name)?;
         out.label("  Replicas", &service.replicas)?;
         match &service.source {
-            Source::Image { image } => out.label("  Source", format_args!("image {image}"))?,
+            Source::Image {
+                image,
+                credentials: None,
+            } => out.label("  Source", format_args!("image {image}"))?,
+            Source::Image {
+                image,
+                credentials: Some(credentials),
+            } => out.label(
+                "  Source",
+                format_args!("image {image}, pulled with secret {credentials}"),
+            )?,
             Source::Git { repository, .. } => {
                 out.label("  Source", format_args!("git {repository}"))?;
             }

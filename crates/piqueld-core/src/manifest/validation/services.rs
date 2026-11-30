@@ -55,16 +55,20 @@ impl Service {
                 ),
             ));
         }
-        if let Source::Image { image } = &self.source
-            && image
+        if let Source::Image { image, credentials } = &self.source {
+            if image
                 .as_literal()
                 .is_some_and(|image| ImageParts::parse(&image).is_none())
-        {
-            errors.push(ValidationError::new(
-                ApiErrorCode::ImageInvalid,
-                format!("{base}.source.image"),
-                "image must be a valid registry reference without credentials or a URL scheme",
-            ));
+            {
+                errors.push(ValidationError::new(
+                    ApiErrorCode::ImageInvalid,
+                    format!("{base}.source.image"),
+                    "image must be a valid registry reference without credentials or a URL scheme",
+                ));
+            }
+            if let Some(credentials) = credentials {
+                validate_name(credentials, &format!("{base}.source.credentials"), errors);
+            }
         }
         self.source.validate_git(base, manifest_backed, errors);
         let mut targets = self

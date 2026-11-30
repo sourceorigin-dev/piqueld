@@ -1187,6 +1187,13 @@
           "additionalProperties": false,
           "description": "Pull a prebuilt image from a registry.",
           "properties": {
+            "credentials": {
+              "description": "Name of the application's stored secret to pull the image with,\nfor a private registry. Its value is JSON\n`{\"username\": \"...\", \"password\": \"...\"}`, and each environment\nthat deploys the service must be on its access list.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "image": {
               "$ref": "#/definitions/Template",
               "description": "Image reference, such as `ghcr.io/example/notes:1.4.0`, with an\noptional tag or digest. It can't contain a URL scheme or\ncredentials."

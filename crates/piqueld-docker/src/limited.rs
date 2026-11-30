@@ -11,6 +11,7 @@ use super::{DockerApi, DockerError, DockerTimeout, SwarmState};
 use async_trait::async_trait;
 use piqueld_core::{
     DesiredNetwork, DesiredService, DesiredVolume, EnvironmentId, ObservedApplication,
+    RegistryCredentials,
 };
 use std::{collections::BTreeMap, num::NonZeroU8, sync::Arc};
 use tokio::sync::{Semaphore, SemaphorePermit};
@@ -157,7 +158,11 @@ impl<D: DockerApi> DockerApi for LimitedDocker<D> {
     }
     /// Waiting for an image permit counts against the resolution budget.
     #[expect(clippy::expect_used, reason = "The image semaphore is never closed.")]
-    async fn resolve_image(&self, reference: &str) -> Result<String, DockerError> {
+    async fn resolve_image(
+        &self,
+        reference: &str,
+        credentials: Option<&RegistryCredentials>,
+    ) -> Result<String, DockerError> {
         DockerTimeout::ImageResolution
             .run("resolve image", async {
                 let _permit = self
@@ -165,7 +170,7 @@ impl<D: DockerApi> DockerApi for LimitedDocker<D> {
                     .acquire()
                     .await
                     .expect("semaphore is never closed");
-                self.inner.resolve_image(reference).await
+                self.inner.resolve_image(reference, credentials).await
             })
             .await
     }

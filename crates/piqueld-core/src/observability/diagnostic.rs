@@ -29,6 +29,8 @@ string_enum! {
     ImageResolutionRejected => "image_resolution_rejected",
     /// An image a deployment needs is gone and can't be pulled again.
     ImageUnavailable => "image_unavailable",
+    /// The secret an image source pulls with doesn't hold a registry login.
+    RegistryCredentialsInvalid => "registry_credentials_invalid",
     /// A Docker request failed.
     DockerRequestFailed => "docker_request_failed",
     /// The runtime did not converge before its deadline.
@@ -99,6 +101,8 @@ const INSPECT_DIAGNOSTIC: &str =
 const DNS_RECORDS_RETRY: &str = "Check DNS provider credentials, permissions and route DNS states. Records are reconciled again within minutes.";
 /// Guidance for deployments whose retained image is gone.
 const IMAGE_UNAVAILABLE: &str = "The image was removed and could not be pulled again. Deploy a release whose images are present, or deploy again to rebuild.";
+/// Guidance for a credentials secret that doesn't hold a registry login.
+const REGISTRY_CREDENTIALS: &str = "Set the secret to JSON {\"username\": \"...\", \"password\": \"...\"} with `piquelctl app secret set`, then deploy again.";
 /// Guidance for builds requested before their environment was made promoted.
 const ENVIRONMENT_PROMOTED: &str = "The environment was made promoted after this deployment was requested, and promoted environments never build. Promote a release into it instead.";
 /// Guidance for a telemetry collector that keeps failing.
@@ -157,6 +161,7 @@ impl DiagnosticCode {
                 "Check the image reference and registry credentials, then retry the deployment.",
             ),
             Self::ImageUnavailable => (Application, false, IMAGE_UNAVAILABLE),
+            Self::RegistryCredentialsInvalid => (Application, false, REGISTRY_CREDENTIALS),
             Self::EnvironmentPromoted => (Application, false, ENVIRONMENT_PROMOTED),
             Self::GitBuildFailed => (
                 Application,

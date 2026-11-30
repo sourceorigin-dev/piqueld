@@ -775,6 +775,12 @@ Type: table. Required with `type = "git"`.
 
 How to build the image.
 
+### `spec.services[].source.credentials`
+
+Type: string. Only with `type = "image"`.
+
+Name of the application's stored secret to pull the image with, for a private registry. Its value is JSON `{"username": "...", "password": "..."}`, and each environment that deploys the service must be on its access list.
+
 ### `spec.services[].source.image`
 
 Type: [template](#template). Required with `type = "image"`.

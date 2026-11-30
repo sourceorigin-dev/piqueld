@@ -6,9 +6,9 @@ use super::{
     HashMap, InspectNetworkOptions, InspectServiceOptions, Ipam, ListNetworksOptionsBuilder,
     ListServicesOptionsBuilder, ListTasksOptionsBuilder, ListVolumesOptionsBuilder,
     NetworkCreateRequest, OBSERVATION_INSPECT_CONCURRENCY, ObservedApplication, ObservedNetwork,
-    ObservedService, ObservedVolume, ResourceKind, StreamExt, SwarmInitRequest, SwarmState,
-    TryStreamExt, VolumeCreateOptions, async_trait, identity::Filters, resolve_image_digest,
-    stream,
+    ObservedService, ObservedVolume, RegistryCredentials, ResourceKind, StreamExt,
+    SwarmInitRequest, SwarmState, TryStreamExt, VolumeCreateOptions, async_trait,
+    identity::Filters, resolve_image_digest, stream,
 };
 use piqueld_core::wait;
 
@@ -667,7 +667,7 @@ impl DockerApi for BollardDocker {
             };
             let image = remote.registry.repository.image(&digest);
             let pulled = self
-                .resolve_image(image.as_str())
+                .resolve_image(image.as_str(), None)
                 .await
                 .map_err(BuildError::Pull);
             if let (Err(error), Some(log)) = (&pulled, log) {
@@ -752,11 +752,15 @@ impl DockerApi for BollardDocker {
             .await
     }
 
-    async fn resolve_image(&self, reference: &str) -> Result<String, DockerError> {
+    async fn resolve_image(
+        &self,
+        reference: &str,
+        credentials: Option<&RegistryCredentials>,
+    ) -> Result<String, DockerError> {
         DockerTimeout::ImageResolution
             .run(
                 "resolve image",
-                resolve_image_digest(self.client()?, reference),
+                resolve_image_digest(self.client()?, reference, credentials),
             )
             .await
     }

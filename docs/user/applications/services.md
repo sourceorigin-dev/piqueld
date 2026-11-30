@@ -357,6 +357,67 @@ cpu_millis = 500          # half a CPU core
 memory_bytes = 268435456  # 256 MiB
 ```
 
+## Pull from a private registry
+
+An image on a private registry, such as a private GitHub package, needs a
+login to pull. Store that login as a secret of the application, then name the
+secret as the service's credentials. Here, `web` runs
+`ghcr.io/example/notes-web:1.4.0`, pulled as the user `notes-bot`.
+
+1. Store the login in the application's secret store as JSON, with a
+   `username` and a `password`. The password can be an access token, such as
+   a GitHub token that may read packages. With `piquelctl`, on a machine
+   where you're signed in:
+
+   ```console
+   printf '%s' '{"username": "notes-bot", "password": "<token>"}' > ghcr-login
+   piquelctl app secret notes set ghcr --file ./ghcr-login
+   ```
+
+   In the dashboard, save it on the **Secret store** card of the
+   application's **Configuration** tab instead, as
+   [storing a secret](secrets-and-variables.md#store-a-secret) shows. Each
+   environment that deploys `web` must be on the secret's access list.
+
+2. Set the service's image and credentials:
+
+   - In the dashboard, on `web`'s **Image & process** tab, under **Source**,
+     choose **Container image**, enter the **Container image**, enter `ghcr`
+     in **Registry credentials secret (optional)**, then select **Save
+     changes**.
+   - With `piquelctl`:
+
+     ```console
+     piquelctl app service source image notes web ghcr.io/example/notes-web:1.4.0 --credentials ghcr
+     ```
+
+     `source image` replaces the whole source: run it without
+     `--credentials` and the service pulls without a login. `app service add`
+     takes `--credentials` too.
+   - In the manifest:
+
+     ```toml
+     [spec.services.source]
+     type = "image"
+     image = "ghcr.io/example/notes-web:1.4.0"
+     credentials = "ghcr"
+     ```
+
+3. Deploy. Each deployment pulls the image with the secret's current value.
+
+The secret stays an ordinary secret: a service may also mount it. Like a
+mounted secret, it can't be deleted while a deployment uses it.
+[Promoting](environments.md#promote-releases) a release into an environment
+that may not use the secret is refused, naming it, before anything is pulled.
+A promotion or restore whose image is no longer on the host pulls it again
+without a login, and fails with `image_unavailable` if the registry requires
+one. Deploy an environment that tracks the image, which pulls it with the
+login, then promote or restore again.
+
+The registry login is only for pulling the service's image. A
+[Git build](git-builds.md#build-from-a-private-base-image) whose Dockerfile
+starts from a private image needs the host's login instead.
+
 ## Rename a service
 
 In the dashboard, select the pencil beside the service's name, on its page.
@@ -412,6 +473,22 @@ health check.
   while it starts, and raise
   [`reconciliation.convergence_timeout_seconds`](../reference/daemon-settings.md#reconciliationconvergence_timeout_seconds),
   in the daemon's configuration, if it needs more than that.
+- **The deployment fails with `registry_credentials_invalid`.** The secret
+  the image source names isn't JSON with a nonempty `username` and
+  `password`, and nothing else. Store it again, as
+  [pulling from a private registry](#pull-from-a-private-registry) shows, and
+  deploy again.
+- **The deployment fails with `secret_missing` or `secret_access_denied`,
+  naming the credentials secret.** The application has no secret of that name,
+  or the environment isn't on its access list. Store it, or
+  [allow the environment](secrets-and-variables.md#choose-who-may-mount-a-stored-secret),
+  and deploy again.
+- **The deployment fails with `image_resolution_rejected`.** The registry
+  refused the pull: check the image reference, and that the login in the
+  credentials secret may read it.
+- **Validation fails with `registry_credentials_generated`.** The image
+  source's `credentials` names a secret that `spec.secrets` generates. Name a
+  stored secret instead.
 - **Validation fails with `service_dependency_cycle`.** Two services depend on
   each other, directly or through others. Remove one of the dependencies.
 

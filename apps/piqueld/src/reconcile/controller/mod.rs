@@ -6,10 +6,12 @@ use super::{
 };
 use crate::application::RuntimeBoundary;
 use crate::ingress::IngressError;
-use piqueld_core::Phase;
 use piqueld_core::api::DeploymentOrigin;
+use piqueld_core::manifest::ValidatedSource;
 use piqueld_core::timeline::{PlanCoverage, StepKey};
+use piqueld_core::{Phase, RegistryCredentials};
 use piqueld_docker::JobRuns;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 impl<D: DockerApi> Controller<D> {
@@ -583,6 +585,10 @@ impl<D: DockerApi> Controller<D> {
                 })
         };
         reusable.secret_names = self.store.pin_secrets(operation, &manifest).await?;
+        let runtime = runtime.with_registry_credentials(
+            self.registry_credentials(&operation.environment_id, &manifest, &reusable)
+                .await?,
+        );
         let prepared = runtime
             .prepare(&operation.environment_id, &manifest, &reusable)
             .await
@@ -605,6 +611,41 @@ impl<D: DockerApi> Controller<D> {
             .save_prepared(operation, &prepared)
             .await
             .map_err(OperationError::from)
+    }
+
+    /// Reads the registry login of each secret that the image sources of
+    /// `manifest` without a source in `reusable` pull with, from the version
+    /// `reusable` pins in `environment`, by secret name.
+    ///
+    /// # Errors
+    /// `RegistryCredentialsInvalid` for a secret that isn't a registry login,
+    /// or storage errors.
+    async fn registry_credentials(
+        &self,
+        environment: &piqueld_core::EnvironmentId,
+        manifest: &piqueld_core::NormalizedApplication,
+        reusable: &piqueld_core::ResolutionSet,
+    ) -> Result<BTreeMap<String, RegistryCredentials>, OperationError> {
+        let mut credentials = BTreeMap::new();
+        for service in &manifest.spec().services {
+            let ValidatedSource::Image {
+                credentials: Some(secret),
+                ..
+            } = &service.source
+            else {
+                continue;
+            };
+            if reusable.sources.contains_key(&service.name) || credentials.contains_key(secret) {
+                continue;
+            }
+            let pinned = reusable
+                .secret_names
+                .get(secret)
+                .ok_or(StoreError::Corrupt)?;
+            let value = self.store.secret_plaintext(environment, pinned).await?;
+            credentials.insert(secret.clone(), RegistryCredentials::parse(secret, &value)?);
+        }
+        Ok(credentials)
     }
 
     /// Fails with `Superseded` when a newer operation exists for the environment,

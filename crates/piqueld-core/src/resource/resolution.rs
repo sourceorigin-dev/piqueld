@@ -123,12 +123,14 @@ impl ResolvedSource {
         }
     }
 
-    /// Returns the source the user requested before resolution.
+    /// Returns the source the user requested before resolution, without an
+    /// image's credentials, which a resolution doesn't record.
     #[must_use]
     pub fn requested(&self) -> ValidatedSource {
         match self {
             Self::Image { requested, .. } => ValidatedSource::Image {
                 image: requested.clone(),
+                credentials: None,
             },
             Self::Git { requested, .. } => requested.clone().into(),
         }
@@ -157,7 +159,7 @@ impl ResolvedSource {
     pub(super) fn resolves(&self, source: &ValidatedSource) -> bool {
         match (source, self) {
             (
-                ValidatedSource::Image { image },
+                ValidatedSource::Image { image, .. },
                 Self::Image {
                     requested,
                     digest_reference,
@@ -358,7 +360,7 @@ pub fn preview_resolution(
         .iter()
         .filter(|service| !resolutions.sources.contains_key(&service.name))
         .map(|service| match &service.source {
-            ValidatedSource::Image { image } => ResolutionRequirement::ResolveImage {
+            ValidatedSource::Image { image, .. } => ResolutionRequirement::ResolveImage {
                 service: service.name.clone(),
                 reference: image.to_string(),
             },

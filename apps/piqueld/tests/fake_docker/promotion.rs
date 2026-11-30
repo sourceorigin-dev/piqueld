@@ -474,6 +474,39 @@ async fn preconditions_are_checked_before_anything_is_captured() {
     );
 }
 
+/// A promotion is refused, naming the secret, while the target may not use
+/// the secret an image source pulls with.
+#[tokio::test]
+async fn promotions_need_the_target_to_reach_the_registry_credentials() {
+    let shop = Shop::new(&shop_toml("", "", &format!("{IMAGE}\ncredentials='ghcr'"))).await;
+    let staging_only = SecretAccess {
+        environments: EnvironmentAccess::Only([shop.staging.clone()].into()),
+        previews: false,
+    };
+    shop.harness
+        .applications()
+        .put_stored_secret(
+            Daemon,
+            &shop.application,
+            "ghcr",
+            0,
+            br#"{"username":"bot","password":"token"}"#.to_vec(),
+            Some(&staging_only),
+        )
+        .await
+        .expect("the secret is stored");
+    shop.deploy_staging().await;
+    match refusal(shop.promote_current().await) {
+        PromotionError::Secrets { secrets, .. } => assert_eq!(
+            secrets,
+            [SecretProblem::AccessDenied {
+                secret: "ghcr".into()
+            }]
+        ),
+        other => panic!("secrets refusal expected, got {other:?}"),
+    }
+}
+
 /// The environment's declared secrets are generated for a promotion, but
 /// stored only once it is accepted.
 #[tokio::test]

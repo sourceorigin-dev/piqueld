@@ -485,7 +485,8 @@ async fn field_edit_source_endpoints_preserve_other_git_settings() {
     assert_eq!(
         image.source,
         Source::Image {
-            image: "nginx:stable".into()
+            image: "nginx:stable".into(),
+            credentials: None,
         }
     );
 }

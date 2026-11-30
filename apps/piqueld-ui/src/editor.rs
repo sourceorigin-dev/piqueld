@@ -183,6 +183,8 @@ pub struct ServiceForm {
     pub source_kind: SourceKind,
     /// Container image.
     pub image: String,
+    /// Stored secret the image is pulled with, or empty for none.
+    pub credentials: String,
     /// Git repository URL or host path.
     pub repository: String,
     /// Git branch.
@@ -338,6 +340,7 @@ impl From<&Service> for ServiceForm {
         let mut form = Self {
             source_kind: SourceKind::Image,
             image: String::new(),
+            credentials: String::new(),
             repository: String::new(),
             branch: "main".into(),
             commit: String::new(),
@@ -385,34 +388,7 @@ impl From<&Service> for ServiceForm {
                     .and_then(|r| r.memory_bytes.as_ref()),
             ),
         };
-        match &service.source {
-            Source::Image { image } => form.image = image.to_string(),
-            Source::Git {
-                repository,
-                build:
-                    Build::Docker {
-                        dockerfile,
-                        context,
-                        args,
-                        target,
-                    },
-            } => {
-                form.source_kind = SourceKind::Manifest;
-                if let SourceRepository::Git(repository) = repository {
-                    form.source_kind = SourceKind::Git;
-                    form.repository.clone_from(&repository.url);
-                    form.branch.clone_from(&repository.branch);
-                    form.commit = repository.commit.clone().unwrap_or_default();
-                }
-                form.dockerfile = dockerfile.to_string();
-                form.context = context.to_string();
-                form.build_args = args
-                    .iter()
-                    .map(|(key, value)| (key.clone(), value.to_string()))
-                    .collect();
-                form.target = target.as_ref().map_or_default(ToString::to_string);
-            }
-        }
+        form.load_source(&service.source);
         if let Some(check) = &service.healthcheck {
             let timing = check.timing();
             form.interval = timing.interval_seconds.to_string();
@@ -465,12 +441,49 @@ fn optional<T: std::str::FromStr>(value: &str, error: &str) -> Result<Option<Typ
 }
 
 impl ServiceForm {
+    /// Fills the source fields from `source`.
+    fn load_source(&mut self, source: &Source) {
+        match source {
+            Source::Image { image, credentials } => {
+                self.image = image.to_string();
+                self.credentials = credentials.clone().unwrap_or_default();
+            }
+            Source::Git {
+                repository,
+                build:
+                    Build::Docker {
+                        dockerfile,
+                        context,
+                        args,
+                        target,
+                    },
+            } => {
+                self.source_kind = SourceKind::Manifest;
+                if let SourceRepository::Git(repository) = repository {
+                    self.source_kind = SourceKind::Git;
+                    self.repository.clone_from(&repository.url);
+                    self.branch.clone_from(&repository.branch);
+                    self.commit = repository.commit.clone().unwrap_or_default();
+                }
+                self.dockerfile = dockerfile.to_string();
+                self.context = context.to_string();
+                self.build_args = args
+                    .iter()
+                    .map(|(key, value)| (key.clone(), value.to_string()))
+                    .collect();
+                self.target = target.as_ref().map_or_default(ToString::to_string);
+            }
+        }
+    }
+
     /// Builds the edited source.
     fn source(&self) -> Result<Source, String> {
         let repository = match self.source_kind {
             SourceKind::Image => {
+                let credentials = self.credentials.trim();
                 return Ok(Source::Image {
                     image: self.image.as_str().into(),
+                    credentials: (!credentials.is_empty()).then(|| credentials.to_owned()),
                 });
             }
             SourceKind::Git => SourceRepository::Git(GitRepository {
@@ -588,6 +601,7 @@ impl ServiceForm {
             Section::General => take!(
                 source_kind,
                 image,
+                credentials,
                 repository,
                 branch,
                 commit,
@@ -701,6 +715,7 @@ mod tests {
             name: "web".into(),
             source: Source::Image {
                 image: "nginx:stable".into(),
+                credentials: Some("ghcr".into()),
             },
             replicas: 1.into(),
             environment: std::collections::BTreeMap::new(),
@@ -730,7 +745,9 @@ mod tests {
             saved.arguments,
             vec!["argument with spaces", "saved elsewhere"]
         );
-        assert!(matches!(saved.source,Source::Image{image} if image=="nginx:new"));
+        assert!(
+            matches!(saved.source,Source::Image{image, credentials} if image=="nginx:new" && credentials.as_deref()==Some("ghcr"))
+        );
     }
     #[test]
     fn with_section_takes_exactly_what_its_section_saves() {

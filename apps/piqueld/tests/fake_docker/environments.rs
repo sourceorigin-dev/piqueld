@@ -538,6 +538,7 @@ async fn stopped_environments_run_no_replicas_until_started_or_deployed() {
     let mut unstable = manifest();
     unstable.spec.services[0].source = piqueld_core::Source::Image {
         image: "ghcr.io/example/unstable:1".into(),
+        credentials: None,
     };
     harness.docker.arm_tag_flips(100).await;
     let failed = harness.apply(unstable, None).await;

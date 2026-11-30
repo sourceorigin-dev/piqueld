@@ -285,17 +285,21 @@ impl ApplicationTemplate {
         spec
     }
 
-    /// The secrets `target`'s saved configuration mounts and where each value
-    /// comes from. Names that only render when deploying are kept as written.
+    /// The secrets `target`'s saved configuration mounts or pulls images
+    /// with, and where each value comes from. Names that only render when
+    /// deploying are kept as written.
     #[must_use]
     pub fn mounted_secrets(&self, target: &RenderTarget) -> BTreeMap<String, SecretSource> {
         let spec = self.saved(target);
         spec.secret_mounts()
             .map(|secret| {
-                let name = secret
+                secret
                     .name
                     .as_literal()
-                    .unwrap_or_else(|| secret.name.to_string());
+                    .unwrap_or_else(|| secret.name.to_string())
+            })
+            .chain(spec.registry_credentials().map(str::to_owned))
+            .map(|name| {
                 let source = SecretSource::of(&name, &spec.secrets);
                 (name, source)
             })

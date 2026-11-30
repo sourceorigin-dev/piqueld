@@ -1177,6 +1177,7 @@ async fn visibility_limits_history_builds_and_analytics() {
         let source = piqueld_core::manifest::ValidatedSource::Image {
             image: piqueld_core::ImageReference::parse("example/web:1")
                 .expect("the image is valid"),
+            credentials: None,
         };
         store
             .start_build(&op.environment_id, &op.id, "web", &source, None)
