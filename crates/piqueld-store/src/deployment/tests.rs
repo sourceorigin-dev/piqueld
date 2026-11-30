@@ -394,6 +394,54 @@ async fn current_deployment_is_the_newest_by_creation_time_not_by_id() {
         .collect::<Vec<_>>();
     assert_eq!(
         flags,
-        [(older.as_str(), false, false), (alpha.as_str(), true, true)]
+        [(alpha.as_str(), true, true), (older.as_str(), false, false)]
     );
+}
+
+#[tokio::test]
+async fn deployments_page_newest_first_by_creation_time_not_by_id() {
+    let (_temp, store) = Store::temporary().await;
+    let saved = save(&store, empty(), 0).await;
+    let id = store.saved_production(&saved).await;
+    let mut deployed = Vec::new();
+    for _ in 0..2 {
+        deployed.push(
+            store
+                .request_deploy(&id, Some(1))
+                .await
+                .expect("request deploy succeeds")
+                .id,
+        );
+    }
+    for table in ["operations", "deployments"] {
+        sqlx::query(&format!(
+            "UPDATE {table} SET created_at_ms=created_at_ms+60000 WHERE id=?1"
+        ))
+        .bind(&deployed[0])
+        .execute(&store.pool)
+        .await
+        .expect("move creation time succeeds");
+    }
+
+    macro_rules! one_per_page {
+        ($list:ident) => {{
+            let newest = store
+                .$list(&id, None, 1)
+                .await
+                .expect("the first page lists");
+            let older = store
+                .$list(&id, newest.next_cursor.as_deref(), 1)
+                .await
+                .expect("the page after the cursor lists");
+            assert_eq!(older.next_cursor, None);
+            newest
+                .items
+                .into_iter()
+                .chain(older.items)
+                .map(|deployment| deployment.operation.id)
+                .collect::<Vec<_>>()
+        }};
+    }
+    assert_eq!(one_per_page!(deployments), deployed);
+    assert_eq!(one_per_page!(deployment_summaries), deployed);
 }

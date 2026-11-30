@@ -1,5 +1,8 @@
 //! Saved configuration and immutable deployment inputs. Saving never creates work.
-use super::{EnvironmentId, NormalizedApplication, Operation, Paging, Store, StoreError, now_ms};
+use super::{
+    CreationCursor, EnvironmentId, NormalizedApplication, Operation, Paging, Store, StoreError,
+    now_ms,
+};
 use piqueld_core::{
     api::{
         DeploymentOrigin, DeploymentSummary, DeploymentView, DiagnosticView, Page, SavedApplication,
@@ -27,11 +30,9 @@ struct DeploymentRow {
     release_id: Option<String>,
     /// What started the deployment, in JSON.
     origin_json: String,
+    /// When its operation was created, in Unix milliseconds.
+    created_at_ms: i64,
 }
-
-/// Sorts after every deployment ID, so a first page seeks
-/// `deployment_environment` as a cursor does.
-const NEWEST: &str = "\u{10FFFF}";
 
 /// `deployments` columns of a [`DeploymentSummary`].
 struct SummaryRow {
@@ -47,6 +48,8 @@ struct SummaryRow {
     git_sha: Option<String>,
     /// Git branch of the source, when known.
     git_branch: Option<String>,
+    /// When its operation was created, in Unix milliseconds.
+    created_at_ms: i64,
 }
 
 impl SummaryRow {
@@ -146,6 +149,7 @@ impl DeploymentRow {
             origin_json: self.origin_json,
             git_sha: None,
             git_branch: None,
+            created_at_ms: self.created_at_ms,
         }
         .summary_on(tx, flags)
         .await?;
@@ -178,8 +182,9 @@ pub struct CurrentDeployment {
 
 impl Store {
     /// Reads `environment`'s current deployment, if any: its newest published
-    /// one by creation time. IDs only order pages of the deployment list,
-    /// because they are monotonic only within one daemon process.
+    /// one by creation time, the order the deployment list pages in. IDs
+    /// only break ties, because they are monotonic only within one daemon
+    /// process.
     pub(super) async fn current_deployment_on(
         connection: &mut SqliteConnection,
         environment: &EnvironmentId,
@@ -384,7 +389,7 @@ impl Store {
     pub async fn deployment_snapshot(&self, id: &str) -> Result<Snapshot, StoreError> {
         sqlx::query_as!(
             DeploymentRow,
-            r#"SELECT id AS "id!",manifest_json,template_json,variables_json,warnings_json,succeeded_at_ms,release_id,origin_json FROM deployments WHERE id=?1"#,
+            r#"SELECT id AS "id!",manifest_json,template_json,variables_json,warnings_json,succeeded_at_ms,release_id,origin_json,created_at_ms FROM deployments WHERE id=?1"#,
             id
         )
         .fetch_optional(&self.pool)
@@ -427,7 +432,8 @@ impl Store {
         Ok(())
     }
 
-    /// Lists deployment snapshots newest first; history is retained until environment deletion.
+    /// Lists deployment snapshots newest first by creation time, then by
+    /// highest ID; history is retained until environment deletion.
     /// # Errors
     /// Returns storage, decoding, absence, or invalid cursor errors.
     pub async fn deployments(
@@ -438,21 +444,29 @@ impl Store {
     ) -> Result<Page<DeploymentView>, StoreError> {
         self.get(app).await?;
         let paging = Paging::new(limit)?;
-        let before = Paging::cursor(cursor)?.unwrap_or(NEWEST);
+        let before = CreationCursor::read::<String>(cursor)?;
         let app_id = app.as_str();
         let mut tx = self.snapshot().await?;
         let mut rows = sqlx::query_as!(
             DeploymentRow,
-            r#"SELECT id AS "id!",manifest_json,template_json,variables_json,warnings_json,succeeded_at_ms,release_id,origin_json FROM deployments
-             WHERE environment_id=?1 AND id<?2 ORDER BY id DESC LIMIT ?3"#,
+            r#"SELECT d.id AS "id!",d.manifest_json,d.template_json,d.variables_json,d.warnings_json,d.succeeded_at_ms,d.release_id,d.origin_json,o.created_at_ms
+             FROM operations o JOIN deployments d ON d.id=o.id
+             WHERE o.environment_id=?1 AND (o.created_at_ms,o.id)<(?2,?3) ORDER BY o.created_at_ms DESC,o.id DESC LIMIT ?4"#,
             app_id,
-            before,
+            before.created_at_ms,
+            before.id,
             paging.fetch
         )
         .fetch_all(&mut *tx)
         .await
         .map_err(StoreError::database)?;
-        let next_cursor = paging.next_cursor(&mut rows, |row| row.id.clone());
+        let next_cursor = paging.next_cursor(&mut rows, |row| {
+            CreationCursor {
+                created_at_ms: row.created_at_ms,
+                id: &row.id,
+            }
+            .to_string()
+        });
         let flags = Flags::read_on(&mut tx, app).await?;
         let mut items = Vec::with_capacity(rows.len());
         for row in rows {
@@ -475,7 +489,7 @@ impl Store {
         let mut tx = self.snapshot().await?;
         let row = sqlx::query_as!(
             DeploymentRow,
-            r#"SELECT id AS "id!",manifest_json,template_json,variables_json,warnings_json,succeeded_at_ms,release_id,origin_json FROM deployments
+            r#"SELECT id AS "id!",manifest_json,template_json,variables_json,warnings_json,succeeded_at_ms,release_id,origin_json,created_at_ms FROM deployments
              WHERE environment_id=?1 AND id=?2"#,
             app_id,
             id
@@ -502,23 +516,32 @@ impl Store {
     ) -> Result<Page<DeploymentSummary>, StoreError> {
         self.get(app).await?;
         let paging = Paging::new(limit)?;
-        let before = Paging::cursor(cursor)?.unwrap_or(NEWEST);
+        let before = CreationCursor::read::<String>(cursor)?;
         let app_id = app.as_str();
         let mut tx = self.snapshot().await?;
         let mut rows = sqlx::query_as!(
             SummaryRow,
-            r#"SELECT id AS "id!",succeeded_at_ms,release_id,origin_json,
-             variables_json->>'$."git.sha"' AS "git_sha: String",
-             variables_json->>'$."git.branch"' AS "git_branch: String"
-             FROM deployments WHERE environment_id=?1 AND id<?2 ORDER BY id DESC LIMIT ?3"#,
+            r#"SELECT d.id AS "id!",d.succeeded_at_ms,d.release_id,d.origin_json,
+             d.variables_json->>'$."git.sha"' AS "git_sha: String",
+             d.variables_json->>'$."git.branch"' AS "git_branch: String",
+             o.created_at_ms
+             FROM operations o JOIN deployments d ON d.id=o.id
+             WHERE o.environment_id=?1 AND (o.created_at_ms,o.id)<(?2,?3) ORDER BY o.created_at_ms DESC,o.id DESC LIMIT ?4"#,
             app_id,
-            before,
+            before.created_at_ms,
+            before.id,
             paging.fetch
         )
         .fetch_all(&mut *tx)
         .await
         .map_err(StoreError::database)?;
-        let next_cursor = paging.next_cursor(&mut rows, |row| row.id.clone());
+        let next_cursor = paging.next_cursor(&mut rows, |row| {
+            CreationCursor {
+                created_at_ms: row.created_at_ms,
+                id: &row.id,
+            }
+            .to_string()
+        });
         let flags = Flags::read_on(&mut tx, app).await?;
         let mut items = Vec::with_capacity(rows.len());
         for row in rows {

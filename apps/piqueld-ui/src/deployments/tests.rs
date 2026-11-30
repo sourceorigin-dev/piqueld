@@ -131,6 +131,18 @@ fn a_polled_newest_page_keeps_older_pages_and_moves_the_flags() {
 }
 
 #[test]
+fn a_polled_newest_page_orders_by_creation_time_not_by_id() {
+    let created = |id, created_at_ms| {
+        let mut item = summary(id, false, false);
+        item.operation.created_at_ms = created_at_ms;
+        item
+    };
+    let mut list = vec![created("operation-9", 1_000)];
+    list.merge_newest(vec![created("operation-1", 2_000)]);
+    assert_eq!(ids(&list), ["operation-1", "operation-9"]);
+}
+
+#[test]
 fn older_attempt_pages_append_and_a_refresh_shows_the_newest_alone() {
     let mut attempts = Attempts::default();
     let retained = |attempt| operation("operation-1", attempt, OperationState::Failed);
