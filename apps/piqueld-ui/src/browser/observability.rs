@@ -201,11 +201,11 @@ pub(super) fn ErrorsPage() -> impl IntoView {
 }
 
 /// Filterable, paginated event list (`DEFAULT_PAGE_SIZE` per page), optionally
-/// scoped to one application (with all its environments), one environment,
-/// or one `operation`. Unless `operation` is given, it can also be narrowed
-/// to one: by an event's "Events of this operation", which filters a scoped
-/// list in place and opens the Events page from an unscoped one, or by an
-/// `?operation=` query. The toolbar shows that filter, and removes it.
+/// scoped to one application (with all its environments) or one environment.
+/// It can also be narrowed to one operation: by an event's "Events of this
+/// operation", which filters a scoped list in place and opens the Events page
+/// from an unscoped one, or by an `?operation=` query. The toolbar shows that
+/// filter, and removes it.
 /// Changing any filter or the operation resets to the newest page.
 /// Auto-refreshes via `Refresh`.
 #[component]
@@ -217,9 +217,6 @@ pub(super) fn EventHistory(
     /// Only show events of this environment.
     #[prop(optional, into)]
     environment: Option<String>,
-    /// Only show events of this operation.
-    #[prop(optional, into)]
-    operation: Option<String>,
     /// Whether to show only errors.
     #[prop(optional)]
     errors_only: bool,
@@ -227,18 +224,16 @@ pub(super) fn EventHistory(
     let refresh = Refresh::new();
     let scoped = environment.is_some();
     let owned = scoped || application.is_some();
-    let scope_filter = StoredValue::new((application, environment, operation));
+    let scope_filter = StoredValue::new((application, environment));
     let query = use_query_map();
     let picked = RwSignal::new(None::<String>);
-    let fixed = scope_filter.with_value(|(_, _, operation)| operation.is_some());
     let operation = move || {
-        scope_filter
-            .with_value(|(_, _, operation)| operation.clone())
-            .or_else(|| picked.get())
+        picked
+            .get()
             .or_else(|| query.with(|query| query.get("operation")))
     };
     let navigate = use_navigate();
-    let follow = (!fixed).then(|| {
+    let follow = {
         let navigate = navigate.clone();
         Callback::new(move |id: String| {
             if owned {
@@ -247,7 +242,7 @@ pub(super) fn EventHistory(
                 navigate(&operation_events(&id), NavigateOptions::default());
             }
         })
-    });
+    };
     let location = use_location();
     let unfollow = move |_| {
         if picked.get_untracked().is_some() {
@@ -286,7 +281,7 @@ pub(super) fn EventHistory(
     });
     let data = LocalResource::new(move || {
         refresh.track();
-        let (application_id, environment_id, _) = scope_filter.get_value();
+        let (application_id, environment_id) = scope_filter.get_value();
         let filter = EventFilter {
             application_id,
             environment_id,
@@ -314,7 +309,6 @@ pub(super) fn EventHistory(
             reset();
         }
     };
-    let followed = move || operation().filter(|_| !fixed);
     view! {
         <div class="toolbar">
             {period.select(true, reset)} <Show when={move || !owned}>
@@ -347,7 +341,7 @@ pub(super) fn EventHistory(
                 <input placeholder="All codes" on:change={filter(code)} />
             </label>
             {move || {
-                followed()
+                operation()
                     .map(|id| {
                         view! {
                             <div class="field">
@@ -408,7 +402,7 @@ pub(super) fn EventHistory(
                             page.items
                                 .into_iter()
                                 .map(|event| {
-                                    let follow = follow.filter(|_| event.operation_id != shown);
+                                    let follow = (event.operation_id != shown).then_some(follow);
                                     view! {
                                         <EventCard
                                             event={event}
@@ -736,55 +730,62 @@ pub(super) fn DiagnosticPage() -> impl IntoView {
 }
 
 /// Full diagnostic view: what failed, under its code and whether piqueld
-/// retries it, what to do and what led to it, where it happened, with a
-/// link to its deployment, and the events of its operation, or the event
-/// itself without one.
+/// retries it, what to do and what led to it, where it happened, with links
+/// to the events of its operation and, while its environment is listed, to
+/// its deployment. A diagnostic of no operation shows its event instead.
 #[component]
 fn DiagnosticDetails(
     /// The diagnostic event to show.
     event: Event,
 ) -> impl IntoView {
     let detail = event.diagnostic.clone();
-    let operation = event.operation_id.clone();
     let signals = dashboard_context().signals;
-    let environment = event.environment_id.clone();
-    let link = Signal::derive(move || {
-        environment
-            .as_ref()
-            .and_then(|id| signals.environment_link(id.as_str()))
-    });
-    let place = event.environment_id.clone().map_or_else(
-        || "Daemon".into_any(),
-        |id| view! { {move || signals.environment_label(id.as_str())} }.into_any(),
-    );
-    let deployment = operation.clone().map(|id| {
-        view! {
-            {move || {
-                link.get()
-                    .map(|(_, href)| {
-                        view! { <A href={format!("{href}/deployments/{id}")}>"Open deployment"</A> }
-                    })
-            }}
-        }
-        .into_any()
-    });
     let (code, summary, retryable) = detail.as_ref().map_or_else(
         || (event.kind.clone(), event.headline(), None),
         |d| (d.code.clone(), d.summary.clone(), Some(d.retryable)),
     );
-    let code_view = |id: String| view! { <code>{id}</code> }.into_any();
-    let context = [
-        ("Recorded", Some(timestamp(event.created_at_ms).into_any())),
-        ("Environment", Some(place)),
-        ("Deployment", deployment),
-        ("Operation", operation.clone().map(code_view)),
-        ("Action", event.action_id.clone().map(code_view)),
-        ("Request ID", event.request_id.clone().map(code_view)),
-        (
-            "Diagnostic ID",
-            detail.as_ref().map(|d| code_view(d.id.clone())),
-        ),
-    ];
+    let deployment = {
+        let environment = event.environment_id.clone();
+        let operation = event.operation_id.clone();
+        Memo::new(move |_| {
+            signals.deployment_link(environment.as_ref()?.as_str(), operation.as_deref()?)
+        })
+    };
+    let diagnostic = detail.as_ref().map(|d| d.id.clone());
+    let alone = event.operation_id.is_none().then(|| event.clone());
+    let context = move || {
+        let code_view = |id: String| view! { <code>{id}</code> }.into_any();
+        let place = event.environment_id.clone().map_or_else(
+            || "Daemon".into_any(),
+            |id| view! { {move || signals.environment_label(id.as_str())} }.into_any(),
+        );
+        let operation = event.operation_id.clone();
+        key_values(
+            [
+                ("Recorded", Some(timestamp(event.created_at_ms).into_any())),
+                ("Environment", Some(place)),
+                (
+                    "Deployment",
+                    deployment
+                        .get()
+                        .map(|href| view! { <A href={href}>"Open deployment"</A> }.into_any()),
+                ),
+                ("Operation", operation.clone().map(code_view)),
+                (
+                    "Events",
+                    operation.map(|id| {
+                        view! { <A href={operation_events(&id)}>"Events of this operation"</A> }
+                            .into_any()
+                    }),
+                ),
+                ("Action", event.action_id.clone().map(code_view)),
+                ("Request ID", event.request_id.clone().map(code_view)),
+                ("Diagnostic ID", diagnostic.clone().map(code_view)),
+            ]
+            .into_iter()
+            .filter_map(|(label, value)| value.map(|value| (label, value))),
+        )
+    };
     view! {
         <header class="page-header">
             <div>
@@ -825,39 +826,23 @@ fn DiagnosticDetails(
                 <header>
                     <h3>"Where"</h3>
                 </header>
-                {key_values(
-                    context
-                        .into_iter()
-                        .filter_map(|(label, value)| value.map(|value| (label, value))),
-                )}
-            </section> <section>
-                <div class="section-header">
-                    <div>
-                        <h2>
-                            {if operation.is_some() {
-                                "Events of this operation"
-                            } else {
-                                "The event"
-                            }}
-                        </h2>
-                    </div>
-                </div>
-                {match operation {
-                    Some(operation) => view! { <EventHistory operation={operation} /> }.into_any(),
-                    None => {
-                        view! {
-                            <section class="list">
-                                <EventCard
-                                    event={event}
-                                    expanded={RwSignal::new(BTreeSet::new())}
-                                    follow={None}
-                                />
-                            </section>
-                        }
-                            .into_any()
-                    }
-                }}
+                {context}
             </section>
+            {alone
+                .map(|event| {
+                    view! {
+                        <section>
+                            <div class="section-header">
+                                <div>
+                                    <h2>"The event"</h2>
+                                </div>
+                            </div>
+                            <section class="list">
+                                <EventCard event={event} expanded={RwSignal::new(BTreeSet::new())} />
+                            </section>
+                        </section>
+                    }
+                })}
         </div>
     }
 }
