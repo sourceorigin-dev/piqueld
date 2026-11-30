@@ -77,9 +77,9 @@ impl Manual {
         page.section("FILES");
         page.definition(
             DEFAULT_CONFIG_PATH,
-            "The configuration read without `--config`, in TOML. \
-             https://docs.piqueld.dev/user/reference/configuration-settings.html \
-             describes every setting.",
+            "The configuration read without `--config`, in TOML. The \
+             configuration reference at https://docs.piqueld.dev describes every \
+             setting.",
         );
         page.definition(
             &server.data_dir.display().to_string(),

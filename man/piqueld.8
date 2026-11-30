@@ -3,6 +3,7 @@
 .el .ds Aq '
 .TH PIQUELD 8 "" piqueld "System Manager's Manual"
 .nr HY 0
+.nh
 .SH NAME
 piqueld \- open\-source deployment for one Linux server
 .SH SYNOPSIS
@@ -107,7 +108,7 @@ The directory that relative \fB_file\fR settings are read from, which systemd\*(
 .SH FILES
 .TP
 \fB/etc/piqueld/config.toml\fR
-The configuration read without \fB\-\-config\fR, in TOML. https://docs.piqueld.dev/user/reference/configuration\-settings.html describes every setting.
+The configuration read without \fB\-\-config\fR, in TOML. The configuration reference at https://docs.piqueld.dev describes every setting.
 .TP
 \fB/var/lib/piqueld\fR
 The data directory, \fBserver.data_dir\fR, private to the daemon\*(Aqs user: the database \fBpiqueld.db\fR, the key \fBsecrets.key\fR that encrypts the secrets in it, and the rest of the daemon\*(Aqs state. Before the daemon updates the database of an older version, it saves a backup in \fBbackups\fR, which \fBpiqueld restore\fR restores.

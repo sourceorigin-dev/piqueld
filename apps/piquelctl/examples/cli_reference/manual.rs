@@ -151,9 +151,8 @@ impl Manual {
         page.subcommands(command);
         page.paragraphs(
             "`piquelctl <command> --help` prints a command's subcommands, \
-             arguments and options. \
-             https://docs.piqueld.dev/user/reference/cli-commands.html \
-             lists every command.",
+             arguments and options, and the command reference at \
+             https://docs.piqueld.dev lists every command.",
         );
 
         page.section("EXIT STATUS");

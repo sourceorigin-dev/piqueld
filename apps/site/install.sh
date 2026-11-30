@@ -6,12 +6,12 @@
 #
 # It says what it will do and asks before changing anything. It installs the
 # daemon and piquelctl from a GitHub release to /usr/local/bin, and their
-# manual pages to /usr/local/share/man, creates the piqueld user, writes
-# /etc/piqueld/config.toml unless it exists, installs and (re)starts the
-# piqueld systemd service, and offers to add you to the piqueld group, so that
-# you run piquelctl without sudo. The steps that need root run with sudo, and
-# print their command first. Running it again updates piqueld, keeping its
-# configuration and data. See
+# manual pages, when it has them, to /usr/local/share/man, creates the piqueld
+# user, writes /etc/piqueld/config.toml unless it exists, installs and
+# (re)starts the piqueld systemd service, and offers to add you to the piqueld
+# group, so that you run piquelctl without sudo. The steps that need root run
+# with sudo, and print their command first. Running it again updates piqueld,
+# keeping its configuration and data. See
 # https://docs.piqueld.dev/user/getting-started/install.html.
 #
 # Options:

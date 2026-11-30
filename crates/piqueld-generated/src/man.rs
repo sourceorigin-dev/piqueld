@@ -71,6 +71,7 @@ impl ManPage {
             ],
         );
         page.roff.control("nr", ["HY", "0"]);
+        page.roff.control("nh", []);
         page.section("NAME");
         page.roff.text([roman(format!("{name} - {summary}"))]);
         page.section("SYNOPSIS");
@@ -333,6 +334,7 @@ mod tests {
             page(),
             r#"TOOL 8 "" tool "System Manager's Manual"
 .nr HY 0
+.nh
 .SH NAME
 tool \- a tool
 .SH SYNOPSIS

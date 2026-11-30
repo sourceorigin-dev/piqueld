@@ -44,8 +44,9 @@ options:
 man piquelctl
 ```
 
-The install script and the Nix package install the page. Cargo doesn't, so
-after `cargo install`, save the page of your version from the repository:
+The Nix package installs the page, and so does the install script, for
+releases after 0.1.0. Cargo doesn't, so after `cargo install`, save the page of
+your version from the repository:
 
 ```console
 version=$(piquelctl --version | cut -d ' ' -f 2)
