@@ -329,8 +329,8 @@ async fn failure_survives_success_and_empty_target_has_no_resources() {
 }
 
 /// Deployment IDs are monotonic only within one process, so after a
-/// restart with the clock behind, a newer deployment can sort below an
-/// older one: the current and last successful deployments are the
+/// restart with the clock behind, a newer deployment's ID can sort below
+/// an older one's: the current and last successful deployments are the
 /// newest by creation time, not by ID.
 #[tokio::test]
 async fn current_deployment_is_the_newest_by_creation_time_not_by_id() {
