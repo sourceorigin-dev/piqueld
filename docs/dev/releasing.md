@@ -34,7 +34,7 @@ never edited, since databases that applied it won't run it again.
 | --- | --- |
 | `piqueld` | The daemon, with its dashboard and health probe embedded |
 | `piquelctl` | The CLI |
-| `piqueld-build` | The nested Cargo builds of the daemon's and Docker crate's build scripts |
+| `piqueld-build` | The nested Cargo builds of the daemon's and Docker crate's build scripts, and the store's migration checks |
 | `piqueld-client` | The typed Rust client, with its documentation on [docs.rs](https://docs.rs/piqueld-client) |
 | `piqueld-config` | The daemon's configuration |
 | `piqueld-core` | The contracts the others share |
