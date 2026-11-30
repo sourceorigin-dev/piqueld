@@ -199,7 +199,7 @@ The command failed for a reason no other status names.
 The command line, its input or the connection\*(Aqs configuration is invalid, or you didn\*(Aqt confirm the action.
 .TP
 \fB3\fR
-The daemon refused the command as a conflict, such as when a name matches more than one thing, a plan is blocked, someone else changed what the command edits, or the preview limit is reached. Also when a newer deployment replaced the one \fBwait\fR waited for.
+A conflict with the current state, such as an application name that is taken, a blocked plan, a change someone else made first to what the command edits, the preview limit, or an audit trail that \fBaudit verify\fR found altered. Also when a newer deployment replaced the one \fBwait\fR waited for.
 .TP
 \fB4\fR
 The daemon couldn\*(Aqt be reached or is overloaded, or the command ran out of time. Work the daemon had started goes on.

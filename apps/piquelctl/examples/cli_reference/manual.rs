@@ -26,10 +26,11 @@ impl Manual {
         ),
         (
             "3",
-            "The daemon refused the command as a conflict, such as when a name \
-             matches more than one thing, a plan is blocked, someone else changed \
-             what the command edits, or the preview limit is reached. Also when a \
-             newer deployment replaced the one `wait` waited for.",
+            "A conflict with the current state, such as an application name \
+             that is taken, a blocked plan, a change someone else made first to \
+             what the command edits, the preview limit, or an audit trail that \
+             `audit verify` found altered. Also when a newer deployment replaced \
+             the one `wait` waited for.",
         ),
         (
             "4",
