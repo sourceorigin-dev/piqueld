@@ -292,7 +292,16 @@ of its own. Each environment builds the branch it follows.
 piqueld records every build, whether it succeeds or fails. In the dashboard,
 **Builds** in the sidebar lists the builds of every application, and an
 application's **Releases** tab lists its own under **Builds**. Select a build
-to see the commit it built, the image it produced, and its output.
+to see the commit it built, the image it produced, and its output. A build
+that built its image also shows how:
+
+- **Built on**: this host, or the build machine, with its address if you
+  hold `system:read`.
+- **Platform**: the platform it built the image for, such as `linux/amd64`.
+- **Base images**: every image the build pulled, its `FROM` and
+  `COPY --from` images and its `# syntax` frontend, pinned to the digest it
+  used. A `FROM` tag can move between builds; the digest says which image
+  this build started from.
 
 ![The builds of welcome, on its Releases tab, with build #1 of its web service expanded: it succeeded in 51.3 seconds, and lists the repository https://github.com/docker/welcome-to-docker.git (main), the Dockerfile, the commit it resolved, and the image it produced](../../images/applications/build-output.png)
 
@@ -314,15 +323,21 @@ List the application's builds:
 
 ```console
 $ piquelctl build list --app welcome
-1  env-01a16d91fb2c7b93bfe138a7d95dc560  web  succeeded  2026-10-24 11:00:46Z  on the host
+1  env-01a16d91fb2c7b93bfe138a7d95dc560  web  succeeded  2026-10-24 11:00:46Z  on the host (linux/amd64)
+    from node:22-alpine@sha256:<64 hex>
 ```
 
 Each line is a build: its number, the environment's ID, the service, its
 state, and when it started, in UTC. A build that built an image ends with
 where it ran, `on the host` or `on the build machine` (see
-[Build machine](../reference/configuration.md#build-machine)). A build that
-reused an image ends with `reused #<number>` instead, the build that produced
-it, and the dashboard marks it **Reused**. Read a build's output by its number:
+[Build machine](../reference/configuration.md#build-machine)), followed by
+the build machine's address if you hold `system:read`, and the platform. The
+lines under it name its base images, each pinned to the digest the build
+used. A build that reused an image ends with `reused #<number>` instead, the
+build that produced it, and the dashboard marks it **Reused**. Builds
+recorded before piqueld kept the platform and base images show neither.
+`--json` prints them as each build's `provenance`. Read a build's output by
+its number:
 
 ```console
 piquelctl build logs 1

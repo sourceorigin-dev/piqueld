@@ -78,7 +78,7 @@ pub struct RemoteBuilder {
     /// Buildx's configuration directory, `<data_dir>/buildx`.
     config: PathBuf,
     /// Where its `BuildKit` daemon listens.
-    endpoint: BuilderEndpoint,
+    pub(super) endpoint: BuilderEndpoint,
     /// Where the build machine pushes images, and a client of that
     /// registry.
     pub(super) registry: crate::BuildRegistry,

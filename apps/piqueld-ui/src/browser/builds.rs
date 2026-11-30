@@ -13,7 +13,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::components::A;
 use piqueld_client::{
-    BuildRecord, BuildState, Client, ClientError, Page, ValidatedBuild as Build,
+    BuildProvenance, BuildRecord, BuildState, Client, ClientError, Page, ValidatedBuild as Build,
     ValidatedSource as Source,
     access::{AppPermission, GlobalPermission, Permission},
     observability::{Bytes, Elapsed},
@@ -335,6 +335,10 @@ fn BuildCard(
                             {b
                                 .built_on
                                 .map(|built_on| {
+                                    let endpoint = b
+                                        .provenance
+                                        .as_ref()
+                                        .and_then(|provenance| provenance.builder.clone());
                                     view! {
                                         <dt>"Built on"</dt>
                                         <dd>
@@ -342,9 +346,16 @@ fn BuildCard(
                                                 BuiltOn::Host => "This host",
                                                 BuiltOn::BuildMachine => "The build machine",
                                             }}
+                                            {endpoint
+                                                .map(|endpoint| {
+                                                    view! {
+                                                        " at "
+                                                        <code>{endpoint}</code>
+                                                    }
+                                                })}
                                         </dd>
                                     }
-                                })}
+                                })} {b.provenance.map(provenance_details)}
                             {b
                                 .reused_build
                                 .map(|earlier| {
@@ -363,6 +374,31 @@ fn BuildCard(
                 </Show>
             </div>
         </article>
+    }
+}
+
+/// The platform a build built its image for and the base images it started
+/// from, as `kv` rows.
+fn provenance_details(provenance: BuildProvenance) -> impl IntoView {
+    let base_images = if provenance.base_images.is_empty() {
+        "None recorded".into_any()
+    } else {
+        view! {
+            <ul class="stack-sm">
+                {provenance
+                    .base_images
+                    .into_iter()
+                    .map(|image| view! { <li><code>{image.to_string()}</code></li> })
+                    .collect_view()}
+            </ul>
+        }
+        .into_any()
+    };
+    view! {
+        <dt>"Platform"</dt>
+        <dd><code>{provenance.platform}</code></dd>
+        <dt>"Base images"</dt>
+        <dd>{base_images}</dd>
     }
 }
 

@@ -8,6 +8,7 @@ fn completion_retry_preserves_pending_terminal_result() {
         state: BuildState::Succeeded,
         image: Some("sha256:image".into()),
         reused_build: Some(7),
+        provenance: None,
     };
     assert_eq!(Completion::Pending(reused.clone()).retry(), Some(reused));
     assert_eq!(

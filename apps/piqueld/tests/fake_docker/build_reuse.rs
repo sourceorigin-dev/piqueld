@@ -39,6 +39,16 @@ async fn a_deployment_reuses_the_image_of_an_unchanged_build_unless_it_rebuilds_
         (built.built_on, reused.built_on),
         (Some(BuiltOn::Host), None)
     );
+    let provenance = built
+        .provenance
+        .as_ref()
+        .expect("the build records how it built");
+    assert_eq!(
+        (provenance.platform.as_str(), &provenance.builder),
+        ("linux/amd64", &None)
+    );
+    assert_eq!(provenance.base_images.len(), 1);
+    assert_eq!(reused.provenance, None);
     let output = harness
         .store
         .build_logs(reused.id, None, None)
@@ -83,6 +93,13 @@ async fn a_build_machine_image_runs_by_its_repository_digest_and_is_reused() {
     let built = harness.builds(environment).await.remove(0);
     assert_eq!(built.image_id.as_deref(), Some(pushed.as_str()));
     assert_eq!(built.built_on, Some(BuiltOn::BuildMachine));
+    assert_eq!(
+        built
+            .provenance
+            .as_ref()
+            .and_then(|provenance| provenance.builder.as_deref()),
+        Some("tcp://build.example.ts.net:1234")
+    );
     let running = || async {
         harness
             .store

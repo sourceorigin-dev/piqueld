@@ -961,7 +961,12 @@ image IDs are recorded when available; retries create new attempts. A build
 that reused an image succeeds with `reused_build`, the ID of the build that
 produced it. A build that produced an image has `built_on`: `host`, or
 `build_machine` when a [build machine](configuration.md#build-machine) built
-it. Job runs
+it, and `provenance`: the `platform` it built for, such as `linux/amd64`; the
+build machine's `builder` endpoint, only for callers with `system:read`; and
+`base_images`, every image the build pulled (its `FROM` and `COPY --from`
+images and its `# syntax` frontend), each pinned to the digest it used, such
+as `alpine:3.20@sha256:<64 hex>`. Builds recorded before piqueld kept it have
+no `provenance`. Job runs
 appear in the same history with `job` set, the service whose container they
 reuse, the image that ran, and `exit_code` once the container exited. Notes
 from piqueld, such as Docker's explanation of a failed task or unavailable

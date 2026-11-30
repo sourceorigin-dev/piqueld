@@ -466,7 +466,7 @@ impl<D: DockerApi> ApplicationRuntime<D> {
         let Some((store, operation)) = &self.progress else {
             let checkout = self.checkouts.checkout(repository, None).await?;
             let image = checkout.build(build, owner, docker, None).await?;
-            return Ok((checkout.commit, image));
+            return Ok((checkout.commit, image.image));
         };
         let attempt = crate::build::BuildAttempt::start(
             Arc::clone(store),
@@ -493,13 +493,8 @@ impl<D: DockerApi> ApplicationRuntime<D> {
         .await;
         match result {
             Ok((commit, GitImage::Built(image))) => {
-                attempt
-                    .finish(
-                        piqueld_core::api::BuildState::Succeeded,
-                        Some(image.as_str()),
-                    )
-                    .await?;
-                Ok((commit, image))
+                attempt.built(&image).await?;
+                Ok((commit, image.image))
             }
             Ok((commit, GitImage::Reused(earlier))) => {
                 attempt.reuse(&earlier).await?;
@@ -559,7 +554,7 @@ impl<D: DockerApi> ApplicationRuntime<D> {
 /// Where the image of a Git source came from.
 enum GitImage {
     /// Built from the checkout.
-    Built(piqueld_core::BuiltImage),
+    Built(piqueld_docker::Built),
     /// Reused from an earlier build of the same commit and build settings.
     Reused(piqueld_store::ReusableBuild),
 }

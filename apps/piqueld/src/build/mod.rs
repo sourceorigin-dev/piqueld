@@ -274,7 +274,8 @@ impl BuildAttempt {
             completion: Completion::Running,
         })
     }
-    /// Persists the terminal state and, on success, the built image ID.
+    /// Persists the terminal state and, on success, the image ID: of a job
+    /// run, the image that ran.
     pub(crate) async fn finish(
         self,
         state: BuildState,
@@ -284,6 +285,17 @@ impl BuildAttempt {
             state,
             image: image.map(str::to_owned),
             reused_build: None,
+            provenance: None,
+        })
+        .await
+    }
+    /// Finishes the build as succeeded with the image it built, and how.
+    pub(crate) async fn built(self, built: &piqueld_docker::Built) -> Result<(), StoreError> {
+        self.complete(BuildOutcome {
+            state: BuildState::Succeeded,
+            image: Some(built.image.to_string()),
+            reused_build: None,
+            provenance: Some(built.provenance.clone()),
         })
         .await
     }
@@ -308,6 +320,7 @@ impl BuildAttempt {
             state: BuildState::Succeeded,
             image: Some(earlier.image.to_string()),
             reused_build: Some(earlier.id),
+            provenance: None,
         })
         .await
     }

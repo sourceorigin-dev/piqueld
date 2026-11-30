@@ -8406,7 +8406,7 @@ impl Client {
     /*Lists Git source builds and job runs, newest first
 
     Optionally filtered to one application or environment. Follow `next_cursor` to load older
-    records.
+    records. A build machine's endpoint, in `provenance.builder`, needs `system:read`.
 
     Sends a `GET` request to `/api/v1/builds`
 

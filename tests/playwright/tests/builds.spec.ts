@@ -69,3 +69,22 @@ test('a running build\'s periodic output fetch keeps older output loaded', async
   await expect(output).toContainText('older output');
   await expect(page.getByRole('button', { name: 'Load older output', exact: true })).toBeHidden();
 });
+
+test('a build shows where it ran, for which platform, and its base images', async ({ page, account }) => {
+  void account;
+  const base = `alpine:3.20@sha256:${'a'.repeat(64)}`;
+  const built = {
+    ...build(1, 'succeeded'),
+    image_id: `build.example.ts.net:5000/piqueld@sha256:${'b'.repeat(64)}`,
+    built_on: 'build_machine',
+    provenance: { platform: 'linux/arm64', builder: 'tcp://build.example.ts.net:1234', base_images: [base] },
+  };
+  await page.route(url => url.pathname === '/api/v1/builds', route =>
+    route.fulfill({ json: { data: { items: [built], next_cursor: null } } }));
+  await page.goto('/dashboard/builds');
+  await page.getByRole('button', { name: /Build #1/ }).click();
+  const details = page.locator('dl.kv');
+  await expect(details).toContainText('The build machine at tcp://build.example.ts.net:1234');
+  await expect(details.locator('dt', { hasText: 'Platform' }).locator('+ dd')).toHaveText('linux/arm64');
+  await expect(details.locator('dt', { hasText: 'Base images' }).locator('+ dd')).toHaveText(base);
+});

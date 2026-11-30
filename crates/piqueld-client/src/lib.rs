@@ -143,10 +143,10 @@ pub use system::{
 };
 
 pub use piqueld_core::api::{
-    ApplicationLogs, BuildLogChunk, BuildLogPage, BuildRecord, BuildState, Envelope,
-    EnvironmentAccess, ErrorBody, LogRecord, LogSource, LogStream, LogTime, ManifestChange,
-    MountedSecret, Page, SecretAccess, SecretAccessChange, SecretKeyRecovery, SecretMetadata,
-    StoredSecret,
+    ApplicationLogs, BuildLogChunk, BuildLogPage, BuildProvenance, BuildRecord, BuildState,
+    Envelope, EnvironmentAccess, ErrorBody, LogRecord, LogSource, LogStream, LogTime,
+    ManifestChange, MountedSecret, Page, SecretAccess, SecretAccessChange, SecretKeyRecovery,
+    SecretMetadata, StoredSecret,
 };
 
 use http::StatusCode;

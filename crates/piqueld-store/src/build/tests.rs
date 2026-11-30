@@ -7,6 +7,7 @@ fn succeeded(image: &str) -> BuildOutcome {
         state: BuildState::Succeeded,
         image: Some(image.into()),
         reused_build: None,
+        provenance: None,
     }
 }
 
@@ -155,6 +156,7 @@ async fn only_the_applications_builds_of_the_same_commit_and_settings_are_reusab
 
     let reused = BuildOutcome {
         reused_build: Some(built),
+        provenance: None,
         ..succeeded(&image('a'))
     };
     record(&fixture, ours, &preview, 'c', reused).await;
@@ -518,4 +520,40 @@ async fn structured_chunks_preserve_multibyte_output() {
         assert_eq!(output, text[..retained]);
         assert!(!output.contains('�'));
     }
+}
+
+#[tokio::test]
+async fn a_build_keeps_how_it_built_its_image() {
+    let fixture = Fixture::new().await;
+    let store = &fixture.store;
+    let provenance = BuildProvenance {
+        platform: "linux/arm64".into(),
+        builder: Some("tcp://build.example.ts.net:1234".into()),
+        base_images: vec![
+            piqueld_core::RepositoryDigest::parse(format!("alpine:3.20@sha256:{}", hex('a', 64)))
+                .expect("the base image parses"),
+        ],
+    };
+    let source = git_source("main", "release");
+    let built = record(
+        &fixture,
+        &fixture.environment,
+        &source,
+        'c',
+        BuildOutcome {
+            provenance: Some(provenance.clone()),
+            ..succeeded(&format!("sha256:{}", hex('b', 64)))
+        },
+    )
+    .await;
+    let records = store
+        .builds(None, Some(&fixture.environment), &Scope::All, None, 50)
+        .await
+        .expect("builds succeeds");
+    let provenances = records
+        .items
+        .iter()
+        .map(|build| (build.id, build.provenance.clone()))
+        .collect::<Vec<_>>();
+    assert_eq!(provenances, [(built, Some(provenance)), (fixture.id, None)]);
 }
