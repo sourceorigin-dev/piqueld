@@ -13,6 +13,7 @@ mod runtime;
 mod settings;
 mod stream;
 mod ui;
+mod volumes;
 
 use dashboard::{ApplicationsPage, OverviewPage, Sidebar};
 use ui::{Icon, STALE, Tone, confirm, confirm_if, icon, notice};

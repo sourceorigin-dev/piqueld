@@ -46,7 +46,8 @@ pub use error_chain::ErrorChain;
 pub use event::{Event, EventActor, EventDetail, EventKind};
 pub use identity::{
     ApplicationId, ApplicationIdError, EnvironmentId, EnvironmentIdError, ReleaseId,
-    ReleaseIdError, ResourceKind, docker_resource_name, docker_resource_readable_prefix,
+    ReleaseIdError, ResourceKind, VolumeId, VolumeIdError, docker_resource_name,
+    docker_resource_readable_prefix,
 };
 pub use images::{
     BuiltImage, ImageReference, ImageReferenceError, ImmutableImage, ImmutableImageError,
@@ -59,7 +60,7 @@ pub use manifest::{
 pub use names::{
     ApplicationName, EnvironmentName, EnvironmentNameError, GitBranch, GitBranchError, GitCommit,
     GitCommitError, JobName, PreviewSlot, PreviewSlotError, PreviewSlug, RouteName, ServiceName,
-    VolumeName, is_request_id,
+    VolumeName, VolumeNameError, is_request_id,
 };
 pub use operation::{
     ApplicationState, Operation, OperationKind, OperationState, Phase, RuntimeHealth,

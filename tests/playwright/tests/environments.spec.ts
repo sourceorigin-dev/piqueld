@@ -83,7 +83,7 @@ test('the dashboard creates, renames and deletes only the chosen environment', a
   await expect(remove).toBeEnabled();
   const deleted = page.waitForResponse(response => response.request().method() === 'DELETE' && response.url().includes(`/environments/${qa}?`));
   await remove.click();
-  await confirmDialog(page, 'Delete environment', 'The application and other environments remain. Docker volume data will be retained.');
+  await confirmDialog(page, 'Delete environment', 'The application and other environments remain. Its volumes will be detached and kept with their data.');
   expect((await deleted).status()).toBe(202);
   await expect(applicationTab(page, 'Overview')).toHaveAttribute('aria-selected', 'true');
   const row = page.getByRole('listitem').filter({ hasText: 'preview' });
