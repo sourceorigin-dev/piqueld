@@ -208,8 +208,9 @@ anything.
 ## Check that it works
 
 In the dashboard, open the environment, then its **Settings** tab:
-**Mounted secrets** lists each secret the environment's manifest mounts, and
-where its next deployment takes the value from. **Generated secrets** lists
+**Mounted secrets** lists each secret the environment's manifest mounts, or
+[pulls an image with](services.md#pull-from-a-private-registry), and where its
+next deployment takes the value from. **Generated secrets** lists
 the values piqueld generated for it.
 
 ![The secrets cards of the production environment's Settings tab: Mounted secrets shows db-password generated for this environment and smtp-password from the application store, version 1, above the secret store it may mount from](../../images/applications/environment-secrets.png)
@@ -448,8 +449,8 @@ it discards every value, after which you store new ones and deploy.
 
 ## Troubleshooting
 
-- **The deployment fails with `secret_missing`.** It mounts a stored secret
-  with no value, often a misspelled name: `env show` reports it as
+- **The deployment fails with `secret_missing`.** It mounts, or pulls an
+  image with, a stored secret with no value, often a misspelled name: `env show` reports it as
   `not set in the application store`. Store it, or fix the name, then deploy
   again. Running services are not changed.
 - **The deployment fails with `secret_access_denied`.** The environment may not

@@ -266,7 +266,7 @@ daemon's user, `piqueld`, so they use that user's Docker logins. Log it in
 once, on the host:
 
 ```console
-sudo -u piqueld docker login ghcr.io
+sudo -H -u piqueld docker login ghcr.io
 ```
 
 The login is host-wide: every application's builds may pull what it may read.

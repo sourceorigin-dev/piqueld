@@ -246,7 +246,7 @@ immutable deployment snapshot commit in the same transaction.
 | PUT | `/services/{service}/name` | `{ "value": "worker" }` |
 | PUT | `/services/{service}/replicas` | `{ "value": 3 }`, or a reference such as `"${{ vars.web_replicas }}"`; typed fields accept references |
 | PUT | `/services/{service}/source` | `{ "value": Source }` |
-| PUT | `/services/{service}/source/image` | `{ "value": "nginx:stable" }` |
+| PUT | `/services/{service}/source/image` | `{ "value": "nginx:stable" }`; keeps an image source's `credentials`, and replaces a Git source |
 | PUT | `/services/{service}/source/git/{url,branch,commit,dockerfile,context}` | `{ "value": "..." }`; commit may be null |
 | PUT / DELETE | `/services/{service}/environment/{key}` | PUT: `{ "value": "..." }`; DELETE: none |
 | PUT | `/services/{service}/{command,arguments}` | `{ "value": ["element", "..."] }` |

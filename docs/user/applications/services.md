@@ -364,20 +364,28 @@ login to pull. Store that login as a secret of the application, then name the
 secret as the service's credentials. Here, `web` runs
 `ghcr.io/example/notes-web:1.4.0`, pulled as the user `notes-bot`.
 
-1. Store the login in the application's secret store as JSON, with a
-   `username` and a `password`. The password can be an access token, such as
-   a GitHub token that may read packages. With `piquelctl`, on a machine
-   where you're signed in:
+1. Store the login in the application's secret store, as JSON with a
+   `username` and a `password`:
 
-   ```console
-   printf '%s' '{"username": "notes-bot", "password": "<token>"}' > ghcr-login
-   piquelctl app secret notes set ghcr --file ./ghcr-login
+   ```json
+   {"username": "notes-bot", "password": "<token>"}
    ```
 
-   In the dashboard, save it on the **Secret store** card of the
-   application's **Configuration** tab instead, as
-   [storing a secret](secrets-and-variables.md#store-a-secret) shows. Each
-   environment that deploys `web` must be on the secret's access list.
+   The password can be an access token, such as a GitHub token that may read
+   packages.
+
+   - In the dashboard, save it as `ghcr` on the **Secret store** card of the
+     application's **Configuration** tab, as
+     [storing a secret](secrets-and-variables.md#store-a-secret) shows.
+   - With `piquelctl`, run this in a terminal, and paste the JSON when it
+     asks for the value. It doesn't show what you type, and your shell history
+     doesn't keep it:
+
+     ```console
+     piquelctl app secret notes set ghcr --stdin
+     ```
+
+   Each environment that deploys `web` must be on the secret's access list.
 
 2. Set the service's image and credentials:
 
@@ -391,9 +399,9 @@ secret as the service's credentials. Here, `web` runs
      piquelctl app service source image notes web ghcr.io/example/notes-web:1.4.0 --credentials ghcr
      ```
 
-     `source image` replaces the whole source: run it without
-     `--credentials` and the service pulls without a login. `app service add`
-     takes `--credentials` too.
+     Changing the image later keeps the credentials, unless you pass
+     `--credentials` again or `--no-credentials`, which pulls without a
+     login. `app service add` takes `--credentials` too.
    - In the manifest:
 
      ```toml
@@ -405,14 +413,13 @@ secret as the service's credentials. Here, `web` runs
 
 3. Deploy. Each deployment pulls the image with the secret's current value.
 
+piqueld sends the login to the registry that `image` names, `ghcr.io` here,
+or Docker Hub for an image that names none.
+
 The secret stays an ordinary secret: a service may also mount it. Like a
 mounted secret, it can't be deleted while a deployment uses it.
 [Promoting](environments.md#promote-releases) a release into an environment
 that may not use the secret is refused, naming it, before anything is pulled.
-A promotion or restore whose image is no longer on the host pulls it again
-without a login, and fails with `image_unavailable` if the registry requires
-one. Deploy an environment that tracks the image, which pulls it with the
-login, then promote or restore again.
 
 The registry login is only for pulling the service's image. A
 [Git build](git-builds.md#build-from-a-private-base-image) whose Dockerfile
@@ -486,6 +493,16 @@ health check.
 - **The deployment fails with `image_resolution_rejected`.** The registry
   refused the pull: check the image reference, and that the login in the
   credentials secret may read it.
+- **A promotion or restore fails with `image_unavailable`, naming a private
+  image.** Image cleanup never removes pulled images, so the image was removed
+  outside piqueld, and a promotion or restore pulls it again without a login.
+  Pull it on the host, logged in to its registry, with the image and digest
+  the error names, then promote or restore again:
+
+  ```console
+  docker login ghcr.io
+  docker pull ghcr.io/example/notes-web@sha256:<digest>
+  ```
 - **Validation fails with `registry_credentials_generated`.** The image
   source's `credentials` names a secret that `spec.secrets` generates. Name a
   stored secret instead.

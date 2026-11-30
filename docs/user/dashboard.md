@@ -48,7 +48,7 @@ back to the application. Its Overview shows the runtime status; its other tabs
 are Deployments, Logs, [Traffic](operations/traffic.md), Terminal, Events, and
 Settings, which holds the environment's variables, secrets and source, and
 renames or deletes the environment. The **Mounted secrets** card on its Settings tab lists each secret the
-manifest it deploys mounts and where the value comes from: generated for the
+manifest it deploys mounts or pulls an image with, and where the value comes from: generated for the
 environment, the application's secret store (with its version), missing from the
 store, which would fail the next deploy with `secret_missing`, not allowed by the
 secret's access list, which would fail it with `secret_access_denied`, or discarded by key recovery, which fails it with

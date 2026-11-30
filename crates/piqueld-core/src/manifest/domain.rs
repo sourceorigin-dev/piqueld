@@ -98,6 +98,15 @@ pub enum ValidatedSource {
 }
 
 impl ValidatedSource {
+    /// The stored secret an image source pulls with, if any.
+    #[must_use]
+    pub fn credentials(&self) -> Option<&str> {
+        match self {
+            Self::Image { credentials, .. } => credentials.as_deref(),
+            Self::Git { .. } => None,
+        }
+    }
+
     /// Replaces a `"self"` repository with `manifest`, the repository it refers to.
     pub(crate) fn resolve_manifest_repository(&mut self, manifest: &GitRepository) {
         if let Self::Git { repository, .. } = self {
@@ -765,10 +774,7 @@ impl ValidatedSpec {
             .chain(
                 self.services
                     .iter()
-                    .filter_map(|service| match &service.source {
-                        ValidatedSource::Image { credentials, .. } => credentials.as_deref(),
-                        ValidatedSource::Git { .. } => None,
-                    }),
+                    .filter_map(|service| service.source.credentials()),
             )
             .collect()
     }

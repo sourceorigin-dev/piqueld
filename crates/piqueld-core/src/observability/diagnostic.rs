@@ -208,7 +208,7 @@ impl DiagnosticCode {
             Self::SecretUnavailable | Self::SecretMissing => (
                 Application,
                 false,
-                "Supply values for the listed secrets with `piquelctl app secret`, or declare generated ones in spec.secrets, then start a new deployment.",
+                "Supply values for the listed secrets with `piquelctl app secret`, then start a new deployment. A mounted secret may instead be declared in spec.secrets, to be generated.",
             ),
             Self::SecretAccessDenied => (
                 Application,

@@ -1130,7 +1130,7 @@ piquelctl app service source [OPTIONS] <COMMAND>
 
 Commands:
 
-- [`piquelctl app service source image`](#piquelctl-app-service-source-image): Run a prebuilt image, replacing the service's source.
+- [`piquelctl app service source image`](#piquelctl-app-service-source-image): Run a prebuilt image.
 - [`piquelctl app service source git`](#piquelctl-app-service-source-git): Build a Git repository with Docker, replacing the service's source.
 - [`piquelctl app service source url`](#piquelctl-app-service-source-url): Change the repository the service builds.
 - [`piquelctl app service source branch`](#piquelctl-app-service-source-branch): Change the branch the service builds.
@@ -1140,9 +1140,9 @@ Commands:
 
 ## `piquelctl app service source image`
 
-Run a prebuilt image, replacing the service's source.
+Run a prebuilt image.
 
-The service pulls without credentials unless you pass `--credentials`, also when it pulled with them before.
+It replaces a Git source. An image source keeps the secret it pulls with, unless you pass `--credentials` or `--no-credentials`.
 
 ```text
 piquelctl app service source image [OPTIONS] <APP> <SERVICE> <IMAGE>
@@ -1162,6 +1162,7 @@ Options:
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
 - `-y, --yes`: Skip the confirmation prompt. You need it when not on a terminal.
 - `--credentials <SECRET>`: Stored secret to pull the image with from a private registry, set with `app secret set` to JSON `{"username": "...", "password": "..."}`. Every environment that deploys the service must be on its access list.
+- `--no-credentials`: Pull the image without a login.
 
 ## `piquelctl app service source git`
 

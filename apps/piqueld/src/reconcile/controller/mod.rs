@@ -7,7 +7,6 @@ use super::{
 use crate::application::RuntimeBoundary;
 use crate::ingress::IngressError;
 use piqueld_core::api::DeploymentOrigin;
-use piqueld_core::manifest::ValidatedSource;
 use piqueld_core::timeline::{PlanCoverage, StepKey};
 use piqueld_core::{Phase, RegistryCredentials};
 use piqueld_docker::JobRuns;
@@ -628,11 +627,7 @@ impl<D: DockerApi> Controller<D> {
     ) -> Result<BTreeMap<String, RegistryCredentials>, OperationError> {
         let mut credentials = BTreeMap::new();
         for service in &manifest.spec().services {
-            let ValidatedSource::Image {
-                credentials: Some(secret),
-                ..
-            } = &service.source
-            else {
+            let Some(secret) = service.source.credentials() else {
                 continue;
             };
             if reusable.sources.contains_key(&service.name) || credentials.contains_key(secret) {
@@ -643,7 +638,10 @@ impl<D: DockerApi> Controller<D> {
                 .get(secret)
                 .ok_or(StoreError::Corrupt)?;
             let value = self.store.secret_plaintext(environment, pinned).await?;
-            credentials.insert(secret.clone(), RegistryCredentials::parse(secret, &value)?);
+            credentials.insert(
+                secret.to_owned(),
+                RegistryCredentials::parse(secret, &value)?,
+            );
         }
         Ok(credentials)
     }

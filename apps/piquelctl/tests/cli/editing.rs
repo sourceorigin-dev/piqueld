@@ -546,6 +546,39 @@ fn git_build_flags_are_refused_on_an_image_service() {
 }
 
 #[test]
+fn image_sources_keep_set_or_clear_their_credentials() {
+    let image = |flags: &[&'static str]| {
+        let mut arguments = vec![
+            "app",
+            "service",
+            "source",
+            "image",
+            "app-notes-01",
+            "web",
+            "ghcr.io/example/notes:2",
+            "--yes",
+        ];
+        arguments.extend(flags);
+        arguments
+    };
+    assert_saves_field(
+        &image(&[]),
+        "source/image",
+        &json!({"value":"ghcr.io/example/notes:2"}),
+    );
+    assert_saves_field(
+        &image(&["--credentials", "ghcr"]),
+        "source",
+        &json!({"value":{"type":"image","image":"ghcr.io/example/notes:2","credentials":"ghcr"}}),
+    );
+    assert_saves_field(
+        &image(&["--no-credentials"]),
+        "source",
+        &json!({"value":{"type":"image","image":"ghcr.io/example/notes:2"}}),
+    );
+}
+
+#[test]
 fn self_git_sources_build_the_manifest_repository() {
     assert_saves_field(
         &[

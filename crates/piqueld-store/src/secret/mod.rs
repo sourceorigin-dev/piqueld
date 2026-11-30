@@ -38,10 +38,10 @@ pub enum SecretFailure {
         /// Logical names only, never values.
         names: String,
     },
-    /// Mounted secrets have no value: neither stored in the application's
-    /// store nor generated.
+    /// Secrets mounted or pulled with have no value: neither stored in the
+    /// application's store nor generated.
     #[error(
-        "secret values missing: {names}; store them with `piquelctl app secret` or declare them in spec.secrets, then deploy again"
+        "secret values missing: {names}; store them with `piquelctl app secret` (a mounted secret may instead be declared in spec.secrets, to be generated), then deploy again"
     )]
     Missing {
         /// Logical names only, never values.

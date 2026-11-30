@@ -13,10 +13,10 @@ use piqueld_client::{
 /// `piquelctl app service source` subcommands.
 #[derive(Debug, Subcommand)]
 pub(crate) enum SourceCommand {
-    /// Run a prebuilt image, replacing the service's source.
+    /// Run a prebuilt image.
     ///
-    /// The service pulls without credentials unless you pass
-    /// `--credentials`, also when it pulled with them before.
+    /// It replaces a Git source. An image source keeps the secret it pulls
+    /// with, unless you pass `--credentials` or `--no-credentials`.
     Image(ImageArgs),
     /// Build a Git repository with Docker, replacing the service's source.
     ///
@@ -47,6 +47,20 @@ pub(crate) struct ImageArgs {
     /// The secret to pull the image with.
     #[command(flatten)]
     credentials: CredentialsArg,
+    /// Pull the image without a login.
+    #[arg(long, conflicts_with = "credentials")]
+    no_credentials: bool,
+}
+impl ImageArgs {
+    /// The edit `source image` saves: the image alone, keeping an image
+    /// source's credentials, unless the flags set or clear them.
+    fn edit(&self) -> ServiceEdit {
+        if self.credentials.credentials.is_some() || self.no_credentials {
+            ServiceEdit::Source(self.credentials.source(&self.image))
+        } else {
+            ServiceEdit::Image(self.image.clone())
+        }
+    }
 }
 /// The `--credentials` flag of the commands that set an image source.
 #[derive(Debug, Args)]
@@ -170,9 +184,7 @@ impl SourceCommand {
     /// Maps the subcommand to its target service and source edit.
     pub(super) fn edit(&self) -> Result<(&ServiceTarget, ApplicationEdit)> {
         Ok(match self {
-            Self::Image(args) => args
-                .target
-                .field(ServiceEdit::Source(args.credentials.source(&args.image))),
+            Self::Image(args) => args.target.field(args.edit()),
             Self::Git(args) => args
                 .target
                 .field(ServiceEdit::Source(args.build.source(&args.repository)?)),
