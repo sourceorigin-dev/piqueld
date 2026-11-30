@@ -2855,6 +2855,8 @@ dependencies = [
 name = "piqueld-generated"
 version = "0.1.0"
 dependencies = [
+ "clap",
+ "roff",
  "thiserror 2.0.18",
 ]
 
@@ -3516,6 +3518,12 @@ dependencies = [
  "untrusted",
  "windows-sys 0.52.0",
 ]
+
+[[package]]
+name = "roff"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "323c417e1d9665a65b263ec744ba09030cfb277e9daa0b018a4ab62e57bc8189"
 
 [[package]]
 name = "rstml"

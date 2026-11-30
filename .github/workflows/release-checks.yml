@@ -22,6 +22,7 @@ on:
       - apps/piqueld-ui/**
       - apps/piqueld/piqueld.service
       - apps/site/install.sh
+      - man/**
       - tools/xtask/**
       - examples/**
       - LICENSE
@@ -125,6 +126,7 @@ jobs:
             echo "::endgroup::"
           done
       - run: sudo piquelctl status
+      - run: man --where piqueld piquelctl
       # sg runs it with the piqueld group the script added.
       - run: sg piqueld -c 'piquelctl setup-link'
       - name: Show the daemon's logs
