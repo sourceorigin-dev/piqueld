@@ -54,8 +54,8 @@ impl ApplicationService {
 
     /// Deletes the detached volume `id` and its data: marks it removing,
     /// removes it from Docker as a journaled `remove_volumes` action, then
-    /// forgets it. If Docker fails, the volume is kept, so deleting it again
-    /// retries.
+    /// forgets it. If journaling or Docker fails, the volume is kept and
+    /// listed again, so deleting it again retries.
     ///
     /// # Errors
     /// Returns `Attached` for an attached volume, storage errors, or the
@@ -66,14 +66,21 @@ impl ApplicationService {
         id: &VolumeId,
     ) -> Result<(), ApplicationError> {
         let volume = self.store.delete_volume(author, id).await?;
-        let journal = self
+        let journal = match self
             .store
             .begin_action(
                 None,
                 Phase::RemoveVolumes,
                 Some(volume.docker_name.as_str()),
             )
-            .await?;
+            .await
+        {
+            Ok(journal) => journal,
+            Err(error) => {
+                self.store.finish_volume_removal(&volume.id, false).await?;
+                return Err(error.into());
+            }
+        };
         let result = match self.store.action_request(&journal, 1).await {
             Ok(()) => self.runtime.remove_volume(&volume).await,
             Err(error) => Err(error.into()),

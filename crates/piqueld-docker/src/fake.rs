@@ -51,7 +51,9 @@ pub struct FakeDocker {
     /// [`DockerError::NetworkInUse`], as Swarm does for a few seconds after a
     /// container left the network.
     pub releasing_networks: Arc<AtomicUsize>,
-    /// Fails observations as if Docker were unavailable.
+    /// Fails application observations and volume measurements as if Docker
+    /// were unavailable. Listing volumes still works, so a deployment saves
+    /// its target before its planning fails.
     pub fail_observations: Arc<AtomicBool>,
     /// Fails builds as if the build machine were unreachable.
     pub builder_unavailable: Arc<AtomicBool>,
@@ -1301,6 +1303,9 @@ impl DockerApi for FakeDocker {
     /// Every volume uses no space.
     async fn volume_sizes(&self) -> Result<BTreeMap<String, u64>, DockerError> {
         let _probe = self.observations.enter().await;
+        if self.fail_observations.load(Ordering::SeqCst) {
+            return Err(DockerError::Unavailable("measuring volumes"));
+        }
         Ok(self
             .observed
             .lock()

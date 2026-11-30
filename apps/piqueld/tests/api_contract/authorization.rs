@@ -425,13 +425,13 @@ async fn telemetry_grants_need_the_telemetry_grant_permission() {
 
 /// Attaching a volume needs `apps:write` on the environment and
 /// `system:operate`, since a detached volume may hold any application's
-/// data: either alone is refused.
+/// data: either alone is refused, and both reach the volume checks.
 #[tokio::test]
 async fn attaching_a_volume_needs_apps_write_and_system_operate() {
     use piqueld::api::{Actor, ApplicationError};
     use piqueld_core::access::Denied;
     use piqueld_core::{VolumeId, VolumeName};
-    use piqueld_store::{Caller, StoreError};
+    use piqueld_store::{Caller, StoreError, VolumeError};
     let temp = tempfile::tempdir().expect("a temporary directory");
     let state = state(&temp).await;
     let database = database(&temp);
@@ -462,9 +462,11 @@ async fn attaching_a_volume_needs_apps_write_and_system_operate() {
         attach(account("operator")).await,
         Err(ApplicationError::Store(StoreError::Denied(_)))
     ));
-    assert!(!matches!(
+    assert!(matches!(
         attach(account("both")).await,
-        Err(ApplicationError::Store(StoreError::Denied(_)))
+        Err(ApplicationError::Store(StoreError::Volume(
+            VolumeError::NameUndeclared { .. }
+        )))
     ));
 }
 
