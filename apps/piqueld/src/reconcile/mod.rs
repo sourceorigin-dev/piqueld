@@ -289,7 +289,8 @@ impl<'a> BlockedPlan<'a> {
         }
     }
 
-    /// The error failing an operation whose plan is blocked.
+    /// The error failing an operation whose plan is blocked, whose message is
+    /// also the environment's status message while the plan stays blocked.
     fn error(self) -> OperationError {
         match self {
             Self::OwnershipConflict => OperationError::OwnershipConflict,
@@ -300,20 +301,6 @@ impl<'a> BlockedPlan<'a> {
             Self::Unclassified => {
                 OperationError::PlanBlocked("an unclassified blocking diagnostic")
             }
-        }
-    }
-
-    /// The environment's status message.
-    fn message(self) -> &'static str {
-        match self {
-            Self::OwnershipConflict => "runtime reconciliation is blocked by an ownership conflict",
-            Self::ImmutableConfiguration => {
-                "runtime reconciliation is blocked by immutable Docker configuration"
-            }
-            Self::ServiceUpdateFailed(_) => {
-                "runtime reconciliation is blocked by a failed service update"
-            }
-            Self::Unclassified => "runtime reconciliation is blocked",
         }
     }
 }

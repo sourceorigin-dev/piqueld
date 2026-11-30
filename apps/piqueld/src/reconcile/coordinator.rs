@@ -452,7 +452,7 @@ impl<D: DockerApi> Controller<D> {
                 .set_status_for_operation(
                     &latest.id,
                     ApplicationState::Degraded,
-                    Some(BlockedPlan::of(&plan).message()),
+                    Some(&BlockedPlan::of(&plan).error().message()),
                 )
                 .await?;
             return Ok(());

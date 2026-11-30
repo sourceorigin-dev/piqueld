@@ -132,6 +132,33 @@ async fn manual_environments_stay_on_the_failed_deployment() {
     }
 }
 
+/// A later scan finds the rollout still failed: the status keeps the
+/// failure's message, so no second `status_changed` is recorded.
+#[tokio::test]
+async fn a_rollout_found_still_failed_changes_no_status() {
+    let harness = ControllerHarness::new().await;
+    let (_, second) = fail_second_rollout(&harness, manifest(None)).await;
+    harness.scan().await;
+    let status = harness
+        .store
+        .status(&second.environment_id)
+        .await
+        .expect("the status loads");
+    assert_eq!(
+        piqueld_core::api::EnvironmentStatusView::from(status).message,
+        harness.operation(&second.id).await.error_message
+    );
+    let degraded = harness
+        .operation_events(&second.id)
+        .await
+        .iter()
+        .filter(|event| {
+            event.kind == "status_changed" && event.message.as_deref() == Some("degraded")
+        })
+        .count();
+    assert_eq!(degraded, 1);
+}
+
 #[tokio::test]
 async fn a_failure_without_an_earlier_success_says_why_it_was_not_rolled_back() {
     let harness = ControllerHarness::new().await;
