@@ -104,10 +104,7 @@ impl DeploymentList for Vec<DeploymentSummary> {
                 None => self.push(item),
             }
         }
-        self.sort_by(|a, b| {
-            (b.operation.created_at_ms, &b.operation.id)
-                .cmp(&(a.operation.created_at_ms, &a.operation.id))
-        });
+        self.sort_by(|a, b| a.operation.newest_first().cmp(&b.operation.newest_first()));
     }
 
     fn append_older(&mut self, page: Vec<DeploymentSummary>) {

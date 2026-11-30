@@ -5,7 +5,6 @@ use piqueld_client::{
     ApplicationSummary, EnvironmentStatusView, EnvironmentView, Operation, OperationKind,
     PreviewUsage,
 };
-use std::cmp::Reverse;
 
 /// One application in the dashboard list, with its environments' statuses and
 /// latest deployments, all from the application listing.
@@ -120,9 +119,7 @@ impl ApplicationRow {
                     .map(move |deployment| (&row.application, deployment))
             })
             .collect::<Vec<_>>();
-        deployments.sort_by_key(|(_, operation)| {
-            Reverse((operation.created_at_ms, operation.id.as_str()))
-        });
+        deployments.sort_by_key(|(_, operation)| operation.newest_first());
         deployments.truncate(limit);
         deployments
     }

@@ -6,7 +6,7 @@ import type { Route } from '@playwright/test';
 test('older deployments load once, and stay listed as the newest page is polled', async ({ page, account }) => {
   void account;
   const { app, env, deployment } = await deployed(page);
-  // Deployment `n`, with time-ordered IDs as the daemon pages them.
+  // Deployment `n`: all are created at once, so the highest ID lists first.
   const numbered = (n: number, current = false) => ({
     ...deployment,
     operation: { ...deployment.operation, id: `operation-${String(n).padStart(32, '0')}`, generation: n },
