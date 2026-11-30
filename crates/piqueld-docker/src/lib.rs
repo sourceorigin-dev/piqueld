@@ -238,16 +238,19 @@ impl ImageBuild<'_> {
         (format!("piqueld-build/{}", self.owner), hex.to_owned())
     }
 
-    /// Docker CLI options labelling the image for its owner, then selecting
-    /// build arguments, in name order and passed verbatim, then the target
-    /// stage.
+    /// Docker CLI options building for `platform`, the engine's, whichever
+    /// builder runs the build, then labelling the image for its owner, then
+    /// selecting build arguments, in name order and passed verbatim, then
+    /// the target stage.
     ///
     /// ```text
-    /// owner "instance-1", args {A: "1", B: "x=y"}, target "runtime"
-    ///   -> --label io.piqueld.managed=true --label io.piqueld.instance=instance-1
+    /// platform "linux/arm64", owner "instance-1", args {A: "1", B: "x=y"}, target "runtime"
+    ///   -> --platform=linux/arm64
+    ///      --label io.piqueld.managed=true --label io.piqueld.instance=instance-1
     ///      --build-arg A=1 --build-arg B=x=y --target runtime
     /// ```
-    fn options(&self) -> impl Iterator<Item = String> {
+    fn options(&self, platform: &str) -> impl Iterator<Item = String> {
+        let platform = std::iter::once(format!("--platform={platform}"));
         let labels = [
             format!("{MANAGED_LABEL}=true"),
             format!("{INSTANCE_LABEL}={}", self.owner),
@@ -262,7 +265,7 @@ impl ImageBuild<'_> {
             .target
             .into_iter()
             .flat_map(|target| ["--target".into(), target.to_owned()]);
-        labels.chain(args).chain(target)
+        platform.chain(labels).chain(args).chain(target)
     }
 }
 
@@ -614,7 +617,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn image_build_options_label_the_owner_and_pass_arguments_verbatim() {
+    fn image_build_options_set_the_platform_label_the_owner_and_pass_arguments_verbatim() {
         let args = BTreeMap::from([
             ("ORIGIN".to_owned(), "https://a=b c".to_owned()),
             ("EMPTY".to_owned(), String::new()),
@@ -630,8 +633,9 @@ mod tests {
             unavailable: WhenUnavailable::Fail,
         };
         assert_eq!(
-            build.options().collect::<Vec<_>>(),
+            build.options("linux/arm64").collect::<Vec<_>>(),
             [
+                "--platform=linux/arm64",
                 "--label",
                 "io.piqueld.managed=true",
                 "--label",

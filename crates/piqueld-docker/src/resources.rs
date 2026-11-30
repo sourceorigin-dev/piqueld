@@ -627,7 +627,7 @@ impl DockerApi for BollardDocker {
                 let mut command = remote.docker();
                 command
                     .args(["buildx", "build"])
-                    .args(remote.options(&platform, &crate::BuildRegistry::new_tag(build.owner)));
+                    .args(remote.options(&crate::BuildRegistry::new_tag(build.owner)));
                 command
             } else {
                 let mut command = tokio::process::Command::new("docker");
@@ -643,7 +643,7 @@ impl DockerApi for BollardDocker {
                 .arg(&build.dockerfile)
                 .arg("--metadata-file")
                 .arg(&metadata)
-                .args(build.options())
+                .args(build.options(&platform))
                 .arg(&build.context);
             crate::command::LoggedCommand::run_recorded(&mut command, "build Docker image", log)
                 .await?;

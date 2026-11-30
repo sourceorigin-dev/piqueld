@@ -1427,6 +1427,50 @@ async fn git_build_runs_as_a_local_swarm_image() {
         .await
         .expect("remove image succeeds");
     assert!(built().await.is_none());
+
+    let context = tempfile::tempdir().expect("the temporary directory is created");
+    std::fs::write(
+        context.path().join("Dockerfile"),
+        "FROM alpine:3.20\nCMD [\"sleep\", \"3600\"]\n",
+    )
+    .expect("the Dockerfile is written");
+    let provenance = docker
+        .build_image(
+            &piqueld_docker::ImageBuild {
+                owner: &owner,
+                dockerfile: context.path().join("Dockerfile"),
+                context: context.path().to_owned(),
+                args: &BTreeMap::new(),
+                target: None,
+                priority: piqueld_docker::BuildPriority::Environment,
+                unavailable: piqueld_core::build_machine::WhenUnavailable::Fail,
+            },
+            None,
+        )
+        .await
+        .expect("the image builds")
+        .provenance;
+    let engine_platform = std::process::Command::new("docker")
+        .arg("--host")
+        .arg(format!("unix://{}", engine.socket.display()))
+        .args(["version", "--format", "{{.Server.Os}}/{{.Server.Arch}}"])
+        .output()
+        .expect("output succeeds");
+    assert_eq!(
+        provenance.platform,
+        String::from_utf8(engine_platform.stdout)
+            .expect("the bytes are utf-8")
+            .trim()
+    );
+    assert_eq!(provenance.builder, None);
+    assert!(
+        matches!(
+            &provenance.base_images[..],
+            [image] if image.as_str().starts_with("alpine:3.20@sha256:")
+        ),
+        "{:?}",
+        provenance.base_images
+    );
 }
 
 /// Compiles the application `name` with image `services`, resolved through

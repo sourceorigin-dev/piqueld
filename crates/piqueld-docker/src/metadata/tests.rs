@@ -60,3 +60,13 @@ fn a_build_without_provenance_has_no_base_images() {
     .expect("the metadata decodes");
     assert_eq!(metadata.base_images(), []);
 }
+
+#[test]
+fn provenance_that_does_not_decode_records_no_base_images() {
+    let metadata: BuildMetadata = serde_json::from_value(serde_json::json!({
+        "containerimage.digest": format!("sha256:{}", "f".repeat(64)),
+        "buildx.build.provenance": {"materials": "nope"},
+    }))
+    .expect("the metadata decodes");
+    assert_eq!(metadata.base_images(), []);
+}

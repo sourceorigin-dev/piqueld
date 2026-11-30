@@ -91,7 +91,7 @@ impl BuildMetadata {
             .other
             .iter()
             .find(|(key, _)| key.starts_with("buildx.build.provenance"))?;
-        serde_json::from_value(value.clone())
+        Provenance::deserialize(value)
             .inspect_err(|error| {
                 tracing::warn!(key, %error, "the build's provenance does not decode; recording no base images");
             })
