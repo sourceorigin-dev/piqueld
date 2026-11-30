@@ -66,7 +66,7 @@ report!(Page<BuildRecord>, self, out, {
         );
         let provenance = build.provenance.as_ref();
         let builder = provenance
-            .and_then(|provenance| provenance.builder.as_deref())
+            .and_then(|provenance| provenance.builder.as_ref())
             .map_or_else(String::new, |builder| format!(" {builder}"));
         let platform = provenance.map_or_else(String::new, |provenance| {
             format!(" ({})", provenance.platform)

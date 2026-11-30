@@ -656,7 +656,7 @@ impl DockerApi for BollardDocker {
                 .map_err(BuildError::Digest)?;
             let provenance = piqueld_core::api::BuildProvenance {
                 platform,
-                builder: builder.map(|remote| remote.endpoint.to_string()),
+                builder: builder.map(|remote| remote.endpoint.clone()),
                 base_images: metadata.base_images(),
             };
             let Some(remote) = builder else {

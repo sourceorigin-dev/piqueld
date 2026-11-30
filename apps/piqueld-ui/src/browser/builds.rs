@@ -338,7 +338,8 @@ fn BuildCard(
                                     let endpoint = b
                                         .provenance
                                         .as_ref()
-                                        .and_then(|provenance| provenance.builder.clone());
+                                        .and_then(|provenance| provenance.builder.as_ref())
+                                        .map(ToString::to_string);
                                     view! {
                                         <dt>"Built on"</dt>
                                         <dd>

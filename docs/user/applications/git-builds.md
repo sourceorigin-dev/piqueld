@@ -303,7 +303,7 @@ that built its image also shows how:
   used. A `FROM` tag can move between builds; the digest says which image
   this build started from.
 
-![The builds of welcome, on its Releases tab, with build #1 of its web service expanded: it succeeded in 51.3 seconds, and lists the repository https://github.com/docker/welcome-to-docker.git (main), the Dockerfile, the commit it resolved, and the image it produced](../../images/applications/build-output.png)
+![The builds of welcome, on its Releases tab, with build #1 of its web service expanded: it succeeded in 51.3 seconds, and lists the repository https://github.com/docker/welcome-to-docker.git (main), the Dockerfile, the commit it resolved, the image it produced, that it was built on this host for linux/amd64, and its base image node:22-alpine pinned to a digest](../../images/applications/build-output.png)
 
 With `piquelctl`, `app show` lists each service's source:
 

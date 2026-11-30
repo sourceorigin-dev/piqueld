@@ -728,7 +728,7 @@ impl DockerApi for FakeDocker {
         Ok(SwarmState::Ready)
     }
 
-    /// Builds image `b`s for `linux/amd64` from `alpine:3.20` at digest
+    /// Builds image `b`s for `linux/amd64` from `node:22-alpine` at digest
     /// `a`s, unless the Dockerfile says `build-fails`, and pushes it under a
     /// new tag with a build repository, built on
     /// `tcp://build.example.ts.net:1234`. Build output is not recorded.
@@ -789,19 +789,29 @@ impl DockerApi for FakeDocker {
             gate.pass().await;
         }
         let base = piqueld_core::RepositoryDigest::parse(format!(
-            "docker.io/library/alpine:3.20@sha256:{}",
+            "node:22-alpine@sha256:{}",
             "a".repeat(64)
         ))
         .map_err(|source| DockerError::RequestSource {
             operation: "name the base image",
             source: source.into(),
         })?;
+        let builder = pushed
+            .is_some()
+            .then(|| {
+                piqueld_core::build_machine::BuilderEndpoint::try_from(
+                    "tcp://build.example.ts.net:1234".to_owned(),
+                )
+            })
+            .transpose()
+            .map_err(|source| DockerError::RequestSource {
+                operation: "name the build machine",
+                source: source.into(),
+            })?;
         Ok(crate::Built {
             provenance: piqueld_core::api::BuildProvenance {
                 platform: "linux/amd64".into(),
-                builder: pushed
-                    .is_some()
-                    .then(|| "tcp://build.example.ts.net:1234".into()),
+                builder,
                 base_images: vec![base],
             },
             image: pushed.map_or_else(|| id.into(), piqueld_core::BuiltImage::Pushed),

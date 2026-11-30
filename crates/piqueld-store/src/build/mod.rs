@@ -6,6 +6,7 @@ use piqueld_core::access::Scope;
 use piqueld_core::{
     ApplicationId, BuildInputs, BuiltImage, EnvironmentId, GitCommit,
     api::{BuildLogChunk, BuildLogPage, BuildProvenance, BuildRecord, BuildState, LogStream, Page},
+    build_machine::BuilderEndpoint,
     manifest::ValidatedSource as Source,
 };
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection};
@@ -138,7 +139,11 @@ impl BuildRow {
             .map(|platform| {
                 Ok::<_, StoreError>(BuildProvenance {
                     platform,
-                    builder: self.builder,
+                    builder: self
+                        .builder
+                        .map(BuilderEndpoint::try_from)
+                        .transpose()
+                        .map_err(StoreError::corrupt)?,
                     base_images: self
                         .base_images_json
                         .as_deref()
@@ -351,7 +356,9 @@ impl Store {
         let now = now_ms();
         let provenance = outcome.provenance.as_ref();
         let platform = provenance.map(|provenance| provenance.platform.as_str());
-        let builder = provenance.and_then(|provenance| provenance.builder.as_deref());
+        let builder = provenance
+            .and_then(|provenance| provenance.builder.as_ref())
+            .map(ToString::to_string);
         let base_images = provenance
             .map(|provenance| serde_json::to_string(&provenance.base_images))
             .transpose()

@@ -97,7 +97,9 @@ async fn a_build_machine_image_runs_by_its_repository_digest_and_is_reused() {
         built
             .provenance
             .as_ref()
-            .and_then(|provenance| provenance.builder.as_deref()),
+            .and_then(|provenance| provenance.builder.as_ref())
+            .map(ToString::to_string)
+            .as_deref(),
         Some("tcp://build.example.ts.net:1234")
     );
     let running = || async {

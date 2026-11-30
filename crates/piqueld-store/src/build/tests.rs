@@ -528,7 +528,10 @@ async fn a_build_keeps_how_it_built_its_image() {
     let store = &fixture.store;
     let provenance = BuildProvenance {
         platform: "linux/arm64".into(),
-        builder: Some("tcp://build.example.ts.net:1234".into()),
+        builder: Some(
+            BuilderEndpoint::try_from("tcp://build.example.ts.net:1234".to_owned())
+                .expect("the endpoint parses"),
+        ),
         base_images: vec![
             piqueld_core::RepositoryDigest::parse(format!("alpine:3.20@sha256:{}", hex('a', 64)))
                 .expect("the base image parses"),

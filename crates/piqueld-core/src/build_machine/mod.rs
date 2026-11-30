@@ -29,12 +29,17 @@ pub enum WhenUnavailable {
 /// Where a build machine's `BuildKit` daemon listens: `tcp://host:port`,
 /// without credentials or a path, which `BuildKit` would not use. Displays
 /// as configured.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, utoipa::ToSchema)]
 #[serde(try_from = "String")]
 pub struct BuilderEndpoint(String);
 
+/// A build machine endpoint that is not `tcp://host:port`.
+#[derive(Debug, thiserror::Error)]
+#[error("build.builder must be tcp://host:port")]
+pub struct InvalidBuilderEndpoint;
+
 impl TryFrom<String> for BuilderEndpoint {
-    type Error = &'static str;
+    type Error = InvalidBuilderEndpoint;
     fn try_from(value: String) -> Result<Self, Self::Error> {
         let address = value
             .strip_prefix("tcp://")
@@ -50,7 +55,7 @@ impl TryFrom<String> for BuilderEndpoint {
         if valid {
             Ok(Self(value))
         } else {
-            Err("build.builder must be tcp://host:port")
+            Err(InvalidBuilderEndpoint)
         }
     }
 }
