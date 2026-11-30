@@ -179,7 +179,7 @@ setup-worktree:
 ctl *ARGS:
     @cargo xtask dev ctl "$@"
 
-# Generates the OpenAPI document, client, schemas and reference pages.
+# Generates the OpenAPI document, client, schemas, references and manual pages.
 generate:
     @cargo run --locked --package piqueld --example generate_openapi
     @cargo run --locked --package piquelctl --example cli_reference

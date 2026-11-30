@@ -73,6 +73,9 @@ in
         status = json.loads(machine.succeed("piquelctl --json status"))
         assert status["status"] == "running", status
 
+    with subtest("man finds the daemon's and piquelctl's manual pages"):
+        machine.succeed("man --where piqueld piquelctl")
+
     machine.succeed("systemctl stop piqueld.service")
     current = schema(f"{D}/piqueld.db")
     instance = machine.succeed(f"sqlite3 {D}/piqueld.db 'SELECT instance_id FROM instance_metadata'").strip()

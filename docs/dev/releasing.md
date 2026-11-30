@@ -78,7 +78,9 @@ just publish --dry-run --allow-dirty
 Each GitHub release has the archive the install script,
 [`apps/site/install.sh`](https://github.com/sourceorigin-dev/piqueld/blob/main/apps/site/install.sh),
 downloads, `piqueld-<version>-x86_64-linux.tar.gz`, and its `SHA256SUMS`. The
-archive holds the daemon, with its dashboard, `piquelctl`, the systemd unit
+archive holds the daemon, with its dashboard, `piquelctl`, their manual pages
+from [`man`](https://github.com/sourceorigin-dev/piqueld/tree/main/man), the
+systemd unit
 [`apps/piqueld/piqueld.service`](https://github.com/sourceorigin-dev/piqueld/blob/main/apps/piqueld/piqueld.service),
 and the license. The binaries link musl and OpenSSL statically, so they run on
 any x86_64 Linux: the daemon builds OpenSSL from source for musl targets.
