@@ -429,10 +429,10 @@ test('an application deploys on push by polling or webhook, and an environment o
   await environmentTab(page, 'Settings').click();
   const source = card(page, 'Source');
   // Environments opt in, then follow from their next deployment.
-  await expect(source).toContainText('not opted in');
+  await expect(source).toContainText('Not opted in');
   const optedIn = page.waitForRequest(request => request.method() === 'PUT' && request.url().endsWith('/sync'));
   await source.getByRole('button', { name: 'Deploy on push', exact: true }).click();
   expect((await optedIn).postDataJSON()).toEqual({ enabled: true });
-  await expect(source).toContainText('waiting for a deployment');
+  await expect(source).toContainText('Waiting for a deployment');
   await expect(source.getByRole('button', { name: 'Stop deploying on push', exact: true })).toBeVisible();
 });

@@ -15,7 +15,7 @@ test('an event leads to its operation\'s events and to the requests behind them 
   await expect(kind.getByRole('option', { name: 'environment created', exact: true })).toHaveCount(1);
   await kind.selectOption('environment_created');
   await expect(events).toHaveCount(1);
-  await expect(events.locator('.badge')).toHaveText('environment created');
+  await expect(events.locator('.badge')).toHaveText('Environment created');
   // Every recorded field is behind Details.
   await events.getByRole('button', { name: 'Details', exact: true }).click();
   await expect(events.locator('.event-details')).toContainText('environment_created');
@@ -30,7 +30,7 @@ test('an event leads to its operation\'s events and to the requests behind them 
   // The toolbar shows the filter, whole in its title, and the listed events no longer offer it.
   await expect(page.locator('.filter-chip code')).toHaveAttribute('title', deployed.operation_id);
   await expect(events).toHaveCount(1);
-  await expect(events.locator('.badge')).toHaveText('refresh requested');
+  await expect(events.locator('.badge')).toHaveText('Refresh requested');
   await expect(events.getByRole('button', { name: 'Events of this operation', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: "Show every operation's events", exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard\/events$/);

@@ -212,7 +212,7 @@ server {
   await environment(page, 'notes', 'production');
   await environmentTab(page, 'Events').click();
   await page.getByRole('combobox', { name: 'Event kind', exact: true }).selectOption('command_started');
-  const started = page.locator('article.event', { hasText: 'Command Started' });
+  const started = page.locator('article.event', { hasText: 'Command started' });
   await expect(page.locator('article.event')).toHaveCount(1);
   await shoot(page, 'applications/command-events', started);
   // The terminal fits its screen to the window: size it as `shoot` will

@@ -75,7 +75,7 @@ it, and **Open the diagnostic** opens its page:
 
 - its heading says what went wrong, above its stable error code, such as
   `image_resolution_rejected`;
-- a badge says whether it's **retried automatically** or **needs attention**;
+- a badge says whether it's **Retried automatically** or **Needs attention**;
 - **What to do** says how to fix it, and **What led to it** lists its causes,
   such as the Docker request that failed and its HTTP status;
 - **Where** names its environment, operation and request, and links to its

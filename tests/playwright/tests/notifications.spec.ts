@@ -38,7 +38,7 @@ test('destinations are added, refused with a reason in their dialog, tested, edi
     await expect(dialog).toBeHidden();
     const row = page.getByRole('row', { name: /ops/ });
     await expect(row).toContainText('6 categories · every application');
-    await expect(row).toContainText('enabled');
+    await expect(row).toContainText('Enabled');
 
     await row.getByRole('button', { name: 'Test', exact: true }).click();
     await expect(page.getByText('The test notification was acknowledged.')).toBeVisible();
@@ -84,11 +84,11 @@ test('failed deliveries offer a retry to accounts that operate the daemon', asyn
 
   await page.goto('/dashboard/notifications');
   const deliveries = page.locator('section', { has: page.getByRole('heading', { name: 'Deliveries', exact: true }) });
-  await expect(deliveries.getByRole('row', { name: /HTTP 500/ })).toContainText('failed');
+  await expect(deliveries.getByRole('row', { name: /HTTP 500/ })).toContainText('Failed');
   await expect(deliveries.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(1);
   await deliveries.getByRole('row', { name: /HTTP 500/ }).getByRole('button', { name: 'Retry', exact: true }).click();
   // The list refreshes at once: the delivery is pending again.
-  await expect(deliveries.getByRole('row', { name: /HTTP 500/ })).toContainText('pending');
+  await expect(deliveries.getByRole('row', { name: /HTTP 500/ })).toContainText('Pending');
   await expect(deliveries.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
 
   // Reading the daemon shows a failure, without the retry.

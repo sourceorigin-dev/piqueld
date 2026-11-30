@@ -538,7 +538,7 @@ export async function telemetryGrant(page: Page, app: string, name: string): Pro
   await openEnvironment(page, app, name);
   await environmentTab(page, 'Settings').click();
   const card = page.locator('section.card').filter({ has: page.getByRole('button', { name: 'Grant telemetry', exact: true }) });
-  await expect(card).toContainText('not granted');
+  await expect(card).toContainText('Not granted');
   return card;
 }
 

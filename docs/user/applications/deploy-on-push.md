@@ -205,7 +205,7 @@ instead.
    **Overview** tab. On its **Settings** tab, select **Deploy on push** on its
    **Source** card.
 
-   ![The Settings tab of blog's production environment. Its Source card builds the manifest on branch main, and Deploy on push says Not Opted In, above a Deploy on push button](../../images/applications/environment-sync.png)
+   ![The Settings tab of blog's production environment. Its Source card builds the manifest on branch main, and Deploy on push says Not opted in, above a Deploy on push button](../../images/applications/environment-sync.png)
 
    **Stop deploying on push** opts it out again.
 
@@ -331,7 +331,7 @@ It asks you to confirm every time; in a script, add `--yes`.
 ## Check that it works
 
 Push a commit to `main`, then open the environment. Its **Source** card says
-**following** under **Deploy on push**, and **Last synced** is the commit its
+**Following** under **Deploy on push**, and **Last synced** is the commit its
 last deployment found on `main`. **Last sync check**, on the application's
 **Settings** tab, says when piqueld last listed the repository's branches, or
 why it couldn't.
