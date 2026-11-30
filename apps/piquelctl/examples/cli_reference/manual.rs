@@ -26,9 +26,10 @@ impl Manual {
         ),
         (
             "3",
-            "A conflict: a name matches more than one thing, a plan is blocked, \
-             someone else changed what the command edits, or a newer deployment \
-             replaced the one `wait` waited for.",
+            "The daemon refused the command as a conflict, such as when a name \
+             matches more than one thing, a plan is blocked, someone else changed \
+             what the command edits, or the preview limit is reached. Also when a \
+             newer deployment replaced the one `wait` waited for.",
         ),
         (
             "4",
@@ -140,7 +141,11 @@ impl Manual {
             "Print what a command does and its options: a summary with `-h`, \
              everything with `--help`.",
         );
-        page.definition("-V, --version", "Print the version of `piquelctl`.");
+        page.definition(
+            "-V, --version",
+            "Print the version of `piquelctl`. Only `piquelctl` itself takes it, \
+             not its commands.",
+        );
 
         page.section("COMMANDS");
         page.subcommands(command);

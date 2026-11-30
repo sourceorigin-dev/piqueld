@@ -44,7 +44,7 @@ starts it:
 - It downloads the release's binaries, checks them against the release's
   checksums, and installs `piqueld` and `piquelctl` to `/usr/local/bin`.
 - It installs their manual pages to `/usr/local/share/man`, where `man`
-  finds them.
+  finds them. Releases after 0.1.0 have them.
 - It creates a `piqueld` system user in the `docker` group.
 - It writes the daemon's configuration to `/etc/piqueld/config.toml`, unless
   that file exists. The configuration serves the dashboard on the host's
@@ -419,8 +419,8 @@ action. Once you've signed in, **System status** on the dashboard's
 **Overview** also shows whether Docker and its Swarm are ready, and the
 **Daemon status** page runs the same checks.
 
-The daemon and `piquelctl` each have a manual page, which describes their
-options, files and exit statuses:
+From the release after 0.1.0, the daemon and `piquelctl` each have a manual
+page, which describes their options, files and exit statuses:
 
 ```console
 man piqueld
