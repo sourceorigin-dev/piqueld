@@ -47,6 +47,7 @@ mod secrets;
 mod system;
 mod traffic;
 mod ui;
+mod volumes;
 mod webhooks;
 pub use webhooks::webhook_router;
 
@@ -293,6 +294,7 @@ fn finish_router(
 pub(crate) fn documented_router() -> OpenApiRouter<ApiState> {
     OpenApiRouter::with_openapi(openapi::base_document())
         .merge(editing::router())
+        .merge(volumes::router())
         .merge(auth::router())
         .routes(authenticated!(system::status))
         .routes(authenticated!(system::readiness))
