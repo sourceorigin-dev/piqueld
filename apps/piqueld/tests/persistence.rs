@@ -367,7 +367,7 @@ async fn deployment_history_survives_pruning_and_events_have_independent_retenti
 }
 
 #[tokio::test]
-async fn history_pages_remain_application_scoped_and_newest_first() {
+async fn history_pages_remain_application_scoped_and_break_creation_time_ties_by_id() {
     let directory = tempfile::tempdir().expect("the temporary directory is created");
     let database = directory.path().join("history.db");
     let store = Store::open_unsynced(&database)
@@ -399,8 +399,12 @@ async fn history_pages_remain_application_scoped_and_newest_first() {
             .await
             .expect("request deploy succeeds");
     }
-    expected_deployments.reverse();
+    expected_deployments.sort_unstable_by(|left, right| right.cmp(left));
 
+    sqlx::query("UPDATE operations SET created_at_ms=1")
+        .execute(&mut sqlite::connect(&database).await)
+        .await
+        .expect("the statement executes");
     let deployments = all_pages(async |cursor| {
         store
             .deployments(&env, cursor.as_deref(), 2)

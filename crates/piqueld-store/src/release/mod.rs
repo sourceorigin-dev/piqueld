@@ -163,13 +163,8 @@ impl Store {
         .fetch_all(&mut *snapshot)
         .await
         .map_err(StoreError::database)?;
-        let next_cursor = paging.next_cursor(&mut rows, |row| {
-            CreationCursor {
-                created_at_ms: row.created_at_ms,
-                id: &row.id,
-            }
-            .to_string()
-        });
+        let next_cursor =
+            paging.next_creation_cursor(&mut rows, |row| (row.created_at_ms, row.id.as_str()));
         let mut items = Vec::with_capacity(rows.len());
         for row in rows {
             items.push(row.view(&mut snapshot).await?);

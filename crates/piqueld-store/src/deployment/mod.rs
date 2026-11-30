@@ -30,7 +30,8 @@ struct DeploymentRow {
     release_id: Option<String>,
     /// What started the deployment, in JSON.
     origin_json: String,
-    /// When its operation was created, in Unix milliseconds.
+    /// When it was created, its operation's creation time, in Unix
+    /// milliseconds.
     created_at_ms: i64,
 }
 
@@ -48,7 +49,8 @@ struct SummaryRow {
     git_sha: Option<String>,
     /// Git branch of the source, when known.
     git_branch: Option<String>,
-    /// When its operation was created, in Unix milliseconds.
+    /// When it was created, its operation's creation time, in Unix
+    /// milliseconds.
     created_at_ms: i64,
 }
 
@@ -460,13 +462,8 @@ impl Store {
         .fetch_all(&mut *tx)
         .await
         .map_err(StoreError::database)?;
-        let next_cursor = paging.next_cursor(&mut rows, |row| {
-            CreationCursor {
-                created_at_ms: row.created_at_ms,
-                id: &row.id,
-            }
-            .to_string()
-        });
+        let next_cursor =
+            paging.next_creation_cursor(&mut rows, |row| (row.created_at_ms, row.id.as_str()));
         let flags = Flags::read_on(&mut tx, app).await?;
         let mut items = Vec::with_capacity(rows.len());
         for row in rows {
@@ -535,13 +532,8 @@ impl Store {
         .fetch_all(&mut *tx)
         .await
         .map_err(StoreError::database)?;
-        let next_cursor = paging.next_cursor(&mut rows, |row| {
-            CreationCursor {
-                created_at_ms: row.created_at_ms,
-                id: &row.id,
-            }
-            .to_string()
-        });
+        let next_cursor =
+            paging.next_creation_cursor(&mut rows, |row| (row.created_at_ms, row.id.as_str()));
         let flags = Flags::read_on(&mut tx, app).await?;
         let mut items = Vec::with_capacity(rows.len());
         for row in rows {

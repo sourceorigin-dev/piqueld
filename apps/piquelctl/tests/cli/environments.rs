@@ -659,10 +659,9 @@ fn deployment(state: &str) -> Value {
     })
 }
 
-/// A deployment of `app-notes-01` created before `operation-01` but listed
-/// first, as the only row of a full page: after a restart with the clock
-/// behind, older deployments can have higher IDs, so the newest one can be
-/// off the first page.
+/// A deployment of `app-notes-01` created before `operation-01`, which the
+/// list shows alone, as the only row of a full page: the latest deployment
+/// comes from the environment's detail, never from the list's first row.
 fn listed_first() -> Value {
     let mut older = deployment("succeeded");
     older["operation"]["id"] = json!("operation-09");

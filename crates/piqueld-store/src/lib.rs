@@ -1079,6 +1079,19 @@ impl Paging {
             None
         }
     }
+
+    /// [`Self::next_cursor`] for a list ordered by [`CreationCursor`], whose
+    /// rows give their creation time and ID with `key`.
+    fn next_creation_cursor<R>(
+        self,
+        rows: &mut Vec<R>,
+        key: impl FnOnce(&R) -> (i64, &str),
+    ) -> Option<String> {
+        self.next_cursor(rows, |row| {
+            let (created_at_ms, id) = key(row);
+            CreationCursor { created_at_ms, id }.to_string()
+        })
+    }
 }
 
 /// Where a page of a list ordered newest first by creation time, then by
