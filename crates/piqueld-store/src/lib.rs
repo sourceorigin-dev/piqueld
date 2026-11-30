@@ -1117,8 +1117,9 @@ impl<'a> CreationCursor<'a> {
         id: "",
     };
 
-    /// Reads a page cursor that [`Paging::next_cursor`] wrote from a
-    /// `CreationCursor` whose ID is an `I`, or [`Self::NEWEST`] without one.
+    /// Reads a page cursor [`Paging::next_creation_cursor`] wrote, whose ID
+    /// parses as an `I` (`String` takes any ID), or [`Self::NEWEST`] without
+    /// one.
     /// # Errors
     /// Returns `InvalidInput` without a time and an ID that parses as an `I`.
     fn read<I: FromStr>(cursor: Option<&'a str>) -> Result<Self, StoreError>
