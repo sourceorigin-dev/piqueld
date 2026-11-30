@@ -56,7 +56,8 @@ impl Migration<'_> {
     }
 
     /// The tables its `CREATE TABLE` statements create without `STRICT`:
-    /// the table options after a definition's last `)` don't name it.
+    /// the table options after a definition's last `)` don't name it, or it
+    /// has no definition, as with `CREATE TABLE … AS SELECT`.
     fn loose_tables(&self) -> Vec<String> {
         let code = code(self.sql);
         code.split(';')
@@ -70,7 +71,9 @@ impl Migration<'_> {
                 if !create || word != "TABLE" {
                     return None;
                 }
-                let (_, options) = statement.rsplit_once(')')?;
+                let options = statement
+                    .rsplit_once(')')
+                    .map_or("", |(_, options)| options);
                 let strict = options
                     .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
                     .any(|option| option.eq_ignore_ascii_case("STRICT"));
@@ -152,9 +155,11 @@ mod tests {
                 sql: "-- CREATE TABLE commented(id INTEGER);
                     CREATE TABLE IF NOT EXISTS kept(kind TEXT CHECK(kind IN ('a)', 'b;'))) strict;
                     CREATE TRIGGER t AFTER INSERT ON kept BEGIN DELETE FROM kept; END;
-                    CREATE TABLE loose(id INTEGER) WITHOUT ROWID;",
+                    CREATE TABLE loose(id INTEGER) WITHOUT ROWID;
+                    CREATE TABLE copied AS SELECT 1 AS id;",
             },
         ];
+        assert_eq!(migrations[1].loose_tables(), ["loose", "copied"]);
         assert_eq!(
             Migration::check_strict(&migrations, 2),
             Err(MigrationError::NotStrict {
