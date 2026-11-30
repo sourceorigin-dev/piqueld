@@ -932,7 +932,7 @@ impl Plan {
                             self.diagnostics.push(PlanDiagnostic::new(
                                 ApiErrorCode::ServiceUpdateFailed,
                                 DiagnosticSeverity::Error,
-                                service.name.as_str(),
+                                service.logical_name.as_str(),
                                 found.rollout_failure(),
                             ));
                         }

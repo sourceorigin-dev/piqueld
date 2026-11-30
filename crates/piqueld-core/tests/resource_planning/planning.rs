@@ -261,8 +261,9 @@ fn obsolete_cleanup_is_gated_and_reports_deferred_diagnostics() {
     );
 }
 
-/// The diagnostic names the service by its manifest name and gives Docker's
-/// reason, a desired task's error before the paused update's message.
+/// The diagnostic names the service by its manifest name, as its resource
+/// too, and gives Docker's reason, a desired task's error before the paused
+/// update's message.
 #[test]
 fn failed_convergence_blocks_with_a_service_update_diagnostic() {
     let app = application();
@@ -286,6 +287,7 @@ fn failed_convergence_blocks_with_a_service_update_diagnostic() {
             .find(|diagnostic| diagnostic.code == "service_update_failed")
             .expect("blocking update-failure diagnostic");
         assert_eq!(diagnostic.severity, DiagnosticSeverity::Error);
+        assert_eq!(diagnostic.resource, "web");
         diagnostic.message.clone()
     };
     assert_eq!(
