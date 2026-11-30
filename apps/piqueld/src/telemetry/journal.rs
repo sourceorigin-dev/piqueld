@@ -88,7 +88,56 @@ impl Journal {
             EventKind::OperationSuperseded => Outcome::Superseded,
             EventKind::OperationInterrupted => Outcome::Interrupted,
             EventKind::ReconciliationRequested => Outcome::Requeued,
-            _ => return None,
+            EventKind::ApplicationApplied
+            | EventKind::RefreshRequested
+            | EventKind::DeletionRequested
+            | EventKind::RollbackRequested
+            | EventKind::RollbackUnavailable
+            | EventKind::OperationStarted
+            | EventKind::ManifestFetched
+            | EventKind::TargetResolved
+            | EventKind::TargetPromoted
+            | EventKind::BranchSynced
+            | EventKind::StatusChanged
+            | EventKind::HealthChanged
+            | EventKind::ResourceMutated
+            | EventKind::PlanRecorded
+            | EventKind::ActionStarted
+            | EventKind::ActionRequested
+            | EventKind::ActionRetry
+            | EventKind::ActionProgressed
+            | EventKind::ActionSucceeded
+            | EventKind::ActionFailed
+            | EventKind::ActionOutcomeUnknown
+            | EventKind::ApplicationEdited
+            | EventKind::ApplicationRenamed
+            | EventKind::WebhookSecretGenerated
+            | EventKind::EnvironmentCreated
+            | EventKind::EnvironmentRenamed
+            | EventKind::EnvironmentSourceChanged
+            | EventKind::EnvironmentSyncChanged
+            | EventKind::EnvironmentTelemetryChanged
+            | EventKind::EnvironmentStopped
+            | EventKind::EnvironmentStarted
+            | EventKind::PreviewCreated
+            | EventKind::CommandStarted
+            | EventKind::CommandFinished
+            | EventKind::SecretSaved
+            | EventKind::SecretDeleted
+            | EventKind::SecretAccessChanged
+            | EventKind::SecretValuesDiscarded
+            | EventKind::Diagnostic
+            | EventKind::DependencyHealthChanged
+            | EventKind::DaemonStarted
+            | EventKind::DaemonRolledBack
+            | EventKind::AdminGranted
+            | EventKind::PrivilegedTokenCreated
+            | EventKind::AccessDenialBurst
+            | EventKind::AdminRecoveryIssued
+            | EventKind::OperatorSignInIssued
+            | EventKind::CredentialNewAddress
+            | EventKind::SecretKeyRecovered
+            | EventKind::NotificationDestinationChanged => return None,
         })
     }
 

@@ -628,6 +628,23 @@ pub struct Timeline {
     expected: Vec<ExpectedStep>,
 }
 
+/// The events that change a started action's step.
+#[derive(Clone, Copy)]
+enum ActionEvent {
+    /// The action was requested, or requested again.
+    Requested,
+    /// A rollout reported its tasks.
+    Progressed,
+    /// The action failed and will be retried.
+    Retry,
+    /// The action succeeded.
+    Succeeded,
+    /// The action failed.
+    Failed,
+    /// The action may have run, but nothing says how it ended.
+    OutcomeUnknown,
+}
+
 impl Timeline {
     /// An operation's timeline before any of its events: `forecast`, the
     /// steps of the environment's previous successful operation in their
@@ -672,46 +689,107 @@ impl Timeline {
         let Some(kind) = event.known_kind() else {
             return;
         };
+        self.apply_kind(kind, event);
+    }
+
+    /// Applies `event` of `kind` to the step it concerns, or to the
+    /// timeline itself.
+    fn apply_kind(&mut self, kind: EventKind, event: &Event) {
         match kind {
             EventKind::TargetPromoted => self.promoted_at_ms = Some(event.created_at_ms),
             EventKind::ActionStarted => self.start(event),
-            kind => {
-                let Some(step) = self.action(event) else {
-                    return;
-                };
-                match kind {
-                    EventKind::ActionRequested => {
-                        step.retries = event.retry.unwrap_or(1).saturating_sub(1);
-                        step.state = StepState::Running;
-                    }
-                    EventKind::ActionProgressed => {
-                        if let Some(EventDetail::Rollout {
-                            tasks,
-                            monitor_seconds,
-                        }) = &event.detail
-                        {
-                            step.observe(tasks, *monitor_seconds, event.created_at_ms);
-                        }
-                    }
-                    EventKind::ActionRetry => {
-                        step.state = StepState::Retrying;
-                        step.diagnostic.clone_from(&event.diagnostic);
-                    }
-                    EventKind::ActionSucceeded
-                    | EventKind::ActionFailed
-                    | EventKind::ActionOutcomeUnknown => {
-                        step.state = match kind {
-                            EventKind::ActionSucceeded => StepState::Succeeded,
-                            EventKind::ActionFailed => StepState::Failed,
-                            _ => StepState::Interrupted,
-                        };
-                        step.finished_at_ms = Some(event.created_at_ms);
-                        step.diagnostic.clone_from(&event.diagnostic);
-                    }
-                    _ => {}
-                }
+            EventKind::ActionRequested => self.apply_action(ActionEvent::Requested, event),
+            EventKind::ActionProgressed => self.apply_action(ActionEvent::Progressed, event),
+            EventKind::ActionRetry => self.apply_action(ActionEvent::Retry, event),
+            EventKind::ActionSucceeded => self.apply_action(ActionEvent::Succeeded, event),
+            EventKind::ActionFailed => self.apply_action(ActionEvent::Failed, event),
+            EventKind::ActionOutcomeUnknown => {
+                self.apply_action(ActionEvent::OutcomeUnknown, event);
             }
+            EventKind::ApplicationApplied
+            | EventKind::RefreshRequested
+            | EventKind::DeletionRequested
+            | EventKind::ReconciliationRequested
+            | EventKind::RollbackRequested
+            | EventKind::RollbackUnavailable
+            | EventKind::OperationStarted
+            | EventKind::OperationSucceeded
+            | EventKind::OperationFailed
+            | EventKind::OperationCancelled
+            | EventKind::OperationSuperseded
+            | EventKind::OperationInterrupted
+            | EventKind::ManifestFetched
+            | EventKind::TargetResolved
+            | EventKind::BranchSynced
+            | EventKind::StatusChanged
+            | EventKind::HealthChanged
+            | EventKind::ResourceMutated
+            | EventKind::PlanRecorded
+            | EventKind::ApplicationEdited
+            | EventKind::ApplicationRenamed
+            | EventKind::WebhookSecretGenerated
+            | EventKind::EnvironmentCreated
+            | EventKind::EnvironmentRenamed
+            | EventKind::EnvironmentSourceChanged
+            | EventKind::EnvironmentSyncChanged
+            | EventKind::EnvironmentTelemetryChanged
+            | EventKind::EnvironmentStopped
+            | EventKind::EnvironmentStarted
+            | EventKind::PreviewCreated
+            | EventKind::CommandStarted
+            | EventKind::CommandFinished
+            | EventKind::SecretSaved
+            | EventKind::SecretDeleted
+            | EventKind::SecretAccessChanged
+            | EventKind::SecretValuesDiscarded
+            | EventKind::Diagnostic
+            | EventKind::DependencyHealthChanged
+            | EventKind::DaemonStarted
+            | EventKind::DaemonRolledBack
+            | EventKind::AdminGranted
+            | EventKind::PrivilegedTokenCreated
+            | EventKind::AccessDenialBurst
+            | EventKind::AdminRecoveryIssued
+            | EventKind::OperatorSignInIssued
+            | EventKind::CredentialNewAddress
+            | EventKind::SecretKeyRecovered
+            | EventKind::NotificationDestinationChanged => {}
         }
+    }
+
+    /// Applies `action` to the step `event` belongs to, if it started.
+    fn apply_action(&mut self, action: ActionEvent, event: &Event) {
+        let Some(step) = self.action(event) else {
+            return;
+        };
+        let outcome = match action {
+            ActionEvent::Requested => {
+                step.retries = event.retry.unwrap_or(1).saturating_sub(1);
+                step.state = StepState::Running;
+                return;
+            }
+            ActionEvent::Progressed => {
+                if let Some(EventDetail::Rollout {
+                    tasks,
+                    monitor_seconds,
+                }) = &event.detail
+                {
+                    step.observe(tasks, *monitor_seconds, event.created_at_ms);
+                }
+                return;
+            }
+            ActionEvent::Retry => {
+                step.state = StepState::Retrying;
+                step.diagnostic.clone_from(&event.diagnostic);
+                return;
+            }
+            ActionEvent::Succeeded => StepState::Succeeded,
+            ActionEvent::Failed => StepState::Failed,
+            ActionEvent::OutcomeUnknown => StepState::Interrupted,
+        };
+        step.state = outcome;
+        step.finished_at_ms = Some(event.created_at_ms);
+        step.diagnostic.clone_from(&event.diagnostic);
     }
 
     /// Updates the operation as read after its events changed it. Once it is

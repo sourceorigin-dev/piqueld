@@ -89,7 +89,31 @@ pub async fn run() -> ExitCode {
             cli::Command::Preview {
                 command: previews::PreviewCommand::Exec(args),
             } => return run_with_timeout(&cli, args.run(&client)).await,
-            _ => {
+            cli::Command::Logout
+            | cli::Command::Whoami
+            | cli::Command::Account { .. }
+            | cli::Command::Token { .. }
+            | cli::Command::Audit(_)
+            | cli::Command::RecoverAdmin
+            | cli::Command::SignInLink
+            | cli::Command::SetupLink { .. }
+            | cli::Command::Profiles
+            | cli::Command::Completions { .. }
+            | cli::Command::Secrets { .. }
+            | cli::Command::Notification { .. }
+            | cli::Command::Volume { .. }
+            | cli::Command::Status
+            | cli::Command::Resources
+            | cli::Command::Settings { .. }
+            | cli::Command::Dns { .. }
+            | cli::Command::Builder { .. }
+            | cli::Command::App { .. }
+            | cli::Command::Env { .. }
+            | cli::Command::Preview { .. }
+            | cli::Command::Build(_)
+            | cli::Command::Operation(_)
+            | cli::Command::Analytics(_)
+            | cli::Command::Event { .. } => {
                 let command = Box::pin(commands::run(&cli, &client, &mut console));
                 run_with_timeout(&cli, command).await?;
             }

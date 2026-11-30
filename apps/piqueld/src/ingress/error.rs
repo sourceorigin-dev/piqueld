@@ -386,7 +386,85 @@ impl IngressError {
         match self {
             Self::Unmet(unmet) => Some(unmet),
             Self::Stage { source, .. } | Self::ReplacementFailed(source) => source.unmet(),
-            _ => None,
+            IngressError::Store(_)
+            | IngressError::Docker(_)
+            | IngressError::Caddy(_)
+            | IngressError::Io(_)
+            | IngressError::Json(_)
+            | IngressError::PrivateFile(_)
+            | IngressError::Clock(_)
+            | IngressError::AcmeClient(_)
+            | IngressError::Dns(_)
+            | IngressError::Zone(_)
+            | IngressError::Propagation(_)
+            | IngressError::Control(_)
+            | IngressError::TailnetOverlap(_)
+            | IngressError::Probe(_)
+            | IngressError::Socket(_)
+            | IngressError::DecodeResponse(_)
+            | IngressError::ListContainers(_)
+            | IngressError::StopContainer { .. }
+            | IngressError::BindTraffic(_)
+            | IngressError::ApplicationNetwork { .. }
+            | IngressError::NodeStatus(_)
+            | IngressError::RemoveAuthKey(_)
+            | IngressError::RemoveTunnelCredentials(_)
+            | IngressError::CloudflaredMissing
+            | IngressError::CloudflaredStopped
+            | IngressError::CloudflaredNoHealth
+            | IngressError::JournalDns(_)
+            | IngressError::NotOwned
+            | IngressError::NetworkIdMissing
+            | IngressError::ContainerIdMissing
+            | IngressError::EdgeNotReady
+            | IngressError::EdgeNoSubnet
+            | IngressError::EdgeConflict
+            | IngressError::GatewayStopped
+            | IngressError::GatewayDisappeared
+            | IngressError::NoEdgeAddress
+            | IngressError::DecodeEdgeAddress(_)
+            | IngressError::IngressNetworkNotReady
+            | IngressError::IngressNetworkOwnership
+            | IngressError::IngressNetworkKind
+            | IngressError::IngressNetworkNoSubnet
+            | IngressError::DecodeSubnet { .. }
+            | IngressError::PullTimedOut { .. }
+            | IngressError::ReplaceNotRunning { .. }
+            | IngressError::SwitchBlocked { .. }
+            | IngressError::RollbackFailed { .. }
+            | IngressError::ValidationDiagnostics(_)
+            | IngressError::ValidationFailed { .. }
+            | IngressError::CaddyNotReady
+            | IngressError::ContainerField { .. }
+            | IngressError::RestartPolicy
+            | IngressError::HostConfiguration { .. }
+            | IngressError::PortBindings
+            | IngressError::EnvironmentAbsent
+            | IngressError::SpecEnvironmentAbsent
+            | IngressError::EnvironmentConflict
+            | IngressError::Privileged
+            | IngressError::NoPrivateKey
+            | IngressError::DecodeCertificate(_)
+            | IngressError::AcmeShutdown { .. }
+            | IngressError::AcmeTimedOut { .. }
+            | IngressError::Acme { .. }
+            | IngressError::SigningRequest(_)
+            | IngressError::DeleteCertificate(_)
+            | IngressError::DeleteLeftoverChallenge(_)
+            | IngressError::NoAuthorization
+            | IngressError::NoDns01Challenge
+            | IngressError::Shutdown
+            | IngressError::AuthorizationStatus { .. }
+            | IngressError::OrderNotReady { .. }
+            | IngressError::DecodeAccount(_)
+            | IngressError::NoServedHostname
+            | IngressError::RouteCheckTimedOut(_)
+            | IngressError::Resolve { .. }
+            | IngressError::DnsMismatch { .. }
+            | IngressError::ProxyRelay(_)
+            | IngressError::ProbeStatus(_)
+            | IngressError::ProbeBody
+            | IngressError::OtherGateway => None,
         }
     }
 
