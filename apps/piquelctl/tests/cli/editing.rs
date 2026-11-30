@@ -546,6 +546,26 @@ fn git_build_flags_are_refused_on_an_image_service() {
 }
 
 #[test]
+fn registry_credentials_are_refused_on_a_git_service() {
+    let output = support::command()
+        .args(["--json", "app", "service", "add", "app-notes-01", "worker"])
+        .args(["--git", "https://github.com/example/notes.git"])
+        .args(["--credentials", "ghcr"])
+        .output()
+        .expect("the command runs");
+    assert_eq!(output.status.code(), Some(2));
+    let error = support::json_error(&output);
+    assert_eq!(error["code"], "usage");
+    assert!(
+        error["message"]
+            .as_str()
+            .expect("the value is a string")
+            .contains("--credentials"),
+        "{error}"
+    );
+}
+
+#[test]
 fn image_sources_keep_set_or_clear_their_credentials() {
     let image = |flags: &[&'static str]| {
         let mut arguments = vec![

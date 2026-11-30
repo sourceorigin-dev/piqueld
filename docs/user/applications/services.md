@@ -492,7 +492,9 @@ health check.
   and deploy again.
 - **The deployment fails with `image_resolution_rejected`.** The registry
   refused the pull: check the image reference, and that the login in the
-  credentials secret may read it.
+  credentials secret may read it. Until PQD-205 is fixed, a password with
+  characters such as `~`, `?` or `>`, or non-ASCII characters, may not reach
+  the registry: use an access token, or a password without them.
 - **A promotion or restore fails with `image_unavailable`, naming a private
   image.** Image cleanup never removes pulled images, so the image was removed
   outside piqueld, and a promotion or restore pulls it again without a login.
@@ -502,7 +504,10 @@ health check.
   ```console
   docker login ghcr.io
   docker pull ghcr.io/example/notes-web@sha256:<digest>
+  docker logout ghcr.io
   ```
+
+  `docker logout` removes the login, so the host keeps none.
 - **Validation fails with `registry_credentials_generated`.** The image
   source's `credentials` names a secret that `spec.secrets` generates. Name a
   stored secret instead.

@@ -37,32 +37,34 @@ when it opens and on demand, showing each with its next step.
 Applications also has a clickable directory with each application's health (its
 least healthy environment) and last deployment time.
 
-An application's page holds its shared configuration and history across all
-of its environments. Saving changes future deployments of every environment;
+An application's page holds its shared configuration and history across all of
+its environments. Saving changes future deployments of every environment;
 running deployments keep their captured configuration. Its first tab,
-**Overview**, lists the environments under **Environments** with their health and latest deployment, deploys any one
-of them, and creates new ones, including for an application with no
-environments. Clicking anywhere on an environment's row opens its own page,
+**Overview**, lists the environments under **Environments** with their health
+and latest deployment, deploys any one of them, and creates new ones, including
+for an application with no environments. Clicking anywhere on an environment's
+row opens its own page,
 `/dashboard/applications/<app>/environments/<environment>`, with a breadcrumb
 back to the application. Its Overview shows the runtime status; its other tabs
 are Deployments, Logs, [Traffic](operations/traffic.md), Terminal, Events, and
 Settings, which holds the environment's variables, secrets and source, and
-renames or deletes the environment. The **Mounted secrets** card on its Settings tab lists each secret the
-manifest it deploys mounts or pulls an image with, and where the value comes from: generated for the
-environment, the application's secret store (with its version), missing from the
-store, which would fail the next deploy with `secret_missing`, not allowed by the
-secret's access list, which would fail it with `secret_access_denied`, or discarded by key recovery, which fails it with
-`secret_unavailable` until the value is replaced. A promoted environment not
-promoted into yet lists what the release its source runs mounts. Below it, the
-application's secret store works as on the application's Configuration tab, limited to the
-secrets this environment may mount or mounts; a new secret saved there may be mounted by
-this environment only, unless its access is changed. Then the environment's generated values
-can be regenerated for the next deployment, or deleted so a later deployment
-generates new ones. Deletion confirms the environment
-name, retains its Docker volumes, and leaves the application and other
-environments intact; **Retry deletion** resumes cleanup when needed. An
-environment page whose environment no longer exists says so rather than showing
-another environment.
+renames or deletes the environment. The **Mounted secrets** card on its Settings
+tab lists each secret the manifest it deploys mounts or pulls an image with, and
+where the value comes from: generated for the environment, the application's
+secret store (with its version), missing from the store, which would fail the
+next deploy with `secret_missing`, not allowed by the secret's access list,
+which would fail it with `secret_access_denied`, or discarded by key recovery,
+which fails it with `secret_unavailable` until the value is replaced. A promoted
+environment not promoted into yet lists what the release its source runs mounts.
+Below it, the application's secret store works as on the application's
+Configuration tab, limited to the secrets this environment may mount or mounts;
+a new secret saved there may be mounted by this environment only, unless its
+access is changed. Then the environment's generated values can be regenerated
+for the next deployment, or deleted so a later deployment generates new ones.
+Deletion confirms the environment name, retains its Docker volumes, and leaves
+the application and other environments intact; **Retry deletion** resumes
+cleanup when needed. An environment page whose environment no longer exists says
+so rather than showing another environment.
 
 The **Terminal** tab of an environment or preview runs a one-off command in a
 running task of one of its services, like

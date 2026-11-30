@@ -449,10 +449,10 @@ it discards every value, after which you store new ones and deploy.
 
 ## Troubleshooting
 
-- **The deployment fails with `secret_missing`.** It mounts, or pulls an
-  image with, a stored secret with no value, often a misspelled name: `env show` reports it as
-  `not set in the application store`. Store it, or fix the name, then deploy
-  again. Running services are not changed.
+- **The deployment fails with `secret_missing`.** It mounts, or pulls an image
+  with, a stored secret with no value, often a misspelled name: `env show`
+  reports it as `not set in the application store`. Store it, or fix the name,
+  then deploy again. Running services are not changed.
 - **The deployment fails with `secret_access_denied`.** The environment may not
   mount that stored secret, and `env show` reports it as
   `application store, not allowed here`.

@@ -212,7 +212,7 @@ struct NewSourceFlags {
     /// Build this Git repository with Docker instead of running an image.
     /// It takes a clone URL, a path on the daemon's host, or `self`: the
     /// manifest's own repository, at the commit the manifest was read from.
-    #[arg(long, value_name = "URL|self")]
+    #[arg(long, value_name = "URL|self", conflicts_with = "credentials")]
     git: Option<BuildRepository>,
     /// How the repository is built.
     #[command(flatten)]
