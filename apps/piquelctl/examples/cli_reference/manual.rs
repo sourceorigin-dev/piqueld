@@ -28,7 +28,7 @@ impl Manual {
             "3",
             "A conflict: a name matches more than one thing, a plan is blocked, \
              someone else changed what the command edits, or a newer deployment \
-             replaced the one it waited for.",
+             replaced the one `wait` waited for.",
         ),
         (
             "4",

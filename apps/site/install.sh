@@ -124,7 +124,7 @@ plan() {
     say "    $release,"
     say "    and check it against the release's SHA256SUMS."
     say "  - Install piqueld and piquelctl to $prefix,"
-    say "    and their manual pages to $man."
+    say "    and their manual pages, when the release has them, to $man."
     getent passwd piqueld >/dev/null ||
         say "  - Create the piqueld system user, in the docker group."
     if [ -e "$config" ]; then

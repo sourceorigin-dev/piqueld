@@ -41,15 +41,18 @@ impl Manual {
         page.section("SIGNALS");
         page.definition(
             "SIGTERM, SIGINT",
-            "Stop the daemon. It finishes the requests it is serving and stops its \
-             work, within a deadline, then exits. A second signal makes it exit at \
-             once. The applications it deployed keep running in Docker.",
+            "Stop the daemon once it has started. It finishes the requests it is \
+             serving and stops its work, within a deadline, then exits. A second \
+             signal makes it exit at once. While it starts, and during a command, \
+             a signal ends it at once. The applications it deployed keep running \
+             in Docker.",
         );
 
         page.section("EXIT STATUS");
         page.definition(
             "0",
-            "The daemon stopped after a signal, or the command succeeded.",
+            "The daemon stopped after a signal, once it had started, or the \
+             command succeeded.",
         );
         page.definition(
             "1",
@@ -58,6 +61,18 @@ impl Manual {
              stopped it.",
         );
         page.definition("2", "The command line is invalid.");
+
+        page.section("ENVIRONMENT");
+        page.definition(
+            "RUST_LOG",
+            "Which logs the daemon writes, as a filter such as `debug` or \
+             `piqueld=debug,info`. Defaults to `info`.",
+        );
+        page.definition(
+            "CREDENTIALS_DIRECTORY",
+            "The directory that relative `_file` settings are read from, which \
+             systemd's `LoadCredential=` sets.",
+        );
 
         page.section("FILES");
         page.definition(

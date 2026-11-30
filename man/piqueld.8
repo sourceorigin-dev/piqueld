@@ -2,6 +2,7 @@
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
 .TH PIQUELD 8 "" piqueld "System Manager's Manual"
+.nr HY 0
 .SH NAME
 piqueld \- open\-source deployment for one Linux server
 .SH SYNOPSIS
@@ -85,17 +86,24 @@ Run it as the daemon\*(Aqs user while the daemon is stopped, such as before each
 .SH SIGNALS
 .TP
 \fBSIGTERM, SIGINT\fR
-Stop the daemon. It finishes the requests it is serving and stops its work, within a deadline, then exits. A second signal makes it exit at once. The applications it deployed keep running in Docker.
+Stop the daemon once it has started. It finishes the requests it is serving and stops its work, within a deadline, then exits. A second signal makes it exit at once. While it starts, and during a command, a signal ends it at once. The applications it deployed keep running in Docker.
 .SH "EXIT STATUS"
 .TP
 \fB0\fR
-The daemon stopped after a signal, or the command succeeded.
+The daemon stopped after a signal, once it had started, or the command succeeded.
 .TP
 \fB1\fR
 The daemon or the command failed, and standard error says why. Also when the daemon didn\*(Aqt stop within its deadline, or a second signal stopped it.
 .TP
 \fB2\fR
 The command line is invalid.
+.SH ENVIRONMENT
+.TP
+\fBRUST_LOG\fR
+Which logs the daemon writes, as a filter such as \fBdebug\fR or \fBpiqueld=debug,info\fR. Defaults to \fBinfo\fR.
+.TP
+\fBCREDENTIALS_DIRECTORY\fR
+The directory that relative \fB_file\fR settings are read from, which systemd\*(Aqs \fBLoadCredential=\fR sets.
 .SH FILES
 .TP
 \fB/etc/piqueld/config.toml\fR

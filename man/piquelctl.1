@@ -2,6 +2,7 @@
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
 .TH PIQUELCTL 1 "" piquelctl "General Commands Manual"
+.nr HY 0
 .SH NAME
 piquelctl \- command\-line client for piqueld
 .SH SYNOPSIS
@@ -197,7 +198,7 @@ The command failed for a reason no other status names.
 The command line, its input or the connection\*(Aqs configuration is invalid, or you didn\*(Aqt confirm the action.
 .TP
 \fB3\fR
-A conflict: a name matches more than one thing, a plan is blocked, someone else changed what the command edits, or a newer deployment replaced the one it waited for.
+A conflict: a name matches more than one thing, a plan is blocked, someone else changed what the command edits, or a newer deployment replaced the one \fBwait\fR waited for.
 .TP
 \fB4\fR
 The daemon couldn\*(Aqt be reached or is overloaded, or the command ran out of time. Work the daemon had started goes on.

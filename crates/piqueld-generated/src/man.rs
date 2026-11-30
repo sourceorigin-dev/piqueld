@@ -48,7 +48,8 @@ impl ManPage {
 
     /// Starts the page of the program `command` in `section`: a comment
     /// telling readers not to edit it and naming `source`, then its header,
-    /// and its NAME, SYNOPSIS and DESCRIPTION sections. `summary` describes
+    /// with hyphenation off so paths and names stay whole, and its NAME,
+    /// SYNOPSIS and DESCRIPTION sections. `summary` describes
     /// the program in NAME, in lower case without a full stop.
     #[must_use]
     pub fn new(source: &str, command: &CommandHelp, section: Section, summary: &str) -> Self {
@@ -69,6 +70,7 @@ impl ManPage {
                 section.title(),
             ],
         );
+        page.roff.control("nr", ["HY", "0"]);
         page.section("NAME");
         page.roff.text([roman(format!("{name} - {summary}"))]);
         page.section("SYNOPSIS");
@@ -330,6 +332,7 @@ mod tests {
         assert_eq!(
             page(),
             r#"TOOL 8 "" tool "System Manager's Manual"
+.nr HY 0
 .SH NAME
 tool \- a tool
 .SH SYNOPSIS
