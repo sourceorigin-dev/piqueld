@@ -60,3 +60,57 @@ async fn settings_change_and_reset_unless_unknown_unavailable_or_out_of_range() 
     }
     assert_eq!(store.settings().reconciliation.scan_interval_seconds, 60);
 }
+
+/// A setting the configuration file sets reports that source, and the API
+/// refuses to change or reset it with `setting_configured`, saying where to
+/// change it.
+#[tokio::test]
+async fn a_configured_setting_is_refused_with_its_source() {
+    let temp = tempfile::tempdir().expect("the temporary directory is created");
+    let store = Arc::new(
+        Store::open_unsynced(database(&temp))
+            .await
+            .expect("the store opens"),
+    );
+    let (_runtime, state) =
+        contract_state(&temp, Arc::clone(&store), &DaemonConfig::default()).await;
+    let server = Server::tcp(router(state, FakeAuth)).await;
+    let client = server.client();
+    client
+        .put_setting("retention.event_days", serde_json::json!(7))
+        .await
+        .expect("the setting is changed");
+    let configured = DaemonConfig::from_toml("[settings.retention]\nevent_days = 30")
+        .expect("the configuration parses")
+        .settings;
+    store.configure_settings(configured, std::collections::BTreeSet::new());
+
+    let setting = store
+        .setting_views()
+        .into_iter()
+        .find(|setting| setting.key == "retention.event_days")
+        .expect("the setting is listed");
+    assert_eq!(
+        (setting.value, setting.source),
+        (
+            serde_json::json!(30),
+            piqueld_core::api::SettingSource::Configured
+        )
+    );
+    for refused in [
+        client
+            .put_setting("retention.event_days", serde_json::json!(1))
+            .await,
+        client.reset_setting("retention.event_days").await,
+    ] {
+        let refused = refused.expect_err("the change is refused");
+        let message = refused.to_string();
+        assert!(message.contains("configuration file"), "{message}");
+        let error = api_error(refused);
+        assert_eq!(
+            (error.status, error.code.as_str()),
+            (409, "setting_configured")
+        );
+    }
+    assert_eq!(store.settings().retention.event_days, 30);
+}

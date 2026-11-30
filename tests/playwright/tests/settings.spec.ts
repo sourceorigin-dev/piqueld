@@ -131,6 +131,13 @@ test('daemon settings change in their fields, say why a value is refused, and re
   await expect(unavailable).toContainText('Applies only with a build machine');
   await expect(unavailable.getByRole('combobox')).toHaveCount(0);
 
+  // One the configuration file sets has no field and no reset, and says so.
+  const upload = row('snapshots.max_upload_bytes');
+  await expect(upload).toContainText('Set in the configuration file');
+  await expect(upload).toContainText('134217728');
+  await expect(upload.getByRole('textbox')).toHaveCount(0);
+  await expect(upload.getByRole('button', { name: /^Reset/ })).toBeHidden();
+
   // A change made elsewhere doesn't replace what is being typed: Escape
   // then shows it.
   await days.fill('45');

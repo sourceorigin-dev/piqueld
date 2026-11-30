@@ -100,7 +100,8 @@ settings are your installation's policy, such as how long history is kept.
 Change them with `piquelctl settings set`, the dashboard's **Settings** page,
 or the API, while the daemon runs; see
 [changing daemon settings](../operations/settings.md). The daemon's
-[configuration file](configuration-settings.md) doesn't set them.
+[configuration file](configuration-settings.md) can fix them instead, in its
+`[settings]` table.
 
 Each setting is named by its key, `section.setting`, as `piquelctl settings`
 names it: `retention.event_days` is the `event_days` setting of the

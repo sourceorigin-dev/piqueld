@@ -440,8 +440,8 @@ impl From<piqueld_store::DestinationError> for ApiError {
 
 impl From<piqueld_core::settings::SettingError> for ApiError {
     /// Refuses a setting change: 404 for an unknown setting, 409 for one
-    /// this installation lacks what it needs for, 422 for a value it
-    /// doesn't take.
+    /// the configuration file sets or this installation lacks what it needs
+    /// for, 422 for a value it doesn't take.
     fn from(error: piqueld_core::settings::SettingError) -> Self {
         use piqueld_core::settings::SettingError;
         let (status, code) = match error {
@@ -449,6 +449,7 @@ impl From<piqueld_core::settings::SettingError> for ApiError {
             SettingError::Unavailable { .. } => {
                 (StatusCode::CONFLICT, ApiErrorCode::SettingUnavailable)
             }
+            SettingError::Configured(_) => (StatusCode::CONFLICT, ApiErrorCode::SettingConfigured),
             SettingError::Invalid { .. } => (
                 StatusCode::UNPROCESSABLE_ENTITY,
                 ApiErrorCode::SettingInvalid,

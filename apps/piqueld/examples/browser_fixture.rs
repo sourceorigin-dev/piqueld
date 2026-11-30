@@ -223,10 +223,12 @@ async fn main() -> anyhow::Result<()> {
     let setup = dir.join("setup-link");
     auth.prepare_setup(&setup).await?;
     let config = piqueld_config::DaemonConfig::from_toml(&format!(
-        "[server]\ndata_dir = '{}'\nruntime_dir = '{}'\n[auth]\npublic_url = '{origin}'",
+        "[server]\ndata_dir = '{}'\nruntime_dir = '{}'\n[auth]\npublic_url = '{origin}'\n\
+         [settings.snapshots]\nmax_upload_bytes = 134217728",
         dir.join("data").display(),
         dir.display()
     ))?;
+    store.configure_settings(config.settings.clone(), config.requirements());
     let sources = Arc::new(Sources::open(&dir).await?);
     let (state, mut controller) = Backend::from_env().serve(store, sources)?;
     let state = state.with_configuration(&config);

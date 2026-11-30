@@ -676,6 +676,7 @@
           "preview_limit_reached",
           "setting_unknown",
           "setting_unavailable",
+          "setting_configured",
           "setting_invalid",
           "preview_limits_defaulted",
           "preview_replicas_capped",
@@ -13414,7 +13415,8 @@
         "description": "Where a daemon setting's value comes from.",
         "enum": [
           "default",
-          "changed"
+          "changed",
+          "configured"
         ],
         "type": "string"
       },

@@ -23,7 +23,7 @@ pub use tunnel::{TunnelConfig, TunnelConfigError, TunnelCredentials};
 
 use piqueld_core::TomlDiagnostic;
 use piqueld_core::names::{DNS_LABEL, is_label};
-use piqueld_core::settings::Requirement;
+use piqueld_core::settings::{ConfiguredSettings, Requirement};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -62,9 +62,9 @@ pub(crate) use schema_from_raw;
 /// says otherwise. The daemon reads the file once at startup, so restart it
 /// to apply a change.
 ///
-/// Daemon settings, such as how long history is kept, aren't set here:
-/// `piquelctl settings`, the API and the dashboard change them while the
-/// daemon runs.
+/// Daemon settings, such as how long history is kept, change while the
+/// daemon runs, through `piquelctl settings`, the API and the dashboard,
+/// unless `settings` sets them here.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DaemonConfig {
@@ -95,6 +95,18 @@ pub struct DaemonConfig {
     /// The disk space Git checkouts may take.
     #[serde(default)]
     pub checkouts: CheckoutsConfig,
+    /// Daemon settings this file fixes, by section: `retention.event_days`
+    /// is `event_days` under `[settings.retention]`. The API, `piquelctl
+    /// settings` and the dashboard show such a setting as set in the
+    /// configuration file, and can't change it. One this file doesn't set
+    /// keeps the value set through the API, else its default; a value set
+    /// through the API applies again once this file no longer sets it.
+    /// Each value is checked as the API checks a change: an unknown setting,
+    /// a value it doesn't take, or one needing what the installation lacks,
+    /// such as `build.unavailable` without a build machine, fails the file.
+    #[serde(default)]
+    #[schema(value_type = piqueld_core::settings::Settings)]
+    pub settings: ConfiguredSettings,
 }
 
 impl DaemonConfig {
@@ -182,9 +194,12 @@ impl DaemonConfig {
     /// Checks cross-field and range invariants that serde cannot express:
     /// non-zero ports, distinct absolute state directories, a data directory
     /// Docker can bind-mount, the public origin, the Docker socket path,
-    /// and `server.allowed_hosts` DNS hostname syntax.
+    /// `server.allowed_hosts` DNS hostname syntax, and the daemon settings.
     fn validate(&self) -> Result<(), ConfigError> {
         self.telemetry.validate()?;
+        self.settings
+            .check(&self.requirements())
+            .map_err(|error| ConfigError::Invalid(format!("[settings]: {error}")))?;
         for (name, path) in [
             ("server.data_dir", &self.server.data_dir),
             ("server.runtime_dir", &self.server.runtime_dir),

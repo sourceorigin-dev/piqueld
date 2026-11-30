@@ -225,6 +225,9 @@ pub enum SettingSource {
     Default,
     /// Changed through the API, `piquelctl settings set` or the dashboard.
     Changed,
+    /// Set in the daemon's configuration file, which fixes it: the API,
+    /// `piquelctl settings` and the dashboard can't change it.
+    Configured,
 }
 
 impl SettingSource {
@@ -234,6 +237,7 @@ impl SettingSource {
         match self {
             Self::Default => "default",
             Self::Changed => "changed",
+            Self::Configured => "configuration file",
         }
     }
 }

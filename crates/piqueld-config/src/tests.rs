@@ -397,3 +397,50 @@ fn public_urls_are_https_origins_or_localhost() {
             .expect_err("`AuthConfig::validate_origin` should be rejected");
     }
 }
+
+/// `[settings]` sets daemon settings by section, and fails the file, naming
+/// the setting, for a value the API would refuse.
+#[test]
+fn daemon_settings_are_checked_as_the_api_checks_them() {
+    let config = DaemonConfig::from_toml(
+        "[build]\nbuilder = 'tcp://build.example.ts.net:1234'\n\
+         repository = 'build.example.ts.net:5000/piqueld'\n\
+         [settings.retention]\nfinished_operation_days = 30\n\
+         [settings.build]\nunavailable = 'local'",
+    )
+    .expect("the daemon settings parse");
+    let expected: ConfiguredSettings = serde_json::from_value(serde_json::json!({
+        "retention": { "finished_operation_days": 30 },
+        "build": { "unavailable": "local" },
+    }))
+    .expect("the settings parse");
+    assert_eq!(config.settings, expected);
+    for (document, named) in [
+        (
+            "[settings.retention]\nkept_days = 30",
+            "retention.kept_days",
+        ),
+        (
+            "[settings.retention]\naudit_days = 'long'",
+            "retention.audit_days",
+        ),
+        (
+            "[settings.retention]\naudit_days = -1",
+            "retention.audit_days",
+        ),
+        (
+            "[settings.reconciliation]\nscan_interval_seconds = 0",
+            "reconciliation.scan_interval_seconds",
+        ),
+        (
+            "[settings.build]\nunavailable = 'local'",
+            "build.unavailable",
+        ),
+    ] {
+        let error = DaemonConfig::from_toml(document).expect_err(document);
+        assert!(
+            matches!(&error, ConfigError::Invalid(message) if message.contains(named)),
+            "{document}: {error:?}"
+        );
+    }
+}
