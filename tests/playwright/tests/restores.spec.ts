@@ -19,8 +19,8 @@ test('an earlier deployment is restored from the deployment history', async ({ p
     succeeded_at_ms: Date.now(),
     current_target: true,
   };
-  // After a restart with the clock behind, the earlier deployment has the
-  // higher ID and lists first: the daemon still names the restore latest.
+  // The earlier deployment lists first, but the environment's detail names
+  // the restore latest: the dashboard never takes the list's first row.
   await serveDeployments(page, env, () => ({ items: [succeeded, restore], next_cursor: null }));
   await rewrite(page, `/api/v1/environments/${env}/detail`, data => {
     data.latest_operation = restore.operation;
@@ -78,8 +78,8 @@ test('the current deployment is offered for restore after a newer one failed', a
     current_target: false,
     last_successful: false,
   };
-  // Listed below the earlier one, as after a restart with the clock behind:
-  // the daemon still names it latest.
+  // Listed below the earlier one, but the environment's detail names it
+  // latest.
   await serveDeployments(page, env, () => ({ items: [current, failed], next_cursor: null }));
   await rewrite(page, `/api/v1/environments/${env}/detail`, data => {
     data.latest_operation = failed.operation;

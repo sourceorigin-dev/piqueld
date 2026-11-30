@@ -182,10 +182,8 @@ fn not_found(environment: &EnvironmentView, id: &str) -> impl FnOnce(ClientError
     }
 }
 
-/// `environment`'s latest deployment, if any: its latest operation unless
-/// that deletes it. The daemon picks it by creation time, so it need not be
-/// the first row of the deployment list, which pages by ID: after a restart
-/// with the clock behind, an older deployment can have the higher ID.
+/// `environment`'s latest deployment, if any: the latest operation its
+/// detail names, unless that deletes it.
 pub(crate) async fn latest_deployment(
     client: &Client,
     environment: &EnvironmentView,

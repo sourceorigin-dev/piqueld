@@ -3,6 +3,7 @@
 use crate::EnvironmentId;
 use crate::names::{compared_as_string, string_enum};
 use serde::{Deserialize, Serialize};
+use std::cmp::Reverse;
 use utoipa::ToSchema;
 
 string_enum! {
@@ -148,6 +149,13 @@ impl Operation {
             .into_iter()
             .chain(retained.iter().cloned())
             .collect()
+    }
+
+    /// Sort key listing operations newest first by creation time, then by
+    /// highest ID, the order the daemon lists deployments in.
+    #[must_use]
+    pub fn newest_first(&self) -> Reverse<(i64, &str)> {
+        Reverse((self.created_at_ms, self.id.as_str()))
     }
 
     /// How the operation failed, as `code: message`, either one alone, or

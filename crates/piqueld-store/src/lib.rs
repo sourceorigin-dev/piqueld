@@ -84,6 +84,7 @@ use std::{
     error::Error as StdError,
     fs,
     path::Path,
+    str::FromStr,
     sync::atomic::{AtomicI64, Ordering},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -1077,6 +1078,69 @@ impl Paging {
         } else {
             None
         }
+    }
+
+    /// [`Self::next_cursor`] for a list ordered by [`CreationCursor`], whose
+    /// rows give their creation time and ID with `key`.
+    fn next_creation_cursor<R>(
+        self,
+        rows: &mut Vec<R>,
+        key: impl FnOnce(&R) -> (i64, &str),
+    ) -> Option<String> {
+        self.next_cursor(rows, |row| {
+            let (created_at_ms, id) = key(row);
+            CreationCursor { created_at_ms, id }.to_string()
+        })
+    }
+}
+
+/// Where a page of a list ordered newest first by creation time, then by
+/// highest ID, resumes, written `<created_at_ms>:<id>` in the page cursor:
+/// after the row created at `created_at_ms` with ID `id`.
+///
+/// ```text
+/// "v1:1764500000000:rel-0192f1c0..." -> after (1764500000000, "rel-0192f1c0...")
+/// None                               -> NEWEST
+/// "v1:rel-0192f1c0..."               -> InvalidInput
+/// ```
+struct CreationCursor<'a> {
+    /// Creation time of the page's last row.
+    created_at_ms: i64,
+    /// ID of the page's last row.
+    id: &'a str,
+}
+
+impl<'a> CreationCursor<'a> {
+    /// Before every row, where the first page starts.
+    const NEWEST: Self = Self {
+        created_at_ms: i64::MAX,
+        id: "",
+    };
+
+    /// Reads a page cursor [`Paging::next_creation_cursor`] wrote, whose ID
+    /// parses as an `I` (`String` takes any ID), or [`Self::NEWEST`] without
+    /// one.
+    /// # Errors
+    /// Returns `InvalidInput` without a time and an ID that parses as an `I`.
+    fn read<I: FromStr>(cursor: Option<&'a str>) -> Result<Self, StoreError>
+    where
+        I::Err: StdError + Send + Sync + 'static,
+    {
+        let Some(cursor) = Paging::cursor(cursor)? else {
+            return Ok(Self::NEWEST);
+        };
+        let (created, id) = cursor.split_once(':').ok_or(StoreError::InvalidInput)?;
+        id.parse::<I>().map_err(StoreError::invalid_input)?;
+        Ok(Self {
+            created_at_ms: created.parse().map_err(StoreError::invalid_input)?,
+            id,
+        })
+    }
+}
+
+impl std::fmt::Display for CreationCursor<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}:{}", self.created_at_ms, self.id)
     }
 }
 

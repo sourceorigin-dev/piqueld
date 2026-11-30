@@ -38,8 +38,7 @@ pub trait DeploymentFacts {
     }
 
     /// Whether `latest`, its environment's latest operation, is a newer
-    /// deployment. The daemon picks the latest by creation time: the
-    /// deployment list, paged by ID, can list an older deployment first.
+    /// deployment.
     fn superseded_by(&self, latest: Option<&Operation>) -> bool {
         let operation = self.operation();
         latest.is_some_and(|latest| {
@@ -78,9 +77,10 @@ impl DeploymentFacts for DeploymentSummary {
 pub trait DeploymentList {
     /// Merges a freshly polled newest page into a list that also holds older
     /// pages: deployments are replaced or added by operation ID, keeping the
-    /// older ones, and the `current_target` and `last_successful` flags are
-    /// cleared on listed deployments when the page carries them, so only one
-    /// deployment holds each flag.
+    /// older ones, newest first by creation time as the daemon lists them,
+    /// and the `current_target` and `last_successful` flags are cleared on
+    /// listed deployments when the page carries them, so only one deployment
+    /// holds each flag.
     fn merge_newest(&mut self, page: Vec<DeploymentSummary>);
 
     /// Appends an older page, skipping deployments already listed.
@@ -104,7 +104,7 @@ impl DeploymentList for Vec<DeploymentSummary> {
                 None => self.push(item),
             }
         }
-        self.sort_by(|a, b| b.operation.id.cmp(&a.operation.id));
+        self.sort_by(|a, b| a.operation.newest_first().cmp(&b.operation.newest_first()));
     }
 
     fn append_older(&mut self, page: Vec<DeploymentSummary>) {
