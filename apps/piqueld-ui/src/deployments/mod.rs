@@ -38,8 +38,7 @@ pub trait DeploymentFacts {
     }
 
     /// Whether `latest`, its environment's latest operation, is a newer
-    /// deployment. The daemon picks the latest by creation time: the
-    /// deployment list, paged by ID, can list an older deployment first.
+    /// deployment.
     fn superseded_by(&self, latest: Option<&Operation>) -> bool {
         let operation = self.operation();
         latest.is_some_and(|latest| {
