@@ -57,7 +57,7 @@ impl Migration<'_> {
 
     /// The tables its `CREATE TABLE` statements create without `STRICT`:
     /// the table options after a definition's last `)` don't name it, or it
-    /// has no definition, as with `CREATE TABLE … AS SELECT`.
+    /// is `CREATE TABLE … AS SELECT`, which has no definition.
     fn loose_tables(&self) -> Vec<String> {
         let code = code(self.sql);
         code.split(';')
@@ -71,12 +71,19 @@ impl Migration<'_> {
                 if !create || word != "TABLE" {
                     return None;
                 }
+                let head = statement
+                    .split_once('(')
+                    .map_or(statement, |(head, _)| head);
+                let selected = head
+                    .split_whitespace()
+                    .any(|word| word.eq_ignore_ascii_case("AS"));
                 let options = statement
                     .rsplit_once(')')
                     .map_or("", |(_, options)| options);
-                let strict = options
-                    .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-                    .any(|option| option.eq_ignore_ascii_case("STRICT"));
+                let strict = !selected
+                    && options
+                        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                        .any(|option| option.eq_ignore_ascii_case("STRICT"));
                 (!strict).then(|| table_name(statement))
             })
             .collect()
@@ -156,7 +163,7 @@ mod tests {
                     CREATE TABLE IF NOT EXISTS kept(kind TEXT CHECK(kind IN ('a)', 'b;'))) strict;
                     CREATE TRIGGER t AFTER INSERT ON kept BEGIN DELETE FROM kept; END;
                     CREATE TABLE loose(id INTEGER) WITHOUT ROWID;
-                    CREATE TABLE copied AS SELECT 1 AS id;",
+                    CREATE TABLE copied AS SELECT abs(1) AS strict;",
             },
         ];
         assert_eq!(migrations[1].loose_tables(), ["loose", "copied"]);
