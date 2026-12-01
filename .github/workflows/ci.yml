@@ -131,6 +131,18 @@ jobs:
       - uses: taiki-e/install-action@3f74d7c16a4242f1c95561e98edc25d36adb4375 # v2
         with:
           tool: just,cargo-nextest
+      # `just lint`'s Dylint lints: the versions and the nightly the standard
+      # pins, with the targets its wasm32 pass and the nested dashboard and
+      # probe builds use.
+      - if: matrix.name == 'lint'
+        uses: taiki-e/install-action@3f74d7c16a4242f1c95561e98edc25d36adb4375 # v2
+        with:
+          tool: cargo-dylint@6.3.2,dylint-link@6.3.2
+      - if: matrix.name == 'lint'
+        run: >-
+          rustup toolchain install nightly-2026-08-20 --profile minimal
+          --component rustc-dev --component llvm-tools-preview
+          --target wasm32-unknown-unknown --target x86_64-unknown-linux-musl
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
           key: ${{ matrix.name }}

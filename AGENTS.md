@@ -81,7 +81,7 @@ recognise a case the list doesn't name.
 Follow [sourceorigin-standard](https://crates.io/crates/sourceorigin-standard)
 and `docs/dev/rust-conventions.md`, which applies it. `just standard` checks its
 rules (the `standard` skill says what to do on a failure), `just lint` its
-lints, and `just boundary` the crate boundaries.
+Clippy and Dylint lints, and `just boundary` the crate boundaries.
 
 Read a dependency's real source in `~/.cargo/registry/src`, at the version in
 `Cargo.lock`, rather than trusting memory of a fast-moving crate's API, such as

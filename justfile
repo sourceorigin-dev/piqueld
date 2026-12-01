@@ -36,7 +36,7 @@ lint-ci:
     @actionlint
     @shellcheck scripts/*.sh apps/site/install.sh
 
-# Clippy, warnings denied: workspace, wasm32 and each crate alone.
+# Clippy, warnings denied: workspace, wasm32, each crate alone; then Dylint, workspace and wasm32.
 lint *ARGS:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -68,6 +68,11 @@ lint *ARGS:
     for crate in "${alone[@]}"; do
         cargo clippy --locked "$crate" --all-targets -- -D warnings
     done
+    export CARGO_NET_GIT_FETCH_WITH_CLI=true DYLINT_RUSTFLAGS='-D warnings'
+    cargo dylint --all -- --locked "${together[@]}" --all-targets --all-features
+    if $wasm; then
+        cargo dylint --all -- --locked --target wasm32-unknown-unknown --package piqueld-ui --package piqueld-client
+    fi
 
 check:
     @cargo check --locked --workspace --all-targets
