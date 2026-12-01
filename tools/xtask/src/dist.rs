@@ -32,7 +32,7 @@ struct Archive {
     /// `piqueld-0.1.0-x86_64-linux`.
     name: String,
     /// Each file to archive: its path in the workspace and its name in the archive.
-    files: [(PathBuf, &'static str); 6],
+    files: [(PathBuf, &'static str); 8],
 }
 
 impl Archive {
@@ -49,6 +49,14 @@ impl Archive {
                 (root.join("apps/piqueld/piqueld.service"), "piqueld.service"),
                 (root.join("man/piqueld.8"), "piqueld.8"),
                 (root.join("man/piquelctl.1"), "piquelctl.1"),
+                (
+                    root.join("apps/piqueld/piqueld-update.path"),
+                    "piqueld-update.path",
+                ),
+                (
+                    root.join("apps/piqueld/piqueld-update.service"),
+                    "piqueld-update.service",
+                ),
                 (root.join("LICENSE"), "LICENSE"),
             ],
         }

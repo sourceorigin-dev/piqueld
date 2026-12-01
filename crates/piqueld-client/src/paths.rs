@@ -26,6 +26,12 @@ pub fn apply_application() -> String {
     String::from("/api/v1/applications/apply")
 }
 
+/// `POST /api/v1/system/updates/apply`
+#[must_use]
+pub fn apply_update() -> String {
+    String::from("/api/v1/system/updates/apply")
+}
+
 /// `PUT /api/v1/environments/{id}/volumes/{name}`
 #[must_use]
 pub fn attach_volume(id: &str, name: &str) -> String {
@@ -646,6 +652,12 @@ pub fn retry_notification_delivery(id: &str) -> String {
         "/api/v1/notifications/deliveries/{id}/retry",
         id = encode_path(id)
     )
+}
+
+/// `POST /api/v1/system/updates/rollback`
+#[must_use]
+pub fn rollback_update() -> String {
+    String::from("/api/v1/system/updates/rollback")
 }
 
 /// `PUT /api/v1/applications/{id}/exports`

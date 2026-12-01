@@ -6,7 +6,7 @@ pub use piqueld_core::api::{
     ReadinessStatus, RegistryImageStatus, RouteState, RouteStatus, Setting, SettingChange,
     SettingKind, SettingSource, SnapshotLimits, SystemCheck, SystemCheckId, SystemChecks,
     SystemStatus, TailnetStatus, TelemetryDestinationStatus, TelemetryReceiver, TelemetryStatus,
-    UpdateStatus,
+    UpdateAction, UpdateRun, UpdateRunState, UpdateStatus,
 };
 
 use crate::{Client, ClientError, client::EnvelopedCall};
@@ -54,6 +54,25 @@ impl Client {
     /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
     pub async fn check_for_updates(&self) -> Result<UpdateStatus, ClientError> {
         self.generated.check_for_updates().data().await
+    }
+
+    /// Asks the updater to install the channel's newer build, which restarts
+    /// the daemon. Fails with `update_unavailable` where the install script
+    /// didn't set piqueld up, or without a newer build.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
+    pub async fn apply_update(&self) -> Result<UpdateStatus, ClientError> {
+        self.generated.apply_update().data().await
+    }
+
+    /// Asks the updater to return to the previous build, which restarts the
+    /// daemon.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
+    pub async fn rollback_update(&self) -> Result<UpdateStatus, ClientError> {
+        self.generated.rollback_update().data().await
     }
 
     /// Reads the daemon's settings: the host's, and every daemon setting
