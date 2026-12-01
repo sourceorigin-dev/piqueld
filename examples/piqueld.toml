@@ -113,3 +113,8 @@ max_bytes = 4294967296
 [telemetry]
 # endpoint = "unix:///run/otel/otlp.sock" # or "https://otel.example.com:4317"
 # headers_file = "otlp-headers"           # `name: value` lines, e.g. a token
+
+# Where piqueld reads the release channels' feeds; the daemon settings
+# `updates.check` and `updates.channel` choose whether it checks, and which.
+[updates]
+feed_url = "https://github.com/sourceorigin-dev/piqueld/releases/download/channels"

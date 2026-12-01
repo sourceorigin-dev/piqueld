@@ -2,10 +2,11 @@
 pub use piqueld_core::api::{
     BuilderCheck, BuilderStatus, BuiltOn, CertificateStatus, CheckStatus, DependencyStatus,
     DnsProviderStatus, DnsRecordState, DnsRecords, DnsStatus, HostConfiguration, ImageStatus,
-    IngressStatus, PrivateIngressStatus, Pruning, PublicIngressStatus, ReadinessStatus,
-    RegistryImageStatus, RouteState, RouteStatus, Setting, SettingChange, SettingKind,
-    SettingSource, SnapshotLimits, SystemCheck, SystemCheckId, SystemChecks, SystemStatus,
-    TailnetStatus, TelemetryDestinationStatus, TelemetryReceiver, TelemetryStatus,
+    IngressStatus, InstallMethod, PrivateIngressStatus, Pruning, PublicIngressStatus,
+    ReadinessStatus, RegistryImageStatus, RouteState, RouteStatus, Setting, SettingChange,
+    SettingKind, SettingSource, SnapshotLimits, SystemCheck, SystemCheckId, SystemChecks,
+    SystemStatus, TailnetStatus, TelemetryDestinationStatus, TelemetryReceiver, TelemetryStatus,
+    UpdateStatus,
 };
 
 use crate::{Client, ClientError, client::EnvelopedCall};
@@ -36,6 +37,23 @@ impl Client {
     /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
     pub async fn check_builder(&self) -> Result<BuilderCheck, ClientError> {
         self.generated.check_builder().data().await
+    }
+
+    /// Reads the release channel the installation follows, and whether it
+    /// has a newer build, as of the daemon's last check.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
+    pub async fn update_status(&self) -> Result<UpdateStatus, ClientError> {
+        self.generated.update_status().data().await
+    }
+
+    /// Checks the release channel for a newer build now.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
+    pub async fn check_for_updates(&self) -> Result<UpdateStatus, ClientError> {
+        self.generated.check_for_updates().data().await
     }
 
     /// Reads the daemon's settings: the host's, and every daemon setting

@@ -481,6 +481,18 @@
         }
       },
       "type": "object"
+    },
+    "UpdatesConfig": {
+      "additionalProperties": false,
+      "description": "Where piqueld reads its release channels' feeds. The daemon settings\n`updates.check` and `updates.channel` choose whether it checks, and which.",
+      "properties": {
+        "feed_url": {
+          "default": "https://github.com/sourceorigin-dev/piqueld/releases/download/channels",
+          "description": "The HTTP(S) URL of the directory holding the channels' feeds,\n`stable.json` and `nightly.json`, such as a mirror's.",
+          "type": "string"
+        }
+      },
+      "type": "object"
     }
   },
   "description": "The daemon's configuration file, `/etc/piqueld/config.toml` unless\n`piqueld --config` selects another. Every setting is optional unless it\nsays otherwise. The daemon reads the file once at startup, so restart it\nto apply a change.\n\nDaemon settings, such as how long history is kept, aren't set here:\n`piquelctl settings`, the API and the dashboard change them while the\ndaemon runs.",
@@ -520,6 +532,10 @@
     "telemetry": {
       "$ref": "#/definitions/TelemetryConfig",
       "description": "Export of the daemon's traces, metrics and logs over OTLP."
+    },
+    "updates": {
+      "$ref": "#/definitions/UpdatesConfig",
+      "description": "Checks for newer piqueld builds on a release channel."
     }
   },
   "title": "piqueld daemon configuration",

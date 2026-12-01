@@ -113,7 +113,8 @@ so the script always finds the latest release's archive.
 
 ## Channels
 
-An installation follows one of two channels:
+An installation follows one of two channels, and piqueld tells it when its
+channel has a newer build:
 
 - **Stable**: the versions a maintainer releases, as below.
 - **Nightly**: `main`, built every night. Its version is the next minor
@@ -145,8 +146,8 @@ publishes a build moves, through `.github/actions/channel`:
   GitHub release, which `cargo xtask dist` writes for the channel
   `PIQUELD_BUILD_CHANNEL` names: the build's
   version, commit, commit time and channel, its release page, and its
-  archive's URL and SHA-256 (`piqueld_core::version::Feed`). The action
-  uploads it last, after the tag: the
+  archive's URL and SHA-256 (`piqueld_core::version::Feed`). piqueld reads it
+  to check for updates. The action uploads it last, after the tag: the
   nightly job skips a commit the feed already names, so a run that fails
   before is retried whole.
 - Its **tag**, `stable` or `nightly`, which [NixOS

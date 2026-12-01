@@ -114,9 +114,9 @@ permissions! {
         /// Read daemon status, configuration, resources, volumes, and daemon
         /// history.
         SystemRead => "system:read", "Read daemon configuration, resources, volumes, history and notifications",
-        /// Recover the secret key, retry notification deliveries, and attach
-        /// and delete detached volumes.
-        SystemOperate => "system:operate", "Recover the secret key, retry notifications, and attach and delete detached volumes",
+        /// Recover the secret key, retry notification deliveries, attach and
+        /// delete detached volumes, and check for updates.
+        SystemOperate => "system:operate", "Recover the secret key, retry notifications, manage detached volumes, and check for updates",
         /// Manage other accounts with equal or less access, and invitations.
         AccountsManage => "accounts:manage", "Manage accounts with equal or less access, and invitations",
         /// Read every account's audit trail; everyone reads their own.

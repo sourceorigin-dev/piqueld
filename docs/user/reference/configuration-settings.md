@@ -78,6 +78,12 @@ Type: table. Optional.
 
 Export of the daemon's traces, metrics and logs over OTLP.
 
+### `updates`
+
+Type: table. Optional.
+
+Checks for newer piqueld builds on a release channel.
+
 ## `[auth]` table
 
 The website's origin.
@@ -389,6 +395,16 @@ The OTLP/gRPC collector receiving every signal: `https://host[:port]`, `http://h
 Type: [credential file](#credential-file). Optional.
 
 gRPC metadata sent with every export, such as a collector token, one `name: value` per line. Requires `endpoint`.
+
+## `[updates]` table
+
+Where piqueld reads its release channels' feeds. The daemon settings `updates.check` and `updates.channel` choose whether it checks, and which.
+
+### `updates.feed_url`
+
+Type: string. Default: `"https://github.com/sourceorigin-dev/piqueld/releases/download/channels"`.
+
+The HTTP(S) URL of the directory holding the channels' feeds, `stable.json` and `nightly.json`, such as a mirror's.
 
 ## Value types
 

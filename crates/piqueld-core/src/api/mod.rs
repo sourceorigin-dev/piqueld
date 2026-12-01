@@ -17,6 +17,7 @@ mod system;
 mod telemetry;
 #[cfg(test)]
 mod tests;
+mod updates;
 mod volumes;
 
 pub use applications::*;
@@ -31,6 +32,7 @@ pub use secrets::*;
 pub use streams::*;
 pub use system::*;
 pub use telemetry::*;
+pub use updates::*;
 pub use volumes::*;
 
 use serde::{Deserialize, Serialize};
