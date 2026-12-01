@@ -42,4 +42,7 @@ pub enum StartupError {
     /// The notification webhook client could not be built.
     #[error("initialize the notification webhook client")]
     NotificationClient(#[source] reqwest::Error),
+    /// The update check client could not be built.
+    #[error("initialize the update check client")]
+    UpdateClient(#[source] reqwest::Error),
 }

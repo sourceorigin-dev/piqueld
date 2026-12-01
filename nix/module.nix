@@ -306,6 +306,11 @@ in
               default = 4294967296;
               description = "Most bytes all Git checkouts, history and working tree, may take at once; a checkout waits for room, and a larger one, or a local snapshot that would be, is refused.";
             };
+            updates.feed_url = lib.mkOption {
+              type = lib.types.strMatching "https?://.+";
+              default = "https://github.com/sourceorigin-dev/piqueld/releases/download/channels";
+              description = "Directory holding the release channels' feeds, `stable.json` and `nightly.json`, such as a mirror's. The daemon settings `updates.check` and `updates.channel` choose whether piqueld checks, and which channel.";
+            };
             telemetry.endpoint = lib.mkOption {
               type = lib.types.nullOr (lib.types.strMatching "(https?://|unix:///).+");
               default = null;

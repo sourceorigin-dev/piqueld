@@ -9,6 +9,7 @@
 
 use crate::api::{Pruning, Setting, SettingKind, SettingSource};
 use crate::build_machine::WhenUnavailable;
+use crate::version::Channel;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -145,6 +146,13 @@ impl SettingType for WhenUnavailable {
             Self::Fail => "fail",
             Self::Local => "local",
         })
+    }
+}
+
+impl SettingType for Channel {
+    const VALUES: Values = Values::Choice(&["stable", "nightly"]);
+    fn to_json(&self) -> Value {
+        Value::from(self.as_str())
     }
 }
 
@@ -403,6 +411,19 @@ settings! {
         /// The largest Git bundle one upload may carry, in bytes. Larger uploads
         /// fail with `snapshot_too_large`.
         max_upload_bytes("Largest upload (bytes)"): u64 = 256 * 1024 * 1024, at least 1;
+    }
+
+    /// Checks for newer piqueld builds, on the release channel's feed under
+    /// `updates.feed_url` in the configuration file.
+    updates("Updates") UpdatesSettings {
+        /// Check the release channel for a newer build every six hours, and at
+        /// once when this setting or the channel changes. The first check to
+        /// find one notifies the `update_available` category.
+        check("Check for updates"): bool = true;
+        /// The release channel to follow: `stable`, the versions maintainers
+        /// release, or `nightly`, a build of `main` every night. It starts as
+        /// the channel this build was published on, else `stable`.
+        channel("Release channel"): Channel = Channel::default();
     }
 
     /// API token lifetimes.
