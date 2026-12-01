@@ -54,20 +54,22 @@ pub(super) async fn list(
             query.limit.unwrap_or(piqueld_store::DEFAULT_PAGE_SIZE),
         )
         .await?;
-    redact_builder(&identity, &mut page);
+    identity.redact_builder(&mut page);
     Ok(ok(page))
 }
 
-/// Removes the build machine's endpoint from `page`'s builds without
-/// `system:read`, which the build machine's address needs.
-fn redact_builder(identity: &Identity, page: &mut Page<BuildRecord>) {
-    if !identity.grants.has_global(GlobalPermission::SystemRead) {
-        for provenance in page
-            .items
-            .iter_mut()
-            .filter_map(|build| build.provenance.as_mut())
-        {
-            provenance.builder = None;
+impl Identity {
+    /// Removes the build machine's endpoint from `page`'s builds without
+    /// `system:read`, which the build machine's address needs.
+    fn redact_builder(&self, page: &mut Page<BuildRecord>) {
+        if !self.grants.has_global(GlobalPermission::SystemRead) {
+            for provenance in page
+                .items
+                .iter_mut()
+                .filter_map(|build| build.provenance.as_mut())
+            {
+                provenance.builder = None;
+            }
         }
     }
 }
@@ -136,7 +138,7 @@ mod tests {
                 items: vec![build.clone()],
                 next_cursor: None,
             };
-            redact_builder(&identity, &mut page);
+            identity.redact_builder(&mut page);
             let provenance = page.items[0]
                 .provenance
                 .as_ref()

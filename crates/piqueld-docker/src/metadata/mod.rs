@@ -86,6 +86,13 @@ impl BuildMetadata {
 
     /// The build's provenance, under `buildx.build.provenance` or, for a
     /// multi-platform build, `buildx.build.provenance/<platform>`.
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "Buildx's provenance keys are an open set, `buildx.build.provenance` and one `buildx.build.provenance/<platform>` per platform, so the key is matched by its prefix"
+        )
+    )]
     fn provenance(&self) -> Option<Provenance> {
         let (key, value) = self
             .other
@@ -101,6 +108,13 @@ impl BuildMetadata {
 
 impl Material {
     /// The image this material names, pinned to its digest, if it is one.
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "a material's Package URL types are an open set; only a `pkg:docker/` one names an image"
+        )
+    )]
     fn image(&self) -> Option<RepositoryDigest> {
         let purl = self.uri.strip_prefix("pkg:docker/")?;
         let path = purl.split_once('?').map_or(purl, |(path, _)| path);

@@ -1048,7 +1048,7 @@ impl DockerApi for FakeDocker {
             .into_iter()
             .filter(|volume| {
                 relevant(&volume.name, &volume.labels)
-                    || volume.labels.get(MANAGED_LABEL).map(String::as_str) == Some("true")
+                    || label_flag_set(volume.labels.get(MANAGED_LABEL).map(String::as_str))
             })
             .partition(|volume| relevant(&volume.name, &volume.labels));
         (observed.networks, observed.linked_networks) = observed
