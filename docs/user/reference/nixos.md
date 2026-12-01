@@ -62,7 +62,7 @@ build machine, such as when cross-compiling.
 
 [Daemon settings](../operations/settings.md), such as
 `retention.event_days`, change from the dashboard or `piquelctl settings`,
-which keep them in the daemon's database across generations. To fix one
+which keep them in the daemon's database across generations. To pin one
 instead, set it in `daemonSettings`, by section and setting, which the module
 writes to the configuration file's `[settings]` table:
 
@@ -74,9 +74,10 @@ services.piqueld.daemonSettings = {
 ```
 
 The dashboard, `piquelctl` and the API then show the setting as set in the
-configuration file, and refuse to change it. `piqueld check-config` checks
-each value while the system builds, so an unknown setting or a value it
-doesn't take fails the build.
+configuration file, and refuse to change it. TOML has no null, so a setting
+that allows no limit, such as `auth.max_token_days`, can only be pinned to a
+number. `piqueld check-config` checks each value while the system builds, so
+an unknown setting or a value it doesn't take fails the build.
 
 `dataDir` defaults to `/var/lib/piqueld`, with mode `0700`, holding `piqueld.db`.
 The daemon keeps the backups it takes before an upgrade in its `backups`

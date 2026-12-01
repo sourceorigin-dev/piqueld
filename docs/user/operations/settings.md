@@ -8,8 +8,8 @@ once, without restarting the daemon.
 The daemon's other settings describe its host, such as its listeners, its
 Docker socket and its DNS provider accounts. Those only change in its
 [configuration file](../reference/configuration.md), with a restart. The
-configuration file can also fix a daemon setting; see
-[fix a setting in the configuration file](#fix-a-setting-in-the-configuration-file).
+configuration file can also pin a daemon setting; see
+[pin a setting in the configuration file](#pin-a-setting-in-the-configuration-file).
 
 ## Before you start
 
@@ -121,7 +121,7 @@ field in the dashboard, which then says what the value was, or:
 piquelctl settings reset retention.event_days
 ```
 
-## Fix a setting in the configuration file
+## Pin a setting in the configuration file
 
 To keep a setting at one value, so that nobody changes it from the dashboard,
 `piquelctl` or the API, set it in the daemon's configuration file, under
@@ -143,6 +143,9 @@ the configuration file** under it. `piquelctl settings` shows its source as
 A value changed through the API before stays stored, unused, while the file
 sets the setting. Remove the setting from the file and restart the daemon,
 and that value applies again; without one, the default does.
+
+TOML has no null, so a setting that allows no limit, such as
+`auth.max_token_days`, can only be pinned to a number.
 
 Starting the daemon, and `piqueld check-config`, check each value as a change
 through the API is checked, and fail naming the setting for an unknown one, a

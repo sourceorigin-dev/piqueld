@@ -26,7 +26,7 @@ use piqueld_core::names::{DNS_LABEL, is_label};
 use piqueld_core::settings::{ConfiguredSettings, Requirement};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
@@ -95,16 +95,17 @@ pub struct DaemonConfig {
     /// The disk space Git checkouts may take.
     #[serde(default)]
     pub checkouts: CheckoutsConfig,
-    /// Daemon settings this file fixes, by section: `retention.event_days`
+    /// Daemon settings this file pins, by section: `retention.event_days`
     /// is `event_days` under `[settings.retention]`. The API, `piquelctl
-    /// settings` and the dashboard show such a setting as set in the
-    /// configuration file, and can't change it. One this file doesn't set
-    /// keeps the value set through the API, else its default; a value set
-    /// through the API applies again once this file no longer sets it.
-    /// Each value is checked as the API checks a change: an unknown setting,
-    /// a value it doesn't take, or one needing what the installation lacks,
-    /// such as `build.unavailable` without a build machine, fails the file.
-    #[serde(default)]
+    /// settings` and the dashboard show a pinned setting as set in the
+    /// configuration file, and can't change it; one the file omits takes the
+    /// value set through the API, else its default. TOML has no null, so a
+    /// setting such as `auth.max_token_days` can only be pinned to a number.
+    /// Each value is checked as the API checks a change: an unknown section
+    /// or setting, a value it doesn't take, or one needing what the
+    /// installation lacks, such as `build.unavailable` without a build
+    /// machine, fails the file.
+    #[serde(default, deserialize_with = "DaemonConfig::pinned_settings")]
     #[schema(value_type = piqueld_core::settings::Settings)]
     pub settings: ConfiguredSettings,
 }
@@ -178,6 +179,35 @@ impl DaemonConfig {
         }
         config.validate()?;
         Ok(config)
+    }
+
+    /// Reads the `[settings]` table, by section and field, refusing a
+    /// number that isn't finite, such as `nan`, which no setting takes.
+    fn pinned_settings<'de, D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<ConfiguredSettings, D::Error> {
+        use serde::de::Error as _;
+        let sections =
+            BTreeMap::<String, BTreeMap<String, toml::Value>>::deserialize(deserializer)?;
+        let mut pinned = BTreeMap::new();
+        for (section, fields) in sections {
+            let mut values = BTreeMap::new();
+            for (field, value) in fields {
+                if let toml::Value::Float(number) = value
+                    && !number.is_finite()
+                {
+                    return Err(D::Error::custom(format!(
+                        "{section}.{field} must be a finite number, not {number}"
+                    )));
+                }
+                values.insert(
+                    field,
+                    serde_json::to_value(value).map_err(D::Error::custom)?,
+                );
+            }
+            pinned.insert(section, values);
+        }
+        Ok(pinned.into())
     }
 
     /// What this installation offers the daemon settings that need it, such

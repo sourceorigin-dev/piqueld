@@ -68,21 +68,21 @@ numbers, switches or choices. The macro generates:
   applies and reports a value by key.
 
 `SettingLayers` resolves the effective settings: the value the configuration
-file sets (`ConfiguredSettings`), else the value set through the API, else
-the default. Loading the file checks each of its values as the API checks a
-change, and the API refuses to change or reset a configured one
+file sets (`ConfiguredSettings`), else the value set through the API, else the
+default. Loading the file checks each of its values as the API checks a change,
+and the API refuses to change or reset a configured one
 (`SettingError::Configured`). A value stored under a configured key stays
-stored, shadowed, and applies again once the file drops the key. The store keeps the values set through the API in
-`daemon_settings`, one JSON value per key, and the layers and effective
-settings in a watch channel. `Store::set_setting` checks `settings:manage`,
-the requirement and the range,
-writes or deletes the row and its audit record in one transaction, then
-updates the channel while it still holds the writer, so changes apply in the
-order they commit. A stored value this version doesn't take is ignored.
+stored, shadowed, and applies again once the file drops the key. The store keeps
+the values set through the API in `daemon_settings`, one JSON value per key, and
+the layers and effective settings in a watch channel. `Store::set_setting`
+checks `settings:manage`, the requirement and the range, writes or deletes the
+row and its audit record in one transaction, then updates the channel while it
+still holds the writer, so changes apply in the order they commit. A stored
+value this version doesn't take is ignored.
 
-At startup, the daemon records the configured settings and the requirements
-the installation meets (`Store::configure_settings`); the API refuses to change a setting whose
-requirement it lacks.
+At startup, the daemon records the configured settings and the requirements the
+installation meets (`Store::configure_settings`); the API refuses to change a
+setting whose requirement it lacks.
 
 Readers call `Store::settings` where they apply a setting, rather than once at
 startup, so a change applies without a restart. Work scheduled by a setting,

@@ -26,8 +26,9 @@ piquelctl settings set ingress.traffic false
 ```
 
 The gateway stops counting within seconds, without a restart. `ingress.traffic`
-is a [daemon setting](settings.md), which the daemon's configuration file
-doesn't set.
+is a [daemon setting](settings.md): the daemon's configuration file can
+[pin it](settings.md#pin-a-setting-in-the-configuration-file) instead, and
+then only a change to the file changes it.
 
 ## See an environment's traffic
 

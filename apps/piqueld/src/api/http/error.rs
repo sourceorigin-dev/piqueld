@@ -445,7 +445,9 @@ impl From<piqueld_core::settings::SettingError> for ApiError {
     fn from(error: piqueld_core::settings::SettingError) -> Self {
         use piqueld_core::settings::SettingError;
         let (status, code) = match error {
-            SettingError::Unknown(_) => (StatusCode::NOT_FOUND, ApiErrorCode::SettingUnknown),
+            SettingError::Unknown(_) | SettingError::UnknownSection(_) => {
+                (StatusCode::NOT_FOUND, ApiErrorCode::SettingUnknown)
+            }
             SettingError::Unavailable { .. } => {
                 (StatusCode::CONFLICT, ApiErrorCode::SettingUnavailable)
             }

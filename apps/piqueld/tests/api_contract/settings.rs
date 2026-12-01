@@ -72,21 +72,22 @@ async fn a_configured_setting_is_refused_with_its_source() {
             .await
             .expect("the store opens"),
     );
-    let (_runtime, state) =
-        contract_state(&temp, Arc::clone(&store), &DaemonConfig::default()).await;
-    let server = Server::tcp(router(state, FakeAuth)).await;
+    let config = DaemonConfig::from_toml("[settings.retention]\nevent_days = 30")
+        .expect("the configuration parses");
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
+    let server = Server::tcp(router(state.with_configuration(&config), FakeAuth)).await;
     let client = server.client();
     client
         .put_setting("retention.event_days", serde_json::json!(7))
         .await
         .expect("the setting is changed");
-    let configured = DaemonConfig::from_toml("[settings.retention]\nevent_days = 30")
-        .expect("the configuration parses")
-        .settings;
-    store.configure_settings(configured, std::collections::BTreeSet::new());
+    store.configure_settings(config.settings.clone(), config.requirements());
 
-    let setting = store
-        .setting_views()
+    let setting = client
+        .system_configuration()
+        .await
+        .expect("the settings are listed")
+        .settings
         .into_iter()
         .find(|setting| setting.key == "retention.event_days")
         .expect("the setting is listed");

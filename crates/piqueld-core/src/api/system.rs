@@ -225,7 +225,7 @@ pub enum SettingSource {
     Default,
     /// Changed through the API, `piquelctl settings set` or the dashboard.
     Changed,
-    /// Set in the daemon's configuration file, which fixes it: the API,
+    /// Pinned in the daemon's configuration file: the API,
     /// `piquelctl settings` and the dashboard can't change it.
     Configured,
 }

@@ -54,6 +54,21 @@ impl Values {
         }
     }
 
+    /// These values without `null`, which the configuration file can't
+    /// write.
+    const fn without_null(self) -> Self {
+        match self {
+            Self::Integer {
+                minimum, maximum, ..
+            } => Self::Integer {
+                minimum,
+                maximum,
+                nullable: false,
+            },
+            other => other,
+        }
+    }
+
     /// Whether `value` is one of these.
     fn contain(self, value: &Value) -> bool {
         match (self, value) {
@@ -249,8 +264,12 @@ macro_rules! settings {
             }
         )*
 
-        /// Every daemon setting's value.
+        /// Every daemon setting's value, by section. The configuration
+        /// file's `[settings]` table pins the daemon settings it sets; one
+        /// it omits takes the value set through the API, else the default
+        /// listed here.
         #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+        #[serde(deny_unknown_fields)]
         pub struct Settings {
             $(
                 $(#[doc = $section_doc])*
@@ -442,6 +461,9 @@ pub enum SettingError {
     /// No setting has this key.
     #[error("no daemon setting is named {0:?}")]
     Unknown(String),
+    /// No section of settings has this name.
+    #[error("no section of daemon settings is named {0:?}")]
+    UnknownSection(String),
     /// The installation lacks what the setting needs, so it doesn't apply.
     #[error("{key} applies only with {needs}")]
     Unavailable {
@@ -450,7 +472,7 @@ pub enum SettingError {
         /// What it needs.
         needs: Requirement,
     },
-    /// The configuration file sets the setting, which fixes its value.
+    /// The configuration file pins the setting.
     #[error(
         "{0} is set in the daemon's configuration file: change it there, then restart the daemon"
     )]
@@ -534,40 +556,58 @@ impl SettingSpec {
 /// them: a table per section, such as `[settings.retention]`, with
 /// `finished_operation_days = 30` in it.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq)]
-#[serde(from = "BTreeMap<String, BTreeMap<String, Value>>")]
-pub struct ConfiguredSettings(BTreeMap<String, Value>);
+#[serde(transparent)]
+pub struct ConfiguredSettings(BTreeMap<String, BTreeMap<String, Value>>);
 
 impl From<BTreeMap<String, BTreeMap<String, Value>>> for ConfiguredSettings {
-    /// Names each value by its key, `section.field`.
+    /// The values by section, then by field.
     fn from(sections: BTreeMap<String, BTreeMap<String, Value>>) -> Self {
-        Self(
-            sections
-                .into_iter()
-                .flat_map(|(section, fields)| {
-                    fields
-                        .into_iter()
-                        .map(move |(field, value)| (format!("{section}.{field}"), value))
-                })
-                .collect(),
-        )
+        Self(sections)
     }
 }
 
 impl ConfiguredSettings {
-    /// Checks each value as the API checks a change, on an installation
-    /// that meets `met`.
+    /// The value set for `key`, `section.field`, if any.
+    fn get(&self, key: &str) -> Option<&Value> {
+        let (section, field) = key.split_once('.')?;
+        self.0.get(section)?.get(field)
+    }
+
+    /// Checks each section and value as the API checks a change, on an
+    /// installation that meets `met`. The file can't write `null`, so a
+    /// refused value is said to take a number only.
     ///
     /// # Errors
-    /// The first value's [`SettingError`]: no setting has its key, the
-    /// setting doesn't take it, or it needs what the installation lacks.
+    /// The first [`SettingError`]: no section or setting has its name, the
+    /// setting doesn't take the value, or it needs what the installation
+    /// lacks.
     pub fn check(&self, met: &BTreeSet<Requirement>) -> Result<(), SettingError> {
         let layers = SettingLayers {
             met: met.clone(),
             ..SettingLayers::default()
         };
-        self.0
-            .iter()
-            .try_for_each(|(key, value)| layers.check(SettingSpec::find(key)?, Some(value)))
+        for (section, fields) in &self.0 {
+            if !SETTINGS.iter().any(|spec| {
+                spec.key
+                    .split_once('.')
+                    .is_some_and(|(name, _)| name == section)
+            }) {
+                return Err(SettingError::UnknownSection(section.clone()));
+            }
+            for (field, value) in fields {
+                let spec = SettingSpec::find(&format!("{section}.{field}"))?;
+                layers
+                    .check(spec, Some(value))
+                    .map_err(|error| match error {
+                        SettingError::Invalid { key, .. } => SettingError::Invalid {
+                            key,
+                            expected: spec.values.without_null().kind().to_string(),
+                        },
+                        error => error,
+                    })?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -594,7 +634,7 @@ impl SettingLayers {
     /// layer setting a value the setting takes.
     fn layer(&self, spec: &SettingSpec) -> (SettingSource, Value) {
         [
-            (SettingSource::Configured, self.configured.0.get(spec.key)),
+            (SettingSource::Configured, self.configured.get(spec.key)),
             (SettingSource::Changed, self.stored.get(spec.key)),
         ]
         .into_iter()
@@ -633,7 +673,7 @@ impl SettingLayers {
     /// [`SettingError::Configured`], [`SettingError::Unavailable`] or
     /// [`SettingError::Invalid`].
     pub fn check(&self, spec: &SettingSpec, value: Option<&Value>) -> Result<(), SettingError> {
-        if self.configured.0.contains_key(spec.key) {
+        if self.configured.get(spec.key).is_some() {
             return Err(SettingError::Configured(spec.key));
         }
         if let Some(needs) = self.unmet(spec).filter(|_| value.is_some()) {

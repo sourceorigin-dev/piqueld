@@ -13,7 +13,7 @@ use piqueld_client::{Client, system::Setting};
 pub(crate) enum SettingsCommand {
     /// List the host's settings, read-only, and every daemon setting with its
     /// value and where it comes from: its default, set with `settings set`,
-    /// or set in the daemon's configuration file, which fixes it.
+    /// or pinned in the daemon's configuration file.
     ///
     /// Needs `system:read`. It is what `settings` alone shows.
     List,

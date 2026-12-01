@@ -436,6 +436,7 @@ fn daemon_settings_are_checked_as_the_api_checks_them() {
             "[settings.build]\nunavailable = 'local'",
             "build.unavailable",
         ),
+        ("[settings.retentoin]", "retentoin"),
     ] {
         let error = DaemonConfig::from_toml(document).expect_err(document);
         assert!(
@@ -443,4 +444,30 @@ fn daemon_settings_are_checked_as_the_api_checks_them() {
             "{document}: {error:?}"
         );
     }
+}
+
+/// A number that isn't finite, which JSON would read as `null`, no limit,
+/// is refused with its key rather than pinning the setting to no limit;
+/// refusals don't offer a value the file can't write.
+#[test]
+fn pinned_settings_refuse_numbers_that_arent_finite() {
+    for literal in ["nan", "inf", "-inf"] {
+        let document = format!("[settings.auth]\nmax_token_days = {literal}");
+        let error = DaemonConfig::from_toml(&document).expect_err(&document);
+        let ConfigError::Parse(diagnostic) = &error else {
+            panic!("{document}: {error:?}");
+        };
+        assert!(
+            diagnostic
+                .message
+                .contains("auth.max_token_days must be a finite number"),
+            "{document}: {diagnostic}"
+        );
+    }
+    let error = DaemonConfig::from_toml("[settings.auth]\nmax_token_days = 0")
+        .expect_err("0 is out of range");
+    assert!(
+        matches!(&error, ConfigError::Invalid(message) if !message.contains("none")),
+        "{error:?}"
+    );
 }

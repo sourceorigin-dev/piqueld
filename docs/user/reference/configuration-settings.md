@@ -70,7 +70,7 @@ API listeners and state directories.
 
 Type: table. Optional.
 
-Daemon settings this file fixes, by section: `retention.event_days` is `event_days` under `[settings.retention]`. The API, `piquelctl settings` and the dashboard show such a setting as set in the configuration file, and can't change it. One this file doesn't set keeps the value set through the API, else its default; a value set through the API applies again once this file no longer sets it. Each value is checked as the API checks a change: an unknown setting, a value it doesn't take, or one needing what the installation lacks, such as `build.unavailable` without a build machine, fails the file.
+Daemon settings this file pins, by section: `retention.event_days` is `event_days` under `[settings.retention]`. The API, `piquelctl settings` and the dashboard show a pinned setting as set in the configuration file, and can't change it; one the file omits takes the value set through the API, else its default. TOML has no null, so a setting such as `auth.max_token_days` can only be pinned to a number. Each value is checked as the API checks a change: an unknown section or setting, a value it doesn't take, or one needing what the installation lacks, such as `build.unavailable` without a build machine, fails the file.
 
 ### `tailscale`
 
@@ -342,7 +342,7 @@ The absolute path of the directory holding the Unix API socket, `piqueld.sock`. 
 
 ## `[settings]` table
 
-Every daemon setting's value.
+Every daemon setting's value, by section. The configuration file's `[settings]` table pins the daemon settings it sets; one it omits takes the value set through the API, else the default listed here.
 
 ### `settings.auth`
 
