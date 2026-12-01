@@ -117,6 +117,7 @@ mod images;
 mod infrastructure;
 pub use infrastructure::{EngineVersion, Infrastructure, InfrastructureChanges};
 mod jobs;
+mod metadata;
 mod observation;
 mod policy;
 mod probe;
@@ -217,6 +218,15 @@ pub struct ImageBuild<'a> {
     pub unavailable: WhenUnavailable,
 }
 
+/// An image a build produced, and how it built it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Built {
+    /// The image.
+    pub image: piqueld_core::BuiltImage,
+    /// The platform, builder and base images of the build.
+    pub provenance: piqueld_core::api::BuildProvenance,
+}
+
 impl ImageBuild<'_> {
     /// The repository and tag naming the image `id` this build produced on
     /// the engine's own builder, `piqueld-build/<owner>:<id's hex digits>`,
@@ -228,16 +238,19 @@ impl ImageBuild<'_> {
         (format!("piqueld-build/{}", self.owner), hex.to_owned())
     }
 
-    /// Docker CLI options labelling the image for its owner, then selecting
-    /// build arguments, in name order and passed verbatim, then the target
-    /// stage.
+    /// Docker CLI options building for `platform`, the engine's, whichever
+    /// builder runs the build, then labelling the image for its owner, then
+    /// selecting build arguments, in name order and passed verbatim, then
+    /// the target stage.
     ///
     /// ```text
-    /// owner "instance-1", args {A: "1", B: "x=y"}, target "runtime"
-    ///   -> --label io.piqueld.managed=true --label io.piqueld.instance=instance-1
+    /// platform "linux/arm64", owner "instance-1", args {A: "1", B: "x=y"}, target "runtime"
+    ///   -> --platform=linux/arm64
+    ///      --label io.piqueld.managed=true --label io.piqueld.instance=instance-1
     ///      --build-arg A=1 --build-arg B=x=y --target runtime
     /// ```
-    fn options(&self) -> impl Iterator<Item = String> {
+    fn options(&self, platform: &str) -> impl Iterator<Item = String> {
+        let platform = std::iter::once(format!("--platform={platform}"));
         let labels = [
             format!("{MANAGED_LABEL}=true"),
             format!("{INSTANCE_LABEL}={}", self.owner),
@@ -252,7 +265,7 @@ impl ImageBuild<'_> {
             .target
             .into_iter()
             .flat_map(|target| ["--target".into(), target.to_owned()]);
-        labels.chain(args).chain(target)
+        platform.chain(labels).chain(args).chain(target)
     }
 }
 
@@ -356,12 +369,12 @@ pub trait DockerApi: Send + Sync + 'static {
     /// Pulls an image reference and returns its immutable repository digest.
     async fn resolve_image(&self, reference: &str) -> Result<String, DockerError>;
     /// Builds local Docker inputs into an immutable image, streaming output
-    /// into `log` when given.
+    /// into `log` when given, and reports how it built it.
     async fn build_image(
         &self,
         build: &ImageBuild<'_>,
         log: Option<&dyn command::OutputLog>,
-    ) -> Result<piqueld_core::BuiltImage, DockerError>;
+    ) -> Result<Built, DockerError>;
     /// Provisions an immutable secret with the expected application ownership.
     async fn ensure_secret(
         &self,
@@ -604,7 +617,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn image_build_options_label_the_owner_and_pass_arguments_verbatim() {
+    fn image_build_options_set_the_platform_label_the_owner_and_pass_arguments_verbatim() {
         let args = BTreeMap::from([
             ("ORIGIN".to_owned(), "https://a=b c".to_owned()),
             ("EMPTY".to_owned(), String::new()),
@@ -620,8 +633,9 @@ mod tests {
             unavailable: WhenUnavailable::Fail,
         };
         assert_eq!(
-            build.options().collect::<Vec<_>>(),
+            build.options("linux/arm64").collect::<Vec<_>>(),
             [
+                "--platform=linux/arm64",
                 "--label",
                 "io.piqueld.managed=true",
                 "--label",

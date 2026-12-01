@@ -603,22 +603,18 @@ impl DockerApi for BollardDocker {
     /// Builds with Docker Buildx, on the engine's own builder or a build
     /// machine's (see `RemoteBuilder`), never one the account selected, which
     /// may not load into the engine. The image's digest comes from the build's
-    /// `--metadata-file`, e.g. `{"containerimage.digest": "sha256:<64 hex>"}`:
-    /// the ID the engine's builder gives it, or the digest a build machine
-    /// pushed it under. Provenance attestations are off, as they differ on
-    /// every build and would change that ID, so identical builds would never
-    /// share a release. A build on the engine's builder is then tagged (see
-    /// `ImageBuild::tag`); a build machine's image is pulled by its digest.
+    /// `--metadata-file` (see `BuildMetadata`): the ID the engine's builder
+    /// gives it, or the digest a build machine pushed it under. Provenance
+    /// attestations are off, as they differ on every build and would change
+    /// that ID, so identical builds would never share a release; the
+    /// metadata file still names the base images. A build on the engine's
+    /// builder is then tagged (see `ImageBuild::tag`); a build machine's
+    /// image is pulled by its digest.
     async fn build_image(
         &self,
         build: &super::ImageBuild<'_>,
         log: Option<&dyn crate::command::OutputLog>,
-    ) -> Result<piqueld_core::BuiltImage, DockerError> {
-        #[derive(serde::Deserialize)]
-        struct Metadata {
-            #[serde(rename = "containerimage.digest")]
-            digest: String,
-        }
+    ) -> Result<super::Built, DockerError> {
         let result = async {
             if !build.dockerfile.is_file() || !build.context.is_dir() {
                 return Err(BuildError::Inputs);
@@ -626,12 +622,12 @@ impl DockerApi for BollardDocker {
             let directory = tempfile::tempdir().map_err(BuildError::Directory)?;
             let metadata = directory.path().join("metadata.json");
             let builder = self.reachable_builder(build.unavailable, log).await?;
+            let platform = self.platform().await?;
             let mut command = if let Some(remote) = builder {
                 let mut command = remote.docker();
-                command.args(["buildx", "build"]).args(remote.options(
-                    &self.platform().await?,
-                    &crate::BuildRegistry::new_tag(build.owner),
-                ));
+                command
+                    .args(["buildx", "build"])
+                    .args(remote.options(&crate::BuildRegistry::new_tag(build.owner)));
                 command
             } else {
                 let mut command = tokio::process::Command::new("docker");
@@ -642,21 +638,27 @@ impl DockerApi for BollardDocker {
                 command
             };
             command
+                .env("BUILDX_METADATA_PROVENANCE", "min")
                 .args(["--pull", "--provenance=false", "--file"])
                 .arg(&build.dockerfile)
                 .arg("--metadata-file")
                 .arg(&metadata)
-                .args(build.options())
+                .args(build.options(&platform))
                 .arg(&build.context);
             crate::command::LoggedCommand::run_recorded(&mut command, "build Docker image", log)
                 .await?;
             let metadata = tokio::fs::read(metadata)
                 .await
                 .map_err(BuildError::ReadMetadata)?;
-            let metadata: Metadata =
+            let metadata: crate::metadata::BuildMetadata =
                 serde_json::from_slice(&metadata).map_err(BuildError::DecodeMetadata)?;
-            let digest = piqueld_core::resource::Sha256Digest::parse(metadata.digest)
+            let digest = piqueld_core::resource::Sha256Digest::parse(&metadata.digest)
                 .map_err(BuildError::Digest)?;
+            let provenance = piqueld_core::api::BuildProvenance {
+                platform,
+                builder: builder.map(|remote| remote.endpoint.clone()),
+                base_images: metadata.base_images(),
+            };
             let Some(remote) = builder else {
                 let (repo, tag) = build.tag(&digest);
                 self.client()?
@@ -669,7 +671,10 @@ impl DockerApi for BollardDocker {
                     )
                     .await
                     .map_err(BuildError::Tag)?;
-                return Ok(digest.into());
+                return Ok(super::Built {
+                    image: digest.into(),
+                    provenance,
+                });
             };
             let image = remote.registry.repository.image(&digest);
             let pulled = self
@@ -691,7 +696,10 @@ impl DockerApi for BollardDocker {
                 .await?;
             }
             pulled?;
-            Ok(image.into())
+            Ok(super::Built {
+                image: image.into(),
+                provenance,
+            })
         }
         .await;
         result.map_err(|error: BuildError| match error {

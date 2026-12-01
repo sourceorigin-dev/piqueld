@@ -1671,6 +1671,45 @@
         ],
         "type": "object"
       },
+      "BuildProvenance": {
+        "description": "How a build produced its image: the platform, the builder, and the base\nimages it started from.",
+        "properties": {
+          "base_images": {
+            "description": "Every image the build pulled (its `FROM` and `COPY --from` images and\nits `# syntax` frontend), each once, pinned to the digest the build\nused, such as `alpine:3.20@sha256:<64 hex>`.",
+            "items": {
+              "$ref": "#/components/schemas/RepositoryDigest"
+            },
+            "type": "array"
+          },
+          "builder": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/BuilderEndpoint"
+                  }
+                ],
+                "description": "The `BuildKit` endpoint of the build machine that built the image,\nsuch as `tcp://build.example.ts.net:1234`. Absent when the host built\nit, and for callers without `system:read`."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
+          "platform": {
+            "description": "The platform the image was built for, as Buildx names it, such as\n`linux/amd64`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "platform"
+        ],
+        "type": "object"
+      },
       "BuildRecord": {
         "description": "Durable source-preparation attempt or one-shot job run, independent of the executor.",
         "properties": {
@@ -1746,6 +1785,25 @@
             "description": "Source operation ID, retained even after operation pruning.",
             "type": "string"
           },
+          "provenance": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/BuildProvenance"
+                  }
+                ],
+                "description": "How the image was built, when this build built it: absent for job\nruns, builds that reused an image, and builds recorded before\npiqueld kept it."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
           "reused_build": {
             "description": "The earlier build whose image this build reused instead of building,\nbecause its commit and build settings were the same.",
             "format": "int64",
@@ -1817,6 +1875,10 @@
           "checked_at_ms"
         ],
         "type": "object"
+      },
+      "BuilderEndpoint": {
+        "description": "Where a build machine's `BuildKit` daemon listens: `tcp://host:port`,\nwithout credentials or a path, which `BuildKit` would not use. Displays\nas configured.",
+        "type": "string"
       },
       "BuilderStatus": {
         "description": "A build machine: where it is, and whether its `BuildKit` daemon and its\nbuild registry answered.",
@@ -5753,6 +5815,25 @@
                     "operation_id": {
                       "description": "Source operation ID, retained even after operation pruning.",
                       "type": "string"
+                    },
+                    "provenance": {
+                      "oneOf": [
+                        {
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/BuildProvenance"
+                            }
+                          ],
+                          "description": "How the image was built, when this build built it: absent for job\nruns, builds that reused an image, and builds recorded before\npiqueld kept it."
+                        },
+                        {
+                          "enum": [
+                            null
+                          ],
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      ]
                     },
                     "reused_build": {
                       "description": "The earlier build whose image this build reused instead of building,\nbecause its commit and build settings were the same.",
@@ -29843,7 +29924,7 @@
     },
     "/api/v1/builds": {
       "get": {
-        "description": "Optionally filtered to one application or environment. Follow `next_cursor` to load older\nrecords.",
+        "description": "Optionally filtered to one application or environment. Follow `next_cursor` to load older\nrecords. A build machine's endpoint, in `provenance.builder`, needs `system:read`.",
         "operationId": "listBuilds",
         "parameters": [
           {

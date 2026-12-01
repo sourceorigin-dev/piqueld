@@ -728,14 +728,15 @@ impl DockerApi for FakeDocker {
         Ok(SwarmState::Ready)
     }
 
-    /// Builds image `b`s, unless the Dockerfile says `build-fails`, and
-    /// pushes it under a new tag with a build repository. Build output is not
-    /// recorded.
+    /// Builds image `b`s for `linux/amd64` from `node:22-alpine` at digest
+    /// `a`s, unless the Dockerfile says `build-fails`, and pushes it under a
+    /// new tag with a build repository, built on
+    /// `tcp://build.example.ts.net:1234`. Build output is not recorded.
     async fn build_image(
         &self,
         build: &ImageBuild<'_>,
         _log: Option<&dyn crate::command::OutputLog>,
-    ) -> Result<piqueld_core::BuiltImage, DockerError> {
+    ) -> Result<crate::Built, DockerError> {
         if !build.context.is_dir() {
             return Err(DockerError::Validation("find the build context"));
         }
@@ -787,7 +788,34 @@ impl DockerApi for FakeDocker {
         if let Some(gate) = &self.build_gate {
             gate.pass().await;
         }
-        Ok(pushed.map_or_else(|| id.into(), piqueld_core::BuiltImage::Pushed))
+        let base = piqueld_core::RepositoryDigest::parse(format!(
+            "node:22-alpine@sha256:{}",
+            "a".repeat(64)
+        ))
+        .map_err(|source| DockerError::RequestSource {
+            operation: "name the base image",
+            source: source.into(),
+        })?;
+        let builder = pushed
+            .is_some()
+            .then(|| {
+                piqueld_core::build_machine::BuilderEndpoint::try_from(
+                    "tcp://build.example.ts.net:1234".to_owned(),
+                )
+            })
+            .transpose()
+            .map_err(|source| DockerError::RequestSource {
+                operation: "name the build machine",
+                source: source.into(),
+            })?;
+        Ok(crate::Built {
+            provenance: piqueld_core::api::BuildProvenance {
+                platform: "linux/amd64".into(),
+                builder,
+                base_images: vec![base],
+            },
+            image: pushed.map_or_else(|| id.into(), piqueld_core::BuiltImage::Pushed),
+        })
     }
     /// Creates `request` in a task of its service, picked as the adapter
     /// picks one: the managed service of `instance`'s `environment` with

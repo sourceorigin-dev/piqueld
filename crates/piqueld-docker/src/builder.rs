@@ -78,7 +78,7 @@ pub struct RemoteBuilder {
     /// Buildx's configuration directory, `<data_dir>/buildx`.
     config: PathBuf,
     /// Where its `BuildKit` daemon listens.
-    endpoint: BuilderEndpoint,
+    pub(super) endpoint: BuilderEndpoint,
     /// Where the build machine pushes images, and a client of that
     /// registry.
     pub(super) registry: crate::BuildRegistry,
@@ -232,11 +232,11 @@ impl RemoteBuilder {
     }
 
     /// The `docker buildx build` options that run a build on the build
-    /// machine for `platform`, the engine's, and push the image under `tag`.
-    pub(super) fn options(&self, platform: &str, tag: &str) -> [String; 3] {
+    /// machine and push the image under `tag`. The build's own options set
+    /// the platform, the engine's (see `ImageBuild::options`).
+    pub(super) fn options(&self, tag: &str) -> [String; 2] {
         [
             format!("--builder={}", Self::NAME),
-            format!("--platform={platform}"),
             format!(
                 "--output=type=image,name={}:{tag},push=true",
                 self.registry.repository
@@ -288,13 +288,12 @@ mod tests {
     }
 
     #[test]
-    fn builds_run_on_the_builder_for_the_engines_platform_and_push_under_their_tag() {
+    fn builds_run_on_the_builder_and_push_under_their_tag() {
         let address = "127.0.0.1:1234".parse().expect("the address parses");
         assert_eq!(
-            builder(address, address).options("linux/arm64", "instance-1.0a"),
+            builder(address, address).options("instance-1.0a"),
             [
                 "--builder=piqueld",
-                "--platform=linux/arm64",
                 "--output=type=image,name=127.0.0.1:1234/piqueld:instance-1.0a,push=true",
             ]
         );

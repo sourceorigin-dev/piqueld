@@ -5,7 +5,8 @@ use super::{Paging, Store, StoreError, days_ago_ms, decode_name, now_ms};
 use piqueld_core::access::Scope;
 use piqueld_core::{
     ApplicationId, BuildInputs, BuiltImage, EnvironmentId, GitCommit,
-    api::{BuildLogChunk, BuildLogPage, BuildRecord, BuildState, LogStream, Page},
+    api::{BuildLogChunk, BuildLogPage, BuildProvenance, BuildRecord, BuildState, LogStream, Page},
+    build_machine::BuilderEndpoint,
     manifest::ValidatedSource as Source,
 };
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection};
@@ -29,6 +30,8 @@ pub struct BuildOutcome {
     pub image: Option<String>,
     /// The earlier build whose image it reused instead of building.
     pub reused_build: Option<i64>,
+    /// How it built the image, when it built one.
+    pub provenance: Option<BuildProvenance>,
 }
 impl BuildOutcome {
     /// A build that ended in `state` without an image.
@@ -38,6 +41,7 @@ impl BuildOutcome {
             state,
             image: None,
             reused_build: None,
+            provenance: None,
         }
     }
 }
@@ -91,6 +95,12 @@ struct BuildRow {
     image_id: Option<String>,
     /// Build whose image this build reused.
     reused_build_id: Option<i64>,
+    /// Platform the image was built for, when the build built one.
+    platform: Option<String>,
+    /// The build machine's `BuildKit` endpoint, when one built the image.
+    builder: Option<String>,
+    /// Base images the build resolved, as a JSON array of repository digests.
+    base_images_json: Option<String>,
     /// Exit code of a job run.
     exit_code: Option<i64>,
     /// Output bytes retained.
@@ -124,6 +134,26 @@ impl BuildRow {
             .and_then(|image| BuiltImage::parse(image).ok())
             .as_ref()
             .map(piqueld_core::api::BuiltOn::of);
+        let provenance = self
+            .platform
+            .map(|platform| {
+                Ok::<_, StoreError>(BuildProvenance {
+                    platform,
+                    builder: self
+                        .builder
+                        .map(BuilderEndpoint::try_from)
+                        .transpose()
+                        .map_err(StoreError::corrupt)?,
+                    base_images: self
+                        .base_images_json
+                        .as_deref()
+                        .map(serde_json::from_str)
+                        .transpose()
+                        .map_err(StoreError::corrupt)?
+                        .unwrap_or_default(),
+                })
+            })
+            .transpose()?;
         Ok(BuildRecord {
             id: self.id,
             environment_id: EnvironmentId::parse(self.environment_id)
@@ -137,6 +167,7 @@ impl BuildRow {
             finished_at_ms: self.finished_at_ms,
             commit: self.commit_hash,
             built_on,
+            provenance,
             image_id: self.image_id,
             reused_build: self.reused_build_id,
             exit_code: self.exit_code,
@@ -292,11 +323,12 @@ impl Store {
         Ok(())
     }
     /// Marks a running build finished with `outcome`: its terminal state,
-    /// its image, and the build it reused that image from, if any. In the
-    /// same transaction, appends `ending`'s output and marks the log
-    /// truncated if `ending` says so, so a build never finishes without the
-    /// end of its output, within `cap`, the build's byte cap. Already
-    /// finished builds are left unchanged; `Running` is invalid input.
+    /// its image, how it built it, and the build it reused that image from,
+    /// if any. In the same transaction, appends `ending`'s output and marks
+    /// the log truncated if `ending` says so, so a build never finishes
+    /// without the end of its output, within `cap`, the build's byte cap.
+    /// Already finished builds are left unchanged; `Running` is invalid
+    /// input.
     ///
     /// # Errors
     /// Returns a storage error; then nothing is written.
@@ -322,13 +354,25 @@ impl Store {
         }
         let state = outcome.state.as_str();
         let now = now_ms();
+        let provenance = outcome.provenance.as_ref();
+        let platform = provenance.map(|provenance| provenance.platform.as_str());
+        let builder = provenance
+            .and_then(|provenance| provenance.builder.as_ref())
+            .map(ToString::to_string);
+        let base_images = provenance
+            .map(|provenance| serde_json::to_string(&provenance.base_images))
+            .transpose()
+            .map_err(StoreError::invalid_input)?;
         sqlx::query!(
-            "UPDATE builds SET state=?1,finished_at_ms=?2,image_id=?3,reused_build_id=?4,log_truncated=log_truncated OR ?5 WHERE id=?6 AND state='running'",
+            "UPDATE builds SET state=?1,finished_at_ms=?2,image_id=?3,reused_build_id=?4,log_truncated=log_truncated OR ?5,platform=?6,builder=?7,base_images_json=?8 WHERE id=?9 AND state='running'",
             state,
             now,
             outcome.image,
             outcome.reused_build,
             ending.truncated,
+            platform,
+            builder,
+            base_images,
             id
         )
         .execute(&mut *tx)
@@ -462,7 +506,8 @@ impl Store {
         }
         let mut query = QueryBuilder::<Sqlite>::new(
             "SELECT id,environment_id,operation_id,service,job,source_json,state,started_at_ms,\
-             finished_at_ms,commit_hash,image_id,reused_build_id,exit_code,log_bytes,log_truncated,log_expired \
+             finished_at_ms,commit_hash,image_id,reused_build_id,platform,builder,base_images_json,exit_code,\
+             log_bytes,log_truncated,log_expired \
              FROM builds WHERE id<",
         );
         query.push_bind(before);

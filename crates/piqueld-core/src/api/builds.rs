@@ -37,6 +37,11 @@ pub struct BuildRecord {
     /// builds that reused an image.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub built_on: Option<BuiltOn>,
+    /// How the image was built, when this build built it: absent for job
+    /// runs, builds that reused an image, and builds recorded before
+    /// piqueld kept it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provenance: Option<BuildProvenance>,
     /// The earlier build whose image this build reused instead of building,
     /// because its commit and build settings were the same.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -50,6 +55,25 @@ pub struct BuildRecord {
     pub log_truncated: bool,
     /// Output was removed by retention.
     pub log_expired: bool,
+}
+
+/// How a build produced its image: the platform, the builder, and the base
+/// images it started from.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct BuildProvenance {
+    /// The platform the image was built for, as Buildx names it, such as
+    /// `linux/amd64`.
+    pub platform: String,
+    /// The `BuildKit` endpoint of the build machine that built the image,
+    /// such as `tcp://build.example.ts.net:1234`. Absent when the host built
+    /// it, and for callers without `system:read`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub builder: Option<crate::build_machine::BuilderEndpoint>,
+    /// Every image the build pulled (its `FROM` and `COPY --from` images and
+    /// its `# syntax` frontend), each once, pinned to the digest the build
+    /// used, such as `alpine:3.20@sha256:<64 hex>`.
+    #[serde(default)]
+    pub base_images: Vec<crate::RepositoryDigest>,
 }
 
 /// Where an image was built.

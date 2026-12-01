@@ -64,10 +64,19 @@ report!(Page<BuildRecord>, self, out, {
             || build.service.clone(),
             |job| format!("job {job} ({})", build.service),
         );
+        let provenance = build.provenance.as_ref();
+        let builder = provenance
+            .and_then(|provenance| provenance.builder.as_ref())
+            .map_or_else(String::new, |builder| format!(" {builder}"));
+        let platform = provenance.map_or_else(String::new, |provenance| {
+            format!(" ({})", provenance.platform)
+        });
         let origin = match (build.reused_build, build.built_on) {
             (Some(earlier), _) => format!("  reused #{earlier}"),
-            (None, Some(BuiltOn::BuildMachine)) => "  on the build machine".into(),
-            (None, Some(BuiltOn::Host)) => "  on the host".into(),
+            (None, Some(BuiltOn::BuildMachine)) => {
+                format!("  on the build machine{builder}{platform}")
+            }
+            (None, Some(BuiltOn::Host)) => format!("  on the host{platform}"),
             (None, None) => String::new(),
         };
         out.line(format_args!(
@@ -78,6 +87,12 @@ report!(Page<BuildRecord>, self, out, {
             build.state,
             Timestamp(build.started_at_ms)
         ))?;
+        for image in provenance
+            .iter()
+            .flat_map(|provenance| &provenance.base_images)
+        {
+            out.line(format_args!("    from {image}"))?;
+        }
     }
     out.next_cursor(self.next_cursor.as_deref())
 });

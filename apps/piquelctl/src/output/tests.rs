@@ -764,3 +764,44 @@ fn status_shows_the_build_machine_and_its_latest_check() {
         );
     }
 }
+
+#[test]
+fn build_list_shows_where_and_for_which_platform_a_build_ran_and_its_base_images() {
+    let base = format!("alpine:3.20@sha256:{}", "a".repeat(64));
+    let page: piqueld_client::Page<piqueld_client::BuildRecord> = serde_json::from_value(serde_json::json!({
+        "items": [{
+            "id": 7,
+            "environment_id": "env-01a16d91fb2c7b93bfe138a7d95dc560",
+            "operation_id": "op-1",
+            "service": "web",
+            "source": {"type": "image", "image": "docker.io/library/nginx:1.27"},
+            "state": "succeeded",
+            "started_at_ms": 1_792_839_646_134_i64,
+            "finished_at_ms": null,
+            "commit": null,
+            "image_id": "build.example.ts.net:5000/piqueld@sha256:".to_owned() + &"b".repeat(64),
+            "built_on": "build_machine",
+            "provenance": {
+                "platform": "linux/arm64",
+                "builder": "tcp://build.example.ts.net:1234",
+                "base_images": [base],
+            },
+            "log_bytes": 0,
+            "log_truncated": false,
+            "log_expired": false,
+        }],
+        "next_cursor": null,
+    }))
+    .expect("the page decodes");
+    let stdout = Capture::default();
+    stdout
+        .human_console()
+        .emit(&page)
+        .expect("the output is written");
+    let text = stdout.text();
+    assert!(
+        text.contains("on the build machine tcp://build.example.ts.net:1234 (linux/arm64)\n"),
+        "{text}"
+    );
+    assert!(text.contains(&format!("\n    from {base}\n")), "{text}");
+}

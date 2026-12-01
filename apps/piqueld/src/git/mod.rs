@@ -639,7 +639,7 @@ impl Checkout {
     /// Builds the checkout's image, labelled for `owner`, queued with
     /// `priority`, and following `unavailable` while the build machine can't
     /// be reached, streaming Docker's output into `log` when supplied.
-    /// Returns the built image.
+    /// Returns the built image, and how it was built.
     pub(crate) async fn build(
         &self,
         build: &piqueld_core::manifest::ValidatedBuild,
@@ -650,7 +650,7 @@ impl Checkout {
         ),
         docker: &impl piqueld_docker::DockerApi,
         log: Option<&dyn piqueld_docker::command::OutputLog>,
-    ) -> Result<piqueld_core::BuiltImage, GitError> {
+    ) -> Result<piqueld_docker::Built, GitError> {
         let piqueld_core::manifest::ValidatedBuild::Docker {
             dockerfile,
             context,
