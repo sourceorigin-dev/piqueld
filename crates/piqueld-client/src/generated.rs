@@ -12139,8 +12139,9 @@ impl Client {
 
     The value applies at once, without a restart, and the change is recorded
     in the audit trail. Fails with 404 `setting_unknown`, 409
-    `setting_unavailable` for a setting the installation lacks what it needs
-    for, or 422 `setting_invalid` for a value the setting doesn't take.
+    `setting_configured` for a setting the configuration file sets or
+    `setting_unavailable` for one the installation lacks what it needs for,
+    or 422 `setting_invalid` for a value the setting doesn't take.
 
     Sends a `PUT` request to `/api/v1/system/settings/{key}`
 
@@ -12217,7 +12218,8 @@ impl Client {
 
     The default applies at once, and the reset is recorded in the audit
     trail, even while the installation lacks what the setting needs. Fails
-    with 404 `setting_unknown`.
+    with 404 `setting_unknown`, or 409 `setting_configured` for a setting
+    the configuration file sets.
 
     Sends a `DELETE` request to `/api/v1/system/settings/{key}`
 
@@ -12267,6 +12269,9 @@ impl Client {
                 crate::client::decode_response(response).await?,
             )),
             404u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            409u16 => Err(Error::ErrorResponse(
                 crate::client::decode_response(response).await?,
             )),
             503u16 => Err(Error::ErrorResponse(

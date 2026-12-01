@@ -35070,7 +35070,7 @@
     },
     "/api/v1/system/settings/{key}": {
       "delete": {
-        "description": "The default applies at once, and the reset is recorded in the audit\ntrail, even while the installation lacks what the setting needs. Fails\nwith 404 `setting_unknown`.",
+        "description": "The default applies at once, and the reset is recorded in the audit\ntrail, even while the installation lacks what the setting needs. Fails\nwith 404 `setting_unknown`, or 409 `setting_configured` for a setting\nthe configuration file sets.",
         "operationId": "resetSetting",
         "parameters": [
           {
@@ -35124,6 +35124,16 @@
             },
             "description": "Structured, sanitized error"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
           "503": {
             "content": {
               "application/json": {
@@ -35139,7 +35149,7 @@
         "x-piqueld-access": "settings:manage"
       },
       "put": {
-        "description": "The value applies at once, without a restart, and the change is recorded\nin the audit trail. Fails with 404 `setting_unknown`, 409\n`setting_unavailable` for a setting the installation lacks what it needs\nfor, or 422 `setting_invalid` for a value the setting doesn't take.",
+        "description": "The value applies at once, without a restart, and the change is recorded\nin the audit trail. Fails with 404 `setting_unknown`, 409\n`setting_configured` for a setting the configuration file sets or\n`setting_unavailable` for one the installation lacks what it needs for,\nor 422 `setting_invalid` for a value the setting doesn't take.",
         "operationId": "putSetting",
         "parameters": [
           {
