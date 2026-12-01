@@ -186,7 +186,7 @@ impl ApplicationService {
     /// daemon, and is sent on the next start.
     async fn record_start(&self, config: &DaemonConfig) -> Result<(), StartupError> {
         self.store
-            .record_daemon_started(env!("CARGO_PKG_VERSION"))
+            .record_daemon_started(piqueld_core::version::NUMBER)
             .await
             .map_err(StartupError::RecordStart)?;
         if let Err(error) = crate::backup::Backups::new(&config.server.data_dir)

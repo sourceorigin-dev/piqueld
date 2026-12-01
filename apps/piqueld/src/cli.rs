@@ -23,7 +23,7 @@ pub const DEFAULT_CONFIG_PATH: &str = "/etc/piqueld/config.toml";
 /// `server.listen_mode` selects, and the API on the Unix socket `piquelctl`
 /// connects to.
 #[derive(Debug, clap::Parser)]
-#[command(name = "piqueld", version)]
+#[command(name = "piqueld", version = piqueld_core::version::NUMBER)]
 pub struct Args {
     /// Runs the daemon when omitted.
     #[command(subcommand)]
