@@ -512,6 +512,32 @@
       },
       "type": "object"
     },
+    "RegistryConfig": {
+      "additionalProperties": false,
+      "description": "A login that every application image pull from the registry `host` sends,\nsuch as when a deployment pulls a private image, or a promotion or a restore\npulls it again. The API, `piquelctl registry` and the dashboard show it as\nset in the configuration file, and can't change or delete it. A login set\nthrough the API for the same host stays stored, unused, and applies again\nonce this file no longer sets one.",
+      "properties": {
+        "host": {
+          "description": "The registry's host, lowercase, with its port if it has one, as\nimage references name it, such as `ghcr.io` or\n`registry.example.com:5000`: one with a dot or a port, or\n`localhost`. Docker Hub, which an image without a registry pulls\nfrom, is `docker.io`. Each host takes one login.",
+          "type": "string"
+        },
+        "password_file": {
+          "$ref": "#/definitions/CredentialFile",
+          "description": "A file holding the user's password or, better, an access token."
+        },
+        "username": {
+          "description": "The registry user, 1 to 256 bytes.",
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "username",
+        "password_file"
+      ],
+      "type": "object"
+    },
     "RetentionConfig": {
       "additionalProperties": false,
       "description": "How long history is kept. `0` keeps it forever.",
@@ -802,6 +828,14 @@
     "ingress": {
       "$ref": "#/definitions/IngressConfig",
       "description": "The managed HTTP gateway that serves applications' routes."
+    },
+    "registries": {
+      "default": [],
+      "description": "Logins to container registries, one `[[registries]]` table each.",
+      "items": {
+        "$ref": "#/definitions/RegistryConfig"
+      },
+      "type": "array"
     },
     "server": {
       "$ref": "#/definitions/ServerConfig",

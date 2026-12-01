@@ -601,8 +601,10 @@ needs `system:operate` and a
 which `piquelctl` asks you to confirm in a browser and API tokens never have.
 Run it as the host operator, with `sudo` on the host, to skip both.
 Names, generations, file references and deployment history remain; discarded
-versions are marked unavailable. [Notification destinations](../operations/notifications.md),
-whose URLs are encrypted with the same key, are deleted; create them again. Docker secrets and running services are left in
+versions are marked unavailable. [Notification destinations](../operations/notifications.md)
+and [registry logins](../applications/private-registries.md) set through the
+API, whose URLs and passwords are encrypted with the same key, are deleted;
+create them again. Docker secrets and running services are left in
 place. An unusable key file is renamed to `secrets.key.retired-<ms>` rather than
 deleted, since it may match another database backup.
 
@@ -611,6 +613,33 @@ value generates a fresh key. Deployments pinned to discarded values fail with
 `secret_unavailable` before changing running services. Recovery replaces the
 storage key, not the passwords or API tokens themselves, and is not a guarantee of
 secure erasure from existing backups. Back up the new key with the database.
+
+## Registry logins
+
+Each `[[registries]]` table sets the login every pull of an application's
+image from one container registry sends, so deployments, promotions and
+restores can pull private images:
+
+```toml
+[[registries]]
+host = "ghcr.io"
+username = "example-bot"
+password_file = "ghcr-token"
+```
+
+`host` is the registry's host as image references name it, lowercase, with
+its port if it has one, and a dot or a port unless it is `localhost`:
+`ghcr.io`, `registry.example.com:5000`, or `docker.io` for Docker Hub, which
+images without a registry pull from. Each
+host takes one login. `password_file` is a [credential file](#credential-files)
+holding the password or, better, an access token.
+
+The dashboard, `piquelctl registry` and the API list such a login as set in
+the configuration file, and refuse to change or delete it. Logins set through
+them are stored encrypted with the [secret key](#secret-storage); one stored
+for a host this file also sets stays stored, unused, and applies again once
+the file no longer sets it. See
+[pulling from a private registry](../applications/private-registries.md).
 
 ## Managed application ingress
 

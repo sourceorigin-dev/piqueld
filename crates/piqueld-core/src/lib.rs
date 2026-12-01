@@ -24,6 +24,7 @@ pub mod names;
 pub mod observability;
 pub mod operation;
 pub mod planner;
+pub mod registry;
 mod release;
 pub mod resource;
 mod retention;
@@ -69,6 +70,7 @@ pub(crate) use planner::ActionReason;
 pub use planner::{
     ActionKind, DiagnosticSeverity, Plan, PlanAction, PlanDiagnostic, PlanRequest, PlanSummary,
 };
+pub use registry::{RegistryHost, RegistryLogin, RegistryUsername};
 pub use release::{BuildFingerprint, BuildInputs, Release};
 pub use resource::{
     CompileError, Convergence, DesiredFile, DesiredJob, DesiredJobRun, DesiredMount,

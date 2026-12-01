@@ -2,8 +2,9 @@
 //! and checks that find and verify them.
 use super::{
     APPLICATION_LABEL, BTreeMap, BollardDocker, BollardResult, CreateImageOptionsBuilder, Docker,
-    DockerError, EnvironmentId, HashMap, INSTANCE_LABEL, ImageSource, MANAGED_LABEL, ResourceKind,
-    SERVICE_LABEL, TryStreamExt, docker_resource_name, docker_resource_readable_prefix,
+    DockerError, EnvironmentId, HashMap, INSTANCE_LABEL, ImageSource, MANAGED_LABEL, RegistryLogin,
+    ResourceKind, SERVICE_LABEL, TryStreamExt, docker_resource_name,
+    docker_resource_readable_prefix,
 };
 use piqueld_core::resource::LINK_LABEL;
 
@@ -228,8 +229,14 @@ impl ImageSource for Docker {
             .map(|image| image.repo_digests.unwrap_or_default()))
     }
 
-    /// Pulls through the Engine, draining and discarding the progress stream.
-    async fn pull(&self, reference: &str) -> Result<(), DockerError> {
+    /// Pulls through the Engine, sending `login` as `X-Registry-Auth` for
+    /// the reference's registry host, draining and discarding the progress
+    /// stream.
+    async fn pull(
+        &self,
+        reference: &str,
+        login: Option<&RegistryLogin>,
+    ) -> Result<(), DockerError> {
         self.create_image(
             Some(
                 CreateImageOptionsBuilder::default()
@@ -237,7 +244,14 @@ impl ImageSource for Docker {
                     .build(),
             ),
             None,
-            None,
+            login.map(|login| bollard::auth::DockerCredentials {
+                username: Some(login.username.to_string()),
+                password: Some(login.password.clone()),
+                serveraddress: piqueld_core::ImageReference::parse(reference)
+                    .ok()
+                    .map(|reference| reference.registry().to_string()),
+                ..Default::default()
+            }),
         )
         .try_for_each(|_| std::future::ready(Ok(())))
         .await
@@ -248,6 +262,60 @@ impl ImageSource for Docker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Pulls with `login` from a fake Engine on a Unix socket, and
+    /// returns the `X-Registry-Auth` header the pull sent, decoded.
+    async fn registry_auth(login: Option<&RegistryLogin>) -> Option<serde_json::Value> {
+        use base64::Engine as _;
+        use std::io::{Read as _, Write as _};
+        let directory = tempfile::tempdir().expect("the directory is created");
+        let socket = directory.path().join("docker.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).expect("the socket binds");
+        let engine = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("the pull connects");
+            let (mut request, mut buffer) = (Vec::new(), [0; 4096]);
+            while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+                let read = stream.read(&mut buffer).expect("the request reads");
+                request.extend_from_slice(&buffer[..read]);
+            }
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+                .expect("the reply is sent");
+            String::from_utf8(request).expect("the headers are text")
+        });
+        let socket = socket.to_str().expect("the path is UTF-8");
+        let docker = Docker::connect_with_unix(socket, 5, bollard::API_DEFAULT_VERSION)
+            .expect("the client is built");
+        ImageSource::pull(&docker, "ghcr.io/example/private:1", login)
+            .await
+            .expect("the pull succeeds");
+        let request = engine.join().expect("the engine answers");
+        request.lines().find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.eq_ignore_ascii_case("x-registry-auth").then(|| {
+                let json = base64::engine::general_purpose::STANDARD
+                    .decode(value.trim())
+                    .expect("the header is base64");
+                serde_json::from_slice(&json).expect("the header is JSON")
+            })
+        })
+    }
+
+    #[tokio::test]
+    async fn pulls_send_the_login_as_registry_auth_only_when_given_one() {
+        let login = RegistryLogin {
+            username: piqueld_core::RegistryUsername::parse("bot").expect("the username is valid"),
+            password: "token".into(),
+        };
+        let auth = registry_auth(Some(&login))
+            .await
+            .expect("the login is sent");
+        assert_eq!(
+            (&auth["username"], &auth["password"], &auth["serveraddress"]),
+            (&"bot".into(), &"token".into(), &"ghcr.io".into())
+        );
+        assert_eq!(registry_auth(None).await, None);
+    }
 
     /// Docker reports an unused `ConfigFrom` as null or with an empty
     /// network, and adds its VXLAN option; a named source is a conflict.

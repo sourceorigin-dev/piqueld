@@ -236,6 +236,12 @@ pub fn delete_preview(id: &str) -> String {
     format!("/api/v1/previews/{id}", id = encode_path(id))
 }
 
+/// `DELETE /api/v1/system/registries/{host}`
+#[must_use]
+pub fn delete_registry_login(host: &str) -> String {
+    format!("/api/v1/system/registries/{host}", host = encode_path(host))
+}
+
 /// `DELETE /api/v1/volumes/{volume}`
 #[must_use]
 pub fn delete_volume(volume: &str) -> String {
@@ -524,6 +530,12 @@ pub fn put_notification_destination(name: &str) -> String {
     )
 }
 
+/// `PUT /api/v1/system/registries/{host}`
+#[must_use]
+pub fn put_registry_login(host: &str) -> String {
+    format!("/api/v1/system/registries/{host}", host = encode_path(host))
+}
+
 /// `PUT /api/v1/system/settings/{key}`
 #[must_use]
 pub fn put_setting(key: &str) -> String {
@@ -556,6 +568,12 @@ pub fn regenerate_environment_secret(id: &str, name: &str) -> String {
         id = encode_path(id),
         name = encode_path(name)
     )
+}
+
+/// `GET /api/v1/system/registries`
+#[must_use]
+pub fn registry_logins() -> String {
+    String::from("/api/v1/system/registries")
 }
 
 /// `DELETE /api/v1/applications/{id}/services/{service}`

@@ -66,9 +66,10 @@ impl ImagesInUse {
 
     /// Makes sure every image of `sources` is present in `docker` before a
     /// deployment uses it again, pulling a missing registry image again by
-    /// its digest. Promoting a release and restoring a deployment call it
-    /// through the runtime boundary (see `RuntimeBoundary::reuse_images`),
-    /// keeping this guard until they saved their target.
+    /// its digest, with the login `logins` hold for its registry, if any.
+    /// Promoting a release and restoring a deployment call it through the
+    /// runtime boundary (see `RuntimeBoundary::reuse_images`), keeping this
+    /// guard until they saved their target.
     ///
     /// # Errors
     /// `ImageUnavailable`, naming the service and image, for the first
@@ -77,6 +78,7 @@ impl ImagesInUse {
     pub async fn ensure<'a>(
         &self,
         docker: &impl DockerApi,
+        logins: &piqueld_core::registry::RegistryLogins,
         sources: impl IntoIterator<Item = (&'a ServiceName, &'a ResolvedSource)>,
     ) -> Result<(), OperationError> {
         let present = LocalImage::present(&docker.images().await?);
@@ -91,7 +93,8 @@ impl ImagesInUse {
                     source: None,
                 });
             };
-            if let Err(error) = docker.resolve_image(digest.as_str()).await {
+            let login = logins.get(&digest.registry());
+            if let Err(error) = docker.resolve_image(digest.as_str(), login).await {
                 return Err(OperationError::ImageUnavailable {
                     image,
                     source: Some(error),

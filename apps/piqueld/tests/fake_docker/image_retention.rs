@@ -183,7 +183,7 @@ async fn an_image_built_for_a_deployment_in_preparation_survives_cleanup() {
 }
 
 #[tokio::test]
-async fn missing_images_are_pulled_again_by_digest_or_reported_unavailable() {
+async fn missing_images_are_pulled_again_by_digest_with_their_login_or_reported_unavailable() {
     let harness = ControllerHarness::new().await;
     let in_use: ImagesInUse = harness.controller.images_in_use().await;
     let web = ServiceName::parse("web").expect("the service name parses");
@@ -193,11 +193,29 @@ async fn missing_images_are_pulled_again_by_digest_or_reported_unavailable() {
         .expect("repository digest succeeds")
         .to_string();
 
+    let registry = pulled
+        .repository_digest()
+        .expect("the image is pulled")
+        .registry();
+    let logins = piqueld_core::registry::RegistryLogins {
+        stored: BTreeMap::from([(
+            registry,
+            piqueld_core::RegistryLogin {
+                username: piqueld_core::RegistryUsername::parse("bot")
+                    .expect("the username is valid"),
+                password: "token".into(),
+            },
+        )]),
+        ..piqueld_core::registry::RegistryLogins::default()
+    };
     in_use
-        .ensure(&*harness.docker, [(&web, &pulled)])
+        .ensure(&*harness.docker, &logins, [(&web, &pulled)])
         .await
         .expect("ensure succeeds");
-    assert_eq!(harness.docker.registry.lock().await.pulls[&digest], 1);
+    let registry = harness.docker.registry.lock().await;
+    assert_eq!(registry.pulls[&digest], 1);
+    assert_eq!(registry.logins[&digest].as_deref(), Some("bot"));
+    drop(registry);
 
     let api = ServiceName::parse("api").expect("the service name parses");
     let built = ResolvedSource::Git {
@@ -218,7 +236,7 @@ async fn missing_images_are_pulled_again_by_digest_or_reported_unavailable() {
         image_id: image('c', &[]).id.into(),
     };
     let error = in_use
-        .ensure(&*harness.docker, [(&web, &pulled), (&api, &built)])
+        .ensure(&*harness.docker, &logins, [(&web, &pulled), (&api, &built)])
         .await
         .expect_err("ensure is rejected");
     assert_eq!(error.code(), "image_unavailable");

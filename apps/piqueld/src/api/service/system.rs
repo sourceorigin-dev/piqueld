@@ -92,6 +92,38 @@ impl ApplicationService {
         Ok(self.store.set_setting(author, key, value).await?)
     }
 
+    /// The registry logins in effect now.
+    #[must_use]
+    pub fn registry_logins(&self) -> piqueld_core::registry::RegistryLogins {
+        self.store.registry_logins()
+    }
+
+    /// Sets the login pulls from `host` send; it applies to the next pull
+    /// (see `Store::put_registry_login`).
+    /// # Errors
+    /// Refusal, a login the configuration file sets or an invalid one,
+    /// secret storage or storage errors.
+    pub async fn put_registry_login(
+        &self,
+        author: impl Into<piqueld_store::Author<'_>>,
+        host: &piqueld_core::RegistryHost,
+        login: piqueld_core::RegistryLogin,
+    ) -> Result<piqueld_core::api::SavedRegistryLogin, ApplicationError> {
+        Ok(self.store.put_registry_login(author, host, login).await?)
+    }
+
+    /// Deletes the login pulls from `host` send.
+    /// # Errors
+    /// Refusal, a login the configuration file sets, absence or storage
+    /// errors.
+    pub async fn delete_registry_login(
+        &self,
+        author: impl Into<piqueld_store::Author<'_>>,
+        host: &piqueld_core::RegistryHost,
+    ) -> Result<(), ApplicationError> {
+        Ok(self.store.delete_registry_login(author, host).await?)
+    }
+
     /// The attached host configuration.
     pub(super) fn configuration(&self) -> Result<&super::Configuration, ApplicationError> {
         self.configuration

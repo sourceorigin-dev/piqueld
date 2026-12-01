@@ -35,7 +35,8 @@ use piqueld_core::resource::{
 use piqueld_core::wait;
 use piqueld_core::{
     DockerNetworkName, EnvironmentId, ImageReference, InstanceId, ObservedApplication,
-    RepositoryDigest, ResourceKind, docker_resource_name, docker_resource_readable_prefix,
+    RegistryLogin, RepositoryDigest, ResourceKind, docker_resource_name,
+    docker_resource_readable_prefix,
 };
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
@@ -366,8 +367,13 @@ pub trait DockerApi: Send + Sync + 'static {
 
     /// Ensures that Docker is an active, compatible Swarm manager.
     async fn ensure_swarm(&self, auto_initialize: bool) -> Result<SwarmState, DockerError>;
-    /// Pulls an image reference and returns its immutable repository digest.
-    async fn resolve_image(&self, reference: &str) -> Result<String, DockerError>;
+    /// Pulls an image reference, logged in with `login` when given, and
+    /// returns its immutable repository digest.
+    async fn resolve_image(
+        &self,
+        reference: &str,
+        login: Option<&RegistryLogin>,
+    ) -> Result<String, DockerError>;
     /// Builds local Docker inputs into an immutable image, streaming output
     /// into `log` when given, and reports how it built it.
     async fn build_image(
@@ -538,8 +544,10 @@ pub trait ImageSource: Send + Sync {
     /// Lists the repository digests recorded locally for a reference, or
     /// `None` when the reference is unknown to the engine.
     async fn repo_digests(&self, reference: &str) -> Result<Option<Vec<String>>, DockerError>;
-    /// Pulls the reference into the local image store.
-    async fn pull(&self, reference: &str) -> Result<(), DockerError>;
+    /// Pulls the reference into the local image store, logged in with
+    /// `login` when given.
+    async fn pull(&self, reference: &str, login: Option<&RegistryLogin>)
+    -> Result<(), DockerError>;
 }
 
 /// Resolves an image reference to the repository digest recorded under its tag.
@@ -562,6 +570,7 @@ pub trait ImageSource: Send + Sync {
 pub async fn resolve_image_digest(
     source: &(impl ImageSource + ?Sized),
     reference: &str,
+    login: Option<&RegistryLogin>,
 ) -> Result<String, DockerError> {
     let requested = ImageReference::parse(reference)
         .ok()
@@ -569,7 +578,7 @@ pub async fn resolve_image_digest(
     let repository = requested.repository();
     for attempt in 0..IMAGE_RESOLVE_ATTEMPTS {
         let before = matching_repo_digests(source, reference, &repository).await?;
-        source.pull(reference).await?;
+        source.pull(reference, login).await?;
         let after = matching_repo_digests(source, reference, &repository).await?;
         let Some(digest) = after
             .iter()

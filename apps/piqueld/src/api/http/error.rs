@@ -386,6 +386,7 @@ impl From<StoreError> for ApiError {
             ),
             StoreError::Destination(error) => error.into(),
             StoreError::Setting(error) => error.into(),
+            StoreError::RegistryLogin(error) => error.into(),
             StoreError::Retry(error) => error.into(),
             StoreError::Denied(denied) => denied.into(),
             StoreError::CredentialRevoked => crate::auth::AuthError::Unauthorized.into(),
@@ -455,6 +456,24 @@ impl From<piqueld_core::settings::SettingError> for ApiError {
             SettingError::Invalid { .. } => (
                 StatusCode::UNPROCESSABLE_ENTITY,
                 ApiErrorCode::SettingInvalid,
+            ),
+        };
+        Self::new(status, code, error.to_string())
+    }
+}
+
+impl From<piqueld_core::registry::RegistryLoginError> for ApiError {
+    /// Refuses a registry login change: 409 for one the configuration file
+    /// sets, 422 for an empty or too long password.
+    fn from(error: piqueld_core::registry::RegistryLoginError) -> Self {
+        use piqueld_core::registry::RegistryLoginError;
+        let (status, code) = match error {
+            RegistryLoginError::Configured(_) => {
+                (StatusCode::CONFLICT, ApiErrorCode::RegistryLoginConfigured)
+            }
+            RegistryLoginError::Invalid => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                ApiErrorCode::RegistryLoginInvalid,
             ),
         };
         Self::new(status, code, error.to_string())
@@ -557,6 +576,7 @@ invalid_input! {
     VolumeIdError => ApiErrorCode::VolumeIdInvalid, |_| "volume ID is invalid";
     VolumeNameError => ApiErrorCode::NameInvalid, |error| error.to_string();
     piqueld_core::observability::DestinationNameError => ApiErrorCode::DestinationNameInvalid, |error| error.to_string();
+    piqueld_core::registry::RegistryHostError => ApiErrorCode::RegistryHostInvalid, |error| error.to_string();
 }
 
 impl From<piqueld_core::ValidationErrors> for ApiError {

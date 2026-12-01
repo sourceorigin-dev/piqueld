@@ -71,8 +71,8 @@ pub use routes::{
 };
 pub use security::{ContainerUser, ServiceSecurity};
 pub use template::{ApplicationTemplate, Rendering, ValidatedTemplate};
-pub(crate) use validation::ImageParts;
 pub(crate) use validation::valid_git_branch;
+pub(crate) use validation::{DOCKER_HUB, ImageParts, valid_registry_authority};
 pub use validation::{
     REPLICAS, ValidationError, ValidationErrors, parse_json, parse_template_toml, parse_toml,
     safe_decode_path, valid_git_commit, valid_repository_path,

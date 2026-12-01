@@ -44,6 +44,7 @@ pub use operation::{JournalPosition, OperationFailure};
 pub use preview::PreviewOrigins;
 pub use promotion::{Promotion, PromotionCandidate, PromotionError};
 pub use repository::DeploymentInput;
+mod registry;
 mod release;
 mod repository;
 mod restore;
@@ -170,6 +171,9 @@ pub enum StoreError {
     /// A daemon setting change was refused.
     #[error(transparent)]
     Setting(#[from] piqueld_core::settings::SettingError),
+    /// A registry login change was refused.
+    #[error(transparent)]
+    RegistryLogin(#[from] piqueld_core::registry::RegistryLoginError),
     /// A delivery retry was refused.
     #[error(transparent)]
     Retry(#[from] RetryError),
@@ -496,6 +500,10 @@ pub struct Store {
     /// installation offers them, and the effective settings, which every
     /// reader reads where it applies them (see [`Store::settings`]).
     settings: tokio::sync::watch::Sender<SettingsState>,
+    /// The registry logins application image pulls send: those the
+    /// configuration file sets, and those set through the API, decrypted (see
+    /// [`Store::registry_logins`]).
+    registry_logins: tokio::sync::watch::Sender<piqueld_core::registry::RegistryLogins>,
 
     /// Secret master key file, stored next to the database as `secrets.key`.
     secret_key_path: std::path::PathBuf,
@@ -642,12 +650,16 @@ impl Store {
         }
         Self::optimize_on(&pool).await?;
         let settings = tokio::sync::watch::Sender::new(Self::stored_settings(&pool).await?);
+        let secret_key_path = path.with_file_name("secrets.key");
+        let registry_logins = tokio::sync::watch::Sender::new(
+            Self::stored_registry_logins(&pool, &secret_key_path).await?,
+        );
         Ok(Self {
             pool,
             instance_id,
             settings,
-
-            secret_key_path: path.with_file_name("secrets.key"),
+            registry_logins,
+            secret_key_path,
             writers: std::sync::Arc::default(),
             acknowledgements: std::sync::Arc::default(),
             database_path: path.to_path_buf(),

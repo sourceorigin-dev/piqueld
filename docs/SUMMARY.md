@@ -13,6 +13,7 @@
 
 - [Applications](user/applications/README.md)
   - [Configuring services](user/applications/services.md)
+    - [Pulling from a private registry](user/applications/private-registries.md)
   - [Secrets and variables](user/applications/secrets-and-variables.md)
   - [Volumes and files](user/applications/volumes-and-files.md)
   - [Running jobs before a rollout](user/applications/jobs.md)

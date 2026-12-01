@@ -323,7 +323,7 @@ impl ClientState {
     /// as `idempotency-key` on non-GET/HEAD requests that do not already carry one.
     /// Shared by the generated `pre` hook and `Client::execute`.
     fn prepare(&self, request: &mut reqwest::Request) -> Result<(), String> {
-        self.validate_auth_transport(request.url())?;
+        self.validate_auth_transport(request.method(), request.url())?;
         #[cfg(target_arch = "wasm32")]
         if let Some(timeout) = self.timeout {
             i32::try_from(timeout.as_millis()).map_err(|error| {
@@ -348,18 +348,24 @@ impl ClientState {
         Ok(())
     }
 
-    /// Rejects credentials sent over plain HTTP to a non-loopback host unless the
-    /// caller opted in with `Client::with_insecure_http`. A request counts as
-    /// authenticated when it carries a bearer token or targets `/api/v1/auth/`.
+    /// Rejects credentials sent over plain HTTP to a non-loopback host unless
+    /// the caller opted in with `Client::with_insecure_http`. A request carries
+    /// one when it has a bearer token, targets `/api/v1/auth/`, or sets a
+    /// registry login, whose body holds its password.
     ///
     /// ```text
-    /// http://localhost:7845 + bearer      -> allowed (loopback)
-    /// http://dev.localhost:7845 + bearer  -> allowed (loopback)
-    /// https://daemon.example + bearer     -> allowed (TLS)
-    /// http://daemon.example + bearer      -> rejected without the opt-in
-    /// http://daemon.example/api/v1/system -> allowed (no credential)
+    /// http://localhost:7845 + bearer                  -> allowed (loopback)
+    /// http://dev.localhost:7845 + bearer              -> allowed (loopback)
+    /// https://daemon.example + bearer                 -> allowed (TLS)
+    /// http://daemon.example + bearer                  -> rejected without the opt-in
+    /// PUT http://daemon.example/…/registries/ghcr.io  -> rejected without the opt-in
+    /// http://daemon.example/api/v1/system             -> allowed (no credential)
     /// ```
-    fn validate_auth_transport(&self, url: &url::Url) -> Result<(), String> {
+    fn validate_auth_transport(
+        &self,
+        method: &reqwest::Method,
+        url: &url::Url,
+    ) -> Result<(), String> {
         let local = match url.host() {
             Some(url::Host::Domain(_)) => Client::pinned_loopback(url).is_some(),
             Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
@@ -369,7 +375,10 @@ impl ClientState {
         if url.scheme() == "http"
             && !local
             && !self.allow_insecure_http
-            && (self.bearer.is_some() || url.path().starts_with("/api/v1/auth/"))
+            && (self.bearer.is_some()
+                || url.path().starts_with("/api/v1/auth/")
+                || (method == reqwest::Method::PUT
+                    && url.path().starts_with("/api/v1/system/registries/")))
         {
             return Err(
                 "remote HTTP authentication requires HTTPS or an explicit insecure HTTP opt-in"
@@ -773,6 +782,81 @@ mod tests {
             .prepare(&mut request)
             .expect("the directory is prepared");
         assert!(request.headers().contains_key("authorization"));
+    }
+
+    /// Setting a registry login sends its password, so a client without a
+    /// bearer token refuses it over plain HTTP to a remote host, and sends
+    /// nothing. Only a valid host reaches the request, so none, such as
+    /// `..`, can move it to a path the check doesn't cover.
+    #[tokio::test]
+    async fn registry_logins_are_never_sent_over_remote_plain_http() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("the listener binds");
+        let address = listener.local_addr().expect("the listener has an address");
+        let (sent, mut received) = tokio::sync::mpsc::unbounded_channel();
+        let app = axum::Router::new().fallback(move |request: axum::extract::Request| {
+            let sent = sent.clone();
+            async move {
+                sent.send(request.uri().path().to_owned())
+                    .expect("the test still listens");
+                http::StatusCode::NOT_FOUND
+            }
+        });
+        let server = tokio::spawn(async move { axum::serve(listener, app).await });
+        let client = Client::native(
+            &format!("http://daemon.example:{}", address.port()),
+            |builder| builder.resolve("daemon.example", address),
+        )
+        .expect("the client builds");
+        let login = piqueld_core::RegistryLogin {
+            username: piqueld_core::RegistryUsername::parse("bot").expect("the username is valid"),
+            password: "hunter2-token".into(),
+        };
+        for host in [
+            "ghcr.io",
+            "ghcr.io:5000",
+            "..",
+            ".",
+            "%2e%2e",
+            "../ghcr.io",
+            "é.example",
+            "",
+        ] {
+            let Ok(host) = piqueld_core::RegistryHost::parse(host) else {
+                continue;
+            };
+            let refused = client
+                .put_registry_login(&host, &login)
+                .await
+                .expect_err("the login is refused before it is sent");
+            assert!(refused.to_string().contains("requires HTTPS"), "{refused}");
+        }
+        for host in [
+            "..",
+            ".",
+            "%2e%2e",
+            "../ghcr.io",
+            "ghcr.io/..",
+            "é.example",
+            "",
+        ] {
+            piqueld_core::RegistryHost::parse(host)
+                .expect_err("a host that would leave its path is refused");
+        }
+        server.abort();
+        assert_eq!(received.try_recv().ok(), None, "a login reached the daemon");
+        let mut request = reqwest::Request::new(
+            reqwest::Method::GET,
+            url::Url::parse("http://daemon.example/api/v1/system/registries")
+                .expect("the url parses"),
+        );
+        Client::tcp("http://daemon.example")
+            .expect("the client builds")
+            .generated
+            .inner
+            .prepare(&mut request)
+            .expect("listing the logins carries no credential");
     }
 
     #[test]

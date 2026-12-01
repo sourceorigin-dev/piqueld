@@ -494,6 +494,7 @@
           "volume_id_invalid",
           "preview_slot_invalid",
           "destination_name_invalid",
+          "registry_host_invalid",
           "revision_invalid",
           "source_invalid",
           "release_invalid",
@@ -677,6 +678,8 @@
           "setting_unknown",
           "setting_unavailable",
           "setting_configured",
+          "registry_login_configured",
+          "registry_login_invalid",
           "setting_invalid",
           "preview_limits_defaulted",
           "preview_replicas_capped",
@@ -6715,6 +6718,40 @@
         ],
         "type": "object"
       },
+      "Envelope_SavedRegistryLogin": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "A registry login, as the API reports it: never its password.",
+            "properties": {
+              "host": {
+                "$ref": "#/components/schemas/RegistryHost",
+                "description": "The registry's host, such as `ghcr.io`, or `docker.io` for Docker Hub."
+              },
+              "source": {
+                "$ref": "#/components/schemas/RegistryLoginSource",
+                "description": "Where the login comes from."
+              },
+              "username": {
+                "description": "The registry user.",
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "host",
+              "username",
+              "source"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "Envelope_SecretKeyRecovery": {
         "description": "Successful API response envelope.",
         "properties": {
@@ -6738,6 +6775,11 @@
               },
               "deleted_destinations": {
                 "description": "Notification destinations deleted, since their URLs were encrypted.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "deleted_registry_logins": {
+                "description": "Registry logins deleted, since their passwords were encrypted.",
                 "format": "int64",
                 "type": "integer"
               },
@@ -7304,6 +7346,43 @@
                 "hostnames",
                 "branch",
                 "sync"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_Vec_SavedRegistryLogin": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "A registry login, as the API reports it: never its password.",
+              "properties": {
+                "host": {
+                  "$ref": "#/components/schemas/RegistryHost",
+                  "description": "The registry's host, such as `ghcr.io`, or `docker.io` for Docker Hub."
+                },
+                "source": {
+                  "$ref": "#/components/schemas/RegistryLoginSource",
+                  "description": "Where the login comes from."
+                },
+                "username": {
+                  "description": "The registry user.",
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "host",
+                "username",
+                "source"
               ],
               "type": "object"
             },
@@ -11530,6 +11609,10 @@
         ],
         "type": "object"
       },
+      "RegistryHost": {
+        "description": "A container registry's host, lowercase, with its port if it has one,\nas image references name it: `ghcr.io`, `registry.example.com:5000`.\nDocker Hub, which a reference without a registry pulls from, is\n`docker.io`.",
+        "type": "string"
+      },
       "RegistryImageStatus": {
         "description": "The images this host's builds pushed to the build registry,\nwhich cleanup deletes once no deployment it keeps there uses them.",
         "properties": {
@@ -11561,6 +11644,38 @@
           "deleted_images"
         ],
         "type": "object"
+      },
+      "RegistryLogin": {
+        "additionalProperties": false,
+        "description": "A login to a container registry: a username and its password or access\ntoken.",
+        "properties": {
+          "password": {
+            "description": "The user's password or access token. Write-only: the API never\nreturns it.",
+            "maxLength": 8192,
+            "minLength": 1,
+            "type": "string",
+            "writeOnly": true
+          },
+          "username": {
+            "description": "The registry user.",
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ],
+        "type": "object"
+      },
+      "RegistryLoginSource": {
+        "description": "Where a registry login comes from.",
+        "enum": [
+          "stored",
+          "configured"
+        ],
+        "type": "string"
       },
       "Release": {
         "additionalProperties": false,
@@ -12555,6 +12670,31 @@
         ],
         "type": "object"
       },
+      "SavedRegistryLogin": {
+        "description": "A registry login, as the API reports it: never its password.",
+        "properties": {
+          "host": {
+            "$ref": "#/components/schemas/RegistryHost",
+            "description": "The registry's host, such as `ghcr.io`, or `docker.io` for Docker Hub."
+          },
+          "source": {
+            "$ref": "#/components/schemas/RegistryLoginSource",
+            "description": "Where the login comes from."
+          },
+          "username": {
+            "description": "The registry user.",
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "username",
+          "source"
+        ],
+        "type": "object"
+      },
       "SecondsValue": {
         "additionalProperties": false,
         "properties": {
@@ -12749,6 +12889,11 @@
           },
           "deleted_destinations": {
             "description": "Notification destinations deleted, since their URLs were encrypted.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "deleted_registry_logins": {
+            "description": "Registry logins deleted, since their passwords were encrypted.",
             "format": "int64",
             "type": "integer"
           },
@@ -34976,6 +35121,236 @@
         },
         "summary": "Checks whether deployment dependencies are ready.",
         "x-piqueld-access": "authenticated"
+      }
+    },
+    "/api/v1/system/registries": {
+      "get": {
+        "description": "Lists each login by registry host, with its username and where it comes\nfrom: set through the API, or the daemon's configuration file. Passwords\nare write-only and never returned.",
+        "operationId": "registryLogins",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Vec_SavedRegistryLogin"
+                }
+              }
+            },
+            "description": "The registry logins, by host"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Lists the registry logins application image pulls send.",
+        "x-piqueld-access": "system:read"
+      }
+    },
+    "/api/v1/system/registries/{host}": {
+      "delete": {
+        "description": "Pulls from the registry go without a login from then on. Fails with 404\nwhen none is stored, or 409 `registry_login_configured` for a login the\nconfiguration file sets.",
+        "operationId": "deleteRegistryLogin",
+        "parameters": [
+          {
+            "description": "The registry's host, such as `ghcr.io`",
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_bool"
+                }
+              }
+            },
+            "description": "The login was deleted"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Deletes a registry's login.",
+        "x-piqueld-access": "settings:manage"
+      },
+      "put": {
+        "description": "Every application image pull from the registry `host` sends it from then on,\nwithout a restart. The password is stored encrypted, and the change is\nrecorded in the audit trail without it. Fails with 400\n`registry_host_invalid`, 409 `registry_login_configured` for a login the\nconfiguration file sets, or 422 `registry_login_invalid`.",
+        "operationId": "putRegistryLogin",
+        "parameters": [
+          {
+            "description": "The registry's host, such as `ghcr.io`, or `docker.io` for Docker Hub",
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistryLogin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_SavedRegistryLogin"
+                }
+              }
+            },
+            "description": "The login, set"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Sets a registry's login.",
+        "x-piqueld-access": "settings:manage"
       }
     },
     "/api/v1/system/resources": {

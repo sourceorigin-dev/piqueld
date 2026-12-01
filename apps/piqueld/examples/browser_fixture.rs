@@ -222,13 +222,18 @@ async fn main() -> anyhow::Result<()> {
     let auth = piqueld::auth::Auth::new(&store, &origin)?;
     let setup = dir.join("setup-link");
     auth.prepare_setup(&setup).await?;
+    let token = dir.join("docker-hub-token");
+    std::fs::write(&token, "fixture-token")?;
     let config = piqueld_config::DaemonConfig::from_toml(&format!(
         "[server]\ndata_dir = '{}'\nruntime_dir = '{}'\n[auth]\npublic_url = '{origin}'\n\
-         [settings.snapshots]\nmax_upload_bytes = 134217728",
+         [settings.snapshots]\nmax_upload_bytes = 134217728\n\
+         [[registries]]\nhost = 'docker.io'\nusername = 'example-hub'\npassword_file = '{}'",
         dir.join("data").display(),
-        dir.display()
+        dir.display(),
+        token.display()
     ))?;
     store.configure_settings(config.settings.clone(), config.requirements());
+    store.configure_registry_logins(config.registry_logins()?);
     let sources = Arc::new(Sources::open(&dir).await?);
     let (state, mut controller) = Backend::from_env().serve(store, sources)?;
     let state = state.with_configuration(&config);

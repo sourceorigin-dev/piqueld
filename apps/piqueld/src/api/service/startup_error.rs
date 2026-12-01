@@ -21,6 +21,9 @@ pub enum StartupError {
     /// `auth.public_url` is not a valid origin.
     #[error("{0}")]
     PublicUrl(#[from] InvalidOrigin),
+    /// The configuration file's registry logins are invalid.
+    #[error("{0}")]
+    RegistryLogins(#[from] piqueld_config::ConfigError),
     /// Ingress could not be configured.
     #[error("{0}")]
     Ingress(#[from] IngressError),

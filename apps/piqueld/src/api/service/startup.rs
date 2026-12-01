@@ -214,9 +214,9 @@ impl ApplicationService {
         Ok(docker.with_builder(builder))
     }
 
-    /// Opens the control-plane state, records the daemon settings the
-    /// configuration file sets and what the installation offers those that
-    /// need it, starts `telemetry` export now that
+    /// Opens the control-plane state, records the daemon settings and
+    /// registry logins the configuration file sets and what the installation
+    /// offers the settings that need it, starts `telemetry` export now that
     /// it names the installation, so even a start that fails later is
     /// exported, and reads where the journal stands before this start
     /// changes it.
@@ -228,6 +228,7 @@ impl ApplicationService {
             .await
             .map_err(StartupError::OpenStore)?;
         store.configure_settings(config.settings.clone(), config.requirements());
+        store.configure_registry_logins(config.registry_logins()?);
         info!(path = %config.server.database_path().display(), "opened control-plane state");
         telemetry.start(store.instance_id());
         let journaled = store.journal_position().await?;

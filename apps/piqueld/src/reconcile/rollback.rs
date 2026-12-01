@@ -101,7 +101,11 @@ impl<D: DockerApi> Controller<D> {
         let in_use = self.images_in_use().await;
         tokio::time::timeout(
             self.prepare_timeout(),
-            in_use.ensure(&*self.docker, target.sources()),
+            in_use.ensure(
+                &*self.docker,
+                &self.store.registry_logins(),
+                target.sources(),
+            ),
         )
         .await
         .map_err(|source| {

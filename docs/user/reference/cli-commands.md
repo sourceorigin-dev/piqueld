@@ -78,6 +78,7 @@ Commands:
 - [`piquelctl status`](#piquelctl-status): Show whether the daemon responds, its version, and the health of its subsystems.
 - [`piquelctl resources`](#piquelctl-resources): Show the daemon process's resource usage, storage, retained history, and queues, measured at most every 5 seconds (requires system:read).
 - [`piquelctl settings`](#piquelctl-settings): Show and change the daemon's settings.
+- [`piquelctl registry`](#piquelctl-registry): Show and change the logins application image pulls send to container registries.
 - [`piquelctl doctor`](#piquelctl-doctor): Check this CLI's connection and the installation's health.
 - [`piquelctl dns`](#piquelctl-dns): Inspect the daemon's DNS providers.
 - [`piquelctl builder`](#piquelctl-builder): Inspect the build machine images build on.
@@ -130,7 +131,7 @@ Options:
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.
   - `notifications:manage`: Manage notification destinations.
-  - `settings:manage`: Change daemon settings.
+  - `settings:manage`: Change daemon settings and registry logins.
 - `--app <APPLICATION_ID>`: Limit the application permissions to this application.
 
   Repeat it to allow several applications. Without it, the permissions apply to every application. Installation-wide permissions, such as `system:read`, are never limited.
@@ -224,7 +225,7 @@ Options:
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.
   - `notifications:manage`: Manage notification destinations.
-  - `settings:manage`: Change daemon settings.
+  - `settings:manage`: Change daemon settings and registry logins.
 - `--app <NAME_OR_ID>`: Limit the application permissions to this application.
 
   Repeat it to allow several applications. Without it, the permissions apply to every application. Installation-wide permissions, such as `system:read`, are never limited.
@@ -268,7 +269,7 @@ Options:
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.
   - `notifications:manage`: Manage notification destinations.
-  - `settings:manage`: Change daemon settings.
+  - `settings:manage`: Change daemon settings and registry logins.
 - `--app <NAME_OR_ID>`: Limit the application permissions to this application.
 
   Repeat it to allow several applications. Without it, the permissions apply to every application. Installation-wide permissions, such as `system:read`, are never limited.
@@ -486,7 +487,7 @@ Options:
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.
   - `notifications:manage`: Manage notification destinations.
-  - `settings:manage`: Change daemon settings.
+  - `settings:manage`: Change daemon settings and registry logins.
 - `--app <NAME_OR_ID>`: Limit the application permissions to this application.
 
   Repeat it to allow several applications. Without it, the permissions apply to every application. Installation-wide permissions, such as `system:read`, are never limited.
@@ -877,6 +878,69 @@ piquelctl settings reset [OPTIONS] <KEY>
 Arguments:
 
 - `<KEY>`: The setting's key, such as `retention.event_days`.
+
+## `piquelctl registry`
+
+Show and change the logins application image pulls send to container registries.
+
+Each login belongs to a registry host, such as `ghcr.io`, and every pull from it sends it, so deployments, promotions and restores can pull private images. `registry` alone lists them.
+
+```text
+piquelctl registry [OPTIONS] [COMMAND]
+```
+
+Commands:
+
+- [`piquelctl registry list`](#piquelctl-registry-list): List the registry logins application image pulls send, by registry host, with where each comes from: set with `registry set`, or the daemon's configuration file, which pins it.
+- [`piquelctl registry set`](#piquelctl-registry-set): Set the login every application image pull from a registry sends, such as for a private image on `ghcr.io`. It applies to the next pull, without a restart.
+- [`piquelctl registry delete`](#piquelctl-registry-delete): Delete a registry's login; pulls from it then go without one.
+
+## `piquelctl registry list`
+
+List the registry logins application image pulls send, by registry host, with where each comes from: set with `registry set`, or the daemon's configuration file, which pins it.
+
+Passwords are never shown. Needs `system:read`. It is what `registry` alone shows.
+
+```text
+piquelctl registry list [OPTIONS]
+```
+
+## `piquelctl registry set`
+
+Set the login every application image pull from a registry sends, such as for a private image on `ghcr.io`. It applies to the next pull, without a restart.
+
+The password, or better an access token, comes from a hidden prompt, or from stdin with `--password-stdin`; never from an argument. It is stored encrypted. A login the daemon's configuration file sets can't be changed. Needs `settings:manage`.
+
+```text
+piquelctl registry set [OPTIONS] --username <USERNAME> <HOST>
+```
+
+Arguments:
+
+- `<HOST>`: The registry's host, as image references name it: `ghcr.io`, `registry.example.com:5000`, or `docker.io` for Docker Hub.
+
+Options:
+
+- `-u, --username <USERNAME>`: The registry user. Required.
+- `--password-stdin`: Read the password from stdin instead of prompting for it, such as `echo "$TOKEN" | piquelctl registry set ghcr.io -u bot --password-stdin`.
+
+## `piquelctl registry delete`
+
+Delete a registry's login; pulls from it then go without one.
+
+A login the daemon's configuration file sets can't be deleted. Needs `settings:manage`.
+
+```text
+piquelctl registry delete [OPTIONS] <HOST>
+```
+
+Arguments:
+
+- `<HOST>`: The registry's host, such as `ghcr.io`.
+
+Options:
+
+- `-y, --yes`: Skip the confirmation prompt.
 
 ## `piquelctl doctor`
 

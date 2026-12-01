@@ -93,6 +93,14 @@ requested (`ImageBuild::unavailable`), and keeps the output cap it started
 with. Tests
 that need sub-second timeouts fix them on the controller instead.
 
+Registry logins work the same way, but aren't settings, since each holds a
+password. `RegistryLogins` (in `piqueld_core::registry`) holds the logins the
+configuration file sets over those set through the API, which the store keeps
+in `registry_logins` with their passwords encrypted like secret values, and
+decrypts into a watch channel when it opens. A pull reads the login of its
+image's registry host from the channel as it starts (`ApplicationRuntime`,
+`ImagesInUse::ensure`), so a change applies to the next pull.
+
 To add a setting, declare it in `settings!`, read it from `Store::settings`
 where it applies, and run `just generate`.
 

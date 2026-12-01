@@ -13,7 +13,11 @@ impl ImageSource for FixedImageSource {
         Ok(Some(self.0.clone()))
     }
 
-    async fn pull(&self, _reference: &str) -> Result<(), DockerError> {
+    async fn pull(
+        &self,
+        _reference: &str,
+        _login: Option<&piqueld_core::RegistryLogin>,
+    ) -> Result<(), DockerError> {
         Ok(())
     }
 }
@@ -46,14 +50,14 @@ async fn image_resolution_repairs_a_single_tag_flip_through_a_retry() {
     let pinned = format!("ghcr.io/example/notes@sha256:{}", "c".repeat(64));
     assert_eq!(
         docker
-            .resolve_image(&pinned)
+            .resolve_image(&pinned, None)
             .await
             .expect("resolve image succeeds"),
         pinned
     );
 
     let resolved = docker
-        .resolve_image("ghcr.io/example/notes:1.4.0")
+        .resolve_image("ghcr.io/example/notes:1.4.0", None)
         .await
         .expect("a single tag flip converges through the bounded retry");
 
@@ -81,7 +85,7 @@ async fn image_resolution_preserves_a_requested_digest() {
     ]);
 
     assert_eq!(
-        resolve_image_digest(&source, &requested)
+        resolve_image_digest(&source, &requested, None)
             .await
             .expect("resolve image digest succeeds"),
         requested
@@ -94,7 +98,7 @@ async fn image_resolution_fails_sanitized_when_the_tag_never_settles() {
     docker.arm_tag_flips(usize::MAX).await;
 
     let error = docker
-        .resolve_image("ghcr.io/example/notes:1.4.0")
+        .resolve_image("ghcr.io/example/notes:1.4.0", None)
         .await
         .expect_err("an always-flipping tag never converges");
 
@@ -1075,7 +1079,8 @@ async fn deletion_waits_for_swarm_to_release_the_network() {
 }
 
 /// Restoring an earlier deployment rolls out its image again, pulled again
-/// by digest once removed, without running its jobs again.
+/// by digest once removed, with its registry's login, without running its
+/// jobs again.
 #[tokio::test]
 async fn restoring_a_deployment_runs_its_image_again_without_jobs() {
     let harness = ControllerHarness::new().await;
@@ -1105,6 +1110,7 @@ async fn restoring_a_deployment_runs_its_image_again_without_jobs() {
     assert_eq!(harness.started_jobs().await, ["migrate", "migrate"]);
 
     harness.docker.local_images.lock().await.clear();
+    harness.log_in_to_ghcr().await;
     let pulls = harness.pulls().await;
     let accepted = harness
         .applications()
@@ -1119,6 +1125,7 @@ async fn restoring_a_deployment_runs_its_image_again_without_jobs() {
         .await
         .expect("restore succeeds");
     assert_eq!(harness.pulls().await, pulls + 1);
+    assert_eq!(harness.pulled_as(&original).await.as_deref(), Some("bot"));
     harness
         .finish(&harness.operation(&accepted.operation_id).await)
         .await;
@@ -1151,5 +1158,23 @@ async fn an_unreachable_build_machine_fails_the_deployment_as_builder_unavailabl
             .items
             .iter()
             .any(|chunk| chunk.text.contains("Build failed"))
+    );
+}
+
+/// A deployment pulls its image with the login of the image's registry,
+/// set while the daemon runs.
+#[tokio::test]
+async fn deployments_pull_with_their_registrys_login() {
+    let harness = ControllerHarness::new().await;
+    let input = manifest();
+    let piqueld_core::Source::Image { image } = &input.spec.services[0].source else {
+        panic!("expected image fixture")
+    };
+    harness.log_in_to_ghcr().await;
+    let operation = harness.apply(input.clone(), Some(0)).await;
+    harness.finish(&operation).await;
+    assert_eq!(
+        harness.pulled_as(image.as_str()).await.as_deref(),
+        Some("bot")
     );
 }

@@ -9,6 +9,7 @@ mod logs;
 mod management;
 mod notifications;
 mod observability;
+mod registries;
 mod runtime;
 mod settings;
 mod stream;
