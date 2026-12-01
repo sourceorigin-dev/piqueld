@@ -7,7 +7,7 @@ settings are your installation's policy, such as how long history is kept.
 Change them with `piquelctl settings set`, the dashboard's **Settings** page,
 or the API, while the daemon runs; see
 [changing daemon settings](../operations/settings.md). The daemon's
-[configuration file](configuration-settings.md) can fix them instead, in its
+[configuration file](configuration-settings.md) can pin them instead, in its
 `[settings]` table.
 
 Each setting is named by its key, `section.setting`, as `piquelctl settings`

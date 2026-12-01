@@ -197,7 +197,7 @@ impl DaemonConfig {
                     && !number.is_finite()
                 {
                     return Err(D::Error::custom(format!(
-                        "{section}.{field} must be a finite number, not {number}"
+                        "[settings]: {section}.{field} must be a finite number, not {number}"
                     )));
                 }
                 values.insert(

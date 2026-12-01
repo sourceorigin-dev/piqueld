@@ -409,11 +409,17 @@ fn daemon_settings_are_checked_as_the_api_checks_them() {
          [settings.build]\nunavailable = 'local'",
     )
     .expect("the daemon settings parse");
-    let expected: ConfiguredSettings = serde_json::from_value(serde_json::json!({
-        "retention": { "finished_operation_days": 30 },
-        "build": { "unavailable": "local" },
-    }))
-    .expect("the settings parse");
+    let section = |name: &str, field: &str, value: Value| {
+        (name.to_owned(), BTreeMap::from([(field.to_owned(), value)]))
+    };
+    let expected = ConfiguredSettings::from(BTreeMap::from([
+        section(
+            "retention",
+            "finished_operation_days",
+            serde_json::json!(30),
+        ),
+        section("build", "unavailable", serde_json::json!("local")),
+    ]));
     assert_eq!(config.settings, expected);
     for (document, named) in [
         (
@@ -460,7 +466,7 @@ fn pinned_settings_refuse_numbers_that_arent_finite() {
         assert!(
             diagnostic
                 .message
-                .contains("auth.max_token_days must be a finite number"),
+                .contains("[settings]: auth.max_token_days must be a finite number"),
             "{document}: {diagnostic}"
         );
     }

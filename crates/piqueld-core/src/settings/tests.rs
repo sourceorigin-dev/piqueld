@@ -193,11 +193,14 @@ fn only_settings_that_keep_something_keep_less_at_a_lower_value() {
 /// The configuration file's value beats a stored one, which the API can't
 /// change or reset; the stored value applies again once the file drops it.
 #[test]
-fn a_configured_value_beats_a_stored_one_and_is_fixed() {
+fn a_configured_value_beats_a_stored_one_and_is_pinned() {
     let audit = setting("retention.audit_days");
     let mut layers = SettingLayers {
-        configured: serde_json::from_value(json!({ "retention": { "audit_days": 30 } }))
-            .expect("the configured settings parse"),
+        configured: BTreeMap::from([(
+            "retention".to_owned(),
+            BTreeMap::from([("audit_days".to_owned(), json!(30))]),
+        )])
+        .into(),
         stored: BTreeMap::from([(audit.key.to_owned(), json!(60))]),
         met: BTreeSet::new(),
     };

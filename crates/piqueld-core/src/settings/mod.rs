@@ -551,12 +551,11 @@ impl SettingSpec {
     }
 }
 
-/// The daemon settings the configuration file sets, by key, which the API
+/// The daemon settings the configuration file pins, by key, which the API
 /// can't change. The file's `[settings]` table holds them as the keys name
 /// them: a table per section, such as `[settings.retention]`, with
 /// `finished_operation_days = 30` in it.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq)]
-#[serde(transparent)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ConfiguredSettings(BTreeMap<String, BTreeMap<String, Value>>);
 
 impl From<BTreeMap<String, BTreeMap<String, Value>>> for ConfiguredSettings {

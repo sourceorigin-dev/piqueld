@@ -52,7 +52,7 @@ runs: retention, preview limits, reconciliation timing and the like. The
 configuration file keeps what the daemon needs before its database opens and
 facts about its host, such as listeners, credentials, DNS providers, ingress,
 build machines and the disk Git checkouts may take. Its `[settings]` table can
-also fix daemon settings.
+also pin daemon settings.
 
 `piqueld_core::settings` declares every daemon setting once, in its
 `settings!` macro, with its section, label, type, default, range, what it
