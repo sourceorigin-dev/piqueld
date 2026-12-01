@@ -64,7 +64,7 @@ pub enum Refusal {
     OtherInstance(String),
     /// A restore or roll-back stopped part way.
     #[error(
-        "{} holds an unfinished restore, {}; run piqueld roll-back as the daemon's user to finish it",
+        "{} holds an unfinished restore, {}; run piqueld restore-compatible as the daemon's user to finish it",
         .0.display(), .1.display()
     )]
     Unfinished(PathBuf, PathBuf),
@@ -80,7 +80,7 @@ impl Backups {
     /// # Errors
     /// Returns a [`Refusal`] for a backup or data directory it won't
     /// restore, or the failed step. A restore that fails once its backup is
-    /// verified stays unfinished, and `piqueld roll-back` finishes it.
+    /// verified stays unfinished, and `piqueld restore-compatible` finishes it.
     pub async fn restore(&self, backup: &Path, check_only: bool) -> Result<Manifest> {
         let manifest = Self::manifest(backup)?;
         if check_only {

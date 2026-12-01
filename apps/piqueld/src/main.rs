@@ -6,7 +6,7 @@ use clap::Parser;
 use piqueld::api::ApplicationService;
 use piqueld::api::http::{self, ApiState, UiAssets, UnixPeer};
 use piqueld::auth::Auth;
-use piqueld::backup::{Backups, RollBack};
+use piqueld::backup::{Backups, CompatibleRestore};
 use piqueld::cli::{Args, Command, DEFAULT_CONFIG_PATH};
 use piqueld::ingress::{DashboardSocket, Ingress};
 use piqueld::tailnet::{Node, TailnetError, TailnetLookup};
@@ -66,12 +66,12 @@ async fn main() -> Result<()> {
             }
             Ok(())
         }
-        Some(Command::RollBack) => {
+        Some(Command::RestoreCompatible) => {
             let config = load_config(args.config.as_deref())?;
             let socket = &config.docker.socket;
             let data_dir = &config.server.data_dir;
             let rolled_back = Backups::new(data_dir)
-                .roll_back(async |instance| {
+                .restore_compatible(async |instance| {
                     let stopped = Ingress::stop_offline(socket, instance).await?;
                     println!("stopped {stopped} ingress containers");
                     Ok(())
@@ -79,13 +79,13 @@ async fn main() -> Result<()> {
                 .await
                 .with_context(|| format!("failed to roll back {}", data_dir.display()))?;
             match rolled_back {
-                RollBack::Unneeded => {
+                CompatibleRestore::Unneeded => {
                     println!("nothing to roll back in {}", data_dir.display());
                 }
-                RollBack::Finished => {
+                CompatibleRestore::Finished => {
                     println!("finished the interrupted restore in {}", data_dir.display());
                 }
-                RollBack::Restored {
+                CompatibleRestore::Restored {
                     backup,
                     manifest,
                     aside,

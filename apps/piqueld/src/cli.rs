@@ -79,8 +79,8 @@ pub enum Command {
         #[arg(long)]
         check: bool,
     },
-    /// Roll the data directory back to a backup this piqueld can open, when
-    /// a newer piqueld updated its database, then exit.
+    /// Restore the newest backup this piqueld can open, when a newer piqueld
+    /// updated the database, then exit.
     ///
     /// Run it as the daemon's user while the daemon is stopped, such as
     /// before each start. It finishes an interrupted restore, if any. When
@@ -90,7 +90,7 @@ pub enum Command {
     /// restores the newest backup in `backups/` this piqueld can open, after
     /// the checks `piqueld restore` runs. When no backup fits, or a check
     /// fails, it fails before moving anything.
-    RollBack,
+    RestoreCompatible,
 }
 
 impl Args {

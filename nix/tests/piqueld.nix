@@ -25,7 +25,7 @@ in
     imports = modules;
     services.piqueld = {
       enable = true;
-      rollBack = true;
+      restoreCompatible = true;
       settings.server.listen_mode = "localhost";
       daemonSettings.retention.audit_days = 400;
     };

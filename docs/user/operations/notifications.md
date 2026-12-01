@@ -81,7 +81,7 @@ Each destination picks:
 | `recovery` | Recoveries | A failure the destination was sent is resolved |
 | `security` | Security events | Access to piqueld changes; see [the audit trail](audit.md#get-alerted) |
 | `daemon_started` | Daemon starts | The daemon starts, including after an update |
-| `daemon_rolled_back` | Roll-backs | The daemon starts after [`piqueld roll-back`](backups.md#roll-back) restored a backup |
+| `daemon_rolled_back` | Roll-backs | The daemon starts after [`piqueld restore-compatible`](backups.md#roll-back) restored a backup |
 | `deployment_succeeded` | Deployments | A deployment succeeds |
 
 For example, to send only deployment failures and recoveries about `shop`, and
