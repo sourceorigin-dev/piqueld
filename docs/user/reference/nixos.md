@@ -61,9 +61,23 @@ Set `services.piqueld.checkConfig = false;` when the package cannot run on the
 build machine, such as when cross-compiling.
 
 [Daemon settings](../operations/settings.md), such as
-`retention.event_days`, aren't module options: change them from the
-dashboard or `piquelctl settings`, which keep them in the daemon's database
-across generations.
+`retention.event_days`, change from the dashboard or `piquelctl settings`,
+which keep them in the daemon's database across generations. To pin one
+instead, set it in `daemonSettings`, by section and setting, which the module
+writes to the configuration file's `[settings]` table:
+
+```nix
+services.piqueld.daemonSettings = {
+  retention.audit_days = 730;
+  previews.max_total = 50;
+};
+```
+
+The dashboard, `piquelctl` and the API then show the setting as set in the
+configuration file, and refuse to change it. TOML has no null, so a setting
+that allows no limit, such as `auth.max_token_days`, can only be pinned to a
+number. `piqueld check-config` checks each value while the system builds, so
+an unknown setting or a value it doesn't take fails the build.
 
 `dataDir` defaults to `/var/lib/piqueld`, with mode `0700`, holding `piqueld.db`.
 The daemon keeps the backups it takes before an upgrade in its `backups`
@@ -148,7 +162,8 @@ credential, required while the tunnel is enabled), `ingress.webhook_hostname`,
 `dns.providers`, [`checkouts.max_bytes`](configuration.md#git-checkouts),
 `telemetry.endpoint`, `telemetry.headers_file` (a systemd credential), and
 `telemetry.containers`, with the daemon's defaults. Unknown settings are
-rejected, and [daemon settings](daemon-settings.md) fail the build, as above.
+rejected; [daemon settings](daemon-settings.md) go in `daemonSettings`, as
+above.
 
 [Notification destinations](../operations/notifications.md) are managed with
 `piquelctl notification` or the dashboard, not the module; the former

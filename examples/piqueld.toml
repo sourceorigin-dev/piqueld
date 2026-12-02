@@ -113,3 +113,9 @@ max_bytes = 4294967296
 [telemetry]
 # endpoint = "unix:///run/otel/otlp.sock" # or "https://otel.example.com:4317"
 # headers_file = "otlp-headers"           # `name: value` lines, e.g. a token
+
+# Pins daemon settings, which the dashboard, piquelctl and the API then can't
+# change; a setting left out takes the value set through them, else its
+# default. See docs/user/reference/daemon-settings.md for every setting.
+# [settings.retention]
+# audit_days = 730

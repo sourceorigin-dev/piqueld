@@ -4,7 +4,9 @@
 use crate::{Author, Store, StoreError};
 use piqueld_core::access::{GlobalPermission, Permission};
 use piqueld_core::api::Setting;
-use piqueld_core::settings::{Requirement, SettingLayers, SettingSpec, Settings};
+use piqueld_core::settings::{
+    ConfiguredSettings, Requirement, SettingLayers, SettingSpec, Settings,
+};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -63,7 +65,7 @@ impl Store {
         }
         Ok(SettingsState::new(SettingLayers {
             stored,
-            met: BTreeSet::new(),
+            ..SettingLayers::default()
         }))
     }
 
@@ -88,12 +90,18 @@ impl Store {
         });
     }
 
-    /// Records what the installation offers the settings that need it, such
-    /// as a build machine: the API refuses to change the others. The daemon
-    /// calls it once, at startup.
-    pub fn meet_requirements(&self, met: BTreeSet<Requirement>) {
-        self.settings
-            .send_modify(|state| state.change(|layers| layers.met = met));
+    /// Records the settings the configuration file sets, `configured`, which
+    /// apply over those set through the API, and what the installation
+    /// offers the settings that need it, `met`, such as a build machine:
+    /// the API refuses to change a configured setting, or one needing
+    /// another. The daemon calls it once, at startup.
+    pub fn configure_settings(&self, configured: ConfiguredSettings, met: BTreeSet<Requirement>) {
+        self.settings.send_modify(|state| {
+            state.change(|layers| {
+                layers.configured = configured;
+                layers.met = met;
+            });
+        });
     }
 
     /// The settings in effect now. Read them where they apply, rather than

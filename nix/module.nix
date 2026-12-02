@@ -77,6 +77,7 @@ let
   generatedConfiguration = (pkgs.formats.toml { }).generate "piqueld.toml" (
     lib.foldl' lib.recursiveUpdate (withoutNulls cfg.settings) (
       [
+        (lib.optionalAttrs (cfg.daemonSettings != { }) { settings = cfg.daemonSettings; })
         {
           server.data_dir = cfg.dataDir;
           server.runtime_dir = cfg.runtimeDir;
@@ -323,6 +324,23 @@ in
       ];
       default = { };
       description = "Typed daemon TOML settings. dataDir and runtimeDir control server.data_dir and server.runtime_dir. These settings enter the Nix store, so give credentials through the `_file` variants.";
+    };
+    daemonSettings = lib.mkOption {
+      type = lib.types.attrsOf (
+        lib.types.attrsOf (
+          lib.types.oneOf [
+            lib.types.bool
+            lib.types.ints.unsigned
+            lib.types.str
+          ]
+        )
+      );
+      default = { };
+      example = {
+        retention.audit_days = 730;
+        previews.max_total = 50;
+      };
+      description = "Daemon settings to pin, by section and setting, as the daemon settings reference names them, written to the configuration file's [settings] table. A setting set here can't be changed from the dashboard, piquelctl or the API; the others still can. `piqueld check-config` checks each value, so an unknown setting or a value it doesn't take fails the build.";
     };
   };
   config = lib.mkIf cfg.enable {

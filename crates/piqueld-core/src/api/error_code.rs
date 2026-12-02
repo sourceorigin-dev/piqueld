@@ -480,6 +480,9 @@ string_enum! {
         /// 409: the setting doesn't apply to this installation, which lacks
         /// what it needs, such as a build machine.
         SettingUnavailable => "setting_unavailable",
+        /// 409: the daemon's configuration file sets the setting, which only
+        /// a change to the file, and a restart, changes.
+        SettingConfigured => "setting_configured",
         /// 422: the value is not one the setting takes; the message says
         /// which it does.
         SettingInvalid => "setting_invalid",

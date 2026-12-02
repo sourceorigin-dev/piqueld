@@ -397,3 +397,83 @@ fn public_urls_are_https_origins_or_localhost() {
             .expect_err("`AuthConfig::validate_origin` should be rejected");
     }
 }
+
+/// `[settings]` sets daemon settings by section, and fails the file, naming
+/// the setting, for a value the API would refuse.
+#[test]
+fn daemon_settings_are_checked_as_the_api_checks_them() {
+    let config = DaemonConfig::from_toml(
+        "[build]\nbuilder = 'tcp://build.example.ts.net:1234'\n\
+         repository = 'build.example.ts.net:5000/piqueld'\n\
+         [settings.retention]\nfinished_operation_days = 30\n\
+         [settings.build]\nunavailable = 'local'",
+    )
+    .expect("the daemon settings parse");
+    let section = |name: &str, field: &str, value: Value| {
+        (name.to_owned(), BTreeMap::from([(field.to_owned(), value)]))
+    };
+    let expected = ConfiguredSettings::from(BTreeMap::from([
+        section(
+            "retention",
+            "finished_operation_days",
+            serde_json::json!(30),
+        ),
+        section("build", "unavailable", serde_json::json!("local")),
+    ]));
+    assert_eq!(config.settings, expected);
+    for (document, named) in [
+        (
+            "[settings.retention]\nkept_days = 30",
+            "retention.kept_days",
+        ),
+        (
+            "[settings.retention]\naudit_days = 'long'",
+            "retention.audit_days",
+        ),
+        (
+            "[settings.retention]\naudit_days = -1",
+            "retention.audit_days",
+        ),
+        (
+            "[settings.reconciliation]\nscan_interval_seconds = 0",
+            "reconciliation.scan_interval_seconds",
+        ),
+        (
+            "[settings.build]\nunavailable = 'local'",
+            "build.unavailable",
+        ),
+        ("[settings.retentoin]", "retentoin"),
+    ] {
+        let error = DaemonConfig::from_toml(document).expect_err(document);
+        assert!(
+            matches!(&error, ConfigError::Invalid(message) if message.contains(named)),
+            "{document}: {error:?}"
+        );
+    }
+}
+
+/// A number that isn't finite, which JSON would read as `null`, no limit,
+/// is refused with its key rather than pinning the setting to no limit;
+/// refusals don't offer a value the file can't write.
+#[test]
+fn pinned_settings_refuse_numbers_that_arent_finite() {
+    for literal in ["nan", "inf", "-inf"] {
+        let document = format!("[settings.auth]\nmax_token_days = {literal}");
+        let error = DaemonConfig::from_toml(&document).expect_err(&document);
+        let ConfigError::Parse(diagnostic) = &error else {
+            panic!("{document}: {error:?}");
+        };
+        assert!(
+            diagnostic
+                .message
+                .contains("[settings]: auth.max_token_days must be a finite number"),
+            "{document}: {diagnostic}"
+        );
+    }
+    let error = DaemonConfig::from_toml("[settings.auth]\nmax_token_days = 0")
+        .expect_err("0 is out of range");
+    assert!(
+        matches!(&error, ConfigError::Invalid(message) if !message.contains("none")),
+        "{error:?}"
+    );
+}

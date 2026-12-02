@@ -127,7 +127,7 @@ fn a_stored_value_beats_the_default_when_the_setting_takes_it() {
             ("reconciliation.scan_interval_seconds".into(), json!(0)),
             ("unknown.setting".into(), json!(1)),
         ]),
-        met: BTreeSet::new(),
+        ..SettingLayers::default()
     };
     let settings = layers.effective();
     assert_eq!(settings.retention.audit_days, 30);
@@ -188,4 +188,35 @@ fn only_settings_that_keep_something_keep_less_at_a_lower_value() {
     let previews = layers.view(setting("previews.max_total"));
     assert_eq!(previews.prunes, None);
     assert!(!previews.keeps_less(&json!(1)));
+}
+
+/// The configuration file's value beats a stored one, which the API can't
+/// change or reset; the stored value applies again once the file drops it.
+#[test]
+fn a_configured_value_beats_a_stored_one_and_is_pinned() {
+    let audit = setting("retention.audit_days");
+    let mut layers = SettingLayers {
+        configured: BTreeMap::from([(
+            "retention".to_owned(),
+            BTreeMap::from([("audit_days".to_owned(), json!(30))]),
+        )])
+        .into(),
+        stored: BTreeMap::from([(audit.key.to_owned(), json!(60))]),
+        met: BTreeSet::new(),
+    };
+    assert_eq!(layers.effective().retention.audit_days, 30);
+    assert_eq!(layers.view(audit).source, SettingSource::Configured);
+    for change in [Some(&json!(90)), None] {
+        assert_eq!(
+            layers.check(audit, change),
+            Err(SettingError::Configured(audit.key))
+        );
+    }
+    layers
+        .check(setting("retention.event_days"), Some(&json!(30)))
+        .expect("an unconfigured setting changes");
+
+    layers.configured = ConfiguredSettings::default();
+    assert_eq!(layers.effective().retention.audit_days, 60);
+    assert_eq!(layers.view(audit).source, SettingSource::Changed);
 }

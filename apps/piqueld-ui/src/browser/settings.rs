@@ -169,8 +169,9 @@ struct Field {
     refresh: Refresh,
     /// Whether the account may change settings.
     manage: Signal<bool>,
-    /// Whether the field takes changes: the account may make them, and the
-    /// installation has what the setting needs.
+    /// Whether the field takes changes: the account may make them, the
+    /// configuration file doesn't set the setting, and the installation has
+    /// what it needs.
     editable: Memo<bool>,
     /// What the field shows: the setting's value, until typed over.
     draft: RwSignal<String>,
@@ -197,8 +198,12 @@ impl Field {
         let draft = RwSignal::new(text(&initial.value));
         let live = live_row(settings, initial, |setting| &setting.key);
         let setting = Memo::new(move |_| live.get());
-        let editable =
-            Memo::new(move |_| manage.get() && setting.with(|setting| setting.needs.is_none()));
+        let editable = Memo::new(move |_| {
+            manage.get()
+                && setting.with(|setting| {
+                    setting.needs.is_none() && setting.source != SettingSource::Configured
+                })
+        });
         let saving = RwSignal::new(false);
         let unsaved = Memo::new(move |_| {
             !saving.get()
@@ -528,8 +533,9 @@ impl Field {
     /// The rest of the note, for a number that isn't saved: that it isn't,
     /// unless its refusal says so, then **Save**, unless the page refused
     /// a number that saving would refuse again, and **Cancel**.
-    /// Otherwise why the setting has no field, the default of a changed
-    /// setting, or how to set no limit.
+    /// Otherwise why the setting has no field, such as the configuration
+    /// file setting it, the default of a changed setting, or how to set no
+    /// limit.
     fn note(self) -> impl Fn() -> AnyView {
         let button = move |name: &'static str, act: fn(Self)| {
             view! {
@@ -559,7 +565,9 @@ impl Field {
             }
             self.setting
                 .with(|setting| {
-                    if let Some(needs) = &setting.needs {
+                    if setting.source == SettingSource::Configured {
+                        Some("Set in the configuration file".to_owned())
+                    } else if let Some(needs) = &setting.needs {
                         Some(format!("Applies only with {needs}"))
                     } else if setting.source == SettingSource::Changed {
                         Some(format!("Default: {}", display(setting, &setting.default)))

@@ -23,10 +23,10 @@ pub use tunnel::{TunnelConfig, TunnelConfigError, TunnelCredentials};
 
 use piqueld_core::TomlDiagnostic;
 use piqueld_core::names::{DNS_LABEL, is_label};
-use piqueld_core::settings::Requirement;
+use piqueld_core::settings::{ConfiguredSettings, Requirement};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
@@ -62,9 +62,9 @@ pub(crate) use schema_from_raw;
 /// says otherwise. The daemon reads the file once at startup, so restart it
 /// to apply a change.
 ///
-/// Daemon settings, such as how long history is kept, aren't set here:
-/// `piquelctl settings`, the API and the dashboard change them while the
-/// daemon runs.
+/// Daemon settings, such as how long history is kept, change while the
+/// daemon runs, through `piquelctl settings`, the API and the dashboard,
+/// unless `settings` sets them here.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DaemonConfig {
@@ -95,6 +95,19 @@ pub struct DaemonConfig {
     /// The disk space Git checkouts may take.
     #[serde(default)]
     pub checkouts: CheckoutsConfig,
+    /// Daemon settings this file pins, by section: `retention.event_days`
+    /// is `event_days` under `[settings.retention]`. The API, `piquelctl
+    /// settings` and the dashboard show a pinned setting as set in the
+    /// configuration file, and can't change it; one the file omits takes the
+    /// value set through the API, else its default. TOML has no null, so a
+    /// setting such as `auth.max_token_days` can only be pinned to a number.
+    /// Each value is checked as the API checks a change: an unknown section
+    /// or setting, a value it doesn't take, or one needing what the
+    /// installation lacks, such as `build.unavailable` without a build
+    /// machine, fails the file.
+    #[serde(default, deserialize_with = "DaemonConfig::pinned_settings")]
+    #[schema(value_type = piqueld_core::settings::Settings)]
+    pub settings: ConfiguredSettings,
 }
 
 impl DaemonConfig {
@@ -168,6 +181,35 @@ impl DaemonConfig {
         Ok(config)
     }
 
+    /// Reads the `[settings]` table, by section and field, refusing a
+    /// number that isn't finite, such as `nan`, which no setting takes.
+    fn pinned_settings<'de, D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<ConfiguredSettings, D::Error> {
+        use serde::de::Error as _;
+        let sections =
+            BTreeMap::<String, BTreeMap<String, toml::Value>>::deserialize(deserializer)?;
+        let mut pinned = BTreeMap::new();
+        for (section, fields) in sections {
+            let mut values = BTreeMap::new();
+            for (field, value) in fields {
+                if let toml::Value::Float(number) = value
+                    && !number.is_finite()
+                {
+                    return Err(D::Error::custom(format!(
+                        "[settings]: {section}.{field} must be a finite number, not {number}"
+                    )));
+                }
+                values.insert(
+                    field,
+                    serde_json::to_value(value).map_err(D::Error::custom)?,
+                );
+            }
+            pinned.insert(section, values);
+        }
+        Ok(pinned.into())
+    }
+
     /// What this installation offers the daemon settings that need it, such
     /// as a build machine.
     #[must_use]
@@ -182,9 +224,12 @@ impl DaemonConfig {
     /// Checks cross-field and range invariants that serde cannot express:
     /// non-zero ports, distinct absolute state directories, a data directory
     /// Docker can bind-mount, the public origin, the Docker socket path,
-    /// and `server.allowed_hosts` DNS hostname syntax.
+    /// `server.allowed_hosts` DNS hostname syntax, and the daemon settings.
     fn validate(&self) -> Result<(), ConfigError> {
         self.telemetry.validate()?;
+        self.settings
+            .check(&self.requirements())
+            .map_err(|error| ConfigError::Invalid(format!("[settings]: {error}")))?;
         for (name, path) in [
             ("server.data_dir", &self.server.data_dir),
             ("server.runtime_dir", &self.server.runtime_dir),

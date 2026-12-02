@@ -277,8 +277,9 @@ piquelctl settings set build.unavailable local
 
 It applies to the next build, without a restart; set it back to `fail` once
 the build machine is back. `build.unavailable` is a
-[daemon setting](../operations/settings.md), which the configuration file
-doesn't set.
+[daemon setting](../operations/settings.md): the configuration file can
+[pin it](../operations/settings.md#pin-a-setting-in-the-configuration-file)
+instead, and then only a change to the file changes it.
 
 A restore whose image the host no longer has pulls it from the build registry,
 so it needs the registry to be reachable, wherever it runs.

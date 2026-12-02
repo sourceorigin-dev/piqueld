@@ -12,8 +12,8 @@ use piqueld_client::{Client, system::Setting};
 #[derive(Debug, Subcommand)]
 pub(crate) enum SettingsCommand {
     /// List the host's settings, read-only, and every daemon setting with its
-    /// value and where it comes from: its default, or set with `settings
-    /// set`.
+    /// value and where it comes from: its default, set with `settings set`,
+    /// or pinned in the daemon's configuration file.
     ///
     /// Needs `system:read`. It is what `settings` alone shows.
     List,
@@ -28,9 +28,9 @@ pub(crate) enum SettingsCommand {
     /// Change a daemon setting. It applies at once, without a restart, and
     /// the change is recorded in the audit trail.
     ///
-    /// A setting that needs what the installation lacks, such as
-    /// `build.unavailable` without a build machine, can't be changed. Needs
-    /// `settings:manage`.
+    /// A setting the daemon's configuration file sets, or one that needs
+    /// what the installation lacks, such as `build.unavailable` without a
+    /// build machine, can't be changed. Needs `settings:manage`.
     Set {
         /// The setting's key, such as `retention.event_days`.
         key: String,
@@ -39,7 +39,8 @@ pub(crate) enum SettingsCommand {
         /// `false`, or one of its choices, such as `local`.
         value: String,
     },
-    /// Reset a daemon setting to its default, at once.
+    /// Reset a daemon setting to its default, at once. A setting the
+    /// daemon's configuration file sets can't be reset.
     ///
     /// Needs `settings:manage`.
     Reset {

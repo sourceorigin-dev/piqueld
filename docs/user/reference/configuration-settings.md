@@ -22,7 +22,7 @@ stands for each entry of an array of tables: `dns.providers[].kind` is the
 
 The daemon's configuration file, `/etc/piqueld/config.toml` unless `piqueld --config` selects another. Every setting is optional unless it says otherwise. The daemon reads the file once at startup, so restart it to apply a change.
 
-Daemon settings, such as how long history is kept, aren't set here: `piquelctl settings`, the API and the dashboard change them while the daemon runs.
+Daemon settings, such as how long history is kept, change while the daemon runs, through `piquelctl settings`, the API and the dashboard, unless `settings` sets them here.
 
 ### `auth`
 
@@ -65,6 +65,12 @@ The managed HTTP gateway that serves applications' routes.
 Type: table. Optional.
 
 API listeners and state directories.
+
+### `settings`
+
+Type: table. Optional.
+
+Daemon settings this file pins, by section: `retention.event_days` is `event_days` under `[settings.retention]`. The API, `piquelctl settings` and the dashboard show a pinned setting as set in the configuration file, and can't change it; one the file omits takes the value set through the API, else its default. TOML has no null, so a setting such as `auth.max_token_days` can only be pinned to a number. Each value is checked as the API checks a change: an unknown section or setting, a value it doesn't take, or one needing what the installation lacks, such as `build.unavailable` without a build machine, fails the file.
 
 ### `tailscale`
 
@@ -333,6 +339,248 @@ The port every TCP listener uses.
 Type: string. Default: `"/run/piqueld"`.
 
 The absolute path of the directory holding the Unix API socket, `piqueld.sock`. It must already exist, owned by the daemon's user and with full access for it. Its group may read or traverse it, as with mode `0750`, `0740` or `0710`, only when it is the daemon's effective group; otherwise use `0700`. Group write and any access by others are refused. Every directory above it must be owned by root or the daemon's user and writable only by its owner, unless sticky, like `/tmp`. It must differ from `data_dir`.
+
+## `[settings]` table
+
+Every daemon setting's value, by section. The configuration file's `[settings]` table pins the daemon settings it sets; one it omits takes the value set through the API, else the default listed here.
+
+### `settings.auth`
+
+Type: table. Optional.
+
+API token lifetimes.
+
+### `settings.build`
+
+Type: table. Optional.
+
+Where images build.
+
+### `settings.build_history`
+
+Type: table. Optional.
+
+How much output of each build is kept, and for how long. Builds themselves are listed until deployment history pruning removes their operation.
+
+### `settings.images`
+
+Type: table. Optional.
+
+Cleanup of the images this installation builds. Cleanup keeps what every environment and preview runs or is deploying, and removes the rest. It never removes pulled images, images built by hand, or images other installations built on the same Docker Engine. With a build machine, it also deletes from the build registry the images this host's builds pushed that no deployment it keeps there uses.
+
+### `settings.ingress`
+
+Type: table. Optional.
+
+The managed gateway that serves applications' routes.
+
+### `settings.previews`
+
+Type: table. Optional.
+
+How many previews may exist, and what each preview service may use.
+
+Counts are checked when a preview is created, so lowering one below the current count keeps every existing preview running and only refuses new ones. Resource bounds apply when a preview's manifest is rendered, so a preview picks up changed bounds on its next deployment. Environments are never bounded.
+
+### `settings.reconciliation`
+
+Type: table. Optional.
+
+How often piqueld checks that Docker matches what is deployed, and how long a deployment may take.
+
+### `settings.retention`
+
+Type: table. Optional.
+
+How long history is kept. `0` keeps it forever.
+
+### `settings.snapshots`
+
+Type: table. Optional.
+
+Uploads of local worktrees by `piquelctl preview deploy --local`.
+
+## `[settings.auth]` table
+
+API token lifetimes.
+
+### `settings.auth.max_token_days`
+
+Type: integer of at least 1. Optional.
+
+The longest lifetime, in days, of new API tokens. When unset, tokens may have any lifetime, including none. Existing tokens keep theirs.
+
+## `[settings.build]` table
+
+Where images build.
+
+### `settings.build.unavailable`
+
+Type: `"fail"` or `"local"`. Default: `"fail"`.
+
+What a deployment that has to build does while the build machine or its registry can't be reached: `fail`, the default, fails it with `builder_unavailable`, and `local` builds on this host's Docker Engine instead, where a build competes with the applications the host runs.
+
+## `[settings.build_history]` table
+
+How much output of each build is kept, and for how long. Builds themselves are listed until deployment history pruning removes their operation.
+
+### `settings.build_history.log_max_bytes`
+
+Type: integer from 1 to 67108864. Default: `4194304` (4 MiB).
+
+The most output kept per build, in bytes. Output within it is kept whole. Of longer output, a build keeps the first half and the end, with a note of how many bytes it left out between them when the note fits.
+
+### `settings.build_history.log_retention_days`
+
+Type: integer from 1 to 3650. Default: `30`.
+
+Days a build's output is kept after it finishes. The build stays listed, marked as expired.
+
+## `[settings.images]` table
+
+Cleanup of the images this installation builds. Cleanup keeps what every environment and preview runs or is deploying, and removes the rest. It never removes pulled images, images built by hand, or images other installations built on the same Docker Engine. With a build machine, it also deletes from the build registry the images this host's builds pushed that no deployment it keeps there uses.
+
+### `settings.images.cleanup_interval_seconds`
+
+Type: integer from 1 to 86400. Default: `3600`.
+
+Seconds between cleanups. Cleanup also runs after each operation.
+
+### `settings.images.keep_deployments`
+
+Type: integer. Default: `3`.
+
+How many of each environment's latest successful deployments also keep their images, so their releases can be deployed again.
+
+### `settings.images.registry_keep_deployments`
+
+Type: integer. Default: `10`.
+
+How many of each environment's latest successful deployments keep their images in the build registry, `build.repository`: never fewer than `keep_deployments`. Without a build machine, it does nothing.
+
+## `[settings.ingress]` table
+
+The managed gateway that serves applications' routes.
+
+### `settings.ingress.traffic`
+
+Type: boolean. Default: `true`.
+
+Count the requests each route serves, for each environment's traffic page, while `ingress.enabled` is set. piqueld stores hourly totals, not the requests themselves or visitors' addresses.
+
+## `[settings.previews]` table
+
+How many previews may exist, and what each preview service may use.
+
+Counts are checked when a preview is created, so lowering one below the current count keeps every existing preview running and only refuses new ones. Resource bounds apply when a preview's manifest is rendered, so a preview picks up changed bounds on its next deployment. Environments are never bounded.
+
+### `settings.previews.default_cpu_millis`
+
+Type: integer from 1 to 1048576. Default: `500`.
+
+CPU limit, in millicores, of preview services that set none.
+
+### `settings.previews.default_memory_bytes`
+
+Type: integer from 1 to 9223372036854775807. Default: `536870912` (512 MiB).
+
+Memory limit, in bytes, of preview services that set none.
+
+### `settings.previews.max_per_application`
+
+Type: integer. Default: `10`.
+
+Previews one application may have; creating more fails with `preview_limit_reached`. `0` refuses every new preview.
+
+### `settings.previews.max_replicas`
+
+Type: integer from 1 to 100. Default: `1`.
+
+Most replicas a preview service runs; manifests asking for more are capped with a warning.
+
+### `settings.previews.max_total`
+
+Type: integer. Default: `30`.
+
+Previews the whole installation may have; creating more fails with `preview_limit_reached`. `0` refuses every new preview.
+
+## `[settings.reconciliation]` table
+
+How often piqueld checks that Docker matches what is deployed, and how long a deployment may take.
+
+### `settings.reconciliation.convergence_timeout_seconds`
+
+Type: integer from 1 to 86400. Default: `120`.
+
+Seconds a deployment may wait without any service converging. It restarts each time a service converges, so each link of a startup dependency chain gets the full timeout.
+
+### `settings.reconciliation.prepare_timeout_seconds`
+
+Type: integer from 1 to 86400. Default: `300`.
+
+Seconds a deployment may take to prepare: fetching its manifest, resolving images and building them, including the time spent waiting for a build slot.
+
+### `settings.reconciliation.scan_interval_seconds`
+
+Type: integer from 1 to 86400. Default: `60`.
+
+Seconds between full scans for drift between Docker and what is deployed.
+
+## `[settings.retention]` table
+
+How long history is kept. `0` keeps it forever.
+
+### `settings.retention.audit_days`
+
+Type: integer. Default: `365`.
+
+Days the audit trail of API requests is kept; `0` keeps it forever.
+
+### `settings.retention.daemon_event_days`
+
+Type: integer. Default: `90`.
+
+Days events not tied to an application, such as those about shared infrastructure, are kept; `0` keeps them forever.
+
+### `settings.retention.deployment_days`
+
+Type: integer. Default: `90`.
+
+Days each environment's deployment history is kept; `0` keeps it forever. A deployment is removed once it is older than this and beyond the newest `deployments_per_environment`, never while its environment still needs it.
+
+### `settings.retention.deployments_per_environment`
+
+Type: integer. Default: `50`.
+
+Deployments each environment keeps however old they are; `0` keeps every deployment, release and build record, as for `deployment_days`.
+
+### `settings.retention.event_days`
+
+Type: integer. Default: `90`.
+
+Days application events are kept; `0` keeps them forever. Deleting an application also removes its events.
+
+### `settings.retention.finished_operation_days`
+
+Type: integer. Default: `10`.
+
+Days finished operations are kept; `0` keeps them forever. Older ones are removed during reconciliation, except each environment's latest operation and those in its deployment history or with job cleanup pending.
+
+### `settings.retention.traffic_days`
+
+Type: integer. Default: `90`.
+
+Days each environment's traffic counts are kept; `0` keeps them forever. Deleting an environment also removes its counts.
+
+## `[settings.snapshots]` table
+
+Uploads of local worktrees by `piquelctl preview deploy --local`.
+
+### `settings.snapshots.max_upload_bytes`
+
+Type: integer of at least 1. Default: `268435456` (256 MiB).
+
+The largest Git bundle one upload may carry, in bytes. Larger uploads fail with `snapshot_too_large`.
 
 ## `[tailscale]` table
 

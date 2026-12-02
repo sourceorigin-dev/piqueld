@@ -8,7 +8,8 @@ once, without restarting the daemon.
 The daemon's other settings describe its host, such as its listeners, its
 Docker socket and its DNS provider accounts. Those only change in its
 [configuration file](../reference/configuration.md), with a restart. The
-configuration file doesn't set daemon settings.
+configuration file can also pin a daemon setting; see
+[pin a setting in the configuration file](#pin-a-setting-in-the-configuration-file).
 
 ## Before you start
 
@@ -33,6 +34,8 @@ comes from:
 
 - **default**: nobody changed it.
 - **changed**: someone changed it from the dashboard, `piquelctl` or the API.
+- **configuration file**: the daemon's configuration file sets it, so it
+  can't be changed here.
 
 ```console
 piquelctl settings
@@ -118,6 +121,36 @@ field in the dashboard, which then says what the value was, or:
 piquelctl settings reset retention.event_days
 ```
 
+## Pin a setting in the configuration file
+
+To keep a setting at one value, so that nobody changes it from the dashboard,
+`piquelctl` or the API, set it in the daemon's configuration file, under
+`[settings]` and its section, then restart the daemon:
+
+```toml
+[settings.retention]
+audit_days = 730
+```
+
+On NixOS, set `services.piqueld.daemonSettings.retention.audit_days = 730;`
+instead (see the [NixOS module](../reference/nixos.md)).
+
+In the dashboard, the setting shows its value without a field, with **Set in
+the configuration file** under it. `piquelctl settings` shows its source as
+**configuration file**. Changing or resetting it fails with
+`setting_configured`.
+
+A value changed through the API before stays stored, unused, while the file
+sets the setting. Remove the setting from the file and restart the daemon,
+and that value applies again; without one, the default does.
+
+TOML has no null, so a setting that allows no limit, such as
+`auth.max_token_days`, can only be pinned to a number.
+
+Starting the daemon, and `piqueld check-config`, check each value as a change
+through the API is checked, and fail naming the setting for an unknown one, a
+value it doesn't take, or one needing what the installation lacks.
+
 ## Check that it works
 
 `piquelctl settings get <key>` shows the value in effect and its source. The
@@ -133,6 +166,8 @@ piquelctl audit
   and `piquelctl settings get <key>`, say which values it takes.
 - **`setting_unavailable`.** The installation lacks what the setting needs,
   such as a build machine for `build.unavailable`.
+- **`setting_configured`.** The daemon's configuration file sets the
+  setting. Change it in the file, then restart the daemon.
 - **`setting_unknown`.** No setting has this key. `piquelctl settings` lists
   them.
 - **`permission_denied`.** Changing a setting needs `settings:manage`.

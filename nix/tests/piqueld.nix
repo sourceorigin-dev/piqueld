@@ -1,8 +1,9 @@
 # The piqueld and piquelctl modules, as the flake's `default` module enables
 # them: the daemon starts as its own user, after checking whether to roll
-# back, reaches Docker, serves the dashboard on localhost, and root runs
-# piquelctl over its socket. Then a newer daemon's database rolls back as the
-# unit starts, and a database no backup fits stops it.
+# back, reaches Docker, serves the dashboard on localhost, root runs
+# piquelctl over its socket, and a daemon setting the module sets is pinned.
+# Then a newer daemon's database rolls back as the unit starts, and a
+# database no backup fits stops it.
 { modules }:
 { pkgs, ... }:
 let
@@ -26,6 +27,7 @@ in
       enable = true;
       rollBack = true;
       settings.server.listen_mode = "localhost";
+      daemonSettings.retention.audit_days = 400;
     };
     environment.systemPackages = [
       pkgs.curl
@@ -72,6 +74,11 @@ in
     with subtest("Root runs piquelctl over the socket without signing in"):
         status = json.loads(machine.succeed("piquelctl --json status"))
         assert status["status"] == "running", status
+
+    with subtest("A daemon setting the module sets is pinned"):
+        setting = json.loads(machine.succeed("piquelctl --json settings get retention.audit_days"))
+        assert (setting["value"], setting["source"]) == (400, "configured"), setting
+        machine.fail("piquelctl settings set retention.audit_days 30")
 
     with subtest("man finds the daemon's and piquelctl's manual pages"):
         machine.succeed("man --where piqueld piquelctl")

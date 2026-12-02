@@ -11,10 +11,28 @@ piqueld --config /path/to/config.toml
 setting with its type and default.
 
 Daemon settings, the installation's policy, such as how long history is kept
-and how many previews may exist, aren't set in this file: change them from the
-dashboard or `piquelctl settings`, without a restart (see
+and how many previews may exist, usually change from the dashboard or
+`piquelctl settings`, without a restart (see
 [changing daemon settings](../operations/settings.md)).
-[Daemon settings](daemon-settings.md) lists them.
+[Daemon settings](daemon-settings.md) lists them. This file can pin one
+instead, in its `[settings]` table, under the setting's section:
+
+```toml
+[settings.retention]
+audit_days = 730
+
+[settings.previews]
+max_total = 50
+```
+
+A setting pinned here can't be changed from the dashboard, `piquelctl` or the
+API until you remove it from the file and restart the daemon. TOML has no
+null, so a setting that allows no limit, such as `auth.max_token_days`, can
+only be pinned to a number. Loading the file checks each value as the API
+checks a change: an unknown section or setting, a value the setting doesn't
+take, or one needing what the installation lacks, such as `build.unavailable`
+without a build machine, fails `piqueld check-config` and startup, naming the
+setting.
 
 Check a file without starting the daemon:
 

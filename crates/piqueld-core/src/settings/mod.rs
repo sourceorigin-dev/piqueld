@@ -3,9 +3,8 @@
 //! the daemon runs. The `settings!` macro below declares each setting once,
 //! generating the section types the daemon reads ([`Settings`]) and
 //! [`SETTINGS`], through which the API checks and applies values by key.
-//! [`SettingLayers`] resolves them: the stored value, else the default. The
-//! configuration file holds only host facts, in `piqueld-config`, and
-//! refuses a daemon setting.
+//! [`SettingLayers`] resolves them: the configuration file's value
+//! ([`ConfiguredSettings`]), else the stored one, else the default.
 
 use crate::api::{Pruning, Setting, SettingKind, SettingSource};
 use crate::build_machine::WhenUnavailable;
@@ -50,6 +49,21 @@ impl Values {
                     None => whole,
                 },
                 nullable,
+            },
+            other => other,
+        }
+    }
+
+    /// These values without `null`, which the configuration file can't
+    /// write.
+    const fn without_null(self) -> Self {
+        match self {
+            Self::Integer {
+                minimum, maximum, ..
+            } => Self::Integer {
+                minimum,
+                maximum,
+                nullable: false,
             },
             other => other,
         }
@@ -250,11 +264,16 @@ macro_rules! settings {
             }
         )*
 
-        /// Every daemon setting's value.
+        /// Every daemon setting's value, by section. The configuration
+        /// file's `[settings]` table pins the daemon settings it sets; one
+        /// it omits takes the value set through the API, else the default
+        /// listed here.
         #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+        #[serde(deny_unknown_fields)]
         pub struct Settings {
             $(
                 $(#[doc = $section_doc])*
+                #[serde(default)]
                 pub $section: $Section,
             )*
         }
@@ -442,6 +461,9 @@ pub enum SettingError {
     /// No setting has this key.
     #[error("no daemon setting is named {0:?}")]
     Unknown(String),
+    /// No section of settings has this name.
+    #[error("no section of daemon settings is named {0:?}")]
+    UnknownSection(String),
     /// The installation lacks what the setting needs, so it doesn't apply.
     #[error("{key} applies only with {needs}")]
     Unavailable {
@@ -450,6 +472,11 @@ pub enum SettingError {
         /// What it needs.
         needs: Requirement,
     },
+    /// The configuration file pins the setting.
+    #[error(
+        "{0} is set in the daemon's configuration file: change it there, then restart the daemon"
+    )]
+    Configured(&'static str),
     /// The value is out of the setting's range, or of the wrong type.
     #[error("{key} must be {expected}")]
     Invalid {
@@ -524,10 +551,74 @@ impl SettingSpec {
     }
 }
 
-/// Where the effective settings come from: the values set through the API,
-/// by key, which the store keeps, over the defaults.
+/// The daemon settings the configuration file pins, by key, which the API
+/// can't change. The file's `[settings]` table holds them as the keys name
+/// them: a table per section, such as `[settings.retention]`, with
+/// `finished_operation_days = 30` in it.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ConfiguredSettings(BTreeMap<String, BTreeMap<String, Value>>);
+
+impl From<BTreeMap<String, BTreeMap<String, Value>>> for ConfiguredSettings {
+    /// The values by section, then by field.
+    fn from(sections: BTreeMap<String, BTreeMap<String, Value>>) -> Self {
+        Self(sections)
+    }
+}
+
+impl ConfiguredSettings {
+    /// The value set for `key`, `section.field`, if any.
+    fn get(&self, key: &str) -> Option<&Value> {
+        let (section, field) = key.split_once('.')?;
+        self.0.get(section)?.get(field)
+    }
+
+    /// Checks each section and value as the API checks a change, on an
+    /// installation that meets `met`. The file can't write `null`, so a
+    /// refused value is said to take a number only.
+    ///
+    /// # Errors
+    /// The first [`SettingError`]: no section or setting has its name, the
+    /// setting doesn't take the value, or it needs what the installation
+    /// lacks.
+    pub fn check(&self, met: &BTreeSet<Requirement>) -> Result<(), SettingError> {
+        let layers = SettingLayers {
+            met: met.clone(),
+            ..SettingLayers::default()
+        };
+        for (section, fields) in &self.0 {
+            if !SETTINGS.iter().any(|spec| {
+                spec.key
+                    .split_once('.')
+                    .is_some_and(|(name, _)| name == section)
+            }) {
+                return Err(SettingError::UnknownSection(section.clone()));
+            }
+            for (field, value) in fields {
+                let spec = SettingSpec::find(&format!("{section}.{field}"))?;
+                layers
+                    .check(spec, Some(value))
+                    .map_err(|error| match error {
+                        SettingError::Invalid { key, .. } => SettingError::Invalid {
+                            key,
+                            expected: spec.values.without_null().kind().to_string(),
+                        },
+                        error => error,
+                    })?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Where the effective settings come from: the values the configuration
+/// file sets, over those set through the API, which the store keeps, over
+/// the defaults.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct SettingLayers {
+    /// The values the configuration file sets, which the API can't change.
+    /// A value stored through the API under one of their keys stays stored,
+    /// and applies again once the file no longer sets it.
+    pub configured: ConfiguredSettings,
     /// The values set through the API, by key. A value this version doesn't
     /// take, such as one a newer version stored before a downgrade, is
     /// ignored.
@@ -538,16 +629,24 @@ pub struct SettingLayers {
 }
 
 impl SettingLayers {
-    /// Where `spec`'s effective value comes from, and that value.
+    /// Where `spec`'s effective value comes from, and that value: the first
+    /// layer setting a value the setting takes.
     fn layer(&self, spec: &SettingSpec) -> (SettingSource, Value) {
-        match self.stored.get(spec.key) {
-            Some(stored) if spec.check(stored).is_ok() => (SettingSource::Changed, stored.clone()),
-            _ => (SettingSource::Default, spec.default_value()),
-        }
+        [
+            (SettingSource::Configured, self.configured.get(spec.key)),
+            (SettingSource::Changed, self.stored.get(spec.key)),
+        ]
+        .into_iter()
+        .find_map(|(source, value)| {
+            value
+                .filter(|value| spec.check(value).is_ok())
+                .map(|value| (source, value.clone()))
+        })
+        .unwrap_or_else(|| (SettingSource::Default, spec.default_value()))
     }
 
-    /// The effective settings: each value set through the API, else the
-    /// default.
+    /// The effective settings: each value the configuration file sets,
+    /// else the one set through the API, else the default.
     #[must_use]
     pub fn effective(&self) -> Settings {
         let mut settings = Settings::default();
@@ -565,12 +664,17 @@ impl SettingLayers {
     }
 
     /// Checks that `value` may replace `spec`'s, or reset it when `None`:
-    /// the setting takes the value, and applies here, unless it is reset,
-    /// which a value stored before its requirement went needs.
+    /// the configuration file doesn't set it, and the setting takes the
+    /// value, and applies here, unless it is reset, which a value stored
+    /// before its requirement went needs.
     ///
     /// # Errors
-    /// [`SettingError::Unavailable`] or [`SettingError::Invalid`].
+    /// [`SettingError::Configured`], [`SettingError::Unavailable`] or
+    /// [`SettingError::Invalid`].
     pub fn check(&self, spec: &SettingSpec, value: Option<&Value>) -> Result<(), SettingError> {
+        if self.configured.get(spec.key).is_some() {
+            return Err(SettingError::Configured(spec.key));
+        }
         if let Some(needs) = self.unmet(spec).filter(|_| value.is_some()) {
             return Err(SettingError::Unavailable {
                 key: spec.key,
