@@ -3,7 +3,7 @@
 use super::super::format::now_ms;
 use super::super::logs::{LogKind, LogViewer, StreamFilter};
 use super::super::stream::EventStream;
-use super::super::ui::{Icon, Tone, badge, icon, notice};
+use super::super::ui::{Icon, Tone};
 use super::super::{Alive, ClientErrorExt, document_hidden};
 use super::editor;
 use crate::log_output::LogLine;
@@ -42,10 +42,10 @@ impl Follow {
     /// The badge saying where it stands.
     fn badge(self) -> AnyView {
         match self {
-            Self::Connecting => badge(Tone::Pending, "Connecting"),
-            Self::Live => badge(Tone::Info, "Live"),
-            Self::Paused => badge(Tone::Neutral, "Paused"),
-            Self::Stopped => badge(Tone::Bad, "Stopped"),
+            Self::Connecting => Tone::Pending.badge("Connecting"),
+            Self::Live => Tone::Info.badge("Live"),
+            Self::Paused => Tone::Neutral.badge("Paused"),
+            Self::Stopped => Tone::Bad.badge("Stopped"),
         }
     }
 
@@ -129,7 +129,10 @@ pub(super) fn ApplicationLogs(
                     StreamMessage::StreamError => Some(
                         "The daemon can no longer read this output from Docker. Resume to follow it again.",
                     ),
-                    _ => None,
+                    StreamMessage::Event
+                    | StreamMessage::Timeline
+                    | StreamMessage::Log
+                    | StreamMessage::HistoryExpired => None,
                 };
                 if let Some(message) = ended {
                     error.set(Some(message.into()));
@@ -265,7 +268,7 @@ pub(super) fn ApplicationLogs(
                         on:click={toggle}
                     >
                         {move || if follow.get().resumes() {
-                            view! { {icon(Icon::Refresh)} "Resume" }.into_any()
+                            view! { {Icon::Refresh.view()} "Resume" }.into_any()
                         } else {
                             "Pause".into_any()
                         }}
@@ -293,10 +296,9 @@ pub(super) fn ApplicationLogs(
                         "Merged terminal output is only included when both streams are selected."
                     </p>
                 </Show>
-                {move || error.get().map(|e| notice(Tone::Bad, e))}
+                {move || error.get().map(|e| Tone::Bad.notice(e))}
                 <Show when={move || truncated.get()}>
-                    {notice(
-                        Tone::Warn,
+                    {Tone::Warn.notice(
                         "The latest output was truncated. Filter by service or stream to narrow it.",
                     )}
                 </Show>

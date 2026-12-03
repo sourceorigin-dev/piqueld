@@ -1,10 +1,9 @@
 //! An environment's deployment history, polled while its tab is shown.
 use super::PAGE;
-use crate::browser::management::timeline::{CompactProgress, RunningDeployment, duration};
+use crate::application::Tab;
+use crate::browser::management::timeline::{RunningDeployment, duration};
 use crate::browser::management::{EditorContext, editor};
-use crate::browser::ui::{
-    Icon, Tone, empty, icon, load_older, loading, notice, operation_badge, when,
-};
+use crate::browser::ui::{Icon, Tone, empty, load_older, loading, operation_badge, when};
 use crate::browser::{Alive, ClientErrorExt, document_hidden, live_row};
 use crate::deployments::{DeploymentFacts, DeploymentList};
 use leptos::prelude::*;
@@ -67,7 +66,7 @@ impl History {
         let running = use_context::<RunningDeployment>();
         spawn_local(async move {
             while active.get() {
-                let shown = context.tabs.selected.get_untracked() == "Deployments";
+                let shown = context.tabs.selected.get_untracked() == Tab::Deployments;
                 if shown && !self.loading.get_untracked() && !document_hidden() {
                     let result = Client::browser()
                         .deployment_summaries(&environment, None, Some(PAGE))
@@ -133,7 +132,7 @@ pub(in crate::browser::management) fn DeploymentHistory() -> impl IntoView {
     history.poll(context, id.clone());
     view! {
         <section class="stack-sm" aria-label="Deployment history">
-            {move || history.error.get().map(|e| notice(Tone::Bad, e))}
+            {move || history.error.get().map(|e| Tone::Bad.notice(e))}
             {move || {
                 history
                     .items
@@ -214,7 +213,7 @@ fn DeploymentRow(
             {tag(|deployment| deployment.last_successful, "Last successful")}
             <span class="meta">
                 {move || match live.get() {
-                    Some(live) => view! { <CompactProgress live={live} /> }.into_any(),
+                    Some(live) => live.compact_progress().into_any(),
                     None => {
                         deployment
                             .with(|deployment| {
@@ -230,7 +229,7 @@ fn DeploymentRow(
                     }
                 }}
             </span> <span class="chevron" aria-hidden="true">
-                {icon(Icon::ChevronRight)}
+                {Icon::ChevronRight.view()}
             </span>
         </li>
     }

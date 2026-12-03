@@ -3,7 +3,7 @@ use super::variable_values;
 use crate::browser::management::editor;
 use crate::browser::management::releases::ReleaseCard;
 use crate::browser::management::timeline::PlannedSteps;
-use crate::browser::ui::{Modal, Tone, badge, notice};
+use crate::browser::ui::{Modal, Tone};
 use crate::changes::{ChangeDisplay, Mark};
 use leptos::prelude::*;
 use piqueld_client::{ManifestChange, PlanView, RuntimeCoverage, SecretProblem};
@@ -30,9 +30,7 @@ pub(super) fn PromotionPlan(
                         .secrets
                         .iter()
                         .map(|problem| {
-                            notice(
-                                Tone::Bad,
-                                match problem {
+                            Tone::Bad.notice(match problem {
                                     SecretProblem::Missing { secret } => {
                                         format!(
                                             "Secret {secret} is missing from the application's store.",
@@ -51,8 +49,7 @@ pub(super) fn PromotionPlan(
                                             "Secret {secret} is being deleted; finish or abandon the deletion.",
                                         )
                                     }
-                                },
-                            )
+                                })
                         })
                         .collect_view()}
                     <p class="hint">
@@ -107,8 +104,7 @@ pub(super) fn DeploymentPreview(
                             {plan
                                 .identical
                                 .then(|| {
-                                    notice(
-                                        Tone::Info,
+                                    Tone::Info.notice(
                                         "Saved configuration matches the latest deployment snapshot. Deploying refreshes image resolution only.",
                                     )
                                 })}
@@ -227,7 +223,7 @@ fn PlanDetails(
                         view! {
                             <li class="btn-group">
                                 <code>{rollout.service}</code>
-                                {badge(Tone::Neutral, rollout.order.as_str())}
+                                {Tone::Neutral.badge(rollout.order.as_str())}
                                 <span class="hint">
                                     {format!(
                                         "{} · monitor {}s",
@@ -249,7 +245,7 @@ fn PlanDetails(
                             .plan
                             .diagnostics
                             .into_iter()
-                            .map(|d| notice(Tone::Warn, format!("{}: {}", d.resource, d.message)))
+                            .map(|d| Tone::Warn.notice(format!("{}: {}", d.resource, d.message)))
                             .collect_view()}
                     </div>
                 }

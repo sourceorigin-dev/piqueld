@@ -1,10 +1,11 @@
 //! Saved configuration forms and service editors.
 use super::super::ui::{
-    FormModal, Icon, Modal, Tone, add_button, copy_button, empty, icon, notice, one_time_secret,
-    remove_button, row_detail, text_field, text_input, when,
+    FormModal, Icon, Modal, Tone, add_button, copy_button, empty, one_time_secret, remove_button,
+    row_detail, text_field, text_input, when,
 };
 use super::super::{UserError, confirm, confirm_if};
 use super::{Draft, RowDialog, editor};
+use crate::application::Tab;
 use crate::editor::{Choice, FileForm, HealthKind, Section, ServiceForm, SourceKind};
 use leptos::prelude::*;
 use piqueld_client::{
@@ -123,14 +124,12 @@ pub(super) fn RepositorySettings() -> impl IntoView {
             </header>
             <div class="stack-sm">
                 <Show when={other_edits}>
-                    {notice(
-                        Tone::Warn,
+                    {Tone::Warn.notice(
                         "Save or discard edits in other settings before changing the repository connection.",
                     )}
                 </Show>
                 <Show when={undeployable}>
-                    {notice(
-                        Tone::Warn,
+                    {Tone::Warn.notice(
                         "Deploying on push also requires the apps:deploy permission.",
                     )}
                 </Show>
@@ -195,6 +194,28 @@ pub(super) fn RepositorySettings() -> impl IntoView {
     }
 }
 
+/// A value of the Deploy on push select.
+#[derive(Clone, Copy)]
+enum SyncChoice {
+    /// `off`: deploy only when asked.
+    Off,
+    /// `poll`: check the branches on an interval.
+    Poll,
+    /// `webhook`: deploy when GitHub reports a push.
+    Webhook,
+}
+
+impl SyncChoice {
+    /// The choice `value` names; [`Self::Off`] for any other.
+    fn parse(value: &str) -> Self {
+        match value {
+            "poll" => Self::Poll,
+            "webhook" => Self::Webhook,
+            _ => Self::Off,
+        }
+    }
+}
+
 /// How pushes deploy, and the poll interval when polling.
 fn sync_fields(form: RwSignal<RepositoryDraft>) -> impl IntoView {
     let polling = move || form.with(|v| matches!(v.manifest.sync, RepositorySync::Poll { .. }));
@@ -212,8 +233,8 @@ fn sync_fields(form: RwSignal<RepositoryDraft>) -> impl IntoView {
                 on:change={move |event| {
                     let mode = event_target_value(&event);
                     form.update(|v| {
-                        v.manifest.sync = match mode.as_str() {
-                            "poll" => {
+                        v.manifest.sync = match SyncChoice::parse(&mode) {
+                            SyncChoice::Poll => {
                                 RepositorySync::Poll {
                                     interval_seconds: v
                                         .interval
@@ -222,8 +243,8 @@ fn sync_fields(form: RwSignal<RepositoryDraft>) -> impl IntoView {
                                         .unwrap_or(RepositorySync::DEFAULT_INTERVAL),
                                 }
                             }
-                            "webhook" => RepositorySync::Webhook,
-                            _ => RepositorySync::Off,
+                            SyncChoice::Webhook => RepositorySync::Webhook,
+                            SyncChoice::Off => RepositorySync::Off,
                         };
                     });
                 }}
@@ -291,7 +312,7 @@ fn SyncCheck() -> impl IntoView {
                         )
                 }} " "
                 <button type="button" class="btn btn-sm" on:click={move |_| loaded.refetch()}>
-                    {icon(Icon::Refresh)}
+                    {Icon::Refresh.view()}
                     "Refresh"
                 </button>
             </dd>
@@ -300,12 +321,9 @@ fn SyncCheck() -> impl IntoView {
             check()
                 .and_then(|check| check.error)
                 .map(|error| {
-                    notice(
-                        Tone::Bad,
-                        format!(
+                    Tone::Bad.notice(format!(
                             "Sync could not list the repository's branches: {error}. It retries with backoff.",
-                        ),
-                    )
+                        ))
                 })
         }}
     }
@@ -325,7 +343,7 @@ fn WebhookSettings() -> impl IntoView {
     });
     let generated = RwSignal::new(None::<String>);
     Effect::new(move |_| {
-        if context.tabs.selected.get() != "Settings" {
+        if context.tabs.selected.get() != Tab::Settings {
             generated.set(None);
         }
     });
@@ -367,22 +385,21 @@ fn WebhookSettings() -> impl IntoView {
                     disabled={move || context.blocked() || data.get().is_none()}
                     on:click={generate}
                 >
-                    {icon(Icon::Key)}
+                    {Icon::Key.view()}
                     {move || if created().is_some() { "Rotate secret" } else { "Generate secret" }}
                 </button>
             </header>
             <div class="stack-sm">
                 {move || match data.get() {
                     None => view! { <p class="hint">"Loading…"</p> }.into_any(),
-                    Some(Err(error)) => notice(Tone::Bad, error),
+                    Some(Err(error)) => Tone::Bad.notice(error),
                     Some(Ok(webhook)) => {
                         view! {
                             {webhook
                                 .url
                                 .is_none()
                                 .then(|| {
-                                    notice(
-                                        Tone::Warn,
+                                    Tone::Warn.notice(
                                         "This daemon does not receive webhooks: set ingress.webhook_hostname in its configuration to get a payload URL.",
                                     )
                                 })}
@@ -434,10 +451,9 @@ fn WebhookSettings() -> impl IntoView {
                             .into_any()
                     }
                 }}
-                <Show when={move || context.tabs.selected.get() == "Settings"}>
+                <Show when={move || context.tabs.selected.get() == Tab::Settings}>
                     <Show when={move || generated.with(Option::is_some)}>
-                        {notice(
-                            Tone::Ok,
+                        {Tone::Ok.notice(
                             "Secret generated. Copy it into GitHub now; it will not be shown again.",
                         )}
                     </Show>
@@ -650,118 +666,120 @@ pub(super) fn ServiceGroup(
             <header>
                 <div>
                     <h3>{section.title()}</h3>
-                    <p>{section_hint(section)}</p>
+                    <p>{section.hint()}</p>
                 </div>
             </header>
             <fieldset disabled={move || context.blocked() || !context.can(AppPermission::Write)}>
-                {service_fields(section, name.get_value(), form)} {draft.actions(save, || false)}
+                {section.service_fields(name.get_value(), form)} {draft.actions(save, || false)}
             </fieldset>
         </section>
     }
 }
 
-/// What a `Section` of a service configures.
-const fn section_hint(section: Section) -> &'static str {
-    match section {
-        Section::General => "Where the container image comes from and how many replicas run.",
-        Section::Environment => "Environment variables passed to every replica.",
-        Section::Process => {
-            "Each row is one element. Spaces are preserved; no shell parsing is applied."
+impl Section {
+    /// What this section of a service configures.
+    const fn hint(self) -> &'static str {
+        match self {
+            Section::General => "Where the container image comes from and how many replicas run.",
+            Section::Environment => "Environment variables passed to every replica.",
+            Section::Process => {
+                "Each row is one element. Spaces are preserved; no shell parsing is applied."
+            }
+            Section::Storage => "Mount declared volumes at absolute container paths.",
+            Section::Files => {
+                "Read-only files at absolute container paths, mounted exactly as written: contents never reference variables. Images that rewrite their configuration at startup must copy it somewhere writable."
+            }
+            Section::Health => {
+                "Docker restarts unhealthy replicas and counts only healthy ones toward readiness."
+            }
+            Section::Dependencies => {
+                "Deploy rolls this service out only after the selected services are healthy, or running when they have no health check."
+            }
+            Section::Rollout => {
+                "Stop-first never runs two replicas on the same data but is briefly unavailable; start-first avoids downtime. Derived stops first only when a volume is mounted writable."
+            }
+            Section::Telemetry => {
+                "In environments granted telemetry, the service gets the daemon's traces, metrics and logs from every application, over an OTLP socket it listens on at /run/piqueld/telemetry/otlp.sock, and runs as the daemon's user. At most one service per application."
+            }
+            Section::Security => {
+                "Harden the service's containers and its jobs'. Images that run as root, write outside their volumes and /tmp, or need a capability may fail to start with these on."
+            }
+            Section::Resources => "Leave a limit blank to use the runtime default.",
         }
-        Section::Storage => "Mount declared volumes at absolute container paths.",
-        Section::Files => {
-            "Read-only files at absolute container paths, mounted exactly as written: contents never reference variables. Images that rewrite their configuration at startup must copy it somewhere writable."
-        }
-        Section::Health => {
-            "Docker restarts unhealthy replicas and counts only healthy ones toward readiness."
-        }
-        Section::Dependencies => {
-            "Deploy rolls this service out only after the selected services are healthy, or running when they have no health check."
-        }
-        Section::Rollout => {
-            "Stop-first never runs two replicas on the same data but is briefly unavailable; start-first avoids downtime. Derived stops first only when a volume is mounted writable."
-        }
-        Section::Telemetry => {
-            "In environments granted telemetry, the service gets the daemon's traces, metrics and logs from every application, over an OTLP socket it listens on at /run/piqueld/telemetry/otlp.sock, and runs as the daemon's user. At most one service per application."
-        }
-        Section::Security => {
-            "Harden the service's containers and its jobs'. Images that run as root, write outside their volumes and /tmp, or need a capability may fail to start with these on."
-        }
-        Section::Resources => "Leave a limit blank to use the runtime default.",
     }
-}
 
-/// Input fields for one `Section` of `service`, bound to the shared draft form.
-fn service_fields(section: Section, service: String, form: RwSignal<ServiceForm>) -> AnyView {
-    match section {
-        Section::General => general_fields(form),
-        Section::Environment => pair_rows(
-            "Add variable",
-            form,
-            |v| &v.environment,
-            |v| &mut v.environment,
-        ),
-        Section::Process => view! {
-            <div class="stack-sm">
-                <div>
-                    <h4 class="hint mb-sm">
-                        "Command"
-                    </h4>
-                    {string_rows("Command element", form, |v| &v.command, |v| &mut v.command)}
+    /// Input fields for this section of `service`, bound to the shared draft form.
+    fn service_fields(self, service: String, form: RwSignal<ServiceForm>) -> AnyView {
+        match self {
+            Section::General => general_fields(form),
+            Section::Environment => pair_rows(
+                "Add variable",
+                form,
+                |v| &v.environment,
+                |v| &mut v.environment,
+            ),
+            Section::Process => view! {
+                <div class="stack-sm">
+                    <div>
+                        <h4 class="hint mb-sm">
+                            "Command"
+                        </h4>
+                        {string_rows("Command element", form, |v| &v.command, |v| &mut v.command)}
+                    </div>
+                    <div>
+                        <h4 class="hint mb-sm">
+                            "Arguments"
+                        </h4>
+                        {string_rows("Argument", form, |v| &v.arguments, |v| &mut v.arguments)}
+                    </div>
                 </div>
-                <div>
-                    <h4 class="hint mb-sm">
-                        "Arguments"
-                    </h4>
-                    {string_rows("Argument", form, |v| &v.arguments, |v| &mut v.arguments)}
+            }
+            .into_any(),
+            Section::Storage => mount_fields(form),
+            Section::Files => file_fields(form),
+            Section::Health => health_fields(form),
+            Section::Dependencies => dependency_fields(service, form),
+            Section::Rollout => rollout_fields(form),
+            Section::Telemetry => checkbox(
+                "Receive telemetry",
+                form,
+                |v| v.receives_telemetry,
+                |v, on| v.receives_telemetry = on,
+            ),
+            Section::Security => view! {
+                <div class="stack-sm">
+                    <div class="form-grid">
+                        {text_input("User (uid or uid:gid)", form, |v| v.security.user.clone(), |v, s| v.security.user = s)}
+                    </div>
+                    {checkbox(
+                        "Read-only root filesystem, with a writable /tmp in memory",
+                        form,
+                        |v| v.security.settings.read_only_root,
+                        |v, on| v.security.settings.read_only_root = on,
+                    )}
+                    {checkbox(
+                        "Drop every Linux capability",
+                        form,
+                        |v| v.security.settings.drop_capabilities,
+                        |v, on| v.security.settings.drop_capabilities = on,
+                    )}
+                    {checkbox(
+                        "Block new privileges, such as through sudo",
+                        form,
+                        |v| v.security.settings.no_new_privileges,
+                        |v, on| v.security.settings.no_new_privileges = on,
+                    )}
                 </div>
-            </div>
-        }
-        .into_any(),
-        Section::Storage => mount_fields(form),
-        Section::Files => file_fields(form),
-        Section::Health => health_fields(form),
-        Section::Dependencies => dependency_fields(service, form),
-        Section::Rollout => rollout_fields(form),
-        Section::Telemetry => checkbox(
-            "Receive telemetry",
-            form,
-            |v| v.receives_telemetry,
-            |v, on| v.receives_telemetry = on,
-        ),
-        Section::Security => view! {
-            <div class="stack-sm">
+            }
+            .into_any(),
+            Section::Resources => view! {
                 <div class="form-grid">
-                    {text_input("User (uid or uid:gid)", form, |v| v.security.user.clone(), |v, s| v.security.user = s)}
+                    {text_input("CPU (millicores)", form, |v| v.cpu.clone(), |v, s| v.cpu = s)}
+                    {text_input("Memory (bytes)", form, |v| v.memory.clone(), |v, s| v.memory = s)}
                 </div>
-                {checkbox(
-                    "Read-only root filesystem, with a writable /tmp in memory",
-                    form,
-                    |v| v.security.settings.read_only_root,
-                    |v, on| v.security.settings.read_only_root = on,
-                )}
-                {checkbox(
-                    "Drop every Linux capability",
-                    form,
-                    |v| v.security.settings.drop_capabilities,
-                    |v, on| v.security.settings.drop_capabilities = on,
-                )}
-                {checkbox(
-                    "Block new privileges, such as through sudo",
-                    form,
-                    |v| v.security.settings.no_new_privileges,
-                    |v, on| v.security.settings.no_new_privileges = on,
-                )}
-            </div>
+            }
+            .into_any(),
         }
-        .into_any(),
-        Section::Resources => view! {
-            <div class="form-grid">
-                {text_input("CPU (millicores)", form, |v| v.cpu.clone(), |v, s| v.cpu = s)}
-                {text_input("Memory (bytes)", form, |v| v.memory.clone(), |v, s| v.memory = s)}
-            </div>
-        }
-        .into_any(),
     }
 }
 
@@ -1324,7 +1342,7 @@ pub(super) fn NewService() -> impl IntoView {
             disabled={move || context.blocked()}
             on:click={move |_| opened.set(true)}
         >
-            {icon(Icon::Plus)}
+            {Icon::Plus.view()}
             "Add service"
         </button>
         <Modal
@@ -1350,7 +1368,7 @@ pub(super) fn NewService() -> impl IntoView {
                     {text_input("Service name", fields, |v| v.0.clone(), |v, s| v.0 = s)}
                     {text_input("Container image", fields, |v| v.1.clone(), |v, s| v.1 = s)}
                 </fieldset>
-                {move || context.error.get().map(|error| notice(Tone::Bad, error))}
+                {move || context.error.get().map(|error| Tone::Bad.notice(error))}
                 <div class="form-actions">
                     <button
                         type="submit"

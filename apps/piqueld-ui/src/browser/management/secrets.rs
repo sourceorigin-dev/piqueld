@@ -1,7 +1,7 @@
 //! Write-only secret values, their access lists, and saved file references.
 use super::super::ui::{
-    Icon, Tone, add_button, badge, checkbox, empty, icon, loading, member_checkbox, notice,
-    remove_button, text_field, when,
+    Icon, Tone, add_button, checkbox, empty, loading, member_checkbox, remove_button, text_field,
+    when,
 };
 use super::super::{ClientErrorExt, confirm, confirm_if};
 use super::{Draft, EditorContext, Rows, editor};
@@ -92,9 +92,7 @@ impl Feedback {
                 self.error
                     .get()
                     .map(|e| {
-                        notice(
-                            Tone::Bad,
-                            view! {
+                        Tone::Bad.notice(view! {
                                 <span>{e}</span>
                                 {self
                                     .diagnostic
@@ -107,12 +105,11 @@ impl Feedback {
                                             )}>"Diagnostic details"</A>
                                         }
                                     })}
-                            },
-                        )
+                            })
                     })
             }}
             {move || {
-                (!self.notice.get().is_empty()).then(|| notice(Tone::Ok, self.notice.get()))
+                (!self.notice.get().is_empty()).then(|| Tone::Ok.notice(self.notice.get()))
             }}
         }
     }
@@ -150,11 +147,11 @@ fn loader<T: Send + Sync + 'static, F: Future<Output = Result<Vec<T>, ClientErro
 /// Badge of a secret's state: being deleted, its value discarded, or `held`.
 fn status_badge(metadata: &SecretMetadata, held: &'static str) -> AnyView {
     if metadata.deleting {
-        badge(Tone::Warn, "deletion pending")
+        Tone::Warn.badge("deletion pending")
     } else if metadata.unavailable {
-        badge(Tone::Bad, "value discarded")
+        Tone::Bad.badge("value discarded")
     } else {
-        badge(Tone::Ok, held)
+        Tone::Ok.badge(held)
     }
 }
 
@@ -497,7 +494,7 @@ pub(super) fn StoredSecrets(
                     disabled={move || context.blocked()}
                     on:click={move |_| reload.run(())}
                 >
-                    {icon(Icon::Refresh)}
+                    {Icon::Refresh.view()}
                     "Refresh"
                 </button>
             </header>
@@ -507,8 +504,7 @@ pub(super) fn StoredSecrets(
                     secrets
                         .with(|items| items.iter().any(|s| s.metadata.unavailable))
                         .then(|| {
-                            notice(
-                                Tone::Warn,
+                            Tone::Warn.notice(
                                 "Some values were discarded by secret key recovery. Supply a replacement value for each, then deploy.",
                             )
                         })
@@ -739,7 +735,7 @@ pub(super) fn EnvironmentSecrets() -> impl IntoView {
                         <td>
                             <strong>{name}</strong>
                         </td>
-                        <td>{badge(tone, source.to_string())}</td>
+                        <td>{tone.badge(source.to_string())}</td>
                     </tr>
                 }
             })
@@ -801,7 +797,7 @@ pub(super) fn EnvironmentSecrets() -> impl IntoView {
                             reload_generated.run(());
                         }}
                     >
-                        {icon(Icon::Refresh)}
+                        {Icon::Refresh.view()}
                         "Refresh"
                     </button>
                 </header>
@@ -888,6 +884,25 @@ pub(super) fn EnvironmentSecrets() -> impl IntoView {
     }
 }
 
+/// A value of a generated secret's Generates select.
+#[derive(Clone, Copy)]
+enum Generates {
+    /// `random`: random bytes.
+    Random,
+    /// `rsa`: an RSA key.
+    Rsa,
+}
+
+impl Generates {
+    /// The generator `value` names; [`Self::Random`] for any other.
+    fn parse(value: &str) -> Self {
+        match value {
+            "rsa" => Self::Rsa,
+            _ => Self::Random,
+        }
+    }
+}
+
 /// Editor for the secrets piqueld generates, `spec.secrets`. Saving replaces
 /// every declaration; values already generated are kept.
 #[component]
@@ -952,7 +967,10 @@ fn GeneratedSecretSettings() -> impl IntoView {
                                             }
                                         }}
                                         on:change={move |event| {
-                                            let rsa = event_target_value(&event) == "rsa";
+                                            let rsa = matches!(
+                                                Generates::parse(&event_target_value(&event)),
+                                                Generates::Rsa
+                                            );
                                             secrets.edit(index, |s| s.set_kind(rsa));
                                         }}
                                     >

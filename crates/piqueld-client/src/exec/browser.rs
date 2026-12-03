@@ -71,12 +71,16 @@ impl Client {
         url: String,
         request: String,
     ) -> Result<(Reader, Writer), ClientError> {
-        let url = url
-            .strip_prefix("http")
-            .map(|rest| format!("ws{rest}"))
-            .ok_or_else(|| ClientError::invalid_request("dashboard origin is not HTTP"))?;
-        let socket =
-            WebSocket::new(&url).map_err(|error| ClientError::invalid_request(js_error(&error)))?;
+        let mut url = url::Url::parse(&url).map_err(ClientError::invalid_request)?;
+        let scheme = match url.scheme() {
+            "http" => "ws",
+            "https" => "wss",
+            _ => return Err(ClientError::invalid_request("dashboard origin is not HTTP")),
+        };
+        url.set_scheme(scheme)
+            .map_err(|()| ClientError::invalid_request("dashboard origin is not HTTP"))?;
+        let socket = WebSocket::new(url.as_str())
+            .map_err(|error| ClientError::invalid_request(js_error(&error)))?;
         socket.set_binary_type(BinaryType::Arraybuffer);
         let (sender, mut events) = unbounded();
         let opened = Closure::<dyn FnMut(Event)>::new({

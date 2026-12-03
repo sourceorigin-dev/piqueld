@@ -1,10 +1,9 @@
 //! `/settings` page: the daemon settings, each changed in its own field and
 //! applied at once, then the host's settings, read-only.
 use super::observability::Refresh;
-use super::ui::{
-    Icon, PageHeader, Tone, confirm_if, focus, icon, key_values, loading, notice, prose,
-};
+use super::ui::{Icon, PageHeader, Tone, confirm_if, focus, key_values, loading, prose};
 use super::{ClientErrorExt, UserError, access::can, live_row};
+use crate::terminal::KeyName;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use piqueld_client::{
@@ -44,7 +43,7 @@ pub(super) fn SettingsPage() -> impl IntoView {
     });
     let status = move || match data.get() {
         None => Some(loading("Loading settings…")),
-        Some(Err(error)) if settings.with(Vec::is_empty) => Some(notice(Tone::Bad, error)),
+        Some(Err(error)) if settings.with(Vec::is_empty) => Some(Tone::Bad.notice(error)),
         Some(_) => None,
     };
     view! {
@@ -137,6 +136,13 @@ fn display(setting: &Setting, value: &Value) -> String {
         Value::Bool(true) => "On".into(),
         Value::Bool(false) => "Off".into(),
         Value::String(choice) => choice.clone(),
+        #[cfg_attr(
+            dylint_lib = "standard_lints",
+            expect(
+                string_literal_logic,
+                reason = "a setting's key is free text; `_bytes` names a size"
+            )
+        )]
         Value::Number(number) => match number.as_u64() {
             Some(bytes) if setting.key.ends_with("_bytes") => {
                 format!("{bytes} ({})", Bytes(bytes))
@@ -320,7 +326,7 @@ impl Field {
         let draft = self.draft.get_untracked();
         Ok(
             match self.setting.with_untracked(|setting| setting.kind.clone()) {
-                SettingKind::Boolean => Value::Bool(draft == "true"),
+                SettingKind::Boolean => Value::Bool(draft.parse() == Ok(true)),
                 SettingKind::Choice { .. } => Value::String(draft),
                 SettingKind::Integer { nullable: true, .. } if draft.trim().is_empty() => {
                     Value::Null
@@ -499,7 +505,7 @@ impl Field {
                 }}
                 on:click={move |click| self.reset(&click)}
             >
-                {icon(Icon::Restore)}
+                {Icon::Restore.view()}
             </button>
         }
     }
@@ -593,7 +599,15 @@ impl Field {
             SettingKind::Boolean => self.switch().into_any(),
             SettingKind::Choice { values } => self.choice(values).into_any(),
             SettingKind::Integer { nullable, .. } => {
-                self.number(nullable, key.ends_with("_bytes")).into_any()
+                #[cfg_attr(
+                    dylint_lib = "standard_lints",
+                    expect(
+                        string_literal_logic,
+                        reason = "a setting's key is free text; `_bytes` names a size"
+                    )
+                )]
+                let size = key.ends_with("_bytes");
+                self.number(nullable, size).into_any()
             }
         }
     }
@@ -609,7 +623,7 @@ impl Field {
     fn switch(self) -> impl IntoView {
         view! {
             <span class="setting-aside">
-                {move || if self.draft.with(|draft| draft == "true") { "On" } else { "Off" }}
+                {move || if self.draft.with(|draft| draft.parse() == Ok(true)) { "On" } else { "Off" }}
             </span>
             <input
                 type="checkbox"
@@ -617,7 +631,7 @@ impl Field {
                 class="switch"
                 id={self.id("field")}
                 aria-describedby={self.described()}
-                prop:checked={move || self.draft.with(|draft| draft == "true")}
+                prop:checked={move || self.draft.with(|draft| draft.parse() == Ok(true))}
                 on:click={move |click| {
                     if self.saving.get_untracked() {
                         click.prevent_default();
@@ -704,13 +718,14 @@ impl Field {
                         self.refused.set(None);
                         self.done.set(None);
                     }}
-                    on:keydown={move |event| match event.key().as_str() {
-                        "Enter" => {
+                    on:keydown={move |event| {
+                        let key = KeyName::parse(&event.key());
+                        if matches!(key, KeyName::Enter) {
                             event.prevent_default();
                             self.save();
+                        } else if matches!(key, KeyName::Escape) {
+                            self.revert();
                         }
-                        "Escape" => self.revert(),
-                        _ => {}
                     }}
                 />
             </span>

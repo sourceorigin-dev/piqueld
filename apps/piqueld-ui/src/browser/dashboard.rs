@@ -1,8 +1,7 @@
 //! Sidebar navigation, overview metrics, application directory, and recent deployments.
 use super::format::timestamp;
 use super::ui::{
-    Icon, PageHeader, Tone, badge, empty, health_badge, icon, key_values, loading, logo, metric,
-    notice, operation_badge, when,
+    Icon, PageHeader, Tone, empty, key_values, loading, logo, metric, operation_badge, when,
 };
 use super::{
     ApplicationRow, ClientErrorExt, access::can, dashboard_context, deployment_href, management,
@@ -87,7 +86,7 @@ pub(super) fn Sidebar() -> impl IntoView {
                 aria-controls="sidebar-drawer"
                 on:click={move |_| opened.update(|opened| *opened = !*opened)}
             >
-                {icon(Icon::Menu)}
+                {Icon::Menu.view()}
                 "Menu"
             </button>
             <div class="sidebar-drawer" id="sidebar-drawer">
@@ -157,7 +156,7 @@ pub(super) fn Sidebar() -> impl IntoView {
 fn nav_link(href: &'static str, glyph: Icon, label: &'static str, exact: bool) -> AnyView {
     view! {
         <A href={href} attr:class="nav-link" exact={exact}>
-            {icon(glyph)}
+            {glyph.view()}
             {label}
         </A>
     }
@@ -284,7 +283,7 @@ pub(super) fn ReadinessPanel() -> impl IntoView {
                                         disabled={move || checking_dns.get()}
                                         on:click={check_dns}
                                     >
-                                        {icon(Icon::Key)}
+                                        {Icon::Key.view()}
                                         {move || {
                                             if checking_dns.get() {
                                                 "Checking…"
@@ -302,7 +301,7 @@ pub(super) fn ReadinessPanel() -> impl IntoView {
                         disabled={move || signals.refreshing.get()}
                         on:click={move |_| refresh.run(())}
                     >
-                        {icon(Icon::Refresh)}
+                        {Icon::Refresh.view()}
                         {move || if signals.refreshing.get() { "Refreshing…" } else { "Refresh" }}
                     </button>
                 </div>
@@ -312,18 +311,17 @@ pub(super) fn ReadinessPanel() -> impl IntoView {
                     signals
                         .readiness_error
                         .get()
-                        .map(|error| notice(Tone::Bad, format!("Readiness check failed: {error}")))
+                        .map(|error| Tone::Bad.notice(format!("Readiness check failed: {error}")))
                 }}
                 {move || {
                     dns_error
                         .get()
-                        .map(|error| notice(
-                            Tone::Bad,
+                        .map(|error| Tone::Bad.notice(
                             format!("DNS provider check failed: {error}"),
                         ))
                 }}
                 <ul class="status-list">
-                    {move || connection_row(signals.connection.get())}
+                    {move || signals.connection.get().row()}
                     {move || {
                         signals
                             .system
@@ -376,7 +374,7 @@ fn status_row(
     let (name, summary) = (name.into(), summary.into());
     let head = view! {
         <strong>{name}</strong>
-        {badge(tone, label)}
+        {tone.badge(label)}
         <span class="status-summary">{summary}</span>
     };
     match details {
@@ -387,7 +385,7 @@ fn status_row(
                         <span class="status-row" data-tone={tone.attr()}>
                             {head}
                             <span class="chevron" aria-hidden="true">
-                                {icon(Icon::ChevronRight)}
+                                {Icon::ChevronRight.view()}
                             </span>
                         </span>
                     </summary>
@@ -435,7 +433,7 @@ fn readiness_rows(status: &ReadinessStatus) -> AnyView {
                 None,
             ))
         }
-        _ => None,
+        PublicIngressStatus::Tunnel { .. } | PublicIngressStatus::Direct => None,
     };
     let private = &ingress.private;
     let private_row = (ingress.enabled && private.enabled).then(|| {
@@ -518,14 +516,14 @@ fn certificates_row(certificates: &[CertificateStatus]) -> Option<AnyView> {
             Tone::Bad => 3,
             Tone::Warn => 2,
             Tone::Pending => 1,
-            _ => 0,
+            Tone::Ok | Tone::Info | Tone::Neutral => 0,
         })
         .unwrap_or(Tone::Ok);
     let label = match worst {
         Tone::Bad => "Failing",
         Tone::Warn => "Renewal failing",
         Tone::Pending => "Pending",
-        _ => "Issued",
+        Tone::Ok | Tone::Info | Tone::Neutral => "Issued",
     };
     let rows = certificates
         .iter()
@@ -541,7 +539,7 @@ fn certificates_row(certificates: &[CertificateStatus]) -> Option<AnyView> {
                     <td>
                         <strong>{certificate.name.clone()}</strong>
                     </td>
-                    <td>{badge(tone, label)}</td>
+                    <td>{tone.badge(label)}</td>
                     <td class="muted" title={hostnames}>
                         {match certificate.hostnames.len() {
                             0 => "no routes".to_owned(),
@@ -740,15 +738,17 @@ fn telemetry_rows(telemetry: &TelemetryStatus) -> AnyView {
         .into_any()
 }
 
-/// Row for the browser's connection to the daemon itself.
-fn connection_row(state: ConnectionState) -> AnyView {
-    let message = match state {
-        ConnectionState::Loading => "Waiting for the daemon",
-        ConnectionState::Reachable => "The API is responding",
-        ConnectionState::Failed => "The daemon returned an error",
-        ConnectionState::Unreachable => "The dashboard cannot connect to piqueld",
-    };
-    status_row("piqueld daemon", state.tone(), state.label(), message, None)
+impl ConnectionState {
+    /// Row for the browser's connection to the daemon itself.
+    fn row(self) -> AnyView {
+        let message = match self {
+            ConnectionState::Loading => "Waiting for the daemon",
+            ConnectionState::Reachable => "The API is responding",
+            ConnectionState::Failed => "The daemon returned an error",
+            ConnectionState::Unreachable => "The dashboard cannot connect to piqueld",
+        };
+        status_row("piqueld daemon", self.tone(), self.label(), message, None)
+    }
 }
 
 /// Row for one daemon dependency.
@@ -795,7 +795,7 @@ pub(super) fn ApplicationsPage() -> impl IntoView {
                 {move || match signals.data_state.get() {
                     DataState::Loading => loading("Loading applications…"),
                     DataState::Empty => empty("No applications yet. Create one to get started."),
-                    _ => ().into_any(),
+                    DataState::Ready | DataState::Stale => ().into_any(),
                 }}
             </section>
             <RecentDeployments />
@@ -816,7 +816,7 @@ impl ApplicationRow {
                 href={format!("/dashboard/applications/{}", self.application.id)}
             >
                 <span class="app-icon" aria-hidden="true">
-                    {icon(Icon::Package)}
+                    {Icon::Package.view()}
                 </span>
                 <span class="title">{self.application.name.clone()} <small>{subtitle}</small></span>
                 <span class="meta">
@@ -832,9 +832,9 @@ impl ApplicationRow {
                             },
                         )}
                 </span>
-                {health_badge(health)}
+                {health.badge()}
                 <span class="chevron" aria-hidden="true">
-                    {icon(Icon::ChevronRight)}
+                    {Icon::ChevronRight.view()}
                 </span>
             </A>
         }
@@ -857,8 +857,7 @@ fn RecentDeployments() -> impl IntoView {
                         .pagination_incomplete
                         .get()
                         .then(|| {
-                            notice(
-                                Tone::Warn,
+                            Tone::Warn.notice(
                                 "Application list is incomplete; some deployments may be missing.",
                             )
                         })

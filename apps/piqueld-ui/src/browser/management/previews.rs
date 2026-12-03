@@ -2,12 +2,11 @@
 //! manifest repository, listed with their status, where their branch is, and
 //! whether pushes redeploy them. Each opens on the environment page, with the
 //! actions and cards below.
-use super::super::ui::{
-    Icon, Modal, Tone, badge, empty, health_badge, icon, loaded, notice, text_input,
-};
+use super::super::ui::{Icon, Modal, Tone, empty, loaded, text_input};
 use super::super::{UserError, confirm};
 use super::environments::{last_synced, sync_badge};
 use super::{EditorContext, editor};
+use crate::application::Tab;
 use crate::deployments::PreviewForm;
 use crate::state::ApplicationHealth;
 use leptos::prelude::*;
@@ -71,7 +70,7 @@ fn branch_state(state: &BranchState) -> (AnyView, Option<String>) {
         ),
         BranchState::Unknown { message } => (Tone::Neutral, Some(message.clone())),
     };
-    (badge(tone, state.to_string()), detail)
+    (tone.badge(state.to_string()), detail)
 }
 
 /// What a preview's latest deployment deploys: its branch head, or a local
@@ -95,7 +94,13 @@ fn deploys(view: &PreviewView) -> AnyView {
             "Its branch was never pushed, so Redeploy branch head fails until it is. Deploy a new snapshot from its worktree with `{}`.",
             local_command(&view.preview)
         ),
-        _ => "Redeploy branch head replaces it with the head of its branch.".into(),
+        BranchState::Exists { .. }
+        | BranchState::Moved { .. }
+        | BranchState::Gone
+        | BranchState::Local { head: Some(_) }
+        | BranchState::Unknown { .. } => {
+            "Redeploy branch head replaces it with the head of its branch.".into()
+        }
     };
     view! {
         "Local snapshot "
@@ -132,7 +137,7 @@ fn bounds_badge(bounds: &[DiagnosticView]) -> Option<AnyView> {
             .map(|bound| bound.message.as_str())
             .collect::<Vec<_>>()
             .join("\n");
-        view! { <span title={title}>{badge(Tone::Neutral, "Bounded")}</span> }.into_any()
+        view! { <span title={title}>{Tone::Neutral.badge("Bounded")}</span> }.into_any()
     })
 }
 
@@ -216,7 +221,7 @@ pub(super) fn PreviewList() -> impl IntoView {
                 </div>
                 <div class="btn-group">
                     <button type="button" class="btn" on:click={move |_| data.refetch()}>
-                        {icon(Icon::Refresh)}
+                        {Icon::Refresh.view()}
                         "Refresh"
                     </button>
                     <button
@@ -299,7 +304,7 @@ fn NewPreview() -> impl IntoView {
             disabled={move || context.blocked() || !context.repository_backed()}
             on:click={move |_| opened.set(true)}
         >
-            {icon(Icon::Plus)}
+            {Icon::Plus.view()}
             "New preview"
         </button>
         <Modal
@@ -326,7 +331,7 @@ fn NewPreview() -> impl IntoView {
                         |form, input| form.slot = input,
                     )}
                 </fieldset>
-                {move || context.error.get().map(|error| notice(Tone::Bad, error))}
+                {move || context.error.get().map(|error| Tone::Bad.notice(error))}
                 <div class="form-actions">
                     <button
                         type="submit"
@@ -368,15 +373,15 @@ fn PreviewRow(
     });
     let deleting = view.preview.delete_intent;
     let status = if deleting {
-        badge(Tone::Warn, "Deleting")
+        Tone::Warn.badge("Deleting")
     } else {
-        health_badge(ApplicationHealth::from_server_state(view.status.state))
+        ApplicationHealth::from_server_state(view.status.state).badge()
     };
     view! {
         <li class="list-row list-row-link">
             <span class="title">
                 <A href={context.preview_href(view.preview.id.as_str())}>
-                    {icon(Icon::GitBranch)}
+                    {Icon::GitBranch.view()}
                     {branch}
                 </A>
                 <small>{subtitle}</small>
@@ -403,7 +408,7 @@ fn PreviewRow(
                 "Delete"
             </button>
             <span class="chevron" aria-hidden="true">
-                {icon(Icon::ChevronRight)}
+                {Icon::ChevronRight.view()}
             </span>
         </li>
     }
@@ -427,7 +432,7 @@ pub(super) fn PreviewActions() -> impl IntoView {
                 context
                     .notice
                     .set("Deployment accepted. Follow its progress below.".into());
-                context.tabs.selected.set("Deployments");
+                context.tabs.selected.set(Tab::Deployments);
                 context.refresh_dashboard();
             },
         );
@@ -448,7 +453,7 @@ pub(super) fn PreviewActions() -> impl IntoView {
             disabled={move || context.environment_action_blocked()}
             on:click={deploy}
         >
-            {icon(Icon::Rocket)}
+            {Icon::Rocket.view()}
             "Redeploy branch head"
         </button>
     }
@@ -488,7 +493,7 @@ pub(super) fn PreviewSettings() -> impl IntoView {
                     </p>
                 </div>
                 <button type="button" class="btn btn-sm" on:click={move |_| data.refetch()}>
-                    {icon(Icon::Refresh)}
+                    {Icon::Refresh.view()}
                     "Refresh"
                 </button>
             </header>

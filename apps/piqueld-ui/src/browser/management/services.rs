@@ -1,11 +1,11 @@
 //! Service directory and individual service configuration pages.
 use super::super::confirm;
-use super::super::ui::{Icon, TabSet, Tone, empty, health_badge, icon, notice};
+use super::super::ui::{Icon, TabSet, Tone, empty};
 use super::{
     Draft, EditorFeedback, back_link, editor, logs::ApplicationLogs, navigation::remember_tab,
     settings::ServiceGroup,
 };
-use crate::application::{ApplicationViewExt, named_tab};
+use crate::application::{ApplicationViewExt, Tab, named_tab};
 use crate::editor::{Section, SectionTab};
 use crate::state::ApplicationHealth;
 use leptos::prelude::*;
@@ -19,11 +19,11 @@ use piqueld_client::{
 };
 
 /// Every `SectionTab`, in order, then the service's logs.
-const SERVICE_TABS: [&str; SectionTab::ALL.len() + 1] = {
-    let mut tabs = ["Logs"; SectionTab::ALL.len() + 1];
+const SERVICE_TABS: [Tab; SectionTab::ALL.len() + 1] = {
+    let mut tabs = [Tab::Logs; SectionTab::ALL.len() + 1];
     let mut index = 0;
     while index < SectionTab::ALL.len() {
-        tabs[index] = SectionTab::ALL[index].title();
+        tabs[index] = Tab::Section(SectionTab::ALL[index]);
         index += 1;
     }
     tabs
@@ -82,7 +82,7 @@ pub(super) fn ServiceList() -> impl IntoView {
                                 )}
                             >
                                 <span class="app-icon" aria-hidden="true">
-                                    {icon(Icon::Package)}
+                                    {Icon::Package.view()}
                                 </span>
                                 <span class="title">
                                     {service.name.clone()}
@@ -97,9 +97,9 @@ pub(super) fn ServiceList() -> impl IntoView {
                                             },
                                         )}
                                 </span>
-                                {runtime.map(|(health, ..)| health_badge(health))}
+                                {runtime.map(|(health, ..)| health.badge())}
                                 <span class="chevron" aria-hidden="true">
-                                    {icon(Icon::ChevronRight)}
+                                    {Icon::ChevronRight.view()}
                                 </span>
                             </A>
                         }
@@ -135,8 +135,7 @@ pub(super) fn ServiceEditor(
     {
         return view! {
             <div class="stack-sm">
-                {notice(
-                    Tone::Bad,
+                {Tone::Bad.notice(
                     format!("Service {name} is not part of the saved configuration."),
                 )} {back_link(app_href, "Back to services")}
             </div>
@@ -172,15 +171,18 @@ pub(super) fn ServiceEditor(
                 .filter(|section| section.tab() == tab)
                 .map(|section| view! { <ServiceGroup name={name.clone()} section={section} /> })
                 .collect_view();
-            tabs.panel(tab.title(), view! { <div class="stack">{sections}</div> })
+            tabs.panel(
+                Tab::Section(tab),
+                view! { <div class="stack">{sections}</div> },
+            )
         })
         .collect_view();
     view! {
         <nav class="breadcrumb" aria-label="Breadcrumb">
             <A href="/dashboard/applications">"Applications"</A>
-            {icon(Icon::ChevronRight)}
+            {Icon::ChevronRight.view()}
             <A href={app_href}>{move || context.name()}</A>
-            {icon(Icon::ChevronRight)}
+            {Icon::ChevronRight.view()}
             <span>{log_service.clone()}</span>
         </nav>
         <header class="detail-head">
@@ -202,12 +204,12 @@ pub(super) fn ServiceEditor(
         <EditorFeedback />
         {tabs.bar(&SERVICE_TABS, Some(Callback::new(move |tab| context.tab_hidden(tab))))}
         <div class="stack">
-            {move || { if selected.get() == "Logs" { None } else { context.read_only_notice() } }}
+            {move || { if selected.get() == Tab::Logs { None } else { context.read_only_notice() } }}
             {tabs
                 .panel(
-                    "Logs",
+                    Tab::Logs,
                     view! {
-                        <Show when={move || selected.get() == "Logs"}>
+                        <Show when={move || selected.get() == Tab::Logs}>
                             <ServiceLogs name={log_service.clone()} />
                         </Show>
                     },
@@ -275,8 +277,7 @@ fn ServiceLogs(
         }
         view! {
             <div class="stack-sm">
-                {notice(
-                    Tone::Info,
+                {Tone::Info.notice(
                     "Logs are read per environment. Choose one to read this service's logs.",
                 )}
                 <div class="btn-group">

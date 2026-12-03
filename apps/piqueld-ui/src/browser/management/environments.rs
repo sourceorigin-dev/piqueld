@@ -6,8 +6,7 @@
 //! so those controls are then read-only.
 use super::super::access::can;
 use super::super::ui::{
-    Icon, Modal, Tone, badge, empty, health_badge, icon, notice, operation_badge, telemetry_badge,
-    text_field, text_input, when,
+    Icon, Modal, Tone, empty, operation_badge, telemetry_badge, text_field, text_input, when,
 };
 use super::super::{confirm, confirm_if, dashboard_context};
 use super::deployments::EnvironmentAction;
@@ -156,10 +155,10 @@ fn EnvironmentRow(
     };
     let status = move || {
         if id.with_value(|id| context.deleting(id)) {
-            badge(Tone::Warn, "Deleting")
+            Tone::Warn.badge("Deleting")
         } else {
             id.with_value(|id| signals.environment_row(id))
-                .map(|row| health_badge(row.health()))
+                .map(|row| row.health().badge())
                 .into_any()
         }
     };
@@ -192,7 +191,7 @@ fn EnvironmentRow(
             {status}
             <EnvironmentAction environment={id.get_value()} compact=true />
             <span class="chevron" aria-hidden="true">
-                {icon(Icon::ChevronRight)}
+                {Icon::ChevronRight.view()}
             </span>
         </li>
     }
@@ -225,7 +224,9 @@ fn Drift() -> impl IntoView {
                                     EnvironmentChange::Undeclared { .. } => {
                                         (Tone::Warn, "Not declared")
                                     }
-                                    _ => (Tone::Neutral, "Pending"),
+                                    EnvironmentChange::Create { .. }
+                                    | EnvironmentChange::Source { .. }
+                                    | EnvironmentChange::Sync { .. } => (Tone::Neutral, "Pending"),
                                 };
                                 view! {
                                     <li class="list-row">
@@ -233,7 +234,7 @@ fn Drift() -> impl IntoView {
                                             {change.environment().to_string()}
                                             <small>{change.summary()}</small>
                                         </span>
-                                        {badge(tone, label)}
+                                        {tone.badge(label)}
                                     </li>
                                 }
                             })
@@ -248,12 +249,9 @@ fn Drift() -> impl IntoView {
 /// Explains that the manifest owns the environment's source and sync, so
 /// the forms that would change them are read-only.
 fn declared_notice(name: &str) -> AnyView {
-    notice(
-        Tone::Neutral,
-        format!(
+    Tone::Neutral.notice(format!(
             "The manifest sets this environment's source in [spec.environments.{name}], so its source and deploy on push are changed there."
-        ),
-    )
+        ))
     .into_any()
 }
 
@@ -282,7 +280,7 @@ pub(super) fn sync_badge(state: SyncState) -> (AnyView, &'static str) {
             "It follows its branch from its next deployment, since it was never deployed or its branch or repository changed.",
         ),
     };
-    (badge(tone, state.to_string()), reason)
+    (tone.badge(state.to_string()), reason)
 }
 
 /// The branch head as of the last deployment, with the full commit on hover;
@@ -450,7 +448,7 @@ fn NewEnvironment() -> impl IntoView {
             disabled={move || context.action_blocked()}
             on:click={move |_| opened.set(true)}
         >
-            {icon(Icon::Plus)}
+            {Icon::Plus.view()}
             "New environment"
         </button>
         <Modal title="Create environment" opened={opened} busy={context.busy}>
@@ -472,8 +470,7 @@ fn NewEnvironment() -> impl IntoView {
                             .saved
                             .with(|saved| !saved.application.spec().environments.is_empty())
                     }}>
-                        {notice(
-                            Tone::Neutral,
+                        {Tone::Neutral.notice(
                             "The manifest declares this application's environments. To add one it manages, add a [spec.environments.<name>] block to it; one created here is not declared, and shows as a difference from the manifest.",
                         )}
                     </Show>
@@ -489,7 +486,7 @@ fn NewEnvironment() -> impl IntoView {
                         context.repository_backed() && builds()
                     }}>{branch_fields(branch)}</Show>
                 </fieldset>
-                {move || context.error.get().map(|error| notice(Tone::Bad, error))}
+                {move || context.error.get().map(|error| Tone::Bad.notice(error))}
                 <div class="form-actions">
                     <button
                         type="submit"
@@ -734,8 +731,8 @@ fn EnvironmentTelemetry() -> impl IntoView {
     let export = move || {
         report().map(|report| match (&report.destination, granted()) {
             (Some(destination), _) => telemetry_badge(destination),
-            (None, true) if report.receiver.is_some() => badge(Tone::Pending, "not connected yet"),
-            (None, _) => badge(Tone::Neutral, "not exported"),
+            (None, true) if report.receiver.is_some() => Tone::Pending.badge("not connected yet"),
+            (None, _) => Tone::Neutral.badge("not exported"),
         })
     };
     let toggle = move |_| {
@@ -767,9 +764,9 @@ fn EnvironmentTelemetry() -> impl IntoView {
                 <dd>
                     {move || {
                         if granted() {
-                            badge(Tone::Ok, "granted")
+                            Tone::Ok.badge("granted")
                         } else {
-                            badge(Tone::Neutral, "not granted")
+                            Tone::Neutral.badge("not granted")
                         }
                     }}
                 </dd>

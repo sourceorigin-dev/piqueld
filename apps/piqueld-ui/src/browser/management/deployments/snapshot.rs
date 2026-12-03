@@ -1,6 +1,6 @@
 //! The configuration a deployment captured, as its Snapshot tab shows it.
 use super::variable_values;
-use crate::browser::ui::{Tone, notice};
+use crate::browser::ui::Tone;
 use crate::overview::build_arguments;
 use leptos::prelude::*;
 use piqueld_client::{
@@ -51,8 +51,7 @@ pub(super) fn DeploymentSnapshot(
                 {deployment
                     .warnings
                     .iter()
-                    .map(|warning| notice(
-                        Tone::Warn,
+                    .map(|warning| Tone::Warn.notice(
                         format!("{}: {}", warning.code, warning.message),
                     ))
                     .collect_view()}

@@ -2,7 +2,7 @@
 //! the state of its deployments, and where each deployed route stands with
 //! DNS and HTTPS.
 use super::super::confirm;
-use super::super::ui::{FormModal, Tone, badge, empty, notice, route_name};
+use super::super::ui::{FormModal, Tone, empty, route_name};
 use super::{RowDialog, editor};
 use leptos::prelude::*;
 use piqueld_client::{
@@ -10,6 +10,25 @@ use piqueld_client::{
     edit::ApplicationEdit,
     system::{DnsRecordState, RouteState, RouteStatus},
 };
+
+/// A value of the Destination select.
+#[derive(Clone, Copy)]
+enum Destination {
+    /// `service`: a service of the environment.
+    Service,
+    /// `redirect`: a redirect to another URL.
+    Redirect,
+}
+
+impl Destination {
+    /// The destination `value` names; [`Self::Service`] for any other.
+    fn parse(value: &str) -> Self {
+        match value {
+            "redirect" => Self::Redirect,
+            _ => Self::Service,
+        }
+    }
+}
 
 /// One route as the dialog edits it. Both destinations keep their fields
 /// so switching between them does not discard typed values.
@@ -236,8 +255,7 @@ pub(super) fn RouteSettings() -> impl IntoView {
                             .get()
                             .filter(|status| !status.ingress.enabled)
                             .map(|_| {
-                                notice(
-                                    Tone::Info,
+                                Tone::Info.notice(
                                     "Ingress is disabled in the daemon configuration. Routes can still be saved and deployed; they are served once ingress is enabled.",
                                 )
                             })
@@ -249,8 +267,7 @@ pub(super) fn RouteSettings() -> impl IntoView {
                                 status.ingress.enabled && !status.ingress.private.enabled
                             })
                             .map(|_| {
-                                notice(
-                                    Tone::Info,
+                                Tone::Info.notice(
                                     "Private ingress is disabled in the daemon configuration ([ingress.private]). Private routes can still be saved and deployed; they are served on the tailnet once it is enabled.",
                                 )
                             })
@@ -274,7 +291,9 @@ pub(super) fn RouteSettings() -> impl IntoView {
                                                 view! {
                                                     <span class="route-state" title={status.message.clone()}>
                                                         {environment.clone()}
-                                                        {badge(route_tone(&status.state), status.state.clone())}
+                                                        {route_tone(&status.state).badge(
+                                                            status.state.clone(),
+                                                        )}
                                                     </span>
                                                 }
                                             })
@@ -290,7 +309,7 @@ pub(super) fn RouteSettings() -> impl IntoView {
                                                     .name
                                                     .clone()
                                                     .map(|name| view! { <span class="tag">{name}</span> })}
-                                                {badge(Tone::Neutral, route.visibility.to_string())}
+                                                {Tone::Neutral.badge(route.visibility.to_string())}
                                                 <span class="route-states">{states}</span>
                                                 {dialog.row_actions(index, edited, move || remove(index))}
                                             </li>
@@ -365,7 +384,10 @@ pub(super) fn RouteSettings() -> impl IntoView {
                             on:change={move |event| {
                                 draft
                                     .update(|r| {
-                                        r.redirect = event_target_value(&event) == "redirect";
+                                        r.redirect = matches!(
+                                            Destination::parse(&event_target_value(&event)),
+                                            Destination::Redirect
+                                        );
                                     });
                             }}
                         >
@@ -508,12 +530,11 @@ fn deployed_routes(routes: Vec<(String, RouteStatus)>) -> AnyView {
                                         <code>{route.dns.to_string()}</code>
                                     </td>
                                     <td>
-                                        {badge(
-                                            dns_tone(route.dns_state),
+                                        {dns_tone(route.dns_state).badge(
                                             route.dns_state.to_string(),
                                         )}
                                     </td>
-                                    <td>{badge(route_tone(&route.state), route.state.clone())}</td>
+                                    <td>{route_tone(&route.state).badge(route.state.clone())}</td>
                                     <td class="muted">{route.message}</td>
                                 </tr>
                             }

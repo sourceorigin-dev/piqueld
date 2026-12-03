@@ -1,6 +1,6 @@
 //! Manifest variables: defaults and per-environment values on the application
 //! page, and the values one environment renders with on its page.
-use super::super::ui::{Tone, add_button, badge, empty, remove_button};
+use super::super::ui::{Tone, add_button, empty, remove_button};
 use super::{Draft, Rows, editor};
 use leptos::prelude::*;
 use piqueld_client::{
@@ -328,7 +328,7 @@ pub(super) fn EnvironmentVariables() -> impl IntoView {
                                                     Some(value) => {
                                                         view! { <code>{value.to_string()}</code> }.into_any()
                                                     }
-                                                    None => badge(Tone::Warn, "No value").into_any(),
+                                                    None => Tone::Warn.badge("No value").into_any(),
                                                 }}
                                             </td>
                                         </tr>

@@ -1,10 +1,7 @@
 //! Event history, diagnostics, daemon statistics, analytics, and the audit
 //! trail.
 use super::format::{now_ms, timestamp};
-use super::ui::{
-    Icon, PageHeader, Tone, badge, code_badge, empty, icon, key_values, loaded, metric, notice,
-    when,
-};
+use super::ui::{Icon, PageHeader, Tone, empty, key_values, loaded, metric, when};
 use super::{ClientErrorExt, UserError, access::can, dashboard_context, operation_events};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -258,11 +255,7 @@ pub(super) fn EventHistory(
             operation_id: operation(),
             kind: Some(kind.get()).filter(|kind| !kind.is_empty()),
             error_code: Some(code.get()).filter(|code| !code.is_empty()),
-            scope: match scope.get().as_str() {
-                "daemon" => Some(EventScope::Daemon),
-                "application" => Some(EventScope::Application),
-                _ => None,
-            },
+            scope: EventScope::parse(&scope.get()),
             errors_only: failures.get(),
             since_ms: period.since(),
             descending: true,
@@ -339,7 +332,7 @@ pub(super) fn EventHistory(
                         refresh.request();
                     }}
                 >
-                    {icon(Icon::Refresh)}
+                    {Icon::Refresh.view()}
                     "Newest"
                 </button>
             </div>
@@ -348,17 +341,14 @@ pub(super) fn EventHistory(
             filtered_by_address()
                 .then(|| {
                     let id = operation().unwrap_or_default();
-                    notice(
-                        Tone::Info,
-                        view! {
+                    Tone::Info.notice(view! {
                             <span>"Showing the events of operation " <code>{id}</code></span>
                             <div class="btn-group">
                                 <A attr:class="btn btn-sm" href="/dashboard/events">
                                     "Show all events"
                                 </A>
                             </div>
-                        },
-                    )
+                        })
                 })
         }}
         {loaded(
@@ -414,6 +404,13 @@ pub(super) fn headline(event: &Event) -> String {
 /// and recoveries stand out; the rest is neutral.
 pub(super) fn kind_badge(event: &Event) -> AnyView {
     let kind = event.kind.as_str();
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "history keeps the kinds of older daemons, which this build doesn't name: a kind's words tone it"
+        )
+    )]
     let tone = if event.error_code.is_some()
         || kind.contains("fail")
         || kind.contains("rejected")
@@ -427,7 +424,7 @@ pub(super) fn kind_badge(event: &Event) -> AnyView {
     } else {
         Tone::Neutral
     };
-    badge(tone, words(kind))
+    tone.badge(words(kind))
 }
 
 /// One event: when it happened, what it is about, its kind, and the context
@@ -485,7 +482,7 @@ fn EventCard(
                 <div class="event-title">
                     <strong>{title}</strong>
                     {kind_badge(&event)}
-                    {event.error_code.clone().map(|code| code_badge(Tone::Bad, code))}
+                    {event.error_code.clone().map(|code| Tone::Bad.code_badge(code))}
                 </div>
                 <div class="event-meta">
                     {move || {
@@ -566,7 +563,7 @@ pub(super) fn DiagnosticPage() -> impl IntoView {
     view! {
         <nav class="breadcrumb" aria-label="Breadcrumb">
             <A href="/dashboard/errors">"Errors"</A>
-            {icon(Icon::ChevronRight)}
+            {Icon::ChevronRight.view()}
             <span>"Diagnostic"</span>
         </nav>
         {loaded(
@@ -641,10 +638,11 @@ fn DiagnosticDetails(
             <div class="page-actions">
                 {retryable
                     .map(|retryable| {
-                        badge(
-                            if retryable { Tone::Info } else { Tone::Warn },
-                            if retryable { "retryable" } else { "needs attention" },
-                        )
+                        if retryable {
+                            Tone::Info.badge("retryable")
+                        } else {
+                            Tone::Warn.badge("needs attention")
+                        }
                     })}
             </div>
         </header>
@@ -652,9 +650,7 @@ fn DiagnosticDetails(
             {detail
                 .map(|d| {
                     view! {
-                        {notice(
-                            Tone::Info,
-                            view! {
+                        {Tone::Info.notice(view! {
                                 <strong>"What to do"</strong>
                                 {d.next_action}
                                 {if d.retryable {
@@ -662,8 +658,7 @@ fn DiagnosticDetails(
                                 } else {
                                     " It will not recover on its own."
                                 }}
-                            },
-                        )}
+                            })}
                         {(!d.causes.is_empty())
                             .then(|| {
                                 view! {
@@ -734,7 +729,7 @@ pub(super) fn SystemPage() -> impl IntoView {
             description="Deployment prerequisites and live resource usage of the piqueld process."
         >
             <button type="button" class="btn" on:click={move |_| refresh.request()}>
-                {icon(Icon::Refresh)}
+                {Icon::Refresh.view()}
                 "Refresh"
             </button>
         </PageHeader>
@@ -742,7 +737,7 @@ pub(super) fn SystemPage() -> impl IntoView {
             <super::dashboard::ReadinessPanel />
             <ChecksPanel />
             {loaded(data, "Collecting resource usage…", |stats| resource_stats(&stats))}
-            <super::volumes::DetachedVolumes refresh={refresh} />
+            {refresh.detached_volumes()}
         </div>
     }
 }
@@ -771,7 +766,7 @@ fn ChecksPanel() -> impl IntoView {
                     class="btn btn-sm"
                     on:click={move |_| run.update(|r| *r = r.wrapping_add(1))}
                 >
-                    {icon(Icon::Refresh)}
+                    {Icon::Refresh.view()}
                     "Run checks"
                 </button>
             </header>
@@ -803,7 +798,7 @@ fn check_row(check: SystemCheck) -> AnyView {
     view! {
         <li class="status-row" data-tone={tone.attr()}>
             <strong>{check.id.label()}</strong>
-            {badge(tone, label)}
+            {tone.badge(label)}
             <span class="status-summary">{check.message} {next}</span>
         </li>
     }
@@ -926,8 +921,7 @@ fn analytics(a: DeploymentAnalytics) -> AnyView {
             {a
                 .incomplete
                 .then(|| {
-                    notice(
-                        Tone::Warn,
+                    Tone::Warn.notice(
                         "This interval includes unavailable detailed history. Counts describe retained applications and records only.",
                     )
                 })}
@@ -1083,7 +1077,7 @@ pub(super) fn AuditPage() -> impl IntoView {
             </label>
         </PageHeader>
         <div class="stack">
-            {move || verified.get().map(|(tone, message)| notice(tone, message))}
+            {move || verified.get().map(|(tone, message)| tone.notice(message))}
             {loaded(
                 data,
                 "Loading audit trail…",
@@ -1137,7 +1131,7 @@ fn audit_row(event: AuditEvent) -> AnyView {
     view! {
         <tr>
             <td class="muted">{when(event.created_at_ms)}</td>
-            <td>{badge(tone, event.outcome.as_str())}</td>
+            <td>{tone.badge(event.outcome.as_str())}</td>
             <td>
                 <code>{event.action}</code>
                 {format!(" {}", event.status)}
@@ -1206,7 +1200,7 @@ fn AuditVerify(
     view! {
         <Show when={move || allowed.get()}>
             <button type="button" class="btn" disabled={move || busy.get()} on:click={verify}>
-                {icon(Icon::Refresh)}
+                {Icon::Refresh.view()}
                 "Verify integrity"
             </button>
         </Show>

@@ -3,7 +3,7 @@
 //! The editor selects permissions and one scope (every application, or chosen
 //! ones) shared by all application permissions; installation-wide permissions
 //! always apply everywhere. Presets only fill in the selection.
-use super::ui::{Tone, checkbox, member_checkbox, notice};
+use super::ui::{Tone, checkbox, member_checkbox};
 use crate::auth::GrantSelection;
 use leptos::prelude::*;
 use piqueld_client::{
@@ -129,8 +129,7 @@ pub(super) fn GrantEditor(
                 })}
             {mixed
                 .then(|| {
-                    notice(
-                        Tone::Warn,
+                    Tone::Warn.notice(
                         "These grants cover different applications per permission. Changing the selection below applies it to every application permission.",
                     )
                 })} <label class="field">
@@ -180,8 +179,7 @@ pub(super) fn GrantEditor(
                         applications
                             .with(BTreeSet::is_empty)
                             .then(|| {
-                                notice(
-                                    Tone::Warn,
+                                Tone::Warn.notice(
                                     "Select at least one application, or application permissions grant nothing.",
                                 )
                             })

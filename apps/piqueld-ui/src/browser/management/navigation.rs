@@ -1,6 +1,6 @@
 //! Unsaved edit guards for browser navigation.
 use super::super::confirm_leave;
-use crate::application::slug;
+use crate::application::{Tab, slug};
 use leptos::ev;
 use leptos::prelude::*;
 use leptos::wasm_bindgen::closure::Closure;
@@ -56,15 +56,15 @@ impl HistoryGuard {
 /// pushed, so Back still leaves the page, and only once the tab changes:
 /// the initial one came from the address, which may name a record to open
 /// on it, such as `?release=`.
-pub(in crate::browser) fn remember_tab(tab: RwSignal<&'static str>) {
+pub(in crate::browser) fn remember_tab(tab: RwSignal<Tab>) {
     let navigate = use_navigate();
     let location = use_location();
-    Effect::new(move |previous: Option<&'static str>| {
+    Effect::new(move |previous: Option<Tab>| {
         let shown = tab.get();
         if previous.is_some_and(|previous| previous != shown) {
             let path = location.pathname.get_untracked();
             navigate(
-                &format!("{path}?tab={}", slug(shown)),
+                &format!("{path}?tab={}", slug(shown.title())),
                 NavigateOptions {
                     replace: true,
                     scroll: false,

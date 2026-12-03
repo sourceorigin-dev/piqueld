@@ -1,7 +1,7 @@
 //! Form state shared by the editor's settings: a group's unsaved draft, the
 //! dialog editing one row of a list, and a list's rows edited in place.
 use super::editor;
-use crate::browser::ui::{Icon, icon, limited_add_button, row_actions, text_field};
+use crate::browser::ui::{Icon, limited_add_button, row_actions, text_field};
 use leptos::prelude::*;
 use piqueld_client::{ApplicationManifest, access::AppPermission, edit::ApplicationEdit};
 
@@ -134,7 +134,7 @@ impl Draft<String> {
                 disabled={disabled}
                 on:click={move |_| editing.set(true)}
             >
-                {icon(Icon::Pencil)}
+                {Icon::Pencil.view()}
             </button>
             <form
                 class="form-row"

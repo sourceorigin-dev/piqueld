@@ -161,6 +161,13 @@ impl Promotion {
         Self { release }
     }
 
+    /// Whether it promotes the source's current deployment, not an earlier
+    /// release.
+    #[must_use]
+    pub const fn of_source(&self) -> bool {
+        self.release.is_none()
+    }
+
     /// "Deploy" for an earlier release, else "Promote".
     #[must_use]
     pub const fn verb(&self) -> &'static str {

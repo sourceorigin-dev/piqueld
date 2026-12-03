@@ -8,10 +8,10 @@ use super::{
     EditorFeedback, Page, back_link, editor, environments, jobs, links, previews, releases, routes,
     services, terminal, timeline, traffic, variables,
 };
-use crate::application::{APPLICATION_TABS, ApplicationViewExt, ENVIRONMENT_TABS};
+use crate::application::{APPLICATION_TABS, ApplicationViewExt, ENVIRONMENT_TABS, Tab};
 use crate::browser::format::timestamp;
 use crate::browser::runtime::RuntimeOverview;
-use crate::browser::ui::{Icon, Tone, badge, health_badge, icon, notice};
+use crate::browser::ui::{Icon, Tone};
 use crate::browser::{ApplicationRow, builds, confirm, observability};
 use crate::state::ApplicationHealth;
 use leptos::prelude::*;
@@ -40,13 +40,13 @@ pub(super) fn ApplicationSections() -> impl IntoView {
     view! {
         <nav class="breadcrumb" aria-label="Breadcrumb">
             <A href="/dashboard/applications">"Applications"</A>
-            {icon(Icon::ChevronRight)}
+            {Icon::ChevronRight.view()}
             <span>{move || context.name()}</span>
         </nav>
         <header class="detail-head">
             <div class="detail-title">
                 <MetadataSettings />
-                {move || health().map(health_badge)}
+                {move || health().map(ApplicationHealth::badge)}
             </div>
             <div class="page-actions">
                 <a
@@ -55,7 +55,7 @@ pub(super) fn ApplicationSections() -> impl IntoView {
                     download
                     title="Download the saved manifest as TOML"
                 >
-                    {icon(Icon::Download)}
+                    {Icon::Download.view()}
                     "Manifest"
                 </a>
                 <DeploymentActions />
@@ -65,11 +65,11 @@ pub(super) fn ApplicationSections() -> impl IntoView {
         {tabs.bar(&APPLICATION_TABS, Some(Callback::new(move |tab| context.tab_hidden(tab))))}
         {tabs
             .panel(
-                "Overview",
+                Tab::Overview,
                 view! {
                     <div class="stack-lg">
                         <environments::EnvironmentList />
-                        <Show when={move || tabs.selected.get() == "Overview"}>
+                        <Show when={move || tabs.selected.get() == Tab::Overview}>
                             <previews::PreviewList />
                         </Show>
                         <ApplicationOverview />
@@ -79,9 +79,9 @@ pub(super) fn ApplicationSections() -> impl IntoView {
         <ConfigurationTabs />
         {tabs
             .panel(
-                "Releases",
+                Tab::Releases,
                 view! {
-                    <Show when={move || tabs.selected.get() == "Releases"}>
+                    <Show when={move || tabs.selected.get() == Tab::Releases}>
                         <div class="section-header">
                             <h2>"Releases"</h2>
                         </div>
@@ -100,9 +100,9 @@ pub(super) fn ApplicationSections() -> impl IntoView {
             )}
         {tabs
             .panel(
-                "Events",
+                Tab::Events,
                 view! {
-                    <Show when={move || tabs.selected.get() == "Events"}>
+                    <Show when={move || tabs.selected.get() == Tab::Events}>
                         <observability::EventHistory application={context.id()} />
                     </Show>
                 },
@@ -242,9 +242,7 @@ fn RepositoryEdits() -> impl IntoView {
             .saved
             .with(|saved| saved.edited().then(|| saved.edits()));
         edits.map(|edits| {
-            notice(
-                Tone::Info,
-                view! {
+            Tone::Info.notice(view! {
                     <span>
                         "Edited since the manifest was last read from the repository. Environments following the branch the connection names deploy this configuration until a push changes the manifest there, which replaces it. Previews and other branches deploy their own branch's manifest."
                     </span>
@@ -261,8 +259,7 @@ fn RepositoryEdits() -> impl IntoView {
                             "Reset to repository"
                         </button>
                     </div>
-                },
-            )
+                })
         })
     }
 }
@@ -294,14 +291,14 @@ fn ConfigurationTabs() -> impl IntoView {
         <div hidden={move || {
             !matches!(
                 tabs.selected.get(),
-                "Services" | "Networking" | "Configuration" | "Settings"
+                Tab::Services | Tab::Networking | Tab::Configuration | Tab::Settings
             )
         }}>
             <div class="stack">
                 {move || context.read_only_notice()} <RepositoryEdits />
                 {tabs
                     .panel(
-                        "Services",
+                        Tab::Services,
                         view! {
                             <ConfigurationForms>
                                 <div>
@@ -323,7 +320,7 @@ fn ConfigurationTabs() -> impl IntoView {
                     )}
                 {tabs
                     .panel(
-                        "Networking",
+                        Tab::Networking,
                         view! {
                             <ConfigurationForms>
                                 <routes::RouteSettings />
@@ -333,7 +330,7 @@ fn ConfigurationTabs() -> impl IntoView {
                     )}
                 {tabs
                     .panel(
-                        "Configuration",
+                        Tab::Configuration,
                         view! {
                             <div class="stack">
                                 <ConfigurationForms>
@@ -348,7 +345,7 @@ fn ConfigurationTabs() -> impl IntoView {
                     )}
                 {tabs
                     .panel(
-                        "Settings",
+                        Tab::Settings,
                         view! {
                             <div class="stack">
                                 <RepositorySettings />
@@ -386,7 +383,7 @@ pub(super) fn EnvironmentPage() -> impl IntoView {
     if context.selected_environment().is_none() {
         return view! {
             <div class="stack-sm">
-                {notice(Tone::Bad, format!("This {kind} no longer exists."))}
+                {Tone::Bad.notice(format!("This {kind} no longer exists."))}
                 {back_link(app_href, format!("Back to {list}"))}
             </div>
         }
@@ -416,16 +413,16 @@ pub(super) fn EnvironmentPage() -> impl IntoView {
     view! {
         <nav class="breadcrumb" aria-label="Breadcrumb">
             <A href="/dashboard/applications">"Applications"</A>
-            {icon(Icon::ChevronRight)}
+            {Icon::ChevronRight.view()}
             <A href={app_href}>{move || context.name()}</A>
-            {icon(Icon::ChevronRight)}
+            {Icon::ChevronRight.view()}
             <span>{name}</span>
         </nav>
         <header class="detail-head">
             <div class="detail-title">
                 <h1>{name}</h1>
-                {move || health().map(health_badge)}
-                {move || context.selected_deleting().then(|| badge(Tone::Warn, "Deleting"))}
+                {move || health().map(ApplicationHealth::badge)}
+                {move || context.selected_deleting().then(|| Tone::Warn.badge("Deleting"))}
             </div>
             <div class="page-actions">
                 {if preview {
@@ -439,7 +436,7 @@ pub(super) fn EnvironmentPage() -> impl IntoView {
         {tabs.bar(&ENVIRONMENT_TABS, Some(Callback::new(move |tab| context.tab_hidden(tab))))}
         {tabs
             .panel(
-                "Overview",
+                Tab::Overview,
                 view! {
                     <div class="stack">
                         <timeline::RunningProgress />
@@ -448,38 +445,38 @@ pub(super) fn EnvironmentPage() -> impl IntoView {
                     </div>
                 },
             )}
-        {tabs.panel("Deployments", view! { <DeploymentHistory /> })}
+        {tabs.panel(Tab::Deployments, view! { <DeploymentHistory /> })}
         {tabs
             .panel(
-                "Logs",
+                Tab::Logs,
                 view! {
-                    <Show when={move || tabs.selected.get() == "Logs"}>
+                    <Show when={move || tabs.selected.get() == Tab::Logs}>
                         <ApplicationLogs />
                     </Show>
                 },
             )}
         {tabs
             .panel(
-                "Traffic",
+                Tab::Traffic,
                 view! {
-                    <Show when={move || tabs.selected.get() == "Traffic"}>
+                    <Show when={move || tabs.selected.get() == Tab::Traffic}>
                         <traffic::EnvironmentTraffic />
                     </Show>
                 },
             )}
-        {tabs.panel("Terminal", view! { <terminal::ExecTerminal /> })}
+        {tabs.panel(Tab::Terminal, view! { <terminal::ExecTerminal /> })}
         {tabs
             .panel(
-                "Events",
+                Tab::Events,
                 view! {
-                    <Show when={move || tabs.selected.get() == "Events"}>
+                    <Show when={move || tabs.selected.get() == Tab::Events}>
                         <observability::EventHistory environment={id.clone()} />
                     </Show>
                 },
             )}
         {tabs
             .panel(
-                "Settings",
+                Tab::Settings,
                 view! {
                     <div class="stack">
                         <variables::EnvironmentVariables />

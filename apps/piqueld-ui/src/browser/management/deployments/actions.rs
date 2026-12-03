@@ -1,8 +1,9 @@
 //! The deploy, promote, stop and revision actions of an environment page's
 //! header, and the dialogs choosing an environment to deploy or promote.
 use super::plan::{DeploymentPreview, PromotionPlan};
+use crate::application::Tab;
 use crate::browser::management::editor;
-use crate::browser::ui::{Icon, Modal, Tone, icon, notice, text_field};
+use crate::browser::ui::{Icon, Modal, Tone, text_field};
 use crate::browser::{ClientErrorExt, confirm_if};
 use crate::deployments::Promotion;
 use crate::editor::Choice;
@@ -124,11 +125,11 @@ pub(in crate::browser::management) fn DeploymentActions() -> impl IntoView {
                                     hidden={move || !context.can(AppPermission::Write)}
                                     disabled={move || context.action_blocked()}
                                     on:click={move |_| {
-                                        context.tabs.selected.set("Overview");
+                                        context.tabs.selected.set(Tab::Overview);
                                         context.creating_environment.set(true);
                                     }}
                                 >
-                                    {icon(Icon::Rocket)}
+                                    {Icon::Rocket.view()}
                                     "Deploy"
                                 </button>
                             }
@@ -169,7 +170,7 @@ pub(in crate::browser::management) fn DeploymentActions() -> impl IntoView {
                         }
                     }}
                 >
-                    {icon(Icon::Eye)}
+                    {Icon::Eye.view()}
                     "Preview"
                 </button>
                 {promote_into()}
@@ -191,7 +192,7 @@ pub(in crate::browser::management) fn DeploymentActions() -> impl IntoView {
                         disabled={move || context.environment_action_blocked()}
                         on:click={move |_| deploy(true)}
                     >
-                        {icon(Icon::Refresh)}
+                        {Icon::Refresh.view()}
                         "Rebuild"
                     </button>
                 </Show>
@@ -202,7 +203,7 @@ pub(in crate::browser::management) fn DeploymentActions() -> impl IntoView {
                     disabled={move || context.environment_action_blocked()}
                     on:click={move |_| deploy(false)}
                 >
-                    {icon(Icon::Rocket)}
+                    {Icon::Rocket.view()}
                     {move || match context.selected_environment() {
                         Some(environment) if !context.environment_page() => {
                             format!("Deploy to {}", environment.name)
@@ -304,7 +305,7 @@ fn DeployRevision() -> impl IntoView {
             disabled={move || context.environment_action_blocked()}
             on:click={open}
         >
-            {icon(Icon::GitBranch)}
+            {Icon::GitBranch.view()}
             "Deploy revision"
         </button>
         <Modal title="Deploy a branch or commit" opened={opened} busy={context.busy}>
@@ -338,7 +339,7 @@ fn DeployRevision() -> impl IntoView {
                         {move || text_field(kind.get().label(), input)}
                     </div>
                 </fieldset>
-                {move || context.error.get().map(|error| notice(Tone::Bad, error))}
+                {move || context.error.get().map(|error| Tone::Bad.notice(error))}
                 <div class="form-actions">
                     <button
                         type="submit"
@@ -347,7 +348,7 @@ fn DeployRevision() -> impl IntoView {
                             context.environment_action_blocked() || revision().is_none()
                         }}
                     >
-                        {icon(Icon::Rocket)}
+                        {Icon::Rocket.view()}
                         "Deploy"
                     </button>
                 </div>
@@ -463,7 +464,7 @@ pub(in crate::browser::management) fn EnvironmentAction(
                         );
                 }}
             >
-                {icon(Icon::Rocket)}
+                {Icon::Rocket.view()}
                 {move || if compact { "Deploy".to_owned() } else { label() }}
             </button>
         }
@@ -495,7 +496,7 @@ fn ChooseEnvironment(
             disabled={move || environments.with(Vec::is_empty)}
             on:click={move |_| opened.set(true)}
         >
-            {icon(Icon::Rocket)}
+            {Icon::Rocket.view()}
             {label}
         </button>
         <Modal title={title} opened={opened} busy={context.busy}>
@@ -551,6 +552,7 @@ pub(in crate::browser::management) fn PromoteAction(
     let opened = RwSignal::new(false);
     let navigate = use_navigate();
     let verb = promotion.with_value(Promotion::verb);
+    let of_source = promotion.with_value(Promotion::of_source);
     let label = move || {
         let target = environment.get_value();
         let source = context.saved.with(|saved| {
@@ -558,7 +560,7 @@ pub(in crate::browser::management) fn PromoteAction(
                 .deployable(&target)
                 .and_then(|environment| environment.source.promoted_from().cloned())
         });
-        match source.filter(|_| verb == "Promote") {
+        match source.filter(|_| of_source) {
             Some(source) => format!("Promote from {}", context.environment_name(source.as_str())),
             None => format!("{verb} to {}", context.environment_name(&target)),
         }
@@ -618,7 +620,7 @@ pub(in crate::browser::management) fn PromoteAction(
             disabled={move || context.action_blocked() || context.deleting(&environment.get_value())}
             on:click={inspect}
         >
-            {icon(Icon::Rocket)}
+            {Icon::Rocket.view()}
             {label}
         </button>
         <Modal
@@ -629,7 +631,7 @@ pub(in crate::browser::management) fn PromoteAction(
             on_close={Callback::new(move |()| plan.set(None))}
         >
             {move || plan.get().map(|plan| view! { <PromotionPlan plan={plan} /> })}
-            {move || context.error.get().map(|error| notice(Tone::Bad, error))}
+            {move || context.error.get().map(|error| Tone::Bad.notice(error))}
             <div class="form-actions">
                 <button
                     type="button"
@@ -640,7 +642,7 @@ pub(in crate::browser::management) fn PromoteAction(
                     }}
                     on:click={confirm}
                 >
-                    {icon(Icon::Rocket)}
+                    {Icon::Rocket.view()}
                     {format!("{verb} release")}
                 </button>
             </div>

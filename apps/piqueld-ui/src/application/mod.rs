@@ -1,6 +1,7 @@
 //! Application editor logic: the page and tab a route opens, what the editor
 //! derives from the saved application, and the link rows of the Networking tab.
 
+use crate::editor::SectionTab;
 use piqueld_client::{
     ApplicationManifest, ApplicationView, DeploymentOrigin, EnvironmentSource, EnvironmentView,
     Export, Import, Reference, Segment, Service, TrackedBranch, Typed, VariableValue,
@@ -8,30 +9,98 @@ use piqueld_client::{
     sync::short_commit,
 };
 
+/// A tab of a page.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Tab {
+    /// The application's or environment's summary.
+    Overview,
+    /// The application's services.
+    Services,
+    /// The application's routes and links.
+    Networking,
+    /// The application's shared variables and secrets.
+    Configuration,
+    /// The application's releases.
+    Releases,
+    /// The page's event history.
+    Events,
+    /// The application's or environment's settings.
+    Settings,
+    /// An environment's deployments.
+    Deployments,
+    /// An environment's or service's logs.
+    Logs,
+    /// An environment's requests.
+    Traffic,
+    /// A shell in an environment's service.
+    Terminal,
+    /// A deployment's steps as they run.
+    Timeline,
+    /// A deployment's details.
+    Details,
+    /// What a deployment deployed.
+    Snapshot,
+    /// A deployment's attempts.
+    Attempts,
+    /// The account's profile.
+    Profile,
+    /// The account's passkeys and tokens.
+    Access,
+    /// A settings tab of a service's page.
+    Section(SectionTab),
+}
+
+impl Tab {
+    /// The tab's label.
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Overview => "Overview",
+            Self::Services => "Services",
+            Self::Networking => "Networking",
+            Self::Configuration => "Configuration",
+            Self::Releases => "Releases",
+            Self::Events => "Events",
+            Self::Settings => "Settings",
+            Self::Deployments => "Deployments",
+            Self::Logs => "Logs",
+            Self::Traffic => "Traffic",
+            Self::Terminal => "Terminal",
+            Self::Timeline => "Timeline",
+            Self::Details => "Details",
+            Self::Snapshot => "Snapshot",
+            Self::Attempts => "Attempts",
+            Self::Profile => "Profile",
+            Self::Access => "Access",
+            Self::Section(tab) => tab.title(),
+        }
+    }
+}
+
 /// Tabs of the application page.
-pub const APPLICATION_TABS: [&str; 7] = [
-    "Overview",
-    "Services",
-    "Networking",
-    "Configuration",
-    "Releases",
-    "Events",
-    "Settings",
+pub const APPLICATION_TABS: [Tab; 7] = [
+    Tab::Overview,
+    Tab::Services,
+    Tab::Networking,
+    Tab::Configuration,
+    Tab::Releases,
+    Tab::Events,
+    Tab::Settings,
 ];
 
 /// Tabs of environment and preview pages.
-pub const ENVIRONMENT_TABS: [&str; 7] = [
-    "Overview",
-    "Deployments",
-    "Logs",
-    "Traffic",
-    "Terminal",
-    "Events",
-    "Settings",
+pub const ENVIRONMENT_TABS: [Tab; 7] = [
+    Tab::Overview,
+    Tab::Deployments,
+    Tab::Logs,
+    Tab::Traffic,
+    Tab::Terminal,
+    Tab::Events,
+    Tab::Settings,
 ];
 
 /// Tabs of a deployment's page.
-pub const DEPLOYMENT_TABS: [&str; 4] = ["Timeline", "Details", "Snapshot", "Attempts"];
+pub const DEPLOYMENT_TABS: [Tab; 4] = [Tab::Timeline, Tab::Details, Tab::Snapshot, Tab::Attempts];
 
 /// Which page of an application the route shows.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -57,7 +126,7 @@ pub enum Page {
 impl Page {
     /// Tabs of the page; service pages have their own section tabs.
     #[must_use]
-    pub const fn tabs(&self) -> &'static [&'static str] {
+    pub const fn tabs(&self) -> &'static [Tab] {
         match self {
             Self::Environment(_) | Self::Preview(_) => &ENVIRONMENT_TABS,
             Self::Application | Self::Service(_) => &APPLICATION_TABS,
@@ -79,7 +148,7 @@ impl Page {
     /// opens releases, and `?tab=` names a tab by its `slug`. Tabs the page
     /// lacks open its first.
     #[must_use]
-    pub fn initial_tab(&self, query: impl Fn(&str) -> Option<String>) -> &'static str {
+    pub fn initial_tab(&self, query: impl Fn(&str) -> Option<String>) -> Tab {
         let requested = if query("release").is_some() {
             Some("releases".to_owned())
         } else {
@@ -91,10 +160,11 @@ impl Page {
 
 /// The tab of `tabs` whose `slug` is `requested`, else the first.
 #[must_use]
-pub fn named_tab(tabs: &'static [&'static str], requested: Option<&str>) -> &'static str {
+pub fn named_tab(tabs: &'static [Tab], requested: Option<&str>) -> Tab {
     tabs.iter()
-        .find(|tab| requested == Some(slug(tab).as_str()))
-        .unwrap_or(&tabs[0])
+        .copied()
+        .find(|tab| requested == Some(slug(tab.title()).as_str()))
+        .unwrap_or(tabs[0])
 }
 
 /// `text` as an address or element ID fragment: lowercase, with runs of

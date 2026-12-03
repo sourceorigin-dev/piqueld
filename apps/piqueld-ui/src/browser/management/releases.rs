@@ -1,8 +1,6 @@
 //! The application's immutable releases, newest first.
 use super::super::format::timestamp;
-use super::super::ui::{
-    Icon, Tone, badge, empty, expander_summary, icon, load_older, notice, when,
-};
+use super::super::ui::{Icon, Tone, empty, expander_summary, load_older, when};
 use super::super::{Alive, ClientErrorExt, live_row};
 use super::deployments::PromoteAction;
 use super::editor;
@@ -92,12 +90,12 @@ pub(super) fn ReleaseHistory(
                         disabled={move || loading.get()}
                         on:click={move |_| refresh(None)}
                     >
-                        {icon(Icon::Refresh)}
+                        {Icon::Refresh.view()}
                         "Refresh"
                     </button>
                 </div>
             </div>
-            {move || error.get().map(|e| notice(Tone::Bad, e))}
+            {move || error.get().map(|e| Tone::Bad.notice(e))}
             {move || missing_release(requested.get_value(), releases, cursor, loading, error)}
             <Show when={move || {
                 !loading.get() && releases.with(Vec::is_empty)
@@ -142,7 +140,7 @@ fn missing_release(
     } else {
         format!("Release {id} isn't one of this application's releases.")
     };
-    Some(notice(Tone::Warn, message))
+    Some(Tone::Warn.notice(message))
 }
 
 /// Expandable release: where its manifest came from, each service's image,
@@ -187,7 +185,7 @@ pub(super) fn ReleaseCard(
                                 |hash| format!("Commit {}", short_commit(hash)),
                             )}
                     </span>
-                    {move || images().map(|(tone, label, _)| badge(tone, label))}
+                    {move || images().map(|(tone, label, _)| tone.badge(label))}
                     <span class="meta">{when(initial.created_at_ms)}</span>
                 },
             )}

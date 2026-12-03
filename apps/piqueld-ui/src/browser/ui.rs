@@ -1,7 +1,8 @@
 //! Shared presentational primitives: icons, badges, notices, page chrome, dialogs, and inputs.
 use super::format::{relative, timestamp};
-use crate::application::slug;
+use crate::application::{Tab, slug};
 use crate::state::ApplicationHealth;
+use crate::terminal::KeyName;
 use leptos::prelude::*;
 use leptos::wasm_bindgen::JsCast;
 use piqueld_client::{BuildState, OperationState, RouteName, TelemetryDestinationStatus};
@@ -136,24 +137,24 @@ impl Icon {
             Self::Menu => r#"<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>"#,
         }
     }
-}
 
-/// Inline SVG of `icon`, sized by CSS and hidden from assistive technology.
-pub(super) fn icon(icon: Icon) -> AnyView {
-    view! {
-        <svg
-            class="icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-            inner_html={icon.markup()}
-        ></svg>
+    /// Inline SVG of the icon, sized by CSS and hidden from assistive technology.
+    pub(super) fn view(self) -> AnyView {
+        view! {
+            <svg
+                class="icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+                inner_html={self.markup()}
+            ></svg>
+        }
+        .into_any()
     }
-    .into_any()
 }
 
 /// The piqueld logo: its mark, the dashboard's favicon, and its name. The mark
@@ -190,7 +191,7 @@ pub(super) fn copy_button(label: &'static str, text: String) -> AnyView {
     };
     view! {
         <button type="button" class="btn btn-sm" aria-label={label} title={label} on:click={copy}>
-            {icon(Icon::Copy)}
+            {Icon::Copy.view()}
             {move || if copied.get() { "Copied" } else { "Copy" }}
         </button>
     }
@@ -269,25 +270,27 @@ impl ApplicationHealth {
     }
 }
 
-/// Small `tone`d pill with a status `label`.
-pub(super) fn badge(tone: Tone, label: impl Into<String>) -> AnyView {
-    view! {
-        <span class="badge" data-tone={tone.attr()}>
-            {label.into()}
-        </span>
+impl Tone {
+    /// Small pill in this tone with a status `label`.
+    pub(super) fn badge(self, label: impl Into<String>) -> AnyView {
+        view! {
+            <span class="badge" data-tone={self.attr()}>
+                {label.into()}
+            </span>
+        }
+        .into_any()
     }
-    .into_any()
-}
 
-/// Small `tone`d pill with a machine-readable `code`, such as an error
-/// code, kept as written.
-pub(super) fn code_badge(tone: Tone, code: impl Into<String>) -> AnyView {
-    view! {
-        <span class="badge badge-code" data-tone={tone.attr()}>
-            {code.into()}
-        </span>
+    /// Small pill in this tone with a machine-readable `code`, such as an error
+    /// code, kept as written.
+    pub(super) fn code_badge(self, code: impl Into<String>) -> AnyView {
+        view! {
+            <span class="badge badge-code" data-tone={self.attr()}>
+                {code.into()}
+            </span>
+        }
+        .into_any()
     }
-    .into_any()
 }
 
 /// The tone of how export to a telemetry collector is going.
@@ -306,12 +309,14 @@ pub(super) const fn telemetry_tone(destination: &TelemetryDestinationStatus) -> 
 
 /// Badge of how export to a telemetry collector is going.
 pub(super) fn telemetry_badge(destination: &TelemetryDestinationStatus) -> AnyView {
-    badge(telemetry_tone(destination), destination.state())
+    telemetry_tone(destination).badge(destination.state())
 }
 
-/// Badge of an application's or environment's health.
-pub(super) fn health_badge(health: ApplicationHealth) -> AnyView {
-    badge(health.tone(), health.label())
+impl ApplicationHealth {
+    /// Badge of an application's or environment's health.
+    pub(super) fn badge(self) -> AnyView {
+        self.tone().badge(self.label())
+    }
 }
 
 /// Badge of an operation's state; running ones pulse.
@@ -323,7 +328,7 @@ pub(super) fn operation_badge(state: OperationState) -> AnyView {
         OperationState::Failed => Tone::Bad,
         OperationState::Cancelled | OperationState::Superseded => Tone::Neutral,
     };
-    badge(tone, state.as_str())
+    tone.badge(state.as_str())
 }
 
 /// Badge of a build's state; running ones pulse.
@@ -334,7 +339,7 @@ pub(super) fn build_badge(state: BuildState) -> AnyView {
         BuildState::Failed => (Tone::Bad, "failed"),
         BuildState::Interrupted => (Tone::Neutral, "interrupted"),
     };
-    badge(tone, label)
+    tone.badge(label)
 }
 
 /// A route's name, or a dash when it has none.
@@ -350,15 +355,17 @@ pub(super) fn code_or(value: Option<String>, missing: &'static str) -> AnyView {
     )
 }
 
-/// Inline message box. Failures are announced assertively; everything else politely.
-pub(super) fn notice(tone: Tone, content: impl IntoView) -> AnyView {
-    let role = if tone == Tone::Bad { "alert" } else { "status" };
-    view! {
-        <div class="notice" data-tone={tone.attr()} role={role}>
-            {content}
-        </div>
+impl Tone {
+    /// Inline message box. Failures are announced assertively; everything else politely.
+    pub(super) fn notice(self, content: impl IntoView) -> AnyView {
+        let role = if self == Tone::Bad { "alert" } else { "status" };
+        view! {
+            <div class="notice" data-tone={self.attr()} role={role}>
+                {content}
+            </div>
+        }
+        .into_any()
     }
-    .into_any()
 }
 
 /// Stat tile with a label, a large value, and an optional footnote.
@@ -443,7 +450,7 @@ pub(super) fn limited_add_button(
 ) -> AnyView {
     view! {
         <button type="button" class="btn btn-sm" disabled={full} on:click={move |_| add()}>
-            {icon(Icon::Plus)}
+            {Icon::Plus.view()}
             {label}
         </button>
     }
@@ -491,7 +498,7 @@ pub(super) fn expander_summary(
             on:click={move |_| opened.update(|value| *value = !*value)}
         >
             <span class="chevron" aria-hidden="true">
-                {icon(Icon::ChevronRight)}
+                {Icon::ChevronRight.view()}
             </span>
             {summary}
         </button>
@@ -547,16 +554,13 @@ pub(super) fn loaded<T: Clone + Send + Sync + 'static>(
             show(value)
         }
         Some(Err(error)) => match last.get_value() {
-            None => notice(Tone::Bad, error),
+            None => Tone::Bad.notice(error),
             Some(value) => view! {
                 <div class="stack-sm mb-md">
-                    {notice(
-                        Tone::Bad,
-                        view! {
+                    {Tone::Bad.notice(view! {
                             <strong>"Refresh failed"</strong>
                             {error}
-                        },
-                    )} {notice(Tone::Warn, STALE)}
+                        })} {Tone::Warn.notice(STALE)}
                 </div>
                 {show(value)}
             }
@@ -726,7 +730,7 @@ pub(super) fn Modal(
                     disabled={move || busy.get()}
                     on:click={move |_| close()}
                 >
-                    {icon(Icon::Close)}
+                    {Icon::Close.view()}
                 </button>
             </header>
             <div class="modal-body">{children()}</div>
@@ -903,7 +907,7 @@ pub(super) fn FormModal(
                 <fieldset class="stack-sm" disabled={move || busy.get()}>
                     {children()}
                 </fieldset>
-                {move || error.get().map(|error| notice(Tone::Bad, error))}
+                {move || error.get().map(|error| Tone::Bad.notice(error))}
                 <div class="form-actions">
                     <button type="submit" class="btn btn-primary" disabled={move || busy.get()}>
                         {move || submit.get()}
@@ -924,7 +928,7 @@ pub(super) fn row_actions(
     view! {
         <span class="btn-group">
             <button type="button" class="btn btn-sm" disabled={disabled} on:click={move |_| edit()}>
-                {icon(Icon::Pencil)}
+                {Icon::Pencil.view()}
                 "Edit"
             </button>
             <button
@@ -959,12 +963,12 @@ pub(super) struct TabSet {
     /// such as one per deployment.
     id: u32,
     /// The shown tab.
-    pub(super) selected: RwSignal<&'static str>,
+    pub(super) selected: RwSignal<Tab>,
 }
 
 impl TabSet {
     /// A tab set named `label`, whose shown tab is `selected`.
-    pub(super) fn new(label: &'static str, selected: RwSignal<&'static str>) -> Self {
+    pub(super) fn new(label: &'static str, selected: RwSignal<Tab>) -> Self {
         Self {
             label,
             id: next_id(),
@@ -973,13 +977,18 @@ impl TabSet {
     }
 
     /// Element ID of `tab`'s button.
-    fn tab_id(self, tab: &str) -> String {
-        format!("tab-{}-{}-{}", self.id, slug(self.label), slug(tab))
+    fn tab_id(self, tab: Tab) -> String {
+        format!("tab-{}-{}-{}", self.id, slug(self.label), slug(tab.title()))
     }
 
     /// Element ID of `tab`'s panel.
-    fn panel_id(self, tab: &str) -> String {
-        format!("panel-{}-{}-{}", self.id, slug(self.label), slug(tab))
+    fn panel_id(self, tab: Tab) -> String {
+        format!(
+            "panel-{}-{}-{}",
+            self.id,
+            slug(self.label),
+            slug(tab.title())
+        )
     }
 
     /// The tab list offering `options`; the shown tab is marked selected.
@@ -988,11 +997,11 @@ impl TabSet {
     /// offered tabs from the keyboard.
     pub(super) fn bar(
         self,
-        options: &'static [&'static str],
-        hidden: Option<Callback<&'static str, bool>>,
+        options: &'static [Tab],
+        hidden: Option<Callback<Tab, bool>>,
     ) -> AnyView {
         let selected = self.selected;
-        let is_hidden = move |tab| hidden.is_some_and(|hidden| hidden.run(tab));
+        let is_hidden = move |tab: Tab| hidden.is_some_and(|hidden| hidden.run(tab));
         let reveal = move || {
             if is_hidden(selected.get()) {
                 selected.set(options[0]);
@@ -1004,7 +1013,7 @@ impl TabSet {
             let offered = options
                 .iter()
                 .copied()
-                .filter(|tab| !is_hidden(tab))
+                .filter(|tab| !is_hidden(*tab))
                 .collect::<Vec<_>>();
             let Some(index) = offered
                 .iter()
@@ -1028,13 +1037,11 @@ impl TabSet {
                 role="tablist"
                 aria-label={self.label}
                 on:keydown={move |event: web_sys::KeyboardEvent| {
-                    let forward = match event.key().as_str() {
-                        "ArrowRight" => true,
-                        "ArrowLeft" => false,
-                        _ => return,
-                    };
-                    event.prevent_default();
-                    step(forward);
+                    let key = KeyName::parse(&event.key());
+                    if matches!(key, KeyName::ArrowRight | KeyName::ArrowLeft) {
+                        event.prevent_default();
+                        step(matches!(key, KeyName::ArrowRight));
+                    }
                 }}
             >
                 {options
@@ -1055,7 +1062,7 @@ impl TabSet {
                                 tabindex={move || if selected.get() == tab { "0" } else { "-1" }}
                                 on:click={move |_| selected.set(tab)}
                             >
-                                {tab}
+                                {tab.title()}
                             </button>
                         }
                     })
@@ -1066,7 +1073,7 @@ impl TabSet {
     }
 
     /// The panel `tab` shows, hidden while another tab is selected.
-    pub(super) fn panel(self, tab: &'static str, children: impl IntoView + 'static) -> AnyView {
+    pub(super) fn panel(self, tab: Tab, children: impl IntoView + 'static) -> AnyView {
         let selected = self.selected;
         view! {
             <div

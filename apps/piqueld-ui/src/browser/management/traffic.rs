@@ -3,7 +3,7 @@
 //! viewed pages, the sites that link to them, and each route's totals.
 use super::super::UserError;
 use super::super::observability::{Period, Refresh};
-use super::super::ui::{Icon, Tone, empty, icon, loaded, metric, notice};
+use super::super::ui::{Icon, Tone, empty, loaded, metric};
 use super::editor;
 use crate::traffic::{Measure, scale_top};
 use leptos::prelude::*;
@@ -58,7 +58,7 @@ pub(super) fn EnvironmentTraffic() -> impl IntoView {
                 </label>
                 <div class="toolbar-end">
                     <button type="button" class="btn btn-sm" on:click={move |_| refresh.request()}>
-                        {icon(Icon::Refresh)}
+                        {Icon::Refresh.view()}
                         "Refresh"
                     </button>
                 </div>
@@ -72,8 +72,7 @@ pub(super) fn EnvironmentTraffic() -> impl IntoView {
 fn traffic(report: TrafficReport, measure: RwSignal<Measure>) -> AnyView {
     let totals = &report.totals;
     let counting = (!report.counting).then(|| {
-        notice(
-            Tone::Info,
+        Tone::Info.notice(
             "piqueld isn't counting traffic now. It needs ingress.enabled in its configuration, and Count traffic on the Settings page. Counts recorded before stay here.",
         )
     });
