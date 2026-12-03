@@ -32,7 +32,7 @@ impl Notifier {
     /// Builds the HTTP client without hiding TLS initialization failures.
     pub(super) fn new() -> reqwest::Result<Self> {
         Ok(Self(
-            reqwest::Client::builder()
+            piqueld_tls::client_builder()
                 .timeout(WEBHOOK_TIMEOUT)
                 .redirect(reqwest::redirect::Policy::none())
                 .no_proxy()

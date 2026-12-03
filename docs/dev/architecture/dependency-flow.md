@@ -12,7 +12,14 @@ dependency. The daemon uses these contracts directly.
 CLI and dashboard. `piqueld-probe` is the static HTTP health probe, depending
 only on `thiserror`: `piqueld-docker`'s build script embeds its binary, and
 `piqueld-core` uses its container path and arguments to validate and compile
-HTTP health checks. `piqueld-generated` writes and checks the files
+HTTP health checks. `piqueld-tls` holds the TLS provider every connection
+uses, rustls on aws-lc-rs, which offers the hybrid post-quantum key exchange
+`X25519MLKEM768` first. Its `client_builder` builds every HTTPS client, for
+the client and the daemon's crates alike: reqwest brings no provider of its
+own and panics without one, so `client_builder` installs it, and clippy's
+`disallowed-methods` bans reqwest's constructors everywhere else. Tonic and
+`instant-acme` use the same provider through their features.
+`piqueld-generated` writes and checks the files
 `just generate` produces, for the daemon's `generate_openapi` example and
 `piquelctl`'s `cli_reference` example.
 
@@ -47,9 +54,9 @@ recompiles only the crates it touches and those above them:
 
 | Crate | Modules | Depends on |
 | --- | --- | --- |
-| `piqueld-config` (`crates/piqueld-config`) | `config` (the crate root), `dns`, `directories`, `runtime_dir`, `tailscale`, `unix_http` | `piqueld-core` |
+| `piqueld-config` (`crates/piqueld-config`) | `config` (the crate root), `dns`, `directories`, `runtime_dir`, `tailscale`, `unix_http` | `piqueld-core`, `piqueld-tls` |
 | `piqueld-store` (`crates/piqueld-store`) | `store` (the crate root), `secrets`, and the migrations | `piqueld-core` |
-| `piqueld-docker` (`crates/piqueld-docker`) | `docker` (the crate root), `command`, and the embedded health probe | `piqueld-core`, `piqueld-probe` |
+| `piqueld-docker` (`crates/piqueld-docker`) | `docker` (the crate root), `command`, and the embedded health probe | `piqueld-core`, `piqueld-probe`, `piqueld-tls` |
 | `piqueld` (`apps/piqueld`) | every other module, the binary, and the embedded dashboard | all of the above |
 
 `piqueld-config` holds the configuration file, the DNS provider accounts it
@@ -113,7 +120,7 @@ between separate store, API, and client operation models.
 every target, wasm32 included. `piqueld-core` depends on no server, Docker,
 database, or browser framework (`axum`, `bollard`, `sqlx`, `leptos`), including
 through build and development dependencies. `piqueld-client` depends on no
-workspace crate but `piqueld-core` and `piqueld-probe`, so neither on the
+workspace crate but `piqueld-core`, `piqueld-probe` and `piqueld-tls`, so neither on the
 daemon's crates nor on the CLI, dashboard or tooling, and on no Docker,
 database, or browser framework, again including through build and development
 dependencies. Only its native tests may use a server framework: they serve

@@ -43,7 +43,7 @@ async fn records_are_listed_by_name_and_cnames_are_absolute() {
             r#"{"id":4,"zone":"piquel.fr","fieldType":"A","subDomain":"www","target":"192.0.2.9","ttl":300}"#),
     ]).await;
     let provider = DnsProvider::Ovh(ovh(recorded.url.clone()));
-    let http = reqwest::Client::new();
+    let http = recorded.http.clone();
     let zone = Zone {
         name: Hostname::parse("piquel.fr").expect("the hostname parses"),
         id: "piquel.fr".into(),
@@ -160,7 +160,7 @@ async fn apex_records_are_listed_by_type_with_one_clock_read() {
     let provider = DnsProvider::Ovh(ovh(recorded.url.clone()));
     let zone = Zone::named(Hostname::parse("piquel.fr").expect("the hostname parses"));
     let found = provider
-        .records(&reqwest::Client::new(), &zone, "piquel.fr")
+        .records(&recorded.http, &zone, "piquel.fr")
         .await
         .expect("the records are listed");
     assert_eq!(
@@ -188,7 +188,7 @@ async fn records_are_relative_to_their_zone_and_published_by_refresh() {
             r#"{"message":"The requested object (id = 1) does not exist"}"#),
     ]).await;
     let provider = DnsProvider::Ovh(ovh(recorded.url.clone()));
-    let http = reqwest::Client::new();
+    let http = recorded.http.clone();
     let zones = provider.zones(&http).await.expect("the zones are listed");
     assert_eq!(zones.len(), 1);
     let id = provider

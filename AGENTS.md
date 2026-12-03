@@ -38,6 +38,7 @@ terms; the easiest to mix up:
 - `piqueld-config`: configuration, DNS provider accounts and state directories.
 - `piqueld-store`: SQLite state, command acceptance and secret encryption.
 - `piqueld-docker`: the Docker Engine and Swarm boundary, with a fake engine.
+- `piqueld-tls`: the TLS provider, and the builder of every HTTPS client.
 - `piqueld-probe`: the static in-container health probe.
 - `piqueld-build`: nested Cargo builds for build scripts.
 - `piqueld-generated`: writes the files `just generate` produces.
@@ -129,8 +130,7 @@ closes the issue when it merges, and `Part of PQD-123` only links it.
 Open pull requests as drafts and mark them ready for review once the work is
 done: drafts run only the quick CI jobs, and ready runs the slow ones (Docker,
 Playwright, macOS), which must pass before merging. Release builds run after
-merging; "Release checks" in `docs/dev/validation.md` says when to run them on
-a branch.
+merging; "Release checks" in `docs/dev/validation.md` says when to run them on a branch.
 
 `main` merges through a merge queue: `gh pr merge` adds a pull request to it,
 and the queue reruns CI on top of the latest main. Never merge with `--admin`.

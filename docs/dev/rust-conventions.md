@@ -13,9 +13,9 @@ logic instead of copying it.
 [Module boundaries](architecture/dependency-flow.md) describes each crate and
 what it may depend on, and `just boundary` checks it. Shared contracts live in
 `piqueld-core`, which knows no server, database, Docker or browser framework.
-`piqueld-client` depends on no workspace crate but `piqueld-core` and
-`piqueld-probe`, and on none of those frameworks, except the server framework
-its tests use. The daemon's crates (`piqueld-config`, `piqueld-store`,
+`piqueld-client` depends on no workspace crate but `piqueld-core`,
+`piqueld-probe` and `piqueld-tls`, and on none of those frameworks, except the
+server framework its tests use. The daemon's crates (`piqueld-config`, `piqueld-store`,
 `piqueld-docker`) don't depend on the ones they build alongside. A new dependency between
 crates updates both that page and `tools/xtask/src/boundary.rs`.
 
@@ -106,8 +106,13 @@ The workspace's `Cargo.toml` pins these for reasons it cannot enforce:
   docs.rs.
 - `opentelemetry-proto`'s generated clients export telemetry over OTLP/gRPC,
   rather than `opentelemetry-otlp`'s exporters, because the daemon queues
-  records per destination itself. Tonic channels serve TCP, TLS (rustls on
-  ring, like reqwest) and Unix sockets alike.
+  records per destination itself. Tonic channels serve TCP, TLS and Unix
+  sockets alike.
+- `rustls` enables `prefer-post-quantum`, and reqwest, tonic and
+  `instant-acme` each select its aws-lc-rs provider and never `ring`, so
+  every TLS client offers the hybrid key exchange `X25519MLKEM768` first.
+  reqwest takes the provider `piqueld_tls::client_builder` installs, which
+  builds every HTTPS client; see [module boundaries](architecture/dependency-flow.md).
 - `webauthn-rs-core` is exact, so a change to how passkeys are verified only
   arrives through a deliberate, reviewed bump: piqueld uses this low-level
   crate directly, without the checks `webauthn-rs` adds on top.

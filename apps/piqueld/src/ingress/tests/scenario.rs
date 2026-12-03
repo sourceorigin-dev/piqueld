@@ -147,7 +147,7 @@ impl Scenario {
     /// Client settings trusting the gateway's internal CA `root`, resolving
     /// each of `hosts` to loopback.
     pub(super) fn trusting(root: &reqwest::Certificate, hosts: &[&str]) -> reqwest::ClientBuilder {
-        let client = reqwest::Client::builder()
+        let client = piqueld_tls::client_builder()
             .no_proxy()
             .add_root_certificate(root.clone());
         hosts.iter().fold(client, |client, host| {

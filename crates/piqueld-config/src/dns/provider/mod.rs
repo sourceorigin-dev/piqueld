@@ -521,6 +521,8 @@ pub(crate) mod tests {
     /// path, and recording what it received.
     pub(crate) struct Recorded {
         pub url: String,
+        /// A client for requests to it.
+        pub http: reqwest::Client,
         requests: Arc<Mutex<Vec<Request>>>,
         _server: tokio::task::JoinHandle<()>,
     }
@@ -569,6 +571,9 @@ pub(crate) mod tests {
             });
             Self {
                 url,
+                http: piqueld_tls::client_builder()
+                    .build()
+                    .expect("the client builds"),
                 requests,
                 _server: server,
             }

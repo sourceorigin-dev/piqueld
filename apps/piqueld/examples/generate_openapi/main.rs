@@ -172,6 +172,10 @@ impl Generator {
     clippy::allow_attributes_without_reason,
     reason = "Progenitor marks its own exceptions with plain `#[allow]`"
 )]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "Progenitor's `Client::new`, which nothing calls, builds its own reqwest client"
+)]
 
 {source}"#
         ))

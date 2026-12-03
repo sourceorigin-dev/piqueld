@@ -1,0 +1,21 @@
+[package]
+name = "piqueld-tls"
+description = "The TLS provider of piqueld and piquelctl, which offers hybrid post-quantum key exchange first"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories = ["cryptography", "network-programming"]
+
+[dependencies]
+# The one place that turns on reqwest's TLS: rustls with no provider of its
+# own, so it can only use the one this crate installs.
+reqwest = { workspace = true, features = ["rustls-tls-webpki-roots-no-provider"] }
+rustls.workspace = true
+
+[lints]
+workspace = true

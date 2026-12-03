@@ -83,7 +83,7 @@ impl CheckSettings {
             .next_step("Set auth.public_url to an HTTPS origin, or enable [tailscale].");
         }
         health.set_path("/health");
-        let probe = reqwest::Client::builder()
+        let probe = piqueld_tls::client_builder()
             .timeout(CHECK_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()

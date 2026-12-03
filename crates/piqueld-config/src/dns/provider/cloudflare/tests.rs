@@ -22,7 +22,7 @@ async fn zones_follow_pages_and_records_round_trip() {
             r#"{"success":true,"errors":[],"result":{"id":"r1"}}"#),
     ]).await;
     let provider = provider(recorded.url.clone());
-    let http = reqwest::Client::new();
+    let http = recorded.http.clone();
     let zones = provider.zones(&http).await.expect("the zones are listed");
     assert_eq!(
         zones
@@ -72,7 +72,7 @@ async fn records_follow_pages_and_upserts_create_or_replace() {
             r#"{"success":true,"errors":[],"result":{"id":"r5"}}"#),
     ]).await;
     let provider = provider(recorded.url.clone());
-    let http = reqwest::Client::new();
+    let http = recorded.http.clone();
     let zone = Zone {
         name: Hostname::parse("piquel.fr").expect("the hostname parses"),
         id: "z1".into(),
@@ -193,7 +193,7 @@ async fn lists_stop_at_unrequested_pages_and_large_bodies() {
         (Method::GET, "/zones/z1/dns_records?name.exact=piquel.fr&per_page=100&page=1", 200, large),
     ]).await;
     let provider = provider(recorded.url.clone());
-    let http = reqwest::Client::new();
+    let http = recorded.http.clone();
     let error = provider
         .zones(&http)
         .await
@@ -224,7 +224,7 @@ async fn a_last_page_that_was_not_asked_for_fails() {
     let recorded = Recorded::serve(vec![(Method::GET, "/zones?per_page=50&page=1", 200,
         r#"{"success":true,"errors":[],"result":[{"id":"z2","name":"example.com"}],"result_info":{"page":2,"per_page":50,"total_pages":2}}"#)]).await;
     let error = provider(recorded.url.clone())
-        .zones(&reqwest::Client::new())
+        .zones(&recorded.http)
         .await
         .expect_err("the zone listing fails");
     assert!(matches!(
@@ -243,7 +243,7 @@ async fn api_errors_name_the_provider_and_zone_but_not_the_token() {
     };
     let error = provider(recorded.url.clone())
         .upsert(
-            &reqwest::Client::new(),
+            &recorded.http,
             &zone,
             "_acme-challenge.piquel.fr",
             None,
