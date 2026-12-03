@@ -58,10 +58,25 @@ destinations receiving the **Updates** [notification category](notifications.md)
 get one notification for it, and a reminder if it is still the newest once
 piqueld's [history](history.md) no longer holds the first.
 
-[`GET /api/v1/system/updates`](../reference/api.md) returns the version you
-run, the newest build on your channel with its release notes, when piqueld
-last checked, and how to install the update; `POST
-/api/v1/system/updates/check` checks at once.
+`piquelctl update check` checks at once, and shows the version you run, the
+newest build on your channel with its release notes, when piqueld last
+checked, and how to install the update:
+
+```console
+piquelctl update check
+```
+
+```text
+piqueld 0.2.0 follows the stable channel
+Update available: 0.3.0
+Release notes: https://github.com/sourceorigin-dev/piqueld/releases/tag/v0.3.0
+To update: Run the install script for this build: curl -fsSL https://piqueld.dev/install.sh | PIQUELD_VERSION=0.3.0 sh
+Last checked: 2026-11-25 09:12:44Z
+```
+
+`piquelctl update status` shows the same without checking. Through the API,
+they are [`GET /api/v1/system/updates`](../reference/api.md) and `POST
+/api/v1/system/updates/check`.
 
 ## Install the update
 
@@ -86,12 +101,12 @@ The daemon backs up its data before its first start on a new version; see
 
 ## Troubleshooting
 
-- **The last check failed.** The update status's `error` says why. piqueld
-  tries again ten minutes later, then less often while it keeps failing.
-  piqueld reads the channel's feed from GitHub, at
+- **The last check failed.** `piquelctl update status` says why, and
+  `piquelctl update check` exits with an error. piqueld tries again ten
+  minutes later, then less often while it keeps failing. piqueld reads the channel's feed from GitHub, at
   [`updates.feed_url`](../reference/configuration-settings.md); allow the host
   to reach `raw.githubusercontent.com` over HTTPS, or point it at a mirror.
 - **You want no checks**, such as on a host without internet access. Turn off
   the daemon setting `updates.check`, on **Settings** or with
-  `piquelctl settings set updates.check false`. A check through the API still
-  runs on request.
+  `piquelctl settings set updates.check false`. `piquelctl update check` still
+  checks on request.
