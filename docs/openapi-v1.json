@@ -15573,7 +15573,7 @@
             "type": "integer"
           },
           "number": {
-            "description": "Its version, such as `0.3.0`, or `0.4.0-nightly.20261125` for a\nnightly.",
+            "description": "Its version, such as `0.3.0`, or `0.4.0-nightly.20261125T143012` for a\nnightly.",
             "type": "string"
           }
         },

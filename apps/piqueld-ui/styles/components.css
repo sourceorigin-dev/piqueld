@@ -951,7 +951,7 @@
         color: var(--muted);
     }
 
-    /* A version's pre-release, such as a nightly's `-nightly.20261125`, on
+    /* A version's pre-release, such as a nightly's `-nightly.20261125T143012`, on
        its own smaller line, so the number stays whole. */
     .metric-suffix {
         display: block;

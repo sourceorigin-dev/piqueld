@@ -9,7 +9,10 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    # Not nightlies, such as v0.3.0-nightly.20261125T143012, which the release
+    # checks publish. Their tags come from GITHUB_TOKEN, which starts no
+    # workflow, so this only guards against a nightly tag pushed by hand.
+    tags: ["v*", "!v*-nightly.*"]
 
 permissions:
   contents: read
