@@ -378,10 +378,10 @@ prints the earlier part.
   HTTP or HTTPS URL with a user name or token in it, or has a password. Use an
   SSH URL, such as `git@github.com:example/notes.git`, and a key instead.
 - **Validation fails with `git_transport_not_allowed`.** The repository URL
-  starts with `git://`, `http://` or another scheme piqueld doesn't accept.
-  Anyone between the host and the server could replace the code such a URL
-  fetches. Use the repository's `https://` or SSH URL. A scheme is written
-  in lower case.
+  isn't an `https://` or `ssh://` URL, `user@host:path`, or a `file://` URL
+  or path on the host. piqueld refuses `git://` and `http://` because anyone
+  between the host and the server could replace the code they fetch. Use the
+  repository's `https://` or SSH URL, with its scheme in lower case.
 - **The build output says `transport 'http' not allowed`,** or names `git`.
   A rule in the daemon user's `~/.gitconfig` rewrites the repository's URL
   to an unencrypted one, which Git refuses. Rewrite it to an `https://` or
