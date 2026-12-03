@@ -439,13 +439,13 @@ fn finishing_never_replaces_state() {
 
 /// Rolls `data_dir` back, with ingress stopping as `stopped` says,
 /// returning what it did and the instance whose ingress it stopped, if any.
-async fn roll_back_stopping(
+async fn restore_compatible_stopping(
     data_dir: &Path,
     stopped: std::result::Result<(), IngressError>,
-) -> (Result<RollBack>, Option<String>) {
+) -> (Result<CompatibleRestore>, Option<String>) {
     let mut instance = None;
     let result = Backups::new(data_dir)
-        .roll_back(async |stopping| {
+        .restore_compatible(async |stopping| {
             instance = Some(stopping.as_str().to_owned());
             stopped
         })
@@ -453,9 +453,10 @@ async fn roll_back_stopping(
     (result, instance)
 }
 
-/// Rolls `data_dir` back, as [`roll_back_stopping`] does when ingress stops.
-async fn roll_back(data_dir: &Path) -> (Result<RollBack>, Option<String>) {
-    roll_back_stopping(data_dir, Ok(())).await
+/// Rolls `data_dir` back, as [`restore_compatible_stopping`] does when
+/// ingress stops.
+async fn restore_compatible(data_dir: &Path) -> (Result<CompatibleRestore>, Option<String>) {
+    restore_compatible_stopping(data_dir, Ok(())).await
 }
 
 /// A data directory a newer daemon migrated after backing it up, its backup
@@ -488,8 +489,11 @@ fn state(data_dir: &Path) -> Vec<String> {
 async fn roll_back_leaves_a_missing_data_directory() {
     let target = tempfile::tempdir().expect("a directory is created");
     let missing = target.path().join("data");
-    let (result, stopped) = roll_back(&missing).await;
-    assert!(matches!(result, Ok(RollBack::Unneeded)), "{result:?}");
+    let (result, stopped) = restore_compatible(&missing).await;
+    assert!(
+        matches!(result, Ok(CompatibleRestore::Unneeded)),
+        "{result:?}"
+    );
     assert!(!missing.exists() && stopped.is_none());
 }
 
@@ -498,8 +502,11 @@ async fn roll_back_leaves_a_missing_data_directory() {
 async fn roll_back_leaves_a_database_this_binary_opens() {
     let (data_dir, _, _) = backed_up().await;
     let before = files(data_dir.path());
-    let (result, stopped) = roll_back(data_dir.path()).await;
-    assert!(matches!(result, Ok(RollBack::Unneeded)), "{result:?}");
+    let (result, stopped) = restore_compatible(data_dir.path()).await;
+    assert!(
+        matches!(result, Ok(CompatibleRestore::Unneeded)),
+        "{result:?}"
+    );
     assert!(stopped.is_none());
     assert_eq!(files(data_dir.path()), before);
 }
@@ -520,8 +527,8 @@ async fn roll_back_restores_the_newest_backup_this_binary_opens() {
     };
     fs::create_dir(data_dir.join(BACKUPS).join(newer.name())).expect("a newer backup is made");
 
-    let (result, stopped) = roll_back(data_dir).await;
-    let Ok(RollBack::Restored {
+    let (result, stopped) = restore_compatible(data_dir).await;
+    let Ok(CompatibleRestore::Restored {
         backup: restored,
         manifest,
         aside,
@@ -577,16 +584,16 @@ async fn roll_back_restores_the_newest_backup_this_binary_opens() {
 async fn a_rolled_back_data_directory_rolls_back_again() {
     let (data_dir, backup, _) = migrated_by_a_newer_daemon().await;
     let data_dir = data_dir.path();
-    let (result, _) = roll_back(data_dir).await;
+    let (result, _) = restore_compatible(data_dir).await;
     assert!(
-        matches!(result, Ok(RollBack::Restored { .. })),
+        matches!(result, Ok(CompatibleRestore::Restored { .. })),
         "{result:?}"
     );
     set_schema(data_dir, SCHEMA_VERSION + 1).await;
 
-    let (result, _) = roll_back(data_dir).await;
+    let (result, _) = restore_compatible(data_dir).await;
     assert!(
-        matches!(&result, Ok(RollBack::Restored { backup: again, .. }) if *again == backup),
+        matches!(&result, Ok(CompatibleRestore::Restored { backup: again, .. }) if *again == backup),
         "{result:?}"
     );
 }
@@ -600,7 +607,7 @@ async fn roll_back_without_a_fitting_backup_changes_nothing() {
     fs::remove_dir_all(&backup).expect("the backup is removed");
     let before = state(data_dir);
 
-    let (result, stopped) = roll_back(data_dir).await;
+    let (result, stopped) = restore_compatible(data_dir).await;
     let error = result.expect_err("the roll-back fails");
     assert!(
         matches!(error, BackupError::Refusal(Refusal::NoBackup { .. })),
@@ -618,7 +625,7 @@ async fn roll_back_fails_unchanged_when_ingress_does_not_stop() {
     let data_dir = data_dir.path();
     let before = state(data_dir);
 
-    let (result, _) = roll_back_stopping(
+    let (result, _) = restore_compatible_stopping(
         data_dir,
         Err(IngressError::Io(io::Error::other("Docker is down"))),
     )
@@ -658,7 +665,7 @@ async fn a_roll_back_that_cannot_publish_is_finished_by_the_next() {
     fs::write(data_dir.join("telemetry/env/otlp.sock"), b"").expect("its socket is created");
 
     Backups::new(data_dir)
-        .roll_back(async |_| {
+        .restore_compatible(async |_| {
             for name in entries(data_dir, |name| {
                 name.as_encoded_bytes().starts_with(b".staged-")
             })
@@ -679,8 +686,11 @@ async fn a_roll_back_that_cannot_publish_is_finished_by_the_next() {
     assert!(staging.publishing, "{staging:?}");
     fs::remove_dir(staging.path(data_dir).join("telemetry")).expect("the conflict is removed");
 
-    let (result, stopped) = roll_back(data_dir).await;
-    assert!(matches!(result, Ok(RollBack::Finished)), "{result:?}");
+    let (result, stopped) = restore_compatible(data_dir).await;
+    assert!(
+        matches!(result, Ok(CompatibleRestore::Finished)),
+        "{result:?}"
+    );
     assert!(stopped.is_none());
     backups
         .ensure_restore_complete()
@@ -714,8 +724,11 @@ async fn a_roll_back_interrupted_moving_the_state_is_finished() {
     fs::create_dir(&aside).expect("the rolled-back directory is made");
     fs::rename(data_dir.join("ingress"), aside.join("ingress")).expect("part of the state moves");
 
-    let (result, _) = roll_back(data_dir).await;
-    assert!(matches!(result, Ok(RollBack::Finished)), "{result:?}");
+    let (result, _) = restore_compatible(data_dir).await;
+    assert!(
+        matches!(result, Ok(CompatibleRestore::Finished)),
+        "{result:?}"
+    );
     assert!(names(&aside).contains(&DATABASE.to_owned()));
     assert!(names(&aside).contains(&"ingress".to_owned()));
     let identity = backups
@@ -741,8 +754,8 @@ async fn a_roll_back_keeps_the_newest_rolled_back_directories() {
         fs::create_dir(data_dir.join(name)).expect("an earlier roll-back's directory is made");
     }
 
-    let (result, _) = roll_back(data_dir).await;
-    let Ok(RollBack::Restored { aside, .. }) = result else {
+    let (result, _) = restore_compatible(data_dir).await;
+    let Ok(CompatibleRestore::Restored { aside, .. }) = result else {
         panic!("the state is rolled back: {result:?}");
     };
     let mut rolled_back = names(data_dir);
@@ -793,8 +806,8 @@ async fn restore_names_an_unfinished_restore() {
 async fn a_roll_back_is_reported_once_the_daemon_starts() {
     let (data_dir, backup, _) = migrated_by_a_newer_daemon().await;
     let data_dir = data_dir.path();
-    let (result, _) = roll_back(data_dir).await;
-    let Ok(RollBack::Restored { aside, .. }) = result else {
+    let (result, _) = restore_compatible(data_dir).await;
+    let Ok(CompatibleRestore::Restored { aside, .. }) = result else {
         panic!("the state is rolled back: {result:?}");
     };
     let report = RollBackReport::read(data_dir)

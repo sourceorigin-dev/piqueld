@@ -144,8 +144,8 @@ replace your own backup.
 ## Roll back
 
 To go back to the previous version after an upgrade, go back to its binary,
-then let `piqueld roll-back` restore the backup the daemon took before it
-updated the database.
+then let `piqueld restore-compatible` put back the backup the daemon took
+before it updated the database.
 
 > **Warning:** restoring a backup also undoes every change made since it was
 > taken: application edits, accounts and deployment history.
@@ -162,13 +162,14 @@ updated the database.
 3. Roll back, as the daemon's user, with the previous version's `piqueld`:
 
    ```console
-   sudo -u piqueld piqueld --config /etc/piqueld/config.toml roll-back
+   sudo -u piqueld piqueld --config /etc/piqueld/config.toml restore-compatible
    ```
 
    On NixOS, skip this step if the generation you went back to sets
-   [`rollBack`](#roll-back-on-every-start): the daemon does it as it starts.
-   Otherwise, [roll back by hand](#roll-back-by-hand): the command reads the
-   configuration's credential files, which on NixOS only the unit receives.
+   [`restoreCompatible`](#roll-back-on-every-start): the daemon does it as it
+   starts. Otherwise, [roll back by hand](#roll-back-by-hand): the command
+   reads the configuration's credential files, which on NixOS only the unit
+   receives.
 
    It prints where the state it replaced went:
 
@@ -182,8 +183,8 @@ updated the database.
    sudo systemctl start piqueld
    ```
 
-`piqueld roll-back` does nothing when the installed `piqueld` can open the
-database, or there is none. Otherwise it:
+`piqueld restore-compatible` does nothing when the installed `piqueld` can
+open the database, or there is none. Otherwise it:
 
 1. picks the newest backup in `/var/lib/piqueld/backups` that this version
    can open, and checks it as [`piqueld restore`](#roll-back-by-hand) does: the
@@ -207,7 +208,7 @@ database, or there is none. Otherwise it:
 
 If no backup fits, or the one it picked fails a check, it fails before it
 stops or moves anything. If it stops part way once it has started moving
-state, the daemon refuses to start, and the next `piqueld roll-back`
+state, the daemon refuses to start, and the next `piqueld restore-compatible`
 finishes the roll-back from where it stopped. The ingress containers stay
 stopped until the daemon starts.
 
@@ -258,32 +259,32 @@ Your applications' data in Docker volumes is never deleted by a roll-back.
 
 ### Roll back on every start
 
-A host can run `piqueld roll-back` each time the daemon starts, so that going
-back to a previous version, such as a NixOS rollback, also rolls back its
-state. It only covers going back to a version that does this too, so set it up
-before you upgrade.
+A host can run `piqueld restore-compatible` each time the daemon starts, so
+that going back to a previous version, such as a NixOS rollback, also rolls
+back its state. It only covers going back to a version that does this too, so
+set it up before you upgrade.
 
 On NixOS, set:
 
 ```nix
-services.piqueld.rollBack = true;
+services.piqueld.restoreCompatible = true;
 ```
 
 Elsewhere, add it to the unit with `sudo systemctl edit piqueld`:
 
 ```ini
 [Service]
-ExecStartPre=/usr/local/bin/piqueld --config /etc/piqueld/config.toml roll-back
+ExecStartPre=/usr/local/bin/piqueld --config /etc/piqueld/config.toml restore-compatible
 ```
 
 It must run as the daemon's user, as the unit's `User=` does, not as root with
 systemd's `+` prefix. The daemon's user owns the data directory, which
-`piqueld roll-back` checks, and the files it restores.
+`piqueld restore-compatible` checks, and the files it restores.
 
 ### Roll back by hand
 
-When the previous version doesn't have `piqueld roll-back`, or to restore a
-backup you [took yourself](#back-up), restore it by hand:
+When the previous version doesn't have `piqueld restore-compatible`, or to
+restore a backup you [took yourself](#back-up), restore it by hand:
 
 1. Stop the upgraded daemon:
 
@@ -324,11 +325,11 @@ backup you [took yourself](#back-up), restore it by hand:
    ```
 
    Use the upgraded version's `piqueld`: the previous one may not have this
-   command. It runs the same checks as `piqueld roll-back`, and restores
-   nothing if one fails. Add `--check` to run the checks only. The data
-   directory must be empty, but for what `piqueld roll-back` leaves in place:
-   `roll-back.json`, `backups`, `telemetry`, `checkouts`, `snapshots`,
-   `buildx` and `rolled-back-<time>` directories.
+   command. It runs the same checks as `piqueld restore-compatible`, and
+   restores nothing if one fails. Add `--check` to run the checks only. The
+   data directory must be empty, but for what `piqueld restore-compatible`
+   leaves in place: `roll-back.json`, `backups`, `telemetry`, `checkouts`,
+   `snapshots`, `buildx` and `rolled-back-<time>` directories.
 
    To restore a backup you [took yourself](#back-up) instead, copy it in
    place, without the upgraded database's `-wal` and `-shm` files, then give
@@ -376,26 +377,28 @@ repairs any drift.
 - **The daemon doesn't start after an upgrade, and its log says it failed to
   back up the data directory.** It hasn't updated anything. Fix the cause the
   log names, such as a full disk, then start it again.
-- **`piqueld roll-back` fails because no backup has a version it supports.**
+- **`piqueld restore-compatible` fails because no backup has a version it
+  supports.**
   The daemon keeps its last three backups, and each holds the database as it
   was before an upgrade. If they are all newer than the installed version,
   none fits. Run a newer version again, or
   [restore a backup you took yourself](#roll-back-by-hand).
 - **The daemon refuses to start because of an unfinished restore.** A
-  `piqueld restore` or `piqueld roll-back` stopped part way, or failed, such
-  as on a full disk. The next `piqueld roll-back` finishes it from where it
-  stopped. Fix the cause its error names, then:
+  `piqueld restore` or `piqueld restore-compatible` stopped part way, or
+  failed, such as on a full disk. The next `piqueld restore-compatible`
+  finishes it from where it stopped. Fix the cause its error names, then:
 
   - On a host that [rolls back on every start](#roll-back-on-every-start),
     start the daemon: `sudo systemctl start piqueld`.
-  - Elsewhere, run `piqueld roll-back` as in [rolling back](#roll-back),
-    step 3, then start the daemon.
+  - Elsewhere, run `piqueld restore-compatible` as in
+    [rolling back](#roll-back), step 3, then start the daemon.
 
-  If you can't run `piqueld roll-back`, such as on NixOS without `rollBack`,
-  finish it by hand. The `.restore-<time>` or `.publish-<time>` directory the
-  error names only holds a copy of the backup, so nothing is lost by
-  removing it. A roll-back already moved most of the state it replaced into
-  the `rolled-back-<time>` directory with the same time.
+  If you can't run `piqueld restore-compatible`, such as on NixOS without
+  `restoreCompatible`, finish it by hand. The `.restore-<time>` or
+  `.publish-<time>` directory the error names only holds a copy of the
+  backup, so nothing is lost by removing it. A roll-back already moved most
+  of the state it replaced into the `rolled-back-<time>` directory with the
+  same time.
 
   1. Stop the daemon, so it doesn't start on what's left:
 

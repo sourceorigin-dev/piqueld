@@ -1,7 +1,7 @@
-//! Rolling the data directory back with `piqueld roll-back`, after a newer
-//! piqueld migrated its database, so this older binary can start. On NixOS
-//! the unit runs it before each start, so a system rollback also rolls back
-//! the daemon's state.
+//! Rolling the data directory back with `piqueld restore-compatible`, after
+//! a newer piqueld migrated its database, so this older binary can start. On
+//! NixOS the unit runs it before each start, so a system rollback also rolls
+//! back the daemon's state.
 //!
 //! The data directory itself is the unit's `StateDirectory`, so it stays:
 //! its contents but [`Backups::kept`] ones move into a `rolled-back-<ms>`
@@ -59,9 +59,9 @@ impl RolledBack {
     }
 }
 
-/// What [`Backups::roll_back`] did.
+/// What [`Backups::restore_compatible`] did.
 #[derive(Debug)]
-pub enum RollBack {
+pub enum CompatibleRestore {
     /// This binary opens the database, or there is none: nothing changed.
     Unneeded,
     /// An interrupted restore or roll-back was finished, rather than a new
@@ -203,28 +203,28 @@ impl Backups {
     /// [`Refusal::NoBackup`] when no backup fits, before anything changes, or
     /// the failed step. Once state has started moving, a failure leaves the
     /// restore unfinished, for the next run to finish.
-    pub async fn roll_back(
+    pub async fn restore_compatible(
         &self,
         stop_ingress: impl AsyncFnOnce(&InstanceId) -> std::result::Result<(), IngressError>,
-    ) -> Result<RollBack> {
+    ) -> Result<CompatibleRestore> {
         let data_dir = &self.data_dir;
         if !data_dir
             .try_exists()
             .map_err(BackupError::io("inspect", data_dir))?
         {
-            return Ok(RollBack::Unneeded);
+            return Ok(CompatibleRestore::Unneeded);
         }
         let _lock = self.lock().await?;
         if let Some(staging) = self.unfinished()? {
             self.finish(staging)?;
-            return Ok(RollBack::Finished);
+            return Ok(CompatibleRestore::Finished);
         }
         let Some(live) = self
             .identity()
             .await?
             .filter(|identity| identity.schema_version > SCHEMA_VERSION)
         else {
-            return Ok(RollBack::Unneeded);
+            return Ok(CompatibleRestore::Unneeded);
         };
 
         let directory = self.directory();
@@ -267,7 +267,7 @@ impl Backups {
                 aside: aside.clone(),
                 source: Box::new(source),
             })?;
-        Ok(RollBack::Restored {
+        Ok(CompatibleRestore::Restored {
             backup,
             manifest,
             aside,

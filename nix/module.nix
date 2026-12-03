@@ -110,6 +110,18 @@ in
       "piqueld"
       "notificationDestinationsFile"
     ] "Notification destinations are managed with `piquelctl notification` or the dashboard.")
+    (lib.mkRenamedOptionModule
+      [
+        "services"
+        "piqueld"
+        "rollBack"
+      ]
+      [
+        "services"
+        "piqueld"
+        "restoreCompatible"
+      ]
+    )
   ];
   options.services.piqueld = {
     enable = lib.mkEnableOption "the single-node piqueld control plane";
@@ -132,10 +144,10 @@ in
       default = true;
       description = "Validate the generated configuration with `piqueld check-config` while building the system. Disable it when the package cannot run on the build machine, such as when cross-compiling.";
     };
-    rollBack = lib.mkOption {
+    restoreCompatible = lib.mkOption {
       type = lib.types.bool;
       default = false;
-      description = "Before each start, run `piqueld roll-back` as the service user: when a newer piqueld has updated the database, it restores the newest backup this package can open, moving the state it replaces into `dataDir`'s `rolled-back-<time>` directory, so the daemon starts after a system rollback. Restoring undoes every change made since the backup. It only covers rolling back to a generation that enables it too.";
+      description = "Before each start, run `piqueld restore-compatible` as the service user: when a newer piqueld has updated the database, it restores the newest backup this package can open, moving the state it replaces into `dataDir`'s `rolled-back-<time>` directory, so the daemon starts after a system rollback. Restoring undoes every change made since the backup. It only covers rolling back to a generation that enables it too.";
     };
     settings = lib.mkOption {
       type = lib.types.submodule [
@@ -422,10 +434,10 @@ in
         ExecStart = "${cfg.package}/bin/piqueld --config ${configuration}";
         # As the service user, not root (`+`): the data directory must
         # belong to whoever runs it, and so must the files it restores.
-        ExecStartPre = lib.mkIf cfg.rollBack "${cfg.package}/bin/piqueld --config ${configuration} roll-back";
+        ExecStartPre = lib.mkIf cfg.restoreCompatible "${cfg.package}/bin/piqueld --config ${configuration} restore-compatible";
         # The unit is Type=simple, so the start timeout only covers
         # ExecStartPre: room for copying and checking a large database.
-        TimeoutStartSec = lib.mkIf cfg.rollBack "15min";
+        TimeoutStartSec = lib.mkIf cfg.restoreCompatible "15min";
         LoadCredential =
           map (credential: "${credential.name}:${credential.file}") settingCredentials
           ++ lib.concatLists (

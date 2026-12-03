@@ -258,8 +258,9 @@ impl Ingress {
 
     /// Stops the running ingress containers of `instance`, on the engine at
     /// `socket`, all at once, and returns how many it stopped. For
-    /// `piqueld roll-back`, while the daemon is stopped on a database too new
-    /// to open, so no journal records it. The daemon starts them again.
+    /// `piqueld restore-compatible`, while the daemon is stopped on a
+    /// database too new to open, so no journal records it. The daemon starts
+    /// them again.
     ///
     /// # Errors
     /// Returns the failed Docker request.

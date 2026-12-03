@@ -46,8 +46,8 @@ Check a configuration file\*(Aqs syntax, types, ranges, and combinations, then e
 \fBpiqueld restore\fR
 Restore a backup of the data directory into an empty data directory, then exit.
 .TP
-\fBpiqueld roll\-back\fR
-Roll the data directory back to a backup this piqueld can open, when a newer piqueld updated its database, then exit.
+\fBpiqueld restore\-compatible\fR
+Restore the newest backup this piqueld can open, when a newer piqueld updated the database, then exit.
 .SS
 piqueld check\-config
 .PP
@@ -77,13 +77,13 @@ Restore into this data directory instead of the configuration\*(Aqs \fBserver.da
 \fB\-\-check\fR
 Only check the backup, in a temporary directory, and restore nothing.
 .SS
-piqueld roll\-back
+piqueld restore\-compatible
 .PP
-Roll the data directory back to a backup this piqueld can open, when a newer piqueld updated its database, then exit.
+Restore the newest backup this piqueld can open, when a newer piqueld updated the database, then exit.
 .PP
 Run it as the daemon\*(Aqs user while the daemon is stopped, such as before each start. It finishes an interrupted restore, if any. When this piqueld can open the database, or there is none, it does nothing. Otherwise it stops this installation\*(Aqs ingress containers, moves the state into a \fBrolled\-back\-<time>\fR directory in the data directory, and restores the newest backup in \fBbackups/\fR this piqueld can open, after the checks \fBpiqueld restore\fR runs. When no backup fits, or a check fails, it fails before moving anything.
 .PP
-\fBpiqueld roll\-back\fR
+\fBpiqueld restore\-compatible\fR
 .SH SIGNALS
 .TP
 \fBSIGTERM, SIGINT\fR

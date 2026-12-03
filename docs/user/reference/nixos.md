@@ -81,13 +81,14 @@ an unknown setting or a value it doesn't take fails the build.
 
 `dataDir` defaults to `/var/lib/piqueld`, with mode `0700`, holding `piqueld.db`.
 The daemon keeps the backups it takes before an upgrade in its `backups`
-directory. Set `services.piqueld.rollBack = true;` to run
-[`piqueld roll-back`](../operations/backups.md#roll-back) as the `piqueld`
-user before each start: after a system rollback to a generation that also
-sets it, it restores the newest backup that generation's piqueld can open,
-and moves the state it replaces into `dataDir`'s `rolled-back-<time>`
-directory. It does nothing while piqueld can open the database. With it, the
-unit's start timeout is 15 minutes, room to copy and check a large database.
+directory. Set `services.piqueld.restoreCompatible = true;` to run
+[`piqueld restore-compatible`](../operations/backups.md#roll-back) as the
+`piqueld` user before each start: after a system rollback to a generation
+that also sets it, it restores the newest backup that generation's piqueld
+can open, and moves the state it replaces into `dataDir`'s
+`rolled-back-<time>` directory. It does nothing while piqueld can open the
+database. With it, the unit's start timeout is 15 minutes, room to copy and
+check a large database.
 Without it, roll back by hand with `piqueld restore`, as the `piqueld` user,
 with `--data-dir`, which doesn't read the configuration.
 The module puts the daemon's package, with `piqueld`, on the system `PATH`.

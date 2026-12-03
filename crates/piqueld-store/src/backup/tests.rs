@@ -153,9 +153,10 @@ async fn integrity_problems_include_rows_that_break_their_constraints() {
 }
 
 /// The statements [`DatabaseFile::identity`] has read a database's identity
-/// with since `piqueld roll-back` first shipped. An older binary rolling back
-/// runs them on a newer database, so every migration must keep them working:
-/// change them only together with a migration that keeps the old ones too.
+/// with since `piqueld restore-compatible` first shipped, as `roll-back`. An
+/// older binary rolling back runs them on a newer database, so every
+/// migration must keep them working: change them only together with a
+/// migration that keeps the old ones too.
 const IDENTITY_STATEMENTS: [&str; 3] = [
     "PRAGMA user_version",
     "SELECT schema_version FROM instance_metadata WHERE singleton=1",

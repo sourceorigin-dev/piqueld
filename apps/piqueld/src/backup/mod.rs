@@ -8,7 +8,7 @@
 //! - `backup.json`, the [`Manifest`] describing it.
 //!
 //! [`Backups::restore`] puts a backup back into an empty data directory, and
-//! [`Backups::roll_back`] the newest one this binary opens.
+//! [`Backups::restore_compatible`] the newest one this binary opens.
 
 mod error;
 mod restore;
@@ -25,7 +25,7 @@ pub use restore::Refusal;
 /// What a backup operation returns.
 type Result<T> = std::result::Result<T, BackupError>;
 use roll_back::RolledBack;
-pub use roll_back::{RollBack, RollBackReport};
+pub use roll_back::{CompatibleRestore, RollBackReport};
 pub use rotation::PreMigration;
 use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags};
 use serde::{Deserialize, Serialize};
