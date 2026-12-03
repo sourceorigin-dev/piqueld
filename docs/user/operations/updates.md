@@ -96,8 +96,11 @@ piqueld, as the panel and `piquelctl` say:
   It downloads the newest build of your channel, checks it against its
   checksum and checks your configuration with it. Then it restarts piqueld on
   it, and waits until the daemon answers. If the daemon doesn't start, it
-  goes back to the version you ran, unless the new one already updated the
-  database; see [troubleshooting](#troubleshooting). Add `--version` to
+  goes back to the version you ran. When the new version had already updated
+  the database, it first restores the backup the new version took before,
+  with `piqueld restore-compatible`, which keeps the state it replaces in a
+  `rolled-back-<time>` directory of the data directory, so nothing is lost.
+  Add `--version` to
   install another published version, such as `--version 0.3.0`, and `--from`
   to install from a directory holding a release's archive and `SHA256SUMS`,
   such as on a host without internet access.
@@ -135,11 +138,13 @@ which undoes every change since. On NixOS, roll back the system:
   channel's feed from GitHub, at
   [`updates.feed_url`](../reference/configuration-settings.md); allow the host
   to reach `raw.githubusercontent.com` over HTTPS, or point it at a mirror.
-- **`piqueld update` says the new version didn't start after updating the
-  database.** It leaves that version installed, as the previous one can't
-  read the database. Read why it didn't start with `journalctl -u piqueld`,
-  then fix the cause, or [restore the backup](backups.md#roll-back) it names
-  and run `sudo piqueld update rollback`.
+- **`piqueld update` says restoring the backup failed.** The new version
+  didn't start after updating the database, and the restore that goes back
+  failed too, such as with a previous version older than
+  `piqueld restore-compatible`. That version stays installed, as the previous
+  one can't read the database. Read why with `journalctl -u piqueld`, then fix
+  the cause, or [restore the backup](backups.md#roll-back) it names and run
+  `sudo piqueld update rollback`.
 - **You want no checks**, such as on a host without internet access. Turn off
   the daemon setting `updates.check`, on **Settings** or with
   `piquelctl settings set updates.check false`. **Check now** and

@@ -47,7 +47,11 @@ async fn main() -> Result<()> {
         }) => {
             let data_dir = match data_dir {
                 Some(data_dir) => data_dir.clone(),
-                None => load_config(args.config.as_deref())?.server.data_dir,
+                None => {
+                    load_config(args.config.as_deref(), DaemonConfig::load)?
+                        .server
+                        .data_dir
+                }
             };
             let manifest = Backups::new(&data_dir)
                 .restore(backup, *check)
@@ -67,7 +71,7 @@ async fn main() -> Result<()> {
             Ok(())
         }
         Some(Command::RestoreCompatible) => {
-            let config = load_config(args.config.as_deref())?;
+            let config = load_config(args.config.as_deref(), DaemonConfig::load_structural)?;
             let socket = &config.docker.socket;
             let data_dir = &config.server.data_dir;
             let rolled_back = Backups::new(data_dir)
@@ -107,7 +111,7 @@ async fn main() -> Result<()> {
                 .await
         }
         None => {
-            let config = load_config(args.config.as_deref())?;
+            let config = load_config(args.config.as_deref(), DaemonConfig::load)?;
             let telemetry =
                 Telemetry::new(&config.telemetry, Sockets::new(&config.server.data_dir))
                     .context("failed to prepare telemetry export")?;
@@ -336,13 +340,16 @@ fn log_ui_status(ui_assets: &UiAssets) {
     }
 }
 
-/// Loads configuration from `--config` when given, where any failure is fatal.
-/// Otherwise reads `DEFAULT_CONFIG_PATH`, falling back to validated built-in
-/// defaults only when that file does not exist.
+/// Loads configuration with `load` from `--config` when given, where any
+/// failure is fatal. Otherwise reads `DEFAULT_CONFIG_PATH`, falling back to
+/// validated built-in defaults only when that file does not exist.
 #[expect(clippy::print_stderr, reason = "the daemon binary reports on stderr")]
-fn load_config(explicit_path: Option<&std::path::Path>) -> Result<DaemonConfig> {
+fn load_config(
+    explicit_path: Option<&std::path::Path>,
+    load: fn(PathBuf) -> Result<DaemonConfig, ConfigError>,
+) -> Result<DaemonConfig> {
     if let Some(path) = explicit_path {
-        return DaemonConfig::load(path).with_context(|| {
+        return load(path.to_path_buf()).with_context(|| {
             format!(
                 "failed to load explicitly supplied configuration from {}",
                 path.display()
@@ -351,7 +358,7 @@ fn load_config(explicit_path: Option<&std::path::Path>) -> Result<DaemonConfig> 
     }
 
     let default_path = PathBuf::from(DEFAULT_CONFIG_PATH);
-    match DaemonConfig::load(&default_path) {
+    match load(default_path.clone()) {
         Ok(config) => Ok(config),
         Err(ConfigError::Read(error)) if error.kind() == std::io::ErrorKind::NotFound => {
             eprintln!(
