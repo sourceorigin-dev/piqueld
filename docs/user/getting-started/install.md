@@ -46,8 +46,9 @@ starts it:
 - It checks that the host runs systemd and Docker Engine, and has `git` and
   `ssh`.
 - It downloads the release's binaries, checks them against the release's
-  checksums, and installs `piqueld` and `piquelctl` to `/usr/local/bin`.
-- It installs their manual pages to `/usr/local/share/man`, where `man`
+  checksums, and installs `piqueld` and `piquelctl` into
+  `/usr/local/lib/piqueld/<version>`, linked from `/usr/local/bin`.
+- It links their manual pages from `/usr/local/share/man`, where `man`
   finds them. Releases after 0.1.0 have them.
 - It creates a `piqueld` system user in the `docker` group.
 - It writes the daemon's configuration to `/etc/piqueld/config.toml`, unless
@@ -65,6 +66,14 @@ group to apply. To let other users in later:
 
 ```console
 sudo usermod -aG piqueld alice
+```
+
+To install the newest nightly instead, and follow the
+[nightly channel](../operations/updates.md#choose-a-channel), pass
+`--channel nightly`:
+
+```console
+curl -fsSL https://piqueld.dev/install.sh | sh -s -- --channel nightly
 ```
 
 To install a specific version instead of the latest one, set
@@ -87,12 +96,14 @@ Then keep the dashboard on localhost, or
 
 ### Update piqueld
 
-piqueld tells you when an update is out, and the version to install; see
-[updating piqueld](../operations/updates.md). Run the script again, with
-`PIQUELD_VERSION` set to that version when you follow the nightly channel. It shows the version you have and the one it installs,
-then installs the latest release, or `PIQUELD_VERSION`, over the current one,
-and restarts the daemon. It keeps your configuration and
-the data in `/var/lib/piqueld`.
+piqueld tells you when an update is out; see
+[updating piqueld](../operations/updates.md). Run the script again: it shows
+the version you have and the one it installs, then installs the latest
+release, or `PIQUELD_VERSION`, as a new build, and restarts the daemon on it.
+It keeps the build it replaces, your configuration and the data in
+`/var/lib/piqueld`. On the nightly channel, pass `--channel nightly` again:
+without it, the script installs the latest stable release, which is older
+than your nightly and can't read its database.
 
 The script replaces the service's unit, so keep your changes to the service in
 a drop-in, as [passing files to the daemon](#pass-files-to-the-daemon) does.
