@@ -1,8 +1,8 @@
 //! `cargo xtask dist`: builds the static release binaries that install.sh
 //! (`apps/site/install.sh`) installs, as the archive
-//! `target/dist/piqueld-<version>-x86_64-linux.tar.gz` and its `SHA256SUMS`.
-//! The release workflow attaches both to the GitHub release; see
-//! docs/dev/releasing.md.
+//! `target/dist/piqueld-<version>-x86_64-linux.tar.gz` and its `SHA256SUMS`,
+//! which the release workflow attaches to the GitHub release, and, with
+//! `PIQUELD_BUILD_CHANNEL`, the channel's feed, `target/dist/<channel>.json`.
 //!
 //! The binaries link musl and OpenSSL statically, so they run on any
 //! `x86_64` Linux. Building them needs `musl-gcc`, from Debian and Ubuntu's
@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 
 use anyhow::{Context, Result};
+use piqueld_client::version::{Channel, Feed, REPOSITORY_URL, Version};
 
 use crate::Workspace;
 use crate::process::{checked_stdout, exit_code};
@@ -52,8 +53,14 @@ impl Archive {
         }
     }
 
-    /// Replaces `target/dist` with the archive and its `SHA256SUMS`.
-    fn write(&self) -> Result<()> {
+    /// The archive's file name.
+    fn file(&self) -> String {
+        format!("{}.tar.gz", self.name)
+    }
+
+    /// Replaces `target/dist` with the archive and its `SHA256SUMS`, and
+    /// returns the archive's SHA-256.
+    fn write(&self) -> Result<String> {
         if self.dist.exists() {
             fs::remove_dir_all(&self.dist)
                 .with_context(|| format!("remove {}", self.dist.display()))?;
@@ -64,7 +71,7 @@ impl Archive {
             fs::copy(from, staging.join(name))
                 .with_context(|| format!("copy {}", from.display()))?;
         }
-        let archive = format!("{}.tar.gz", self.name);
+        let archive = self.file();
         self.run(Command::new("tar").args([
             "--create",
             "--gzip",
@@ -77,12 +84,34 @@ impl Archive {
         ]))?;
         fs::remove_dir_all(&staging).with_context(|| format!("remove {}", staging.display()))?;
         let sums = self.run(Command::new("sha256sum").arg(&archive))?;
+        let sha256 = sums
+            .split_whitespace()
+            .next()
+            .with_context(|| format!("no checksum in sha256sum's output: {sums}"))?
+            .to_owned();
         let path = self.dist.join("SHA256SUMS");
         fs::write(&path, sums + "\n").with_context(|| format!("write {}", path.display()))?;
         println!(
             "wrote {} and SHA256SUMS",
             self.dist.join(&archive).display()
         );
+        Ok(sha256)
+    }
+
+    /// Writes `channel`'s feed, which names this archive as its newest build,
+    /// whose GitHub release is tagged `v<version>`.
+    fn write_feed(&self, channel: Channel, version: Version, sha256: String) -> Result<()> {
+        let tag = format!("v{}", version.number);
+        let feed = Feed {
+            notes_url: format!("{REPOSITORY_URL}/releases/tag/{tag}"),
+            archive_url: format!("{REPOSITORY_URL}/releases/download/{tag}/{}", self.file()),
+            archive_sha256: sha256,
+            version,
+        };
+        let path = self.dist.join(channel.feed_file());
+        let json = serde_json::to_string_pretty(&feed).context("serialize the feed")?;
+        fs::write(&path, json + "\n").with_context(|| format!("write {}", path.display()))?;
+        println!("wrote {}", path.display());
         Ok(())
     }
 
@@ -100,16 +129,32 @@ impl Archive {
 
 impl Workspace {
     /// Builds the binaries for [`TARGET`], with the embedded dashboard, then
-    /// writes their [`Archive`]. The binaries report `HEAD`'s commit, and when
-    /// it was made (`piqueld_core::version`), even when the tree has changes.
+    /// writes their [`Archive`], and the feed of the channel
+    /// `PIQUELD_BUILD_CHANNEL` names, unless it is unset or empty. The binaries
+    /// report `HEAD`'s commit, and when it was made (`piqueld_core::version`),
+    /// even when the tree has changes.
     pub(crate) fn dist(&self) -> Result<ExitCode> {
+        let channel = match std::env::var("PIQUELD_BUILD_CHANNEL") {
+            Ok(name) if name.is_empty() => None,
+            Ok(name) => Some(Channel::parse(&name).with_context(|| {
+                format!("PIQUELD_BUILD_CHANNEL={name} isn't stable or nightly")
+            })?),
+            Err(std::env::VarError::NotPresent) => None,
+            Err(error) => return Err(error).context("read PIQUELD_BUILD_CHANNEL"),
+        };
         let root = self.root();
         let commit = Self::git(root, &["rev-parse", "HEAD"])?;
         let committed_at = Self::git(root, &["log", "-1", "--format=%ct", "HEAD"])?;
-        let status = self
-            .cargo()
-            .env("PIQUELD_BUILD_COMMIT", commit)
-            .env("PIQUELD_BUILD_COMMIT_TIME", committed_at)
+        let number = self.version()?;
+        let mut cargo = self.cargo();
+        cargo.env_remove("PIQUELD_BUILD_CHANNEL");
+        if let Some(channel) = channel {
+            cargo.env("PIQUELD_BUILD_CHANNEL", channel.as_str());
+        }
+        let status = cargo
+            .env("PIQUELD_BUILD_VERSION", &number)
+            .env("PIQUELD_BUILD_COMMIT", &commit)
+            .env("PIQUELD_BUILD_COMMIT_TIME", &committed_at)
             .args(["build", "--release", "--locked", "--target", TARGET])
             .args(["--package", "piqueld", "--package", "piquelctl"])
             .args(["--bin", "piqueld", "--bin", "piquelctl"])
@@ -119,7 +164,20 @@ impl Workspace {
         if !status.success() {
             return Ok(exit_code(status));
         }
-        Archive::new(self, &self.version()?).write()?;
+        let archive = Archive::new(self, &number);
+        let sha256 = archive.write()?;
+        if let Some(channel) = channel {
+            let committed_at: i64 = committed_at
+                .parse()
+                .with_context(|| format!("parse the commit time {committed_at}"))?;
+            let version = Version {
+                number,
+                commit: Some(commit),
+                committed_at_ms: Some(committed_at * 1000),
+                channel: Some(channel.into()),
+            };
+            archive.write_feed(channel, version, sha256)?;
+        }
         Ok(ExitCode::SUCCESS)
     }
 }
