@@ -196,6 +196,8 @@ open the database, or there is none. Otherwise it:
    `/var/lib/piqueld/rolled-back-<time>`, where `<time>` is when it rolled
    back, in Unix milliseconds. These stay where they are:
    - the backups, so a later roll-back still finds them;
+   - the roll-back's report, `roll-back.json`, and the updater's latest run,
+     `update.json`;
    - the directory telemetry collectors
      [listen in](telemetry.md#receive-telemetry-in-an-application), so they
      keep receiving;
@@ -327,8 +329,8 @@ restore a backup you [took yourself](#back-up), restore it by hand:
    command. It runs the same checks as `piqueld restore-compatible`, and
    restores nothing if one fails. Add `--check` to run the checks only. The
    data directory must be empty, but for what `piqueld restore-compatible`
-   leaves in place: `roll-back.json`, `backups`, `telemetry`, `checkouts`,
-   `snapshots`, `buildx` and `rolled-back-<time>` directories.
+   leaves in place: `roll-back.json`, `update.json`, `backups`, `telemetry`,
+   `checkouts`, `snapshots`, `buildx` and `rolled-back-<time>` directories.
 
    To restore a backup you [took yourself](#back-up) instead, copy it in
    place, without the upgraded database's `-wal` and `-shm` files, then give
@@ -414,9 +416,9 @@ repairs any drift.
      ```
 
      Move the data directory's other contents into it, but for
-     `roll-back.json`, `backups`, `telemetry`, `checkouts`, `snapshots`,
-     `buildx`, the `rolled-back-<time>` directories and the directory the
-     error names.
+     `roll-back.json`, `update.json`, `backups`, `telemetry`, `checkouts`,
+     `snapshots`, `buildx`, the `rolled-back-<time>` directories and the
+     directory the error names.
   3. Remove the directory the error names.
   4. Restore the backup again, as the daemon's user. A roll-back's backup is
      in `/var/lib/piqueld/backups`; for another restore, use the backup you

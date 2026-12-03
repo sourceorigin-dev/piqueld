@@ -700,6 +700,22 @@ impl From<ApplicationError> for ApiError {
                 ApiErrorCode::ServerBusy,
                 "Too many requests like this one are running; try again shortly",
             ),
+            ApplicationError::UpdateUnavailable(why) => {
+                Self::new(StatusCode::CONFLICT, ApiErrorCode::UpdateUnavailable, why)
+            }
+            ApplicationError::UpdateRunning => Self::new(
+                StatusCode::CONFLICT,
+                ApiErrorCode::UpdateRunning,
+                "an update or rollback is running; wait for it to finish",
+            ),
+            error @ ApplicationError::UpdateFile { .. } => {
+                log_error!(ERROR, error, "couldn't ask the updater");
+                Self::new(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    ApiErrorCode::UpdateRequestFailed,
+                    "couldn't ask the updater; see the daemon's log",
+                )
+            }
         }
     }
 }

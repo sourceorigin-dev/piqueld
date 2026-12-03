@@ -5,8 +5,9 @@ never updates itself: you choose when to install the update.
 
 ## Before you start
 
-Reading the update status needs `system:read`, checking now needs
-`system:operate`, and choosing a channel needs `settings:manage`; see
+Reading the update status needs `system:read`, checking now and installing
+an update or going back need `system:operate`, and choosing a channel needs
+`settings:manage`; see
 [permissions](../accounts/permissions.md).
 
 ## Choose a channel
@@ -100,7 +101,12 @@ piqueld, as the panel and `piquelctl` say:
   the database, it first restores the backup the new version took before,
   with `piqueld restore-compatible`, which keeps the state it replaces in a
   `rolled-back-<time>` directory of the data directory, so nothing is lost.
-  Add `--version` to
+
+  The daemon can also ask the host's updater to do this, with
+  [`POST /api/v1/system/updates/apply`](../reference/api.md): the updater then
+  downloads the build from its GitHub release, and the update status's `run`
+  says how it went. On the host, `sudo piqueld update` also reads the archive
+  a mirror at `updates.feed_url` names. Add `--version` to
   install another published version, such as `--version 0.3.0`, and `--from`
   to install from a directory holding a release's archive and `SHA256SUMS`,
   such as on a host without internet access.
@@ -117,18 +123,25 @@ Before a new version updates the database, the daemon backs up its data; see
 
 ## Go back to the previous version
 
-With the install script, `piqueld update` keeps the version it replaced. Go
-back to it, and restart piqueld on it:
+With the install script, an update keeps the version it replaced, which the
+update status names as `previous`. Go back to it, and restart piqueld on it:
 
 ```console
 sudo piqueld update rollback
 ```
+
+[`POST /api/v1/system/updates/rollback`](../reference/api.md) asks the host's
+updater to do the same.
 
 It refuses when the version you run took the newest backup before updating
 the database, which older versions can't read. Then go forward instead with
 `piqueld update --version`, or [restore the backup](backups.md#roll-back),
 which undoes every change since. On NixOS, roll back the system:
 `sudo nixos-rebuild switch --rollback`.
+
+The first update of an installation from before piqueld updated itself keeps
+the old binaries as `previous`. They have no `piqueld update`, so after going
+back to them, run the install script again to go forward.
 
 ## Troubleshooting
 
@@ -138,9 +151,15 @@ which undoes every change since. On NixOS, roll back the system:
   channel's feed from GitHub, at
   [`updates.feed_url`](../reference/configuration-settings.md); allow the host
   to reach `raw.githubusercontent.com` over HTTPS, or point it at a mirror.
-- **`piqueld update` says restoring the backup failed.** The new version
-  didn't start after updating the database, and the restore that goes back
-  failed too, such as with a previous version older than
+- **The API says piqueld updates itself only where the install script set it
+  up.** Install the update the way you installed piqueld, as the update
+  status says.
+- **The API says this host lacks the units that apply updates.** It was
+  installed before piqueld could update itself: run the install script again
+  once, which installs them.
+- **The update says restoring the backup failed.** The new version didn't
+  start after updating the database, and the restore that goes back failed
+  too, such as with a previous version older than
   `piqueld restore-compatible`. That version stays installed, as the previous
   one can't read the database. Read why with `journalctl -u piqueld`, then fix
   the cause, or [restore the backup](backups.md#roll-back) it names and run
