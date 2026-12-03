@@ -340,6 +340,56 @@ impl Scenario {
         assert_ne!(self.curl(&network, &forged).await.0, 0);
     }
 
+    /// The private listener completes TLS only at version 1.3 with the hybrid
+    /// key exchange, `X25519MLKEM768`, for a client on the edge network that
+    /// names a tailnet client in its PROXY header, as the apps node does. The
+    /// public listener still accepts X25519 and TLS 1.2, as a control.
+    async fn private_listener_requires_the_hybrid_key_exchange(&self) {
+        let edge = &self.gateway.name;
+        let gateway = self
+            .gateway
+            .container()
+            .await
+            .expect("the container lookup succeeds")
+            .expect("the container exists");
+        let address = gateway["NetworkSettings"]["Networks"][edge]["IPAddress"]
+            .as_str()
+            .expect("the value is a string")
+            .to_owned();
+        let request = async |host: &str, port: u16, tls: &[&str]| {
+            let mut arguments = vec![
+                "-sk".to_owned(),
+                "--max-time".into(),
+                "5".into(),
+                "--resolve".into(),
+                format!("{host}:{port}:{address}"),
+                format!("https://{host}:{port}/"),
+            ];
+            arguments.extend(tls.iter().copied().map(String::from));
+            self.curl(edge, &arguments).await
+        };
+        let tailnet = ["--haproxy-protocol", "--haproxy-clientip", "100.64.0.9"];
+        let private = async |tls: &[&str]| {
+            request("admin.example.test", 8443, &[&tailnet, tls].concat()).await
+        };
+        assert_eq!(
+            private(&["--curves", "X25519MLKEM768"]).await,
+            (0, "100.64.0.9".to_owned())
+        );
+        for refused in [
+            ["--curves", "X25519"].as_slice(),
+            &["--curves", "P-256:P-384"],
+            &["--curves", "X25519MLKEM768", "--tls-max", "1.2"],
+        ] {
+            let (code, _) = private(refused).await;
+            assert_eq!(code, 35, "curl fails the TLS handshake with {refused:?}");
+        }
+        for accepted in [["--curves", "X25519"], ["--tls-max", "1.2"]] {
+            let (code, _) = request("one.example.test", 443, &accepted).await;
+            assert_eq!(code, 0, "the public listener accepts {accepted:?}");
+        }
+    }
+
     /// Deploys `admin.example.test` publicly, then makes it private: the
     /// change withdraws it from the public listener.
     async fn deploy_private_route(&self) -> piqueld_core::EnvironmentId {
@@ -463,6 +513,8 @@ impl Scenario {
         let expires = self.dns01_issue(&ingress, &desired, now).await;
         self.private_listener_serves_private_routes(&ingress).await;
         self.applications_cannot_reach_private_routes(&admin).await;
+        self.private_listener_requires_the_hybrid_key_exchange()
+            .await;
         self.dns01_renew(&ingress, &desired, expires).await;
         self.dns01_failure(&ingress, now).await;
         self.dns01_cancel(&root_path, now).await;
