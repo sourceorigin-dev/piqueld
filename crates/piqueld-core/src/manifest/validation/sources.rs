@@ -11,6 +11,69 @@ use crate::ApiErrorCode;
 /// arguments and environment share the kernel's ~2 MiB `ARG_MAX`.
 const MAX_BUILD_ARG_TOTAL_BYTES: usize = 262_144;
 
+crate::names::string_enum! {
+    /// A transport piqueld lets Git reach a repository over: one that
+    /// encrypts and authenticates the connection, or stays on the host.
+    pub enum GitTransport {
+        /// A path or `file://` URL on the daemon's host.
+        File => "file",
+        /// An `https://` URL.
+        Https => "https",
+        /// An `ssh://` URL, or `user@host:path`.
+        Ssh => "ssh",
+    }
+}
+
+/// A repository URL names a transport that is not a [`GitTransport`], such
+/// as `git` or `http`, which Git would use unencrypted.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+#[error(
+    "repository URL must be an https:// or ssh:// URL, user@host:path, or a file:// URL or path on the host"
+)]
+pub struct GitTransportError;
+
+impl GitTransport {
+    /// The transport Git reaches `url` over, chosen the way Git chooses it.
+    ///
+    /// ```text
+    /// "https://example.com/app.git"            -> Https
+    /// "ssh://git@example.com/app.git"          -> Ssh
+    /// "git@example.com:app.git"                -> Ssh
+    /// "/srv/git/app.git", "file:///srv/app.git" -> File
+    /// "git://example.com/app.git", "http://example.com/app.git",
+    /// "HTTPS://example.com/app.git", "ext::sh -c id" -> error
+    /// ```
+    ///
+    /// # Errors
+    /// Refuses a URL naming any other transport, or a remote helper as
+    /// `<helper>::<address>`.
+    pub fn of(url: &str) -> Result<Self, GitTransportError> {
+        let helper = url.split_inclusive("::").next().filter(|helper| {
+            helper.strip_suffix("::").is_some_and(|name| {
+                name.bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"+-.".contains(&byte))
+            })
+        });
+        let name = if let Some(helper) = helper {
+            helper
+        } else if let Some((scheme, _)) = url.split_once("://") {
+            scheme
+        } else if url.split('/').next().is_some_and(|host| host.contains(':')) {
+            Self::Ssh.as_str()
+        } else {
+            Self::File.as_str()
+        };
+        Self::parse(name).ok_or(GitTransportError)
+    }
+
+    /// The `GIT_ALLOW_PROTOCOL` value that lets Git use these transports
+    /// and no other, whatever a URL, a redirect or Git's configuration asks.
+    #[must_use]
+    pub fn allow_protocol() -> String {
+        Self::ALL.map(Self::as_str).join(":")
+    }
+}
+
 impl Build {
     /// Validates build inputs without reading the checkout.
     ///
@@ -70,9 +133,10 @@ impl GitRepository {
     ///
     /// Appends errors at `path` for inline URL credentials (any `http(s)`
     /// userinfo, or `user:password@` in other schemes), empty or option-like
-    /// URLs, branch names failing `git check-ref-format` style rules, and commits
-    /// that are not full lowercase hashes. Leading `-` is rejected so values
-    /// cannot be parsed as Git options.
+    /// URLs, URLs whose transport is not a [`GitTransport`], branch names
+    /// failing `git check-ref-format` style rules, and commits that are not
+    /// full lowercase hashes. Leading `-` is rejected so values cannot be
+    /// parsed as Git options.
     pub fn validate(&self, path: &str, errors: &mut Vec<ValidationError>) {
         if [Some(&self.url), Some(&self.branch), self.commit.as_ref()]
             .into_iter()
@@ -109,6 +173,13 @@ impl GitRepository {
                 ApiErrorCode::GitRepositoryInvalid,
                 path,
                 "repository URL must be a nonempty Git location",
+            ));
+        }
+        if let Err(error) = GitTransport::of(&self.url) {
+            errors.push(ValidationError::new(
+                ApiErrorCode::GitTransportNotAllowed,
+                path,
+                error.to_string(),
             ));
         }
         if let Err(invalid) = crate::TrackedBranch::new(self.branch.clone(), self.commit.clone()) {

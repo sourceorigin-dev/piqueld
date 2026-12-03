@@ -18,6 +18,9 @@ commit.
   [permissions](../accounts/permissions.md#grants).
 - The host can reach the repository. Public repositories work as they are;
   private ones need [an SSH key](#build-from-a-private-repository).
+- The repository's URL is an `https://` or `ssh://` URL, the
+  `user@host:path` form of an SSH URL, or a `file://` URL or path on the
+  host. piqueld refuses `git://` and `http://` URLs, which aren't encrypted.
 - The host's `docker` command has the Buildx plugin, which builds the images.
 - You trust the repository. Its Dockerfile's instructions run on the host's
   Docker engine, or on the [build machine](build-machine.md) if the host has
@@ -374,6 +377,15 @@ prints the earlier part.
 - **Validation fails with `git_credentials_inline`.** The repository URL is an
   HTTP or HTTPS URL with a user name or token in it, or has a password. Use an
   SSH URL, such as `git@github.com:example/notes.git`, and a key instead.
+- **Validation fails with `git_transport_not_allowed`.** The repository URL
+  starts with `git://`, `http://` or another scheme piqueld doesn't accept.
+  Anyone between the host and the server could replace the code such a URL
+  fetches. Use the repository's `https://` or SSH URL. A scheme is written
+  in lower case.
+- **The build output says `transport 'http' not allowed`,** or names `git`.
+  A rule in the daemon user's `~/.gitconfig` rewrites the repository's URL
+  to an unencrypted one, which Git refuses. Rewrite it to an `https://` or
+  SSH URL instead.
 - **The deployment fails with `builder_unavailable`.** The host has a [build
   machine](../reference/configuration.md#build-machine), and could not reach
   its BuildKit daemon or its registry. Start them, then deploy again, or run

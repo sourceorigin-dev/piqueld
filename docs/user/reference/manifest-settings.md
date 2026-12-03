@@ -342,7 +342,7 @@ Full commit hash to check out instead of the branch's head.
 
 Type: string. Required.
 
-Clone URL or local path of the repository. It can't contain credentials.
+Where Git reaches the repository: an `https://` or `ssh://` URL, `user@host:path`, or a `file://` URL or path on the daemon's host. It can't contain credentials.
 
 ## `[spec.manifest.sync]` table
 
@@ -841,7 +841,7 @@ Full commit hash to check out instead of the branch's head.
 
 Type: string. Required.
 
-Clone URL or local path of the repository. It can't contain credentials.
+Where Git reaches the repository: an `https://` or `ssh://` URL, `user@host:path`, or a `file://` URL or path on the daemon's host. It can't contain credentials.
 
 ## `[[spec.volumes]]` table
 

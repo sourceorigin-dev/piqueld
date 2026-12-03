@@ -601,6 +601,7 @@
           "image_invalid",
           "git_credentials_inline",
           "git_repository_invalid",
+          "git_transport_not_allowed",
           "git_branch_invalid",
           "git_commit_invalid",
           "repository_path_invalid",
@@ -9030,7 +9031,7 @@
             "type": "string"
           },
           "url": {
-            "description": "Clone URL or local path of the repository. It can't contain\ncredentials.",
+            "description": "Where Git reaches the repository: an `https://` or `ssh://` URL,\n`user@host:path`, or a `file://` URL or path on the daemon's host.\nIt can't contain credentials.",
             "type": "string"
           }
         },

@@ -7,7 +7,7 @@ pub(crate) mod snapshot;
 
 pub use error::{GitError, ModeError};
 use piqueld_core::api::BranchState;
-use piqueld_core::manifest::{GitRepository, valid_repository_path};
+use piqueld_core::manifest::{GitRepository, GitTransport, valid_repository_path};
 use piqueld_core::wait;
 use piqueld_core::{GitCommit, ValidationErrors};
 use std::path::{Path, PathBuf};
@@ -684,7 +684,7 @@ impl Checkout {
         let mut command = Command::new("git");
         command
             .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_ALLOW_PROTOCOL", "file:git:http:https:ssh")
+            .env("GIT_ALLOW_PROTOCOL", GitTransport::allow_protocol())
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GCM_INTERACTIVE", "never")
             .env("GIT_ALLOC_LIMIT", Self::ALLOC_LIMIT);
