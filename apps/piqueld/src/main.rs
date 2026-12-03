@@ -98,6 +98,14 @@ async fn main() -> Result<()> {
             }
             Ok(())
         }
+        Some(Command::Update {
+            action,
+            version,
+            from,
+        }) => {
+            args.update(action.as_ref(), version.as_deref(), from.as_deref())
+                .await
+        }
         None => {
             let config = load_config(args.config.as_deref())?;
             let telemetry =
