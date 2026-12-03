@@ -89,8 +89,9 @@ Each binary knows its version, and the commit it was built from and when
 that commit was made, which `piquelctl status` shows. The dashboard shows the
 version and the commit.
 `piqueld_core::version` reads them at compile time from `PIQUELD_BUILD_*`
-variables: `cargo xtask dist` and the Nix packages set the commit, and the
-release workflow sets the channel, `stable`. A build without them, such as
+variables: `cargo xtask dist` and the Nix packages set the commit, and
+`cargo xtask dist` passes on `PIQUELD_BUILD_CHANNEL`, the channel. A build
+without them, such as
 `cargo install` or a development build, knows only its version.
 
 `just dist`, which runs `cargo xtask dist`, builds them into `target/dist`. It
@@ -112,10 +113,42 @@ reads the archive from `PIQUELD_RELEASE_URL` there, instead of the release.
 
 The release workflow,
 [`.github/workflows/release.yml`](https://github.com/sourceorigin-dev/piqueld/blob/main/.github/workflows/release.yml),
-runs on each `v<version>` tag. It builds the archive and creates the GitHub
-release with it, with notes listing the pull requests merged since the
-previous release. The release is published only once its files are uploaded,
-so the script always finds the latest release's archive.
+runs on each `v<version>` tag. It builds the archive with `cargo xtask dist`,
+with `PIQUELD_BUILD_CHANNEL=stable`, and creates the GitHub release with it,
+with notes listing the pull requests merged since the previous stable
+release. The release is published only once its files are uploaded,
+so the script always finds the latest release's archive. Nothing edits a
+published release afterwards, so the repository can make releases immutable.
+
+## Channels
+
+An installation follows a release channel, whose newest build it checks for:
+**stable**, the versions a maintainer releases, as below.
+
+Each channel has two pointers to its newest build, which the workflow that
+publishes a build moves, through
+[`.github/actions/channel`](https://github.com/sourceorigin-dev/piqueld/blob/main/.github/actions/channel/action.yml):
+
+- Its **tag**, `stable`, which [NixOS
+  flakes](../user/reference/nixos.md#follow-a-channel) follow. Tags, not
+  branches: GitHub refuses the workflow's token a branch update whose commits
+  change workflows. The token can't move a tag across such commits either,
+  so the action deletes the tag and creates it again: if creating it fails,
+  the channel has no tag until a run succeeds. They move, so fetch them with
+  `git fetch --tags --force`.
+- Its **feed**, `stable.json` on the orphan `channels` branch, at
+  `https://raw.githubusercontent.com/sourceorigin-dev/piqueld/channels/stable.json`
+  (`piqueld_core::version::FEEDS_URL`). `cargo xtask dist` writes it for the
+  channel `PIQUELD_BUILD_CHANNEL` names: the build's version, commit, commit
+  time and channel, its release page, and its archive's URL. The action adds
+  the archive's SHA-256 from the published release's `SHA256SUMS`, so the
+  feed names the archive users download even when a rerun rebuilt it, then
+  commits the feed, last. A rerun of an older build than the feed names, such
+  as of an old release's workflow, moves neither pointer. Feeds live on a branch, not on a release, as a
+  release's files can't change once releases are immutable.
+
+A channel has neither pointer until its first build is published: the first
+release after 0.1.0.
 
 ## Set up publishing
 
@@ -186,8 +219,11 @@ and the [GitHub CLI](https://cli.github.com) signed in to the repository.
 5. Wait for the tag's
    [release workflow](https://github.com/sourceorigin-dev/piqueld/actions/workflows/release.yml)
    to build the release binaries and create the GitHub release, which takes
-   about as long as the `install` job of the release checks. For a release that breaks existing
-   setups, then edit the release on GitHub to say how to upgrade.
+   about as long as the `install` job of the release checks. It then makes the
+   version the stable [channel's](#channels) newest build. If that last step
+   fails, rerun the workflow: it keeps the published release and only moves
+   the channel's pointers. For a release that breaks existing setups, then
+   edit the release on GitHub to say how to upgrade.
 
 ## Check that it works
 
