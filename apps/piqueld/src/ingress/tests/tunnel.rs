@@ -65,7 +65,13 @@ async fn cloudflared_forwards_everything_to_the_tunnel_listener_without_privileg
     assert_eq!(spec["Image"], super::super::CLOUDFLARED_IMAGE);
     assert_eq!(
         spec["Cmd"],
-        json!(["tunnel", "--config", "/etc/cloudflared/config.json", "run"])
+        json!([
+            "tunnel",
+            "--config",
+            "/etc/cloudflared/config.json",
+            "run",
+            "--post-quantum"
+        ])
     );
     let host = &spec["HostConfig"];
     assert_eq!(host["NetworkMode"], json!(gateway));

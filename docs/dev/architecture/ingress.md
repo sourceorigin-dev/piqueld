@@ -263,6 +263,9 @@ isn't meant to run: once ingress is disabled, even when Docker fails, or once
 the tunnel is disabled and the gateway has converged in direct mode again.
 
 `cloudflared` runs on the edge network only, with the shared hardening above.
+It runs with `--post-quantum`, so it offers Cloudflare only hybrid
+post-quantum key agreements, over QUIC and over HTTP/2, its fallback, alike:
+a handshake that can't use one fails.
 A credentials fingerprint is part of its spec hash, so new credentials replace
 it. Changes are `ingress_start_tunnel` journal actions, and its logs are
 relayed at info level. Its metrics listen on the container's loopback,
