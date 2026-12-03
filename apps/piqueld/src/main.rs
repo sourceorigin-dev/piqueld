@@ -106,9 +106,15 @@ async fn main() -> Result<()> {
             action,
             version,
             from,
+            request,
         }) => {
-            args.update(action.as_ref(), version.as_deref(), from.as_deref())
-                .await
+            args.update(
+                action.as_ref(),
+                version.as_deref(),
+                from.as_deref(),
+                request.as_deref(),
+            )
+            .await
         }
         None => {
             let config = load_config(args.config.as_deref(), DaemonConfig::load)?;

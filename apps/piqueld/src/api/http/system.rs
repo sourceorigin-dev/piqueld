@@ -9,7 +9,9 @@ use axum::{
 };
 use piqueld_core::ApiErrorCode;
 use piqueld_core::access::{AppPermission, GlobalPermission};
-use piqueld_core::api::{BuilderCheck, DnsStatus, Envelope, SystemStatus, UpdateStatus};
+use piqueld_core::api::{
+    BuilderCheck, DnsStatus, Envelope, SystemStatus, UpdateAction, UpdateStatus,
+};
 
 use super::access::Audited;
 use super::{ApiError, ApiJson, ApiPath, ApiState, ok, openapi::ApiErrors};
@@ -129,8 +131,8 @@ pub(super) async fn updates(State(state): State<ApiState>) -> impl IntoResponse 
 /// Checks the release channel for a newer build now.
 ///
 /// The first time it finds one, it notifies `update_available`. A feed it
-/// can't read is the status's `error`, not a failed request. piqueld never
-/// installs an update.
+/// can't read is the status's `error`, not a failed request. It installs
+/// nothing: `POST /api/v1/system/updates/apply` does.
 #[utoipa::path(
     post,
     path = "/api/v1/system/updates/check",
@@ -142,6 +144,46 @@ pub(super) async fn updates(State(state): State<ApiState>) -> impl IntoResponse 
 )]
 pub(super) async fn check_for_updates(State(state): State<ApiState>) -> Result<Response, ApiError> {
     Ok(ok(state.check_for_updates().await?).into_response())
+}
+
+/// Installs the channel's newer build on this host, through the updater,
+/// which restarts piqueld on it.
+///
+/// Only where the install script set piqueld up; 409 `update_unavailable`
+/// elsewhere, or without a newer build, and `update_running` while an update
+/// or rollback runs. The status's `run` follows it.
+#[utoipa::path(
+    post,
+    path = "/api/v1/system/updates/apply",
+    operation_id = "applyUpdate",
+    summary = "Install the newer build",
+    responses(
+        (status = 200, description = "Requested", body = Envelope<UpdateStatus>),
+        ApiErrors<409>,
+    )
+)]
+pub(super) async fn apply_update(State(state): State<ApiState>) -> Result<Response, ApiError> {
+    Ok(ok(state.request_update(UpdateAction::Update)?).into_response())
+}
+
+/// Returns to the build the last update replaced, through the updater,
+/// which restarts piqueld on it.
+///
+/// Only where the install script set piqueld up; 409 `update_unavailable`
+/// elsewhere, or without a previous build, and `update_running` while an
+/// update or rollback runs. The status's `run` follows it.
+#[utoipa::path(
+    post,
+    path = "/api/v1/system/updates/rollback",
+    operation_id = "rollbackUpdate",
+    summary = "Return to the previous build",
+    responses(
+        (status = 200, description = "Requested", body = Envelope<UpdateStatus>),
+        ApiErrors<409>,
+    )
+)]
+pub(super) async fn rollback_update(State(state): State<ApiState>) -> Result<Response, ApiError> {
+    Ok(ok(state.request_update(UpdateAction::Rollback)?).into_response())
 }
 
 /// Static liveness body: `{"status":"ok"}`.
