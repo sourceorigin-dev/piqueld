@@ -146,7 +146,7 @@ jobs:
       # sg runs it with the piqueld group the script added.
       - run: sg piqueld -c 'piquelctl setup-link'
       # `piqueld update` from a directory, as offline: to a second build, back
-      # with a rollback the daemon's API asks for, which the update units
+      # with a rollback piquelctl asks the daemon for, which the update units
       # run, then to a build that passes check-config but doesn't start.
       - name: Update, roll back, and recover from a build that doesn't start
         run: |
@@ -163,12 +163,7 @@ jobs:
           sudo piqueld update --version "$version-next" --from "$PWD/next"
           test "$(current)" = "$version-next"
           sudo piquelctl status
-          sudo curl --silent --show-error --fail --request POST \
-            --unix-socket /run/piqueld/piqueld.sock http://localhost/api/v1/system/updates/rollback
-          for _ in $(seq 90); do
-            [ "$(current)" = "$version" ] && sudo piquelctl status >/dev/null 2>&1 && break
-            sleep 2
-          done
+          sudo piquelctl update rollback
           test "$(current)" = "$version"
           sudo piquelctl status
           mkdir -p broken/files

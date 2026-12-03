@@ -449,10 +449,10 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: BuilderCommand,
     },
-    /// Check for newer piqueld builds on the daemon's release channel.
+    /// Check for, install and roll back piqueld updates.
     ///
-    /// piqueld only checks: install a newer build the way you installed it.
-    /// Choose the channel with `piquelctl settings set updates.channel`.
+    /// piqueld never updates on its own. Choose the channel with `piquelctl
+    /// settings set updates.channel`.
     Update {
         /// The update operation to run.
         #[command(subcommand)]
@@ -534,6 +534,21 @@ pub(crate) enum UpdateCommand {
     /// Exits 6 when the check couldn't read the channel's feed. Needs
     /// `system:operate`.
     Check,
+    /// Install the channel's newer build on the daemon's host, then wait
+    /// while piqueld restarts on it.
+    ///
+    /// Only where the install script set piqueld up; elsewhere, update it
+    /// the way you installed it. If the daemon doesn't start on the build,
+    /// the host goes back to the one it ran. Exits 6 when the update fails.
+    /// Needs `system:operate`.
+    Apply,
+    /// Return to the build the last update replaced, then wait while
+    /// piqueld restarts on it.
+    ///
+    /// Refused when the build you run updated the database; see `piqueld
+    /// update rollback`. Exits 6 when the rollback fails. Needs
+    /// `system:operate`.
+    Rollback,
 }
 
 /// `piquelctl dns` subcommands.
