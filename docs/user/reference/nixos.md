@@ -12,13 +12,16 @@ Import the flake module and enable the service:
 
 ## Follow a channel
 
-The flake's `stable` tag points at the latest release. Follow it with your
-flake's input, and update to its newest build with `nix flake update piqueld`,
-then rebuild:
+The flake's `stable` and `nightly` tags each point at their channel's newest
+build: the latest release, or the latest nightly build of `main`. Follow one
+with your flake's input, and update to its newest build with
+`nix flake update piqueld`, then rebuild:
 
 ```nix
 {
   inputs.piqueld.url = "github:sourceorigin-dev/piqueld/stable";
+  # Or the nightly builds of main:
+  # inputs.piqueld.url = "github:sourceorigin-dev/piqueld/nightly";
 }
 ```
 

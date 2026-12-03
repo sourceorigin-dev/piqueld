@@ -1,6 +1,8 @@
 # Release builds of piqueld, checked after merging instead of before: `nix`,
-# `package` (publish --dry-run) and `install` (dist, then install.sh). What
-# they cover, when they run and the cache notes are in docs/dev/validation.md.
+# `package` (publish --dry-run) and `install` (dist, then install.sh). The
+# midnight run on main also publishes the build `install` checked as the
+# nightly channel's (`nightly`). What they cover, when they run and the cache
+# notes are in docs/dev/validation.md.
 
 name: Release checks
 
@@ -30,13 +32,20 @@ on:
       - .github/workflows/release-checks.yml
       - .github/actions/report/**
   schedule:
-    - cron: "0 4 * * *"
+    - cron: "0 0 * * *"
   workflow_dispatch:
+    inputs:
+      nightly:
+        description: Build a nightly; on main, also publish it.
+        type: boolean
+        default: false
 
-# Only a branch's latest commit matters; other branches leave main's alone.
+# Only a branch's latest commit matters; other branches leave main's alone. A
+# nightly run is never cancelled, nor cancels the others, so a push can't stop
+# it publishing.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}${{ (github.event_name == 'schedule' || inputs.nightly) && '-nightly' || '' }}
+  cancel-in-progress: ${{ !(github.event_name == 'schedule' || inputs.nightly) }}
 
 permissions:
   contents: read
@@ -120,9 +129,13 @@ jobs:
           shared-key: dist
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo xtask dist
+        env:
+          PIQUELD_BUILD_CHANNEL: ${{ (github.event_name == 'schedule' || inputs.nightly) && 'nightly' || '' }}
       - name: Install with install.sh, then update
         run: |
-          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          archive=$(basename target/dist/piqueld-*-x86_64-linux.tar.gz)
+          version=${archive#piqueld-}
+          version=${version%-x86_64-linux.tar.gz}
           for run in install update; do
             echo "::group::$run"
             PIQUELD_VERSION="$version" PIQUELD_RELEASE_URL="file://$PWD/target/dist" sh apps/site/install.sh --yes
@@ -135,11 +148,49 @@ jobs:
       - name: Show the daemon's logs
         if: failure()
         run: sudo journalctl --unit piqueld --no-pager
+      - if: github.event_name == 'schedule' || inputs.nightly
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: nightly
+          path: target/dist
+          retention-days: 3
+
+  # Publishes the nightly the install job built and installed
+  # (.github/actions/nightly). One nightly publish runs at a time, here or in
+  # the release workflow, so the channel's pointers name the newest commit.
+  nightly:
+    name: nightly
+    needs: [nix, package, install]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.nightly)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: nightly-channel
+      cancel-in-progress: false
+    permissions:
+      # Creates the release, and moves the nightly tag and feed.
+      contents: write
+      # Signs and stores the build provenance attestation.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nightly
+          path: target/dist
+      - uses: ./.github/actions/nightly
+        with:
+          commit: ${{ github.sha }}
+          token: ${{ github.token }}
 
   # Keeps an issue open while main fails a release check.
   report:
     name: report
-    needs: [nix, package, install]
+    needs: [nix, package, install, nightly]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
