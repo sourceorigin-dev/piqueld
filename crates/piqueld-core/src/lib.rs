@@ -19,6 +19,7 @@ mod identity;
 mod images;
 pub mod json_schema;
 pub mod links;
+pub mod machines;
 pub mod manifest;
 pub mod names;
 pub mod observability;

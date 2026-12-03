@@ -477,3 +477,20 @@ fn pinned_settings_refuse_numbers_that_arent_finite() {
         "{error:?}"
     );
 }
+
+/// The Swarm address must be one other machines reach.
+#[test]
+fn the_swarm_address_is_one_other_machines_reach() {
+    let config = DaemonConfig::from_toml("[docker]\nswarm_address = '100.64.0.1'")
+        .expect("a tailnet address is reachable");
+    assert_eq!(config.docker.swarm_address, "100.64.0.1".parse().ok());
+    for address in ["127.0.0.1", "0.0.0.0", "::1"] {
+        assert!(
+            matches!(
+                DaemonConfig::from_toml(&format!("[docker]\nswarm_address = '{address}'")),
+                Err(ConfigError::Invalid(_))
+            ),
+            "accepted {address}"
+        );
+    }
+}

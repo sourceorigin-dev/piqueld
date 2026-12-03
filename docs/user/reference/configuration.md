@@ -55,7 +55,7 @@ terminal or the systemd journal, JSON elsewhere.
 The daemon serves its API and dashboard even while Docker is down, not yet
 started (its socket missing), or not a Swarm manager. Reconciliation, image
 cleanup and ingress start once Docker answers
-as a single-node Swarm manager, retried with backoff up to 10 seconds apart and
+as its Swarm's only manager, retried with backoff up to 10 seconds apart and
 journaled as an `ensure_swarm` action. Until then requested deployments wait.
 Readiness probes Docker and Swarm directly, so once they recover it can report
 ready up to 10 seconds before deployments resume.
@@ -142,6 +142,38 @@ and `cargo install piqueld` install embeds it; one built from a checkout
 embeds it only with the `embedded-ui` cargo feature. It is served on the TCP
 listener only, so a TCP listen mode must be enabled to reach it; the Unix API
 socket serves the API alone.
+
+## Machines
+
+The host is its Swarm's only manager. Other machines join it as workers, and
+are managed as [machines](../operations/machines.md), from the dashboard,
+`piquelctl machine` or the API, not in this file.
+
+```toml
+[docker]
+swarm_address = "100.64.0.1"
+```
+
+[`docker.swarm_address`](configuration-settings.md#dockerswarm_address) is
+where the Swarm listens and what it advertises to the machines, such as the
+host's tailnet address. Without it, piqueld initializes the Swarm on
+127.0.0.1, where no other machine can join. Swarm can't move a manager to
+another address, so a Swarm initialized on another one must be re-created,
+with the daemon stopped and as its user:
+
+```console
+piqueld --config /etc/piqueld/config.toml swarm recreate --yes
+```
+
+**This restarts every application.** It deletes every service, network,
+secret and config of the Swarm, keeping volumes and images, and the daemon
+deploys them all again once it starts. Until then, the daemon logs a warning
+at startup, and the dashboard's **Machines** page shows the problem.
+
+Before each change, the daemon checks the Swarm: any node other than itself
+must be a worker labelled as a machine. It labels a machine's node itself, by
+asking the machine's Docker Engine for its node ID. Any other node fails
+deployments with `swarm_topology_unsupported`.
 
 ## Previews
 

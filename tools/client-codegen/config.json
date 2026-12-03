@@ -724,6 +724,21 @@
       "schema": "AttachVolumeRequest",
       "name": "AttachVolumeRequest",
       "rustType": "piqueld_core::api::AttachVolumeRequest"
+    },
+    {
+      "schema": "Envelope_Machines",
+      "name": "EnvelopeMachines",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::Machines>"
+    },
+    {
+      "schema": "Envelope_Machine",
+      "name": "EnvelopeMachine",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::machines::Machine>"
+    },
+    {
+      "schema": "MachineSettings",
+      "name": "MachineSettings",
+      "rustType": "piqueld_core::machines::MachineSettings"
     }
   ]
 }

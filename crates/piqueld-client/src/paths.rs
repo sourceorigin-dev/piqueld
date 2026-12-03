@@ -221,6 +221,12 @@ pub fn delete_environment_secret(id: &str, name: &str) -> String {
     )
 }
 
+/// `DELETE /api/v1/system/machines/{name}`
+#[must_use]
+pub fn delete_machine(name: &str) -> String {
+    format!("/api/v1/system/machines/{name}", name = encode_path(name))
+}
+
 /// `DELETE /api/v1/notifications/destinations/{name}`
 #[must_use]
 pub fn delete_notification_destination(name: &str) -> String {
@@ -439,6 +445,12 @@ pub fn list_events() -> String {
     String::from("/api/v1/events")
 }
 
+/// `GET /api/v1/system/machines`
+#[must_use]
+pub fn list_machines() -> String {
+    String::from("/api/v1/system/machines")
+}
+
 /// `GET /api/v1/applications/{id}/previews`
 #[must_use]
 pub fn list_previews(id: &str) -> String {
@@ -513,6 +525,12 @@ pub fn put_application_secret(id: &str, name: &str) -> String {
         id = encode_path(id),
         name = encode_path(name)
     )
+}
+
+/// `PUT /api/v1/system/machines/{name}`
+#[must_use]
+pub fn put_machine(name: &str) -> String {
+    format!("/api/v1/system/machines/{name}", name = encode_path(name))
 }
 
 /// `PUT /api/v1/notifications/destinations/{name}`

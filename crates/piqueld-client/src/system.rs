@@ -2,10 +2,15 @@
 pub use piqueld_core::api::{
     BuilderCheck, BuilderStatus, BuiltOn, CertificateStatus, CheckStatus, DependencyStatus,
     DnsProviderStatus, DnsRecordState, DnsRecords, DnsStatus, HostConfiguration, ImageStatus,
-    IngressStatus, PrivateIngressStatus, Pruning, PublicIngressStatus, ReadinessStatus,
-    RegistryImageStatus, RouteState, RouteStatus, Setting, SettingChange, SettingKind,
-    SettingSource, SnapshotLimits, SystemCheck, SystemCheckId, SystemChecks, SystemStatus,
-    TailnetStatus, TelemetryDestinationStatus, TelemetryReceiver, TelemetryStatus,
+    IngressStatus, MachineHealth, MachineView, Machines, NodeState, PrivateIngressStatus, Pruning,
+    PublicIngressStatus, ReadinessStatus, RegistryImageStatus, RouteState, RouteStatus, Setting,
+    SettingChange, SettingKind, SettingSource, SnapshotLimits, SwarmAddress, SystemCheck,
+    SystemCheckId, SystemChecks, SystemStatus, TailnetStatus, TelemetryDestinationStatus,
+    TelemetryReceiver, TelemetryStatus,
+};
+
+pub use piqueld_core::machines::{
+    Machine, MachineName, MachineSettings, MachineState, PreviewCapacity,
 };
 
 use crate::{Client, ClientError, client::EnvelopedCall};
@@ -68,6 +73,34 @@ impl Client {
     /// `setting_unknown` and `setting_configured`.
     pub async fn reset_setting(&self, key: &str) -> Result<Setting, ClientError> {
         self.generated.reset_setting(key).data().await
+    }
+
+    /// Lists every machine with its health, and the Swarm's address.
+    /// # Errors
+    /// Returns transport, decoding or API errors.
+    pub async fn machines(&self) -> Result<Machines, ClientError> {
+        self.generated.list_machines().data().await
+    }
+
+    /// Adds the machine `name`, or replaces its settings, which apply at
+    /// once.
+    /// # Errors
+    /// Returns transport, decoding or API errors, including
+    /// `machine_invalid`.
+    pub async fn put_machine(
+        &self,
+        name: &str,
+        settings: &MachineSettings,
+    ) -> Result<Machine, ClientError> {
+        self.generated.put_machine(name, settings).data().await
+    }
+
+    /// Removes the machine `name`.
+    /// # Errors
+    /// Returns transport, decoding or API errors, including
+    /// `machine_protected` for the host.
+    pub async fn delete_machine(&self, name: &str) -> Result<(), ClientError> {
+        self.generated.delete_machine(name).data().await.map(drop)
     }
 
     /// Checks the installation's health without changing it.

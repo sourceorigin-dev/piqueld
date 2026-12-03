@@ -34,6 +34,9 @@ report!(StatusReport<'_> as SystemStatus = status, self, out, {
     if let Some(builder) = &s.builder {
         builder.render_human(out)?;
     }
+    if let Some(machines) = &s.machines {
+        machines.render_human(out)?;
+    }
     s.images.render_human(out)?;
     let tailnet = &s.tailscale;
     if tailnet.enabled {

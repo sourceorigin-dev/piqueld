@@ -1,8 +1,7 @@
-//! Raw Docker Engine API requests over the engine's Unix socket, for what Bollard
-//! cannot express, and the errors they return.
+//! Raw Docker Engine API requests over the engine's Unix socket or TCP, for
+//! what Bollard cannot express, and the errors they return.
 use super::{
-    Arc, BollardDocker, BollardResult, Docker, DockerError, ListNodesOptions, Path, ResourceKind,
-    ServiceSpec,
+    Arc, BollardDocker, Docker, DockerError, EngineAddress, Path, ResourceKind, ServiceSpec,
 };
 use futures_util::TryStreamExt as _;
 use http_body_util::{BodyExt, Full, Limited};
@@ -10,7 +9,11 @@ use hyper::{Method, Request, StatusCode, body::Bytes, header};
 use hyper_util::rt::TokioIo;
 use piqueld_core::wait;
 use std::time::Duration;
-use tokio::net::UnixStream;
+use tokio::net::{TcpStream, UnixStream};
+
+/// A connection to an engine, over its Unix socket or TCP.
+trait EngineStream: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send {}
+impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send> EngineStream for T {}
 
 /// Largest service response read: a valid API request may be 2 MiB, and Docker
 /// adds service metadata around that specification when it is inspected.
@@ -149,11 +152,25 @@ impl BollardDocker {
         socket
             .to_str()
             .ok_or(DockerError::Unavailable("connect to Docker Engine"))?;
-        Ok(Self {
+        Ok(Self::at(EngineAddress::Socket(Arc::from(socket))))
+    }
+
+    /// Opens a connection handle to another machine's engine at
+    /// `endpoint`. Nothing connects until the first request.
+    #[must_use]
+    pub fn connect_tcp(endpoint: piqueld_core::machines::TcpEndpoint) -> Self {
+        Self::at(EngineAddress::Tcp(endpoint))
+    }
+
+    /// A handle to the engine at `address`, without a build machine or
+    /// other machines.
+    fn at(address: EngineAddress) -> Self {
+        Self {
             docker: Arc::default(),
-            socket: Arc::from(socket),
+            address,
             builder: None,
-        })
+            nodes: Arc::default(),
+        }
     }
 
     /// Builds images on `builder`'s build machine instead of the engine.
@@ -193,15 +210,20 @@ impl BollardDocker {
         if let Some(docker) = self.docker.get() {
             return Ok(docker);
         }
-        let socket = self
-            .socket
-            .to_str()
-            .ok_or(DockerError::Unavailable("connect to Docker Engine"))?;
-        let docker = Docker::connect_with_unix(
-            socket,
-            BOLLARD_HEADER_TIMEOUT_SECS,
-            bollard::API_DEFAULT_VERSION,
-        )
+        let docker = match &self.address {
+            EngineAddress::Socket(socket) => Docker::connect_with_unix(
+                socket
+                    .to_str()
+                    .ok_or(DockerError::Unavailable("connect to Docker Engine"))?,
+                BOLLARD_HEADER_TIMEOUT_SECS,
+                bollard::API_DEFAULT_VERSION,
+            ),
+            EngineAddress::Tcp(endpoint) => Docker::connect_with_http(
+                &endpoint.to_string(),
+                BOLLARD_HEADER_TIMEOUT_SECS,
+                bollard::API_DEFAULT_VERSION,
+            ),
+        }
         .map_err(|error| DockerError::unavailable("connect to Docker Engine", error))?;
         Ok(self.docker.get_or_init(|| docker))
     }
@@ -299,10 +321,20 @@ impl BollardDocker {
     ) -> Result<T, WireError> {
         let deadline = tokio::time::Instant::now() + SERVICE_REQUEST_TIMEOUT;
         let connect = "connect to Docker Engine";
-        let stream = tokio::time::timeout_at(deadline, UnixStream::connect(self.socket.as_ref()))
-            .await
-            .map_err(|source| DockerError::unavailable(connect, source))?
-            .map_err(|source| DockerError::unavailable(connect, source))?;
+        let stream: Box<dyn EngineStream> = match &self.address {
+            EngineAddress::Socket(socket) => Box::new(
+                tokio::time::timeout_at(deadline, UnixStream::connect(socket.as_ref()))
+                    .await
+                    .map_err(|source| DockerError::unavailable(connect, source))?
+                    .map_err(|source| DockerError::unavailable(connect, source))?,
+            ),
+            EngineAddress::Tcp(endpoint) => Box::new(
+                tokio::time::timeout_at(deadline, TcpStream::connect(endpoint.address()))
+                    .await
+                    .map_err(|source| DockerError::unavailable(connect, source))?
+                    .map_err(|source| DockerError::unavailable(connect, source))?,
+            ),
+        };
         let open = "open Docker connection";
         let (mut sender, connection) = tokio::time::timeout_at(
             deadline,
@@ -530,20 +562,6 @@ impl BollardDocker {
         }
     }
 
-    /// Fetches the local nodes and rejects anything other than one ready,
-    /// reachable, active manager.
-    pub(super) async fn validate_single_node_manager(&self) -> Result<(), DockerError> {
-        let nodes = self
-            .client()?
-            .list_nodes(None::<ListNodesOptions>)
-            .await
-            .or_request("list Swarm nodes")?;
-        if !Self::single_node_manager(&nodes) {
-            return Err(DockerError::IncompatibleSwarm);
-        }
-        Ok(())
-    }
-
     /// Reads the daemon's Swarm membership, labelling failures with `operation`.
     pub(super) async fn swarm_info(
         &self,
@@ -626,22 +644,6 @@ impl BollardDocker {
             .node_id
             .filter(|id| !id.is_empty())
             .ok_or(DockerError::Request("read local Swarm node identity"))
-    }
-
-    /// Returns whether Docker reports exactly one ready, reachable manager.
-    pub(super) fn single_node_manager(nodes: &[bollard::models::Node]) -> bool {
-        nodes.len() == 1
-            && nodes[0].spec.as_ref().and_then(|spec| spec.role)
-                == Some(bollard::models::NodeSpecRoleEnum::MANAGER)
-            && nodes[0].spec.as_ref().and_then(|spec| spec.availability)
-                == Some(bollard::models::NodeSpecAvailabilityEnum::ACTIVE)
-            && nodes[0].status.as_ref().and_then(|status| status.state)
-                == Some(bollard::models::NodeState::READY)
-            && nodes[0]
-                .manager_status
-                .as_ref()
-                .and_then(|status| status.reachability)
-                == Some(bollard::models::Reachability::REACHABLE)
     }
 }
 

@@ -432,6 +432,16 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: Option<crate::settings::SettingsCommand>,
     },
+    /// Show and change the machines previews run on: the host and the other
+    /// machines of its Swarm.
+    ///
+    /// Each machine has a priority, a state, a capacity for previews, and
+    /// whether it alerts when it's unavailable. `machine` alone lists them.
+    Machine {
+        /// The machine operation to run; none lists them.
+        #[command(subcommand)]
+        command: Option<crate::machines::MachineCommand>,
+    },
     /// Check this CLI's connection and the installation's health.
     ///
     /// Shows the resolved endpoint and credential, then each daemon check as

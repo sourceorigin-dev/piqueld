@@ -11,7 +11,8 @@
 //! registry.example.ts.net:5000/piqueld@sha256:<64 hex>
 //! ```
 use crate::command::CommandError;
-use piqueld_core::build_machine::{BuilderEndpoint, RemoteBuild};
+use piqueld_core::build_machine::RemoteBuild;
+use piqueld_core::machines::TcpEndpoint;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::process::Command;
@@ -78,7 +79,7 @@ pub struct RemoteBuilder {
     /// Buildx's configuration directory, `<data_dir>/buildx`.
     config: PathBuf,
     /// Where its `BuildKit` daemon listens.
-    pub(super) endpoint: BuilderEndpoint,
+    pub(super) endpoint: TcpEndpoint,
     /// Where the build machine pushes images, and a client of that
     /// registry.
     pub(super) registry: crate::BuildRegistry,
@@ -262,7 +263,7 @@ mod tests {
     fn builder(daemon: SocketAddr, registry: SocketAddr) -> RemoteBuilder {
         RemoteBuilder {
             config: PathBuf::from("/var/lib/piqueld/buildx"),
-            endpoint: BuilderEndpoint::try_from(format!("tcp://{daemon}"))
+            endpoint: TcpEndpoint::try_from(format!("tcp://{daemon}"))
                 .expect("the builder endpoint parses"),
             registry: crate::BuildRegistry::new(
                 BuildRepository::try_from(format!("{registry}/piqueld"))

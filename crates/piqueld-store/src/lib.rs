@@ -49,6 +49,7 @@ mod repository;
 mod restore;
 pub mod secrets;
 pub use restore::RestoreError;
+mod machines;
 mod secret;
 mod settings;
 pub use settings::SettingsState;
@@ -170,6 +171,9 @@ pub enum StoreError {
     /// A daemon setting change was refused.
     #[error(transparent)]
     Setting(#[from] piqueld_core::settings::SettingError),
+    /// A machine change was refused.
+    #[error(transparent)]
+    Machine(#[from] piqueld_core::machines::MachineError),
     /// A delivery retry was refused.
     #[error(transparent)]
     Retry(#[from] RetryError),
@@ -496,6 +500,9 @@ pub struct Store {
     /// installation offers them, and the effective settings, which every
     /// reader reads where it applies them (see [`Store::settings`]).
     settings: tokio::sync::watch::Sender<SettingsState>,
+    /// Every machine, the host included, which every reader reads where it
+    /// applies them (see [`Store::machines`]).
+    machines: tokio::sync::watch::Sender<Vec<piqueld_core::machines::Machine>>,
 
     /// Secret master key file, stored next to the database as `secrets.key`.
     secret_key_path: std::path::PathBuf,
@@ -642,10 +649,12 @@ impl Store {
         }
         Self::optimize_on(&pool).await?;
         let settings = tokio::sync::watch::Sender::new(Self::stored_settings(&pool).await?);
+        let machines = tokio::sync::watch::Sender::new(Self::stored_machines(&pool).await?);
         Ok(Self {
             pool,
             instance_id,
             settings,
+            machines,
 
             secret_key_path: path.with_file_name("secrets.key"),
             writers: std::sync::Arc::default(),

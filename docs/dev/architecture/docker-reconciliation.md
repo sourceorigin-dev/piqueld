@@ -1,6 +1,7 @@
 # Docker reconciliation
 
-The daemon controls one local Docker Engine running a single-node Swarm. It
+The daemon controls one local Docker Engine, its Swarm's only manager, which
+other machines join as workers (`piqueld_docker::nodes`). It
 manages private overlay networks, named volumes, Swarm secrets and configs, and
 replicated services and jobs, verifies ownership before mutations, and retains
 environments' volumes on deletion (deleting a preview removes its own). Service
@@ -12,11 +13,14 @@ can set the order and the monitor window explicitly; observed services whose
 order or monitor differs from the effective setting are updated with `rollout`
 drift. Tasks are pinned
 to the local manager's immutable node ID so local images and volumes cannot move
-to a subsequently joined node. Preparation, job starts, and resource creation or
-updates recheck the supported single-node topology; an unsupported topology blocks
-that work and is retried with backoff after the operator restores it. Observation
-and removals only need the local manager, so status, health, and deletion keep
-working if another node joins. Existing unpinned services acquire the constraint
+to another machine. Preparation, job starts, and resource creation or updates
+recheck the topology (`validate_topology`): every other node must be a worker
+labelled `io.piqueld.node` with a machine's name. A node without the label is
+matched first, by asking each machine's engine for its node ID, and a down node
+a machine left behind when it rejoined is removed. An unsupported topology
+blocks that work and is retried with backoff after the operator restores it.
+Observation and removals only need the local manager, so status, health, and
+deletion keep working if an unknown node joins. Existing unpinned services acquire the constraint
 during their next reconciliation.
 
 The deployable unit is an environment of an application. Every environment

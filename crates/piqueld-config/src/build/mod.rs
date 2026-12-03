@@ -1,7 +1,8 @@
 //! Where images build, this host's Docker Engine or a build machine, and
 //! how many build at once.
 use super::schema_from_raw;
-use piqueld_core::build_machine::{BuildRepository, BuilderEndpoint, RemoteBuild};
+use piqueld_core::build_machine::{BuildRepository, RemoteBuild};
+use piqueld_core::machines::TcpEndpoint;
 use serde::Deserialize;
 use std::num::NonZeroU8;
 
@@ -61,7 +62,7 @@ struct RawBuildConfig {
     /// should be able to reach that port, over a network that encrypts its
     /// traffic, such as a tailnet whose access rules allow nothing else.
     #[schema(value_type = Option<String>)]
-    builder: Option<BuilderEndpoint>,
+    builder: Option<TcpEndpoint>,
     /// The image repository the build machine pushes to and this host pulls
     /// from, as `registry-host[:port]/path`, without a tag. Both reach it
     /// under this name, without credentials, and Docker requires HTTPS of a

@@ -103,8 +103,9 @@ const IMAGE_UNAVAILABLE: &str = "The image was removed and could not be pulled a
 const ENVIRONMENT_PROMOTED: &str = "The environment was made promoted after this deployment was requested, and promoted environments never build. Promote a release into it instead.";
 /// Guidance for a telemetry collector that keeps failing.
 const TELEMETRY_EXPORT: &str = "Check that the collector at telemetry.endpoint is reachable and accepts the configured headers. Records are dropped until it does.";
-/// Guidance for a Docker Engine that is not the manager of a single-node Swarm.
-const SWARM: &str = "Make Docker Engine the active manager of a single-node Swarm. Reconciliation retries once it is.";
+/// Guidance for a Docker Engine that is not the only manager of a Swarm of
+/// machines.
+const SWARM: &str = "Make Docker Engine the only active manager of its Swarm, and every other node a machine. Reconciliation retries once it is.";
 /// Guidance for a build machine the host could not reach.
 const BUILDER_UNAVAILABLE: &str = "Start the build machine and its build registry, and check that this host can reach both, then retry the deployment.";
 /// Guidance for an unreachable Docker Engine.
