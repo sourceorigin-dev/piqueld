@@ -127,6 +127,14 @@
       },
       "type": "object"
     },
+    "Channel": {
+      "description": "A stream of piqueld versions an installation can follow.",
+      "enum": [
+        "stable",
+        "nightly"
+      ],
+      "type": "string"
+    },
     "CheckoutsConfig": {
       "additionalProperties": false,
       "description": "The Git checkouts deployments read manifests from and build sources in,\nunder `<data_dir>/checkouts`.",
@@ -649,6 +657,10 @@
         "snapshots": {
           "$ref": "#/definitions/SnapshotsConfig",
           "description": "Uploads of local worktrees by `piquelctl preview deploy --local`."
+        },
+        "updates": {
+          "$ref": "#/definitions/UpdatesSettings",
+          "description": "Checks for newer piqueld builds, on the release channel's feed under\n`updates.feed_url` in the configuration file."
         }
       },
       "type": "object"
@@ -768,6 +780,39 @@
       },
       "type": "object"
     },
+    "UpdatesConfig": {
+      "additionalProperties": false,
+      "description": "Where piqueld reads its release channels' feeds. The daemon settings\n`updates.check` and `updates.channel` choose whether it checks, and which.",
+      "properties": {
+        "feed_url": {
+          "default": "https://raw.githubusercontent.com/sourceorigin-dev/piqueld/channels",
+          "description": "The HTTP(S) URL of the directory holding the channels' feeds,\n`stable.json` and `nightly.json`, such as a mirror's.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "UpdatesSettings": {
+      "additionalProperties": false,
+      "description": "Checks for newer piqueld builds, on the release channel's feed under\n`updates.feed_url` in the configuration file.",
+      "properties": {
+        "channel": {
+          "default": "stable",
+          "oneOf": [
+            {
+              "$ref": "#/definitions/Channel",
+              "description": "The release channel to follow: `stable`, the versions maintainers\nrelease, or `nightly`, a build of `main` every night. It starts as\nthe channel this build was published on, else `stable`."
+            }
+          ]
+        },
+        "check": {
+          "default": true,
+          "description": "Check the release channel for a newer build every six hours, and at\nonce when this setting or the channel changes. The first check to\nfind one notifies the `update_available` category.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "WhenUnavailable": {
       "description": "What a build does while its build machine can't be reached.",
       "enum": [
@@ -818,6 +863,10 @@
     "telemetry": {
       "$ref": "#/definitions/TelemetryConfig",
       "description": "Export of the daemon's traces, metrics and logs over OTLP."
+    },
+    "updates": {
+      "$ref": "#/definitions/UpdatesConfig",
+      "description": "Where piqueld reads its release channels' feeds."
     }
   },
   "title": "piqueld daemon configuration",

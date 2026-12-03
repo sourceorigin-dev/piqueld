@@ -1,0 +1,97 @@
+# Updating piqueld
+
+piqueld checks for newer versions of itself and tells you when one is out. It
+never updates itself: you choose when to install the update.
+
+## Before you start
+
+Reading the update status needs `system:read`, checking now needs
+`system:operate`, and choosing a channel needs `settings:manage`; see
+[permissions](../accounts/permissions.md).
+
+## Choose a channel
+
+An installation follows one of two release channels:
+
+- **Stable**: the versions the maintainers release. It is the default.
+- **Nightly**: the latest `main`, built every night once its checks pass, and
+  from each release. Nightlies get fixes and features first, and their
+  breaking changes too.
+
+A new installation follows the channel its build was published on, or
+stable. The channel is the [daemon setting](settings.md)
+[`updates.channel`](../reference/daemon-settings.md). Change it on the
+dashboard's **Settings** page, or with `piquelctl`:
+
+```console
+piquelctl settings set updates.channel nightly
+```
+
+While `updates.check` is on, piqueld checks the new channel at once. Moving
+from nightly to stable keeps the nightly you run until stable has a newer
+build: piqueld can't go back to an older version, as each version may update
+its database.
+
+To pin the channel in the daemon's configuration file instead, set it under
+[`[settings.updates]`](settings.md):
+
+```toml
+[settings.updates]
+channel = "nightly"
+```
+
+On NixOS, the flake decides which builds the host gets: follow the channel's
+tag with the piqueld input, and pin the same channel in the module:
+
+```nix
+{
+  inputs.piqueld.url = "github:sourceorigin-dev/piqueld/nightly";
+  # In your NixOS configuration:
+  services.piqueld.daemonSettings.updates.channel = "nightly";
+}
+```
+
+## See whether an update is out
+
+piqueld checks its channel every six hours. When a newer build is out,
+destinations receiving the **Updates** [notification category](notifications.md)
+get one notification for it, and a reminder if it is still the newest once
+piqueld's [history](history.md) no longer holds the first.
+
+[`GET /api/v1/system/updates`](../reference/api.md) returns the version you
+run, the newest build on your channel with its release notes, when piqueld
+last checked, and how to install the update; `POST
+/api/v1/system/updates/check` checks at once.
+
+## Install the update
+
+Read the release notes first: before 1.0, a minor version such as 0.3.0 may
+need changes to your configuration. Then install it the way you installed
+piqueld:
+
+- With the install script, run it for the build piqueld names, with
+  `PIQUELD_VERSION`. Without it, the script installs the newest stable
+  release, which is older than a nightly; see
+  [updating with the script](../getting-started/install.md#update-piqueld).
+- On NixOS, follow the channel's tag with the flake input, as in
+  [choose a channel](#choose-a-channel), update it, then rebuild:
+
+  ```console
+  nix flake update piqueld
+  sudo nixos-rebuild switch
+  ```
+
+The daemon backs up its data before its first start on a new version; see
+[backups and upgrades](backups.md#upgrade).
+
+## Troubleshooting
+
+- **The last check failed.** The update status's `error` says why. piqueld
+  tries again ten minutes later, then less often while it keeps failing.
+  piqueld reads the channel's feed from GitHub, at
+  [`updates.feed_url`](../reference/configuration-settings.md); allow the host
+  to reach `raw.githubusercontent.com` over HTTPS, or point it at a mirror.
+- **You want no checks**, such as on a host without internet access. Turn off
+  the daemon setting `updates.check`, on **Settings** or with
+  `piquelctl settings set updates.check false`. A check through the API still
+  runs on request.

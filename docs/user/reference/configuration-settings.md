@@ -84,6 +84,12 @@ Type: table. Optional.
 
 Export of the daemon's traces, metrics and logs over OTLP.
 
+### `updates`
+
+Type: table. Optional.
+
+Where piqueld reads its release channels' feeds.
+
 ## `[auth]` table
 
 The website's origin.
@@ -400,6 +406,12 @@ Type: table. Optional.
 
 Uploads of local worktrees by `piquelctl preview deploy --local`.
 
+### `settings.updates`
+
+Type: table. Optional.
+
+Checks for newer piqueld builds, on the release channel's feed under `updates.feed_url` in the configuration file.
+
 ## `[settings.auth]` table
 
 API token lifetimes.
@@ -582,6 +594,22 @@ Type: integer of at least 1. Default: `268435456` (256 MiB).
 
 The largest Git bundle one upload may carry, in bytes. Larger uploads fail with `snapshot_too_large`.
 
+## `[settings.updates]` table
+
+Checks for newer piqueld builds, on the release channel's feed under `updates.feed_url` in the configuration file.
+
+### `settings.updates.channel`
+
+Type: `"stable"` or `"nightly"`. Default: `"stable"`.
+
+The release channel to follow: `stable`, the versions maintainers release, or `nightly`, a build of `main` every night. It starts as the channel this build was published on, else `stable`.
+
+### `settings.updates.check`
+
+Type: boolean. Default: `true`.
+
+Check the release channel for a newer build every six hours, and at once when this setting or the channel changes. The first check to find one notifies the `update_available` category.
+
 ## `[tailscale]` table
 
 The daemon's own tailnet node, which serves the website (dashboard and API) over HTTPS with a tailnet certificate. The tailnet needs `MagicDNS` and HTTPS certificates enabled.
@@ -637,6 +665,16 @@ The OTLP/gRPC collector receiving every signal: `https://host[:port]`, `http://h
 Type: [credential file](#credential-file). Optional.
 
 gRPC metadata sent with every export, such as a collector token, one `name: value` per line. Requires `endpoint`.
+
+## `[updates]` table
+
+Where piqueld reads its release channels' feeds. The daemon settings `updates.check` and `updates.channel` choose whether it checks, and which.
+
+### `updates.feed_url`
+
+Type: string. Default: `"https://raw.githubusercontent.com/sourceorigin-dev/piqueld/channels"`.
+
+The HTTP(S) URL of the directory holding the channels' feeds, `stable.json` and `nightly.json`, such as a mirror's.
 
 ## Value types
 

@@ -109,6 +109,9 @@ pub struct DaemonConfig {
     #[serde(default, deserialize_with = "DaemonConfig::pinned_settings")]
     #[schema(value_type = piqueld_core::settings::Settings)]
     pub settings: ConfiguredSettings,
+    /// Where piqueld reads its release channels' feeds.
+    #[serde(default)]
+    pub updates: UpdatesConfig,
 }
 
 impl DaemonConfig {
@@ -248,6 +251,11 @@ impl DaemonConfig {
         ConfigError::require(
             self.server.data_dir != self.server.runtime_dir,
             "server.data_dir and server.runtime_dir must be different directories",
+        )?;
+        ConfigError::require(
+            url::Url::parse(&self.updates.feed_url)
+                .is_ok_and(|url| matches!(url.scheme(), "http" | "https")),
+            "updates.feed_url must be an HTTP or HTTPS URL",
         )?;
         if let Some(public_url) = &self.auth.public_url {
             AuthConfig::validate_origin(public_url)
@@ -773,6 +781,24 @@ impl Default for DockerConfig {
         Self {
             socket: PathBuf::from("/var/run/docker.sock"),
             auto_initialize_swarm: true,
+        }
+    }
+}
+
+/// Where piqueld reads its release channels' feeds. The daemon settings
+/// `updates.check` and `updates.channel` choose whether it checks, and which.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, ToSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct UpdatesConfig {
+    /// The HTTP(S) URL of the directory holding the channels' feeds,
+    /// `stable.json` and `nightly.json`, such as a mirror's.
+    pub feed_url: String,
+}
+
+impl Default for UpdatesConfig {
+    fn default() -> Self {
+        Self {
+            feed_url: piqueld_core::version::FEEDS_URL.to_owned(),
         }
     }
 }
