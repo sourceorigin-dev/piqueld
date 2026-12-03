@@ -271,6 +271,12 @@ impl CliError {
         self
     }
 
+    /// Prefixes the message with `context` and a colon, keeping the rest.
+    pub(crate) fn context(mut self, context: &str) -> Self {
+        self.message = format!("{context}: {}", self.message);
+        self
+    }
+
     /// Waits until the command is asked to stop, by Ctrl-C, SIGTERM, or
     /// SIGHUP when its terminal closes, then returns the `Interrupted` error
     /// with the signal and `message`. Commands race it with their work, so
