@@ -1329,6 +1329,13 @@ where
 
 /// Selects `io.piqueld.*` labels except the spec hash, which networks keep from
 /// creation and which is expected to differ after later spec changes.
+#[cfg_attr(
+    dylint_lib = "standard_lints",
+    expect(
+        string_literal_logic,
+        reason = "a label key is free text; piqueld's own start with its prefix"
+    )
+)]
 fn relevant_network_labels(labels: &BTreeMap<String, String>) -> BTreeMap<&str, &str> {
     labels
         .iter()

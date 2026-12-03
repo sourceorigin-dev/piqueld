@@ -617,6 +617,13 @@ pub(crate) fn unordered_eq<T: Ord>(
 /// differing `io.piqueld.*` labels.
 ///
 /// Foreign labels added by Docker or operators are tolerated.
+#[cfg_attr(
+    dylint_lib = "standard_lints",
+    expect(
+        string_literal_logic,
+        reason = "a label key is free text; piqueld's own start with its prefix"
+    )
+)]
 pub(crate) fn owned_label_subset(
     observed: &BTreeMap<String, String>,
     desired: &BTreeMap<String, String>,

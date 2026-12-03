@@ -175,7 +175,8 @@ impl ManifestChange {
         if let Some(manifest) = Some(take("manifest")).filter(|value| !value.is_null()) {
             fields.insert("manifest".into(), manifest);
         }
-        let mut entries = |key: &str, by: &str, fields: &mut BTreeMap<String, Value>| {
+        let mut entries = |section: Section, fields: &mut BTreeMap<String, Value>| {
+            let (key, by) = (section.key(), section.by());
             let Value::Array(items) = take(key) else {
                 return Vec::new();
             };
@@ -189,7 +190,7 @@ impl ManifestChange {
                     _ => None,
                 })
                 .inspect(|(path, _)| {
-                    if key == "volumes" {
+                    if section == Section::Volumes {
                         fields.insert(
                             path.clone(),
                             Value::String("present (retained if removed)".into()),
@@ -198,20 +199,19 @@ impl ManifestChange {
                 })
                 .collect()
         };
-        for (path, service) in entries("services", "name", &mut fields) {
+        for (path, mut service) in entries(Section::Services, &mut fields) {
+            service.remove("files");
             for (key, value) in service {
-                if key != "files" {
-                    fields.insert(format!("{path}.{key}"), value);
-                }
+                fields.insert(format!("{path}.{key}"), value);
             }
         }
-        let routes = entries("routes", "hostname", &mut fields);
-        for (path, whole) in [routes, entries("secrets", "name", &mut fields)].concat() {
+        let routes = entries(Section::Routes, &mut fields);
+        for (path, whole) in [routes, entries(Section::Secrets, &mut fields)].concat() {
             fields.insert(path, Value::Object(whole));
         }
-        entries("volumes", "name", &mut fields);
+        entries(Section::Volumes, &mut fields);
         let mut order = Vec::new();
-        for (path, job) in entries("jobs", "name", &mut fields) {
+        for (path, job) in entries(Section::Jobs, &mut fields) {
             order.push(Value::String(path["jobs.".len()..].to_owned()));
             for (key, value) in job {
                 fields.insert(format!("{path}.{key}"), value);
@@ -299,6 +299,42 @@ impl ServiceRolloutView {
                 }
             })
             .collect()
+    }
+}
+
+/// A list of named entries in a manifest, which a change lists by name.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Section {
+    /// `services`.
+    Services,
+    /// `routes`.
+    Routes,
+    /// `secrets`.
+    Secrets,
+    /// `volumes`.
+    Volumes,
+    /// `jobs`.
+    Jobs,
+}
+
+impl Section {
+    /// The manifest key that holds the list.
+    const fn key(self) -> &'static str {
+        match self {
+            Self::Services => "services",
+            Self::Routes => "routes",
+            Self::Secrets => "secrets",
+            Self::Volumes => "volumes",
+            Self::Jobs => "jobs",
+        }
+    }
+
+    /// The key of each entry that names it.
+    const fn by(self) -> &'static str {
+        match self {
+            Self::Routes => "hostname",
+            Self::Services | Self::Secrets | Self::Volumes | Self::Jobs => "name",
+        }
     }
 }
 

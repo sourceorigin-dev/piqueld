@@ -211,6 +211,13 @@ impl HealthExecution {
     /// Whether the check runs `piqueld-probe`, which must then be mounted at
     /// [`piqueld_probe::CONTAINER_PATH`].
     #[must_use]
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "a command's executable is a free-form path; piqueld's probe is at a known one"
+        )
+    )]
     pub fn runs_probe(&self) -> bool {
         self.command.first().map(String::as_str) == Some(piqueld_probe::CONTAINER_PATH)
     }

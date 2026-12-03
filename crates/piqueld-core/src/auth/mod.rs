@@ -9,6 +9,13 @@ use utoipa::ToSchema;
 /// instance's `<instance>.localhost`. Browsers resolve these names to loopback
 /// and treat them as secure contexts even over HTTP.
 #[must_use]
+#[cfg_attr(
+    dylint_lib = "standard_lints",
+    expect(
+        string_literal_logic,
+        reason = "a host is free text; `localhost` and its subdomains name this machine"
+    )
+)]
 pub fn is_localhost(host: &str) -> bool {
     host == "localhost" || host.ends_with(".localhost")
 }
