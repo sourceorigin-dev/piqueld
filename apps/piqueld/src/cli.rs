@@ -4,6 +4,7 @@
 //! the first paragraph is the `-h` summary, later paragraphs only appear
 //! with `--help`.
 
+use crate::updater::{Layout, Updater};
 use anyhow::{Context, Result};
 use std::{os::unix::fs::OpenOptionsExt, path::PathBuf};
 
@@ -82,18 +83,85 @@ pub enum Command {
     /// Restore the newest backup this piqueld can open, when a newer piqueld
     /// updated the database, then exit.
     ///
-    /// Run it as the daemon's user while the daemon is stopped, such as
-    /// before each start. It finishes an interrupted restore, if any. When
-    /// this piqueld can open the database, or there is none, it does nothing.
-    /// Otherwise it stops this installation's ingress containers, moves the
-    /// state into a `rolled-back-<time>` directory in the data directory, and
-    /// restores the newest backup in `backups/` this piqueld can open, after
-    /// the checks `piqueld restore` runs. When no backup fits, or a check
-    /// fails, it fails before moving anything.
+    /// Run it as the daemon's user while the daemon is stopped, such as before
+    /// each start. It finishes an interrupted restore, if any, and does nothing
+    /// when this piqueld can open the database, or there is none. Otherwise it
+    /// stops this installation's ingress containers, moves the state into the
+    /// data directory's `rolled-back-<time>`, and restores the newest backup in
+    /// `backups/` this piqueld can open, after `piqueld restore`'s checks; it
+    /// moves nothing when none fits or a check fails. To go back to an earlier
+    /// piqueld build instead, see `piqueld update rollback`.
     RestoreCompatible,
+    /// Install a newer piqueld build on a host the install script set up,
+    /// and restart the service on it; run it as root.
+    ///
+    /// Without --version, it installs the newest build of the channel the
+    /// daemon follows. It checks the build's SHA-256 and that it accepts the
+    /// configuration first, and goes back to the previous build if the
+    /// daemon doesn't start on it. It keeps that build for `rollback`.
+    #[command(args_conflicts_with_subcommands = true)]
+    Update {
+        /// What to do instead of installing a build.
+        #[command(subcommand)]
+        action: Option<UpdateAction>,
+        /// Install this published version, such as 0.3.0 or
+        /// 0.4.0-nightly.20261125T143012, instead.
+        #[arg(long, value_name = "VERSION")]
+        version: Option<String>,
+        /// Read the release archive and its SHA256SUMS from this directory
+        /// instead of downloading them, such as on a host without internet
+        /// access.
+        #[arg(long, value_name = "DIR")]
+        from: Option<PathBuf>,
+    },
+}
+
+/// What `piqueld update` does other than install a build.
+#[derive(Debug, clap::Subcommand)]
+pub enum UpdateAction {
+    /// Go back to the build the last update replaced, and restart the
+    /// service on it.
+    ///
+    /// It refuses when the current build updated the database, which older
+    /// builds can't read: restore the backup taken before that instead; see
+    /// `piqueld restore-compatible` and `piqueld restore`.
+    Rollback,
 }
 
 impl Args {
+    /// Runs `piqueld update`, reporting each step on stdout: `action`, or
+    /// else installs `version`, read from `from` when given, or the newest
+    /// build of the daemon's channel.
+    ///
+    /// # Errors
+    /// When tracing can't start, or the update or rollback fails.
+    pub async fn update(
+        &self,
+        action: Option<&UpdateAction>,
+        version: Option<&str>,
+        from: Option<&std::path::Path>,
+    ) -> Result<()> {
+        tracing_subscriber::fmt()
+            .without_time()
+            .with_target(false)
+            .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout()))
+            .try_init()
+            .map_err(|error| anyhow::anyhow!(error))
+            .context("failed to initialize tracing")?;
+        let config = self
+            .config
+            .clone()
+            .unwrap_or_else(|| PathBuf::from(DEFAULT_CONFIG_PATH));
+        let updater = Updater::new(Layout::script(), config)?;
+        match action {
+            Some(UpdateAction::Rollback) => updater.rollback().await,
+            None => {
+                let build = updater.target(version, from).await?;
+                updater.update(&build).await
+            }
+        }
+    }
+
     /// Opens `--log-file` for appending, creating it private when missing.
     ///
     /// # Errors
