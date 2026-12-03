@@ -125,7 +125,8 @@ release too, unless that channel already has that commit or a newer one.
 
 ## Channels
 
-An installation follows one of two release channels:
+An installation follows one of two release channels, and piqueld tells it
+when its channel has a newer build:
 
 - **Stable**: the versions a maintainer releases, as below.
 - **Nightly**: `main`, built every night, whenever a maintainer asks, and from
@@ -167,7 +168,8 @@ publishes a build moves, through
   `https://raw.githubusercontent.com/sourceorigin-dev/piqueld/channels/nightly.json`
   (`piqueld_core::version::FEEDS_URL`). `cargo xtask dist` writes it for the
   channel `PIQUELD_BUILD_CHANNEL` names: the build's version, commit, commit
-  time and channel, its release page, and its archive's URL. The action adds
+  time and channel, its release page, and its archive's URL, which piqueld
+  reads to check for updates. The action adds
   the archive's SHA-256 from the published release's `SHA256SUMS`, so the
   feed names the archive users download even when a rerun rebuilt it, then
   commits the feed, last. A rerun of an older build than the feed names, such

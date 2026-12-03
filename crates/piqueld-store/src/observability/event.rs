@@ -473,6 +473,47 @@ impl Store {
         tx.commit().await.map_err(StoreError::database)
     }
 
+    /// Records that `version` is available, as a daemon-scoped
+    /// `update_available` event whose resource is the version, which notifies
+    /// as `update_available`, unless one was already recorded for it.
+    /// Returns whether it recorded one. Once retention removes that event,
+    /// a build still newest notifies again, as a reminder.
+    /// # Errors
+    /// Returns storage errors.
+    pub async fn record_update_available(
+        &self,
+        version: &str,
+        message: &str,
+    ) -> Result<bool, StoreError> {
+        let mut tx = self.begin_immediate().await?;
+        let kind = EventKind::UpdateAvailable.as_str();
+        let recorded = sqlx::query_scalar!(
+            "SELECT 1 AS \"found!: i64\" FROM events WHERE kind=?1 AND resource=?2",
+            kind,
+            version,
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
+        if recorded.is_some() {
+            return Ok(false);
+        }
+        let now = now_ms();
+        sqlx::query!(
+            "INSERT INTO events(scope,kind,message,resource,created_at_ms)
+            VALUES('daemon',?1,?2,?3,?4)",
+            kind,
+            message,
+            version,
+            now,
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
+        tx.commit().await.map_err(StoreError::database)?;
+        Ok(true)
+    }
+
     /// Logs a control-plane failure and records it in the journal, falling back
     /// to the daemon log alone when the journal write fails.
     pub async fn report_diagnostic(

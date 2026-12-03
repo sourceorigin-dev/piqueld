@@ -120,3 +120,8 @@ max_bytes = 4294967296
 # default. See docs/user/reference/daemon-settings.md for every setting.
 # [settings.retention]
 # audit_days = 730
+
+# Where piqueld reads the release channels' feeds; the daemon settings
+# `updates.check` and `updates.channel` choose whether it checks, and which.
+[updates]
+feed_url = "https://raw.githubusercontent.com/sourceorigin-dev/piqueld/channels"

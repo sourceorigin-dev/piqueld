@@ -9,7 +9,7 @@ use axum::{
 };
 use piqueld_core::ApiErrorCode;
 use piqueld_core::access::{AppPermission, GlobalPermission};
-use piqueld_core::api::{BuilderCheck, DnsStatus, Envelope, SystemStatus};
+use piqueld_core::api::{BuilderCheck, DnsStatus, Envelope, SystemStatus, UpdateStatus};
 
 use super::access::Audited;
 use super::{ApiError, ApiJson, ApiPath, ApiState, ok, openapi::ApiErrors};
@@ -109,6 +109,40 @@ pub(super) async fn refresh_dns(
     let mut dns = state.refresh_dns().await;
     identity.redact_dns(&mut dns);
     ok(dns)
+}
+
+/// Gets the release channel this installation follows, and whether it has
+/// a newer build than the daemon, as of the last check.
+#[utoipa::path(
+    get,
+    path = "/api/v1/system/updates",
+    operation_id = "updateStatus",
+    summary = "Get update status",
+    responses(
+        (status = 200, description = "Success", body = Envelope<UpdateStatus>),
+    )
+)]
+pub(super) async fn updates(State(state): State<ApiState>) -> impl IntoResponse {
+    ok(state.update_status())
+}
+
+/// Checks the release channel for a newer build now.
+///
+/// The first time it finds one, it notifies `update_available`. A feed it
+/// can't read is the status's `error`, not a failed request. piqueld never
+/// installs an update.
+#[utoipa::path(
+    post,
+    path = "/api/v1/system/updates/check",
+    operation_id = "checkForUpdates",
+    summary = "Check for updates now",
+    responses(
+        (status = 200, description = "Success", body = Envelope<UpdateStatus>),
+        ApiErrors<503>,
+    )
+)]
+pub(super) async fn check_for_updates(State(state): State<ApiState>) -> Result<Response, ApiError> {
+    Ok(ok(state.check_for_updates().await?).into_response())
 }
 
 /// Static liveness body: `{"status":"ok"}`.

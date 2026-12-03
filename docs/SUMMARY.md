@@ -43,6 +43,7 @@
 - [Exporting telemetry](user/operations/telemetry.md)
 - [Deploying an observability stack](user/operations/observability-stack.md)
 - [Changing daemon settings](user/operations/settings.md)
+- [Updating piqueld](user/operations/updates.md)
 - [Backups and upgrades](user/operations/backups.md)
 
 # Reference

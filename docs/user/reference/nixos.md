@@ -25,6 +25,19 @@ with your flake's input, and update to its newest build with
 }
 ```
 
+The daemon setting `updates.channel` tells the daemon which channel's newer
+builds to tell you about. Pin it to the channel you follow:
+
+```nix
+{
+  services.piqueld.daemonSettings.updates.channel = "stable";
+  # Or, following the nightly builds:
+  # services.piqueld.daemonSettings.updates.channel = "nightly";
+}
+```
+
+See [updating piqueld](../operations/updates.md#choose-a-channel).
+
 ## Daemon and CLI
 
 The default package embeds the dashboard. `services.piqueld.package` can select

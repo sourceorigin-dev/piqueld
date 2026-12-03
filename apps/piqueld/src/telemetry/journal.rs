@@ -130,6 +130,7 @@ impl Journal {
             | EventKind::DependencyHealthChanged
             | EventKind::DaemonStarted
             | EventKind::DaemonRolledBack
+            | EventKind::UpdateAvailable
             | EventKind::AdminGranted
             | EventKind::PrivilegedTokenCreated
             | EventKind::AccessDenialBurst

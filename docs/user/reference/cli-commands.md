@@ -125,7 +125,7 @@ Options:
   - `events:read`: Read history, diagnostics and analytics.
   - `apps:create`: Create applications.
   - `system:read`: Read daemon configuration, resources, volumes, history and notifications.
-  - `system:operate`: Recover the secret key, retry notifications, and attach and delete detached volumes.
+  - `system:operate`: Recover the secret key, retry notifications, manage detached volumes, and check for updates.
   - `accounts:manage`: Manage accounts with equal or less access, and invitations.
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.
@@ -219,7 +219,7 @@ Options:
   - `events:read`: Read history, diagnostics and analytics.
   - `apps:create`: Create applications.
   - `system:read`: Read daemon configuration, resources, volumes, history and notifications.
-  - `system:operate`: Recover the secret key, retry notifications, and attach and delete detached volumes.
+  - `system:operate`: Recover the secret key, retry notifications, manage detached volumes, and check for updates.
   - `accounts:manage`: Manage accounts with equal or less access, and invitations.
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.
@@ -263,7 +263,7 @@ Options:
   - `events:read`: Read history, diagnostics and analytics.
   - `apps:create`: Create applications.
   - `system:read`: Read daemon configuration, resources, volumes, history and notifications.
-  - `system:operate`: Recover the secret key, retry notifications, and attach and delete detached volumes.
+  - `system:operate`: Recover the secret key, retry notifications, manage detached volumes, and check for updates.
   - `accounts:manage`: Manage accounts with equal or less access, and invitations.
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.
@@ -481,7 +481,7 @@ Options:
   - `events:read`: Read history, diagnostics and analytics.
   - `apps:create`: Create applications.
   - `system:read`: Read daemon configuration, resources, volumes, history and notifications.
-  - `system:operate`: Recover the secret key, retry notifications, and attach and delete detached volumes.
+  - `system:operate`: Recover the secret key, retry notifications, manage detached volumes, and check for updates.
   - `accounts:manage`: Manage accounts with equal or less access, and invitations.
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.
@@ -718,13 +718,13 @@ Options:
   `false` pauses the destination and cancels its pending deliveries. `true` resumes it, without sending what happened meanwhile. Values: `true`, `false`.
 - `--categories <CATEGORIES>`: Receive only these categories: comma-separated, or `''` for none.
 
-  A category that stays keeps its message. Values: `build_failures`, `deployment_failures`, `service_degradation`, `daemon_failures`, `recovery`, `security`, `daemon_started`, `daemon_rolled_back`, `deployment_succeeded`.
+  A category that stays keeps its message. Values: `build_failures`, `deployment_failures`, `service_degradation`, `daemon_failures`, `recovery`, `security`, `daemon_started`, `daemon_rolled_back`, `deployment_succeeded`, `update_available`.
 - `--message <CATEGORY=TEXT>`: Send TEXT with each notification of CATEGORY, and receive that category.
 
   TEXT has 1 to 1000 characters, such as a Discord role mention `<@&ROLE_ID>`. CATEGORY is one of the values `--categories` accepts. Repeat it for several categories.
 - `--no-message <CATEGORY>`: Stop sending text with this category's notifications.
 
-  Repeat it for several categories. Values: `build_failures`, `deployment_failures`, `service_degradation`, `daemon_failures`, `recovery`, `security`, `daemon_started`, `daemon_rolled_back`, `deployment_succeeded`.
+  Repeat it for several categories. Values: `build_failures`, `deployment_failures`, `service_degradation`, `daemon_failures`, `recovery`, `security`, `daemon_started`, `daemon_rolled_back`, `deployment_succeeded`, `update_available`.
 - `--apps <APPS>`: Receive notifications only about these applications: comma-separated names or IDs, or `''` for none.
 
   Daemon-wide notifications, such as daemon failures and security events, arrive either way.
