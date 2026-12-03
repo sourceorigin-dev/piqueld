@@ -486,6 +486,11 @@ string_enum! {
         /// 422: the value is not one the setting takes; the message says
         /// which it does.
         SettingInvalid => "setting_invalid",
+        /// 422: the machine's settings don't fit it, such as a machine other
+        /// than the host without its Docker Engine.
+        MachineInvalid => "machine_invalid",
+        /// 409: the host is always a machine, so it can't be removed.
+        MachineProtected => "machine_protected",
         /// A preview service runs with a `previews` default limit it does not set.
         PreviewLimitsDefaulted => "preview_limits_defaulted",
         /// A preview service asks for more replicas than `previews.max_replicas`.

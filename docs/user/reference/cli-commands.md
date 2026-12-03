@@ -78,6 +78,7 @@ Commands:
 - [`piquelctl status`](#piquelctl-status): Show whether the daemon responds, its version, and the health of its subsystems.
 - [`piquelctl resources`](#piquelctl-resources): Show the daemon process's resource usage, storage, retained history, and queues, measured at most every 5 seconds (requires system:read).
 - [`piquelctl settings`](#piquelctl-settings): Show and change the daemon's settings.
+- [`piquelctl machine`](#piquelctl-machine): Show and change the machines previews run on: the host and the other machines of its Swarm.
 - [`piquelctl doctor`](#piquelctl-doctor): Check this CLI's connection and the installation's health.
 - [`piquelctl dns`](#piquelctl-dns): Inspect the daemon's DNS providers.
 - [`piquelctl builder`](#piquelctl-builder): Inspect the build machine images build on.
@@ -131,6 +132,7 @@ Options:
   - `telemetry:grant`: Grant environments every application's telemetry.
   - `notifications:manage`: Manage notification destinations.
   - `settings:manage`: Change daemon settings.
+  - `machines:manage`: Manage machines.
 - `--app <APPLICATION_ID>`: Limit the application permissions to this application.
 
   Repeat it to allow several applications. Without it, the permissions apply to every application. Installation-wide permissions, such as `system:read`, are never limited.
@@ -225,6 +227,7 @@ Options:
   - `telemetry:grant`: Grant environments every application's telemetry.
   - `notifications:manage`: Manage notification destinations.
   - `settings:manage`: Change daemon settings.
+  - `machines:manage`: Manage machines.
 - `--app <NAME_OR_ID>`: Limit the application permissions to this application.
 
   Repeat it to allow several applications. Without it, the permissions apply to every application. Installation-wide permissions, such as `system:read`, are never limited.
@@ -269,6 +272,7 @@ Options:
   - `telemetry:grant`: Grant environments every application's telemetry.
   - `notifications:manage`: Manage notification destinations.
   - `settings:manage`: Change daemon settings.
+  - `machines:manage`: Manage machines.
 - `--app <NAME_OR_ID>`: Limit the application permissions to this application.
 
   Repeat it to allow several applications. Without it, the permissions apply to every application. Installation-wide permissions, such as `system:read`, are never limited.
@@ -487,6 +491,7 @@ Options:
   - `telemetry:grant`: Grant environments every application's telemetry.
   - `notifications:manage`: Manage notification destinations.
   - `settings:manage`: Change daemon settings.
+  - `machines:manage`: Manage machines.
 - `--app <NAME_OR_ID>`: Limit the application permissions to this application.
 
   Repeat it to allow several applications. Without it, the permissions apply to every application. Installation-wide permissions, such as `system:read`, are never limited.
@@ -877,6 +882,91 @@ piquelctl settings reset [OPTIONS] <KEY>
 Arguments:
 
 - `<KEY>`: The setting's key, such as `retention.event_days`.
+
+## `piquelctl machine`
+
+Show and change the machines previews run on: the host and the other machines of its Swarm.
+
+Each machine has a priority, a state, a capacity for previews, and whether it alerts when it's unavailable. `machine` alone lists them.
+
+```text
+piquelctl machine [OPTIONS] [COMMAND]
+```
+
+Commands:
+
+- [`piquelctl machine list`](#piquelctl-machine-list): List every machine, the host included, with its state, priority, capacity, and what Swarm and its Docker Engine report.
+- [`piquelctl machine show`](#piquelctl-machine-show): Show one machine, and how to join it to the Swarm.
+- [`piquelctl machine set`](#piquelctl-machine-set): Add a machine, or change its settings. Options you omit keep the current settings; a new machine needs `--docker`, and is active, alerts, runs no previews and has priority 0 unless you say so.
+- [`piquelctl machine remove`](#piquelctl-machine-remove): Remove a machine. The host is always a machine.
+
+## `piquelctl machine list`
+
+List every machine, the host included, with its state, priority, capacity, and what Swarm and its Docker Engine report.
+
+Needs `system:read`. It is what `machine` alone shows.
+
+```text
+piquelctl machine list [OPTIONS]
+```
+
+## `piquelctl machine show`
+
+Show one machine, and how to join it to the Swarm.
+
+Needs `system:read`.
+
+```text
+piquelctl machine show [OPTIONS] <NAME>
+```
+
+Arguments:
+
+- `<NAME>`: The machine's name, such as `nixosbtw`; `host` is the host.
+
+## `piquelctl machine set`
+
+Add a machine, or change its settings. Options you omit keep the current settings; a new machine needs `--docker`, and is active, alerts, runs no previews and has priority 0 unless you say so.
+
+It applies at once, and the change is recorded in the audit trail. Needs `machines:manage`.
+
+```text
+piquelctl machine set [OPTIONS] <NAME>
+```
+
+Arguments:
+
+- `<NAME>`: The machine's name, such as `nixosbtw`; `host` is the host.
+
+Options:
+
+- `--docker <ENDPOINT>`: Its Docker Engine, as `tcp://host:port`. Only the host should reach that port, over an encrypted network such as a tailnet. The host takes none.
+- `--previews`: Run previews on it.
+- `--no-previews`: Run no previews on it.
+- `--cpu-millis <MILLICORES|none>`: Millicores of CPU previews may reserve on it, or `none` for no limit.
+- `--memory-bytes <BYTES|none>`: Bytes of memory previews may reserve on it, or `none` for no limit.
+- `--max-previews <COUNT|none>`: How many previews may run on it, or `none` for no limit.
+- `--priority <PRIORITY>`: Placement prefers the machine with the highest priority.
+- `--state <STATE>`: `active`; `draining`, where placement puts nothing new; or `disabled`, which also stops its alerts.
+- `--alert <true|false>`: Whether it being unreachable for 5 minutes records `machine_unavailable`: `true` or `false`, such as for a workstation that is off at night. Values: `true`, `false`.
+
+## `piquelctl machine remove`
+
+Remove a machine. The host is always a machine.
+
+Needs `machines:manage`.
+
+```text
+piquelctl machine remove [OPTIONS] <NAME>
+```
+
+Arguments:
+
+- `<NAME>`: The machine's name.
+
+Options:
+
+- `-y, --yes`: Skip the confirmation prompt.
 
 ## `piquelctl doctor`
 

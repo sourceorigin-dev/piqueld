@@ -68,7 +68,7 @@ pub struct BuildProvenance {
     /// such as `tcp://build.example.ts.net:1234`. Absent when the host built
     /// it, and for callers without `system:read`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub builder: Option<crate::build_machine::BuilderEndpoint>,
+    pub builder: Option<crate::machines::TcpEndpoint>,
     /// Every image the build pulled (its `FROM` and `COPY --from` images and
     /// its `# syntax` frontend), each once, pinned to the digest the build
     /// used, such as `alpine:3.20@sha256:<64 hex>`.

@@ -10,10 +10,10 @@ use std::{os::unix::fs::OpenOptionsExt, path::PathBuf};
 /// Configuration read when `--config` is not supplied.
 pub const DEFAULT_CONFIG_PATH: &str = "/etc/piqueld/config.toml";
 
-/// Run the piqueld single-node Docker control plane.
+/// Run the piqueld Docker control plane.
 ///
-/// piqueld deploys applications to the Docker Engine of the host it runs
-/// on, as a single-node Swarm. From each application's manifest, it pulls or
+/// piqueld deploys applications to the Docker Swarm of the host it runs on,
+/// which other machines can join. From each application's manifest, it pulls or
 /// builds the images, runs the services, routes HTTPS traffic to them, and
 /// keeps them running. You manage it through its dashboard, the `piquelctl`
 /// CLI, or its HTTP API.
@@ -91,6 +91,29 @@ pub enum Command {
     /// the checks `piqueld restore` runs. When no backup fits, or a check
     /// fails, it fails before moving anything.
     RollBack,
+    /// Manage the Docker Swarm the daemon deploys to.
+    #[command(subcommand)]
+    Swarm(SwarmCommand),
+}
+
+/// One-shot commands on the Docker Swarm.
+#[derive(Debug, clap::Subcommand)]
+pub enum SwarmCommand {
+    /// Re-create the Swarm on `docker.swarm_address`, so other machines can
+    /// join it, then exit.
+    ///
+    /// Swarm can't move its manager to another address, such as from
+    /// 127.0.0.1, where piqueld used to create it, to the host's tailnet
+    /// address. This leaves the Swarm, deleting every service, network,
+    /// secret and config in it, and creates a new one on
+    /// `docker.swarm_address`. Volumes and images stay. Once piqueld starts
+    /// again, it deploys every environment and preview again, so every
+    /// application restarts. Run it as the daemon's user while it is stopped.
+    Recreate {
+        /// Re-create the Swarm without being asked first.
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 impl Args {

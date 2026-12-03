@@ -187,19 +187,25 @@ Create, update and delete routes' A, AAAA and CNAME records in this provider's z
 
 ## `[docker]` table
 
-The Docker Engine piqueld deploys to. The daemon serves its API while Docker is down, and starts deploying once Docker answers as a single-node Swarm manager.
+The Docker Engine piqueld deploys to. The daemon serves its API while Docker is down, and starts deploying once Docker answers as the only manager of its Swarm.
 
 ### `docker.auto_initialize_swarm`
 
 Type: boolean. Default: `true`.
 
-Initialize a Docker Engine that is not part of a Swarm as a single-node Swarm.
+Initialize a Docker Engine that is not part of a Swarm as a Swarm manager, on `swarm_address`.
 
 ### `docker.socket`
 
 Type: string. Default: `"/var/run/docker.sock"`.
 
 The absolute path of the Docker Engine's Unix socket.
+
+### `docker.swarm_address`
+
+Type: string. Optional.
+
+The IP address this host's Swarm listens on and advertises to the other machines, such as the host's tailnet address. Without it, the Swarm is initialized on 127.0.0.1, which no other machine can join. Swarm can't move an existing manager to another address: `piqueld swarm recreate` re-creates the Swarm on this one.
 
 ## `[ingress]` table
 

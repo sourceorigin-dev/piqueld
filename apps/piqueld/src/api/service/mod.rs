@@ -5,6 +5,7 @@ mod checks;
 mod exec;
 mod history;
 mod live_logs;
+mod machines;
 mod notification_message;
 mod notification_worker;
 mod observability;
@@ -108,6 +109,9 @@ pub struct ApplicationService {
     images: Option<tokio::sync::watch::Receiver<piqueld_core::api::ImageStatus>>,
     /// The build machine images build on, if the host has one.
     builder: Option<Arc<piqueld_docker::RemoteBuilder>>,
+    /// The daemon's Docker Engine, whose Swarm and other machines status
+    /// reports; `None` without one.
+    docker: Option<piqueld_docker::BollardDocker>,
     /// Effective host settings; `None` unless attached at startup.
     configuration: Option<Arc<Configuration>>,
     /// Database holding the control plane's state.
@@ -198,6 +202,7 @@ impl ApplicationService {
             tailnet: None,
             images: None,
             builder: None,
+            docker: None,
             telemetry: crate::telemetry::Telemetry::default(),
             audit_backlog: Arc::new(tokio::sync::Semaphore::new(AUDIT_BACKLOG)),
             anonymous_backlog: Arc::new(tokio::sync::Semaphore::new(AUDIT_BACKLOG / 2)),
@@ -315,10 +320,12 @@ impl ApplicationService {
         self
     }
 
-    /// Reports `builder`, the build machine images build on, if any.
+    /// Reports what `docker`, the daemon's engine, is configured with: the
+    /// build machine images build on, if any, and the Swarm's machines.
     #[must_use]
-    pub fn with_builder(mut self, builder: Option<Arc<piqueld_docker::RemoteBuilder>>) -> Self {
-        self.builder = builder;
+    pub fn with_docker(mut self, docker: &piqueld_docker::BollardDocker) -> Self {
+        self.builder = docker.builder().cloned();
+        self.docker = Some(docker.clone());
         self
     }
 

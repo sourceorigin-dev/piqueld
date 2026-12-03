@@ -152,7 +152,7 @@ services.piqueld.settings.tailscale = {
 `server.allowed_hosts`, `auth.public_url`, `tailscale.enabled`,
 `tailscale.hostname`, `tailscale.auth_key_file`, `tailscale.https_port`,
 `tailscale.socket`, `docker.socket`, `docker.auto_initialize_swarm`,
-`build.parallel`, `build.builder`, `build.repository` (set both, or neither),
+`docker.swarm_address`, `build.parallel`, `build.builder`, `build.repository` (set both, or neither),
 `ingress.enabled`, `ingress.public_addresses`, `ingress.acme.directory`,
 `ingress.acme.email`, `ingress.private.enabled`, `ingress.private.hostname`,
 `ingress.private.auth_key_file` (passed as a systemd credential, like the
@@ -219,6 +219,37 @@ The module always supplies
 TLS termination or an external UI directory. Git, SSH, and Docker executables
 are present on the service PATH. Configure SSH credentials and known hosts for
 the service user, not the interactive operator; host home directories are protected.
+
+## Machines
+
+With `settings.docker.swarm_address` set, the module opens the Swarm's ports
+on `swarmInterface`, `tailscale0` by default: 2377/tcp, 7946/tcp, 7946/udp
+and 4789/udp. [Adding machines](../operations/machines.md) walks through it.
+
+`inputs.piqueld.nixosModules.piqueld-machine` sets up another machine that
+joins the host's Swarm. Import it on that machine, not on the host:
+
+```nix
+services.piqueld-machine = {
+  enable = true;
+  manager = "100.64.0.1"; # the host's docker.swarm_address
+  address = "100.64.0.2"; # this machine's tailnet address
+  interface = "tailscale0"; # the default
+  port = 2375; # the default
+  joinTokenFile = config.age.secrets.piqueld-machine-token.path;
+};
+```
+
+It enables Docker, listening on loopback at `port` too, without TLS, and
+`piqueld-machine-serve.service` exposes that port on the machine's tailnet
+name with Tailscale Serve, as TCP. The host adds the machine with
+`tcp://<tailnet name>:<port>`. The engine takes no credentials, so the
+tailnet's access rules should let only the host reach it.
+`piqueld-machine-join.service` joins the Swarm once, as a worker advertising
+`address`, with the worker join token from `joinTokenFile`, passed as a
+systemd credential. It tries again every 30 seconds until it joins. The
+module opens 7946/tcp, 7946/udp and 4789/udp on `interface`, and requires
+`services.tailscale.enable`.
 
 ## Build machine and build registry
 

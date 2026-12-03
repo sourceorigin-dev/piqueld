@@ -46,6 +46,7 @@ impl ApplicationService {
             tracing::error!(%hostname, "route hostname is reserved for the piqueld website or its webhooks; the gateway will not publish it");
         }
         let docker = Arc::new(Self::connect_docker(config).await?);
+        Self::follow_machines(&store, docker.nodes());
         store.interrupt_actions(None).await?;
         store.resume_volume_removals().await?;
         store.restart_failure_windows().await?;
@@ -70,7 +71,7 @@ impl ApplicationService {
         .with_telemetry(telemetry.sockets().cloned());
         let service = Self::new(store, reconciler.runtime(Arc::clone(&wake)), sources)?
             .with_image_status(reconciler.image_status())
-            .with_builder(docker.builder().cloned())
+            .with_docker(&docker)
             .with_configuration(config)
             .with_ingress(Arc::clone(&ingress))
             .with_webhook_hostname(config.ingress.webhook_hostname.clone())
@@ -124,7 +125,7 @@ impl ApplicationService {
         Ok((service, auth, controller))
     }
 
-    /// Waits until Docker Engine answers as a single-node Swarm manager,
+    /// Waits until Docker Engine answers as its Swarm's only manager,
     /// initializing one when `auto_initialize`, however long that takes.
     /// Attempts are journaled under one daemon-scoped `ensure_swarm` action,
     /// with failures recorded as retries backing off up to
@@ -154,8 +155,9 @@ impl ApplicationService {
                     self.store.finish_action(&action, None).await?;
                     info!(
                         auto_initialize_swarm = auto_initialize,
-                        "connected to Docker Engine as a single-node Swarm manager"
+                        "connected to Docker Engine as its Swarm's manager"
                     );
+                    Self::warn_swarm_address(docker).await;
                     return Ok(true);
                 }
                 Err(error) => OperationError::from(error).diagnostic(),
@@ -198,13 +200,48 @@ impl ApplicationService {
         Ok(())
     }
 
+    /// Keeps `nodes`, the Swarm's other machines, those `store` has, now and
+    /// after every change, for as long as the store runs.
+    fn follow_machines(store: &Store, nodes: &Arc<piqueld_docker::Nodes>) {
+        let mut changes = store.machine_changes();
+        let nodes = Arc::clone(nodes);
+        let set = move |machines: &[piqueld_core::machines::Machine]| {
+            nodes.set_machines(machines.iter().filter_map(|machine| {
+                Some((machine.name.clone(), machine.settings.docker.clone()?))
+            }));
+        };
+        set(&changes.borrow_and_update());
+        tokio::spawn(async move {
+            while changes.changed().await.is_ok() {
+                set(&changes.borrow_and_update());
+            }
+        });
+    }
+
+    /// Warns when the Swarm advertises another address than
+    /// `docker.swarm_address`, where no other machine can stay joined, until
+    /// `piqueld swarm recreate` re-creates it.
+    async fn warn_swarm_address(docker: &BollardDocker) {
+        let (address, _) = docker.machine_health().await;
+        if address.needs_recreate() {
+            tracing::warn!(
+                advertised = address.advertised,
+                configured = address.configured,
+                "the Swarm advertises another address than docker.swarm_address, so other machines can't stay joined; stop piqueld and run `piqueld swarm recreate`"
+            );
+        }
+    }
+
     /// Configures the Docker Engine client, which builds on the build machine
     /// when one is configured. Neither need be reachable yet:
     /// `establish_swarm` waits for Docker and its socket, and registering the
     /// build machine only records its address.
     async fn connect_docker(config: &DaemonConfig) -> Result<BollardDocker, StartupError> {
-        let docker =
-            BollardDocker::connect(&config.docker.socket).map_err(StartupError::ConfigureDocker)?;
+        let docker = BollardDocker::connect(&config.docker.socket)
+            .map_err(StartupError::ConfigureDocker)?
+            .with_nodes(Arc::new(piqueld_docker::Nodes::new(
+                config.docker.swarm_address,
+            )));
         let Some(remote) = &config.build.remote else {
             return Ok(docker);
         };

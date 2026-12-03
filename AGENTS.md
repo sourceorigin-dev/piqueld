@@ -1,7 +1,7 @@
 # piqueld
 
-A pure Rust infrastructure control plane for a single-node Docker Swarm: the
-`piqueld` daemon, the `piquelctl` CLI, and the Leptos dashboard. See
+A pure Rust infrastructure control plane for a Docker Swarm managed from one
+host: the `piqueld` daemon, the `piquelctl` CLI, and the Leptos dashboard. See
 `docs/README.md` for the documentation index.
 
 ## Glossary

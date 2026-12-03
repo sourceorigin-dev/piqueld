@@ -245,17 +245,25 @@
     },
     "DockerConfig": {
       "additionalProperties": false,
-      "description": "The Docker Engine piqueld deploys to. The daemon\nserves its API while Docker is down, and starts deploying once Docker\nanswers as a single-node Swarm manager.",
+      "description": "The Docker Engine piqueld deploys to. The daemon\nserves its API while Docker is down, and starts deploying once Docker\nanswers as the only manager of its Swarm.",
       "properties": {
         "auto_initialize_swarm": {
           "default": true,
-          "description": "Initialize a Docker Engine that is not part of a Swarm as a\nsingle-node Swarm.",
+          "description": "Initialize a Docker Engine that is not part of a Swarm as a Swarm\nmanager, on `swarm_address`.",
           "type": "boolean"
         },
         "socket": {
           "default": "/var/run/docker.sock",
           "description": "The absolute path of the Docker Engine's Unix socket.",
           "type": "string"
+        },
+        "swarm_address": {
+          "default": null,
+          "description": "The IP address this host's Swarm listens on and advertises to the\nother machines, such as the host's tailnet address. Without it, the\nSwarm is initialized on 127.0.0.1, which no other machine can join.\nSwarm can't move an existing manager to another address:\n`piqueld swarm recreate` re-creates the Swarm on this one.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "type": "object"

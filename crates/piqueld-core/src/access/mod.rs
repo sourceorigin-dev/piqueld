@@ -130,6 +130,9 @@ permissions! {
         /// Change and reset daemon settings, such as how long history and the
         /// audit trail are kept.
         SettingsManage => "settings:manage", "Change daemon settings",
+        /// Add, change and remove the machines previews run on, which hands
+        /// the daemon their Docker Engines.
+        MachinesManage => "machines:manage", "Manage machines",
     }
 }
 
@@ -598,7 +601,7 @@ impl Grants {
 
     /// Whether these grants, replacing `before`, add privileged access:
     /// `admin` on an application `before` lacks it on, or `accounts:manage`,
-    /// `system:operate` or `settings:manage`, which `before` lacks. Handing that out needs a
+    /// `system:operate`, `settings:manage` or `machines:manage`, which `before` lacks. Handing that out needs a
     /// recent passkey sign-in; removing access never does.
     #[must_use]
     pub fn escalates(&self, before: &Self) -> bool {
@@ -606,6 +609,7 @@ impl Grants {
             GlobalPermission::AccountsManage,
             GlobalPermission::SystemOperate,
             GlobalPermission::SettingsManage,
+            GlobalPermission::MachinesManage,
         ];
         !before.admin_scope().covers(&self.admin_scope())
             || privileged

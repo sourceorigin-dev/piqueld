@@ -529,7 +529,7 @@ async fn a_build_keeps_how_it_built_its_image() {
     let provenance = BuildProvenance {
         platform: "linux/arm64".into(),
         builder: Some(
-            BuilderEndpoint::try_from("tcp://build.example.ts.net:1234".to_owned())
+            TcpEndpoint::try_from("tcp://build.example.ts.net:1234".to_owned())
                 .expect("the endpoint parses"),
         ),
         base_images: vec![

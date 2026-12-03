@@ -6,6 +6,7 @@ mod builds;
 mod dashboard;
 mod format;
 mod logs;
+mod machines;
 mod management;
 mod notifications;
 mod observability;
@@ -394,6 +395,7 @@ fn App() -> impl IntoView {
                     <Route path={path!("")} view={OverviewPage} />
                     <Route path={path!("applications")} view={ApplicationsPage} />
                     <Route path={path!("settings")} view={settings::SettingsPage} />
+                    <Route path={path!("machines")} view={machines::MachinesPage} />
                     <Route path={path!("accounts")} view={auth::AccountsPage} />
                     <Route path={path!("accounts/:id")} view={auth::AccountPage} />
                     <Route path={path!("builds")} view={builds::BuildsPage} />

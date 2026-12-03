@@ -2,7 +2,7 @@
 //! installation's images and pushes them to a registry, from which this
 //! host's Docker Engine pulls them. The daemon's configuration names it, and
 //! its Docker boundary builds on it.
-use crate::{RepositoryDigest, Sha256Digest};
+use crate::{RepositoryDigest, Sha256Digest, machines::TcpEndpoint};
 use serde::{Deserialize, Serialize};
 
 /// A build machine: its `BuildKit` daemon, and where that pushes the images
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RemoteBuild {
     /// The `BuildKit` daemon that runs the builds.
-    pub builder: BuilderEndpoint,
+    pub builder: TcpEndpoint,
     /// The image repository the builds are pushed to.
     pub repository: BuildRepository,
 }
@@ -24,55 +24,6 @@ pub enum WhenUnavailable {
     Fail,
     /// Build on this host's Docker Engine instead.
     Local,
-}
-
-/// Where a build machine's `BuildKit` daemon listens: `tcp://host:port`,
-/// without credentials or a path, which `BuildKit` would not use. Displays
-/// as configured.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, utoipa::ToSchema)]
-#[serde(try_from = "String")]
-pub struct BuilderEndpoint(String);
-
-/// A build machine endpoint that is not `tcp://host:port`.
-#[derive(Debug, thiserror::Error)]
-#[error("build.builder must be tcp://host:port")]
-pub struct InvalidBuilderEndpoint;
-
-impl TryFrom<String> for BuilderEndpoint {
-    type Error = InvalidBuilderEndpoint;
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        let address = value
-            .strip_prefix("tcp://")
-            .map(|rest| rest.strip_suffix('/').unwrap_or(rest));
-        let valid = address
-            .and_then(|address| address.rsplit_once(':'))
-            .is_some_and(|(host, port)| {
-                !host.is_empty()
-                    && !host.contains(['/', '@', '?', '#', ' '])
-                    && (!host.contains(':') || host.starts_with('[') && host.ends_with(']'))
-                    && port.parse::<u16>().is_ok()
-            });
-        if valid {
-            Ok(Self(value))
-        } else {
-            Err(InvalidBuilderEndpoint)
-        }
-    }
-}
-
-impl BuilderEndpoint {
-    /// The daemon's `host:port`, to connect to.
-    #[must_use]
-    pub fn address(&self) -> &str {
-        let address = self.0.strip_prefix("tcp://").unwrap_or(&self.0);
-        address.strip_suffix('/').unwrap_or(address)
-    }
-}
-
-impl std::fmt::Display for BuilderEndpoint {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(&self.0)
-    }
 }
 
 /// The image repository a build machine pushes to, on a named registry:

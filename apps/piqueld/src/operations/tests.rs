@@ -234,12 +234,12 @@ fn swarm_bootstrap_errors_keep_distinct_diagnostic_guidance() {
         (
             DockerError::NotManager,
             DiagnosticCode::SwarmManagerUnavailable,
-            "single-node Swarm",
+            "only active manager of its Swarm",
         ),
         (
             DockerError::IncompatibleSwarm,
             DiagnosticCode::SwarmTopologyUnsupported,
-            "single-node Swarm",
+            "only active manager of its Swarm",
         ),
     ] {
         let diagnostic = piqueld_core::observability::Diagnostic::new(

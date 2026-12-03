@@ -22,6 +22,8 @@ pub(super) enum Icon {
     Errors,
     /// The daemon's status.
     Daemon,
+    /// Several machines on one network.
+    Machines,
     /// Analytics.
     Analytics,
     /// Notifications.
@@ -80,6 +82,9 @@ impl Icon {
             Self::Events => r#"<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>"#,
             Self::Errors => {
                 r#"<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>"#
+            }
+            Self::Machines => {
+                r#"<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>"#
             }
             Self::Daemon => {
                 r#"<rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01"/><path d="M6 18h.01"/>"#

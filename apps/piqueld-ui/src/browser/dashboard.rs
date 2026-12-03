@@ -119,6 +119,7 @@ pub(super) fn Sidebar() -> impl IntoView {
                             system.get()
                         }}>
                             {nav_link("/dashboard/system", Icon::Daemon, "Daemon status", false)}
+                            {nav_link("/dashboard/machines", Icon::Machines, "Machines", false)}
                             {nav_link(
                                 "/dashboard/settings",
                                 Icon::Settings,

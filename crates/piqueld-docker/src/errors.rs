@@ -19,8 +19,8 @@ pub enum DockerError {
     /// The engine is reachable but is not an active Swarm manager.
     #[error("Docker Engine is not an active Swarm manager")]
     NotManager,
-    /// The Swarm does not satisfy piqueld's single-node topology contract.
-    #[error("Docker Swarm is not a compatible single-node cluster")]
+    /// The Swarm has another manager, or a node that is no machine.
+    #[error("Docker Swarm has another manager, or a node that is no machine")]
     IncompatibleSwarm,
     /// A resource exists but is not owned by the requested application.
     #[error("Docker resource ownership conflict")]

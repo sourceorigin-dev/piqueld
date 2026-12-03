@@ -83,6 +83,7 @@ impl DaemonConfig {
                 "Initialize Swarm",
                 self.docker.auto_initialize_swarm.to_string(),
             ),
+            ("Swarm address", or_none(self.docker.swarm_address.as_ref())),
         ])
     }
 

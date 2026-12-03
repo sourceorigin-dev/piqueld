@@ -386,6 +386,7 @@ impl From<StoreError> for ApiError {
             ),
             StoreError::Destination(error) => error.into(),
             StoreError::Setting(error) => error.into(),
+            StoreError::Machine(error) => error.into(),
             StoreError::Retry(error) => error.into(),
             StoreError::Denied(denied) => denied.into(),
             StoreError::CredentialRevoked => crate::auth::AuthError::Unauthorized.into(),
@@ -455,6 +456,22 @@ impl From<piqueld_core::settings::SettingError> for ApiError {
             SettingError::Invalid { .. } => (
                 StatusCode::UNPROCESSABLE_ENTITY,
                 ApiErrorCode::SettingInvalid,
+            ),
+        };
+        Self::new(status, code, error.to_string())
+    }
+}
+
+impl From<piqueld_core::machines::MachineError> for ApiError {
+    /// Refuses a machine change: 409 for removing the host, 422 for
+    /// settings that don't fit the machine.
+    fn from(error: piqueld_core::machines::MachineError) -> Self {
+        use piqueld_core::machines::MachineError;
+        let (status, code) = match error {
+            MachineError::RemoveHost => (StatusCode::CONFLICT, ApiErrorCode::MachineProtected),
+            MachineError::HostEndpoint | MachineError::MissingEndpoint => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                ApiErrorCode::MachineInvalid,
             ),
         };
         Self::new(status, code, error.to_string())
@@ -557,6 +574,7 @@ invalid_input! {
     VolumeIdError => ApiErrorCode::VolumeIdInvalid, |_| "volume ID is invalid";
     VolumeNameError => ApiErrorCode::NameInvalid, |error| error.to_string();
     piqueld_core::observability::DestinationNameError => ApiErrorCode::DestinationNameInvalid, |error| error.to_string();
+    piqueld_core::machines::MachineNameError => ApiErrorCode::NameInvalid, |error| error.to_string();
 }
 
 impl From<piqueld_core::ValidationErrors> for ApiError {

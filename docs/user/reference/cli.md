@@ -521,6 +521,11 @@ status and Settings pages do:
   recorded in the [audit trail](../operations/audit.md).
   `piquelctl settings set` and `reset` change a daemon setting at once, with
   `settings:manage`.
+- `piquelctl machine` lists the [machines](../operations/machines.md), and
+  `machine show <name>` one machine with how to join it to the Swarm, with
+  `system:read`. `machine set <name>` adds a machine or changes only the
+  options given, and `machine remove <name>` removes one, with
+  `machines:manage`.
 
 Global `--timeout DURATION` defaults to `30s`. Durations are positive integer
 milliseconds (`ms`), seconds (`s`), minutes (`m`), hours (`h`), or days (`d`); a

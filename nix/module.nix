@@ -127,6 +127,11 @@ in
       default = "/run/piqueld";
       description = "Runtime directory below /run containing piqueld.sock. Group members can connect; account authentication is still required.";
     };
+    swarmInterface = lib.mkOption {
+      type = lib.types.str;
+      default = "tailscale0";
+      description = "Network interface the other machines reach this host's Swarm over, the one settings.docker.swarm_address belongs to. With it set, the firewall opens the Swarm's ports on this interface only.";
+    };
     checkConfig = lib.mkOption {
       type = lib.types.bool;
       default = true;
@@ -195,7 +200,13 @@ in
             docker.auto_initialize_swarm = lib.mkOption {
               type = lib.types.bool;
               default = true;
-              description = "Initialize an inactive Docker Engine as a single-node Swarm.";
+              description = "Initialize an inactive Docker Engine as a Swarm manager, on docker.swarm_address.";
+            };
+            docker.swarm_address = lib.mkOption {
+              type = lib.types.nullOr lib.types.str;
+              default = null;
+              example = "100.64.0.1";
+              description = "IP address this host's Swarm listens on and advertises to the other machines, such as the host's tailnet address. Null initializes the Swarm on 127.0.0.1, which no other machine can join. Swarm can't move an existing manager to another address: run `piqueld swarm recreate` with the daemon stopped to re-create the Swarm on this one. Opens the Swarm's ports on swarmInterface.";
             };
             build.parallel = lib.mkOption {
               type = lib.types.ints.between 1 255;
@@ -399,6 +410,20 @@ in
     # A default, so a host can run its Docker Engine some other way and point
     # settings.docker.socket at it.
     virtualisation.docker.enable = lib.mkDefault true;
+    # The Swarm's manager API, node gossip and overlay traffic, for the
+    # other machines.
+    networking.firewall.interfaces = lib.mkIf (cfg.settings.docker.swarm_address != null) {
+      ${cfg.swarmInterface} = {
+        allowedTCPPorts = [
+          2377
+          7946
+        ];
+        allowedUDPPorts = [
+          7946
+          4789
+        ];
+      };
+    };
     # apps/piqueld/piqueld.service is this unit for hosts without NixOS;
     # keep the two in step.
     systemd.services.piqueld = {

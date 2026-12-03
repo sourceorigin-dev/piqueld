@@ -12,6 +12,7 @@ mod editing;
 mod environments;
 mod error;
 mod exec;
+mod machines;
 mod notifications;
 mod output;
 mod previews;

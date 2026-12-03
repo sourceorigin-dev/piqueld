@@ -42,6 +42,10 @@ pub struct SystemStatus {
     /// caller has `system:read`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub builder: Option<BuilderStatus>,
+    /// Every machine with its health, and the Swarm's address, when the
+    /// caller has `system:read`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machines: Option<super::Machines>,
 }
 
 /// A build machine: where it is, and whether its `BuildKit` daemon and its
@@ -341,7 +345,7 @@ pub struct ReadinessStatus {
     pub database: DependencyStatus,
     /// Docker answers its ping endpoint.
     pub docker: DependencyStatus,
-    /// Docker is a compatible single-node Swarm manager.
+    /// Docker is its Swarm's only manager, with every other node a machine.
     pub swarm: DependencyStatus,
     /// Managed ingress is independent of core deployment dependencies.
     #[serde(default)]

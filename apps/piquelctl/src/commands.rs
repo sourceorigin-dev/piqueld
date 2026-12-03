@@ -59,6 +59,9 @@ pub(crate) async fn run(cli: &Cli, client: &Client, console: &mut Console) -> Re
         Command::Volume { command } => command.run(client, console).await,
         Command::Status => status(cli, client, console).await,
         Command::Resources => console.emit(&client.daemon_stats().await?),
+        Command::Machine { command } => {
+            crate::machines::MachineCommand::run(command.as_ref(), client, console).await
+        }
         Command::Settings { command } => {
             crate::settings::SettingsCommand::run(command.as_ref(), client, console).await
         }

@@ -799,7 +799,7 @@ impl DockerApi for FakeDocker {
         let builder = pushed
             .is_some()
             .then(|| {
-                piqueld_core::build_machine::BuilderEndpoint::try_from(
+                piqueld_core::machines::TcpEndpoint::try_from(
                     "tcp://build.example.ts.net:1234".to_owned(),
                 )
             })

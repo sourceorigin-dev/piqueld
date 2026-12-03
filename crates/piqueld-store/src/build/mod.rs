@@ -6,7 +6,7 @@ use piqueld_core::access::Scope;
 use piqueld_core::{
     ApplicationId, BuildInputs, BuiltImage, EnvironmentId, GitCommit,
     api::{BuildLogChunk, BuildLogPage, BuildProvenance, BuildRecord, BuildState, LogStream, Page},
-    build_machine::BuilderEndpoint,
+    machines::TcpEndpoint,
     manifest::ValidatedSource as Source,
 };
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection};
@@ -141,7 +141,7 @@ impl BuildRow {
                     platform,
                     builder: self
                         .builder
-                        .map(BuilderEndpoint::try_from)
+                        .map(TcpEndpoint::try_from)
                         .transpose()
                         .map_err(StoreError::corrupt)?,
                     base_images: self

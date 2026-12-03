@@ -38,6 +38,9 @@ hostname = "piqueld-dev"
 [docker]
 socket = "/var/run/docker.sock"
 auto_initialize_swarm = true
+# Where the Swarm listens for other machines, such as this host's tailnet
+# address; without it, on 127.0.0.1, where no machine can join.
+# swarm_address = "100.64.0.1"
 
 [build]
 # How many images build at once; further builds wait their turn.
