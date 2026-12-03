@@ -307,6 +307,9 @@ pub enum IngressError {
         #[source]
         source: instant_acme::Error,
     },
+    /// A certificate's key or signing request could not be generated.
+    #[error("generate the certificate's key and signing request")]
+    SigningRequest(#[source] rcgen::Error),
     /// An expired certificate could not be deleted.
     #[error("delete expired certificate")]
     DeleteCertificate(#[source] PrivateFileError),

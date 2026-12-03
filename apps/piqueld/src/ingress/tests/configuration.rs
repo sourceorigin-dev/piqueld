@@ -89,6 +89,16 @@ async fn each_listener_serves_only_its_own_routes() {
 }
 
 #[tokio::test]
+async fn caddy_orders_every_certificate_with_a_p384_key() {
+    let (_engine, ingress) = private_ingress().await;
+    let configuration = ingress.build_configuration(&listener_table(), &[], None, None);
+    assert_eq!(
+        configuration["apps"]["tls"]["automation"]["policies"],
+        json!([{"key_type":"p384"}])
+    );
+}
+
+#[tokio::test]
 async fn exact_hostnames_win_over_wildcards_covering_them() {
     let (engine, ingress) = private_ingress().await;
     let hooks = Hostname::parse("hooks.example.com").expect("the hostname parses");

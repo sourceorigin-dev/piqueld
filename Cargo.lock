@@ -2711,6 +2711,7 @@ dependencies = [
  "piqueld-store",
  "prettyplease",
  "progenitor",
+ "rcgen",
  "reqwest",
  "rustix",
  "serde",

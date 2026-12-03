@@ -167,13 +167,14 @@ sets another ACME certificate authority, by the HTTPS URL of its
 directory. The default is
 `https://acme-v02.api.letsencrypt.org/directory`. piqueld registers without
 external account binding, so the authority must not require it: ZeroSSL, for
-example, can't be the `directory`.
+example, can't be the `directory`. The authority must also issue certificates
+for ECDSA P-384 keys, the only kind piqueld orders.
 
 ### Renewal and failures
 
 piqueld checks its certificates every minute. It renews one when less than a
 third of its lifetime remains: about 30 days before a 90-day certificate
-expires.
+expires. Each renewal comes with a new ECDSA P-384 key.
 
 - A failed attempt is retried after 5 minutes, then twice as long after each
   new failure, up to every 6 hours.

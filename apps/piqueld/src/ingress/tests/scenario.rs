@@ -286,6 +286,15 @@ pub(super) fn peer_certificate(response: &reqwest::Response) -> Option<Vec<u8>> 
     Some(info.peer_certificate()?.to_vec())
 }
 
+/// Whether the DER `certificate`'s key is on the P-384 curve.
+pub(super) fn has_p384_key(certificate: &[u8]) -> bool {
+    use x509_parser::{oid_registry::OID_NIST_EC_P384, prelude::FromDer as _};
+    let (_, certificate) = x509_parser::certificate::X509Certificate::from_der(certificate)
+        .expect("the certificate parses");
+    let curve = certificate.public_key().algorithm.parameters.as_ref();
+    curve.and_then(|curve| curve.as_oid().ok()) == Some(OID_NIST_EC_P384)
+}
+
 impl Ingress {
     /// The serving gateway container's ID; the container must exist.
     pub(super) async fn container_id(&self) -> serde_json::Value {

@@ -46,6 +46,7 @@ use piqueld_core::{
     observability::DiagnosticCode,
 };
 use piqueld_store::ingress::AcmeChallenge;
+use rcgen::{CertificateParams, DistinguishedName, KeyPair, PKCS_ECDSA_P384_SHA384};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
@@ -71,6 +72,10 @@ const ACME_TIMEOUT: Duration = Duration::from_mins(2);
 /// Longest a DNS-01 record may take to become visible before the challenge is
 /// given up.
 const PROPAGATION_TIMEOUT: Duration = Duration::from_mins(10);
+
+/// Caddy's name for the key type of the certificates it orders: ECDSA P-384,
+/// as [`SigningRequest`] generates for DNS-01 orders.
+pub(super) const CADDY_KEY_TYPE: &str = "p384";
 
 /// The single name a certificate covers.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -132,6 +137,34 @@ impl std::fmt::Display for CertificateName {
             Self::Wildcard(parent) => write!(f, "*.{parent}"),
             Self::Exact(hostname) => hostname.fmt(f),
         }
+    }
+}
+
+/// A new private key and the request for a certificate of one name, which
+/// finalizes an ACME order.
+struct SigningRequest {
+    /// PEM PKCS#8 private key.
+    key: String,
+    /// DER certificate signing request, signed by the key.
+    der: Vec<u8>,
+}
+
+impl SigningRequest {
+    /// Generates an ECDSA P-384 key and its request for a certificate of
+    /// `name` alone, with an empty subject.
+    fn new(name: &CertificateName) -> Result<Self> {
+        let key =
+            KeyPair::generate_for(&PKCS_ECDSA_P384_SHA384).map_err(IngressError::SigningRequest)?;
+        let mut params =
+            CertificateParams::new(vec![name.to_string()]).map_err(IngressError::SigningRequest)?;
+        params.distinguished_name = DistinguishedName::new();
+        let request = params
+            .serialize_request(&key)
+            .map_err(IngressError::SigningRequest)?;
+        Ok(Self {
+            key: key.serialize_pem(),
+            der: request.der().to_vec(),
+        })
     }
 }
 
@@ -737,8 +770,8 @@ impl Ingress {
     }
 
     /// Orders the certificate, answers its DNS-01 challenge, then finalizes the
-    /// order and downloads the chain. The TXT record is saved in the store
-    /// before it is created, and its ID once it is.
+    /// order with a new P-384 key and downloads the chain. The TXT record is
+    /// saved in the store before it is created, and its ID once it is.
     ///
     /// ACME steps and the propagation wait stop on `cancellation`. DNS provider
     /// calls are bounded by their HTTP timeout and always complete, so a
@@ -842,15 +875,13 @@ impl Ingress {
                     .map_or_else(String::new, |problem| format!(": {problem}")),
             });
         }
+        let request = SigningRequest::new(name)?;
         journal.request().await?;
-        let key = Certificates::acme(cancellation, "finalize ACME order", order.finalize()).await?;
-        let chain = Certificates::acme(
-            cancellation,
-            "download ACME certificate",
-            order.poll_certificate(&retries),
-        )
-        .await?;
-        Stored::parse(chain, key)
+        let finalize = order.finalize_csr(&request.der);
+        Certificates::acme(cancellation, "finalize ACME order", finalize).await?;
+        let download = order.poll_certificate(&retries);
+        let chain = Certificates::acme(cancellation, "download ACME certificate", download).await?;
+        Stored::parse(chain, request.key)
     }
 
     /// The ACME account for the configured directory, registered on first use.
@@ -958,6 +989,40 @@ mod tests {
             CertificateName::Wildcard(host("piquel.fr")).challenge(),
             "_acme-challenge.piquel.fr"
         );
+    }
+
+    #[test]
+    fn an_order_is_finalized_with_a_new_p384_key_for_its_one_name() {
+        use openssl::{nid::Nid, pkey::PKey, x509::X509Req};
+        use x509_parser::prelude::{FromDer as _, GeneralName, ParsedExtension};
+        let name = CertificateName::Wildcard(host("piquel.fr"));
+        let request = SigningRequest::new(&name).expect("the request is generated");
+
+        let key = PKey::private_key_from_pem(request.key.as_bytes()).expect("the key parses");
+        let curve = key.ec_key().expect("the key is ECDSA").group().curve_name();
+        assert_eq!(curve, Some(Nid::SECP384R1));
+        assert!(request.key.trim_end().ends_with(Stored::KEY_END));
+        let signed = X509Req::from_der(&request.der)
+            .expect("the request parses")
+            .verify(&key)
+            .expect("the signature is checked");
+        assert!(signed, "the stored key signs the request");
+
+        let (_, parsed) =
+            x509_parser::certification_request::X509CertificationRequest::from_der(&request.der)
+                .expect("the request parses");
+        let names: Vec<_> = parsed
+            .requested_extensions()
+            .expect("the request has extensions")
+            .filter_map(|extension| match extension {
+                ParsedExtension::SubjectAlternativeName(names) => Some(&names.general_names),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        assert_eq!(names, [&GeneralName::DNSName("*.piquel.fr")]);
+        let other = SigningRequest::new(&name).expect("the request is generated");
+        assert_ne!(other.key, request.key);
     }
 
     #[test]
