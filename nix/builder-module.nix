@@ -4,8 +4,8 @@
 # (see registry-module.nix).
 #
 # It takes no credentials. It listens on loopback, and Tailscale Serve exposes
-# it on the machine's tailnet name, so the tailnet's access rules decide who
-# reaches it.
+# it on the machine's tailnet name, over TLS with the tailnet's certificate,
+# which piqueld verifies, so the tailnet's access rules decide who reaches it.
 {
   config,
   lib,
@@ -35,12 +35,12 @@ let
 in
 {
   options.services.piqueld-builder = {
-    enable = lib.mkEnableOption "a BuildKit daemon that builds a piqueld host's images, reached as `build.builder = \"tcp://<tailnet name>:<port>\"`";
+    enable = lib.mkEnableOption "a BuildKit daemon that builds a piqueld host's images, reached as `build.builder = \"tls://<tailnet name>:<port>\"`";
     package = lib.mkPackageOption pkgs "buildkit" { };
     port = lib.mkOption {
       type = lib.types.port;
       default = 1234;
-      description = "Port BuildKit listens on, on loopback and on the machine's tailnet name; 1024 or above, since BuildKit runs without root privileges.";
+      description = "Port BuildKit listens on, on loopback, and over TLS on the machine's tailnet name; 1024 or above, since BuildKit runs without root privileges.";
     };
     cacheSize = lib.mkOption {
       type = lib.types.str;
@@ -85,7 +85,8 @@ in
     };
 
     # Runs any build it is sent, without credentials, so it listens on
-    # loopback, and on the tailnet through Serve. It runs rootless: build
+    # loopback, and on the tailnet through Serve, which terminates TLS with
+    # the certificate of the machine's tailnet name. It runs rootless: build
     # steps get the buildkit user's subordinate IDs, never root's.
     systemd.services.buildkitd = {
       description = "BuildKit daemon for piqueld's builds";
@@ -157,7 +158,7 @@ in
       name = "the BuildKit daemon";
       service = "buildkitd.service";
       inherit (cfg) port;
-      tailnet = "tcp";
+      tailnet = "tls-terminated-tcp";
       local = "tcp://127.0.0.1:${toString cfg.port}";
     };
   };

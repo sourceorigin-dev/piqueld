@@ -121,7 +121,7 @@ mod tests {
             "image_id": null,
             "provenance": {
                 "platform": "linux/arm64",
-                "builder": "tcp://build.example.ts.net:1234",
+                "builder": "tls://build.example.ts.net:1234",
                 "base_images": [],
             },
             "log_bytes": 0,

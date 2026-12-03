@@ -12,23 +12,26 @@ can be on the build machine, on another machine, or any registry that meets
 
 ## Before you start
 
-- Your piqueld host builds [images from Git](git-builds.md), and its `docker`
-  command has the Buildx plugin.
+- Your piqueld host builds [images from Git](git-builds.md), its `docker`
+  command has the Buildx plugin, and it has the usual certificate authorities
+  installed, such as the `ca-certificates` package.
 - A [Tailscale](https://tailscale.com) tailnet, which the host and the build
-  machine have joined.
+  machine have joined, with
+  [HTTPS certificates](https://tailscale.com/kb/1153/enabling-https) enabled.
+  The build machine serves BuildKit over TLS with the tailnet's certificate,
+  and so does a registry on your tailnet: the host checks BuildKit's
+  certificate, and Docker requires HTTPS of a registry on another machine.
 - A Linux machine for the builds.
 - A build registry. Keep it on a machine that is always on: the host pulls an
   image from it whenever it no longer has one, such as when you restore an
-  older deployment. To run one on your tailnet, enable
-  [HTTPS certificates](https://tailscale.com/kb/1153/enabling-https) for the
-  tailnet: Docker requires HTTPS of a registry on another machine, and the
-  registry serves the tailnet's certificate.
+  older deployment.
 - Neither BuildKit nor the registry asks for credentials, and every build runs
-  whatever its Dockerfile says. Only the host should reach BuildKit, and only
-  the host and the build machine the registry. [Limit who reaches
-  them](#limit-who-reaches-them) with your tailnet's access rules. Both also
-  listen on their machine's loopback, so every local user of those machines
-  can reach them too.
+  whatever its Dockerfile says. TLS keeps a build's files and arguments
+  private on the way, but doesn't say who connects. Only the host should
+  reach BuildKit, and only the host and the build machine the registry.
+  [Limit who reaches them](#limit-who-reaches-them) with your tailnet's access
+  rules. Both also listen on their machine's loopback, so every local user of
+  those machines can reach them too.
 - Build only repositories you trust. A build step can reach BuildKit itself,
   the registry, and whatever else listens on the build machine's addresses
   other than its loopback.
@@ -61,8 +64,9 @@ steps run in a user namespace, as that user's subordinate IDs, and in a
 network namespace of their own: they reach the internet and the tailnet as the
 build machine does, but not its loopback. BuildKit listens on loopback, and the
 module exposes it on port 1234 of the machine's tailnet name with
-[Tailscale Serve](https://tailscale.com/kb/1312/serve), so no firewall port
-opens. It keeps its cache in `/var/lib/buildkit`. The [NixOS module
+[Tailscale Serve](https://tailscale.com/kb/1312/serve), over TLS with the
+tailnet's certificate, so no firewall port opens. It keeps its cache in
+`/var/lib/buildkit`. The [NixOS module
 reference](../reference/nixos.md#build-machine-and-build-registry) lists every
 option.
 
@@ -89,13 +93,15 @@ slower than native ones.
    Run it as a service of its own user, which needs subordinate IDs in
    `/etc/subuid` and `/etc/subgid`.
 
-2. Serve it on the tailnet:
+2. Serve it on the tailnet, over TLS:
 
    ```console
-   sudo tailscale serve --bg --tcp=1234 tcp://127.0.0.1:1234
+   sudo tailscale serve --bg --tls-terminated-tcp=1234 tcp://127.0.0.1:1234
    ```
 
-   Tailscale keeps this setting across restarts.
+   Tailscale answers on port 1234 of the machine's tailnet name with the
+   tailnet's certificate, and passes the connection on to BuildKit. It keeps
+   this setting across restarts.
 
 3. To build for another architecture, install QEMU's emulators:
 
@@ -208,12 +214,13 @@ tailnet with the host's firewall.
 
 Name BuildKit and the build registry in the host's [daemon
 configuration](../reference/configuration.md#build-machine), by their tailnet
-names. `repository` is a repository on the registry, such as `piqueld`. On
-NixOS:
+names. `builder` starts with `tls://` and gives the build machine's full
+tailnet name, which its certificate is for. `repository` is a repository on
+the registry, such as `piqueld`. On NixOS:
 
 ```nix
 services.piqueld.settings.build = {
-  builder = "tcp://build.example.ts.net:1234";
+  builder = "tls://build.example.ts.net:1234";
   repository = "registry.example.ts.net:5000/piqueld";
 };
 ```
@@ -222,7 +229,7 @@ In `config.toml`:
 
 ```toml
 [build]
-builder = "tcp://build.example.ts.net:1234"
+builder = "tls://build.example.ts.net:1234"
 repository = "registry.example.ts.net:5000/piqueld"
 ```
 
@@ -286,10 +293,39 @@ so it needs the registry to be reachable, wherever it runs.
 
 ## Troubleshooting
 
+- **The daemon doesn't start, or the NixOS rebuild fails, with
+  `build.builder must be tls://host:port`.** `builder` starts with `tcp://`,
+  which sends builds without TLS and is only accepted for a BuildKit daemon
+  on the host's own loopback. Serve BuildKit over TLS on the build machine
+  first. On NixOS, rebuild the build machine with this version's
+  `piqueld-builder` module. Otherwise, replace its Serve entry:
+
+  ```console
+  sudo tailscale serve --tcp=1234 off
+  sudo tailscale serve --bg --tls-terminated-tcp=1234 tcp://127.0.0.1:1234
+  ```
+
+  Then change `builder` to `tls://` on the host. Builds fail between the two
+  steps, and your applications keep running.
 - **`piquelctl builder check` says the build machine's BuildKit daemon is
   unreachable.** Check that BuildKit runs, with `systemctl status buildkitd`
   on NixOS, that `tailscale serve status` on the build machine lists port
   1234, and that your access rules let the host reach it.
+- **A build waits about 20 seconds, then fails with `context deadline
+  exceeded`, while `piquelctl builder check` says the build machine is
+  reachable.** The host connects to BuildKit's port, but TLS fails. Check it
+  from the host:
+
+  ```console
+  openssl s_client -connect build.example.ts.net:1234 \
+    -verify_hostname build.example.ts.net -verify_return_error -brief </dev/null
+  ```
+
+  `Verification: OK` means TLS works. `wrong version number` means the build
+  machine still serves BuildKit without TLS: `tailscale serve status` on it
+  must show port 1234 as `TLS-terminated TCP`. A certificate error means
+  `builder` doesn't give the build machine's full tailnet name, or the
+  tailnet has no HTTPS certificates enabled.
 - **`piquelctl builder check` says the build registry is unreachable.** Check
   that the machine running the registry is on, with `tailscale status` on the
   host, then that it answers, as the next entry says.
@@ -303,8 +339,8 @@ so it needs the registry to be reachable, wherever it runs.
   `emulatedSystems`, or install QEMU's emulators without NixOS.
 - **`buildkitd-tailnet` or `docker-registry-tailnet` fails after a
   rebuild.** Tailscale isn't logged in yet, and the unit tries again every
-  10 seconds until it is: run `sudo tailscale up` on that machine. For the
-  registry, also check that the tailnet has HTTPS certificates enabled.
+  10 seconds until it is: run `sudo tailscale up` on that machine. Also check
+  that the tailnet has HTTPS certificates enabled.
 - **A build or a pull fails on Sunday at 04:00.** The registry the
   `piqueld-registry` module runs is collecting garbage. Deploy again a few
   minutes later, or move collection to a quieter time with

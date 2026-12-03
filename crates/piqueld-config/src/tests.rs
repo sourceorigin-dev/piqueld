@@ -403,7 +403,7 @@ fn public_urls_are_https_origins_or_localhost() {
 #[test]
 fn daemon_settings_are_checked_as_the_api_checks_them() {
     let config = DaemonConfig::from_toml(
-        "[build]\nbuilder = 'tcp://build.example.ts.net:1234'\n\
+        "[build]\nbuilder = 'tls://build.example.ts.net:1234'\n\
          repository = 'build.example.ts.net:5000/piqueld'\n\
          [settings.retention]\nfinished_operation_days = 30\n\
          [settings.build]\nunavailable = 'local'",

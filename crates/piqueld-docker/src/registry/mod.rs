@@ -369,10 +369,7 @@ impl BuildRegistry {
     fn on_loopback(&self) -> bool {
         let registry = self.repository.registry();
         let host = Self::split_port(registry).map_or(registry, |(host, _)| host);
-        host == "localhost"
-            || host
-                .parse::<std::net::Ipv4Addr>()
-                .is_ok_and(|address| address.is_loopback())
+        piqueld_core::build_machine::on_loopback(host)
     }
 
     /// `registry` split into its host and its port, if it names one.

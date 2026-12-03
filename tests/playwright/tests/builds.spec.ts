@@ -3,7 +3,7 @@ import { test, expect, rewrite } from '../fixtures.js';
 test('the builds page shows the build machine, and warns while it is unreachable', async ({ page, account }) => {
   void account;
   // The fixture daemon has no build machine: its status and a check report one.
-  const machine = { endpoint: 'tcp://build.example.ts.net:1234', repository: 'build.example.ts.net:5000/piqueld' };
+  const machine = { endpoint: 'tls://build.example.ts.net:1234', repository: 'build.example.ts.net:5000/piqueld' };
   await rewrite(page, '/api/v1/system/status', data => {
     data.builder = {
       ...machine,
@@ -14,7 +14,7 @@ test('the builds page shows the build machine, and warns while it is unreachable
     route.fulfill({ json: { data: { reachable: true, checked_at_ms: Date.now() } } }));
   await page.goto('/dashboard/builds');
   const builder = page.getByRole('group', { name: 'Build machine' });
-  await expect(builder).toContainText('Images build on the build machine at tcp://build.example.ts.net:1234');
+  await expect(builder).toContainText('Images build on the build machine at tls://build.example.ts.net:1234');
   await expect(builder).toContainText('It was unreachable');
   await expect(builder).toContainText('Connection refused');
   await builder.getByRole('button', { name: 'Check now', exact: true }).click();
@@ -77,14 +77,14 @@ test('a build shows where it ran, for which platform, and its base images', asyn
     ...build(1, 'succeeded'),
     image_id: `build.example.ts.net:5000/piqueld@sha256:${'b'.repeat(64)}`,
     built_on: 'build_machine',
-    provenance: { platform: 'linux/arm64', builder: 'tcp://build.example.ts.net:1234', base_images: [base] },
+    provenance: { platform: 'linux/arm64', builder: 'tls://build.example.ts.net:1234', base_images: [base] },
   };
   await page.route(url => url.pathname === '/api/v1/builds', route =>
     route.fulfill({ json: { data: { items: [built], next_cursor: null } } }));
   await page.goto('/dashboard/builds');
   await page.getByRole('button', { name: /Build #1/ }).click();
   const details = page.locator('dl.kv');
-  await expect(details).toContainText('The build machine at tcp://build.example.ts.net:1234');
+  await expect(details).toContainText('The build machine at tls://build.example.ts.net:1234');
   await expect(details.locator('dt', { hasText: 'Platform' }).locator('+ dd')).toHaveText('linux/arm64');
   await expect(details.locator('dt', { hasText: 'Base images' }).locator('+ dd')).toHaveText(base);
 });

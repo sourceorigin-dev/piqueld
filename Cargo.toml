@@ -59,6 +59,7 @@ hickory-resolver = { version = "0.26.3", default-features = false, features = ["
 # ACME on ring, matching reqwest's rustls provider; rcgen generates keys and CSRs.
 instant-acme = { version = "0.8.5", default-features = false, features = ["hyper-rustls", "rcgen", "ring"] }
 openssl = "0.10.81"
+openssl-probe = "0.2.1"
 parking_lot = "0.12.5"
 # Telemetry export over OTLP/gRPC, through opentelemetry-proto's clients.
 opentelemetry = { version = "0.33.1", default-features = false, features = ["trace", "metrics", "logs"] }

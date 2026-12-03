@@ -2,7 +2,8 @@
 # log in without a coordination server, so this reaches BuildKit on loopback,
 # as Tailscale Serve would from the tailnet, and BuildKit pushes to the
 # registry by the machine's name, as it would by its tailnet name; Serve itself
-# never runs.
+# never runs. For a build over TLS, as piqueld sends one, socat terminates
+# TLS in Serve's place.
 { modules }:
 { lib, pkgs, ... }:
 let
@@ -42,6 +43,11 @@ in
     environment.systemPackages = [
       pkgs.buildkit
       pkgs.curl
+      # What piqueld builds with, the certificate it verifies, and the
+      # stand-in for Serve.
+      pkgs.docker-client
+      pkgs.openssl
+      pkgs.socat
     ];
     virtualisation.diskSize = 4096;
     virtualisation.memorySize = 2048;
@@ -119,8 +125,37 @@ in
           assert after < before, f"collection freed nothing: {before} blobs before, {after} after"
           machine.fail(f"curl -fsS {accept} http://127.0.0.1:5000/v2/piqueld/manifests/{digest}")
 
-      with subtest("Both are served on the tailnet"):
-          machine.succeed("systemctl cat buildkitd-tailnet.service | grep -F 'serve --bg --tcp=1234 tcp://127.0.0.1:1234'")
+      with subtest("Buildx builds over TLS, only with a certificate it trusts"):
+          # As Serve does: TLS without ALPN, for the machine's name, then
+          # plain TCP to BuildKit on loopback.
+          machine.succeed(
+              "openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1"
+              " -subj /CN=machine -addext subjectAltName=DNS:machine -keyout /tmp/tls.key -out /tmp/tls.pem"
+          )
+          machine.succeed(
+              "systemd-run --unit=serve-stand-in socat"
+              " OPENSSL-LISTEN:1235,fork,reuseaddr,cert=/tmp/tls.pem,key=/tmp/tls.key,verify=0 TCP:127.0.0.1:1234"
+          )
+          machine.wait_for_open_port(1235)
+
+          def buildx(name, authorities):
+              """Registers BuildKit over TLS as piqueld does, verified against
+              `authorities`, and returns the command of a build on it."""
+              docker = "BUILDX_CONFIG=/tmp/buildx docker buildx"
+              machine.succeed(
+                  f"{docker} create --driver=remote --name {name} --driver-opt=cacert={authorities} tcp://machine:1235"
+              )
+              return (
+                  f"{docker} build --builder={name} --platform=linux/amd64 --build-arg ADDRESS={address}"
+                  f" --output=type=local,dest=/tmp/{name} ${native}"
+              )
+
+          machine.succeed(buildx("trusted", "/tmp/tls.pem"))
+          assert machine.succeed("cat /tmp/trusted/arch").strip() == "x86_64"
+          machine.fail(buildx("untrusted", "/etc/ssl/certs/ca-certificates.crt"))
+
+      with subtest("Both are served on the tailnet, BuildKit over TLS"):
+          machine.succeed("systemctl cat buildkitd-tailnet.service | grep -F 'serve --bg --tls-terminated-tcp=1234 tcp://127.0.0.1:1234'")
           machine.succeed("systemctl cat docker-registry-tailnet.service | grep -F 'serve --bg --https=5000 http://127.0.0.1:5000'")
     '';
 }

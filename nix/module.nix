@@ -215,9 +215,10 @@ in
               description = "How many images build at once, on this host or the build machine. Further builds wait, environments' before previews', and the wait counts against reconciliation.prepare_timeout_seconds.";
             };
             build.builder = lib.mkOption {
-              type = lib.types.nullOr (lib.types.strMatching "tcp://.+:[0-9]+");
+              type = lib.types.nullOr (lib.types.strMatching "(tls|tcp)://.+:[0-9]+");
               default = null;
-              description = "BuildKit daemon of a build machine that builds images instead of this host, as tcp://host:port. The connection is neither authenticated nor encrypted, so only this host should be able to reach that port, over an encrypted network such as a tailnet. Requires build.repository.";
+              example = "tls://build.example.ts.net:1234";
+              description = "BuildKit daemon of a build machine that builds images instead of this host, as tls://host:port: over TLS, with a certificate for that host from an authority this host trusts, as the piqueld-builder module serves it. TLS doesn't say who connects, so only this host should be able to reach that port, as with a tailnet's access rules. tcp://host:port, without TLS, is only for a daemon on this host's loopback. Requires build.repository.";
             };
             build.repository = lib.mkOption {
               type = lib.types.nullOr lib.types.str;

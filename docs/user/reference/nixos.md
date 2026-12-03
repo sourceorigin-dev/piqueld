@@ -271,9 +271,10 @@ registry accepts pushes.
 
 Both listen on loopback only. `buildkitd-tailnet.service` and
 `docker-registry-tailnet.service` expose them on the machine's tailnet name
-with Tailscale Serve, BuildKit as TCP and the registry over HTTPS with the
-tailnet's certificate, and remove their Serve entries when they stop. Both
-modules require `services.tailscale.enable`, and open no firewall port.
+with Tailscale Serve, BuildKit over TLS and the registry over HTTPS, both with
+the tailnet's certificate, and remove their Serve entries when they stop. Both
+modules require `services.tailscale.enable`, and open no firewall port. The
+host names that BuildKit as `build.builder = "tls://<tailnet name>:1234"`.
 
 ## Packages
 

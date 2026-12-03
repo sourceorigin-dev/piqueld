@@ -1690,7 +1690,7 @@
                     "$ref": "#/components/schemas/BuilderEndpoint"
                   }
                 ],
-                "description": "The `BuildKit` endpoint of the build machine that built the image,\nsuch as `tcp://build.example.ts.net:1234`. Absent when the host built\nit, and for callers without `system:read`."
+                "description": "The `BuildKit` endpoint of the build machine that built the image,\nsuch as `tls://build.example.ts.net:1234`. Absent when the host built\nit, and for callers without `system:read`."
               },
               {
                 "enum": [
@@ -1878,14 +1878,14 @@
         "type": "object"
       },
       "BuilderEndpoint": {
-        "description": "Where a build machine's `BuildKit` daemon listens: `tcp://host:port`,\nwithout credentials or a path, which `BuildKit` would not use. Displays\nas configured.",
+        "description": "Where a build machine's `BuildKit` daemon listens, without credentials or\na path, which `BuildKit` would not use: `tls://host:port` over TLS, or\n`tcp://host:port` without it, which the daemon's configuration only takes\nfor a daemon on the host's loopback. Displays as configured.",
         "type": "string"
       },
       "BuilderStatus": {
         "description": "A build machine: where it is, and whether its `BuildKit` daemon and its\nbuild registry answered.",
         "properties": {
           "endpoint": {
-            "description": "Its `BuildKit` daemon, as `tcp://host:port`.",
+            "description": "Its `BuildKit` daemon, as `tls://host:port`.",
             "type": "string"
           },
           "last_check": {

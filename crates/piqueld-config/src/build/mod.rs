@@ -12,7 +12,7 @@ use std::num::NonZeroU8;
 /// ```toml
 /// [build]
 /// parallel = 2
-/// builder = "tcp://build.example.ts.net:1234"
+/// builder = "tls://build.example.ts.net:1234"
 /// repository = "registry.example.ts.net:5000/piqueld"
 /// ```
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
@@ -56,10 +56,13 @@ struct RawBuildConfig {
     /// as the builder can take.
     #[schema(value_type = Option<u8>, minimum = 1, maximum = 255, default = 1)]
     parallel: Option<NonZeroU8>,
-    /// The build machine's `BuildKit` daemon, as `tcp://host:port`. The
-    /// connection is neither authenticated nor encrypted, so only this host
-    /// should be able to reach that port, over a network that encrypts its
-    /// traffic, such as a tailnet whose access rules allow nothing else.
+    /// The build machine's `BuildKit` daemon, as `tls://host:port`. The
+    /// connection is over TLS, and the daemon's certificate must be for
+    /// that host, from an authority this host trusts, such as the one
+    /// Tailscale Serve presents for a tailnet name. TLS doesn't say who
+    /// connects, so only this host should be able to reach that port, as
+    /// with a tailnet's access rules. `tcp://host:port`, without TLS, is
+    /// only for a daemon on this host's loopback.
     #[schema(value_type = Option<String>)]
     builder: Option<BuilderEndpoint>,
     /// The image repository the build machine pushes to and this host pulls
@@ -79,6 +82,11 @@ impl TryFrom<RawBuildConfig> for BuildConfig {
     fn try_from(raw: RawBuildConfig) -> Result<Self, Self::Error> {
         let remote = match (raw.builder, raw.repository) {
             (None, None) => None,
+            (Some(builder), Some(_)) if !builder.is_private() => {
+                return Err(
+                    "build.builder must be tls://host:port: tcp:// is not encrypted, so it is only for a loopback address",
+                );
+            }
             (Some(builder), Some(repository)) => Some(RemoteBuild {
                 builder,
                 repository,

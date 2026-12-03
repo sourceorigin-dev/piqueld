@@ -60,7 +60,7 @@
       "properties": {
         "builder": {
           "default": null,
-          "description": "The build machine's `BuildKit` daemon, as `tcp://host:port`. The\nconnection is neither authenticated nor encrypted, so only this host\nshould be able to reach that port, over a network that encrypts its\ntraffic, such as a tailnet whose access rules allow nothing else.",
+          "description": "The build machine's `BuildKit` daemon, as `tls://host:port`. The\nconnection is over TLS, and the daemon's certificate must be for\nthat host, from an authority this host trusts, such as the one\nTailscale Serve presents for a tailnet name. TLS doesn't say who\nconnects, so only this host should be able to reach that port, as\nwith a tailnet's access rules. `tcp://host:port`, without TLS, is\nonly for a daemon on this host's loopback.",
           "type": [
             "string",
             "null"

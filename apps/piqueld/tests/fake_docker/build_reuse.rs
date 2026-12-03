@@ -100,7 +100,7 @@ async fn a_build_machine_image_runs_by_its_repository_digest_and_is_reused() {
             .and_then(|provenance| provenance.builder.as_ref())
             .map(ToString::to_string)
             .as_deref(),
-        Some("tcp://build.example.ts.net:1234")
+        Some("tls://build.example.ts.net:1234")
     );
     let running = || async {
         harness

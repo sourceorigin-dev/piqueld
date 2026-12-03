@@ -26,26 +26,25 @@ pub enum WhenUnavailable {
     Local,
 }
 
-/// Where a build machine's `BuildKit` daemon listens: `tcp://host:port`,
-/// without credentials or a path, which `BuildKit` would not use. Displays
-/// as configured.
+/// Where a build machine's `BuildKit` daemon listens, without credentials or
+/// a path, which `BuildKit` would not use: `tls://host:port` over TLS, or
+/// `tcp://host:port` without it, which the daemon's configuration only takes
+/// for a daemon on the host's loopback. Displays as configured.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, utoipa::ToSchema)]
 #[serde(try_from = "String")]
 pub struct BuilderEndpoint(String);
 
-/// A build machine endpoint that is not `tcp://host:port`.
+/// A build machine endpoint that is neither `tls://host:port` nor
+/// `tcp://host:port`.
 #[derive(Debug, thiserror::Error)]
-#[error("build.builder must be tcp://host:port")]
+#[error("build.builder must be tls://host:port")]
 pub struct InvalidBuilderEndpoint;
 
 impl TryFrom<String> for BuilderEndpoint {
     type Error = InvalidBuilderEndpoint;
     fn try_from(value: String) -> Result<Self, Self::Error> {
-        let address = value
-            .strip_prefix("tcp://")
-            .map(|rest| rest.strip_suffix('/').unwrap_or(rest));
-        let valid = address
-            .and_then(|address| address.rsplit_once(':'))
+        let valid = Self::split(&value)
+            .and_then(|(_, address)| address.rsplit_once(':'))
             .is_some_and(|(host, port)| {
                 !host.is_empty()
                     && !host.contains(['/', '@', '?', '#', ' '])
@@ -61,12 +60,64 @@ impl TryFrom<String> for BuilderEndpoint {
 }
 
 impl BuilderEndpoint {
+    /// The scheme of a daemon reached over TLS.
+    const TLS: &str = "tls://";
+    /// The scheme of a daemon reached without TLS.
+    const PLAINTEXT: &str = "tcp://";
+
+    /// Whether `endpoint` is over TLS, and its `host:port`, if it has one of
+    /// the two schemes.
+    fn split(endpoint: &str) -> Option<(bool, &str)> {
+        [(true, Self::TLS), (false, Self::PLAINTEXT)]
+            .into_iter()
+            .find_map(|(tls, scheme)| Some((tls, endpoint.strip_prefix(scheme)?)))
+            .map(|(tls, address)| (tls, address.strip_suffix('/').unwrap_or(address)))
+    }
+
     /// The daemon's `host:port`, to connect to.
     #[must_use]
     pub fn address(&self) -> &str {
-        let address = self.0.strip_prefix("tcp://").unwrap_or(&self.0);
-        address.strip_suffix('/').unwrap_or(address)
+        Self::split(&self.0).map_or(&self.0, |(_, address)| address)
     }
+
+    /// Whether the daemon is reached over TLS, which encrypts the builds sent
+    /// to it and checks its certificate against its name.
+    #[must_use]
+    pub fn is_tls(&self) -> bool {
+        Self::split(&self.0).is_some_and(|(tls, _)| tls)
+    }
+
+    /// Whether builds sent to it stay private: over TLS, or to this host's
+    /// loopback, where they cross no network.
+    ///
+    /// ```text
+    /// tls://build.example.ts.net:1234  -> true
+    /// tcp://127.0.0.1:1234             -> true
+    /// tcp://build.example.ts.net:1234  -> false
+    /// ```
+    #[must_use]
+    pub fn is_private(&self) -> bool {
+        self.is_tls()
+            || self
+                .address()
+                .rsplit_once(':')
+                .is_some_and(|(host, _)| on_loopback(host))
+    }
+}
+
+/// Whether `host`, a name or an address without its port, is this host's
+/// loopback: `localhost`, or a loopback address, such as `127.0.0.1` or
+/// `[::1]`.
+#[must_use]
+pub fn on_loopback(host: &str) -> bool {
+    let address = host
+        .strip_prefix('[')
+        .and_then(|address| address.strip_suffix(']'))
+        .unwrap_or(host);
+    host == "localhost"
+        || address
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|address| address.is_loopback())
 }
 
 impl std::fmt::Display for BuilderEndpoint {

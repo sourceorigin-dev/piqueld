@@ -1,31 +1,55 @@
 use super::*;
 
+/// The endpoint `value` parses to.
+fn endpoint(value: &str) -> BuilderEndpoint {
+    BuilderEndpoint::try_from(value.to_owned()).expect("the builder endpoint is valid")
+}
+
 #[test]
-fn a_builder_is_a_tcp_host_and_port() {
-    for (endpoint, address) in [
+fn a_builder_is_a_host_and_port_over_tls_or_tcp() {
+    for (value, address) in [
         (
-            "tcp://build.example.ts.net:1234",
+            "tls://build.example.ts.net:1234",
             "build.example.ts.net:1234",
         ),
-        ("tcp://100.64.0.1:1234/", "100.64.0.1:1234"),
+        ("tls://100.64.0.1:1234/", "100.64.0.1:1234"),
         ("tcp://[fd7a::1]:1234", "[fd7a::1]:1234"),
     ] {
-        let parsed =
-            BuilderEndpoint::try_from(endpoint.to_owned()).expect("the builder endpoint is valid");
-        assert_eq!(parsed.address(), address);
+        assert_eq!(endpoint(value).address(), address);
     }
     for invalid in [
-        "tcp://build.example.ts.net",
+        "tls://build.example.ts.net",
         "ssh://build.example.ts.net:22",
-        "tcp://user@build.example:1234",
-        "tcp://build.example:1234/buildkit",
+        "build.example.ts.net:1234",
+        "tls://user@build.example:1234",
+        "tls://build.example:1234/buildkit",
         "tcp://fd7a::1:1234",
-        "tcp://:1234",
+        "tls://:1234",
     ] {
         assert!(
             BuilderEndpoint::try_from(invalid.to_owned()).is_err(),
             "{invalid}"
         );
+    }
+}
+
+#[test]
+fn builds_stay_private_over_tls_or_on_loopback() {
+    for (value, tls, private) in [
+        ("tls://build.example.ts.net:1234", true, true),
+        ("tls://127.0.0.1:1234", true, true),
+        ("tcp://127.0.0.1:1234", false, true),
+        ("tcp://127.8.0.1:1234/", false, true),
+        ("tcp://[::1]:1234", false, true),
+        ("tcp://localhost:1234", false, true),
+        ("tcp://build.example.ts.net:1234", false, false),
+        ("tcp://100.64.0.1:1234", false, false),
+        ("tcp://[fd7a::1]:1234", false, false),
+        ("tcp://localhost.example:1234", false, false),
+    ] {
+        let endpoint = endpoint(value);
+        assert_eq!(endpoint.is_tls(), tls, "{value}");
+        assert_eq!(endpoint.is_private(), private, "{value}");
     }
 }
 

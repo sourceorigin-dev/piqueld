@@ -84,7 +84,9 @@ with `rebuild` builds every Git source regardless.
 
 Images build through Docker Buildx: on the engine's own builder, which yields
 a local image ID, or, with a `[build]` machine, on its BuildKit daemon through
-Buildx's `remote` driver. That daemon pushes the image by digest to the
+Buildx's `remote` driver, over TLS with the daemon's certificate verified
+against the system's certificate authorities, unless the daemon is on the
+host's loopback. That daemon pushes the image by digest to the
 configured repository, the engine pulls it, and the source resolves to the
 repository digest, like an image source. A resolved Git source therefore holds
 either (`BuiltImage`), and only a pushed one can be pulled again when the

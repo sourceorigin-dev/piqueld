@@ -65,7 +65,7 @@ pub struct BuildProvenance {
     /// `linux/amd64`.
     pub platform: String,
     /// The `BuildKit` endpoint of the build machine that built the image,
-    /// such as `tcp://build.example.ts.net:1234`. Absent when the host built
+    /// such as `tls://build.example.ts.net:1234`. Absent when the host built
     /// it, and for callers without `system:read`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub builder: Option<crate::build_machine::BuilderEndpoint>,

@@ -104,7 +104,7 @@ A build machine builds this installation's images instead of this host. piqueld 
 
 Type: string. Optional.
 
-The build machine's `BuildKit` daemon, as `tcp://host:port`. The connection is neither authenticated nor encrypted, so only this host should be able to reach that port, over a network that encrypts its traffic, such as a tailnet whose access rules allow nothing else.
+The build machine's `BuildKit` daemon, as `tls://host:port`. The connection is over TLS, and the daemon's certificate must be for that host, from an authority this host trusts, such as the one Tailscale Serve presents for a tailnet name. TLS doesn't say who connects, so only this host should be able to reach that port, as with a tailnet's access rules. `tcp://host:port`, without TLS, is only for a daemon on this host's loopback.
 
 ### `build.parallel`
 

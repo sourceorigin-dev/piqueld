@@ -27,6 +27,9 @@ futures-util.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
+# The system's certificate authorities, which Buildx verifies a build
+# machine's certificate against.
+openssl-probe.workspace = true
 parking_lot.workspace = true
 piqueld-core.workspace = true
 piqueld-probe.workspace = true

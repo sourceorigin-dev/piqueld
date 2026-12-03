@@ -230,7 +230,7 @@ mod tests {
     #[test]
     fn the_build_machine_shows_only_with_system_read() {
         let builder = BuilderStatus {
-            endpoint: "tcp://build.example.ts.net:1234".into(),
+            endpoint: "tls://build.example.ts.net:1234".into(),
             repository: "build.example.ts.net:5000/piqueld".into(),
             last_check: None,
         };

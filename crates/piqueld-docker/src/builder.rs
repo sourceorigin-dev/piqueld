@@ -1,17 +1,22 @@
 //! A build machine's `BuildKit` daemon, reached through Docker Buildx.
 //!
-//! Buildx's `remote` driver sends a build's context to the daemon, which
-//! builds the image and pushes it to the build registry under a tag naming
-//! this installation (see [`crate::BuildRegistry::new_tag`]). The engine then
-//! pulls it from there by digest, like any registry image:
+//! Buildx's `remote` driver sends a build's context to the daemon, over TLS
+//! unless the daemon is on this host's loopback, verifying its certificate
+//! against the system's certificate authorities. The daemon builds the image
+//! and pushes it to the build registry under a tag naming this installation
+//! (see [`crate::BuildRegistry::new_tag`]). The engine then pulls it from
+//! there by digest, like any registry image:
 //!
 //! ```text
+//! docker buildx create --driver=remote --name piqueld
+//!     --driver-opt=cacert=/etc/ssl/certs/ca-certificates.crt tcp://build.example.ts.net:1234
 //! docker buildx build --builder=piqueld --platform=linux/arm64
 //!     --output=type=image,name=registry.example.ts.net:5000/piqueld:<instance ID>.<UUIDv7>,push=true …
 //! registry.example.ts.net:5000/piqueld@sha256:<64 hex>
 //! ```
 use crate::command::CommandError;
 use piqueld_core::build_machine::{BuilderEndpoint, RemoteBuild};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::process::Command;
@@ -62,6 +67,12 @@ pub enum RegisterError {
     /// The build registry's HTTP client could not be created.
     #[error("create the build registry's HTTP client")]
     Registry(#[source] reqwest::Error),
+    /// The system has no file of certificate authorities to verify the
+    /// build machine's certificate against.
+    #[error(
+        "find the certificate authorities that verify the build machine's certificate: set SSL_CERT_FILE to a PEM file of them"
+    )]
+    CertificateAuthorities,
     /// The earlier Buildx configuration could not be removed.
     #[error("remove the earlier Buildx configuration")]
     Remove(#[source] std::io::Error),
@@ -101,10 +112,13 @@ impl RemoteBuilder {
 
     /// Registers `remote`'s `BuildKit` daemon in `<data_dir>/buildx`, replacing
     /// what an earlier start registered. Buildx only records the endpoint, so
-    /// the build machine need not be reachable.
+    /// the build machine need not be reachable. A daemon over TLS is verified
+    /// against the system's certificate authorities: the file `SSL_CERT_FILE`
+    /// names, else the system's own.
     ///
     /// # Errors
-    /// Returns why the directory could not be replaced or Buildx refused.
+    /// Returns why the directory could not be replaced, that the system has
+    /// no certificate authorities, or why Buildx refused.
     pub async fn register(remote: &RemoteBuild, data_dir: &Path) -> Result<Self, RegisterError> {
         let builder = Self {
             config: data_dir.join(Self::DIRECTORY),
@@ -119,13 +133,40 @@ impl RemoteBuilder {
             }
             _ => {}
         }
+        let authorities = remote
+            .builder
+            .is_tls()
+            .then(|| openssl_probe::probe().cert_file)
+            .map(|file| file.ok_or(RegisterError::CertificateAuthorities))
+            .transpose()?;
         let mut create = builder.docker();
         create
             .args(["buildx", "create", "--driver=remote", "--name", Self::NAME])
-            .arg(remote.builder.to_string());
+            .args(Self::connection(&remote.builder, authorities.as_deref()));
         crate::command::LoggedCommand::run_recorded(&mut create, "register the builder", None)
             .await?;
         Ok(builder)
+    }
+
+    /// The `docker buildx create` arguments saying how to reach `endpoint`:
+    /// its address, after the option that makes Buildx connect over TLS and
+    /// verify the daemon's certificate, for the endpoint's host, against
+    /// `authorities`, a PEM file. Without `authorities`, Buildx connects
+    /// without TLS.
+    ///
+    /// ```text
+    /// --driver-opt=cacert=/etc/ssl/certs/ca-certificates.crt tcp://build.example.ts.net:1234
+    /// ```
+    fn connection(endpoint: &BuilderEndpoint, authorities: Option<&Path>) -> Vec<OsString> {
+        let verify = authorities.map(|authorities| {
+            let mut option = OsString::from("--driver-opt=cacert=");
+            option.push(authorities);
+            option
+        });
+        verify
+            .into_iter()
+            .chain([format!("tcp://{}", endpoint.address()).into()])
+            .collect()
     }
 
     /// Checks that the build machine's `BuildKit` daemon and its build
@@ -296,6 +337,27 @@ mod tests {
                 "--builder=piqueld",
                 "--output=type=image,name=127.0.0.1:1234/piqueld:instance-1.0a,push=true",
             ]
+        );
+    }
+
+    #[test]
+    fn buildx_verifies_a_builder_over_tls_against_the_certificate_authorities() {
+        let endpoint = |endpoint: &str| {
+            BuilderEndpoint::try_from(endpoint.to_owned()).expect("the builder endpoint parses")
+        };
+        assert_eq!(
+            RemoteBuilder::connection(
+                &endpoint("tls://build.example.ts.net:1234"),
+                Some(Path::new("/etc/ssl/certs/ca-certificates.crt")),
+            ),
+            [
+                "--driver-opt=cacert=/etc/ssl/certs/ca-certificates.crt",
+                "tcp://build.example.ts.net:1234",
+            ]
+        );
+        assert_eq!(
+            RemoteBuilder::connection(&endpoint("tcp://127.0.0.1:1234"), None),
+            ["tcp://127.0.0.1:1234"]
         );
     }
 
