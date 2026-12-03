@@ -462,6 +462,7 @@ impl Cli {
             | Command::Doctor
             | Command::Dns { .. }
             | Command::Builder { .. }
+            | Command::Update { .. }
             | Command::App { .. }
             | Command::Env { .. }
             | Command::Preview { .. }
