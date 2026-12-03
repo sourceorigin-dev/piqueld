@@ -75,7 +75,7 @@ piquelctl update check
 piqueld 0.2.0 follows the stable channel
 Update available: 0.3.0
 Release notes: https://github.com/sourceorigin-dev/piqueld/releases/tag/v0.3.0
-To update: Install it with piquelctl update apply, or on the host: sudo piqueld update
+To update: Install it with piquelctl update apply or the dashboard, or on the host: sudo piqueld update
 Last checked: 2026-11-25 09:12:44Z
 ```
 
@@ -89,7 +89,8 @@ Read the release notes first: before 1.0, a minor version such as 0.3.0 may
 need changes to your configuration. Then install it the way you installed
 piqueld, as the panel and `piquelctl` say:
 
-- With the install script, run:
+- With the install script, select **Update** next to the newest build in
+  the **Updates** panel, or run:
 
   ```console
   piquelctl update apply
@@ -102,8 +103,8 @@ piqueld, as the panel and `piquelctl` say:
   had already updated the database, it first restores the backup the new
   version took before, with `piqueld restore-compatible`, which keeps the
   state it replaces in a `rolled-back-<time>` directory of the data
-  directory, so nothing is lost. `piquelctl` waits for it and says how it
-  went.
+  directory, so nothing is lost. The panel's **Last update** row, and
+  `piquelctl`, which waits for it, say how it went.
 
   The updater downloads the build from its GitHub release. On the host,
   `sudo piqueld update` does the same, and also reads the archive a mirror at
@@ -124,9 +125,9 @@ Before a new version updates the database, the daemon backs up its data; see
 
 ## Go back to the previous version
 
-With the install script, an update keeps the version it replaced, which
-`piquelctl update status` names as the previous build. Go back to it, and
-restart piqueld on it:
+With the install script, an update keeps the version it replaced, which the
+**Updates** panel shows as **Previous build**. Go back to it, and restart
+piqueld on it, with its **Roll back** button, or:
 
 ```console
 piquelctl update rollback
@@ -152,10 +153,10 @@ back to them, run the install script again to go forward.
   channel's feed from GitHub, at
   [`updates.feed_url`](../reference/configuration-settings.md); allow the host
   to reach `raw.githubusercontent.com` over HTTPS, or point it at a mirror.
-- **`piquelctl update apply` says piqueld updates itself only where the
+- **The dashboard or `piquelctl` says piqueld updates itself only where the
   install script set it up.** Install the update the way you installed
-  piqueld, as `piquelctl update status` says.
-- **`piquelctl update apply` says this host lacks the units that apply
+  piqueld, as the panel says.
+- **The dashboard or `piquelctl` says this host lacks the units that apply
   updates.** It was installed before piqueld could update itself: run the
   install script again once, which installs them.
 - **The update says restoring the backup failed.** The new version didn't
