@@ -1,7 +1,8 @@
 //! Git manifest validation and immutable resolution contracts.
 use piqueld_core::edit::ApplicationEdit;
 use piqueld_core::manifest::{
-    GitRepository, SourceRepository, ValidatedBuild as Build, ValidatedSource as Source,
+    GitRepository, GitTransport, SourceRepository, ValidatedBuild as Build,
+    ValidatedSource as Source,
 };
 use piqueld_core::resource::{ResolvedSource, Sha256Digest};
 use piqueld_core::{
@@ -59,6 +60,45 @@ fn git_sources_validate_paths_and_explicit_build_backend() {
             parse_json(&invalid.to_string()).is_err(),
             "{field}: {value}"
         );
+    }
+}
+
+#[test]
+fn repositories_are_reached_only_over_https_ssh_or_the_hosts_files() {
+    assert_eq!(GitTransport::allow_protocol(), "file:https:ssh");
+    let with_url = |url: &str| {
+        let mut manifest = manifest();
+        manifest["spec"]["services"][0]["source"]["repository"]["url"] = url.into();
+        parse_json(&manifest.to_string())
+    };
+    for (url, transport) in [
+        ("https://example.com/app.git", GitTransport::Https),
+        ("ssh://git@example.com/app.git", GitTransport::Ssh),
+        ("git@example.com:example/app.git", GitTransport::Ssh),
+        ("/srv/git/app.git", GitTransport::File),
+        ("file:///srv/git/app.git", GitTransport::File),
+    ] {
+        assert_eq!(GitTransport::of(url), Ok(transport), "{url}");
+        with_url(url).expect("the repository URL is accepted");
+    }
+    for url in [
+        "git://example.com/app.git",
+        "http://example.com/app.git",
+        "http://127.0.0.1/app.git",
+        "HTTPS://example.com/app.git",
+        "ftp://example.com/app.git",
+        "https::http://example.com/app.git",
+        "ext::sh -c id",
+    ] {
+        let errors = with_url(url).expect_err("the repository URL is rejected");
+        let [error] = errors.0.as_slice() else {
+            panic!("{url}: {errors:?}")
+        };
+        assert_eq!(error.code, ApiErrorCode::GitTransportNotAllowed, "{url}");
+        assert_eq!(error.path, "spec.services[0].source.repository", "{url}");
+        for accepted in ["https://", "ssh://", "file://"] {
+            assert!(error.message.contains(accepted), "{url}: {}", error.message);
+        }
     }
 }
 

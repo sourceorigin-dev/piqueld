@@ -320,6 +320,9 @@ string_enum! {
         GitCredentialsInline => "git_credentials_inline",
         /// Git repository URL is empty, oversized, or option-like.
         GitRepositoryInvalid => "git_repository_invalid",
+        /// Git repository URL names a transport other than `https`, `ssh`
+        /// or `file`, such as `git://` or `http://`.
+        GitTransportNotAllowed => "git_transport_not_allowed",
         /// Git branch is not a valid branch name; also 400 for a request's
         /// branch.
         GitBranchInvalid => "git_branch_invalid",

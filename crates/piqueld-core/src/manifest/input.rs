@@ -690,8 +690,9 @@ pub enum ManifestRevision {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GitRepository {
-    /// Clone URL or local path of the repository. It can't contain
-    /// credentials.
+    /// Where Git reaches the repository: an `https://` or `ssh://` URL,
+    /// `[user@]host:path`, or a `file://` URL or path on the daemon's host.
+    /// It can't contain credentials.
     pub url: String,
     /// Branch whose head is checked out when no commit is set.
     pub branch: String,

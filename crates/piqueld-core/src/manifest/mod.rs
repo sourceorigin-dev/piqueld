@@ -74,8 +74,8 @@ pub use template::{ApplicationTemplate, Rendering, ValidatedTemplate};
 pub(crate) use validation::ImageParts;
 pub(crate) use validation::valid_git_branch;
 pub use validation::{
-    REPLICAS, ValidationError, ValidationErrors, parse_json, parse_template_toml, parse_toml,
-    safe_decode_path, valid_git_commit, valid_repository_path,
+    GitTransport, GitTransportError, REPLICAS, ValidationError, ValidationErrors, parse_json,
+    parse_template_toml, parse_toml, safe_decode_path, valid_git_commit, valid_repository_path,
 };
 pub use variables::{
     GitRevision, PREVIEW_DEPLOYMENT_ID, Reference, RenderContext, RenderTarget, Segment,
