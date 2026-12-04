@@ -434,7 +434,7 @@ pass, as does the third failure in a row of single images, such as a
 registry whose storage answers 500 to every deletion, so deleting delays
 operations by at most three more requests; any other failure only skips that
 image, which the next pass finds again by its tag. The registry is reached
-over HTTPS, trusting public certificate authorities, such as the tailnet's,
+over HTTPS, trusting the certificate authorities the host trusts, such as the tailnet's,
 or plain HTTP on the host's loopback, as Docker does, without credentials.
 The registry's own garbage collection frees the deleted images' layers.
 

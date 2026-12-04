@@ -431,7 +431,7 @@ Finding the nameservers still asks the host's resolver for the zone's NS
 records. Resolving and probing share a 10-second deadline.
 
 A `ready` public route means an HTTPS request from the daemon, pinned to the
-resolved addresses, validated a publicly trusted certificate and reached this
+resolved addresses, validated a certificate the host trusts and reached this
 gateway's probe endpoint. A `ready` private route means the resolved addresses
 are exactly the apps node's tailnet addresses, the node is logged in, and the
 private listener, reached over the edge network through a local relay sending

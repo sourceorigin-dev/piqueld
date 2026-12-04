@@ -87,7 +87,15 @@ any x86_64 Linux: the daemon builds OpenSSL from source for musl targets.
 
 `just dist`, which runs `cargo xtask dist`, builds them into `target/dist`. It
 needs `musl-gcc`, from the `musl-tools` package on Debian and Ubuntu, for the
-C code of OpenSSL, SQLite and ring. The `install` job of the
+C code of OpenSSL, SQLite and AWS-LC. AWS-LC, rustls's cryptography, also
+includes the kernel's headers, which that `musl-gcc` doesn't find until they
+are linked next to musl's:
+
+```console
+sudo ln -s /usr/include/linux /usr/include/asm-generic /usr/include/x86_64-linux-gnu/asm /usr/include/x86_64-linux-musl/
+```
+
+The `install` job of the
 [release checks](validation.md#release-checks) runs it after merges that
 change what the archive is built from, and nightly, then installs the archive
 with the script on the runner, which has

@@ -106,8 +106,14 @@ The workspace's `Cargo.toml` pins these for reasons it cannot enforce:
   docs.rs.
 - `opentelemetry-proto`'s generated clients export telemetry over OTLP/gRPC,
   rather than `opentelemetry-otlp`'s exporters, because the daemon queues
-  records per destination itself. Tonic channels serve TCP, TLS (rustls on
-  ring, like reqwest) and Unix sockets alike.
+  records per destination itself. Tonic channels serve TCP, TLS and Unix
+  sockets alike.
+- `rustls` is a dependency of `piqueld` and `piqueld-client` only to enable
+  `prefer-post-quantum`. reqwest, tonic and `instant-acme` each select its
+  aws-lc-rs provider, never `ring`, so every TLS client in the daemon,
+  `piquelctl` and `xtask` offers the hybrid key exchange `X25519MLKEM768`
+  first. reqwest verifies certificates against the operating system's roots
+  through `rustls-platform-verifier`.
 - `webauthn-rs-core` is exact, so a change to how passkeys are verified only
   arrives through a deliberate, reviewed bump: piqueld uses this low-level
   crate directly, without the checks `webauthn-rs` adds on top.

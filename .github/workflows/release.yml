@@ -44,7 +44,10 @@ jobs:
             echo "::error::the tag $GITHUB_REF_NAME isn't the workspace version, $version"
             exit 1
           }
-      - run: sudo apt-get update -qq && sudo apt-get install --yes --no-install-recommends musl-tools
+      # musl-gcc finds only musl's headers, and AWS-LC includes the kernel's.
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install --yes --no-install-recommends musl-tools
+          sudo ln -s /usr/include/linux /usr/include/asm-generic /usr/include/x86_64-linux-gnu/asm /usr/include/x86_64-linux-musl/
       # The release checks' install job on main saves this cache.
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:

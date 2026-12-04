@@ -56,8 +56,8 @@ getrandom = "0.3.4"
 # DNS-01: authoritative TXT propagation checks without a TLS stack.
 hex = "0.4.3"
 hickory-resolver = { version = "0.26.3", default-features = false, features = ["system-config", "tokio"] }
-# ACME on ring, matching reqwest's rustls provider; rcgen generates keys and CSRs.
-instant-acme = { version = "0.8.5", default-features = false, features = ["hyper-rustls", "rcgen", "ring"] }
+# ACME; rcgen generates keys and CSRs.
+instant-acme = { version = "0.8.5", default-features = false, features = ["aws-lc-rs", "hyper-rustls", "rcgen"] }
 openssl = "0.10.81"
 parking_lot = "0.12.5"
 # Telemetry export over OTLP/gRPC, through opentelemetry-proto's clients.
@@ -66,7 +66,7 @@ opentelemetry_sdk = { version = "0.33.1", default-features = false, features = [
 opentelemetry-proto = { version = "0.33.1", default-features = false, features = ["gen-tonic", "trace", "metrics", "logs"] }
 opentelemetry-appender-tracing = { version = "0.33.1", default-features = false }
 tracing-opentelemetry = { version = "0.34.0", default-features = false }
-tonic = { version = "0.14.6", default-features = false, features = ["channel", "tls-ring", "tls-webpki-roots"] }
+tonic = { version = "0.14.6", default-features = false, features = ["channel", "tls-aws-lc", "tls-webpki-roots"] }
 # Exact, so passkey verification changes only through a reviewed bump.
 webauthn-rs-core = "=0.5.5"
 bytes = "1.10.1"
@@ -133,9 +133,12 @@ vt100 = "0.16.2"
 heck = "0.5.0"
 proptest = "1.6.0"
 prettyplease = "0.2.37"
-progenitor = { version = "0.11.0", default-features = false }
-progenitor-client = "0.11.0"
-reqwest = { version = "0.12.12", default-features = false, features = ["json", "stream"] }
+progenitor = { version = "0.12.0", default-features = false }
+progenitor-client = "0.12.0"
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "stream"] }
+# Only for `prefer-post-quantum`: rustls's aws-lc-rs provider, which reqwest,
+# tonic and instant-acme use, then offers the hybrid X25519MLKEM768 first.
+rustls = { version = "0.23.46", default-features = false, features = ["prefer-post-quantum"] }
 syn = { version = "2.0.106", features = ["full"] }
 
 [workspace.lints.rust]

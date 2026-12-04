@@ -17,6 +17,10 @@ You need:
   module enables it.
 - **`git` and `ssh` on the host**, which piqueld fetches your repositories
   with, and `curl` for the install script. The NixOS module provides them.
+- **The host's certificate authorities** (the `ca-certificates` package on
+  Debian and Ubuntu), which piqueld and `piquelctl` trust for HTTPS. NixOS
+  has them. Telemetry export over OTLP is the exception: it trusts only the
+  built-in Mozilla roots, so a collector needs a publicly trusted certificate.
 
 Anyone who controls the host also controls piqueld: they can read its database
 and drive its Docker engine. piqueld calls them the
@@ -439,6 +443,10 @@ Next, [create your account](first-account.md).
   `systemctl status piqueld`, and read its logs with `journalctl -u piqueld`.
   Without `sudo`, you need to be in the `piqueld` group, and logged in again
   since you were added.
+- **`could not initialize the HTTP client` with `No CA certificates were
+  loaded from the system`.** piqueld and `piquelctl` trust the operating
+  system's certificate authorities, even for the socket. Install them (the
+  `ca-certificates` package), or set `SSL_CERT_FILE` to a CA bundle.
 - **Builds or `tailscaled` keep running after the daemon stopped.** systemd
   stops every process the daemon started along with it. A daemon started
   outside systemd and killed with `SIGKILL` can't: stop its leftover `git`,

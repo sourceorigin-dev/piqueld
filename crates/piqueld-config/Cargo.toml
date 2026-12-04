@@ -26,7 +26,7 @@ hyper-util.workspace = true
 openssl.workspace = true
 parking_lot.workspace = true
 piqueld-core.workspace = true
-reqwest = { workspace = true, features = ["rustls-tls"] }
+reqwest = { workspace = true, features = ["rustls"] }
 rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -6,7 +6,8 @@
 //!
 //! The binaries link musl and OpenSSL statically, so they run on any
 //! `x86_64` Linux. Building them needs `musl-gcc`, from Debian and Ubuntu's
-//! `musl-tools`, for the C code of OpenSSL, SQLite and ring.
+//! `musl-tools`, for the C code of OpenSSL, SQLite and AWS-LC, and the
+//! kernel's headers where it finds them; see docs/dev/releasing.md.
 
 use std::fs;
 use std::path::PathBuf;

@@ -164,6 +164,44 @@ async fn tcp_hosts_reach_the_server_and_name_it_in_the_host_header() {
     }
 }
 
+/// HTTPS clients offer the hybrid post-quantum key exchange `X25519MLKEM768`
+/// first. A client sends its key share for the first group it offers, so a
+/// server picks the hybrid only while it leads the list.
+#[tokio::test]
+async fn https_clients_offer_the_hybrid_key_exchange_first() {
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("the listener binds");
+    let address = listener.local_addr().expect("the listener has an address");
+    let client = Client::tcp(&format!("https://{address}")).expect("the client builds");
+    let request = tokio::spawn(async move { client.system_status().await });
+    let (mut socket, _) = listener.accept().await.expect("the connection is accepted");
+    let mut acceptor = rustls::server::Acceptor::default();
+    let accepted = loop {
+        let mut buffer = [0u8; 4096];
+        let read = socket.read(&mut buffer).await.expect("the hello is read");
+        assert_ne!(read, 0, "the client sent no hello");
+        acceptor
+            .read_tls(&mut &buffer[..read])
+            .expect("the hello is buffered");
+        if let Some(accepted) = acceptor
+            .accept()
+            .map_err(|(error, _)| error)
+            .expect("the hello parses")
+        {
+            break accepted;
+        }
+    };
+    assert_eq!(
+        accepted
+            .client_hello()
+            .named_groups()
+            .and_then(<[_]>::first),
+        Some(&rustls::NamedGroup::X25519MLKEM768)
+    );
+    request.abort();
+}
+
 #[tokio::test]
 async fn dns_and_connect_failures_include_the_endpoint() {
     let listener = TcpListener::bind("127.0.0.1:0")
