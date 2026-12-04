@@ -148,7 +148,9 @@ It refuses when the version you run took the newest backup before updating
 the database, which older versions can't read, and `piquelctl` names that
 backup. Then go forward instead with `piqueld update --version`, or restore
 that backup, which goes back to the previous version too; see
-[restore a backup](#restore-a-backup). With NixOS's
+[restore a backup](#restore-a-backup). The panel's **Roll back** button
+offers that restore itself, saying when the backup was taken, before it
+discards every change since. With NixOS's
 managed updates, a rollback from the first update returns to the module's
 package, which the panel shows as **the NixOS module's package** and
 `piquelctl update status` as `package`. On NixOS otherwise, roll back the
@@ -158,15 +160,17 @@ system: `sudo nixos-rebuild switch --rollback`.
 
 Before a new version updates the database, the daemon backs up its data
 directory, and keeps the newest three such
-[pre-migration backups](backups.md#upgrade). `piquelctl update status` lists
-them, newest first, each with when it was taken and the version that took it.
+[pre-migration backups](backups.md#upgrade). The **Updates** panel and
+`piquelctl update status` list them, newest first, each with when it was
+taken and the version that took it.
 Restoring one returns the database to that moment, and **discards every
 change since**: the state it replaces is kept in a `rolled-back-<time>`
 directory of the data directory, not deleted. That includes the
 [audit trail](audit.md) since the backup, with the record of the restore
 itself, so `piquelctl audit` no longer shows them.
 
-With the install script or NixOS's managed updates, restore one:
+With the install script or NixOS's managed updates, select **Restore** on a
+backup's row, which asks you to confirm, or run:
 
 ```console
 piquelctl update restore pre-41-1796300897000
