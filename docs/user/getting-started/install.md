@@ -19,7 +19,8 @@ You need:
   with, and `curl` for the install script. The NixOS module provides them.
 - **The host's certificate authorities** (the `ca-certificates` package on
   Debian and Ubuntu), which piqueld and `piquelctl` trust for HTTPS. NixOS
-  has them.
+  has them. Telemetry export over OTLP is the exception: it trusts only the
+  built-in Mozilla roots, so a collector needs a publicly trusted certificate.
 
 Anyone who controls the host also controls piqueld: they can read its database
 and drive its Docker engine. piqueld calls them the
