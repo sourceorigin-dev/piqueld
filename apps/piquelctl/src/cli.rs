@@ -545,10 +545,29 @@ pub(crate) enum UpdateCommand {
     /// Return to the build the last update replaced, then wait while
     /// piqueld restarts on it.
     ///
-    /// Refused when the build you run updated the database; see `piqueld
-    /// update rollback`. Exits 6 when the rollback fails. Needs
-    /// `system:operate`.
+    /// When the build you run updated the database, which the previous one
+    /// can't read, it stops and names the backup to restore instead, with
+    /// `piquelctl update restore`. Exits 6 when the rollback fails. Needs
+    /// `system:operate`, and following it `system:read`.
     Rollback,
+    /// Restore a pre-migration backup of the database, then wait while
+    /// piqueld restarts on the build it goes with.
+    ///
+    /// `piquelctl update status` lists the backups. Every change since the
+    /// backup is discarded; the state it replaces is kept in a
+    /// `rolled-back-<time>` directory of the data directory. When the backup
+    /// is the newest, which the build you run took, and the previous build is
+    /// older, the previous build starts on it, as a rollback would. Exits 6
+    /// when the restore fails. Needs `system:operate`, and following it
+    /// `system:read`.
+    Restore {
+        /// The backup, such as `pre-41-1796300897000`.
+        #[arg(value_name = "BACKUP")]
+        backup: String,
+        /// Skip the confirmation prompt.
+        #[arg(long, short)]
+        yes: bool,
+    },
 }
 
 /// `piquelctl dns` subcommands.

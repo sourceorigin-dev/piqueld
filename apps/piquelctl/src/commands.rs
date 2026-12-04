@@ -328,7 +328,24 @@ async fn update(client: &Client, console: &mut Console, command: &UpdateCommand)
             return run_update(client, console, client.apply_update().await?).await;
         }
         UpdateCommand::Rollback => {
+            if let Some(backup) = client.update_status().await?.rollback_restores {
+                return Err(CliError::new(
+                    ErrorKind::Conflict,
+                    format!(
+                        "the build you run updated the database, which the previous build can't read; to go back anyway, restore the backup it took before, which discards every change since: piquelctl update restore {backup}"
+                    ),
+                ));
+            }
             return run_update(client, console, client.rollback_update().await?).await;
+        }
+        UpdateCommand::Restore { backup, yes } => {
+            console
+                .confirm(
+                    *yes,
+                    &format!("Restore backup {backup:?}, discarding every change since?"),
+                )
+                .await?;
+            return run_update(client, console, client.restore_backup(backup).await?).await;
         }
     };
     console.emit(&status)?;
@@ -353,19 +370,16 @@ const UPDATE_POLL: Duration = Duration::from_secs(3);
 /// finished once it reports the target version. The daemon, or a proxy in
 /// front of it, doesn't answer while it restarts, so it retries then.
 async fn run_update(client: &Client, console: &mut Console, requested: UpdateStatus) -> Result<()> {
-    let Some(started) = requested.run.as_ref().map(|run| run.started_at_ms) else {
+    let Some(run) = requested.run else {
         return Err(CliError::new(
             ErrorKind::Unhealthy,
             "the daemon accepted the request but reports no run",
         ));
     };
-    let target = requested
-        .run
-        .as_ref()
-        .and_then(|run| run.version.clone())
-        .unwrap_or_default();
+    let (started, subject) = (run.started_at_ms, run.subject());
+    let target = run.version.unwrap_or_default();
     let _waiting = Waiting::start();
-    let progress = console.start_task(&format!("piqueld {target}"));
+    let progress = console.start_task(&subject);
     progress.update("waiting for the updater, which restarts piqueld");
     let status = loop {
         wait::pause(UPDATE_POLL).await;
