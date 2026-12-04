@@ -1885,7 +1885,7 @@
         "description": "A build machine: where it is, and whether its `BuildKit` daemon and its\nbuild registry answered.",
         "properties": {
           "endpoint": {
-            "description": "Its `BuildKit` daemon, as `tls://host:port`.",
+            "description": "Its `BuildKit` daemon, as `tls://host:port`, or `tcp://host:port` on\nthis host's loopback.",
             "type": "string"
           },
           "last_check": {
