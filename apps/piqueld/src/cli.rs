@@ -92,8 +92,9 @@ pub enum Command {
     /// moves nothing when none fits or a check fails. To go back to an earlier
     /// piqueld build instead, see `piqueld update rollback`.
     RestoreCompatible,
-    /// Install a newer piqueld build on a host the install script set up,
-    /// and restart the service on it; run it as root.
+    /// Install a newer piqueld build on a host the install script set up, or
+    /// with NixOS's managed updates, and restart the service on it; run it
+    /// as root.
     ///
     /// Without --version, it installs the newest build of the channel the
     /// daemon follows. It checks the build's SHA-256 and that it accepts the
@@ -160,7 +161,7 @@ impl Args {
             .clone()
             .unwrap_or_else(|| PathBuf::from(DEFAULT_CONFIG_PATH));
         let request = request.map(Updater::take_request).transpose()?;
-        let updater = Updater::new(Layout::script(), config)?;
+        let updater = Updater::new(Layout::detect(), config)?;
         match (action, request) {
             (_, Some(request)) => updater.requested(request).await,
             (Some(UpdateAction::Rollback), None) => {

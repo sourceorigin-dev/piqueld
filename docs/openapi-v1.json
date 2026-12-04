@@ -7245,7 +7245,7 @@
                 ]
               },
               "previous": {
-                "description": "The build `piqueld update rollback` returns to, on a host the install\nscript set up; absent elsewhere, and before an update.",
+                "description": "The build `piqueld update rollback` returns to, on a host the install\nscript set up or with NixOS's managed updates, where it is `package`,\nthe module's package, after the first update; absent elsewhere, and\nbefore an update.",
                 "nullable": true,
                 "type": "string"
               },
@@ -14848,7 +14848,7 @@
             ]
           },
           "previous": {
-            "description": "The build `piqueld update rollback` returns to, on a host the install\nscript set up; absent elsewhere, and before an update.",
+            "description": "The build `piqueld update rollback` returns to, on a host the install\nscript set up or with NixOS's managed updates, where it is `package`,\nthe module's package, after the first update; absent elsewhere, and\nbefore an update.",
             "nullable": true,
             "type": "string"
           },
@@ -35654,7 +35654,7 @@
     },
     "/api/v1/system/updates/apply": {
       "post": {
-        "description": "Only where the install script set piqueld up; 409 `update_unavailable`\nelsewhere, or without a newer build, and `update_running` while an update\nor rollback runs. The status's `run` follows it.",
+        "description": "Only where the install script set piqueld up, or with NixOS's managed\nupdates; 409 `update_unavailable` elsewhere, or without a newer build, and\n`update_running` while an update or rollback runs. The status's `run`\nfollows it.",
         "operationId": "applyUpdate",
         "responses": {
           "200": {
@@ -35724,7 +35724,7 @@
     },
     "/api/v1/system/updates/rollback": {
       "post": {
-        "description": "Only where the install script set piqueld up; 409 `update_unavailable`\nelsewhere, or without a previous build, and `update_running` while an\nupdate or rollback runs. The status's `run` follows it.",
+        "description": "Only where the install script set piqueld up, or with NixOS's managed\nupdates; 409 `update_unavailable` elsewhere, or without a previous build,\nand `update_running` while an update or rollback runs. The status's `run`\nfollows it.",
         "operationId": "rollbackUpdate",
         "responses": {
           "200": {

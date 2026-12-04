@@ -1,14 +1,16 @@
 //! Checks for newer piqueld builds on the release channel the installation
 //! follows, as the daemon settings `updates.check` and `updates.channel`
 //! say, and asks the root updater (`crate::updater`) to install one, or roll
-//! back, where the install script set piqueld up.
+//! back, where the install script set piqueld up or with NixOS's managed
+//! updates.
 
 use super::{ApplicationError, ApplicationService};
 use anyhow::Context;
 use piqueld_config::UpdatesConfig;
 use piqueld_core::EventKind;
 use piqueld_core::api::{
-    InstallMethod, UpdateAction, UpdateRequest, UpdateRun, UpdateRunState, UpdateStatus,
+    InstallMethod, InstalledBuild, UpdateAction, UpdateRequest, UpdateRun, UpdateRunState,
+    UpdateStatus,
 };
 use piqueld_core::version::{Channel, Feed, Version};
 use piqueld_store::now_ms;
@@ -131,17 +133,22 @@ impl Updates {
     }
 
     /// The build `piqueld update rollback` returns to, on a host the install
-    /// script set up.
+    /// script set up or with NixOS's managed updates.
     fn previous(&self) -> Option<String> {
         (self.install == InstallMethod::Script)
-            .then(|| crate::updater::Layout::script().linked("previous"))
+            .then(|| crate::updater::Layout::detect().linked("previous"))
             .flatten()
     }
 
     /// How this binary was installed, from where it runs: the Nix store, a
     /// build directory of the install script's (`crate::updater::Layout`), a
     /// binary an older script copied to `/usr/local/bin`, or elsewhere.
+    /// NixOS's managed mode updates as the script's does, though its
+    /// module's package, in the Nix store, runs before the first update.
     fn install_method() -> InstallMethod {
+        if crate::updater::Layout::detect().is_managed() {
+            return InstallMethod::Script;
+        }
         match std::env::current_exe() {
             Ok(path) if path.starts_with("/nix/store") => InstallMethod::Nix,
             Ok(path)
@@ -287,7 +294,7 @@ impl ApplicationService {
                 .how_to_update()
                 .unwrap_or_else(|| "Update it the way you installed it.".into());
             return unavailable(format!(
-                "piqueld updates itself only where the install script set it up; {how}"
+                "piqueld updates itself only where the install script set it up, or with NixOS's managed updates; {how}"
             ));
         }
         if !Path::new(UPDATE_PATH_UNIT).exists() {
@@ -393,10 +400,9 @@ impl ApplicationService {
         } else {
             "update"
         };
-        let target = run
-            .version
-            .as_deref()
-            .map_or_else(String::new, |version| format!(" to piqueld {version}"));
+        let target = run.version.as_deref().map_or_else(String::new, |build| {
+            format!(" to {}", InstalledBuild::from(build).describe())
+        });
         let (kind, message) = if run.state == UpdateRunState::Succeeded {
             let message = format!("The {action}{target} succeeded, and piqueld runs on it");
             (EventKind::UpdateSucceeded, message)

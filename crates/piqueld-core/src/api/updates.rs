@@ -12,7 +12,8 @@ string_enum! {
         /// From a Nix package, such as the NixOS module's: update the flake
         /// input, then rebuild.
         Nix => "nix",
-        /// By the install script: update with `sudo piqueld update`.
+        /// Where piqueld's updater installs builds: hosts the install script
+        /// set up, and NixOS's managed mode. It updates from piqueld.
         Script => "script",
         /// Some other way, such as `cargo install`.
         Other => "other",
@@ -49,13 +50,57 @@ pub struct UpdateStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     /// The build `piqueld update rollback` returns to, on a host the install
-    /// script set up; absent elsewhere, and before an update.
+    /// script set up or with NixOS's managed updates, where it is `package`,
+    /// the module's package, after the first update; absent elsewhere, and
+    /// before an update.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous: Option<String>,
     /// The latest update or rollback on this host, as the updater records
     /// it; absent before one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<UpdateRun>,
+}
+
+/// A build an installation runs, as [`UpdateStatus::previous`] and
+/// [`UpdateRun::version`] name it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InstalledBuild<'a> {
+    /// NixOS's managed mode module's package, which a rollback returns to
+    /// after the first update, named `package`: no version starts with a
+    /// letter.
+    Package,
+    /// A release, by its version.
+    Release(&'a str),
+}
+
+impl<'a> From<&'a str> for InstalledBuild<'a> {
+    fn from(name: &'a str) -> Self {
+        if name == Self::Package.name() {
+            Self::Package
+        } else {
+            Self::Release(name)
+        }
+    }
+}
+
+impl<'a> InstalledBuild<'a> {
+    /// Its name: the version, or `package`.
+    #[must_use]
+    pub fn name(self) -> &'a str {
+        match self {
+            Self::Package => "package",
+            Self::Release(version) => version,
+        }
+    }
+
+    /// How people call it: `piqueld 0.4.0`, or the NixOS module's package.
+    #[must_use]
+    pub fn describe(self) -> String {
+        match self {
+            Self::Package => "the NixOS module's package".to_owned(),
+            Self::Release(version) => format!("piqueld {version}"),
+        }
+    }
 }
 
 string_enum! {
