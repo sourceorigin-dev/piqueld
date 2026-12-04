@@ -10345,7 +10345,9 @@
           "daemon_started",
           "daemon_rolled_back",
           "deployment_succeeded",
-          "update_available"
+          "update_available",
+          "update_succeeded",
+          "update_failed"
         ],
         "type": "string"
       },
