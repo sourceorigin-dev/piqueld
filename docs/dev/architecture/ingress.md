@@ -84,11 +84,11 @@ nothing does.
   hostname that a loaded wildcard certificate covers
   (`ignore_loaded_certificates`), so it never depends on it. Automatic HTTPS
   is off on the private servers.
-- Every certificate's key is ECDSA P-384: Caddy's through the `key_type` of
-  its one automation policy, and a DNS-01 certificate's through the key
-  piqueld generates for the order (`SigningRequest`). Each issuance and
-  renewal generates a new key, so a certificate with another key is replaced
-  at its next renewal.
+- Every certificate piqueld or Caddy orders has an ECDSA P-384 key: Caddy's
+  through the `key_type` of its one automation policy, and a DNS-01
+  certificate's through the key piqueld generates for the order
+  (`SigningRequest`). Each issuance and renewal generates a new key, so a
+  certificate with another key is replaced at its next renewal.
 - A wildcard host matches every name one label below its parent, except the
   exact hostnames of any listener and the installation's own: exact routes,
   and every hostname in `installation_hostnames` (the website, dashboard and
