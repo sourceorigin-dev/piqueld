@@ -272,7 +272,7 @@ runs. Without it, images build on the host's Docker Engine. Either way,
 ```toml
 [build]
 parallel = 1
-builder = "tcp://build.example.ts.net:1234"
+builder = "tls://build.example.ts.net:1234"
 repository = "registry.example.ts.net:5000/piqueld"
 ```
 
@@ -285,12 +285,19 @@ credentials stay there, and sends each build's files to the build machine.
 [Building on another machine](../applications/build-machine.md) sets up
 the two pieces the host needs:
 
-- **A BuildKit daemon** listening where `builder` says, as `tcp://host:port`.
-  The connection is neither authenticated nor encrypted, so only the host
-  should be able to reach that port, over a network that encrypts its
-  traffic, such as a tailnet whose access rules allow nothing else. The
-  build's files and arguments travel over it, and the image digest it
-  returns is what the host runs.
+- **A BuildKit daemon** listening where `builder` says, as `tls://host:port`.
+  The build's files and arguments travel over that connection, and the image
+  digest it returns is what the host runs, so the host connects over TLS and
+  refuses a daemon whose certificate isn't for that host, or isn't from a
+  certificate authority the host's system trusts. Tailscale Serve presents
+  such a certificate for a tailnet name. The daemon reads the authorities
+  from the file `SSL_CERT_FILE` names, else from the system's own, and
+  doesn't start without one. TLS doesn't say who connects, and the host
+  sends no credentials, so only the host should be able to reach that port,
+  as with a tailnet whose access rules allow nothing else.
+  `tcp://host:port` connects without TLS. The daemon only accepts it for
+  `localhost` or a loopback address, such as `127.0.0.1`, and refuses to
+  start with any other host.
 - **A build registry** holding the repository `repository` names, as
   `registry-host[:port]/path` without a tag. It can be on the build machine,
   on another machine, or any registry that takes pushes and pulls without

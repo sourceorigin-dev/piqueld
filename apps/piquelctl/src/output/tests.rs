@@ -734,7 +734,7 @@ fn status_shows_what_registry_cleanup_deleted_and_what_it_couldnt() {
 fn status_shows_the_build_machine_and_its_latest_check() {
     use piqueld_client::system::{BuilderCheck, BuilderStatus};
     let status = |last_check| BuilderStatus {
-        endpoint: "tcp://build.example.ts.net:1234".into(),
+        endpoint: "tls://build.example.ts.net:1234".into(),
         repository: "build.example.ts.net:5000/piqueld".into(),
         last_check,
     };
@@ -758,7 +758,7 @@ fn status_shows_the_build_machine_and_its_latest_check() {
         let text = stdout.text();
         assert!(
             text.contains(&format!(
-                "Build machine: tcp://build.example.ts.net:1234 pushing to build.example.ts.net:5000/piqueld {expected}"
+                "Build machine: tls://build.example.ts.net:1234 pushing to build.example.ts.net:5000/piqueld {expected}"
             )),
             "{text}"
         );
@@ -783,7 +783,7 @@ fn build_list_shows_where_and_for_which_platform_a_build_ran_and_its_base_images
             "built_on": "build_machine",
             "provenance": {
                 "platform": "linux/arm64",
-                "builder": "tcp://build.example.ts.net:1234",
+                "builder": "tls://build.example.ts.net:1234",
                 "base_images": [base],
             },
             "log_bytes": 0,
@@ -800,7 +800,7 @@ fn build_list_shows_where_and_for_which_platform_a_build_ran_and_its_base_images
         .expect("the output is written");
     let text = stdout.text();
     assert!(
-        text.contains("on the build machine tcp://build.example.ts.net:1234 (linux/arm64)\n"),
+        text.contains("on the build machine tls://build.example.ts.net:1234 (linux/arm64)\n"),
         "{text}"
     );
     assert!(text.contains(&format!("\n    from {base}\n")), "{text}");

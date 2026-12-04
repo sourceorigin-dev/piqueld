@@ -2892,6 +2892,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "openssl-probe",
  "parking_lot",
  "piqueld-build",
  "piqueld-core",

@@ -43,9 +43,10 @@ auto_initialize_swarm = true
 # How many images build at once; further builds wait their turn.
 parallel = 1
 # Build images on another machine instead of this host: its BuildKit daemon,
-# and the image repository it pushes to and this host pulls from. Set both,
-# or neither. Only this host should be able to reach the builder's port.
-# builder = "tcp://build.example.ts.net:1234"
+# over TLS, and the image repository it pushes to and this host pulls from.
+# Set both, or neither. Only this host should be able to reach the builder's
+# port.
+# builder = "tls://build.example.ts.net:1234"
 # repository = "registry.example.ts.net:5000/piqueld"
 
 [ingress]

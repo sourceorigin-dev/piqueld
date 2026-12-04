@@ -21,7 +21,7 @@ fn a_build_machine_needs_its_builder_and_its_repository() {
         BuildConfig::default()
     );
     let remote = parse(
-        "builder = 'tcp://build.example.ts.net:1234'\n\
+        "builder = 'tls://build.example.ts.net:1234'\n\
          repository = 'build.example.ts.net:5000/piqueld'",
     )
     .expect("the remote build config parses")
@@ -29,18 +29,39 @@ fn a_build_machine_needs_its_builder_and_its_repository() {
     .expect("the build config is remote");
     assert_eq!(
         remote.builder.to_string(),
-        "tcp://build.example.ts.net:1234"
+        "tls://build.example.ts.net:1234"
     );
     assert_eq!(
         remote.repository.to_string(),
         "build.example.ts.net:5000/piqueld"
     );
     for invalid in [
-        "builder = 'tcp://build.example.ts.net:1234'",
+        "builder = 'tls://build.example.ts.net:1234'",
         "repository = 'build.example.ts.net:5000/piqueld'",
-        "builder = 'tcp://build.example.ts.net'\nrepository = 'registry.example/piqueld'",
-        "builder = 'tcp://build.example:1234'\nrepository = 'piqueld'",
+        "builder = 'tls://build.example.ts.net'\nrepository = 'registry.example/piqueld'",
+        "builder = 'tls://build.example:1234'\nrepository = 'piqueld'",
     ] {
         assert!(parse(invalid).is_err(), "{invalid}");
+    }
+}
+
+#[test]
+fn a_builder_without_tls_is_only_for_loopback() {
+    let builder = |builder: &str| {
+        parse(&format!(
+            "builder = '{builder}'\nrepository = 'build.example.ts.net:5000/piqueld'"
+        ))
+    };
+    for loopback in ["tcp://127.0.0.1:1234", "tcp://localhost:1234"] {
+        builder(loopback).expect("a builder on loopback needs no TLS");
+    }
+    for remote in ["tcp://build.example.ts.net:1234", "tcp://100.64.0.1:1234"] {
+        let error = builder(remote)
+            .expect_err("a builder on another machine needs TLS")
+            .to_string();
+        assert!(
+            error.contains("build.builder must be tls://host:port"),
+            "{remote}: {error}"
+        );
     }
 }

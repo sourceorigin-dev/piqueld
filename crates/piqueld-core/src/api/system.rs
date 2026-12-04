@@ -48,7 +48,8 @@ pub struct SystemStatus {
 /// build registry answered.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct BuilderStatus {
-    /// Its `BuildKit` daemon, as `tcp://host:port`.
+    /// Its `BuildKit` daemon, as `tls://host:port`, or `tcp://host:port` on
+    /// this host's loopback.
     pub endpoint: String,
     /// The image repository it pushes to, and the host pulls from.
     pub repository: String,

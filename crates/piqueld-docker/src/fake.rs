@@ -731,7 +731,7 @@ impl DockerApi for FakeDocker {
     /// Builds image `b`s for `linux/amd64` from `node:22-alpine` at digest
     /// `a`s, unless the Dockerfile says `build-fails`, and pushes it under a
     /// new tag with a build repository, built on
-    /// `tcp://build.example.ts.net:1234`. Build output is not recorded.
+    /// `tls://build.example.ts.net:1234`. Build output is not recorded.
     async fn build_image(
         &self,
         build: &ImageBuild<'_>,
@@ -800,7 +800,7 @@ impl DockerApi for FakeDocker {
             .is_some()
             .then(|| {
                 piqueld_core::build_machine::BuilderEndpoint::try_from(
-                    "tcp://build.example.ts.net:1234".to_owned(),
+                    "tls://build.example.ts.net:1234".to_owned(),
                 )
             })
             .transpose()
