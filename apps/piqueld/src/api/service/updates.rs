@@ -9,7 +9,7 @@ use anyhow::Context;
 use piqueld_config::UpdatesConfig;
 use piqueld_core::EventKind;
 use piqueld_core::api::{
-    InstallMethod, InstalledBuild, UpdateAction, UpdateRequest, UpdateRun, UpdateRunState,
+    DatabaseBackup, InstallMethod, UpdateAction, UpdateRequest, UpdateRun, UpdateRunState,
     UpdateStatus,
 };
 use piqueld_core::version::{Channel, Feed, Version};
@@ -132,6 +132,26 @@ impl Updates {
         Some(run)
     }
 
+    /// The data directory's pre-migration backups, newest first; none
+    /// without a configuration, as in tests, or when they can't be listed.
+    fn backups(&self) -> Vec<DatabaseBackup> {
+        let Some(directories) = &self.directories else {
+            return Vec::new();
+        };
+        crate::backup::Backups::new(&directories.data)
+            .list()
+            .inspect_err(|error| tracing::warn!(error = %error, "couldn't list the backups"))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(backup, manifest)| DatabaseBackup {
+                name: backup.name(),
+                created_at_ms: manifest.created_at_ms,
+                schema_version: manifest.schema_version,
+                taken_by: manifest.daemon_version,
+            })
+            .collect()
+    }
+
     /// The build `piqueld update rollback` returns to, on a host the install
     /// script set up or with NixOS's managed updates.
     fn previous(&self) -> Option<String> {
@@ -222,7 +242,10 @@ impl ApplicationService {
             error: last.error,
             previous: self.updates.previous(),
             run: self.updates.run(),
+            backups: Vec::new(),
+            rollback_restores: None,
         }
+        .with_backups(self.updates.backups())
     }
 
     /// Checks the channel's feed now. The first time it finds a newer build
@@ -274,16 +297,19 @@ impl ApplicationService {
     }
 
     /// Asks the updater, which runs as root, to install the channel's newer
-    /// build, or roll back to the previous one, then restart piqueld; the
-    /// status's `run` follows it. The path unit watches only
-    /// [`UPDATE_RUNTIME_DIR`]'s request, and the updater refuses an older
-    /// number, which a later commit can have, as a release after a nightly.
+    /// build, roll back, or restore the pre-migration backup `backup`, then
+    /// restart piqueld; the status's `run` follows it. The path unit watches
+    /// only [`UPDATE_RUNTIME_DIR`]'s request, and the updater refuses an
+    /// older number, which a later commit can have.
     /// # Errors
-    /// Returns [`ApplicationError::UpdateUnavailable`] when this host can't
-    /// update from piqueld, or has no build to go to,
-    /// [`ApplicationError::UpdateRunning`] while a run hasn't finished, and
-    /// storage or file errors.
-    pub fn request_update(&self, action: UpdateAction) -> Result<UpdateStatus, ApplicationError> {
+    /// [`ApplicationError::UpdateUnavailable`] when this host can't update
+    /// from piqueld, or has nothing to go to, [`ApplicationError::UpdateRunning`]
+    /// while a run hasn't finished, and storage or file errors.
+    pub fn request_update(
+        &self,
+        action: UpdateAction,
+        backup: Option<&str>,
+    ) -> Result<UpdateStatus, ApplicationError> {
         let status = self.update_status();
         let unavailable = |why: String| Err(ApplicationError::UpdateUnavailable(why));
         let Some(directories) = &self.updates.directories else {
@@ -327,7 +353,7 @@ impl ApplicationService {
                         latest.version.number, status.current.number
                     ));
                 }
-                Some(latest) => latest.version.number.clone(),
+                Some(latest) => Some(latest.version.number.clone()),
                 None => {
                     return unavailable(format!(
                         "the {} channel has no newer build than {}",
@@ -336,21 +362,36 @@ impl ApplicationService {
                 }
             },
             UpdateAction::Rollback => match &status.previous {
-                Some(previous) => previous.clone(),
+                Some(previous) => Some(previous.clone()),
                 None => return unavailable("there is no previous build to roll back to".into()),
+            },
+            UpdateAction::Restore => match backup {
+                Some(name) if status.backups.iter().any(|listed| listed.name == name) => {
+                    Some(status.restores_to(name))
+                }
+                Some(name) => {
+                    return unavailable(format!("there is no pre-migration backup named {name}"));
+                }
+                None => return unavailable("a restore names its backup".into()),
             },
         };
         let mut run = UpdateRun {
             action: action.into(),
-            version: Some(version.clone()),
+            version: version.clone(),
             state: UpdateRunState::Requested.into(),
             message: None,
             started_at_ms: now_ms(),
             finished_at_ms: None,
+            backup: backup
+                .filter(|_| action == UpdateAction::Restore)
+                .map(str::to_owned),
         };
-        let request = match action {
-            UpdateAction::Update => UpdateRequest::Update { version },
-            UpdateAction::Rollback => UpdateRequest::Rollback,
+        let request = match (action, version, &run.backup) {
+            (UpdateAction::Update, Some(version), _) => UpdateRequest::Update { version },
+            (UpdateAction::Restore, _, Some(backup)) => UpdateRequest::Restore {
+                backup: backup.clone(),
+            },
+            _ => UpdateRequest::Rollback,
         };
         let run_file = directories.data.join(crate::updater::RUN_FILE);
         Self::write_atomically(&run_file, &run)?;
@@ -395,22 +436,15 @@ impl ApplicationService {
         let Some(run) = self.updates.run().filter(|run| !run.in_progress()) else {
             return Ok(());
         };
-        let action = if run.action == UpdateAction::Rollback {
-            "rollback"
-        } else {
-            "update"
-        };
-        let target = run.version.as_deref().map_or_else(String::new, |build| {
-            format!(" to {}", InstalledBuild::from(build).describe())
-        });
+        let subject = run.subject();
         let (kind, message) = if run.state == UpdateRunState::Succeeded {
-            let message = format!("The {action}{target} succeeded, and piqueld runs on it");
+            let message = format!("The {subject} succeeded, and piqueld runs on it");
             (EventKind::UpdateSucceeded, message)
         } else {
             let why = run.message.as_deref().unwrap_or("see the updater's log");
             (
                 EventKind::UpdateFailed,
-                format!("The {action}{target} failed: {why}"),
+                format!("The {subject} failed: {why}"),
             )
         };
         self.store
@@ -584,7 +618,7 @@ mod tests {
             .await
             .with_configuration(&config);
 
-        let refused = service.request_update(UpdateAction::Update);
+        let refused = service.request_update(UpdateAction::Update, None);
 
         assert!(
             matches!(&refused, Err(ApplicationError::UpdateUnavailable(why)) if why.contains("install script")),
@@ -621,6 +655,7 @@ mod tests {
             message: Some("piqueld 9.0.0 didn't start, so piqueld 0.1.0 runs again".into()),
             started_at_ms: 1_000,
             finished_at_ms: Some(2_000),
+            backup: None,
         };
         std::fs::write(
             temp.path().join(crate::updater::RUN_FILE),

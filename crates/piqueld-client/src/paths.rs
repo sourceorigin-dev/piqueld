@@ -633,6 +633,12 @@ pub fn reset_setting(key: &str) -> String {
     format!("/api/v1/system/settings/{key}", key = encode_path(key))
 }
 
+/// `POST /api/v1/system/updates/restore`
+#[must_use]
+pub fn restore_backup() -> String {
+    String::from("/api/v1/system/updates/restore")
+}
+
 /// `POST /api/v1/environments/{id}/restore`
 #[must_use]
 pub fn restore_deployment(id: &str) -> String {

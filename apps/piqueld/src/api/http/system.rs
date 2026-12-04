@@ -10,7 +10,8 @@ use axum::{
 use piqueld_core::ApiErrorCode;
 use piqueld_core::access::{AppPermission, GlobalPermission};
 use piqueld_core::api::{
-    BuilderCheck, DnsStatus, Envelope, SystemStatus, UpdateAction, UpdateStatus,
+    BuilderCheck, DnsStatus, Envelope, RestoreBackupRequest, SystemStatus, UpdateAction,
+    UpdateStatus,
 };
 
 use super::access::Audited;
@@ -164,7 +165,7 @@ pub(super) async fn check_for_updates(State(state): State<ApiState>) -> Result<R
     )
 )]
 pub(super) async fn apply_update(State(state): State<ApiState>) -> Result<Response, ApiError> {
-    Ok(ok(state.request_update(UpdateAction::Update)?).into_response())
+    Ok(ok(state.request_update(UpdateAction::Update, None)?).into_response())
 }
 
 /// Returns to the build the last update replaced, through the updater,
@@ -185,7 +186,35 @@ pub(super) async fn apply_update(State(state): State<ApiState>) -> Result<Respon
     )
 )]
 pub(super) async fn rollback_update(State(state): State<ApiState>) -> Result<Response, ApiError> {
-    Ok(ok(state.request_update(UpdateAction::Rollback)?).into_response())
+    Ok(ok(state.request_update(UpdateAction::Rollback, None)?).into_response())
+}
+
+/// Restores a pre-migration backup of the database through the updater,
+/// then restarts piqueld on the build it goes with: the previous build when
+/// it is older and the backup is the newest, which the running one took,
+/// else the running build. Every change since the backup is discarded; the
+/// state it replaces is kept aside.
+///
+/// Only where the install script set piqueld up, or with NixOS's managed
+/// updates; 409 `update_unavailable` elsewhere, or for a backup the status
+/// doesn't list, and `update_running` while a run hasn't finished. The
+/// status's `run` follows it.
+#[utoipa::path(
+    post,
+    path = "/api/v1/system/updates/restore",
+    operation_id = "restoreBackup",
+    summary = "Restore a database backup",
+    request_body = RestoreBackupRequest,
+    responses(
+        (status = 200, description = "Requested", body = Envelope<UpdateStatus>),
+        ApiErrors<400, 409, 415>,
+    )
+)]
+pub(super) async fn restore_backup(
+    State(state): State<ApiState>,
+    ApiJson(request): ApiJson<RestoreBackupRequest>,
+) -> Result<Response, ApiError> {
+    Ok(ok(state.request_update(UpdateAction::Restore, Some(&request.backup))?).into_response())
 }
 
 /// Static liveness body: `{"status":"ok"}`.

@@ -91,7 +91,12 @@ pub enum Command {
     /// `backups/` this piqueld can open, after `piqueld restore`'s checks; it
     /// moves nothing when none fits or a check fails. To go back to an earlier
     /// piqueld build instead, see `piqueld update rollback`.
-    RestoreCompatible,
+    RestoreCompatible {
+        /// Restore this pre-migration backup, such as `pre-41-1796300897000`,
+        /// instead, whatever the database: its state goes aside as above.
+        #[arg(long, value_name = "NAME")]
+        backup: Option<String>,
+    },
     /// Install a newer piqueld build on a host the install script set up, or
     /// with NixOS's managed updates, and restart the service on it; run it
     /// as root.
@@ -128,9 +133,22 @@ pub enum UpdateAction {
     /// service on it.
     ///
     /// It refuses when the current build updated the database, which older
-    /// builds can't read: restore the backup taken before that instead; see
-    /// `piqueld restore-compatible` and `piqueld restore`.
+    /// builds can't read: restore the backup it took before instead, with
+    /// `restore`.
     Rollback,
+    /// Restore a pre-migration backup of the database, and restart the
+    /// service on the build it goes with.
+    ///
+    /// That is the previous build when it is older and the backup is the
+    /// newest, which the current one took before updating the database, else
+    /// the current build. Every change since the backup is discarded: the
+    /// state it replaces is kept in the data directory's `rolled-back-<time>`.
+    Restore {
+        /// The backup, such as `pre-41-1796300897000`, from
+        /// `piquelctl update status`.
+        #[arg(value_name = "BACKUP")]
+        backup: String,
+    },
 }
 
 impl Args {
@@ -167,6 +185,11 @@ impl Args {
             (Some(UpdateAction::Rollback), None) => {
                 updater
                     .run(piqueld_core::api::UpdateAction::Rollback, None, None)
+                    .await
+            }
+            (Some(UpdateAction::Restore { backup }), None) => {
+                updater
+                    .run(piqueld_core::api::UpdateAction::Restore, Some(backup), None)
                     .await
             }
             (None, None) => {

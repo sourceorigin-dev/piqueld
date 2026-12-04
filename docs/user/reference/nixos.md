@@ -58,8 +58,8 @@ names. The module still writes the configuration and the units. Builds go to
 flake's package before the first update; `piqueld` and `piquelctl` on the
 host are the running build's. A rollback returns to the build before, and
 from the first update, to the package. When a build doesn't start after
-updating the database, it restores the backup taken before, with the package's
-`piqueld restore-compatible` after the first update, and goes back; see
+updating the database, it restores the backup it took before, with its own
+`piqueld restore-compatible`, and goes back; see
 [updating piqueld](../operations/updates.md). If you update the flake to a
 version whose configuration settings the installed build doesn't know, the
 service runs the package until piqueld installs a build as new.

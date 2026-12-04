@@ -146,11 +146,36 @@ On the host, `sudo piqueld update rollback` does the same.
 
 It refuses when the version you run took the newest backup before updating
 the database, which older versions can't read. Then go forward instead with
-`piqueld update --version`, or [restore the backup](backups.md#roll-back),
-which undoes every change since. With NixOS's managed updates, a rollback
-from the first update returns to the module's package, which the panel shows
-as **the NixOS module's package** and `piquelctl update status` as `package`. On NixOS otherwise, roll back the system:
-`sudo nixos-rebuild switch --rollback`.
+`piqueld update --version`, or restore that backup, which goes back to the
+previous version too; see [restore a backup](#restore-a-backup). With NixOS's
+managed updates, a rollback from the first update returns to the module's
+package, which the panel shows as **the NixOS module's package** and
+`piquelctl update status` as `package`. On NixOS otherwise, roll back the
+system: `sudo nixos-rebuild switch --rollback`.
+
+## Restore a backup
+
+Before a new version updates the database, the daemon backs up its data
+directory, and keeps the newest three such
+[pre-migration backups](backups.md#upgrade). The update status lists them,
+newest first, each with when it was taken and the version that took it.
+Restoring one returns the database to that moment, and **discards every
+change since**: the state it replaces is kept in a `rolled-back-<time>`
+directory of the data directory, not deleted. That includes the
+[audit trail](audit.md) since the backup, with the record of the restore
+itself, so `piquelctl audit` no longer shows them.
+
+With the install script or NixOS's managed updates, restore one on the host:
+
+```console
+sudo piqueld update restore pre-41-1796300897000
+```
+
+[`POST /api/v1/system/updates/restore`](../reference/api.md) asks the host's
+updater to do the same. When the backup is the newest, which the version you
+run took, and the previous version is older, the previous version starts on
+it, as a rollback would; otherwise the version you run starts on it, and
+updates the database again.
 
 The first update of an installation from before piqueld updated itself keeps
 the old binaries as `previous`. They have no `piqueld update`, so after going
@@ -172,11 +197,10 @@ back to them, run the install script again to go forward.
   install script again once, which installs them.
 - **The update says restoring the backup failed.** The new version didn't
   start after updating the database, and the restore that goes back failed
-  too, such as with a previous version older than
-  `piqueld restore-compatible`. That version stays installed, as the previous
-  one can't read the database. Read why with `journalctl -u piqueld`, then fix
-  the cause, or [restore the backup](backups.md#roll-back) it names and run
-  `sudo piqueld update rollback`.
+  too, such as on a full disk. That version stays installed, as the previous
+  one can't read the database. Read why with `journalctl -u piqueld` and fix
+  the cause, then run `sudo piqueld update restore <backup>` with the backup
+  it names, which restores it and goes back to the previous version.
 - **You want no checks**, such as on a host without internet access. Turn off
   the daemon setting `updates.check`, on **Settings** or with
   `piquelctl settings set updates.check false`. **Check now** and

@@ -462,31 +462,35 @@ impl Updater {
         })
     }
 
-    /// Runs `action`, to `version` or the channel's newest build for an
-    /// update, recording its progress in [`RUN_FILE`] for the daemon to
-    /// report. It locks the builds before the first record, so a second
-    /// updater doesn't overwrite it.
+    /// Runs `action`, recording its progress in [`RUN_FILE`] for the daemon
+    /// to report: an update to `target`, a version, or the channel's newest
+    /// build, a rollback, or a restore of the backup `target`. It locks the
+    /// builds before the first record, so a second updater doesn't overwrite
+    /// it.
     ///
     /// # Errors
-    /// Fails as [`Self::update`] and [`Self::rollback`] do.
+    /// Fails as [`Self::update`], [`Self::rollback`] and [`Self::restore`]
+    /// do.
     pub async fn run(
         &self,
         action: UpdateAction,
-        version: Option<&str>,
+        target: Option<&str>,
         from: Option<&Path>,
     ) -> Result<()> {
         let _lock = self.layout.lock()?;
+        let restore = action == UpdateAction::Restore;
         let mut run = UpdateRun {
             action: action.into(),
-            version: version.map(str::to_owned),
+            version: target.filter(|_| !restore).map(str::to_owned),
             state: UpdateRunState::Running.into(),
             message: None,
             started_at_ms: piqueld_store::now_ms(),
             finished_at_ms: None,
+            backup: target.filter(|_| restore).map(str::to_owned),
         };
         self.record(&run)?;
         let result = match action {
-            UpdateAction::Update => match self.target(version, from).await {
+            UpdateAction::Update => match self.target(target, from).await {
                 Ok(build) => {
                     run.version = Some(build.version.clone());
                     self.record(&run)?;
@@ -499,6 +503,17 @@ impl Updater {
                 self.record(&run)?;
                 self.rollback().await
             }
+            UpdateAction::Restore => match target.context("a restore names its backup") {
+                Ok(backup) => match self.restore_target(backup) {
+                    Ok(build) => {
+                        run.version = Some(build.clone());
+                        self.record(&run)?;
+                        self.restore(backup, &build).await
+                    }
+                    Err(error) => Err(error),
+                },
+                Err(error) => Err(error),
+            },
         };
         run.finished_at_ms = Some(piqueld_store::now_ms());
         match &result {
@@ -568,6 +583,7 @@ impl Updater {
                         message: Some(format!("{error:#}")),
                         started_at_ms: piqueld_store::now_ms(),
                         finished_at_ms: Some(piqueld_store::now_ms()),
+                        backup: None,
                     })?;
                     return Err(error);
                 }
@@ -575,6 +591,9 @@ impl Updater {
                 self.run(UpdateAction::Update, Some(&version), None).await
             }
             UpdateRequest::Rollback => self.run(UpdateAction::Rollback, None, None).await,
+            UpdateRequest::Restore { backup } => {
+                self.run(UpdateAction::Restore, Some(&backup), None).await
+            }
         }
     }
 
@@ -768,31 +787,128 @@ impl Updater {
     fn refuse_migrated(&self, current: &str, previous: &str) -> Result<()> {
         let running = self.running_version()?;
         let previous = InstalledBuild::from(previous);
-        let older = match previous {
-            InstalledBuild::Package => true,
-            InstalledBuild::Release(version) => piqueld_core::version::Version::numbered(&running)
-                .is_newer_than(&piqueld_core::version::Version::numbered(version)),
-        };
-        if older
+        if piqueld_core::version::Version::numbered(&running).is_newer_than_build(previous)
             && let Some((backup, migrated_by)) =
                 Backups::new(&self.config.server.data_dir).latest_migration()?
             && migrated_by == running
         {
             let target = previous.describe();
+            let name = backup.file_name().map_or_else(
+                || backup.display().to_string(),
+                |name| name.to_string_lossy().into_owned(),
+            );
             bail!(
-                "rollback only returns to builds older than piqueld {current}, which updated the database: to go to a newer build, run piqueld update --version <version>; to go back to {target}, restore {}, which discards every change since, see https://docs.piqueld.dev/user/operations/backups.html#roll-back",
-                backup.display()
+                "rollback only returns to builds older than piqueld {current}, which updated the database: to go to a newer build, run piqueld update --version <version>; to go back to {target}, restore the backup it took before with piqueld update restore {name}, which discards every change since"
             );
         }
+        Ok(())
+    }
+
+    /// The build a restore of `backup` starts: the previous build when
+    /// `backup` is the newest, the one that runs took it before updating the
+    /// database, and the previous build is older, as a rollback does, else
+    /// the one that runs, which updates it again. In the managed mode before
+    /// the first update, that is the module's package.
+    ///
+    /// # Errors
+    /// Fails when there is no pre-migration backup named `backup`.
+    fn restore_target(&self, backup: &str) -> Result<String> {
+        let backups = Backups::new(&self.config.server.data_dir).list()?;
+        let (position, (_, manifest)) = backups
+            .iter()
+            .enumerate()
+            .find(|(_, (listed, _))| listed.name() == backup)
+            .with_context(|| format!("there is no pre-migration backup named {backup}"))?;
+        let current = self
+            .layout
+            .linked("current")
+            .unwrap_or_else(|| InstalledBuild::Package.name().to_owned());
+        Ok(match self.layout.linked("previous") {
+            Some(previous)
+                if position == 0
+                    && manifest.daemon_version == self.running_version()?
+                    && piqueld_core::version::Version::numbered(&manifest.daemon_version)
+                        .is_newer_than_build(previous.as_str().into()) =>
+            {
+                previous
+            }
+            _ => current,
+        })
+    }
+
+    /// Restores the pre-migration backup `backup` with the current build,
+    /// which lists it, then starts `build`, from [`Self::restore_target`], on
+    /// it, keeping the replaced state aside. Once `current` names another
+    /// build, the build it named becomes `previous`, so a rollback returns to
+    /// it if `build` doesn't start; nothing comes before the managed mode's
+    /// package, which `update --version` leaves instead. A failed restore, or
+    /// switch, starts the service again on the current build.
+    ///
+    /// # Errors
+    /// Fails when `build` rejects the configuration, the restore fails, or
+    /// the daemon doesn't start on it.
+    async fn restore(&self, backup: &str, build: &str) -> Result<()> {
+        let current = self
+            .layout
+            .linked("current")
+            .unwrap_or_else(|| InstalledBuild::Package.name().to_owned());
+        let target = InstalledBuild::from(build);
+        self.check_config(build)?;
+        tracing::info!("Restoring {backup} for {}", target.describe());
+        if let Err(error) = self.restore_compatible(&current, Some(Path::new(backup))) {
+            let again = if systemctl(&["start", SERVICE]).is_ok() && self.answers().await {
+                format!(
+                    "{} runs again",
+                    InstalledBuild::from(current.as_str()).describe()
+                )
+            } else {
+                "piqueld didn't start again; see: journalctl -u piqueld".to_owned()
+            };
+            return Err(error.context(format!("couldn't restore {backup}; {again}")));
+        }
+        let (healthy, back) = if build == current {
+            let healthy = systemctl(&["restart", SERVICE]).is_ok() && self.answers().await;
+            (healthy, String::new())
+        } else if target == InstalledBuild::Package {
+            remove(&self.layout.builds.join("current"))?;
+            let healthy = systemctl(&["restart", SERVICE]).is_ok() && self.answers().await;
+            let back = format!(", and sudo piqueld update --version {current} returns to it");
+            (healthy, back)
+        } else {
+            let healthy = self.switch(build).await.healthy;
+            if self.layout.linked("current").as_deref() == Some(build) {
+                self.layout.link("previous", &current)?;
+                let back =
+                    format!(", and sudo piqueld update rollback returns to piqueld {current}");
+                (healthy, back)
+            } else {
+                let again = systemctl(&["start", SERVICE]).is_ok() && self.answers().await;
+                let again = if again {
+                    "runs again on it"
+                } else {
+                    "didn't start either"
+                };
+                (false, format!("; piqueld {current} {again}"))
+            }
+        };
+        ensure!(
+            healthy,
+            "{} didn't start on the restored {backup}; the state it replaced is in a rolled-back-<time> directory in the data directory{back}. See: journalctl -u piqueld",
+            target.describe()
+        );
+        if target == InstalledBuild::Package {
+            remove(&self.layout.builds.join("previous"))?;
+        }
+        tracing::info!("{} runs on {backup}", target.describe());
         Ok(())
     }
 
     /// Goes back from `from` to the managed mode module's package, by
     /// removing `current`: a rollback, or after an update that didn't start
     /// since `failed_since_ms`, which fails either way. An update that changed
-    /// the database first has the package restore the backup taken before
+    /// the database first has `from` restore the backup it took before
     /// ([`Self::restore_compatible`]); if that fails, it links the package as
-    /// `previous` and stops, for the backup to be restored by hand. A
+    /// `previous` and stops, for `update restore` to go back once fixed. A
     /// rollback whose package doesn't start goes back to `from`, restoring
     /// the backup the package took if it changed the database. Nothing comes
     /// before the package, so a rollback to it removes `previous`.
@@ -802,7 +918,7 @@ impl Updater {
             None => None,
         };
         if let Some(backup) = &restored
-            && let Err(error) = self.restore_compatible(InstalledBuild::Package.name())
+            && let Err(error) = self.restore_compatible(from, Some(backup))
         {
             if let Err(error) = self.layout.link("previous", InstalledBuild::Package.name()) {
                 tracing::warn!(
@@ -811,8 +927,8 @@ impl Updater {
                 );
             }
             bail!(
-                "piqueld {from} didn't start after updating the database, and restoring the backup taken before failed: {error:#}. See: journalctl -u piqueld. To go back, restore {}: https://docs.piqueld.dev/user/operations/backups.html#roll-back",
-                backup.display()
+                "piqueld {from} didn't start after updating the database, and restoring the backup taken before failed: {error:#}. See: journalctl -u piqueld. Once you fix the cause, sudo piqueld update restore {} restores it and goes back to the module's package",
+                Path::new(backup.file_name().unwrap_or(backup.as_os_str())).display()
             );
         }
         let current = self.layout.builds.join("current");
@@ -825,7 +941,7 @@ impl Updater {
                 "neither piqueld {from} nor the module's package started; see: journalctl -u piqueld"
             );
             if let Some(backup) = self.migrated_since(started_ms)? {
-                self.restore_compatible(from).with_context(|| {
+                self.restore_compatible(from, None).with_context(|| {
                     format!(
                         "the module's package didn't start after updating the database; to go back to piqueld {from}, restore {}: https://docs.piqueld.dev/user/operations/backups.html#roll-back",
                         backup.display()
@@ -928,7 +1044,7 @@ impl Updater {
     /// Runs the build `version`'s `piqueld check-config` on the daemon's
     /// configuration.
     fn check_config(&self, version: &str) -> Result<()> {
-        let daemon = self.layout.build(version).join("piqueld");
+        let daemon = self.layout.daemon(version)?;
         run(Command::new(&daemon)
             .arg("check-config")
             .arg("--config")
@@ -974,10 +1090,10 @@ impl Updater {
 
     /// Goes back from `failed`, which didn't start, to `previous`, then
     /// fails either way. When `failed` updated the database since `since_ms`,
-    /// it first stops the service and restores the backup taken before, with
-    /// [`Self::restore_compatible`], which keeps the state it replaces. If
-    /// that fails, it links `previous`, so `rollback` returns to it once the
-    /// backup is restored by hand.
+    /// it first stops the service and has `failed` restore the backup it
+    /// took before, with [`Self::restore_compatible`], which keeps the state
+    /// it replaces. If that fails, it links `previous`, which `update
+    /// restore` of that backup returns to once the cause is fixed.
     async fn recover(&self, failed: &str, previous: &str, since_ms: i64) -> Result<()> {
         let restored = self.migrated_since(since_ms)?;
         if let Some(backup) = &restored {
@@ -985,7 +1101,7 @@ impl Updater {
                 "piqueld {failed} didn't start after updating the database; restoring {} for piqueld {previous}",
                 backup.display()
             );
-            if let Err(error) = self.restore_compatible(previous) {
+            if let Err(error) = self.restore_compatible(failed, Some(backup)) {
                 if let Err(error) = self.layout.link("previous", previous) {
                     tracing::warn!(
                         error = format!("{error:#}"),
@@ -993,8 +1109,8 @@ impl Updater {
                     );
                 }
                 bail!(
-                    "piqueld {failed} didn't start after updating the database, and restoring the backup taken before failed: {error:#}. See: journalctl -u piqueld. To go back, restore {}: https://docs.piqueld.dev/user/operations/backups.html#roll-back",
-                    backup.display()
+                    "piqueld {failed} didn't start after updating the database, and restoring the backup taken before failed: {error:#}. See: journalctl -u piqueld. Once you fix the cause, sudo piqueld update restore {} restores it and goes back to piqueld {previous}",
+                    Path::new(backup.file_name().unwrap_or(backup.as_os_str())).display()
                 );
             }
         } else {
@@ -1018,12 +1134,13 @@ impl Updater {
 
     /// Stops the service, then runs the build `version`'s `piqueld
     /// restore-compatible` as the data directory's owner, the daemon's user:
-    /// it restores the newest backup that build can open, and moves the state
-    /// it replaces into a `rolled-back-<time>` directory.
+    /// it restores the pre-migration backup named by `backup`'s last
+    /// component, or the newest backup that build can open, and moves the
+    /// state it replaces into a `rolled-back-<time>` directory.
     ///
     /// # Errors
     /// Fails when the service doesn't stop, or the restore fails.
-    fn restore_compatible(&self, version: &str) -> Result<()> {
+    fn restore_compatible(&self, version: &str, backup: Option<&Path>) -> Result<()> {
         use std::os::unix::fs::MetadataExt;
         systemctl(&["stop", SERVICE])?;
         let data_dir = &self.config.server.data_dir;
@@ -1037,7 +1154,12 @@ impl Updater {
             .arg(self.layout.daemon(version)?)
             .arg("--config")
             .arg(&self.config_path)
-            .arg("restore-compatible"))
+            .arg("restore-compatible")
+            .args(backup.and_then(Path::file_name).map(|name| {
+                let mut argument = std::ffi::OsString::from("--backup=");
+                argument.push(name);
+                argument
+            })))
         .with_context(|| format!("restore the database for piqueld {version}"))
     }
 

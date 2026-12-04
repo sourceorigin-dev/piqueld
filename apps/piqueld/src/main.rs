@@ -70,12 +70,12 @@ async fn main() -> Result<()> {
             }
             Ok(())
         }
-        Some(Command::RestoreCompatible) => {
+        Some(Command::RestoreCompatible { backup }) => {
             let config = load_config(args.config.as_deref(), DaemonConfig::load_structural)?;
             let socket = &config.docker.socket;
             let data_dir = &config.server.data_dir;
             let rolled_back = Backups::new(data_dir)
-                .restore_compatible(async |instance| {
+                .restore_compatible(backup.as_deref(), async |instance| {
                     let stopped = Ingress::stop_offline(socket, instance).await?;
                     println!("stopped {stopped} ingress containers");
                     Ok(())

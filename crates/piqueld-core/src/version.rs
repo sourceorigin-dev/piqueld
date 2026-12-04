@@ -137,6 +137,19 @@ impl Version {
         }
     }
 
+    /// Whether `self` is newer, by its number, than `build`. The NixOS
+    /// module's package is older than any build, as managed updates only
+    /// ever go back to it.
+    #[must_use]
+    pub fn is_newer_than_build(&self, build: crate::api::InstalledBuild<'_>) -> bool {
+        match build {
+            crate::api::InstalledBuild::Package => true,
+            crate::api::InstalledBuild::Release(version) => {
+                self.is_newer_than(&Self::numbered(version))
+            }
+        }
+    }
+
     /// Whether `self` is a newer build than `other`: made from a later
     /// commit, or, when either doesn't know its commit's time, a higher
     /// version.

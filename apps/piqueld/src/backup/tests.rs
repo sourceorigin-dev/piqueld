@@ -445,7 +445,7 @@ async fn restore_compatible_stopping(
 ) -> (Result<CompatibleRestore>, Option<String>) {
     let mut instance = None;
     let result = Backups::new(data_dir)
-        .restore_compatible(async |stopping| {
+        .restore_compatible(None, async |stopping| {
             instance = Some(stopping.as_str().to_owned());
             stopped
         })
@@ -617,6 +617,55 @@ async fn roll_back_without_a_fitting_backup_changes_nothing() {
     assert_eq!(state(data_dir), before);
 }
 
+/// A roll-back to a chosen backup restores it even while this binary opens
+/// the database, moving the state it replaces aside; one to a name no backup
+/// has changes nothing. The list names the backup, with its manifest.
+#[tokio::test]
+async fn roll_back_to_a_chosen_backup_restores_it_whatever_the_database() {
+    let (data_dir, backup, instance) = backed_up().await;
+    let data_dir = data_dir.path();
+    let name = backup
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("the backup has a name")
+        .to_owned();
+    let backups = Backups::new(data_dir);
+    let listed = backups.list().expect("the backups are listed");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].0.name(), name);
+    assert_eq!(listed[0].1.instance_id, instance);
+
+    let before = state(data_dir);
+    let unknown = backups
+        .restore_compatible(Some("pre-1-1"), async |_| Ok(()))
+        .await
+        .expect_err("an unknown backup is refused");
+    assert!(
+        matches!(unknown, BackupError::Refusal(Refusal::UnknownBackup(_))),
+        "{unknown:#}"
+    );
+    assert_eq!(state(data_dir), before);
+
+    let mut stopped = None;
+    let result = backups
+        .restore_compatible(Some(&name), async |stopping| {
+            stopped = Some(stopping.as_str().to_owned());
+            Ok(())
+        })
+        .await;
+    let Ok(CompatibleRestore::Restored {
+        backup: restored,
+        aside,
+        ..
+    }) = result
+    else {
+        panic!("the chosen backup is restored: {result:?}");
+    };
+    assert_eq!(restored, backup);
+    assert!(aside.exists(), "the replaced state is kept aside");
+    assert_eq!(stopped.as_deref(), Some(instance.as_str()));
+}
+
 /// A roll-back whose ingress doesn't stop fails before it moves anything,
 /// and leaves no copy of the backup behind.
 #[tokio::test]
@@ -665,7 +714,7 @@ async fn a_roll_back_that_cannot_publish_is_finished_by_the_next() {
     fs::write(data_dir.join("telemetry/env/otlp.sock"), b"").expect("its socket is created");
 
     Backups::new(data_dir)
-        .restore_compatible(async |_| {
+        .restore_compatible(None, async |_| {
             for name in entries(data_dir, |name| {
                 name.as_encoded_bytes().starts_with(b".staged-")
             })
@@ -737,6 +786,55 @@ async fn a_roll_back_interrupted_moving_the_state_is_finished() {
         .expect("the database reads")
         .expect("it has a schema");
     assert_eq!(identity.schema_version, SCHEMA_VERSION - 1);
+}
+
+/// Choosing the backup an interrupted roll-back was restoring finishes that
+/// one, without restoring it again.
+#[tokio::test]
+async fn choosing_the_interrupted_backup_finishes_it_once() {
+    let (data_dir, backup, _) = migrated_by_a_newer_daemon().await;
+    let data_dir = data_dir.path();
+    let name = backup
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("the backup has a name");
+    fs::create_dir_all(data_dir.join("telemetry/env")).expect("the telemetry directory is made");
+    let staged = |name: &OsStr| name.as_encoded_bytes().starts_with(b".staged-");
+    Backups::new(data_dir)
+        .restore_compatible(None, async |_| {
+            for entry in entries(data_dir, staged).expect("the data directory lists") {
+                fs::create_dir(data_dir.join(entry).join("telemetry"))
+                    .expect("a conflicting entry is made");
+            }
+            Ok(())
+        })
+        .await
+        .expect_err("the roll-back stops partway");
+    let backups = Backups::new(data_dir);
+    let staging = backups
+        .unfinished()
+        .expect("the data directory reads")
+        .expect("the roll-back is unfinished");
+    fs::remove_dir(staging.path(data_dir).join("telemetry")).expect("the conflict is removed");
+
+    let mut stops = 0;
+    let result = backups
+        .restore_compatible(Some(name), async |_| {
+            stops += 1;
+            Ok(())
+        })
+        .await;
+
+    assert!(
+        matches!(result, Ok(CompatibleRestore::Finished)),
+        "{result:?}"
+    );
+    assert_eq!(stops, 0);
+    let rolled_back = entries(data_dir, |name| {
+        name.as_encoded_bytes().starts_with(b"rolled-back-")
+    })
+    .expect("the data directory lists");
+    assert_eq!(rolled_back.len(), 1, "{rolled_back:?}");
 }
 
 /// A roll-back keeps the newest rolled-back directories, its own included,
