@@ -605,7 +605,8 @@ impl Scenario {
             .expect("the maximum exists")
     }
 
-    /// With a third of the lifetime left both are renewed, and nothing else.
+    /// With a third of the lifetime left both are renewed, and nothing else, and
+    /// the gateway serves the renewed certificate.
     async fn dns01_renew(
         &self,
         ingress: &Ingress,
@@ -625,6 +626,15 @@ impl Scenario {
         let renewed = self.stored_leaf("_wildcard.example.test.pem").await;
         assert_ne!(renewed, stored);
         assert!(has_p384_key(&renewed), "the renewed certificate's key");
+        ingress
+            .synchronize()
+            .await
+            .expect("the ingress synchronizes");
+        assert_eq!(
+            self.served_certificate("admin.example.test").await,
+            renewed,
+            "the gateway serves the renewed certificate, which it loads only with its own key"
+        );
     }
 
     /// A record that never becomes visible fails issuance after it was

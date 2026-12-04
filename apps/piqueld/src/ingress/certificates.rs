@@ -992,7 +992,7 @@ mod tests {
     }
 
     #[test]
-    fn an_order_is_finalized_with_a_new_p384_key_for_its_one_name() {
+    fn a_signing_request_has_a_new_p384_key_for_its_one_name() {
         use openssl::{nid::Nid, pkey::PKey, x509::X509Req};
         use x509_parser::prelude::{FromDer as _, GeneralName, ParsedExtension};
         let name = CertificateName::Wildcard(host("piquel.fr"));
