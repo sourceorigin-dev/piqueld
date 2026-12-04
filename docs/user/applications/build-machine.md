@@ -325,7 +325,9 @@ so it needs the registry to be reachable, wherever it runs.
   machine still serves BuildKit without TLS: `tailscale serve status` on it
   must show port 1234 as `TLS-terminated TCP`. A certificate error means
   `builder` doesn't give the build machine's full tailnet name, or the
-  tailnet has no HTTPS certificates enabled.
+  tailnet has no HTTPS certificates enabled. The first build on a new build
+  machine can also time out while Tailscale gets its certificate, which may
+  take up to a minute: build again.
 - **`piquelctl builder check` says the build registry is unreachable.** Check
   that the machine running the registry is on, with `tailscale status` on the
   host, then that it answers, as the next entry says.
@@ -339,8 +341,8 @@ so it needs the registry to be reachable, wherever it runs.
   `emulatedSystems`, or install QEMU's emulators without NixOS.
 - **`buildkitd-tailnet` or `docker-registry-tailnet` fails after a
   rebuild.** Tailscale isn't logged in yet, and the unit tries again every
-  10 seconds until it is: run `sudo tailscale up` on that machine. Also check
-  that the tailnet has HTTPS certificates enabled.
+  10 seconds until it is: run `sudo tailscale up` on that machine. For the
+  registry, also check that the tailnet has HTTPS certificates enabled.
 - **A build or a pull fails on Sunday at 04:00.** The registry the
   `piqueld-registry` module runs is collecting garbage. Deploy again a few
   minutes later, or move collection to a quieter time with
