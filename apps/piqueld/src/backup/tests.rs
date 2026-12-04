@@ -2,6 +2,8 @@ use super::*;
 use crate::ingress::IngressError;
 use piqueld_store::Store;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::sync::Arc;
+use std::time::Duration;
 
 /// A data directory whose database an older daemon left at the schema
 /// before this binary's, with a stored secret, so its key is bound to it,
@@ -887,4 +889,123 @@ async fn a_report_of_a_roll_back_that_never_began_is_dropped() {
             .await
             .expect("the events count");
     assert_eq!(reported, 0);
+}
+
+/// A local repository at `path`.
+fn repository_at(path: &Path) -> piqueld_core::backup::RepositoryLocation {
+    let path = path.to_str().expect("the temporary path is UTF-8");
+    piqueld_core::backup::RepositoryLocation::Local {
+        path: piqueld_core::backup::RepositoryPath::parse(path).expect("the path is valid"),
+    }
+}
+
+/// A new repository opens with both of its keys and passes its check, and
+/// neither a used directory nor a wrong key gets in, the key's refusal said
+/// on one line; a creation restic refuses where a repository already is,
+/// and the cleanup of one whose directory is no longer at the path, such as
+/// after a disk was mounted there, leave that repository whole.
+#[test]
+fn repositories_open_with_either_key_and_refuse_used_directories() {
+    let temp = tempfile::tempdir().expect("a temporary directory is created");
+    let location = repository_at(&temp.path().join("repository"));
+    let daemon = RepositoryAccess::generate_key().expect("a key is generated");
+    let recovery = RepositoryAccess::generate_key().expect("a key is generated");
+    assert_ne!(daemon, recovery);
+    RepositoryAccess::new(&location, &daemon)
+        .create(&recovery)
+        .expect("the repository is created");
+    for key in [&daemon, &recovery] {
+        let check = RepositoryAccess::new(&location, key).check();
+        assert_eq!(check.expect("the repository opens"), None);
+    }
+    let wrong = RepositoryAccess::new(&location, "wrong").check();
+    assert!(
+        matches!(&wrong, Err(EngineError::Repository(message)) if !message.contains('\n')),
+        "a wrong key is refused on one line: {wrong:?}"
+    );
+    let again = RepositoryAccess::new(&location, &daemon).create(&recovery);
+    assert!(matches!(again, Err(EngineError::NotEmpty(_))));
+    let root = temp.path().join("repository");
+    let here = Directory::at(&root).expect("the repository's directory is there");
+    let other = RepositoryAccess::new(&location, "another creation's key");
+    assert!(matches!(
+        other.initialize(here, &recovery),
+        Err(EngineError::Repository(_))
+    ));
+    let elsewhere = Directory::at(temp.path()).expect("the parent is there");
+    other.discard(elsewhere);
+    let kept = RepositoryAccess::new(&location, &daemon).check();
+    assert_eq!(kept.expect("the repository there is kept"), None);
+}
+
+/// How long a cancelled creation has to write, then remove, its repository.
+const CREATION_TIMEOUT: Duration = Duration::from_secs(60);
+/// How often the cancelled creation's directory is looked at.
+const CREATION_POLL: Duration = Duration::from_millis(20);
+
+/// Whether `path` is a directory holding entries: `Some(true)` with some,
+/// `Some(false)` empty, `None` missing.
+fn holds_files(path: &Path) -> Option<bool> {
+    fs::read_dir(path)
+        .ok()
+        .map(|mut entries| entries.next().is_some())
+}
+
+/// Waits until `path` holds files when `wanted`, or is emptied otherwise.
+async fn await_files(path: &Path, wanted: bool) {
+    let seen = piqueld_core::wait::poll_until(CREATION_TIMEOUT, CREATION_POLL, || async {
+        (holds_files(path) == Some(wanted)).then_some(())
+    })
+    .await;
+    let state = if wanted { "hold files" } else { "be emptied" };
+    assert_eq!(seen, Some(()), "the directory did not {state}");
+}
+
+/// Waits until `admission`'s one permit is free again.
+async fn released(admission: &tokio::sync::Semaphore) {
+    let free = piqueld_core::wait::poll_until(CREATION_TIMEOUT, CREATION_POLL, || async {
+        (admission.available_permits() == 1).then_some(())
+    })
+    .await;
+    assert_eq!(free, Some(()), "the permit was never released");
+}
+
+/// A creation dropped before piqueld records it, as when its request is
+/// cancelled while writing or while recording, removes the repository once
+/// it is written, keeping the directory, and holds what it was given until
+/// then; a kept one stays.
+#[tokio::test]
+async fn a_creation_dropped_before_it_is_recorded_removes_its_repository() {
+    let temp = tempfile::tempdir().expect("a temporary directory is created");
+    let admission = Arc::new(tokio::sync::Semaphore::new(1));
+    let start = |name: &str| {
+        let daemon = RepositoryAccess::generate_key().expect("a key is generated");
+        let recovery = RepositoryAccess::generate_key().expect("a key is generated");
+        let path = temp.path().join(name);
+        let permit = Arc::clone(&admission)
+            .try_acquire_owned()
+            .expect("no creation holds the permit");
+        (
+            Creation::start(repository_at(&path), daemon, recovery, permit),
+            path,
+        )
+    };
+    let (writing, path) = start("writing");
+    await_files(&path, true).await;
+    drop(writing);
+    released(&admission).await;
+    assert_eq!(holds_files(&path), Some(false), "released before removing");
+    let (mut recording, path) = start("recording");
+    recording
+        .created()
+        .await
+        .expect("the repository is written");
+    drop(recording);
+    released(&admission).await;
+    assert_eq!(holds_files(&path), Some(false), "released before removing");
+    let (mut kept, path) = start("kept");
+    kept.created().await.expect("the repository is written");
+    kept.keep();
+    assert!(path.join("config").is_file());
+    assert_eq!(admission.available_permits(), 1);
 }

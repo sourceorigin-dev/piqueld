@@ -31,7 +31,7 @@ pub use auth::{
     Cascade, DirectoryView, Invitation, Lockout, NewCredential, NewInvitation, NewPasskey,
     PasskeyOwner, Proof, SecurityEvent,
 };
-pub use backup::{DatabaseCopy, DatabaseFile, DatabaseIdentity};
+pub use backup::{DatabaseCopy, DatabaseFile, DatabaseIdentity, KeyedRepository, RepositoryError};
 pub use build::{BuildOutcome, LogAppend, LogEnding, ReusableBuild};
 pub use journal::JournalAction;
 pub(crate) use observability::DESTINATION_CHANGED;
@@ -170,6 +170,9 @@ pub enum StoreError {
     /// A daemon setting change was refused.
     #[error(transparent)]
     Setting(#[from] piqueld_core::settings::SettingError),
+    /// A backup repository change was refused.
+    #[error(transparent)]
+    Repository(#[from] RepositoryError),
     /// A delivery retry was refused.
     #[error(transparent)]
     Retry(#[from] RetryError),

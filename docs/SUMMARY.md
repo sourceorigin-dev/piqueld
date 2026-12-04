@@ -44,6 +44,7 @@
 - [Deploying an observability stack](user/operations/observability-stack.md)
 - [Changing daemon settings](user/operations/settings.md)
 - [Backups and upgrades](user/operations/backups.md)
+- [Backup repositories](user/operations/backup-repositories.md)
 
 # Reference
 

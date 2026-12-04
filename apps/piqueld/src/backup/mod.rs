@@ -10,6 +10,7 @@
 //! [`Backups::restore`] puts a backup back into an empty data directory, and
 //! [`Backups::restore_compatible`] the newest one this binary opens.
 
+mod engine;
 mod error;
 mod restore;
 mod roll_back;
@@ -18,6 +19,7 @@ mod staging;
 #[cfg(test)]
 mod tests;
 
+pub use engine::{Creation, Directory, EngineError, RepositoryAccess};
 pub use error::{BackupError, StagingKept};
 use piqueld_store::{DatabaseCopy, DatabaseFile, DatabaseIdentity, SCHEMA_VERSION};
 pub use restore::Refusal;

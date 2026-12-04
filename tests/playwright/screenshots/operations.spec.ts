@@ -1,10 +1,13 @@
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { card, confirmDialog, deploymentRows, environmentTab, expect, openDeployment, register, rewrite } from '../fixtures.js';
 import { test, audit, deliveries, destination, environment, errors, manifest, notifications, Piquelctl, shoot, steadyDeployment, telemetryGrant } from './docs.js';
 
 // docs/user/operations: a deployment that fails, what it notifies, the
-// audit trail, and a telemetry receiver.
+// audit trail, a telemetry receiver, and a backup repository.
 const firstApp = 'user/getting-started/first-app.md';
 
 /** The first application's manifest, named `broken` and running `image`.
@@ -112,4 +115,39 @@ test('settings', async ({ page, account }) => {
   const history = card(page, 'History');
   await expect(history).toContainText('Default: 90');
   await shoot(page, 'operations/settings', history);
+});
+
+test('backup repositories', async ({ page, account }) => {
+  void account;
+  // The guide's directory in place of this run's temporary one; `shoot`
+  // steadies the random recovery key like any other digest.
+  const shown = '/mnt/backup/piqueld';
+  await rewrite(page, '/api/v1/backup/repositories', data => {
+    for (const repository of data as unknown as { location: { path: string } }[]) repository.location.path = shown;
+  });
+  await page.route(url => url.pathname === '/api/v1/backup/repositories/local', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const response = await route.fetch();
+    const body = await response.json();
+    body.data.repository.location.path = shown;
+    await route.fulfill({ response, json: body });
+  });
+  const parent = await mkdtemp(join(tmpdir(), 'piqueld-backups-'));
+  try {
+    await page.goto('/dashboard/backups');
+    await page.getByRole('button', { name: 'Create repository', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Create backup repository' });
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('local');
+    const directory = dialog.getByRole('textbox', { name: "Directory on the daemon's host" });
+    await directory.fill(shown);
+    await shoot(page, 'operations/backup-repository-form', dialog);
+    await directory.fill(join(parent, 'piqueld'));
+    await dialog.getByRole('button', { name: 'Create repository', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Save the recovery key of local' })).toBeVisible();
+    const repositories = card(page, 'Repositories');
+    await expect(repositories).toContainText(shown);
+    await shoot(page, 'operations/backup-repositories', repositories);
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
 });
