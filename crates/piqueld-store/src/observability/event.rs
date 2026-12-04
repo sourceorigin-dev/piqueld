@@ -473,29 +473,35 @@ impl Store {
         tx.commit().await.map_err(StoreError::database)
     }
 
-    /// Records that `version` is available, as a daemon-scoped
-    /// `update_available` event whose resource is the version, which notifies
-    /// as `update_available`, unless one was already recorded for it.
-    /// Returns whether it recorded one. Once retention removes that event,
-    /// a build still newest notifies again, as a reminder.
+    /// Records a daemon-scoped `kind` event, `message`, about `resource`,
+    /// such as the version an `update_available` event names, unless one was
+    /// already recorded for it; it notifies `kind`'s category. Returns
+    /// whether it recorded one. Once retention removes that event, the same
+    /// resource records again, such as a build still newest, as a reminder,
+    /// unless it `happened_at_ms` before what retention removed.
     /// # Errors
     /// Returns storage errors.
-    pub async fn record_update_available(
+    pub async fn record_daemon_event_once(
         &self,
-        version: &str,
+        kind: EventKind,
+        resource: &str,
         message: &str,
+        happened_at_ms: Option<i64>,
     ) -> Result<bool, StoreError> {
         let mut tx = self.begin_immediate().await?;
-        let kind = EventKind::UpdateAvailable.as_str();
-        let recorded = sqlx::query_scalar!(
-            "SELECT 1 AS \"found!: i64\" FROM events WHERE kind=?1 AND resource=?2",
+        let kind = kind.as_str();
+        let skip = sqlx::query_scalar!(
+            r#"SELECT EXISTS(SELECT 1 FROM events WHERE kind=?1 AND resource=?2)
+            OR COALESCE(?3<=(SELECT pruned_through_ms FROM history_coverage WHERE singleton=1),0)
+            AS "skip!: bool""#,
             kind,
-            version,
+            resource,
+            happened_at_ms,
         )
-        .fetch_optional(&mut *tx)
+        .fetch_one(&mut *tx)
         .await
         .map_err(StoreError::database)?;
-        if recorded.is_some() {
+        if skip {
             return Ok(false);
         }
         let now = now_ms();
@@ -504,7 +510,7 @@ impl Store {
             VALUES('daemon',?1,?2,?3,?4)",
             kind,
             message,
-            version,
+            resource,
             now,
         )
         .execute(&mut *tx)

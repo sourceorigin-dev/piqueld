@@ -104,7 +104,10 @@ piqueld, as the panel and `piquelctl` say:
   version took before, with `piqueld restore-compatible`, which keeps the
   state it replaces in a `rolled-back-<time>` directory of the data
   directory, so nothing is lost. The panel's **Last update** row, and
-  `piquelctl`, which waits for it, say how it went.
+  `piquelctl`, which waits for it, say how it went, and destinations
+  receiving the **Installed updates** or **Failed updates**
+  [notification categories](notifications.md) are told, however the update
+  was started.
 
   The updater downloads the build from its GitHub release. On the host,
   `sudo piqueld update` does the same, and also reads the archive a mirror at

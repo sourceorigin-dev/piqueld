@@ -6,6 +6,7 @@
 use super::{ApplicationError, ApplicationService};
 use anyhow::Context;
 use piqueld_config::UpdatesConfig;
+use piqueld_core::EventKind;
 use piqueld_core::api::{
     InstallMethod, UpdateAction, UpdateRequest, UpdateRun, UpdateRunState, UpdateStatus,
 };
@@ -31,6 +32,8 @@ const RUN_TIMEOUT: Duration = Duration::from_mins(30);
 const UPDATE_PATH_UNIT: &str = "/etc/systemd/system/piqueld-update.path";
 /// The runtime directory whose request the path unit watches.
 const UPDATE_RUNTIME_DIR: &str = "/run/piqueld";
+/// Time between looks at the updater's latest run, for its notification.
+const RUN_POLL: Duration = Duration::from_mins(1);
 /// Time a check may take, redirects included.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -256,7 +259,9 @@ impl ApplicationService {
                 "piqueld {number} is available on the {channel} channel (running {})",
                 piqueld_core::version::NUMBER
             );
-            self.store.record_update_available(number, &message).await?;
+            self.store
+                .record_daemon_event_once(EventKind::UpdateAvailable, number, &message, None)
+                .await?;
         }
         Ok(self.update_status())
     }
@@ -372,6 +377,61 @@ impl ApplicationService {
             })
             .with_context(|| format!("write {}", path.display()))
             .map_err(ApplicationError::UpdateFile)
+    }
+
+    /// Records the updater's latest run once it finished, as an
+    /// `update_succeeded` or `update_failed` event about when it started,
+    /// which notifies once per run.
+    /// # Errors
+    /// Returns storage errors.
+    async fn record_finished_run(&self) -> Result<(), ApplicationError> {
+        let Some(run) = self.updates.run().filter(|run| !run.in_progress()) else {
+            return Ok(());
+        };
+        let action = if run.action == UpdateAction::Rollback {
+            "rollback"
+        } else {
+            "update"
+        };
+        let target = run
+            .version
+            .as_deref()
+            .map_or_else(String::new, |version| format!(" to piqueld {version}"));
+        let (kind, message) = if run.state == UpdateRunState::Succeeded {
+            let message = format!("The {action}{target} succeeded, and piqueld runs on it");
+            (EventKind::UpdateSucceeded, message)
+        } else {
+            let why = run.message.as_deref().unwrap_or("see the updater's log");
+            (
+                EventKind::UpdateFailed,
+                format!("The {action}{target} failed: {why}"),
+            )
+        };
+        self.store
+            .record_daemon_event_once(
+                kind,
+                &run.started_at_ms.to_string(),
+                &message,
+                Some(run.finished_at_ms.unwrap_or(run.started_at_ms)),
+            )
+            .await?;
+        Ok(())
+    }
+
+    /// Records the updater's latest run once it finished
+    /// ([`Self::record_finished_run`]), at once, then every [`RUN_POLL`],
+    /// until cancelled, so a run that restarted the daemon notifies as it
+    /// starts, and one that didn't within a minute.
+    pub(super) async fn watch_update_runs(&self, cancellation: CancellationToken) {
+        loop {
+            if let Err(error) = self.record_finished_run().await {
+                tracing::error!(error = %error, "couldn't record the updater's run");
+            }
+            tokio::select! {
+                () = cancellation.cancelled() => return,
+                () = piqueld_core::wait::pause(RUN_POLL) => {}
+            }
+        }
     }
 
     /// While `updates.check` is on, checks the channel at once, then every
@@ -490,7 +550,12 @@ mod tests {
         assert_eq!(status.latest, Some(feed));
         assert_eq!(status.error, None);
         let again = store
-            .record_update_available("9.0.0-nightly.20991231", "again")
+            .record_daemon_event_once(
+                EventKind::UpdateAvailable,
+                "9.0.0-nightly.20991231",
+                "again",
+                None,
+            )
             .await
             .expect("the update is recorded");
         assert!(!again, "both checks recorded the update once");
@@ -526,5 +591,50 @@ mod tests {
                 .join(crate::updater::REQUEST_FILE)
                 .exists()
         );
+    }
+
+    /// A finished run of the updater notifies once, however often the
+    /// daemon looks at it.
+    #[tokio::test]
+    async fn a_finished_run_is_recorded_once() {
+        let temp = tempfile::tempdir().expect("a temporary directory");
+        let store = Arc::new(
+            Store::open_unsynced(temp.path().join("db"))
+                .await
+                .expect("the store opens"),
+        );
+        let mut config = piqueld_config::DaemonConfig::default();
+        config.server.data_dir = temp.path().to_path_buf();
+        let service = ApplicationService::unconnected(store.clone(), temp.path())
+            .await
+            .with_configuration(&config);
+        let run = UpdateRun {
+            action: UpdateAction::Update.into(),
+            version: Some("9.0.0".into()),
+            state: UpdateRunState::Failed.into(),
+            message: Some("piqueld 9.0.0 didn't start, so piqueld 0.1.0 runs again".into()),
+            started_at_ms: 1_000,
+            finished_at_ms: Some(2_000),
+        };
+        std::fs::write(
+            temp.path().join(crate::updater::RUN_FILE),
+            serde_json::to_vec(&run).expect("the run serializes"),
+        )
+        .expect("the run file is written");
+
+        service
+            .record_finished_run()
+            .await
+            .expect("the run is recorded");
+        service
+            .record_finished_run()
+            .await
+            .expect("the run is looked at again");
+
+        let again = store
+            .record_daemon_event_once(EventKind::UpdateFailed, "1000", "again", None)
+            .await
+            .expect("the store answers");
+        assert!(!again, "the run was recorded once");
     }
 }

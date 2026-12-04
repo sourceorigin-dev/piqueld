@@ -162,6 +162,11 @@ string_enum! {
         DeploymentSucceeded => "deployment_succeeded",
         /// A newer piqueld build on the release channel the daemon follows.
         UpdateAvailable => "update_available",
+        /// Each update or rollback of piqueld that finished.
+        UpdateSucceeded => "update_succeeded",
+        /// Each update or rollback of piqueld that failed, with why and what
+        /// runs instead.
+        UpdateFailed => "update_failed",
     }
 }
 impl NotificationCategory {
@@ -179,6 +184,8 @@ impl NotificationCategory {
             Self::DaemonRolledBack => "Roll-backs",
             Self::DeploymentSucceeded => "Deployments",
             Self::UpdateAvailable => "Updates",
+            Self::UpdateSucceeded => "Installed updates",
+            Self::UpdateFailed => "Failed updates",
         }
     }
 }

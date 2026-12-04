@@ -54,6 +54,8 @@ impl Notification<'_> {
             Some(NotificationCategory::DaemonStarted) => ("🔄", "Daemon started", BLUE),
             Some(NotificationCategory::DaemonRolledBack) => ("⏪", "Daemon rolled back", AMBER),
             Some(NotificationCategory::UpdateAvailable) => ("⬆️", "Update available", BLUE),
+            Some(NotificationCategory::UpdateSucceeded) => ("✅", "Update succeeded", GREEN),
+            Some(NotificationCategory::UpdateFailed) => ("❌", "Update failed", RED),
             None => ("🔔", "Test notification", BLURPLE),
         };
         Heading {
@@ -143,11 +145,19 @@ impl Notification<'_> {
         })
     }
 
-    /// The dashboard page showing more: the updates panel for an update, the
-    /// diagnostic, else the environment or preview, else the application.
+    /// The dashboard page showing more: the updates panel for an update or
+    /// its run, the diagnostic, else the environment or preview, else the
+    /// application.
     fn link(&self) -> Option<String> {
         let event = self.event;
-        if self.category == Some(NotificationCategory::UpdateAvailable) {
+        if matches!(
+            self.category,
+            Some(
+                NotificationCategory::UpdateAvailable
+                    | NotificationCategory::UpdateSucceeded
+                    | NotificationCategory::UpdateFailed
+            )
+        ) {
             return Some("/dashboard/system#updates".to_owned());
         }
         if let Some(diagnostic) = &event.diagnostic {
