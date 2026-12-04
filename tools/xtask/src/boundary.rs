@@ -2,8 +2,8 @@
 //! `piqueld-core` holds the shared contracts, so it must not depend on the
 //! server, Docker, database, or browser frameworks. `piqueld-client` builds
 //! for wasm32 too, so it must not depend on any other workspace crate but
-//! `piqueld-core`, `piqueld-probe` and `piqueld-tls`, nor on those frameworks,
-//! except for the server framework its native tests use.
+//! `piqueld-core` and `piqueld-probe`, nor on those frameworks, except for the
+//! server framework its native tests use.
 //! The daemon's own crates build in parallel only while they don't depend on
 //! each other.
 

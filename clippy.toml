@@ -7,14 +7,9 @@ allow-dbg-in-tests = true
 allow-print-in-tests = true
 
 # Every wait goes through `piqueld_core::wait`, whose `pause` is the one place
-# allowed to sleep. Every HTTPS client is built by
-# `piqueld_tls::client_builder`, which installs the TLS provider reqwest needs.
+# allowed to sleep.
 disallowed-methods = [
   { path = "std::thread::sleep", reason = "wait with `piqueld_core::wait::pause` or `poll_until`" },
   { path = "tokio::time::sleep", reason = "wait with `piqueld_core::wait::pause` or `poll_until`" },
   { path = "tokio::time::sleep_until", reason = "wait with `piqueld_core::wait::pause` or `poll_until`" },
-  { path = "reqwest::Client::new", reason = "build clients with `piqueld_tls::client_builder`" },
-  { path = "reqwest::Client::builder", reason = "build clients with `piqueld_tls::client_builder`" },
-  { path = "reqwest::ClientBuilder::new", reason = "build clients with `piqueld_tls::client_builder`" },
-  { path = "reqwest::get", reason = "build clients with `piqueld_tls::client_builder`" },
 ]

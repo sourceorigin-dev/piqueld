@@ -30,9 +30,8 @@ hyper-util.workspace = true
 parking_lot.workspace = true
 piqueld-core.workspace = true
 piqueld-probe.workspace = true
-piqueld-tls.workspace = true
 # The build registry, which image cleanup deletes from.
-reqwest.workspace = true
+reqwest = { workspace = true, features = ["json", "rustls"] }
 rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true

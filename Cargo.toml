@@ -12,7 +12,6 @@ members = [
   "crates/piqueld-generated",
   "crates/piqueld-probe",
   "crates/piqueld-store",
-  "crates/piqueld-tls",
   "tools/xtask",
 ]
 
@@ -44,7 +43,6 @@ piqueld-docker    = { version = "0.1.0", path = "crates/piqueld-docker" }
 piqueld-generated = { path = "crates/piqueld-generated" }
 piqueld-probe     = { version = "0.1.0", path = "crates/piqueld-probe"  }
 piqueld-store     = { version = "0.1.0", path = "crates/piqueld-store"  }
-piqueld-tls       = { version = "0.1.0", path = "crates/piqueld-tls"    }
 
 # External
 anstream = "1.0.0"
@@ -135,11 +133,12 @@ vt100 = "0.16.2"
 heck = "0.5.0"
 proptest = "1.6.0"
 prettyplease = "0.2.37"
-progenitor = { version = "0.11.0", default-features = false }
-progenitor-client = "0.11.0"
-reqwest = { version = "0.12.12", default-features = false, features = ["json", "stream"] }
-# The aws-lc-rs provider, offering the hybrid X25519MLKEM768 key exchange first.
-rustls = { version = "0.23.46", default-features = false, features = ["prefer-post-quantum", "std"] }
+progenitor = { version = "0.12.0", default-features = false }
+progenitor-client = "0.12.0"
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "stream"] }
+# Only for `prefer-post-quantum`: rustls's aws-lc-rs provider, which reqwest,
+# tonic and instant-acme use, then offers the hybrid X25519MLKEM768 first.
+rustls = { version = "0.23.46", default-features = false, features = ["prefer-post-quantum"] }
 syn = { version = "2.0.106", features = ["full"] }
 
 [workspace.lints.rust]

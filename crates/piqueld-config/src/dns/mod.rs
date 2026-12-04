@@ -117,7 +117,7 @@ impl Dns {
         Ok(Self {
             discovered: RwLock::new(providers.iter().map(|_| Discovery::default()).collect()),
             providers,
-            http: piqueld_tls::client_builder()
+            http: reqwest::Client::builder()
                 .timeout(Self::REQUEST_TIMEOUT)
                 .redirect(reqwest::redirect::Policy::none())
                 .no_proxy()

@@ -22,7 +22,6 @@ crates: &crates
   - crates/piqueld-core/**
   - crates/piqueld-generated/**
   - crates/piqueld-probe/**
-  - crates/piqueld-tls/**
 # Every crate, so a new one under crates/ is covered too.
 daemon: &daemon
   - *crates

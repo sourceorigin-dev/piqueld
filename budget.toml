@@ -5,13 +5,12 @@
 piquelctl = 27
 piqueld = 68
 piqueld-build = 1
-piqueld-client = 21
+piqueld-client = 19
 piqueld-config = 6
 piqueld-core = 23
 piqueld-docker = 9
 piqueld-probe = 2
 piqueld-store = 20
-piqueld-tls = 1
 piqueld-ui = 59
 xtask = 4
 

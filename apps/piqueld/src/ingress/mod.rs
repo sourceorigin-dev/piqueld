@@ -433,7 +433,7 @@ impl Ingress {
     /// HTTPS client settings for route probes: bounded, and never following
     /// redirects or proxies.
     fn probe_client() -> reqwest::ClientBuilder {
-        piqueld_tls::client_builder()
+        reqwest::Client::builder()
             .timeout(PROBE_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()

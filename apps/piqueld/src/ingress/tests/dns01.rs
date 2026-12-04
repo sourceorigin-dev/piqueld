@@ -228,7 +228,7 @@ impl Scenario {
     /// Requests `https://<hostname>/` from the listener on loopback `port`
     /// without verifying its certificate.
     async fn untrusted(&self, hostname: &str, port: u16) -> reqwest::Result<reqwest::Response> {
-        piqueld_tls::client_builder()
+        reqwest::Client::builder()
             .no_proxy()
             .danger_accept_invalid_certs(true)
             .tls_info(true)

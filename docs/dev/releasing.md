@@ -41,7 +41,6 @@ never edited, since databases that applied it won't run it again.
 | `piqueld-docker` | The daemon's Docker boundary, with the health probe embedded |
 | `piqueld-probe` | The static health probe `piqueld-docker` embeds |
 | `piqueld-store` | The daemon's control-plane state |
-| `piqueld-tls` | The TLS provider and HTTPS client builder the others share |
 
 `piqueld-ui`, `piqueld-generated` and `xtask` set `publish = false`. Cargo
 leaves `piqueld-generated` out of the published `piqueld` and `piquelctl`,

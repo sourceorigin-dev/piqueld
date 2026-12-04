@@ -146,7 +146,7 @@ impl Client {
         base_url: &str,
         configure: impl FnOnce(reqwest::ClientBuilder) -> reqwest::ClientBuilder,
     ) -> Result<Self, ClientError> {
-        let builder = piqueld_tls::client_builder()
+        let builder = reqwest::ClientBuilder::new()
             .connect_timeout(DEFAULT_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy();
@@ -158,10 +158,6 @@ impl Client {
 
     /// Creates a client that fetches the daemon API from the current browser origin.
     #[cfg(target_arch = "wasm32")]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "The browser does the TLS, so this client needs no provider."
-    )]
     #[must_use]
     pub fn browser() -> Self {
         let base_url = web_sys::window()

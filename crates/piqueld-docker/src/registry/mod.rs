@@ -124,7 +124,7 @@ impl BuildRegistry {
     /// # Errors
     /// Returns why the HTTP client could not be created.
     pub(crate) fn new(repository: BuildRepository) -> reqwest::Result<Self> {
-        let client = piqueld_tls::client_builder()
+        let client = reqwest::Client::builder()
             .connect_timeout(Self::CONNECT_TIMEOUT)
             .timeout(Self::REQUEST_TIMEOUT)
             .build()?;
