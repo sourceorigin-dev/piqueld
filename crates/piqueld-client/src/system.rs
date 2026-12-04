@@ -1,12 +1,12 @@
 //! Control-plane status, configuration, and readiness.
 pub use piqueld_core::api::{
-    BuilderCheck, BuilderStatus, BuiltOn, CertificateStatus, CheckStatus, DependencyStatus,
-    DnsProviderStatus, DnsRecordState, DnsRecords, DnsStatus, HostConfiguration, ImageStatus,
-    IngressStatus, InstallMethod, InstalledBuild, PrivateIngressStatus, Pruning,
-    PublicIngressStatus, ReadinessStatus, RegistryImageStatus, RouteState, RouteStatus, Setting,
-    SettingChange, SettingKind, SettingSource, SnapshotLimits, SystemCheck, SystemCheckId,
-    SystemChecks, SystemStatus, TailnetStatus, TelemetryDestinationStatus, TelemetryReceiver,
-    TelemetryStatus, UpdateAction, UpdateRun, UpdateRunState, UpdateStatus,
+    BuilderCheck, BuilderStatus, BuiltOn, CertificateStatus, CheckStatus, DatabaseBackup,
+    DependencyStatus, DnsProviderStatus, DnsRecordState, DnsRecords, DnsStatus, HostConfiguration,
+    ImageStatus, IngressStatus, InstallMethod, InstalledBuild, PrivateIngressStatus, Pruning,
+    PublicIngressStatus, ReadinessStatus, RegistryImageStatus, RestoreBackupRequest, RouteState,
+    RouteStatus, Setting, SettingChange, SettingKind, SettingSource, SnapshotLimits, SystemCheck,
+    SystemCheckId, SystemChecks, SystemStatus, TailnetStatus, TelemetryDestinationStatus,
+    TelemetryReceiver, TelemetryStatus, UpdateAction, UpdateRun, UpdateRunState, UpdateStatus,
 };
 
 use crate::{Client, ClientError, client::EnvelopedCall};
@@ -73,6 +73,21 @@ impl Client {
     /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
     pub async fn rollback_update(&self) -> Result<UpdateStatus, ClientError> {
         self.generated.rollback_update().data().await
+    }
+
+    /// Asks the updater to restore the pre-migration backup `backup`, which
+    /// restarts the daemon. Fails with `update_unavailable` for a backup the
+    /// status doesn't list.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
+    pub async fn restore_backup(&self, backup: &str) -> Result<UpdateStatus, ClientError> {
+        self.generated
+            .restore_backup(&RestoreBackupRequest {
+                backup: backup.to_owned(),
+            })
+            .data()
+            .await
     }
 
     /// Reads the daemon's settings: the host's, and every daemon setting

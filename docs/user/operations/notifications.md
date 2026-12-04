@@ -84,8 +84,8 @@ Each destination picks:
 | `daemon_rolled_back` | Roll-backs | The daemon starts after [`piqueld restore-compatible`](backups.md#roll-back) restored a backup |
 | `deployment_succeeded` | Deployments | A deployment succeeds |
 | `update_available` | Updates | A newer piqueld build is out on the [channel the daemon follows](updates.md) |
-| `update_succeeded` | Installed updates | An [update or rollback of piqueld](updates.md) finishes, and piqueld runs on the build it went to |
-| `update_failed` | Failed updates | An update or rollback of piqueld fails, with why and what runs instead |
+| `update_succeeded` | Installed updates | An [update, rollback or backup restore of piqueld](updates.md) finishes, and piqueld runs on the build it went to |
+| `update_failed` | Failed updates | An update, rollback or backup restore of piqueld fails, with why and what runs instead |
 
 For example, to send only deployment failures and recoveries about `shop`, and
 to mention a Discord role with each failure, select **Edit** on the

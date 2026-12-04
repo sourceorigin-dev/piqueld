@@ -130,9 +130,9 @@ permissions! {
         /// history.
         SystemRead => "system:read", "Read daemon configuration, resources, volumes, history and notifications",
         /// Recover the secret key, retry notification deliveries, attach and
-        /// delete detached volumes, and check for, install and roll back
-        /// updates.
-        SystemOperate => "system:operate", "Recover the secret key, retry notifications, manage detached volumes, and update piqueld",
+        /// delete detached volumes, check for, install and roll back updates,
+        /// and restore a database backup, which discards every change since.
+        SystemOperate => "system:operate", "Recover the secret key, retry notifications, manage detached volumes, update piqueld, and restore its database backups",
         /// Manage other accounts with equal or less access, and invitations.
         AccountsManage => "accounts:manage", "Manage accounts with equal or less access, and invitations",
         /// Read every account's audit trail; everyone reads their own.

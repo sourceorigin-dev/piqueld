@@ -55,10 +55,34 @@ pub struct UpdateStatus {
     /// before an update.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous: Option<String>,
-    /// The latest update or rollback on this host, as the updater records
-    /// it; absent before one.
+    /// The latest update, rollback or restore on this host, as the updater
+    /// records it; absent before one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<UpdateRun>,
+    /// The database's pre-migration backups, newest first, which a restore
+    /// returns to.
+    #[serde(default)]
+    pub backups: Vec<DatabaseBackup>,
+    /// The backup a rollback to `previous` restores, as the running build
+    /// took it before updating the database, which `previous` can't read;
+    /// absent when a rollback needs none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rollback_restores: Option<String>,
+}
+
+/// A backup the daemon took of its data directory before a newer build
+/// updated its database.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct DatabaseBackup {
+    /// Its name, such as `pre-41-1796300897000`, which a restore names.
+    pub name: String,
+    /// When it was taken, in Unix milliseconds: restoring it discards every
+    /// change since.
+    pub created_at_ms: i64,
+    /// The schema version of its database.
+    pub schema_version: u64,
+    /// The version of piqueld that took it, before updating the database.
+    pub taken_by: String,
 }
 
 /// A build an installation runs, as [`UpdateStatus::previous`] and
@@ -111,6 +135,11 @@ string_enum! {
         Update => "update",
         /// Returns to the build the last update replaced.
         Rollback => "rollback",
+        /// Restores a pre-migration backup of the database, then starts the
+        /// previous build when it is older and the backup is the newest,
+        /// which the running one took, else the running build, which updates
+        /// the restored database again.
+        Restore => "restore",
     }
 }
 compared_as_string!(UpdateAction);
@@ -131,7 +160,7 @@ string_enum! {
 }
 compared_as_string!(UpdateRunState);
 
-/// One run of the updater: an update or a rollback.
+/// One run of the updater: an update, a rollback or a restore.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct UpdateRun {
     /// The [`UpdateAction`].
@@ -150,6 +179,10 @@ pub struct UpdateRun {
     /// When it finished, in Unix milliseconds; absent while it runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finished_at_ms: Option<i64>,
+    /// The [`DatabaseBackup`] a restore returns to; absent for updates and
+    /// rollbacks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup: Option<String>,
 }
 
 impl UpdateRun {
@@ -157,6 +190,20 @@ impl UpdateRun {
     #[must_use]
     pub fn in_progress(&self) -> bool {
         self.state == UpdateRunState::Requested || self.state == UpdateRunState::Running
+    }
+
+    /// What it does, for people: `update to piqueld 0.4.0`, `rollback`, or
+    /// `restore of <backup>`, with the build once the updater resolves it.
+    #[must_use]
+    pub fn subject(&self) -> String {
+        let action = match &self.backup {
+            Some(backup) => format!("restore of {backup}"),
+            None => self.action.clone(),
+        };
+        match self.version.as_deref().map(InstalledBuild::from) {
+            Some(build) => format!("{action} to {}", build.describe()),
+            None => action,
+        }
     }
 }
 
@@ -174,6 +221,18 @@ pub enum UpdateRequest {
     },
     /// Return to the build the last update replaced.
     Rollback,
+    /// Restore this pre-migration backup of the database.
+    Restore {
+        /// Its name, such as `pre-41-1796300897000`.
+        backup: String,
+    },
+}
+
+/// Restores a pre-migration backup of the database.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct RestoreBackupRequest {
+    /// The [`DatabaseBackup`]'s name.
+    pub backup: String,
 }
 
 impl UpdateStatus {
@@ -188,6 +247,33 @@ impl UpdateStatus {
                 Version::numbered(&latest.version.number)
                     .is_newer_than(&Version::numbered(&self.current.number))
             })
+    }
+
+    /// This status with `backups`, the data directory's pre-migration
+    /// backups, newest first, and so the one a rollback to an older
+    /// `previous` restores: the newest, when the running build took it.
+    #[must_use]
+    pub fn with_backups(mut self, backups: Vec<DatabaseBackup>) -> Self {
+        let older = self
+            .previous
+            .as_deref()
+            .is_some_and(|previous| self.current.is_newer_than_build(previous.into()));
+        self.rollback_restores = backups
+            .first()
+            .filter(|newest| older && newest.taken_by == self.current.number)
+            .map(|newest| newest.name.clone());
+        self.backups = backups;
+        self
+    }
+
+    /// The build a restore of the backup `name` starts: the previous one when
+    /// a rollback restores that backup, else the current one.
+    #[must_use]
+    pub fn restores_to(&self, name: &str) -> String {
+        match (&self.previous, &self.rollback_restores) {
+            (Some(previous), Some(restores)) if restores == name => previous.clone(),
+            _ => self.current.number.clone(),
+        }
     }
 
     /// How to install the newer build, for people, by [`InstallMethod`];

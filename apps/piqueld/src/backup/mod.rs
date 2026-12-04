@@ -208,6 +208,27 @@ impl Backups {
             .map(|backup| (directory.join(backup.name()), backup)))
     }
 
+    /// The pre-migration backups, newest first, with their manifests. One
+    /// whose manifest doesn't read, or that this binary can't restore, is
+    /// left out.
+    ///
+    /// # Errors
+    /// Returns the error listing the backups directory.
+    pub fn list(&self) -> Result<Vec<(PreMigration, Manifest)>> {
+        let directory = self.directory();
+        Ok(PreMigration::list(&directory)?
+            .into_iter()
+            .filter_map(|backup| {
+                Self::manifest(&directory.join(backup.name()))
+                    .inspect_err(|error| {
+                        log_error!(WARN, *error, backup = backup.name(), "unreadable backup");
+                    })
+                    .ok()
+                    .map(|manifest| (backup, manifest))
+            })
+            .collect())
+    }
+
     /// The newest pre-migration backup, and the version of the daemon that
     /// took it, before updating the database.
     ///
