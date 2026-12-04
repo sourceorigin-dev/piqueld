@@ -38,8 +38,9 @@ when it opens and on demand, showing each with its next step, and lists the
 no environment binds, such as those of deleted environments, each with a **Delete** button for accounts with
 `system:operate`. Its **Updates** panel shows the
 [release channel](operations/updates.md) the daemon follows and its newest
-build, installs it or returns to the previous build, and follows each
-update; the sidebar links to it while an update is out.
+build, installs it, returns to the previous build or restores one of the
+database's backups, and follows each update; the sidebar links to it while
+an update is out.
 Applications also has a clickable directory with each application's health (its
 least healthy environment) and last deployment time.
 

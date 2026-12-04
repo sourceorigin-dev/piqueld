@@ -3,6 +3,7 @@
 //! page to read it, check now, choose the channel, which sets the daemon
 //! setting `updates.channel`, and update or roll back.
 
+use super::format::timestamp;
 use super::ui::confirm;
 use super::ui::{Icon, Tone, when};
 use super::{ClientErrorExt, access::can, dashboard_context};
@@ -12,7 +13,7 @@ use leptos::task::spawn_local;
 use leptos_router::components::A;
 use piqueld_client::access::{GlobalPermission, Permission};
 use piqueld_client::system::{
-    InstallMethod, InstalledBuild, UpdateAction, UpdateRun, UpdateRunState, UpdateStatus,
+    DatabaseBackup, InstallMethod, InstalledBuild, UpdateRun, UpdateRunState, UpdateStatus,
 };
 use piqueld_client::version::Channel;
 use piqueld_client::{Client, ClientError};
@@ -144,6 +145,24 @@ impl Panel {
         });
     }
 
+    /// What the Restore dialog asks about `backup`, naming the build it goes
+    /// back to when that isn't the current one.
+    fn restore_message(self, backup: &DatabaseBackup) -> String {
+        let starts = match self.updates.get_untracked() {
+            Some(status) if status.restores_to(&backup.name) != status.current.number => {
+                format!(
+                    "piqueld goes back to {} on it",
+                    InstalledBuild::from(status.restores_to(&backup.name).as_str()).describe()
+                )
+            }
+            _ => "piqueld restarts on it".to_owned(),
+        };
+        format!(
+            "Restore the backup taken on {}? Every change since is discarded, and {starts}. The state it replaces is kept in the data directory.",
+            timestamp(backup.created_at_ms)
+        )
+    }
+
     /// What the rows may do, for a caller who may `operate` this host and
     /// `manage` its settings. Choosing a channel sets it, then checks it
     /// when the caller may `operate`, or else reads the status.
@@ -183,19 +202,48 @@ impl Panel {
             });
         });
         let roll_back = Callback::new(move |()| {
-            let target = self
-                .updates
-                .get_untracked()
-                .and_then(|status| status.previous)
-                .unwrap_or_default();
-            let message = format!(
-                "Go back to {}? It restarts on it.",
-                InstalledBuild::from(target.as_str()).describe()
-            );
-            confirm("Roll back piqueld", message, move || {
+            let Some(status) = self.updates.get_untracked() else {
+                return;
+            };
+            let target =
+                InstalledBuild::from(status.previous.as_deref().unwrap_or_default()).describe();
+            let restores = status.rollback_restores.as_ref().and_then(|name| {
+                let backup = status.backups.iter().find(|backup| &backup.name == name)?;
+                Some((name.clone(), backup.created_at_ms))
+            });
+            match restores {
+                Some((backup, taken)) => {
+                    let message = format!(
+                        "Go back to {target}? piqueld {} updated the database, which {target} can't read, so this restores the backup taken on {}, before that update, and discards every change since. The state it replaces is kept in the data directory.",
+                        status.current.number,
+                        timestamp(taken)
+                    );
+                    confirm("Restore and roll back", message, move || {
+                        self.send(
+                            true,
+                            Box::pin(
+                                async move { Client::browser().restore_backup(&backup).await },
+                            ),
+                        );
+                    });
+                }
+                None => confirm(
+                    "Roll back piqueld",
+                    format!("Go back to {target}? It restarts on it."),
+                    move || {
+                        self.send(
+                            true,
+                            Box::pin(async { Client::browser().rollback_update().await }),
+                        );
+                    },
+                ),
+            }
+        });
+        let restore = Callback::new(move |backup: DatabaseBackup| {
+            confirm("Restore backup", self.restore_message(&backup), move || {
                 self.send(
                     true,
-                    Box::pin(async { Client::browser().rollback_update().await }),
+                    Box::pin(async move { Client::browser().restore_backup(&backup.name).await }),
                 );
             });
         });
@@ -206,6 +254,7 @@ impl Panel {
             choose,
             install,
             roll_back,
+            restore,
         }
     }
 }
@@ -225,8 +274,11 @@ struct Controls {
     choose: Callback<String>,
     /// Installs the newest build, once confirmed.
     install: Callback<()>,
-    /// Goes back to the previous build, once confirmed.
+    /// Goes back to the previous build, once confirmed, restoring the backup
+    /// the running build took when it updated the database.
     roll_back: Callback<()>,
+    /// Restores a backup of the database, once confirmed.
+    restore: Callback<DatabaseBackup>,
 }
 
 /// The updates panel: the running build, the channel and its newest build,
@@ -328,6 +380,7 @@ impl Controls {
                 {self.newest(status)}
                 {checked(status)}
                 {self.previous(status)}
+                {self.backups(status)}
                 {status.run.clone().map(last_run)}
             </ul>
             <div class="updates-notice" hidden={!has_how}>
@@ -446,6 +499,49 @@ impl Controls {
     }
 }
 
+impl Controls {
+    /// A row for each pre-migration backup of the database, newest first,
+    /// with the button that restores it.
+    fn backups(self, status: &UpdateStatus) -> Vec<AnyView> {
+        let waiting = self.waiting(status);
+        status
+            .backups
+            .iter()
+            .map(|backup| {
+                let chosen = backup.clone();
+                let taken = backup.created_at_ms;
+                let summary = format!(
+                    "Taken by piqueld {} before it updated the database",
+                    backup.taken_by
+                );
+                let restore = self.restore;
+                let button = self.act.then(|| {
+                    view! {
+                        <button
+                            type="button"
+                            class="btn btn-sm"
+                            disabled={waiting}
+                            on:click={move |_| restore.run(chosen.clone())}
+                        >
+                            {Icon::Restore.view()}
+                            "Restore"
+                        </button>
+                    }
+                });
+                view! {
+                    <li class="status-row">
+                        <strong>"Backup"</strong>
+                        {when(taken)}
+                        <span class="status-summary">{summary}</span>
+                        {button}
+                    </li>
+                }
+                .into_any()
+            })
+            .collect()
+    }
+}
+
 /// When the channel was last checked, or why that failed.
 fn checked(status: &UpdateStatus) -> AnyView {
     let checked = match (status.checked_at_ms, &status.error) {
@@ -481,19 +577,16 @@ fn last_run(run: UpdateRun) -> AnyView {
         Some(UpdateRunState::Failed) => (Tone::Bad, "Failed"),
         None => (Tone::Neutral, "Unknown"),
     };
-    let what = match UpdateAction::parse(&run.action) {
-        Some(UpdateAction::Rollback) => "Rollback",
-        _ => "Update",
-    };
-    let target = run.version.map_or_else(String::new, |version| {
-        format!(" to {}", InstalledBuild::from(version.as_str()).describe())
-    });
+    let mut subject = run.subject();
+    if let Some(first) = subject.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
     view! {
         <li class="status-row" data-tone={tone.attr()}>
             <strong>"Last update"</strong>
             {tone.badge(label)}
             <span class="status-summary">
-                {format!("{what}{target}, ")}
+                {format!("{subject}, ")}
                 {when(run.finished_at_ms.unwrap_or(run.started_at_ms))}
                 {run.message.map(|message| format!(": {message}"))}
             </span>
