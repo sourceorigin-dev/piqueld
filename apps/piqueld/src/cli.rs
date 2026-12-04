@@ -92,8 +92,9 @@ pub enum Command {
     /// moves nothing when none fits or a check fails. To go back to an earlier
     /// piqueld build instead, see `piqueld update rollback`.
     RestoreCompatible,
-    /// Install a newer piqueld build on a host the install script set up,
-    /// and restart the service on it; run it as root.
+    /// Install a newer piqueld build on a host the install script set up, or
+    /// with NixOS's managed updates, and restart the service on it; run it
+    /// as root.
     ///
     /// Without --version, it installs the newest build of the channel the
     /// daemon follows. It checks the build's SHA-256 and that it accepts the
@@ -118,6 +119,13 @@ pub enum Command {
         #[arg(long, value_name = "PATH", hide = true, conflicts_with_all = ["version", "from"])]
         request: Option<PathBuf>,
     },
+    /// Print the directory whose `piqueld` and `piquelctl` NixOS's managed
+    /// updates run, and on stderr why the current build doesn't run, if so:
+    /// the current build's, or the module's package's before the first
+    /// update, and while the current build rejects the configuration or is
+    /// older than the package. The module's launcher runs it.
+    #[command(hide = true)]
+    ManagedBuild,
 }
 
 /// What `piqueld update` does other than install a build.
@@ -148,19 +156,13 @@ impl Args {
         from: Option<&std::path::Path>,
         request: Option<&std::path::Path>,
     ) -> Result<()> {
-        tracing_subscriber::fmt()
-            .without_time()
-            .with_target(false)
-            .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout()))
-            .try_init()
-            .map_err(|error| anyhow::anyhow!(error))
-            .context("failed to initialize tracing")?;
-        let config = self
-            .config
-            .clone()
-            .unwrap_or_else(|| PathBuf::from(DEFAULT_CONFIG_PATH));
+        Self::report_to(
+            std::io::stdout,
+            std::io::IsTerminal::is_terminal(&std::io::stdout()),
+        )?;
+        let config = self.config_path();
         let request = request.map(Updater::take_request).transpose()?;
-        let updater = Updater::new(Layout::script(), config)?;
+        let updater = Updater::new(Layout::detect(), config)?;
         match (action, request) {
             (_, Some(request)) => updater.requested(request).await,
             (Some(UpdateAction::Rollback), None) => {
@@ -174,6 +176,48 @@ impl Args {
                     .await
             }
         }
+    }
+
+    /// Runs `piqueld managed-build`: the directory of the build NixOS's
+    /// managed updates run, for the caller to print, logging on stderr why
+    /// the current build doesn't run, if so.
+    ///
+    /// # Errors
+    /// When tracing can't start, outside the managed mode, or when the
+    /// launcher named no package.
+    pub fn managed_build(&self) -> Result<PathBuf> {
+        Self::report_to(std::io::stderr, false)?;
+        let launch = Layout::detect().launched(&self.config_path())?;
+        if let Some(skipped) = launch.skipped {
+            log_error!(WARN, *skipped, "running the NixOS module's package instead");
+        }
+        Ok(launch.directory)
+    }
+
+    /// Reports a one-shot command's `tracing` events on `writer`, without
+    /// times or targets, in colour when `ansi`.
+    ///
+    /// # Errors
+    /// When tracing can't start.
+    fn report_to<W>(writer: W, ansi: bool) -> Result<()>
+    where
+        W: for<'writer> tracing_subscriber::fmt::MakeWriter<'writer> + Send + Sync + 'static,
+    {
+        tracing_subscriber::fmt()
+            .with_writer(writer)
+            .without_time()
+            .with_target(false)
+            .with_ansi(ansi)
+            .try_init()
+            .map_err(|error| anyhow::anyhow!(error))
+            .context("failed to initialize tracing")
+    }
+
+    /// The configuration file: `--config`, or [`DEFAULT_CONFIG_PATH`].
+    fn config_path(&self) -> PathBuf {
+        self.config
+            .clone()
+            .unwrap_or_else(|| PathBuf::from(DEFAULT_CONFIG_PATH))
     }
 
     /// Opens `--log-file` for appending, creating it private when missing.

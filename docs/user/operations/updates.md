@@ -43,8 +43,9 @@ To pin the channel in the daemon's configuration file instead, set it under
 channel = "nightly"
 ```
 
-On NixOS, the flake decides which builds the host gets: follow the channel's
-tag with the piqueld input, and pin the same channel in the module:
+On NixOS without [managed updates](../reference/nixos.md#update-without-rebuilding),
+the flake decides which builds the host gets: follow the channel's tag with the
+piqueld input, and pin the same channel in the module:
 
 ```nix
 {
@@ -53,6 +54,9 @@ tag with the piqueld input, and pin the same channel in the module:
   services.piqueld.daemonSettings.updates.channel = "nightly";
 }
 ```
+
+With managed updates, the channel alone decides which builds piqueld
+installs: pin it with `daemonSettings` as above.
 
 ## See whether an update is out
 
@@ -115,8 +119,12 @@ piqueld, as the panel and `piquelctl` say:
   install another published version, such as `--version 0.3.0`, and `--from`
   to install from a directory holding a release's archive and `SHA256SUMS`,
   such as on a host without internet access.
-- On NixOS, follow the channel's tag with the flake input, as in
-  [choose a channel](#choose-a-channel), update it, then rebuild:
+- On NixOS with [managed updates](../reference/nixos.md#update-without-rebuilding),
+  as with the install script, or by updating the flake to a newer version
+  and rebuilding.
+- On NixOS otherwise, follow the channel's tag with the flake input, as in
+  [choose a channel](#choose-a-channel), update it in the flake holding the
+  host's configuration, then rebuild the host:
 
   ```console
   nix flake update piqueld
@@ -141,7 +149,13 @@ On the host, `sudo piqueld update rollback` does the same.
 It refuses when the version you run took the newest backup before updating
 the database, which older versions can't read. Then go forward instead with
 `piqueld update --version`, or [restore the backup](backups.md#roll-back),
-which undoes every change since. On NixOS, roll back the system:
+which undoes every change since. With NixOS's managed updates, a rollback
+from the first update returns to the module's package, which the panel shows
+as **the NixOS module's package** and `piquelctl update status` as `package`,
+and it refuses to go back to a build older than the package, which would run
+instead. While the package runs instead of the installed build, such as after
+a flake update, there is no previous build: roll back the system to go back.
+On NixOS otherwise, roll back the system:
 `sudo nixos-rebuild switch --rollback`.
 
 The first update of an installation from before piqueld updated itself keeps
@@ -157,8 +171,8 @@ back to them, run the install script again to go forward.
   [`updates.feed_url`](../reference/configuration-settings.md); allow the host
   to reach `raw.githubusercontent.com` over HTTPS, or point it at a mirror.
 - **The dashboard or `piquelctl` says piqueld updates itself only where the
-  install script set it up.** Install the update the way you installed
-  piqueld, as the panel says.
+  install script set it up, or with NixOS's managed updates.** Install the
+  update the way you installed piqueld, as the panel says.
 - **The dashboard or `piquelctl` says this host lacks the units that apply
   updates.** It was installed before piqueld could update itself: run the
   install script again once, which installs them.

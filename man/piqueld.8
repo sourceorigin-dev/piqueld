@@ -50,7 +50,7 @@ Restore a backup of the data directory into an empty data directory, then exit.
 Restore the newest backup this piqueld can open, when a newer piqueld updated the database, then exit.
 .TP
 \fBpiqueld update\fR
-Install a newer piqueld build on a host the install script set up, and restart the service on it; run it as root.
+Install a newer piqueld build on a host the install script set up, or with NixOS\*(Aqs managed updates, and restart the service on it; run it as root.
 .SS
 piqueld check\-config
 .PP
@@ -90,7 +90,7 @@ Run it as the daemon\*(Aqs user while the daemon is stopped, such as before each
 .SS
 piqueld update
 .PP
-Install a newer piqueld build on a host the install script set up, and restart the service on it; run it as root.
+Install a newer piqueld build on a host the install script set up, or with NixOS\*(Aqs managed updates, and restart the service on it; run it as root.
 .PP
 Without \-\-version, it installs the newest build of the channel the daemon follows. It checks the build\*(Aqs SHA\-256 and that it accepts the configuration first, and goes back to the previous build if the daemon doesn\*(Aqt start on it. It keeps that build for \fBrollback\fR.
 .PP

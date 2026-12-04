@@ -12370,9 +12370,10 @@ impl Client {
     }
     /*Install the newer build
 
-    Only where the install script set piqueld up; 409 `update_unavailable`
-    elsewhere, or without a newer build, and `update_running` while an update
-    or rollback runs. The status's `run` follows it.
+    Only where the install script set piqueld up, or with NixOS's managed
+    updates; 409 `update_unavailable` elsewhere, or without a newer build, and
+    `update_running` while an update or rollback runs. The status's `run`
+    follows it.
 
     Sends a `POST` request to `/api/v1/system/updates/apply`
 
@@ -12469,9 +12470,10 @@ impl Client {
     }
     /*Return to the previous build
 
-    Only where the install script set piqueld up; 409 `update_unavailable`
-    elsewhere, or without a previous build, and `update_running` while an
-    update or rollback runs. The status's `run` follows it.
+    Only where the install script set piqueld up, or with NixOS's managed
+    updates; 409 `update_unavailable` elsewhere, or without a previous build,
+    and `update_running` while an update or rollback runs. The status's `run`
+    follows it.
 
     Sends a `POST` request to `/api/v1/system/updates/rollback`
 

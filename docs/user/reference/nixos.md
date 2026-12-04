@@ -38,6 +38,45 @@ builds to tell you about. Pin it to the channel you follow:
 
 See [updating piqueld](../operations/updates.md#choose-a-channel).
 
+## Update without rebuilding
+
+By default, the flake decides the version piqueld runs, and updating it means
+updating the flake and rebuilding the system. With managed updates, piqueld
+installs its own updates instead, like a host the install script set up: from
+the dashboard's **Update** button, `piquelctl update apply`, or
+`sudo piqueld update` on the host. Managed updates need an `x86_64-linux`
+host, the only platform with release builds, and the default `runtimeDir`,
+`/run/piqueld`, where the updater takes requests:
+
+```nix
+{
+  services.piqueld.managedUpdates = true;
+  # The channel whose builds it installs, stable by default:
+  services.piqueld.daemonSettings.updates.channel = "nightly";
+}
+```
+
+It installs the builds of the channel the daemon setting `updates.channel`
+names. The module still writes the configuration and the units. Builds go to
+`/var/lib/piqueld-builds`, and the service runs the current one, or the
+flake's package before the first update; `piqueld` and `piquelctl` on the
+host are the running build's. A rollback returns to the build before, and
+from the first update, to the package. When a build doesn't start after
+updating the database, it restores the backup taken before, with the package's
+`piqueld restore-compatible` after the first update, and goes back; see
+[updating piqueld](../operations/updates.md).
+
+Rebuilding keeps the build piqueld installed, unless you update the flake to
+a newer version, by version number: the service then runs the package until
+piqueld installs a newer build. It also runs the package while the installed
+build rejects the configuration, such as a setting newer than the build. As
+the package runs instead of an older build, piqueld refuses to install or
+roll back to one, and while it runs instead, offers no rollback: roll back
+the system to go back. To give the version back to the
+flake for good, set `managedUpdates` to false and rebuild, once the build
+piqueld runs hasn't updated the database past what the flake's version
+reads.
+
 ## Daemon and CLI
 
 The default package embeds the dashboard. `services.piqueld.package` can select
@@ -132,7 +171,8 @@ replace the socket. Root (`sudo piquelctl …`) and the `piqueld` user act as th
 [host operator](../accounts/recovery.md#the-host-operator) without logging in.
 Only the existing `piqueld.service` is needed; no proxy or socket unit is required.
 
-Custom `runtimeDir` values must be dedicated directories below `/run`. Configure
+Custom `runtimeDir` values must be dedicated directories below `/run`, and
+rule out managed updates. Configure
 CLI profiles or `--socket` explicitly when overriding this default.
 The module enables Docker and grants the service user Docker access, which is
 host-administrative authority. To run Docker some other way, set
