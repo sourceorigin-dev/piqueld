@@ -16,6 +16,7 @@
 //! on shutdown, as hourly [`TrafficTally`] rows. Nothing about a single
 //! request is kept: visitors are told apart by a hash of their address and
 //! user agent, keyed by a random key replaced every UTC day.
+use http::Method;
 use piqueld_core::EnvironmentId;
 use piqueld_core::wait;
 use piqueld_store::Store;
@@ -272,8 +273,9 @@ struct LoggedRequest {
     /// The client's address: the peer's, the tailnet client's from the apps
     /// node's PROXY header, or `Cf-Connecting-IP` through the tunnel.
     client_ip: String,
-    /// HTTP method.
-    method: String,
+    /// HTTP method; `None` for one that isn't a valid method.
+    #[serde(deserialize_with = "LoggedRequest::method")]
+    method: Option<Method>,
     /// Host the client requested.
     host: String,
     /// Path and query.
@@ -288,6 +290,16 @@ struct LoggedRequest {
 #[derive(Default, Deserialize)]
 #[serde(transparent)]
 struct Headers(HashMap<String, Vec<String>>);
+
+impl LoggedRequest {
+    /// Reads a logged method, `None` when it isn't a valid one.
+    fn method<'de, D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<Method>, D::Error> {
+        let method = String::deserialize(deserializer)?;
+        Ok(Method::from_bytes(method.as_bytes()).ok())
+    }
+}
 
 impl Headers {
     /// The first value of header `name`.
@@ -321,6 +333,13 @@ impl AccessLine {
     /// it, answered with HTML. Prefetches and prerenders, which
     /// `Sec-Purpose` marks, may never be seen, so they aren't.
     fn page_view(&self) -> bool {
+        #[cfg_attr(
+            dylint_lib = "standard_lints",
+            expect(
+                string_literal_logic,
+                reason = "a logged header is the text Caddy wrote, which may hold bytes a header value can't; a page is requested as a `document` and answered with `text/html`"
+            )
+        )]
         let document = match self.request.headers.get("Sec-Fetch-Dest") {
             Some(destination) => destination == "document",
             None => self
@@ -328,7 +347,7 @@ impl AccessLine {
                 .get("Content-Type")
                 .is_some_and(|kind| kind.starts_with("text/html")),
         };
-        self.request.method == "GET"
+        self.request.method == Some(Method::GET)
             && (matches!(self.status, 200..300) || self.status == 304)
             && document
             && self.request.headers.get("Sec-Purpose").is_none()
@@ -393,6 +412,7 @@ mod tests {
         assert!(!line("/", 200, &prefetch, "text/html").page_view());
         let old = r#""User-Agent":["Mozilla/5.0"]"#;
         assert!(line("/", 200, old, "text/html; charset=utf-8").page_view());
+        assert!(line("/", 200, old, "text/html\u{7f}").page_view());
         assert!(!line("/app.js", 200, old, "text/javascript").page_view());
     }
 

@@ -372,6 +372,13 @@ impl Auth {
     /// without refreshing it. Refused requests use this directly, so they are
     /// attributed without keeping a session alive.
     pub(crate) async fn identify(&self, secret: &str) -> Result<(Identity, i64)> {
+        #[cfg_attr(
+            dylint_lib = "standard_lints",
+            expect(
+                string_literal_logic,
+                reason = "a presented secret is free text; a credential has the prefix and 43 characters"
+            )
+        )]
         let prefixed = secret.starts_with(super::CREDENTIAL_PREFIX)
             && secret.len() == super::CREDENTIAL_PREFIX.len() + 43;
         if secret.len() != 43 && !prefixed {

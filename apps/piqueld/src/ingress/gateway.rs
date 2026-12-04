@@ -14,6 +14,7 @@ use super::{
     node::{PRIVATE_HTTPS_PORT, Subnet, TailnetOverlap},
     wire::Journaled,
 };
+use bollard::models::RestartPolicyNameEnum;
 use piqueld_config::directories::PrivateFile;
 use piqueld_core::ErrorChain as _;
 use piqueld_core::Phase;
@@ -920,9 +921,21 @@ impl Ingress {
                 return Err(IngressError::ContainerField { field });
             }
         }
+        let host_field = |field: &'static str| {
+            if same(&current["HostConfig"][field], &spec["HostConfig"][field]) {
+                Ok(())
+            } else {
+                Err(IngressError::HostConfiguration { field })
+            }
+        };
+        host_field("Binds")?;
+        let policy = current["HostConfig"]["RestartPolicy"]["Name"]
+            .as_str()
+            .and_then(|name| name.parse::<RestartPolicyNameEnum>().ok());
+        if policy != Some(RestartPolicyNameEnum::UNLESS_STOPPED) {
+            return Err(IngressError::RestartPolicy);
+        }
         for field in [
-            "Binds",
-            "RestartPolicy",
             "ReadonlyRootfs",
             "CapDrop",
             "CapAdd",
@@ -931,13 +944,7 @@ impl Ingress {
             "Tmpfs",
             "NetworkMode",
         ] {
-            if field == "RestartPolicy" {
-                if current["HostConfig"][field]["Name"] != "unless-stopped" {
-                    return Err(IngressError::RestartPolicy);
-                }
-            } else if !same(&current["HostConfig"][field], &spec["HostConfig"][field]) {
-                return Err(IngressError::HostConfiguration { field });
-            }
+            host_field(field)?;
         }
         if !same(
             &current["HostConfig"]["PortBindings"],
@@ -1145,6 +1152,13 @@ impl Ingress {
                 tracing::warn!(container=%name, "more than {LOG_LINES} log lines in one pass; only the latest are relayed");
             }
             for line in lines {
+                #[cfg_attr(
+                    dylint_lib = "standard_lints",
+                    expect(
+                        string_literal_logic,
+                        reason = "a container's log line is free text; the access logger's name marks its requests"
+                    )
+                )]
                 if line.contains(super::traffic::ACCESS_LOGGER) {
                     continue;
                 }

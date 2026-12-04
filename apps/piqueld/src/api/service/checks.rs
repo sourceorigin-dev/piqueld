@@ -144,9 +144,31 @@ impl CheckSettings {
             .is_ok_and(|body| body == serde_json::json!({"status": "ok"}))
     }
 
-    /// Whether a request failed because the server's certificate is untrusted.
+    /// Whether a request failed because rustls rejected the server's
+    /// certificate or its revocation list, or got no certificate. The walk
+    /// opens each [`std::io::Error`] in `error`'s causes to the error it
+    /// wraps, where the TLS stack leaves rustls's error.
     fn untrusted_certificate(error: &reqwest::Error) -> bool {
-        Self::causes(error).contains("certificate")
+        std::iter::successors(
+            Some(error as &(dyn std::error::Error + 'static)),
+            |error| match error
+                .downcast_ref::<std::io::Error>()
+                .and_then(std::io::Error::get_ref)
+            {
+                Some(wrapped) => Some(wrapped as _),
+                None => error.source(),
+            },
+        )
+        .any(|cause| {
+            matches!(
+                cause.downcast_ref::<rustls::Error>(),
+                Some(
+                    rustls::Error::InvalidCertificate(_)
+                        | rustls::Error::InvalidCertRevocationList(_)
+                        | rustls::Error::NoCertificatesPresented
+                )
+            )
+        })
     }
 
     /// The error and its causes, as one line.
@@ -323,6 +345,94 @@ mod tests {
         let response =
             reqwest::Response::from(http::Response::new(reqwest::Body::wrap_stream(truncated)));
         assert!(!CheckSettings::is_liveness(response).await);
+    }
+
+    /// A certificate rustls rejects fails the check; another TLS failure,
+    /// such as a peer that hangs up mid-handshake, only warns, even when the
+    /// URL in the error's text says "certificate".
+    #[tokio::test]
+    async fn only_an_untrusted_certificate_fails_the_public_url_check() {
+        use openssl::{
+            asn1::Asn1Time,
+            hash::MessageDigest,
+            pkey::PKey,
+            rsa::Rsa,
+            ssl::{SslAcceptor, SslMethod},
+            x509::X509Builder,
+        };
+        let key = PKey::from_rsa(Rsa::generate(2048).expect("generate succeeds"))
+            .expect("from rsa succeeds");
+        let mut certificate = X509Builder::new().expect("the builder is created");
+        certificate.set_version(2).expect("set version succeeds");
+        certificate.set_pubkey(&key).expect("set pubkey succeeds");
+        certificate
+            .set_not_before(&Asn1Time::days_from_now(0).expect("days from now succeeds"))
+            .expect("set not before succeeds");
+        certificate
+            .set_not_after(&Asn1Time::days_from_now(1).expect("days from now succeeds"))
+            .expect("set not after succeeds");
+        certificate
+            .sign(&key, MessageDigest::sha256())
+            .expect("sign succeeds");
+        let mut acceptor = SslAcceptor::mozilla_intermediate_v5(SslMethod::tls())
+            .expect("the acceptor is created");
+        acceptor
+            .set_private_key(&key)
+            .expect("set private key succeeds");
+        acceptor
+            .set_certificate(&certificate.build())
+            .expect("set certificate succeeds");
+        let acceptor = acceptor.build();
+        for (self_signed, status, message) in [
+            (
+                true,
+                CheckStatus::Fail,
+                "serves a certificate this host does not trust",
+            ),
+            (false, CheckStatus::Warn, "is not reachable from this host"),
+        ] {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("the listener binds");
+            let port = listener
+                .local_addr()
+                .expect("the listener has an address")
+                .port();
+            let acceptor = acceptor.clone();
+            let server = std::thread::spawn(move || {
+                let (stream, _) = listener.accept().expect("the client connects");
+                if self_signed {
+                    acceptor
+                        .accept(stream)
+                        .expect_err("the client rejects the certificate");
+                }
+            });
+            let settings = CheckSettings {
+                public_url: format!("https://localhost:{port}"),
+                runtime_dir: PathBuf::from("/run/piqueld"),
+                backups: Backups::new("/var/lib/piqueld"),
+            };
+            let check = settings.public_url_check().await;
+            server.join().expect("the server finishes");
+            assert_eq!(check.status, status, "{}", check.message);
+            assert!(check.message.contains(message), "{}", check.message);
+        }
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("the listener binds");
+        let address = listener.local_addr().expect("the listener has an address");
+        let server = std::thread::spawn(move || drop(listener.accept()));
+        let error = reqwest::Client::builder()
+            .no_proxy()
+            .resolve("certificate.example", address)
+            .build()
+            .expect("the client builds")
+            .get(format!(
+                "https://certificate.example:{}/health",
+                address.port()
+            ))
+            .send()
+            .await
+            .expect_err("the peer hangs up mid-handshake");
+        server.join().expect("the server finishes");
+        assert!(CheckSettings::causes(&error).contains("certificate"));
+        assert!(!CheckSettings::untrusted_certificate(&error));
     }
 
     #[tokio::test]
