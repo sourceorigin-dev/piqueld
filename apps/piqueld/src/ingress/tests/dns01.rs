@@ -4,7 +4,7 @@
 //! test reaches through a relay adding a PROXY header, as the apps node does.
 use super::{
     port, private_config,
-    scenario::{Scenario, peer_certificate},
+    scenario::{Scenario, has_p384_key, peer_certificate},
 };
 use crate::ingress::{Ingress, certificates::Certificates, node::proxy_relay, records::RouteDns};
 use futures_util::TryStreamExt as _;
@@ -509,6 +509,7 @@ impl Scenario {
             Some((certificate, response.text().await.ok()?))
         };
         let wildcard = self.stored_leaf("_wildcard.tenants.example.test.pem").await;
+        assert!(has_p384_key(&wildcard), "the DNS-01 certificate's key");
         for host in ["alice.tenants.example.test", "bob.tenants.example.test"] {
             let body = format!("{host} {host}:{}", self.tls_port);
             assert_eq!(answer(host).await, Some((wildcard.clone(), body)));
@@ -517,6 +518,7 @@ impl Scenario {
             loop {
                 match answer("exact.tenants.example.test").await {
                     Some((certificate, body)) if certificate != wildcard => {
+                        assert!(has_p384_key(&certificate), "Caddy's certificate's key");
                         break assert_eq!(body, "exact");
                     }
                     // wall-clock: Caddy, a real process, issues the certificate on its
@@ -603,7 +605,8 @@ impl Scenario {
             .expect("the maximum exists")
     }
 
-    /// With a third of the lifetime left both are renewed, and nothing else.
+    /// With a third of the lifetime left both are renewed, and nothing else, and
+    /// the gateway serves the renewed certificate.
     async fn dns01_renew(
         &self,
         ingress: &Ingress,
@@ -620,7 +623,18 @@ impl Scenario {
                 .len(),
             2
         );
-        assert_ne!(self.stored_leaf("_wildcard.example.test.pem").await, stored);
+        let renewed = self.stored_leaf("_wildcard.example.test.pem").await;
+        assert_ne!(renewed, stored);
+        assert!(has_p384_key(&renewed), "the renewed certificate's key");
+        ingress
+            .synchronize()
+            .await
+            .expect("the ingress synchronizes");
+        assert_eq!(
+            self.served_certificate("admin.example.test").await,
+            renewed,
+            "the gateway serves the renewed certificate, which it loads only with its own key"
+        );
     }
 
     /// A record that never becomes visible fails issuance after it was

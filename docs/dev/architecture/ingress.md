@@ -84,6 +84,11 @@ nothing does.
   hostname that a loaded wildcard certificate covers
   (`ignore_loaded_certificates`), so it never depends on it. Automatic HTTPS
   is off on the private servers.
+- Every certificate piqueld or Caddy orders has an ECDSA P-384 key: Caddy's
+  through the `key_type` of its one automation policy, and a DNS-01
+  certificate's through the key piqueld generates for the order
+  (`SigningRequest`). Each issuance and renewal generates a new key, so a
+  certificate with another key is replaced at its next renewal.
 - A wildcard host matches every name one label below its parent, except the
   exact hostnames of any listener and the installation's own: exact routes,
   and every hostname in `installation_hostnames` (the website, dashboard and
@@ -452,7 +457,8 @@ the deployment starts, and joins the new one once backends are ready.
 Private routes and the dashboard hostname, which a public CA can't reach, and
 public wildcards outside tunnel mode get certificates through ACME DNS-01
 instead of Caddy (`ingress/certificates.rs`, `dns/`). piqueld obtains them
-with `instant-acme` and loads them into stock Caddy; DNS credentials stay in
+with `instant-acme`, finalizing each order with a key and signing request
+from `rcgen`, and loads them into stock Caddy; DNS credentials stay in
 the daemon, so a compromised gateway can't take over a domain.
 
 - A hostname is covered by the wildcard of its parent when the parent is

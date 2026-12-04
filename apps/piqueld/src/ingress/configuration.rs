@@ -19,6 +19,7 @@
 use super::Result;
 use super::{
     DASHBOARD_SOCKET, Ingress, WEBHOOK_SOCKET,
+    certificates::CADDY_KEY_TYPE,
     node::{PRIVATE_HTTP_PORT, PRIVATE_HTTPS_PORT, TAILNET_RANGES},
     traffic::{ACCESS_LOGGER, TRAFFIC_SOCKET},
     tunnel::TUNNEL_PORT,
@@ -90,7 +91,7 @@ impl Ingress {
     /// routes are served on the tunnel listener, instead of ports 80/443, when
     /// `tunnel` gives the edge subnets `cloudflared` connects from. Exact-host
     /// routes enable automatic TLS without on-demand certificate issuance for
-    /// arbitrary hosts; wildcards use DNS-01 certificates.
+    /// arbitrary hosts, with P-384 keys; wildcards use DNS-01 certificates.
     ///
     /// Each route yields a probe handler, a reverse proxy, and an HTTP redirect
     /// on its listener; every server ends with a 404 fallback.
@@ -196,9 +197,11 @@ impl Ingress {
                 .map(|(certificate, key)| json!({"certificate":certificate,"key":key}))
                 .collect();
         }
+        configuration["apps"]["tls"]["automation"] =
+            json!({"policies":[{"key_type":CADDY_KEY_TYPE}]});
         #[cfg(test)]
         if let Some(issuer) = &self.issuer {
-            configuration["apps"]["tls"]["automation"] = json!({"policies":[{"issuers":[issuer]}]});
+            configuration["apps"]["tls"]["automation"]["policies"][0]["issuers"] = json!([issuer]);
         }
         configuration
     }

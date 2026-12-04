@@ -59,6 +59,7 @@ piqueld-config.workspace = true
 piqueld-core.workspace = true
 piqueld-docker.workspace = true
 piqueld-store.workspace = true
+rcgen.workspace = true
 rustix.workspace = true
 reqwest = { workspace = true, features = ["rustls-tls"] }
 serde.workspace = true

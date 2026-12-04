@@ -85,8 +85,10 @@ Public ingress: ports 80/443
 
 Saving a route doesn't change what's served; deploying does. piqueld starts
 serving the route once its service is ready. The gateway then gets the
-hostname's certificate from Let's Encrypt, and renews it by itself. It
-redirects plain HTTP requests to HTTPS.
+hostname's certificate from Let's Encrypt, and renews it by itself. Each
+certificate it gets or renews has an ECDSA P-384 key; one it already holds
+keeps its key until it renews. The gateway redirects plain HTTP requests to
+HTTPS.
 
 ### In the dashboard
 
