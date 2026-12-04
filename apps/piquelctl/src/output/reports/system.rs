@@ -202,20 +202,22 @@ report!(UpdateStatus, self, out, {
     if let Some(previous) = &self.previous {
         out.label("Previous build", previous)?;
     }
+    for backup in &self.backups {
+        out.label(
+            "Backup",
+            format_args!(
+                "{}, taken at {} by piqueld {}",
+                backup.name,
+                Timestamp(backup.created_at_ms),
+                backup.taken_by
+            ),
+        )?;
+    }
     if let Some(run) = &self.run {
-        let version = run
-            .version
-            .as_deref()
-            .unwrap_or("the channel's newest build");
         let when = run.finished_at_ms.unwrap_or(run.started_at_ms);
         out.label(
             "Last update",
-            format_args!(
-                "{} to {version}: {} at {}",
-                run.action,
-                run.state,
-                Timestamp(when)
-            ),
+            format_args!("{}: {} at {}", run.subject(), run.state, Timestamp(when)),
         )?;
         if let Some(message) = &run.message {
             out.label("Update message", message)?;

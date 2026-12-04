@@ -328,7 +328,18 @@ async fn update(client: &Client, console: &mut Console, command: &UpdateCommand)
             return run_update(client, console, client.apply_update().await?).await;
         }
         UpdateCommand::Rollback => {
+            if let Some(backup) = client.update_status().await?.rollback_restores {
+                return Err(CliError::new(
+                    ErrorKind::Conflict,
+                    format!(
+                        "the build you run updated the database, which the previous build can't read; to go back anyway, restore the backup it took before, which discards every change since: piquelctl update restore {backup}"
+                    ),
+                ));
+            }
             return run_update(client, console, client.rollback_update().await?).await;
+        }
+        UpdateCommand::Restore { backup } => {
+            return run_update(client, console, client.restore_backup(backup).await?).await;
         }
     };
     console.emit(&status)?;
@@ -356,18 +367,15 @@ const UPDATE_POLL: Duration = Duration::from_secs(3);
 /// finished once it reports the target version. The daemon, or a proxy in
 /// front of it, doesn't answer while it restarts, so it retries then.
 async fn run_update(client: &Client, console: &mut Console, requested: UpdateStatus) -> Result<()> {
-    let Some(started) = requested.run.as_ref().map(|run| run.started_at_ms) else {
+    let Some(run) = requested.run else {
         return Err(CliError::new(
             ErrorKind::Unhealthy,
             "the daemon accepted the request but reports no run",
         ));
     };
-    let target = requested
-        .run
-        .as_ref()
-        .and_then(|run| run.version.clone())
-        .unwrap_or_default();
-    let progress = console.start_task(&format!("piqueld {target}"));
+    let (started, subject) = (run.started_at_ms, run.subject());
+    let target = run.version.unwrap_or_default();
+    let progress = console.start_task(&subject);
     progress.update("waiting for the updater, which restarts piqueld");
     let deadline = time::Instant::now() + UPDATE_TIMEOUT;
     let status = loop {
@@ -408,7 +416,7 @@ async fn run_update(client: &Client, console: &mut Console, requested: UpdateSta
             return Err(CliError::new(
                 ErrorKind::Unhealthy,
                 format!(
-                    "piqueld {target} didn't finish within {} minutes; see: journalctl -u piqueld-update",
+                    "the {subject} didn't finish within {} minutes; see: journalctl -u piqueld-update",
                     UPDATE_TIMEOUT.as_secs() / 60
                 ),
             ));
