@@ -116,8 +116,9 @@ Consider the trade-offs first:
   **Always Use HTTPS** to do it instead.
 - **The tunnel connects with a post-quantum key agreement, or not at all.**
   `cloudflared` agrees on the keys of its connection to Cloudflare with a
-  hybrid post-quantum key agreement, X25519MLKEM768, so that a future
-  quantum computer can't decrypt traffic recorded today. It doesn't fall
+  hybrid post-quantum key agreement, X25519MLKEM768 or the older
+  P256Kyber768Draft00, so that a future quantum computer can't decrypt
+  traffic recorded today. It doesn't fall
   back to a classical key agreement. It still falls back from QUIC, over
   UDP, to HTTP/2, over TCP.
 
@@ -239,10 +240,12 @@ To serve public routes on ports 80 and 443 again:
   `cloudflared`'s own logs. While it is disconnected, public routes are
   unreachable. In the dashboard's **System status**, the **Cloudflare Tunnel**
   card shows **Disconnected**, and **HTTPS ingress** shows **Unhealthy**.
-  If the logs show the TLS handshake with Cloudflare failing, something
-  between the host and Cloudflare, such as a firewall or proxy that inspects
-  TLS, doesn't let the post-quantum key agreement through. piqueld has no
-  setting to connect without it.
+  If the logs show `TLS handshake with edge error: remote error: tls:
+  handshake failure` or `CRYPTO_ERROR 0x128`, the other end refused every
+  post-quantum key agreement `cloudflared` offered. piqueld has no setting to
+  connect without one. A proxy that intercepts TLS shows as a certificate
+  error instead, `x509: certificate signed by unknown authority`, with or
+  without post-quantum.
 - **Startup fails with `is not a cloudflared tunnel credentials file`.** The
   file must be the JSON file `cloudflared tunnel create` wrote, holding
   `AccountTag`, `TunnelSecret` and `TunnelID`, not `cert.pem` or a tunnel
