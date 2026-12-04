@@ -19,7 +19,7 @@ crate::names::string_enum! {
         File => "file",
         /// An `https://` URL.
         Https => "https",
-        /// An `ssh://` URL, or `user@host:path`.
+        /// An `ssh://` URL, or `[user@]host:path`.
         Ssh => "ssh",
     }
 }
@@ -28,7 +28,7 @@ crate::names::string_enum! {
 /// as `git` or `http`, which Git would use unencrypted.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 #[error(
-    "repository URL must be an https:// or ssh:// URL, user@host:path, or a file:// URL or path on the host"
+    "repository URL must be an https:// or ssh:// URL, [user@]host:path, or a file:// URL or path on the host"
 )]
 pub struct GitTransportError;
 

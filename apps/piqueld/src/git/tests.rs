@@ -86,6 +86,36 @@ async fn checkout_rejects_executable_transports_even_when_host_allows_them() {
     }
 }
 
+/// Git refuses an unencrypted transport that a rewrite leads to, before it
+/// connects anywhere.
+#[tokio::test]
+async fn checkout_refuses_unencrypted_transports_a_rewrite_leads_to() {
+    let root = tempfile::tempdir().expect("the temp dir is created");
+    for scheme in ["http", "git"] {
+        let mut command = Checkout::command();
+        command
+            .args([
+                "-c",
+                &format!("url.{scheme}://127.0.0.1:9/repo.insteadOf=https://example.com/repo"),
+            ])
+            .args(["clone", "--", "https://example.com/repo"])
+            .arg(root.path().join(scheme));
+        let error = piqueld_docker::command::LoggedCommand::run_recorded(
+            &mut command,
+            "clone fixture",
+            None,
+        )
+        .await
+        .expect_err("the clone fails");
+        assert!(
+            error
+                .to_string()
+                .contains(&format!("transport '{scheme}' not allowed")),
+            "{error:#}"
+        );
+    }
+}
+
 /// Checkouts in a temporary directory within `max_bytes`.
 async fn checkouts(root: &Path, max_bytes: u64) -> Checkouts {
     Checkouts::open(root.join("checkouts"))

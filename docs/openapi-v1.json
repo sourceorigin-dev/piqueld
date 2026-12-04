@@ -9031,7 +9031,7 @@
             "type": "string"
           },
           "url": {
-            "description": "Where Git reaches the repository: an `https://` or `ssh://` URL,\n`user@host:path`, or a `file://` URL or path on the daemon's host.\nIt can't contain credentials.",
+            "description": "Where Git reaches the repository: an `https://` or `ssh://` URL,\n`[user@]host:path`, or a `file://` URL or path on the daemon's host.\nIt can't contain credentials.",
             "type": "string"
           }
         },

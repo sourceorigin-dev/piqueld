@@ -691,7 +691,7 @@ pub enum ManifestRevision {
 #[serde(deny_unknown_fields)]
 pub struct GitRepository {
     /// Where Git reaches the repository: an `https://` or `ssh://` URL,
-    /// `user@host:path`, or a `file://` URL or path on the daemon's host.
+    /// `[user@]host:path`, or a `file://` URL or path on the daemon's host.
     /// It can't contain credentials.
     pub url: String,
     /// Branch whose head is checked out when no commit is set.
