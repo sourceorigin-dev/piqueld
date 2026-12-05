@@ -42,13 +42,7 @@ async fn secret_rotation_requires_deploy_and_service_references_follow_pinned_ve
         b"version-two"
     );
     assert_eq!(
-        harness
-            .docker
-            .observe(&first.environment_id)
-            .await
-            .expect("observe succeeds")
-            .services[0]
-            .secrets,
+        harness.observe(&first.environment_id).await.services[0].secrets,
         target.services[0].secrets
     );
 
@@ -139,7 +133,7 @@ async fn secret_key_recovery_leaves_running_services_and_blocks_discarded_rollou
     let deployed = harness.apply(with_token(manifest()), Some(1)).await;
     harness.finish(&deployed).await;
     let target = harness.target(id).await;
-    let original = harness.docker.observe(id).await.expect("observe succeeds");
+    let original = harness.observe(id).await;
 
     std::fs::remove_file(harness.database_path.with_file_name("secrets.key"))
         .expect("the file is removed");
@@ -163,10 +157,7 @@ async fn secret_key_recovery_leaves_running_services_and_blocks_discarded_rollou
             .contains("token")
     );
     assert_eq!(harness.target(id).await, target);
-    assert_eq!(
-        harness.docker.observe(id).await.expect("observe succeeds"),
-        original
-    );
+    assert_eq!(harness.observe(id).await, original);
 
     harness.store_token(id, 1, b"replacement").await;
     let replacement = applications
