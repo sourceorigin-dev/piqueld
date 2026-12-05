@@ -133,9 +133,9 @@ impl Store {
             && let Some(authority) = caller.as_ref().filter(|authority| !authority.scoped)
             && let MutationResponse::Saved(saved) = &accepted.response
         {
-            let id =
-                ApplicationId::parse(saved.application_id.as_str()).map_err(StoreError::corrupt)?;
-            let creator = authority.grants.for_created_application(&id);
+            let creator = authority
+                .grants
+                .for_created_application(&saved.application_id);
             if !creator.is_empty() {
                 Holder::User(&authority.user_id)
                     .extend(&mut tx, &creator)
@@ -448,14 +448,8 @@ impl Store {
                     current.as_ref(),
                     expected_application_id.as_ref(),
                 )?);
-                let mut saved = Self::save_configuration_on(tx, &application, expected).await?;
-                Self::deploy_saved(tx, application.id(), &mut saved, deploy).await?;
-                Ok(Accepted {
-                    changed: true,
-                    environments: Self::environment_ids_on(tx, application.id()).await?,
-                    response: MutationResponse::Saved(saved),
-                    wake: deploy,
-                })
+                let saved = Self::save_configuration_on(tx, &application, expected).await?;
+                Self::deploy_saved(tx, application.id(), saved, deploy, true).await
             }
             Mutation::Edit { id, edit, deploy } => {
                 let current = Self::checked_application_on(tx, &id, expected).await?;
@@ -883,7 +877,8 @@ impl Store {
             | ApplicationEdit::EnvironmentVisibility { .. }
             | ApplicationEdit::EnvironmentRollback { .. } => None,
         };
-        let (mut saved, changed) = if let ApplicationEdit::Name(name) = edit {
+        let (saved, changed) = if let ApplicationEdit::Name(_) = edit {
+            let name = application.metadata().name.clone();
             Self::rename_on(tx, current, name, now).await?
         } else {
             let saved =
@@ -898,56 +893,57 @@ impl Store {
             sqlx::query!("INSERT INTO events(application_id,generation,kind,message,detail_json,resource,created_at_ms) VALUES(?1,?2,?6,'Saved application configuration',?3,?4,?5)",app_id,generation,detail,resource,now,event_kind).execute(&mut *tx).await.map_err(StoreError::database)?;
             (saved, true)
         };
-        Self::deploy_saved(tx, &id, &mut saved, deploy).await?;
-        Ok(Accepted {
-            changed: changed || deploy,
-            environments: Self::environment_ids_on(tx, &id).await?,
-            response: MutationResponse::Saved(saved),
-            wake: deploy,
-        })
+        Self::deploy_saved(tx, &id, saved, deploy, changed).await
     }
 
-    /// When `deploy` is set, starts a deployment of the just-saved
+    /// The response to a save of `id`'s configuration, a change when
+    /// `changed` or `deploy` is set. When `deploy` is set, it first starts a
+    /// deployment of the just-saved
     /// configuration, from its branch when repository-backed, to the
     /// application's only environment or, when its manifest declares
     /// environments, to every declared one that builds: promoted ones wait
-    /// for a promotion. Records the operation IDs on `saved`.
+    /// for a promotion. It records the operation IDs on `saved`.
     async fn deploy_saved(
         tx: &mut SqliteConnection,
         id: &ApplicationId,
-        saved: &mut SavedApplication,
+        mut saved: SavedApplication,
         deploy: bool,
-    ) -> Result<(), StoreError> {
-        if !deploy {
-            return Ok(());
-        }
-        let application = Self::application_on(tx, id.as_str())
-            .await?
-            .ok_or(StoreError::NotFound)?;
-        let declared = &application.application.spec().environments;
-        let targets = if declared.is_empty() {
-            vec![Self::sole_environment_on(tx, id).await?]
-        } else {
-            Self::environments_on(tx, id.as_str())
+        changed: bool,
+    ) -> Result<Accepted, StoreError> {
+        if deploy {
+            let application = Self::application_on(tx, id.as_str())
                 .await?
-                .into_iter()
-                .filter(|environment| {
-                    declared
-                        .get(environment.name.as_str())
-                        .is_some_and(|config| config.promote_from.is_none())
-                        && !environment.delete_intent
-                        && environment.source.promoted_from().is_none()
-                })
-                .map(|environment| environment.id)
-                .collect()
-        };
-        for environment in targets {
-            let environment = Self::existing_environment_on(tx, environment.as_str()).await?;
-            let operation = Self::deploy_revision_on(tx, &environment, None).await?;
-            saved.operation_ids.push(operation.id);
+                .ok_or(StoreError::NotFound)?;
+            let declared = &application.application.spec().environments;
+            let targets = if declared.is_empty() {
+                vec![Self::sole_environment_on(tx, id).await?]
+            } else {
+                Self::environments_on(tx, id.as_str())
+                    .await?
+                    .into_iter()
+                    .filter(|environment| {
+                        declared
+                            .get(environment.name.as_str())
+                            .is_some_and(|config| config.promote_from.is_none())
+                            && !environment.delete_intent
+                            && environment.source.promoted_from().is_none()
+                    })
+                    .map(|environment| environment.id)
+                    .collect()
+            };
+            for environment in targets {
+                let environment = Self::existing_environment_on(tx, environment.as_str()).await?;
+                let operation = Self::deploy_revision_on(tx, &environment, None).await?;
+                saved.operation_ids.push(operation.id);
+            }
+            saved.operation_id = saved.operation_ids.first().cloned();
         }
-        saved.operation_id = saved.operation_ids.first().cloned();
-        Ok(())
+        Ok(Accepted {
+            changed: changed || deploy,
+            environments: Self::environment_ids_on(tx, id).await?,
+            response: MutationResponse::Saved(saved),
+            wake: deploy,
+        })
     }
 
     /// Checks saving over `current`, the application that has the saved
@@ -992,7 +988,7 @@ impl Store {
     async fn rename_on(
         tx: &mut SqliteConnection,
         current: StoredApplication,
-        name: String,
+        name: piqueld_core::ApplicationName,
         now: i64,
     ) -> Result<(SavedApplication, bool), StoreError> {
         if current.application.spec().manifest.is_some() {
@@ -1011,7 +1007,7 @@ impl Store {
             operation_ids: Vec::new(),
         };
         let old_name = current.application.metadata().name.clone();
-        if old_name.as_str() == name {
+        if old_name == name {
             return Ok((saved(current.generation), false));
         }
         let generation = current
@@ -1020,10 +1016,8 @@ impl Store {
             .ok_or(StoreError::InvalidInput)?;
         let previous = i64::try_from(current.generation).map_err(StoreError::invalid_input)?;
         let revision = i64::try_from(generation).map_err(StoreError::invalid_input)?;
-        let application = current.application.clone().with_name(
-            piqueld_core::ApplicationName::parse(name.clone())
-                .map_err(StoreError::invalid_input)?,
-        );
+        let application = current.application.clone().with_name(name.clone());
+        let name = name.as_str();
         let desired = serde_json::to_string(&application).map_err(StoreError::corrupt)?;
         sqlx::query!("UPDATE applications SET name=?1,desired_json=?2,generation=?3,updated_at_ms=?4 WHERE id=?5",name,desired,revision,now,id)
             .execute(&mut *tx).await.map_err(StoreError::constraint)?;
