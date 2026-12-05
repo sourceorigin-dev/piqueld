@@ -1,8 +1,8 @@
 //! Immutable diagnostic history, independent of operation retention.
 use crate::auth::access::{Visibility, scope_json};
 use crate::{
-    ApplicationId, Cursor, EnvironmentId, Paging, Store, StoreError, days_ago_ms, decode_name,
-    new_id, now_ms,
+    ApplicationId, EnvironmentId, Paging, Store, StoreError, days_ago_ms, decode_name, new_id,
+    now_ms,
 };
 use piqueld_core::{
     ErrorChain as _, Event, EventActor, EventDetail, EventKind, Operation,
@@ -185,6 +185,18 @@ impl Store {
             .map(Self::event_cursor)
             .transpose()?
             .unwrap_or(if filter.descending { i64::MAX } else { 0 });
+        self.events_from(filter, visible, cursor, paging).await
+    }
+
+    /// A [`Self::filtered_events`] page of the events after the one with ID
+    /// `cursor`, or before it when the filter is descending.
+    pub(super) async fn events_from(
+        &self,
+        filter: &EventFilter,
+        visible: &Visibility,
+        cursor: i64,
+        paging: Paging,
+    ) -> Result<Page<Event>, StoreError> {
         let mut rows = EventRow::query(filter, visible, cursor, paging.fetch)?
             .build_query_as::<EventRow>()
             .fetch_all(&self.pool)
@@ -277,13 +289,18 @@ impl Store {
         if id <= 0 {
             return Err(StoreError::NotFound);
         }
-        self.events(None, Some(&Cursor::after(id - 1)), 1)
-            .await?
-            .items
-            .into_iter()
-            .next()
-            .filter(|e| e.id == id)
-            .ok_or(StoreError::NotFound)
+        self.events_from(
+            &EventFilter::default(),
+            &Visibility::ALL,
+            id - 1,
+            Paging::new(1)?,
+        )
+        .await?
+        .items
+        .into_iter()
+        .next()
+        .filter(|e| e.id == id)
+        .ok_or(StoreError::NotFound)
     }
     /// Resolves an occurrence ID to its original contextual event.
     /// # Errors
@@ -431,18 +448,7 @@ impl Store {
             }
             _ => format!("piqueld {version} started"),
         };
-        let now = now_ms();
-        sqlx::query!(
-            "INSERT INTO events(scope,kind,message,resource,created_at_ms)
-            VALUES('daemon',?4,?1,?2,?3)",
-            message,
-            version,
-            now,
-            kind,
-        )
-        .execute(&mut *tx)
-        .await
-        .map_err(StoreError::database)?;
+        Self::daemon_event_on(&mut tx, kind, &message, version).await?;
         tx.commit().await.map_err(StoreError::database)
     }
 
@@ -458,19 +464,30 @@ impl Store {
     ) -> Result<(), StoreError> {
         let mut tx = self.begin_immediate().await?;
         let kind = EventKind::DaemonRolledBack.as_str();
+        Self::daemon_event_on(&mut tx, kind, message, backup).await?;
+        tx.commit().await.map_err(StoreError::database)
+    }
+
+    /// Records a daemon-scoped event of `kind`, `message`, about `resource`.
+    async fn daemon_event_on(
+        tx: &mut SqliteConnection,
+        kind: &str,
+        message: &str,
+        resource: &str,
+    ) -> Result<(), StoreError> {
         let now = now_ms();
         sqlx::query!(
             "INSERT INTO events(scope,kind,message,resource,created_at_ms)
             VALUES('daemon',?4,?1,?2,?3)",
             message,
-            backup,
+            resource,
             now,
             kind,
         )
         .execute(&mut *tx)
         .await
         .map_err(StoreError::database)?;
-        tx.commit().await.map_err(StoreError::database)
+        Ok(())
     }
 
     /// Logs a control-plane failure and records it in the journal, falling back
