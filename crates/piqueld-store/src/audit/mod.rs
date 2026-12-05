@@ -79,11 +79,18 @@ pub enum AuditPrincipal<'a> {
 impl<'a> From<&'a piqueld_core::auth::Principal> for AuditPrincipal<'a> {
     fn from(principal: &'a piqueld_core::auth::Principal) -> Self {
         match principal {
-            piqueld_core::auth::Principal::User(user) => Self::Account {
-                id: &user.id,
-                username: &user.username,
-            },
+            piqueld_core::auth::Principal::User(user) => Self::account(user),
             piqueld_core::auth::Principal::Operator(operator) => Self::Operator(*operator),
+        }
+    }
+}
+
+impl<'a> AuditPrincipal<'a> {
+    /// `user`, as its account.
+    pub(crate) fn account(user: &'a piqueld_core::auth::User) -> Self {
+        Self::Account {
+            id: &user.id,
+            username: &user.username,
         }
     }
 }
