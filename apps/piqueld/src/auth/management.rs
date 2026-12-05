@@ -5,7 +5,7 @@
 //! be handed out by someone holding them (see `Grants::may_change_account`).
 //! The store re-reads both the caller's and the target's grants inside each
 //! change's transaction.
-use super::{Auth, AuthError, CredentialKind, DAY, Identity, Result, now_secs};
+use super::{Auth, AuthError, CredentialKind, DAY, Identity, Result, Secret, now_secs};
 use piqueld_core::access::GlobalPermission;
 use piqueld_core::auth::{Directory, HostOperator, Manage, Managed, OperatorLink};
 use piqueld_store::{AuditRequest, Author, DirectoryView, NewInvitation};
@@ -96,14 +96,14 @@ impl Auth {
                 store
                     .create_invitation(caller()?, &invitation, &grants)
                     .await?;
-                result.invitation_url = Some(self.link("invite", &secret));
+                result.invitation_url = Some(self.link("invite", secret.as_str()));
             }
             Manage::CreateEnrollment { user_id } => {
                 let (secret, invitation) = Self::new_invitation()?;
                 store
                     .create_enrollment(caller()?, &invitation, &user_id)
                     .await?;
-                result.invitation_url = Some(self.link("enroll", &secret));
+                result.invitation_url = Some(self.link("enroll", secret.as_str()));
             }
             Manage::RevokeInvitation { id } => store.revoke_invitation(by, &id).await?,
             Manage::CreateToken {
@@ -135,7 +135,7 @@ impl Auth {
                 store
                     .create_token(caller()?, &credential, tailnet.as_ref())
                     .await?;
-                result.token = Some(token);
+                result.token = Some(token.into());
             }
         }
         tracing::info!(
@@ -156,29 +156,27 @@ impl Auth {
         if !self.0.store.auth_initialized().await? {
             return Err(AuthError::SetupPending);
         }
-        let secret = Self::secret()?;
+        let secret = Secret::generate()?;
         let expires_at = now_secs() + DAY;
         self.0
             .store
-            .create_recovery(request, &Self::hash(&secret), expires_at, operator)
+            .create_recovery(request, &Self::hash(secret.as_str()), expires_at, operator)
             .await?;
         tracing::warn!(uid = operator.uid, "issued an admin recovery link");
         Ok(OperatorLink {
-            url: self.link("invite", &secret),
+            url: self.link("invite", secret.as_str()),
             expires_at,
         })
     }
     /// Generates a day-long invitation, returning its secret.
-    fn new_invitation() -> Result<(String, NewInvitation)> {
-        let secret = Self::secret()?;
-        Ok((
-            secret.clone(),
-            NewInvitation {
-                id: Self::id(),
-                secret_hash: Self::hash(&secret),
-                expires_at: now_secs() + DAY,
-            },
-        ))
+    fn new_invitation() -> Result<(Secret, NewInvitation)> {
+        let secret = Secret::generate()?;
+        let invitation = NewInvitation {
+            id: Self::id(),
+            secret_hash: Self::hash(secret.as_str()),
+            expires_at: now_secs() + DAY,
+        };
+        Ok((secret, invitation))
     }
     /// Builds a dashboard link carrying `secret` in the `kind` fragment, e.g.
     /// `https://piqueld.example.com/dashboard/auth#invite=<secret>`.
