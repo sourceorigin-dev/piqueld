@@ -30,7 +30,7 @@ by version.
 | Dependency policy and advisories | `audit` | `checks` |
 | Unused dependencies | `unused` | `checks` |
 | The [engineering standard](https://crates.io/crates/sourceorigin-standard)'s rules, as `standard.toml` and `budget.toml` apply them | `standard` | `standard` |
-| All-target, all-feature compilation and Clippy, plus wasm32 Clippy of the dashboard, client, and core, and Clippy of each crate alone | `lint` | `rust (lint)` |
+| All-target, all-feature compilation and Clippy, plus wasm32 Clippy of the dashboard, client, and core, Clippy of each crate alone, and the standard's Dylint lints, natively and as wasm32 for the dashboard and client | `lint` | `rust (lint)` |
 | Rust documentation, private items included, with warnings denied | `doc` | `rust (lint)` |
 | Native workspace tests, against the real embedded dashboard | `test` | `rust (test)` |
 | Documentation tests | `doc-test` | `rust (test)` |
@@ -60,7 +60,9 @@ when the rest succeeded or were skipped. Behind it:
   `rust (test)` builds and runs the tests. They run in parallel, each with a
   cache of its own, as one holds Clippy metadata and the other compiled code.
   `just lint` also lints the dashboard and client as wasm32, using the target
-  from `rust-toolchain.toml`.
+  from `rust-toolchain.toml`, and runs the Dylint lints, natively and as
+  wasm32 for those two, for which the job installs `cargo-dylint`,
+  `dylint-link` and the lints' nightly with the wasm32 target.
 - `msrv` builds the published crates, as `cargo install` and their dependents
   do, with the oldest Rust `rust-version` promises. Warnings aren't errors
   there, as lints differ between Rust versions and `rust (lint)` lints with
@@ -118,7 +120,15 @@ measures the tests without checking a minimum; see
   needs; linting each crate alone catches that. `--package <crate>` (or `-p`)
   narrows it: the workspace pass lints those crates together, each is linted
   alone, and the wasm32 pass runs only if they include the dashboard or the
-  client.
+  client. Last, it runs the
+  [standard's Dylint lints](https://github.com/sourceorigin-dev/standard/tree/main/lints),
+  at the commit `Cargo.toml` pins, with warnings denied: over the crates the
+  Clippy pass linted, then, when the wasm32 Clippy pass ran, as wasm32 over
+  the dashboard and the client and the workspace crates they build on, since
+  their browser code builds only there. They need
+  `cargo install cargo-dylint dylint-link --version 6.3.2 --locked` and their
+  nightly, `nightly-2026-08-20`, with the `rustc-dev` and `llvm-tools-preview`
+  components and this toolchain's targets. `dylint.toml` configures them.
 - `test` runs with all features, like `lint`, so the daemon tests run against
   the real embedded bundle, and `lint`, `test` and `doc-test` share one build.
   Its arguments go on to nextest in place of `--workspace`.

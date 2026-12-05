@@ -78,9 +78,11 @@ examples print, under an `#![expect]` or `#[expect]` that says so.
 
 Never `#[allow]`: an exception is `#[expect(lint, reason = "...")]`, which
 fails once the code no longer needs it, and the reason says why the lint is
-wrong there. Generated code is excepted once, by its generator: the OpenAPI
-generator writes the client's header, which excepts Progenitor's own
-`#[allow]`s.
+wrong there. A Dylint lint's exception is
+`#[cfg_attr(dylint_lib = "standard_lints", expect(<lint>, reason = "..."))]`,
+counted in `budget.toml` like any `#[expect]`. Generated code is excepted
+once, by its generator: the OpenAPI generator writes the client's header,
+which excepts Progenitor's own `#[allow]`s.
 
 Waits go through `piqueld_core::wait`: `pause` for a delay, backoff, deadline or timer
 arm, and `poll_until` for a condition checked at an interval until a deadline.

@@ -11,7 +11,9 @@ packages. macOS supports the CLI on Apple Silicon: use
 `just validate-cli` for CLI development and `nix build .#cli` for the Apple
 Silicon Nix package.
 See [macOS support](../user/reference/cli.md#macos-support) for development and
-connecting to a Linux daemon. The full Linux validation command is:
+connecting to a Linux daemon. `just lint` also runs the standard's Dylint
+lints, which need `cargo-dylint` and `dylint-link` and their nightly; see
+[recipe notes](validation.md#recipe-notes). The full Linux validation command is:
 
 ```console
 just
