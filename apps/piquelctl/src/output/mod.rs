@@ -302,6 +302,13 @@ impl Console {
             Ok(answer)
         })
         .await?;
+        #[cfg_attr(
+            dylint_lib = "standard_lints",
+            expect(
+                string_literal_logic,
+                reason = "an answer typed at a prompt is free text; `y` or `yes`, in any case, confirms"
+            )
+        )]
         if matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
             Ok(())
         } else {
