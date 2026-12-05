@@ -73,17 +73,40 @@ fn variable_text_round_trips_blank_and_numeric_looking_strings() {
 
 #[test]
 fn variables_decode_only_strings_integers_and_booleans() {
-    let decode = |value: Value| serde_json::from_value::<Variable>(value);
-    assert_eq!(decode(json!(true)).ok(), Some(Variable::Boolean(true)));
-    assert_eq!(decode(json!(-12)).ok(), Some(Variable::Integer(-12)));
-    assert_eq!(decode(json!("3")).ok(), Some(Variable::String("3".into())));
-    for value in [json!(1.5), json!(u64::MAX), json!(null), json!([1])] {
-        let error = decode(value.clone()).expect_err("the variable is rejected");
-        assert_eq!(
-            error.to_string(),
-            "variables must be strings, integers, or booleans",
-            "{value}"
-        );
+    const MESSAGE: &str = "variables must be strings, integers, or booleans";
+    let json =
+        |text: &str| serde_json::from_str::<Variable>(text).map_err(|error| error.to_string());
+    let toml = |text: &str| {
+        toml::from_str::<std::collections::BTreeMap<String, Variable>>(&format!("v = {text}"))
+            .map(|mut table| table.remove("v").expect("the variable decodes"))
+            .map_err(|error| error.to_string())
+    };
+    for (text, expected) in [
+        ("true", Variable::Boolean(true)),
+        ("-12", Variable::Integer(-12)),
+        ("-9223372036854775808", Variable::Integer(i64::MIN)),
+        ("9223372036854775807", Variable::Integer(i64::MAX)),
+        ("\"3\"", Variable::String("3".into())),
+    ] {
+        assert_eq!(json(text), Ok(expected.clone()), "JSON {text}");
+        assert_eq!(toml(text), Ok(expected), "TOML {text}");
+    }
+    for text in [
+        "1.0",
+        "1.5",
+        "9223372036854775808",
+        "-9223372036854775809",
+        "null",
+        "[1]",
+    ] {
+        assert_eq!(json(text), Err(MESSAGE.to_owned()), "JSON {text}");
+    }
+    for text in ["1.0", "1.5", "[1]"] {
+        let error = toml(text).expect_err("the variable is rejected");
+        assert!(error.contains(MESSAGE), "TOML {text}: {error}");
+    }
+    for text in ["9223372036854775808", "-9223372036854775809"] {
+        toml(text).expect_err("TOML integers stop at the i64 bounds");
     }
 }
 
