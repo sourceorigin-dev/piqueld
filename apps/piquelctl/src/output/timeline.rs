@@ -142,7 +142,7 @@ impl TimelineProgress {
             if matches!(self.output.backend, Backend::Json) {
                 return Event::Step { task: label, step }.write(writer);
             }
-            let name = StepLabel(step);
+            let name = &step.key;
             let detail = StepDetail { step, now_ms: None }.to_string();
             let gap = if detail.is_empty() { "" } else { " · " };
             HumanWriter::new(writer).line(format_args!(
@@ -276,7 +276,7 @@ impl View {
         let width = rows
             .shown
             .iter()
-            .map(|step| StepLabel(step).width())
+            .map(|step| step.key.to_string().chars().count())
             .max()
             .unwrap_or(0);
         for step in &rows.shown {
@@ -309,9 +309,9 @@ impl View {
         };
         out.write_str("\n  ")?;
         self.paint(out, color, glyph)?;
-        let name = StepLabel(step);
-        let pad = width - name.width();
-        write!(out, " {}{:pad$}  ", Escaped(name), "")?;
+        let name = step.key.to_string();
+        let pad = width - name.chars().count();
+        write!(out, " {}{:pad$}  ", Escaped(&name), "")?;
         let now_ms = Some(now_ms);
         let detail = Escaped(StepDetail { step, now_ms });
         if step.state.started() {
@@ -372,16 +372,13 @@ impl<'a> Rows<'a> {
                 .count()
         };
         let succeeded = count(false).min(needed);
-        let under_way = steps
-            .iter()
-            .filter(|step| step.state.started() && !step.state.finished())
-            .count();
+        let under_way = steps.iter().filter(|step| step.state.running()).count();
         (0..=count(true).min(needed - succeeded))
             .map(|failed| Self::folding(steps, max_rows, succeeded, failed))
             .find(|rows| {
                 rows.shown
                     .iter()
-                    .filter(|step| step.state.started() && !step.state.finished())
+                    .filter(|step| step.state.running())
                     .count()
                     == under_way
             })
@@ -432,29 +429,6 @@ impl<'a> Rows<'a> {
     /// succeeded otherwise.
     fn folds(step: &Step, failed: bool) -> bool {
         step.state.finished() && (step.state != StepState::Succeeded) == failed
-    }
-}
-
-/// What a step does and on what: `Build api`.
-#[derive(Clone, Copy)]
-struct StepLabel<'a>(&'a Step);
-
-impl StepLabel<'_> {
-    /// Its width in characters.
-    fn width(self) -> usize {
-        self.0.key.phase.label().chars().count()
-            + self
-                .0
-                .key
-                .resource
-                .as_ref()
-                .map_or(0, |resource| 1 + resource.chars().count())
-    }
-}
-
-impl fmt::Display for StepLabel<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.key.fmt(formatter)
     }
 }
 
