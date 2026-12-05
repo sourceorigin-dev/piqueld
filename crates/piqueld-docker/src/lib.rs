@@ -86,6 +86,8 @@ pub struct BollardDocker {
     builder: Option<Arc<RemoteBuilder>>,
 }
 
+mod driver;
+pub use driver::Driver;
 mod timeout;
 mod wire;
 pub use timeout::DockerTimeout;

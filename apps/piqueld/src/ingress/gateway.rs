@@ -21,8 +21,9 @@ use piqueld_core::wait;
 use piqueld_core::{
     DockerNetworkName,
     manifest::ValidatedRoute,
-    resource::{APPLICATION_LABEL, INGRESS_LABEL, INSTANCE_LABEL, MANAGED_LABEL},
+    resource::{APPLICATION_LABEL, INGRESS_LABEL, INSTANCE_LABEL, MANAGED_LABEL, label_flag_set},
 };
+use piqueld_docker::Driver;
 use piqueld_store::ingress::RoutingTable;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -71,9 +72,9 @@ impl Ingress {
     /// Rejects resources that exist under a managed name but were not created
     /// by this installation's gateway.
     fn check_owner(&self, labels: &Value) -> Result<()> {
-        if labels[MANAGED_LABEL] == "true"
+        if label_flag_set(labels[MANAGED_LABEL].as_str())
             && labels[INSTANCE_LABEL] == self.instance_id
-            && labels[INGRESS_LABEL] == "true"
+            && label_flag_set(labels[INGRESS_LABEL].as_str())
         {
             Ok(())
         } else {
@@ -275,7 +276,9 @@ impl Ingress {
     async fn ensure_edge_network(&self) -> Result<()> {
         if let Some(network) = self.docker.inspect_network(&self.name).await? {
             self.check_owner(&network["Labels"])?;
-            if network["Driver"] != "bridge" || network["Internal"] != false {
+            if Driver::from(network["Driver"].as_str().unwrap_or_default()) != Driver::Bridge
+                || network["Internal"] != false
+            {
                 return Err(IngressError::EdgeConflict);
             }
         } else {
@@ -366,13 +369,15 @@ impl Ingress {
             .inspect_network(name)
             .await?
             .ok_or(IngressError::IngressNetworkNotReady)?;
-        if network["Labels"][MANAGED_LABEL] != "true"
+        if !label_flag_set(network["Labels"][MANAGED_LABEL].as_str())
             || network["Labels"][INSTANCE_LABEL] != self.instance_id
             || network["Labels"][APPLICATION_LABEL] != id.as_str()
         {
             return Err(IngressError::IngressNetworkOwnership);
         }
-        if network["Driver"] != "overlay" || network["Attachable"] != true {
+        if Driver::from(network["Driver"].as_str().unwrap_or_default()) != Driver::Overlay
+            || network["Attachable"] != true
+        {
             return Err(IngressError::IngressNetworkKind);
         }
         if self.node.is_some() {
