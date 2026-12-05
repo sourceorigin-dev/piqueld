@@ -104,6 +104,8 @@
             # Rust validation runs outside Nix; package builds only produce the
             # requested binaries.
             doCheck = false;
+            # The host's target; the dashboard overrides it with wasm32.
+            CARGO_BUILD_TARGET = pkgs.stdenv.hostPlatform.rust.rustcTarget;
             # Keep release optimization, but avoid repeating whole-program LTO
             # for every package and test executable in native Nix builds.
             CARGO_PROFILE_RELEASE_LTO = "false";
@@ -123,7 +125,6 @@
             // {
               pname = "piqueld-cli";
               cargoExtraArgs = "--locked --package piquelctl";
-              CARGO_BUILD_TARGET = pkgs.stdenv.hostPlatform.rust.rustcTarget;
             }
           );
           daemonDeps = buildDepsOnly (
@@ -131,7 +132,6 @@
             // {
               pname = "piqueld-daemon";
               cargoExtraArgs = "--locked --package piqueld --package piquelctl --features embedded-ui";
-              CARGO_BUILD_TARGET = pkgs.stdenv.hostPlatform.rust.rustcTarget;
             }
           );
           # The workspace with only `members` real and every other member
@@ -194,6 +194,7 @@
               cargoArtifacts,
             }:
             let
+              withDaemon = builtins.elem "piqueld" binaries;
               args =
                 commonArgs
                 // {
@@ -202,7 +203,6 @@
                     "--locked "
                     + lib.concatMapStringsSep " " (binary: "--package ${binary}") binaries
                     + lib.optionalString withUi " --features embedded-ui";
-                  CARGO_BUILD_TARGET = pkgs.stdenv.hostPlatform.rust.rustcTarget;
                 }
                 // lib.optionalAttrs withUi { PIQUELD_DASHBOARD_WASM = "${dashboard}/piqueld-ui.wasm"; };
             in
@@ -215,20 +215,20 @@
                 nativeBuildInputs =
                   commonArgs.nativeBuildInputs
                   ++ [ pkgs.installShellFiles ]
-                  ++ lib.optional (builtins.elem "piqueld" binaries) pkgs.makeWrapper;
+                  ++ lib.optional withDaemon pkgs.makeWrapper;
                 installPhaseCommand = ''
                   ${lib.concatMapStringsSep "\n" (
                     binary:
                     ''install -Dm755 "target/${args.CARGO_BUILD_TARGET}/release/${binary}" "$out/bin/${binary}"''
                   ) binaries}
-                  ${lib.optionalString (builtins.elem "piqueld" binaries) ''
+                  ${lib.optionalString withDaemon ''
                     install -Dm644 examples/piqueld.toml \
                       "$out/share/piqueld/piqueld.example.toml"
                   ''}
                 '';
                 postInstall =
                   lib.concatMapStrings (binary: "installManPage ${manPages.${binary}}\n") binaries
-                  + lib.optionalString (builtins.elem "piqueld" binaries) ''
+                  + lib.optionalString withDaemon ''
                     wrapProgram "$out/bin/piqueld" --prefix PATH : ${
                       lib.makeBinPath [
                         pkgs.git
