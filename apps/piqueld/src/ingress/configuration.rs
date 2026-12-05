@@ -18,7 +18,7 @@
 
 use super::Result;
 use super::{
-    DASHBOARD_SOCKET, Ingress, WEBHOOK_SOCKET,
+    ADMIN_SOCKET, DASHBOARD_SOCKET, Ingress, PROBE_PATH, WEBHOOK_SOCKET,
     certificates::CADDY_KEY_TYPE,
     node::{PRIVATE_HTTP_PORT, PRIVATE_HTTPS_PORT, TAILNET_RANGES},
     traffic::{ACCESS_LOGGER, TRAFFIC_SOCKET},
@@ -32,6 +32,10 @@ use piqueld_core::{
 use piqueld_store::ingress::RoutingTable;
 use serde_json::{Value, json};
 
+/// How long a proxied stream, such as a WebSocket, stays open after a
+/// configuration change, in nanoseconds: five minutes.
+const STREAM_CLOSE_DELAY_NS: u64 = 300_000_000_000;
+
 /// The routes of one listener, as Caddy route objects.
 #[derive(Default)]
 struct Listener {
@@ -44,6 +48,11 @@ struct Listener {
 }
 
 impl Ingress {
+    /// Caddy's dial address for `socket` in the gateway's control mount.
+    fn control_dial(socket: &str) -> String {
+        format!("unix//control/{socket}")
+    }
+
     /// The complete replacement configuration for `table`, with the private
     /// and tunnel listeners trusting only the edge network's subnets.
     /// Wildcards leave alone the exact hostnames of every route, stopped
@@ -127,7 +136,7 @@ impl Ingress {
                 };
                 let host = matcher(&route.hostname);
                 let mut probe = host.clone();
-                probe["path"] = json!(["/.well-known/piqueld-ingress"]);
+                probe["path"] = json!([PROBE_PATH]);
                 let mut handle = Self::traffic_tags(counting, id, route);
                 handle.push(Self::handler(id, route, tunnel.is_some()));
                 listener.serve(&route.hostname, &host, [
@@ -142,7 +151,7 @@ impl Ingress {
                 "match":[{"host":[host],"path":[format!("{WEBHOOK_PATH}*")]}],
                 "handle":[
                     {"handler":"request_body","max_size":WEBHOOK_BODY_LIMIT},
-                    {"handler":"reverse_proxy","upstreams":[{"dial":format!("unix//control/{WEBHOOK_SOCKET}")}]}
+                    {"handler":"reverse_proxy","upstreams":[{"dial":Self::control_dial(WEBHOOK_SOCKET)}]}
                 ],
                 "terminal":true
             })]);
@@ -153,9 +162,9 @@ impl Ingress {
                 "match":[{"host":[host]}],
                 "handle":[{
                     "handler":"reverse_proxy",
-                    "upstreams":[{"dial":format!("unix//control/{DASHBOARD_SOCKET}")}],
+                    "upstreams":[{"dial":Self::control_dial(DASHBOARD_SOCKET)}],
                     "headers":{"request":{"set":{"X-Forwarded-For":["{http.request.remote.host}"]}}},
-                    "stream_close_delay":300_000_000_000_u64
+                    "stream_close_delay":STREAM_CLOSE_DELAY_NS
                 }],
                 "terminal":true
             })]);
@@ -187,7 +196,7 @@ impl Ingress {
             });
         }
         let mut configuration = json!({
-            "admin":{"listen":"unix//control/admin.sock"},
+            "admin":{"listen":Self::control_dial(ADMIN_SOCKET)},
             "apps":{"http":{"servers":servers}}
         });
         if counting {
@@ -224,7 +233,7 @@ impl Ingress {
         configuration["logging"] = json!({"logs":{
             "default":{"exclude":[ACCESS_LOGGER]},
             "traffic":{
-                "writer":{"output":"net","address":format!("unix//control/{TRAFFIC_SOCKET}"),"soft_start":true},
+                "writer":{"output":"net","address":Self::control_dial(TRAFFIC_SOCKET),"soft_start":true},
                 "encoder":{"format":"json","time_format":"unix_nano","duration_format":"nano"},
                 "include":[ACCESS_LOGGER]
             }
@@ -258,7 +267,7 @@ impl Ingress {
                     "handler":"reverse_proxy",
                     "upstreams":[{"dial":format!("{}:{port}", DockerServiceName::for_service(id,service))}],
                     "transport":{"protocol":"http","versions":["1.1"]},
-                    "stream_close_delay":300_000_000_000_u64
+                    "stream_close_delay":STREAM_CLOSE_DELAY_NS
                 });
                 if tunnel && route.visibility == Visibility::Public {
                     proxy["headers"] = json!({"request":{"set":{

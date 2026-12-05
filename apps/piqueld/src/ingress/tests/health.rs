@@ -80,9 +80,9 @@ async fn only_gateway_actions_credit_the_deployment_they_serve() {
 
     let events = engine.history().await;
     let actor = |phase: Phase| {
-        let started = events
-            .iter()
-            .find(|event| event.kind == "action_started" && event.phase == Some(phase));
+        let started = events.iter().find(|event| {
+            event.kind == piqueld_core::EventKind::ActionStarted && event.phase == Some(phase)
+        });
         started.expect("the work starts").actor.clone()
     };
     assert_eq!(

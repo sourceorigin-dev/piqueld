@@ -490,7 +490,12 @@ impl Ingress {
     /// mounted file. Labelling the container with it makes a changed secret
     /// replace the container. Secrets are random, so it reveals nothing.
     pub(super) fn fingerprint(secret: &piqueld_config::Credential) -> String {
-        format!("{:x}", Sha256::digest(secret.expose().as_bytes()))[..16].into()
+        Self::short_hash(secret.expose().as_bytes())
+    }
+
+    /// The first 16 hex digits of `bytes`' SHA-256.
+    pub(super) fn short_hash(bytes: &[u8]) -> String {
+        format!("{:x}", Sha256::digest(bytes))[..16].into()
     }
 
     /// Stores the SHA-256 of a container spec in its `CONFIGURATION_LABEL`.
@@ -534,7 +539,7 @@ impl Ingress {
             self.directory.join("data").as_path(),
             self.directory.join("config").as_path(),
             self.directory.join("control").as_path(),
-            self.directory.join("config/caddy").as_path(),
+            self.caddy_config().as_path(),
         ] {
             piqueld_config::directories::prepare_data_dir(directory).await?;
         }
@@ -710,7 +715,7 @@ impl Ingress {
         let configuration = if self.container().await?.as_ref().is_some_and(Self::running) {
             self.caddy.get("/config/").await?
         } else {
-            let bytes = tokio::fs::read(self.directory.join("config/caddy/autosave.json")).await?;
+            let bytes = tokio::fs::read(self.caddy_config().join("autosave.json")).await?;
             serde_json::from_slice(&bytes)?
         };
         self.write_configuration("rollback.json", &configuration)
@@ -863,10 +868,16 @@ impl Ingress {
         Ok(())
     }
 
+    /// The host directory Caddy keeps its configuration in, `/config/caddy`
+    /// in the container.
+    fn caddy_config(&self) -> std::path::PathBuf {
+        self.directory.join("config/caddy")
+    }
+
     /// Configuration saved before cutover; its presence means the replacement
     /// has not committed yet.
     fn rollback_path(&self) -> std::path::PathBuf {
-        self.directory.join("config/caddy/rollback.json")
+        self.caddy_config().join("rollback.json")
     }
 
     /// Reinstates the rollback configuration as Caddy's autosave.
@@ -879,7 +890,7 @@ impl Ingress {
     /// Atomically writes a JSON file under `config/caddy`, readable only by the
     /// daemon since it can hold DNS-01 private keys.
     async fn write_configuration(&self, file: &str, configuration: &Value) -> Result<()> {
-        PrivateFile::at(self.directory.join("config/caddy").join(file))
+        PrivateFile::at(self.caddy_config().join(file))
             .write(serde_json::to_vec(configuration)?)
             .await?;
         Ok(())
