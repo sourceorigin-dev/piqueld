@@ -46,45 +46,7 @@ impl Failure {
         Some(match place.phase {
             Phase::Preparing => "while preparing".to_owned(),
             Phase::Planning => "while planning".to_owned(),
-            Phase::FetchManifest
-            | Phase::BuildGit
-            | Phase::ResolveImage
-            | Phase::RunJob
-            | Phase::RemoveJobs
-            | Phase::EnsureNetwork
-            | Phase::EnsureVolume
-            | Phase::EnsureService
-            | Phase::WaitForService
-            | Phase::WaitForServiceRemoval
-            | Phase::RemoveService
-            | Phase::RemoveNetwork
-            | Phase::RetainVolume
-            | Phase::DetachNetwork
-            | Phase::RemoveVolumes
-            | Phase::RemoveSecrets
-            | Phase::Routing
-            | Phase::Observation
-            | Phase::EnsureSwarm
-            | Phase::RemoveImage
-            | Phase::DeleteRegistryImage
-            | Phase::IngressCreateNetwork
-            | Phase::IngressRemoveNetwork
-            | Phase::IngressStartGateway
-            | Phase::IngressStopGateway
-            | Phase::IngressRemoveContainer
-            | Phase::IngressPullImage
-            | Phase::IngressReplaceGateway
-            | Phase::IngressStartTunnel
-            | Phase::IngressStartTailnet
-            | Phase::IngressRecoverGateway
-            | Phase::IngressConfigureRoutes
-            | Phase::IngressDnsCreate
-            | Phase::IngressDnsUpdate
-            | Phase::IngressDnsDelete
-            | Phase::IngressCertificateIssue
-            | Phase::IngressCertificateRenew
-            | Phase::IngressCertificateDelete
-            | Phase::IngressCertificateChallengeDelete => format!("at {place}"),
+            _ => format!("at {place}"),
         })
     }
 
