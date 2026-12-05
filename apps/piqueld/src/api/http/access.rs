@@ -67,6 +67,13 @@ impl PathOwner {
             .iter()
             .find(|(prefix, _)| path.starts_with(prefix))?;
         let params = params.ok()?;
+        #[cfg_attr(
+            dylint_lib = "standard_lints",
+            expect(
+                string_literal_logic,
+                reason = "a route parameter's name is free text from the matched route; `{id}` names the owner"
+            )
+        )]
         let id = params.iter().find(|(name, _)| *name == "id")?.1.to_owned();
         Some((*owner, id))
     }

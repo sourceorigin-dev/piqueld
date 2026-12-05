@@ -86,8 +86,9 @@ impl std::fmt::Display for Signature {
 }
 
 impl ApplicationService {
-    /// Verifies a GitHub delivery of `event` for `application`, signed by
-    /// `signature`, and hints sync to list the repository for a push. The
+    /// Verifies a GitHub delivery for `application`, signed by `signature`,
+    /// and hints sync to list the repository when it is a `push`, as its
+    /// `X-GitHub-Event` says. The
     /// body is only authenticated, never interpreted.
     ///
     /// # Errors
@@ -97,7 +98,7 @@ impl ApplicationService {
         &self,
         application: &ApplicationId,
         signature: Option<&str>,
-        event: Option<&str>,
+        push: bool,
         body: &[u8],
     ) -> Result<Delivery, WebhookError> {
         let signature = signature
@@ -112,7 +113,7 @@ impl ApplicationService {
         if !signature.verifies(&secret, body) {
             return Err(WebhookError::Unauthorized);
         }
-        if event != Some("push") {
+        if !push {
             return Ok(Delivery::Ignored);
         }
         self.hints.hint(application.clone());

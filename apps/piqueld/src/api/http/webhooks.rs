@@ -67,7 +67,9 @@ async fn receive(
         .receive_webhook(
             &application,
             header("x-hub-signature-256"),
-            header("x-github-event"),
+            headers
+                .get("x-github-event")
+                .is_some_and(|event| event == "push"),
             &body,
         )
         .await;
