@@ -76,7 +76,8 @@ list each permission.
 ### Check that it works
 
 Ask piqueld to list your zones now. In the dashboard, select **Check DNS
-providers** in **System status**: the **DNS provider** card shows the result.
+providers** in **System status**: the **DNS provider (cloudflare)** row shows
+the result.
 On the host, with `piquelctl`:
 
 ```console
@@ -207,7 +208,7 @@ Public ingress: Cloudflare Tunnel 6ff42ae2-765d-4adf-8112-31c55c1551ef (connecte
 ...
 ```
 
-In the dashboard, **System status** shows a **Cloudflare Tunnel** card,
+In the dashboard, **System status** shows a **Cloudflare Tunnel** row,
 **Connected** once the tunnel reaches Cloudflare. A public route is `ready`
 once piqueld reached it through the tunnel over trusted HTTPS.
 
@@ -215,10 +216,11 @@ once piqueld reached it through the tunnel over trusted HTTPS.
 
 To serve public routes on ports 80 and 443 again:
 
-1. Set `tunnel.enabled = false`, and rebuild the system or restart the
+1. Set `ingress.tunnel.enabled = false`, and rebuild the system or restart the
    daemon. piqueld replaces the gateway again, stops `cloudflared`, and
    deletes its copy of the credentials.
-2. Open TCP ports 80 and 443 in the server's firewall, as in
+2. Make sure nothing in front of the server, such as a cloud provider's
+   firewall, blocks TCP ports 80 and 443; see
    [Enable the gateway](routes.md#enable-the-gateway).
 3. Replace each proxied CNAME record to the tunnel with A and AAAA records to
    your server. If piqueld [manages your DNS records](dns-records.md) and you
@@ -238,7 +240,7 @@ To serve public routes on ports 80 and 443 again:
 - **The tunnel stays `not connected`.** The daemon logs include
   `cloudflared`'s own logs. While it is disconnected, public routes are
   unreachable. In the dashboard's **System status**, the **Cloudflare Tunnel**
-  card shows **Disconnected**, and **HTTPS ingress** shows **Unhealthy**.
+  row shows **Disconnected**, and **HTTPS ingress** shows **Unhealthy**.
   If the logs show `TLS handshake with edge error: remote error: tls:
   handshake failure` or `CRYPTO_ERROR 0x128`, the TLS handshake with the
   other end failed. One cause is something between the host and Cloudflare,

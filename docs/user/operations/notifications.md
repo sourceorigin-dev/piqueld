@@ -168,8 +168,7 @@ non-2xx answer fails the delivery at once. To send a failed delivery again, sele
   doesn't prove the start failed: check the daemon's
   [history](history.md).
 - `daemon_rolled_back` names the backup restored, the schema versions, and
-  where the state it replaced is. A destination made before piqueld had this
-  category doesn't receive it until you choose it.
+  where the state it replaced is.
 
 ## Receive notifications in your own service
 

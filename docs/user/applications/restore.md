@@ -154,8 +154,8 @@ never rolled back. To have `production` roll back on its own:
 
 - **In the dashboard**, open the environment's **Settings** tab. In its
   **Rollback** card, set **When a rollout fails** to **Automatic: restore the
-  last successful deployment**, then select **Save rollback**. **Default**
-  removes the setting.
+  last successful deployment**, then select **Save rollback**. The
+  **Default: …** choice removes the setting.
 
   ![The Rollback card of hello's production environment, with When a rollout fails set to Automatic: restore the last successful deployment, above the Save rollback button](../../images/applications/rollback.png)
 

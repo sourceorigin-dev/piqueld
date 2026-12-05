@@ -104,6 +104,35 @@ piquelctl app deploy blog
 Use your repository's URL instead of `https://github.com/example/blog.git`.
 `--branch` is `main` by default.
 
+### In the manifest
+
+Apply a manifest that holds only its header, its `metadata` and
+`[spec.manifest]`, then deploy it:
+
+```toml
+api_version = "piqueld.dev/v1alpha1"
+kind = "Application"
+
+[metadata]
+name = "blog"
+
+[spec.manifest]
+path = "infra/piqueld.toml"
+
+[spec.manifest.repository]
+url = "https://github.com/example/blog.git"
+branch = "main"
+```
+
+```console
+piquelctl app apply --file bootstrap.toml
+piquelctl app deploy blog
+```
+
+See [repository-backed manifests](../reference/manifest.md#repository-backed-manifests).
+
+### What the first deployment does
+
 The deployment reads `infra/piqueld.toml` from the latest commit of `main`,
 builds `web` from that commit, and runs it:
 
@@ -231,9 +260,16 @@ connect the application and turn it on at once.
 
 An environment the manifest
 [declares](environments.md#declare-environments-in-the-manifest) opts in with
-`sync = true` in its block. Turning deploying on push on for the application
-stays in the dashboard or `piquelctl`: it is part of the connection to the
-repository, which piqueld never reads from the repository's file.
+`sync = true` in its block. To turn deploying on push on for the application,
+set `sync` in `[spec.manifest]` of a manifest you apply with
+`piquelctl app apply`:
+
+```toml
+[spec.manifest]
+sync = { mode = "poll", interval_seconds = 120 }
+```
+
+piqueld ignores `[spec.manifest]` in the file it fetches from the repository.
 
 ### How it deploys
 

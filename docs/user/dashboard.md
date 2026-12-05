@@ -1,6 +1,6 @@
 # Application dashboard
 
-The Leptos dashboard manages application configuration through forms. Create an
+The dashboard manages application configuration through forms. Create an
 empty application in a modal, add services in a modal and declare named volumes, and edit images, Git builds
 (including Docker build arguments and targets), replicas, environment variables, commands, arguments, mounts, read-only files, health checks, startup
 dependencies, rollout order and monitor window, and resource limits. Each settings group has its own **Save changes** button, and lists edited row by row
@@ -108,7 +108,7 @@ badge marks a preview whose deployment runs a service with the
 its manifest asks for, listed on hover. It also shows whether pushes
 redeploy it, with the commit sync last deployed or found.
 The list loads when the tab opens and on **Refresh**, not on a timer, since
-each load runs `git ls-remote` on the manifest repository. **New preview** asks
+each load reads the repository's branches. **New preview** asks
 for a branch and an optional slot, which tells apart several previews of one
 branch (one per agent, say), then opens the preview's deployments; for a
 preview of that branch and slot that already exists, it opens it without
@@ -348,8 +348,7 @@ version, and edited ones keep their edits until saved or discarded, discarding
 back to the latest version. Navigation warns about unsaved edits. The host's
 settings are read-only. There is no raw manifest editor.
 
-The browser bundle uses HTTP DTOs and shared typed lifecycle records and
-fetches same-origin `/api/v1` resources. The daemon serves it only on the
+The daemon serves the dashboard only on the
 configured localhost or Tailscale TCP listeners and, with a
 [dashboard hostname](networking/private-routes.md#serve-the-dashboard-on-your-own-domain), through private ingress.
 The API Unix socket is API-only, and the daemon does not add CORS, browser telemetry,
@@ -394,8 +393,7 @@ deploy to adopt it; old deployments never silently pick up replacements. Recover
 itself is available through `piquelctl secrets recover-key`.
 Each service has a separate
 secret-file reference editor. Save references, then deploy explicitly to mount
-those versions. Repository-backed applications keep references in their Git
-manifest. Secret values and unsaved references participate in navigation warnings.
+those versions. Secret values and unsaved references participate in navigation warnings.
 
 Healthy replica counts come from Docker's container healthcheck verdicts for
 services that declare one; services without a healthcheck count running tasks
@@ -410,21 +408,19 @@ Safari, or Edge release with WebAssembly, ES modules, Fetch, and standard CSS
 media-query support. Internet Explorer, JavaScript-disabled browsing, and
 older browsers without those primitives are outside the support target.
 
-Streaming logs and state transfer remain outside the current dashboard scope.
 Deployment history polls every two seconds while its tab and the page are visible.
 It ends at the oldest deployment the daemon
 [still keeps](operations/history.md#how-long-history-is-kept).
 
-Service source settings explicitly select a container image or Git with a
-Dockerfile build. Git settings include repository, branch, optional commit,
+Service source settings explicitly select a container image, a Git repository
+with a Dockerfile, or the manifest repository with a Dockerfile. Git settings include repository, branch, optional commit,
 Dockerfile path, and build context relative to the repository root. Saving
 scaling or other service settings preserves the selected source.
 
 Repository manifest settings select the repository and exact manifest file,
 shared by every environment, and, when connecting, the branch and optional commit
 every environment starts following. Deploy fetches that file from the
-environment's branch before preparing service sources. While backing is enabled,
-edit runtime configuration in Git; the repository and path remain editable here.
+environment's branch before preparing service sources.
 The application page shows the manifest last fetched from the branch
 `spec.manifest` names, and reloads it after a fetch unless repository settings
 are being edited.
@@ -494,10 +490,11 @@ telemetry** revokes it, for holders of `telemetry:grant`. Events caused by sync 
 **Manifest**, beside the deployment actions, downloads the current server-saved configuration as TOML. Unsaved form edits and runtime/deployment state are excluded. Repository connection settings are preserved; the download does not fetch Git or require Docker. Original comments and formatting are not retained.
 
 
-Environment and service Logs tabs read recent output directly from Docker.
-Service and stdout/stderr dropdowns filter in the daemon. Snapshots refresh every
-30 seconds while the view and browser tab are visible; Refresh is also available
-on the right. Merged terminal output appears only with Both streams selected.
+Environment and service Logs tabs show the latest 200 lines from the last hour,
+then new output as Docker writes it, keeping the newest 1000 lines. A badge says
+whether the output is **Live**, **Paused** or **Stopped**. **Pause** holds the
+shown output, and **Resume** reads the latest lines again. Service and
+stdout/stderr dropdowns filter in the daemon. Merged terminal output appears only with Both streams selected.
 
 Runtime and build output share a monospace terminal with grey messages, separate
 metadata, local HH:mm:ss timestamps (full precision on hover), red backgrounds
@@ -511,9 +508,9 @@ the bottom only when the reader has not scrolled up.
 
 The main overview and Daemon status group daemon connectivity with deployment
 readiness for SQLite, Docker reachability, Swarm suitability, and HTTPS ingress,
-plus the tailnet node when enabled. A Telemetry export card per destination
+plus the tailnet node when enabled. A Telemetry export row per destination
 shows the `[telemetry]` endpoint and the receiving service of each granted
-environment of a readable application, with whether it is connected. A Built images card shows
+environment of a readable application, with whether it is connected. A Built images row shows
 how many images this installation built that image cleanup kept, and the size
 of those it removed since the daemon started. With a build machine, a
 Registry images row shows how many images this host's builds pushed are

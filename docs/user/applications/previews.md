@@ -118,9 +118,9 @@ edits. Your branch, index and files don't change.
 
 So that credentials don't leave your machine by accident, the command refuses
 a file that isn't in `HEAD`, untracked or only staged, whose name usually holds
-them: an `.env` file other than an `.example`, `.sample` or `.template`, an
+them: a `.env*` file other than an `.example`, `.sample` or `.template`, an
 SSH key such as `id_ed25519`, a `.pem`, `.key`, `.p12` or `.pfx` file,
-`credentials` or `credentials.json`, `.npmrc`, `.pypirc`, `.netrc` or
+`credentials` or a file ending in `credentials.json`, `.npmrc`, `.pypirc`, `.netrc` or
 `.git-credentials`. Add such a file to `.gitignore`, or pass
 `--allow-secret-files` when the preview needs it.
 

@@ -183,7 +183,7 @@ Each route gets the stricter of its own visibility and the environment's, so a
 cap can make a route private, but never public. Environments default to
 `public`, which restricts nothing. Previews default to `private`; set
 `[spec.previews] visibility` to change it, as
-[previews](../reference/manifest.md#previews) describes.
+[previews](../applications/previews.md) describes.
 
 For example, with these routes:
 
@@ -243,7 +243,7 @@ In the manifest, change the route's `visibility`, then deploy it with
 When you deploy, a route made private stops serving new requests from the
 internet once piqueld updates the gateway's routes. That happens after the
 deployment prepares its sources and runs its
-[before-rollout jobs](../reference/manifest.md#jobs), and before it rolls out
+[before-rollout jobs](../applications/jobs.md), and before it rolls out
 the services. A deployment that fails before then leaves the route public. A
 route made public is published once its service is ready. Its DNS
 records must change too: you update the records piqueld doesn't manage, and

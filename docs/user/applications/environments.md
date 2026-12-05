@@ -142,7 +142,10 @@ In the dashboard or with `piquelctl`, when the manifest doesn't declare
 environments yet, setting a value for one environment adds a block for every
 existing environment, which
 [declares](#declare-environments-in-the-manifest) them all. From then on,
-deleting or renaming them fails with `environment_declared`.
+deleting or renaming them fails with `environment_declared`. Once an
+environment deploys a manifest with a block for it, renaming it fails with
+`environment_configured` instead: remove the block, rename the environment,
+then add the block back under the new name.
 
 ### From the manifest
 
@@ -483,20 +486,24 @@ piquelctl env source blog production --promote-from staging
 piquelctl env source blog production --tracking
 ```
 
-## Check that it works
+## Rename an environment
 
-The application's **Overview** tab lists each environment with its state
-and source. With `piquelctl`:
+Renaming changes only the name: nothing is redeployed.
 
-```console
-$ piquelctl env list blog
-NAME        STATE  SOURCE                 RESOLVED  ID
-production  ready  promoted from staging  1         env-01a16d95dab27100a7df0f7acf4d907c
-staging     ready  main                   1         env-01a16d95dac072e2beee6b3df0553b0c
-```
+- **In the dashboard**, open the environment's **Settings** tab. In its
+  **Environment** card, change **Environment name**, then select **Rename
+  environment**.
+- **With `piquelctl`**, use
+  [`env rename`](../reference/cli-commands.md#piquelctl-env-rename):
 
-`piquelctl env show blog production` also prints the release the
-environment runs, its variables and its URLs.
+  ```console
+  piquelctl env rename hello staging qa
+  ```
+
+
+A declared environment can't be renamed: renaming its block in the manifest
+declares a new environment and leaves the old one running. Remove its block,
+deploy, rename the environment, then add the block back under the new name.
 
 ## Stop an environment
 
@@ -540,6 +547,21 @@ environment's **Settings** tab. With `piquelctl`:
 ```console
 piquelctl env delete hello staging
 ```
+
+## Check that it works
+
+The application's **Overview** tab lists each environment with its state
+and source. With `piquelctl`:
+
+```console
+$ piquelctl env list blog
+NAME        STATE  SOURCE                 RESOLVED  ID
+production  ready  promoted from staging  1         env-01a16d95dab27100a7df0f7acf4d907c
+staging     ready  main                   1         env-01a16d95dac072e2beee6b3df0553b0c
+```
+
+`piquelctl env show blog production` also prints the release the
+environment runs, its variables and its URLs.
 
 ## Troubleshooting
 

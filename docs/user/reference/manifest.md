@@ -160,13 +160,12 @@ Mounts cannot target `/run/piqueld/probe`, nor `/run/piqueld/telemetry`, where
 [telemetry receivers](#telemetry-receivers) get their socket. Command health checks run their
 `command` unchanged, without a shell. Services, mounts,
 volumes, and environment maps are
-canonicalized before hashing. The specification hash is SHA-256 over a versioned
-canonical JSON envelope (`piqueld-spec-hash/v2`) covering only the canonical
-spec and the contents of the repository files it mounts. The application name selects which application an apply targets; changing
+canonicalized before hashing. The specification hash covers the canonical spec
+and the contents of the repository files it mounts. The application name selects which application an apply targets; changing
 it targets a different application. Use the explicit rename action to retain
 identity and resources, then update the manifest name.
 
-Individual field endpoints edit the saved internal manifest atomically, validate
+Individual field endpoints edit the saved manifest atomically, validate
 the result, and save without deployment unless requested. Configuration
 revision checks apply to field edits as well as manifest imports, and
 repository-backed applications are [edited](#editing-repository-backed-applications)
@@ -174,12 +173,12 @@ the same way.
 `piquelctl app repository disconnect NAME --yes` removes repository backing while
 retaining the current saved services and volumes.
 
-The parser is pure. Apply saves the complete normalized configuration without
+Apply saves the complete normalized configuration without
 starting a deployment unless explicitly requested. Deploy captures that saved
 revision and prepares every source again. Reconciliation and retries reuse the
 captured deployment and its prepared target, so later saved edits cannot enter
 an existing deployment. Deploy resolves and builds the saved configuration's sources again.
-Resolved runtime state remains separate from portable manifests. Generations
+Generations
 advance on saves, changed names, deletion intent, and environment creation,
 renames and deletion, since environment names select configuration.
 
@@ -309,8 +308,8 @@ its field path, including references to undeclared variables. Validation runs ag
 `app plan` checks the manifest against the connected daemon's version.
 
 [`application-manifest.schema.json`](../../application-manifest.schema.json) is a
-JSON Schema (draft 7) generated from the manifest types by `just generate`, and
-it ships with each set of release binaries. It describes structure, field types, and
+JSON Schema (draft 7) generated from the manifest types, published with this
+book. It describes structure, field types, and
 documentation. Names, budgets, and cross-references are left to
 `app validate`. Editors that use [Taplo](https://taplo.tamasfe.dev/), such as
 VS Code with Even Better TOML, give completion, hover documentation, and inline
@@ -356,9 +355,13 @@ target = "runtime"
 The daemon requires Git and the Docker CLI with the Buildx plugin in its PATH. Git inherits the host's
 credentials; piqueld does not store credentials or prompt for them. Only trusted
 repositories are supported: Dockerfiles execute build instructions on the host's
-Docker Engine. Builds are serialized across applications, and the existing
-`reconciliation.prepare_timeout_seconds` bounds preparation (default: 300 seconds).
-Increase that budget for longer builds.
+Docker Engine, or on the [build machine](configuration.md#build-machine) when one
+is configured. Builds wait in one queue, environments' before previews', and
+[`build.parallel`](configuration-settings.md#buildparallel) of them run at once
+(one by default).
+[`reconciliation.prepare_timeout_seconds`](daemon-settings.md#reconciliationprepare_timeout_seconds)
+bounds preparation, waiting included (default: 300 seconds). Increase it for
+longer builds.
 
 Each preparation gets an isolated checkout. A full configured commit hash is
 used directly; otherwise the branch head is resolved once. Dockerfile and context
@@ -369,7 +372,8 @@ total at most 256 KiB. `target` must name a stage in the Dockerfile; without it 
 stage. Build arguments are not secret: Docker records them in image metadata and
 piqueld shows them in manifests and build history. Use service secrets for
 sensitive values. There is no automatic build backend detection, submodule or LFS
-setup, or registry publishing. Built images are labelled with the installation's
+setup, or publishing to a registry of your choice: a build machine pushes only to
+its build registry. Built images are labelled with the installation's
 identity, and [image cleanup](../../dev/architecture/docker-reconciliation.md#image-retention) removes
 the ones no environment runs, deploys, or keeps so their releases can be
 promoted again. Docker's build cache is
@@ -383,7 +387,7 @@ part of that source's identity, so changing any of them triggers a rebuild. All
 service sources are prepared before any application rollout. A failed checkout or
 build preserves the existing running deployment. Normal reconciliation
 reuses prepared images; explicit deploy resolves and builds sources again.
-Local images are supported only on the existing single-node Swarm topology.
+Local images are supported only on piqueld's single-node Swarm.
 
 A repository-backed application can build from its own manifest repository:
 
@@ -443,14 +447,13 @@ the ones it declares:
 
 - A declared environment that doesn't exist is created, not deployed. A new
   application gets exactly the environments it declares; one that declares
-  none gets a `production` environment, as before.
+  none gets a `production` environment.
 - An existing one whose block sets its source (`branch`, `commit`,
   `promote_from` or `sync`), or whose block in the previous saved manifest
   did, changes to it when it differs, deploying nothing, as
   `piquelctl env source`, `env branch` and `env sync` would; a block that
   removes them returns it to the default. A block that sets none, such as one
-  only setting variables or visibility (all blocks did before environments
-  were declared), keeps an existing environment's source and sync as they are. An environment
+  only setting variables or visibility, keeps an existing environment's source and sync as they are. An environment
   that becomes promoted while a deployment of it is in progress keeps its
   source until the next save or fetch, unless that deployment is the fetch
   itself.
@@ -483,8 +486,8 @@ receives what staging ran once you promote it.
 
 A declared environment's existence belongs to its block, so `piquelctl env
 create`, `env rename` (to or from a declared name) and `env delete` refuse it
-with `environment_declared`: remove the block to delete the environment, or
-rename the block to rename it. When the block sets its source, `env source`,
+with `environment_declared`: remove the block first, then delete or
+rename the environment, as [variables](#variables) describes for a rename. When the block sets its source, `env source`,
 `env branch` and `env sync` refuse it too, and the dashboard shows them
 read-only. Other environments, including every environment of an application
 whose manifest declares none, keep these commands. Field edits configure
@@ -785,8 +788,8 @@ directly or through others (`promotion_cycle`). Deleting an environment that
 others promote from is refused with `promotion_source_in_use`, naming them;
 deleting the application deletes them all.
 
-Converting is always explicit: existing and migrated environments never become
-promoted on their own, only by a declaration or `env source`, and connecting or
+Converting is always explicit: an existing environment never becomes
+promoted on its own, only by a declaration or `env source`, and connecting or
 disconnecting the manifest repository leaves promoted environments promoted.
 Removing `promote_from`, or `env source --tracking`, returns one to the saved
 manifest, or to the branch `spec.manifest` names; `branch`, or `env branch`,
@@ -1273,7 +1276,7 @@ A job can't override its service: setting a variable the service sets, or
 mounting a secret at a target the service already uses for a volume, secret,
 or file, fails validation with `job_setting_conflict`. Health
 checks do not apply, including an image's `HEALTHCHECK`, and a job does not
-answer for the service's network name. `before-rollout` is currently the only
+answer for the service's network name. `before-rollout` is the only
 run point: jobs run in declared order after every source is prepared and before
 the deployment is promoted. Missing networks and volumes are created first, and
 a deployment whose plan is blocked runs no jobs.

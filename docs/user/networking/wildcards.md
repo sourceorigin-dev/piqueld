@@ -89,7 +89,7 @@ route's.
 A preview's hostnames can start with `*.` too, for example
 `*.${{ env.slug }}.dev.example.com`. Each preview then has a subdomain per
 tenant, with a certificate of its own. See
-[previews](../reference/manifest.md#previews).
+[previews](../applications/previews.md).
 
 ## DNS-01 certificates
 
@@ -192,7 +192,7 @@ Certificate: *.piquel.fr for admin.piquel.fr, staging.piquel.fr (expires at 2026
 ```
 
 A failing one adds a `Certificate problem:` line with the error. In the
-dashboard, **System status** counts them on one **certificates** row; opening
+dashboard, **System status** counts them on one row, such as **2 certificates**; opening
 it lists each, marked **Issued**, **Pending**, **Failed**, or **Renewal
 failing** when the latest attempt to renew a stored certificate failed, with
 its routes, expiry and last error.
@@ -231,6 +231,6 @@ again once the certificate recovers.
   stopped while creating it, before the provider returned the record's ID.
   piqueld then looks the record up by its value, which needs permission to
   list records. Without it, such as at OVH without
-  [`manage_records`](../reference/configuration.md#dns-providers), piqueld
+  [`manage_records`](../reference/configuration-settings.md#dnsprovidersmanage_records), piqueld
   logs a warning and leaves the record. Delete it at your DNS provider: too
   many values at that name make the certificate authority reject validation.
