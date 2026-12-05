@@ -15,18 +15,11 @@ use tokio::net::UnixStream;
 
 /// Largest service response read: a valid API request may be 2 MiB, and Docker
 /// adds service metadata around that specification when it is inspected.
-pub(super) const MAX_SERVICE_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
+const MAX_SERVICE_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 /// Pause before resubmitting a service update Docker answered out of sequence.
 const SERVICE_UPDATE_RETRY_DELAY: Duration = Duration::from_millis(250);
 /// Complete budget for one raw Engine request, from connect to last byte.
 const SERVICE_REQUEST_TIMEOUT: Duration = DockerTimeout::Request.duration();
-/// The Engine API version Bollard's requests name, and with it the shape of
-/// Docker's answers: the one Bollard 0.19 sent, which Docker Engine 28.1 and
-/// later accept.
-pub(super) const ENGINE_API_VERSION: &bollard::ClientVersion = &bollard::ClientVersion {
-    major_version: 1,
-    minor_version: 49,
-};
 
 /// Bollard's per-request timeout, in seconds. Bollard only bounds a request up
 /// to the response headers, which is why adapter calls additionally run under
@@ -205,9 +198,9 @@ impl BollardDocker {
             .socket
             .to_str()
             .ok_or(DockerError::Unavailable("connect to Docker Engine"))?;
-        let docker =
-            Docker::connect_with_unix(socket, BOLLARD_HEADER_TIMEOUT_SECS, ENGINE_API_VERSION)
-                .map_err(|error| DockerError::unavailable("connect to Docker Engine", error))?;
+        let docker = Docker::connect_with_host(&format!("unix://{socket}"))
+            .map_err(|error| DockerError::unavailable("connect to Docker Engine", error))?
+            .with_timeout(Duration::from_secs(BOLLARD_HEADER_TIMEOUT_SECS));
         Ok(self.docker.get_or_init(|| docker))
     }
 
@@ -248,40 +241,38 @@ impl BollardDocker {
         .await
     }
 
-    /// Lists `T`s with a raw `GET` of `path`, decoding the JSON array as it
-    /// arrives. Fields `T` leaves out, such as config payloads or service
-    /// environments, are skipped rather than held, so a listing needs no
-    /// size bound: memory follows the largest `T`, not the whole response.
-    pub(super) async fn engine_list<T: serde::de::DeserializeOwned + Send + 'static>(
+    /// Reads a `T` with a raw `GET` of `path` within `budget`, decoding the
+    /// JSON as it arrives. Fields `T` leaves out, such as config payloads or
+    /// service environments, are skipped rather than held, so the response
+    /// needs no size bound: memory follows what `T` keeps, not the whole
+    /// response.
+    pub(super) async fn engine_decode<T>(
         &self,
+        budget: DockerTimeout,
         path: &str,
-    ) -> Result<Vec<T>, WireError> {
-        self.engine_exchange(
-            DockerTimeout::Request,
-            Method::GET,
-            path,
-            Vec::new(),
-            async |response| {
-                if !response.status().is_success() {
-                    return Self::read_response::<MAX_SERVICE_RESPONSE_BYTES>(response)
-                        .await
-                        .map(|_| Vec::new());
-                }
-                let data = http_body_util::BodyStream::new(response.into_body())
-                    .try_filter_map(|frame| std::future::ready(Ok(frame.into_data().ok())))
-                    .map_err(std::io::Error::other);
-                let reader = tokio_util::io::SyncIoBridge::new(tokio_util::io::StreamReader::new(
-                    Box::pin(data),
-                ));
-                let decoded = tokio::task::spawn_blocking(move || {
-                    serde_json::from_reader(std::io::BufReader::new(reader))
-                })
-                .await
-                .map_err(|source| DockerError::request("decode Docker listing", source))?;
-                Ok(decoded
-                    .map_err(|source| DockerError::request("decode Docker listing", source))?)
-            },
-        )
+    ) -> Result<T, WireError>
+    where
+        T: serde::de::DeserializeOwned + Default + Send + 'static,
+    {
+        self.engine_exchange(budget, Method::GET, path, Vec::new(), async |response| {
+            if !response.status().is_success() {
+                return Self::read_response::<MAX_SERVICE_RESPONSE_BYTES>(response)
+                    .await
+                    .map(|_| T::default());
+            }
+            let data = http_body_util::BodyStream::new(response.into_body())
+                .try_filter_map(|frame| std::future::ready(Ok(frame.into_data().ok())))
+                .map_err(std::io::Error::other);
+            let reader = tokio_util::io::SyncIoBridge::new(tokio_util::io::StreamReader::new(
+                Box::pin(data),
+            ));
+            let decoded = tokio::task::spawn_blocking(move || {
+                serde_json::from_reader(std::io::BufReader::new(reader))
+            })
+            .await
+            .map_err(|source| DockerError::request("decode Docker response", source))?;
+            Ok(decoded.map_err(|source| DockerError::request("decode Docker response", source))?)
+        })
         .await
     }
 

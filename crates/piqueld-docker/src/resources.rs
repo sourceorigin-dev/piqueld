@@ -8,20 +8,28 @@ use super::{
     ListVolumesOptionsBuilder, MANAGED_LABEL, ManagedVolume, NetworkCreateRequest,
     OBSERVATION_INSPECT_CONCURRENCY, ObservedApplication, ObservedNetwork, ObservedService,
     ObservedVolume, ResourceKind, StreamExt, SwarmInitRequest, SwarmState, TryStreamExt,
-    VolumeCreateRequest, async_trait,
-    engine::{ENGINE_API_VERSION, MAX_SERVICE_RESPONSE_BYTES},
-    identity::Filters,
-    resolve_image_digest, stream,
+    VolumeCreateRequest, async_trait, identity::Filters, resolve_image_digest, stream,
 };
 use piqueld_core::wait;
 
-/// Docker's `/system/df?type=volume` answer at [`ENGINE_API_VERSION`]: each
-/// volume's name and measured size, skipping the rest of its description.
-#[derive(serde::Deserialize)]
+/// Docker's `/system/df?type=volume&verbose=1` answer: each volume's name
+/// and measured size, skipping the rest of its description. Engines before
+/// API 1.52 list the volumes in `Volumes`, later ones in `VolumeUsage.Items`.
+#[derive(Default, serde::Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct VolumeDiskUsage {
-    /// Every volume, or `null` when there are none.
+    /// Every volume, from an engine before API 1.52.
     volumes: Option<Vec<MeasuredVolume>>,
+    /// Every volume, from an engine at API 1.52 or later.
+    volume_usage: Option<VolumeUsageItems>,
+}
+
+/// The volumes of a [`VolumeDiskUsage`] from an engine at API 1.52 or later.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct VolumeUsageItems {
+    /// Every volume.
+    items: Option<Vec<MeasuredVolume>>,
 }
 
 /// One volume of a [`VolumeDiskUsage`].
@@ -39,8 +47,9 @@ impl VolumeDiskUsage {
     /// left out.
     fn sizes(self) -> BTreeMap<String, u64> {
         self.volumes
-            .unwrap_or_default()
             .into_iter()
+            .chain(self.volume_usage.and_then(|usage| usage.items))
+            .flatten()
             .filter_map(|volume| {
                 let size = u64::try_from(volume.usage_data?.size).ok()?;
                 Some((volume.name, size))
@@ -1256,20 +1265,13 @@ impl DockerApi for BollardDocker {
     }
 
     async fn volume_sizes(&self) -> Result<BTreeMap<String, u64>, DockerError> {
-        let operation = "measure volumes";
-        let bytes = self
-            .engine_exchange(
-                DockerTimeout::Measurement,
-                hyper::Method::GET,
-                &format!("/v{ENGINE_API_VERSION}/system/df?type=volume"),
-                Vec::new(),
-                Self::read_response::<MAX_SERVICE_RESPONSE_BYTES>,
-            )
-            .await
-            .map_err(|error| error.sanitized(operation))?;
-        serde_json::from_slice(&bytes)
-            .map(VolumeDiskUsage::sizes)
-            .map_err(|source| DockerError::request(operation, source))
+        self.engine_decode::<VolumeDiskUsage>(
+            DockerTimeout::Measurement,
+            "/system/df?type=volume&verbose=1",
+        )
+        .await
+        .map(VolumeDiskUsage::sizes)
+        .map_err(|error| error.sanitized("measure volumes"))
     }
 
     /// Removes the volume by name after rechecking its ownership. Volume
@@ -1350,5 +1352,25 @@ impl BollardDocker {
             .buffer_unordered(OBSERVATION_INSPECT_CONCURRENCY)
             .try_collect::<HashMap<_, _>>()
             .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Engines before and after API 1.52 list volumes in different places;
+    /// either gives the measured sizes, and unmeasured volumes are left out.
+    #[test]
+    fn volume_sizes_read_either_disk_usage_shape() {
+        let volume = |name: &str, size: i64| serde_json::json!({"Name": name, "Driver": "local", "UsageData": {"Size": size, "RefCount": 0}});
+        let expected = BTreeMap::from([("data".to_owned(), 5)]);
+        for body in [
+            serde_json::json!({"Volumes": [volume("data", 5), volume("pending", -1)]}),
+            serde_json::json!({"VolumeUsage": {"Items": [volume("data", 5), volume("pending", -1)]}}),
+        ] {
+            let usage: VolumeDiskUsage = serde_json::from_value(body).expect("decode disk usage");
+            assert_eq!(usage.sizes(), expected);
+        }
     }
 }

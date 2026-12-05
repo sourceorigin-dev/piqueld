@@ -13,7 +13,7 @@ piqueld-generated = 3
 piqueld-probe = 2
 piqueld-store = 22
 piqueld-ui = 65
-xtask = 7
+xtask = 6
 
 [wall-clock]
 piquelctl = 2
