@@ -166,8 +166,9 @@ async fn tcp_hosts_reach_the_server_and_name_it_in_the_host_header() {
 
 /// HTTPS clients offer the hybrid post-quantum key exchange `X25519MLKEM768`
 /// first. A first connection sends its key share for the first group offered,
-/// so a server picks the hybrid only while it leads the list; a reconnection
-/// sends the share of the group that server picked last.
+/// so a server picks the hybrid only while it leads the list. A client that has
+/// connected to a server before sends the share of the group that server picked
+/// last.
 #[tokio::test]
 async fn https_clients_offer_the_hybrid_key_exchange_first() {
     let listener = TcpListener::bind("127.0.0.1:0")
