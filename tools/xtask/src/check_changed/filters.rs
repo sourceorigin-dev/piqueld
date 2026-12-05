@@ -2,14 +2,13 @@
 //! matches them with dorny/paths-filter.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
 use std::path::Path;
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use globset::{Glob, GlobBuilder, GlobSet, GlobSetBuilder};
 use yaml_rust2::{Yaml, YamlLoader};
 
-named! {
+named_enum! {
     /// A filter in `.github/filters.yml`, named as the file and the `changes`
     /// job's outputs name it. The file names exactly these, so a filter added
     /// there is added here too, and to the jobs it starts in `ci.rs`.
@@ -35,12 +34,6 @@ named! {
         Docker => "docker",
         /// The Playwright suite's inputs.
         Playwright => "playwright",
-    }
-}
-
-impl fmt::Display for Filter {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.name())
     }
 }
 
@@ -71,15 +64,12 @@ impl Filters {
         let mut filters = BTreeMap::new();
         for (name, item) in entries {
             let name = name.as_str().context("a filter's name is not a string")?;
-            let filter = Filter::ALL
-                .into_iter()
-                .find(|filter| filter.name() == name)
-                .with_context(|| {
-                    format!(
-                        "unknown filter `{name}`: add it to `Filter` in \
-                         tools/xtask/src/check_changed/filters.rs, and to the jobs it starts"
-                    )
-                })?;
+            let filter = name.parse::<Filter>().map_err(|()| {
+                anyhow!(
+                    "unknown filter `{name}`: add it to `Filter` in \
+                     tools/xtask/src/check_changed/filters.rs, and to the jobs it starts"
+                )
+            })?;
             let mut globs = GlobSetBuilder::new();
             Self::add_globs(item, &mut globs).with_context(|| format!("filter `{name}`"))?;
             filters.insert(filter, globs.build()?);

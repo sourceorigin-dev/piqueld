@@ -7,8 +7,9 @@ use std::fmt;
 
 use super::filters::Filter;
 
-named! {
-    /// A job in ci.yml, named as GitHub shows it.
+named_enum! {
+    /// A job in ci.yml, named as GitHub shows it. Variants follow the order
+    /// ci.yml lists the jobs.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub(super) enum Job {
         /// The `checks` job: formatting, workflow lints, the dependency audit and unused dependencies.

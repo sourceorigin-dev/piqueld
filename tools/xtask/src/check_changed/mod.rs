@@ -8,8 +8,10 @@
 //! change starts, with the command that runs each.
 
 /// Declares a fieldless enum whose variants each map to a name, `Variant =>
-/// "name"`, with `ALL`, every variant in declaration order, and `name`.
-macro_rules! named {
+/// "name"`, with `ALL`, every variant in declaration order, `name`, and
+/// `Display` and `FromStr` through the names. It mirrors the plain form of
+/// `piqueld-core`'s crate-private `string_enum!`.
+macro_rules! named_enum {
     (
         $(#[$meta:meta])*
         $vis:vis enum $enum:ident {
@@ -29,6 +31,23 @@ macro_rules! named {
             $vis fn name(self) -> &'static str {
                 match self {
                     $(Self::$variant => $name),+
+                }
+            }
+        }
+
+        impl std::fmt::Display for $enum {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(self.name())
+            }
+        }
+
+        impl std::str::FromStr for $enum {
+            type Err = ();
+
+            fn from_str(name: &str) -> Result<Self, ()> {
+                match name {
+                    $($name => Ok(Self::$variant),)+
+                    _ => Err(()),
                 }
             }
         }
