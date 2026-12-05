@@ -2,7 +2,7 @@
 # every new one raises it, which the owner reviews. `just standard` fails
 # until a count equals its budget.
 [expect]
-piquelctl = 31
+piquelctl = 29
 piqueld = 81
 piqueld-build = 2
 piqueld-client = 19
