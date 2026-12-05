@@ -272,22 +272,21 @@ impl Engine {
         interval: Duration,
         mut ready: impl FnMut() -> F,
     ) -> Result<()> {
-        let poll = async {
-            loop {
-                if !self.running(container).await? {
-                    return Ok::<_, anyhow::Error>(false);
+        let outcome = wait::poll_until(READY_TIMEOUT, interval, || {
+            let ready = ready();
+            async move {
+                match self.running(container).await {
+                    Ok(true) => ready.await.then_some(Ok(true)),
+                    exited_or_failed => Some(exited_or_failed),
                 }
-                if ready().await {
-                    return Ok(true);
-                }
-                wait::pause(interval).await;
             }
-        };
-        let failure = match tokio::time::timeout(READY_TIMEOUT, poll).await {
-            Ok(Ok(true)) => return Ok(()),
-            Ok(Ok(false)) => format!("container {container} exited before {what} was ready"),
-            Ok(Err(error)) => return Err(error),
-            Err(_) => format!("{what} in container {container} was not ready within 60 seconds"),
+        })
+        .await;
+        let failure = match outcome {
+            Some(Ok(true)) => return Ok(()),
+            Some(Ok(false)) => format!("container {container} exited before {what} was ready"),
+            Some(Err(error)) => return Err(error),
+            None => format!("{what} in container {container} was not ready within 60 seconds"),
         };
         if tokio::time::timeout(LOGS_TIMEOUT, self.print_logs(container))
             .await
