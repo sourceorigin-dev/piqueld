@@ -220,67 +220,67 @@ pub fn links(parties: &[LinkParty]) -> Vec<Link> {
     links.into_values().collect()
 }
 
-/// Reports the links of `environment` among `parties`: each of its imports,
-/// and the environments importing its services whose applications are in
-/// `readable`.
-#[must_use]
-pub fn report(environment: &EnvironmentId, parties: &[LinkParty], readable: &Scope) -> LinkReport {
-    let Some(party) = parties
-        .iter()
-        .find(|party| &party.environment == environment)
-    else {
-        return LinkReport::default();
-    };
-    let links = links(parties);
-    let imports = party
-        .imports
-        .iter()
-        .map(|import| {
-            let exporter = party.resolve(import, parties);
-            let state = match exporter {
-                None => ImportState::Unavailable,
-                Some(exporter)
-                    if links.iter().any(|link| {
-                        link.importer == party.environment && link.exporter == exporter.environment
-                    }) =>
-                {
-                    ImportState::Connected
+impl EnvironmentId {
+    /// Reports the links of this environment among `parties`: each of its imports,
+    /// and the environments importing its services whose applications are in
+    /// `readable`.
+    #[must_use]
+    pub fn link_report(&self, parties: &[LinkParty], readable: &Scope) -> LinkReport {
+        let Some(party) = parties.iter().find(|party| &party.environment == self) else {
+            return LinkReport::default();
+        };
+        let links = links(parties);
+        let imports = party
+            .imports
+            .iter()
+            .map(|import| {
+                let exporter = party.resolve(import, parties);
+                let state = match exporter {
+                    None => ImportState::Unavailable,
+                    Some(exporter)
+                        if links.iter().any(|link| {
+                            link.importer == party.environment
+                                && link.exporter == exporter.environment
+                        }) =>
+                    {
+                        ImportState::Connected
+                    }
+                    Some(_) => ImportState::Full,
+                };
+                let application = exporter
+                    .map_or(&import.application, |exporter| &exporter.application)
+                    .clone();
+                ImportStatus {
+                    alias: import.service.link_alias(&application),
+                    application,
+                    service: import.service.clone(),
+                    environment: party.target(import).to_owned(),
+                    state,
                 }
-                Some(_) => ImportState::Full,
-            };
-            let application = exporter
-                .map_or(&import.application, |exporter| &exporter.application)
-                .clone();
-            ImportStatus {
-                alias: crate::manifest::links::alias(&import.service, &application),
-                application,
-                service: import.service.clone(),
-                environment: party.target(import).to_owned(),
-                state,
-            }
-        })
-        .collect();
-    let mut importers = links
-        .iter()
-        .filter(|link| &link.exporter == environment)
-        .filter_map(|link| {
-            let importer = parties
-                .iter()
-                .find(|party| party.environment == link.importer)?;
-            readable
-                .contains(&importer.application_id)
-                .then_some((importer, link))
-        })
-        .flat_map(|(importer, link)| {
-            link.services.iter().map(|service| Importer {
-                application: importer.application.clone(),
-                environment: importer.name.clone(),
-                service: service.clone(),
             })
-        })
-        .collect::<Vec<_>>();
-    importers.sort();
-    LinkReport { imports, importers }
+            .collect();
+        let mut importers = links
+            .iter()
+            .filter(|link| &link.exporter == self)
+            .filter_map(|link| {
+                let importer = parties
+                    .iter()
+                    .find(|party| party.environment == link.importer)?;
+                readable
+                    .contains(&importer.application_id)
+                    .then_some((importer, link))
+            })
+            .flat_map(|(importer, link)| {
+                link.services.iter().map(|service| Importer {
+                    application: importer.application.clone(),
+                    environment: importer.name.clone(),
+                    service: service.clone(),
+                })
+            })
+            .collect::<Vec<_>>();
+        importers.sort();
+        LinkReport { imports, importers }
+    }
 }
 
 #[cfg(test)]

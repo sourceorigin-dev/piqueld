@@ -24,43 +24,45 @@ pub(super) struct Reader(SplitStream<Socket>);
 /// Sending half: binary messages.
 pub(super) struct Writer(SplitSink<Socket, Message>);
 
-/// Completes the WebSocket handshake at `url` and sends `request` as the first message.
-pub(super) async fn open(
-    client: &Client,
-    url: String,
-    request: String,
-) -> Result<(Reader, Writer), ClientError> {
-    let key = generate_key();
-    let response = client
-        .execute(
-            client
-                .generated
-                .client
-                .get(url)
-                .header(reqwest::header::CONNECTION, "upgrade")
-                .header(reqwest::header::UPGRADE, "websocket")
-                .header(reqwest::header::SEC_WEBSOCKET_VERSION, "13")
-                .header(reqwest::header::SEC_WEBSOCKET_KEY, &key),
-        )
-        .await?;
-    if response.status() != reqwest::StatusCode::SWITCHING_PROTOCOLS {
-        return Err(ClientError::from_response(response).await);
+impl Client {
+    /// Completes the WebSocket handshake at `url` and sends `request` as the first message.
+    pub(super) async fn open_socket(
+        &self,
+        url: String,
+        request: String,
+    ) -> Result<(Reader, Writer), ClientError> {
+        let key = generate_key();
+        let response = self
+            .execute(
+                self.generated
+                    .client
+                    .get(url)
+                    .header(reqwest::header::CONNECTION, "upgrade")
+                    .header(reqwest::header::UPGRADE, "websocket")
+                    .header(reqwest::header::SEC_WEBSOCKET_VERSION, "13")
+                    .header(reqwest::header::SEC_WEBSOCKET_KEY, &key),
+            )
+            .await?;
+        if response.status() != reqwest::StatusCode::SWITCHING_PROTOCOLS {
+            return Err(ClientError::from_response(response).await);
+        }
+        let accept = response
+            .headers()
+            .get(reqwest::header::SEC_WEBSOCKET_ACCEPT);
+        if accept.and_then(|value| value.to_str().ok()) != Some(&derive_accept_key(key.as_bytes()))
+        {
+            return Err(exchange(&"server did not accept the WebSocket key"));
+        }
+        let connection = response.upgrade().await.map_err(|error| exchange(&error))?;
+        let (mut writer, reader) = WebSocketStream::from_raw_socket(connection, Role::Client, None)
+            .await
+            .split();
+        writer
+            .send(Message::text(request))
+            .await
+            .map_err(|error| exchange(&error))?;
+        Ok((Reader(reader), Writer(writer)))
     }
-    let accept = response
-        .headers()
-        .get(reqwest::header::SEC_WEBSOCKET_ACCEPT);
-    if accept.and_then(|value| value.to_str().ok()) != Some(&derive_accept_key(key.as_bytes())) {
-        return Err(exchange(&"server did not accept the WebSocket key"));
-    }
-    let connection = response.upgrade().await.map_err(|error| exchange(&error))?;
-    let (mut writer, reader) = WebSocketStream::from_raw_socket(connection, Role::Client, None)
-        .await
-        .split();
-    writer
-        .send(Message::text(request))
-        .await
-        .map_err(|error| exchange(&error))?;
-    Ok((Reader(reader), Writer(writer)))
 }
 
 impl Reader {

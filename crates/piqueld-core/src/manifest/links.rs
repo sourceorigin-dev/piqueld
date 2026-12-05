@@ -82,15 +82,17 @@ impl ValidatedImport {
     /// The name the imported service answers to in the importer's services.
     #[must_use]
     pub fn alias(&self) -> String {
-        alias(&self.service, &self.application)
+        self.service.link_alias(&self.application)
     }
 }
 
-/// The name an exported service answers to on its link networks:
-/// `<service>.<application>`.
-#[must_use]
-pub(crate) fn alias(service: &ServiceName, application: &ApplicationName) -> String {
-    format!("{service}.{application}")
+impl ServiceName {
+    /// The name this exported service answers to on its link networks:
+    /// `<service>.<application>`.
+    #[must_use]
+    pub(crate) fn link_alias(&self, application: &ApplicationName) -> String {
+        format!("{self}.{application}")
+    }
 }
 
 impl Export {

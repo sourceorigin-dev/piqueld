@@ -62,85 +62,87 @@ pub(super) struct Reader {
 /// Sending half: binary messages.
 pub(super) struct Writer(Rc<Connection>);
 
-/// Opens a WebSocket to `url`, waits for the handshake, and sends `request`
-/// as the first message. Unlike native requests, the handshake has no client
-/// timeout; the browser bounds it.
-pub(super) async fn open(
-    _client: &Client,
-    url: String,
-    request: String,
-) -> Result<(Reader, Writer), ClientError> {
-    let url = url
-        .strip_prefix("http")
-        .map(|rest| format!("ws{rest}"))
-        .ok_or_else(|| ClientError::invalid_request("dashboard origin is not HTTP"))?;
-    let socket =
-        WebSocket::new(&url).map_err(|error| ClientError::invalid_request(js_error(&error)))?;
-    socket.set_binary_type(BinaryType::Arraybuffer);
-    let (sender, mut events) = unbounded();
-    let opened = Closure::<dyn FnMut(Event)>::new({
-        let sender = sender.clone();
-        move |_| {
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "the receiver is gone once the session is dropped, so nobody is waiting for events"
-            )]
-            let _ = sender.unbounded_send(SocketEvent::Open);
-        }
-    });
-    let message = Closure::<dyn FnMut(MessageEvent)>::new({
-        let sender = sender.clone();
-        move |event: MessageEvent| {
-            if let Ok(data) = event.data().dyn_into::<js_sys::ArrayBuffer>() {
-                let data = js_sys::Uint8Array::new(&data).to_vec();
+impl Client {
+    /// Opens a WebSocket to `url`, waits for the handshake, and sends `request`
+    /// as the first message. Unlike native requests, the handshake has no client
+    /// timeout; the browser bounds it.
+    pub(super) async fn open_socket(
+        &self,
+        url: String,
+        request: String,
+    ) -> Result<(Reader, Writer), ClientError> {
+        let url = url
+            .strip_prefix("http")
+            .map(|rest| format!("ws{rest}"))
+            .ok_or_else(|| ClientError::invalid_request("dashboard origin is not HTTP"))?;
+        let socket =
+            WebSocket::new(&url).map_err(|error| ClientError::invalid_request(js_error(&error)))?;
+        socket.set_binary_type(BinaryType::Arraybuffer);
+        let (sender, mut events) = unbounded();
+        let opened = Closure::<dyn FnMut(Event)>::new({
+            let sender = sender.clone();
+            move |_| {
                 #[expect(
                     clippy::let_underscore_must_use,
                     reason = "the receiver is gone once the session is dropped, so nobody is waiting for events"
                 )]
-                let _ = sender.unbounded_send(SocketEvent::Message(data));
+                let _ = sender.unbounded_send(SocketEvent::Open);
+            }
+        });
+        let message = Closure::<dyn FnMut(MessageEvent)>::new({
+            let sender = sender.clone();
+            move |event: MessageEvent| {
+                if let Ok(data) = event.data().dyn_into::<js_sys::ArrayBuffer>() {
+                    let data = js_sys::Uint8Array::new(&data).to_vec();
+                    #[expect(
+                        clippy::let_underscore_must_use,
+                        reason = "the receiver is gone once the session is dropped, so nobody is waiting for events"
+                    )]
+                    let _ = sender.unbounded_send(SocketEvent::Message(data));
+                }
+            }
+        });
+        let closed = Closure::<dyn FnMut(CloseEvent)>::new(move |event| {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the receiver is gone once the session is dropped, so nobody is waiting for events"
+            )]
+            let _ = sender.unbounded_send(SocketEvent::Closed(event));
+        });
+        socket.set_onopen(Some(opened.as_ref().unchecked_ref()));
+        socket.set_onmessage(Some(message.as_ref().unchecked_ref()));
+        socket.set_onclose(Some(closed.as_ref().unchecked_ref()));
+        let connection = Rc::new(Connection {
+            socket,
+            _opened: opened,
+            _message: message,
+            _closed: closed,
+        });
+        match events.next().await {
+            Some(SocketEvent::Open) => {}
+            Some(SocketEvent::Closed(event)) => {
+                return Err(exchange(&format!(
+                    "the daemon refused the connection (close code {}): \
+                 the session may have expired, or too many commands are running",
+                    event.code()
+                )));
+            }
+            Some(SocketEvent::Message(_)) | None => {
+                return Err(exchange(&"the connection ended before it opened"));
             }
         }
-    });
-    let closed = Closure::<dyn FnMut(CloseEvent)>::new(move |event| {
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "the receiver is gone once the session is dropped, so nobody is waiting for events"
-        )]
-        let _ = sender.unbounded_send(SocketEvent::Closed(event));
-    });
-    socket.set_onopen(Some(opened.as_ref().unchecked_ref()));
-    socket.set_onmessage(Some(message.as_ref().unchecked_ref()));
-    socket.set_onclose(Some(closed.as_ref().unchecked_ref()));
-    let connection = Rc::new(Connection {
-        socket,
-        _opened: opened,
-        _message: message,
-        _closed: closed,
-    });
-    match events.next().await {
-        Some(SocketEvent::Open) => {}
-        Some(SocketEvent::Closed(event)) => {
-            return Err(exchange(&format!(
-                "the daemon refused the connection (close code {}): \
-                 the session may have expired, or too many commands are running",
-                event.code()
-            )));
-        }
-        Some(SocketEvent::Message(_)) | None => {
-            return Err(exchange(&"the connection ended before it opened"));
-        }
+        connection
+            .socket
+            .send_with_str(&request)
+            .map_err(|error| exchange(&js_error(&error)))?;
+        Ok((
+            Reader {
+                _connection: Rc::clone(&connection),
+                events,
+            },
+            Writer(connection),
+        ))
     }
-    connection
-        .socket
-        .send_with_str(&request)
-        .map_err(|error| exchange(&js_error(&error)))?;
-    Ok((
-        Reader {
-            _connection: Rc::clone(&connection),
-            events,
-        },
-        Writer(connection),
-    ))
 }
 
 impl Reader {

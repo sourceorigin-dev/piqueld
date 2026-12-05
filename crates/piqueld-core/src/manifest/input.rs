@@ -813,7 +813,7 @@ pub enum HealthCheck {
         /// count, up to 3,600.
         #[serde(
             default = "default_start_period",
-            skip_serializing_if = "is_default_start_period"
+            skip_serializing_if = "Typed::<u32>::is_default_start_period"
         )]
         #[schema(default = default_start_period)]
         start_period_seconds: Typed<u32>,
@@ -821,7 +821,7 @@ pub enum HealthCheck {
         /// to 100.
         #[serde(
             default = "default_retries",
-            skip_serializing_if = "is_default_retries"
+            skip_serializing_if = "Typed::<u32>::is_default_retries"
         )]
         #[schema(default = default_retries)]
         retries: Typed<u32>,
@@ -842,7 +842,7 @@ pub enum HealthCheck {
         /// count, up to 3,600.
         #[serde(
             default = "default_start_period",
-            skip_serializing_if = "is_default_start_period"
+            skip_serializing_if = "Typed::<u32>::is_default_start_period"
         )]
         #[schema(default = default_start_period)]
         start_period_seconds: Typed<u32>,
@@ -850,7 +850,7 @@ pub enum HealthCheck {
         /// to 100.
         #[serde(
             default = "default_retries",
-            skip_serializing_if = "is_default_retries"
+            skip_serializing_if = "Typed::<u32>::is_default_retries"
         )]
         #[schema(default = default_retries)]
         retries: Typed<u32>,
@@ -919,19 +919,21 @@ fn default_start_period() -> Typed<u32> {
     Typed::Literal(super::ValidatedHealthCheck::DEFAULT_START_PERIOD_SECONDS)
 }
 
-/// Whether `value` is [`default_start_period`].
-fn is_default_start_period(value: &Typed<u32>) -> bool {
-    *value == default_start_period()
-}
-
 /// Serde default health-check retries, likewise not serialized.
 fn default_retries() -> Typed<u32> {
     Typed::Literal(super::ValidatedHealthCheck::DEFAULT_RETRIES)
 }
 
-/// Whether `value` is [`default_retries`].
-fn is_default_retries(value: &Typed<u32>) -> bool {
-    *value == default_retries()
+impl Typed<u32> {
+    /// Whether this is [`default_start_period`].
+    fn is_default_start_period(&self) -> bool {
+        *self == default_start_period()
+    }
+
+    /// Whether this is [`default_retries`].
+    fn is_default_retries(&self) -> bool {
+        *self == default_retries()
+    }
 }
 
 /// Serde default health-check interval, in seconds.

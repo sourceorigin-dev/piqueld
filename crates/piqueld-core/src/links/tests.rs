@@ -73,14 +73,14 @@ fn imports_connect_to_the_same_named_environment_that_exports_to_them() {
     assert_eq!(links[0].exporter, parties[0].environment);
     assert_eq!(links[0].exporter_application.as_str(), "auth");
 
-    let report = report(&parties[3].environment, &parties, &Scope::All);
+    let report = parties[3].environment.link_report(&parties, &Scope::All);
     assert_eq!(report.imports[0].state, ImportState::Unavailable);
     assert_eq!(report.imports[0].alias, "api.auth");
-    let report = super::report(&parties[0].environment, &parties, &Scope::All);
+    let report = parties[0].environment.link_report(&parties, &Scope::All);
     assert_eq!(report.importers.len(), 1);
     assert_eq!(report.importers[0].application.as_str(), "notes");
     let hidden = Scope::one(parties[0].application_id.clone());
-    let report = super::report(&parties[0].environment, &parties, &hidden);
+    let report = parties[0].environment.link_report(&parties, &hidden);
     assert_eq!(report.importers, Vec::new());
 }
 
@@ -98,7 +98,7 @@ fn imports_name_another_environment_and_previews_need_the_exporters_consent() {
     assert_eq!(links(&parties), Vec::new());
     for party in &parties[1..] {
         assert_eq!(
-            report(&party.environment, &parties, &Scope::All).imports[0].state,
+            party.environment.link_report(&parties, &Scope::All).imports[0].state,
             ImportState::Unavailable
         );
     }
@@ -156,14 +156,18 @@ fn grants_follow_the_application_bound_when_deployed_not_its_name() {
     assert_eq!(links.len(), 1);
     assert_eq!(links[0].importer, parties[1].environment);
     assert_eq!(
-        report(&parties[2].environment, &parties, &Scope::All).imports[0].state,
+        parties[2]
+            .environment
+            .link_report(&parties, &Scope::All)
+            .imports[0]
+            .state,
         ImportState::Unavailable
     );
 
     let mut parties = parties;
     parties[0].application =
         ApplicationName::parse("identity").expect("the application name is valid");
-    let report = report(&parties[1].environment, &parties, &Scope::All);
+    let report = parties[1].environment.link_report(&parties, &Scope::All);
     assert_eq!(report.imports[0].state, ImportState::Connected);
     assert_eq!(report.imports[0].alias, "api.identity");
 }
@@ -199,12 +203,10 @@ fn exporters_link_to_at_most_the_oldest_importers() {
             .all(|link| link.importer != parties[MAX_IMPORTERS + 1].environment)
     );
     assert_eq!(
-        report(
-            &parties[MAX_IMPORTERS + 1].environment,
-            &parties,
-            &Scope::All
-        )
-        .imports[0]
+        parties[MAX_IMPORTERS + 1]
+            .environment
+            .link_report(&parties, &Scope::All)
+            .imports[0]
             .state,
         ImportState::Full
     );

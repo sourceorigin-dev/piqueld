@@ -330,10 +330,7 @@ impl ResolvedApplication {
                         service.networks.push(name.clone());
                         service.link_aliases.insert(
                             name.clone(),
-                            crate::manifest::links::alias(
-                                &service.logical_name,
-                                &link.exporter_application,
-                            ),
+                            service.logical_name.link_alias(&link.exporter_application),
                         );
                     }
                 }

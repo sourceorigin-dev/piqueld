@@ -186,6 +186,6 @@ impl Store {
             }
             None => Box::pin(self.link_parties(environment)).await?,
         };
-        Ok(piqueld_core::links::report(environment, &parties, readable))
+        Ok(environment.link_report(&parties, readable))
     }
 }
