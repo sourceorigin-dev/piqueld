@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 /// Parses `read-only` or `exclusive`, listing them with their help in help
 /// and completions.
 fn volume_access() -> impl TypedValueParser<Value = JobVolumeAccess> {
-    crate::cli::one_of!(JobVolumeAccess::ALL, JobVolumeAccess::parse, |access| {
+    crate::cli::one_of!(JobVolumeAccess::ALL, |access| {
         match access {
             JobVolumeAccess::ReadOnly => {
                 "Mount every volume read-only, so the job runs beside the services."

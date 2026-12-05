@@ -81,7 +81,7 @@ pub(crate) struct SetArgs {
     /// Payload format.
     ///
     /// A new destination defaults to `json`.
-    #[arg(long, value_parser = one_of!(DestinationKind::ALL, DestinationKind::parse, SetArgs::describe_kind))]
+    #[arg(long, value_parser = one_of!(DestinationKind::ALL, SetArgs::describe_kind))]
     kind: Option<DestinationKind>,
     /// Read the webhook URL from this file.
     #[arg(long, value_name = "PATH", conflicts_with = "url_stdin")]
@@ -114,7 +114,7 @@ pub(crate) struct SetArgs {
     #[arg(
         long = "no-message",
         value_name = "CATEGORY",
-        value_parser = one_of!(NotificationCategory::ALL, NotificationCategory::parse)
+        value_parser = one_of!(NotificationCategory::ALL)
     )]
     no_messages: Vec<NotificationCategory>,
     /// Receive notifications only about these applications: comma-separated
