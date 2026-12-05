@@ -305,7 +305,8 @@ impl Snapshots {
             .map_err(StoreError::PathSource)?;
         while let Some(entry) = entries.next_entry().await.map_err(StoreError::PathSource)? {
             let name = entry.file_name();
-            let Some(commit) = name.to_str().and_then(|name| name.strip_suffix(".git")) else {
+            let Some(SnapshotDir(commit)) = name.to_str().and_then(|name| name.try_into().ok())
+            else {
                 continue;
             };
             if valid_git_commit(commit) && !needed.contains(commit) {
@@ -603,6 +604,17 @@ impl BundleHeader {
                 })
                 && !rest.contains("..")
         })
+    }
+}
+
+/// A snapshot directory's name, `<commit>.git`, reduced to the commit.
+struct SnapshotDir<'a>(&'a str);
+
+impl<'a> TryFrom<&'a str> for SnapshotDir<'a> {
+    type Error = ();
+
+    fn try_from(name: &'a str) -> Result<Self, ()> {
+        name.strip_suffix(".git").map(Self).ok_or(())
     }
 }
 

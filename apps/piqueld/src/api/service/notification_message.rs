@@ -123,9 +123,7 @@ impl Notification<'_> {
             }
             field("Next step", diagnostic.next_action.clone(), false);
         }
-        let host = dashboard
-            .split_once("://")
-            .map_or(dashboard, |(_, host)| host);
+        let host = UrlHost::from(dashboard).0;
         let mut embed = json!({
             "title": truncate(&title, 256),
             "description": truncate(self.summary(), 2000),
@@ -173,6 +171,15 @@ fn truncate(value: &str, max: usize) -> String {
     let mut cut: String = value.chars().take(max - 1).collect();
     cut.push('…');
     cut
+}
+
+/// A URL without its scheme.
+struct UrlHost<'a>(&'a str);
+
+impl<'a> From<&'a str> for UrlHost<'a> {
+    fn from(url: &'a str) -> Self {
+        Self(url.split_once("://").map_or(url, |(_, host)| host))
+    }
 }
 
 #[cfg(test)]

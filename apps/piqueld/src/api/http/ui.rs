@@ -37,7 +37,10 @@ const SECURITY_HEADERS: [(&str, &str); 3] = [
 /// API and liveness responses retain their own response policy. Headers the
 /// inner response already set are left untouched.
 pub(super) async fn security_headers(request: Request, next: Next) -> Response {
-    let dashboard = !is_api_path(request.uri().path()) && request.uri().path() != "/health";
+    let dashboard = matches!(
+        Route::from(request.uri().path()),
+        Route::Dashboard(_) | Route::Other
+    );
     let mut response = next.run(request).await;
     if dashboard {
         for (name, value) in SECURITY_HEADERS {
@@ -81,7 +84,34 @@ impl UiAssets {
 
 /// Returns whether a path belongs to the versioned API namespace.
 pub(super) fn is_api_path(path: &str) -> bool {
-    path == "/api" || path.starts_with("/api/")
+    Route::from(path) == Route::Api
+}
+
+/// Which part of the daemon's URL space a path belongs to.
+#[derive(Eq, PartialEq)]
+pub(super) enum Route<'a> {
+    /// `/api` and below.
+    Api,
+    /// `/health`.
+    Health,
+    /// Below `/dashboard/`, with the path relative to it.
+    Dashboard(&'a str),
+    /// Anything else.
+    Other,
+}
+
+impl<'a> From<&'a str> for Route<'a> {
+    fn from(path: &'a str) -> Self {
+        if path == "/api" || path.starts_with("/api/") {
+            Self::Api
+        } else if path == "/health" {
+            Self::Health
+        } else if let Some(relative) = path.strip_prefix("/dashboard/") {
+            Self::Dashboard(relative)
+        } else {
+            Self::Other
+        }
+    }
 }
 
 /// Returns a permanent redirect to the canonical dashboard root.
@@ -102,7 +132,7 @@ pub(super) fn serve(bundle: &'static EmbeddedBundle, request: &Request) -> Respo
             .headers_mut()
             .insert(header::ALLOW, header::HeaderValue::from_static("GET, HEAD"));
         response
-    } else if let Some(relative) = request.uri().path().strip_prefix("/dashboard/") {
+    } else if let Route::Dashboard(relative) = Route::from(request.uri().path()) {
         match lookup(bundle, relative) {
             Some((name, body)) => asset_response(name, body),
             None if Path::new(relative).extension().is_none() => shell_response(bundle),

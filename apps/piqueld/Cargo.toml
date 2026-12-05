@@ -16,10 +16,6 @@ categories = ["command-line-utilities", "web-programming::http-server"]
 # `cargo xtask publish` ships; see `build/dashboard.rs`.
 include = ["/build.rs", "/build", "/dashboard", "/src", "/LICENSE"]
 
-# `rustls` is a dependency only for its `prefer-post-quantum` feature.
-[package.metadata.cargo-machete]
-ignored = ["rustls"]
-
 # `embedded-ui` builds the dashboard from `apps/piqueld-ui` and embeds it, so
 # it works only in a checkout of the repository. The build script compiles it
 # with a nested Cargo, so the wasm32-unknown-unknown target (listed in

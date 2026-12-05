@@ -7,6 +7,20 @@ mod throttle;
 pub(crate) use sessions::OPERATOR_SESSION_LIFETIME;
 pub use sessions::{Credential, Identity};
 pub(crate) use throttle::bucket as network;
+
+/// The invitation secret a setup link carries after `#invite=`.
+struct InviteFragment<'a>(&'a str);
+
+impl<'a> TryFrom<&'a str> for InviteFragment<'a> {
+    type Error = ();
+
+    fn try_from(link: &'a str) -> std::result::Result<Self, ()> {
+        link.split_once("#invite=")
+            .map(|(_, secret)| Self(secret))
+            .ok_or(())
+    }
+}
+
 #[cfg(test)]
 mod tests;
 
@@ -268,8 +282,8 @@ impl Auth {
             })?,
         };
         let existing = String::from_utf8_lossy(&existing);
-        let preserved = match existing.trim().split_once("#invite=") {
-            Some((_, secret)) if self.invitation(secret).await?.is_some() => Some(secret),
+        let preserved = match InviteFragment::try_from(existing.trim()) {
+            Ok(InviteFragment(secret)) if self.invitation(secret).await?.is_some() => Some(secret),
             _ => None,
         };
         let secret = match preserved {

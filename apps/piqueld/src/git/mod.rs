@@ -127,7 +127,7 @@ impl Heads {
             .lines()
         {
             let (commit, reference) = line.split_once('\t').ok_or(GitError::ParseListing)?;
-            if let Some(branch) = reference.strip_prefix("refs/heads/") {
+            if let RefName::Branch(branch) = RefName::from(reference) {
                 heads.insert(branch.to_owned(), commit.to_owned());
             }
         }
@@ -822,6 +822,33 @@ impl ObjectKind {
             "commit" => Some(Self::Commit),
             "tag" => Some(Self::Tag),
             _ => None,
+        }
+    }
+}
+
+/// A reference `git ls-remote` lists, by its namespace.
+enum RefName<'a> {
+    /// `HEAD`: the remote's default branch.
+    Head,
+    /// `refs/heads/<branch>`, with the branch.
+    Branch(&'a str),
+    /// `refs/tags/…`: a tag.
+    Tag,
+    /// A reference in a namespace Git doesn't define, such as a forge's
+    /// `refs/pull/…`.
+    Unknown,
+}
+
+impl<'a> From<&'a str> for RefName<'a> {
+    fn from(reference: &'a str) -> Self {
+        if reference == "HEAD" {
+            Self::Head
+        } else if let Some(branch) = reference.strip_prefix("refs/heads/") {
+            Self::Branch(branch)
+        } else if reference.starts_with("refs/tags/") {
+            Self::Tag
+        } else {
+            Self::Unknown
         }
     }
 }
