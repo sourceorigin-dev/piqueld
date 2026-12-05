@@ -16,8 +16,7 @@ async fn notes(store: &Store) -> (EnvironmentId, EnvironmentId) {
             false,
         )
         .await;
-    let application =
-        ApplicationId::parse(saved.application_id.as_str()).expect("the value parses");
+    let application = saved.application_id;
     let production = store.production(&application).await;
     (
         production.clone(),

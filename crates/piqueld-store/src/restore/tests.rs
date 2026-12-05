@@ -7,7 +7,7 @@ use crate::{
     testing::{prebuilt, template},
 };
 use piqueld_core::{
-    ApplicationId, NormalizedApplication, ResolutionSet, ResolvedSource, ServiceName,
+    NormalizedApplication, ResolutionSet, ResolvedSource, ServiceName,
     api::{EnvironmentAccess, SecretAccess},
     manifest::{Export, SecretDeclaration, SecretEncoding, SecretGenerator, SecretMount},
 };
@@ -311,7 +311,7 @@ async fn narrowed_secret_access_applies_to_restores() {
 async fn restored_links_stay_bound_to_their_applications() {
     let (_temp, store) = Store::temporary().await;
     let saved = store.save_template(template("shop", "[spec]"), false).await;
-    let shop = ApplicationId::parse(saved.application_id).expect("the application id parses");
+    let shop = saved.application_id;
     let app = notes();
     let mut manifest = app.to_manifest();
     manifest.spec.exports.push(Export {

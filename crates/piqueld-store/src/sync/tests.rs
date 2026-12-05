@@ -15,8 +15,7 @@ async fn notes(store: &Store) -> EnvironmentId {
         "[spec.manifest]\npath='app.toml'\nsync={mode='poll'}\n[spec.manifest.repository]\nurl='https://example.com/notes.git'\nbranch='main'\n",
     );
     let saved = store.save_template(template, false).await;
-    let application =
-        ApplicationId::parse(saved.application_id).expect("the application id parses");
+    let application = saved.application_id;
     let id = store
         .environments(&application)
         .await
