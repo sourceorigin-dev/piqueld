@@ -1,6 +1,7 @@
 //! Interactive one-off commands in a running task of the shown environment.
 use super::super::ClientErrorExt;
-use super::super::ui::Tone;
+use super::super::ui::{Tone, focus};
+use crate::form;
 use crate::terminal::{Key, Terminal, parse_command};
 use futures_channel::{mpsc, oneshot};
 use futures_util::{
@@ -157,13 +158,10 @@ struct Form {
 
 impl Form {
     /// The request the form describes, for a terminal of `size`.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the form states what to enter, which a parse error cannot improve on"
-    )]
     fn request(self, size: TerminalSize) -> Result<ExecRequest, String> {
-        let service = ServiceName::parse(self.service.get_untracked())
-            .map_err(|_| "Choose a service.".to_owned())?;
+        let service: ServiceName = form::parse(&self.service.get_untracked(), || {
+            "Choose a service.".to_owned()
+        })?;
         let command =
             parse_command(&self.command.get_untracked()).map_err(|error| error.to_string())?;
         let tty = self.tty.get_untracked();
@@ -377,8 +375,7 @@ impl Console {
             .flatten()
             .is_some_and(|selection| !selection.is_collapsed());
         if let (false, Some(keyboard)) = (selecting, self.keyboard.get_untracked()) {
-            #[expect(clippy::let_underscore_must_use, reason = "focusing is best effort")]
-            let _ = keyboard.focus();
+            focus(&keyboard);
         }
     }
 
