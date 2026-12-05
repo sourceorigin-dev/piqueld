@@ -4,6 +4,12 @@ This page walks you through deploying an application to your worktree's own
 piqueld, then deleting it. Every command runs in the worktree, against its
 [development instance](development.md), which has its own Docker engine.
 
+## Before you start
+
+- The Rust toolchain that [getting started](getting-started.md) describes.
+- A Docker Engine on the host that your user can reach. The instance runs its
+  own engine in a privileged container on it.
+
 ## Start the instance
 
 ```console
@@ -15,11 +21,13 @@ minutes. The command prints the dashboard's URL once the instance is ready.
 
 The instance runs as your user, so `just ctl` acts as the
 [host operator](../user/accounts/recovery.md#the-host-operator) without
-signing in. To sign the browser in, open the link it prints:
+signing in. To sign the browser in:
 
 ```console
 just ctl sign-in-link
 ```
+
+The command prints a one-time link: open it in the browser.
 
 ## Deploy an application
 
@@ -67,9 +75,10 @@ just ctl env create basic-website staging
 just ctl env deploy basic-website staging --yes
 ```
 
-With more than one environment, `app deploy`, `app reconcile` and `app logs`
-need one named. The [`piquelctl` reference](../user/reference/cli.md) covers
-the other commands, such as secrets, previews and promotion.
+With more than one environment, use `env deploy`, `env reconcile` and `env logs`
+instead of `app deploy`, `app reconcile` and `app logs`. The [`piquelctl`
+reference](../user/reference/cli.md) covers the other commands, such as secrets,
+previews and promotion.
 
 ## Clean up
 

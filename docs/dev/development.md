@@ -2,8 +2,9 @@
 
 `just dev` runs an isolated piqueld for the current worktree: its own
 configuration, data, Unix socket, localhost port, and Docker engine. Any
-number of worktrees can run one at once, and none of them touches the host's
-Docker Engine or another instance's state.
+number of worktrees can run one at once. None of them touches another
+instance's state, and each uses the host's Docker Engine only for its own
+engine's container and volume.
 
 ## Start
 
@@ -14,10 +15,11 @@ just dev
 This watches the daemon, dashboard, and crate sources, the migrations, the
 Cargo manifests and build settings (`.cargo/config.toml`,
 `rust-toolchain.toml`), and `piqueld.local.toml` (hidden files aside),
-rebuilds the daemon with the
-embedded dashboard, and restarts it on every save. Data and sessions survive
-a restart; passkey registrations and CLI logins in progress don't. Stopping it gives the
-daemon its graceful shutdown period before terminating any remaining processes.
+rebuilds the daemon with the embedded dashboard, and restarts it on every
+save. Data and sessions survive a restart; passkey sign-ins, registrations
+and confirmations, and CLI logins, in progress don't. Stopping it gives the
+daemon its graceful shutdown period before terminating any remaining
+processes.
 `just dev start` does the same in the background and returns once the instance
 is ready, printing its dashboard URL.
 
