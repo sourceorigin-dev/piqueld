@@ -224,7 +224,7 @@ async fn generations_protect_full_replacement_and_deletion_without_merging() {
     applications
         .deploy(&first.environment_id, None)
         .await
-        .expect_err("the deleted environment's deploy is rejected");
+        .expect_err("a deploy during deletion is rejected");
     assert!(matches!(
         applications
             .apply(
