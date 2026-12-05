@@ -345,8 +345,10 @@ application. These connect:
 - `curl` and other programs that use OpenSSL 3.5 or later, or LibreSSL 4.4
   or later.
   `curl --version` and `openssl version` print the version.
-- Programs built with Go 1.24 or later, such as recent Docker Engines.
-  `docker version` prints the Go version.
+- Programs built with Go 1.24 or later, unless their `go.mod` declares an
+  earlier Go. `go version -m <program>` prints the Go version, and its
+  `DefaultGODEBUG` line contains `tlsmlkem=0` when the program leaves the
+  hybrid out.
 
 These don't:
 
@@ -354,7 +356,8 @@ These don't:
 - Programs that use OpenSSL 3.4 or earlier, which many distributions still
   ship, or a LibreSSL before 4.4.
 - `git` on Debian and Ubuntu, which uses GnuTLS rather than OpenSSL.
-- Programs built with Go 1.23 or earlier.
+- Programs built with Go 1.23 or earlier, and those whose `go.mod` declares
+  Go 1.23 or earlier without setting `tlsmlkem=1`.
 - Clients limited to TLS 1.2.
 
 Check a client's machine with `curl`:
