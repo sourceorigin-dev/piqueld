@@ -4,9 +4,40 @@
 //! parse either a literal or a reference when saved.
 use piqueld_client::{
     Build, FileMode, FileSource, GitRepository, HealthCheck, ManifestRepository, Mount, REPLICAS,
-    ResourceLimits, Rollout, Service, ServiceFile, ServiceSecurity, Source, SourceRepository,
-    Template, Typed,
+    ResourceLimits, Rollout, RolloutOrder, Service, ServiceFile, ServiceSecurity, Source,
+    SourceRepository, Template, Typed,
 };
+
+/// The rollout order field's value: `derived`, which leaves the order to
+/// the service's mounts, or an order or a `${{ }}` reference to one.
+#[derive(Clone, Debug, PartialEq)]
+enum RolloutChoice {
+    /// `derived`: no order, so the mounts decide it.
+    Derived,
+    /// `stop-first`, `start-first` or a reference.
+    Order(Typed<RolloutOrder>),
+}
+
+impl std::str::FromStr for RolloutChoice {
+    type Err = &'static str;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        if value == "derived" {
+            Ok(Self::Derived)
+        } else {
+            value.parse().map(Self::Order)
+        }
+    }
+}
+
+impl std::fmt::Display for RolloutChoice {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Derived => formatter.write_str("derived"),
+            Self::Order(order) => order.fmt(formatter),
+        }
+    }
+}
 
 /// Independently saved service settings.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -367,8 +398,9 @@ impl From<&Service> for ServiceForm {
             rollout_order: service
                 .rollout
                 .order
-                .as_ref()
-                .map_or_else(|| "derived".into(), ToString::to_string),
+                .clone()
+                .map_or(RolloutChoice::Derived, RolloutChoice::Order)
+                .to_string(),
             monitor: optional_text(service.rollout.monitor_seconds.as_ref()),
             receives_telemetry: service.receives_telemetry,
             security: SecurityForm::from(service.security),
@@ -561,9 +593,9 @@ impl ServiceForm {
     /// Parses the selected rollout order and the optional monitor window.
     fn rollout(&self) -> Result<Rollout, String> {
         Ok(Rollout {
-            order: match self.rollout_order.as_str() {
-                "derived" => None,
-                order => Some(order.parse()?),
+            order: match self.rollout_order.parse()? {
+                RolloutChoice::Derived => None,
+                RolloutChoice::Order(order) => Some(order),
             },
             monitor_seconds: optional(
                 &self.monitor,
@@ -759,6 +791,27 @@ mod tests {
                 assert_eq!(kept, untouched, "{section:?} changed {other:?}");
             }
         }
+    }
+    #[test]
+    fn rollout_orders_round_trip_through_the_order_field() {
+        for order in [
+            None,
+            Some(Typed::Literal(RolloutOrder::StartFirst)),
+            Some("${{ order }}".parse().expect("a reference parses")),
+        ] {
+            let mut saved = service();
+            saved.rollout.order.clone_from(&order);
+            let form = ServiceForm::from(&saved);
+            assert_eq!(form.rollout().expect("the order parses").order, order);
+        }
+        let form = ServiceForm {
+            rollout_order: "sideways".into(),
+            ..ServiceForm::from(&service())
+        };
+        assert_eq!(
+            form.rollout().expect_err("an unknown order is refused"),
+            "rollout order must be \"stop-first\" or \"start-first\""
+        );
     }
     #[test]
     fn health_sections_round_trip() {

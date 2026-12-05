@@ -69,6 +69,13 @@ impl LogLine {
 
     /// CSS severity based on explicit error tokens, then stream identity.
     #[must_use]
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "a log line is free text; `error` and `fatal` are the words that mark a failure"
+        )
+    )]
     pub fn severity(&self) -> &'static str {
         if self
             .message
