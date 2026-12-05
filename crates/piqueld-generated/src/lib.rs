@@ -167,15 +167,8 @@ impl Page {
 
     /// Adds a heading of `level` (2 for `##`).
     pub fn heading(&mut self, level: usize, text: &str) {
-        self.text.extend([
-            "
-",
-            &"#".repeat(level),
-            " ",
-            text,
-            "
-",
-        ]);
+        self.text
+            .extend(["\n", &"#".repeat(level), " ", text, "\n"]);
         self.in_list = false;
     }
 
@@ -187,15 +180,8 @@ impl Page {
 
     /// Adds `text` verbatim in a `text` code block.
     pub fn code(&mut self, text: &str) {
-        self.text.extend([
-            "
-```text
-",
-            text.trim_end(),
-            "
-```
-",
-        ]);
+        self.text
+            .extend(["\n```text\n", text.trim_end(), "\n```\n"]);
         self.in_list = false;
     }
 
