@@ -6,10 +6,7 @@ use crate::{
     output::{Console, reports::SavedDeploymentReport},
     support::retry_transport,
 };
-use clap::{
-    Args,
-    builder::{PossibleValuesParser, TypedValueParser},
-};
+use clap::{Args, builder::TypedValueParser};
 use piqueld_client::{
     ApplicationView, ApplyApplicationRequest, ApplyOptions, Client, SavedApplication, Template,
     Typed, Visibility,
@@ -41,11 +38,6 @@ impl SyncMode {
         }
     }
 
-    /// The mode a value selects.
-    fn parse(value: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|mode| mode.as_str() == value)
-    }
-
     /// What the mode does, for help and completions.
     const fn help(self) -> &'static str {
         match self {
@@ -60,7 +52,7 @@ impl SyncMode {
     /// Parses `off`, `poll`, or `webhook`, listing them with their help in
     /// help and completions.
     fn parser() -> impl TypedValueParser<Value = Self> {
-        one_of!(Self::ALL, Self::parse, Self::help)
+        one_of!(Self::ALL, Self::help)
     }
 
     /// The setting, polling every `interval` seconds, by default 300. Only
@@ -84,16 +76,8 @@ impl SyncMode {
 }
 
 /// Parses `public` or `private`, listing both in help and completions.
-#[expect(
-    clippy::expect_used,
-    reason = "The parser accepts only `public` and `private`, both valid visibilities."
-)]
 pub(crate) fn visibility() -> impl TypedValueParser<Value = Visibility> {
-    PossibleValuesParser::new(["public", "private"]).map(|value| {
-        value.parse().expect(
-            "PossibleValuesParser accepts only public and private, both valid Visibility values",
-        )
-    })
+    one_of!(Visibility::ALL)
 }
 
 /// Parses `on` or `off`, listing both in help and completions.
@@ -118,18 +102,9 @@ pub(crate) fn on_off() -> impl TypedValueParser<Value = bool> {
                 Self::Off => "off",
             }
         }
-
-        /// The position a value selects.
-        fn parse(value: &str) -> Option<Self> {
-            match value {
-                "on" => Some(Self::On),
-                "off" => Some(Self::Off),
-                _ => None,
-            }
-        }
     }
 
-    one_of!(Switch::ALL, Switch::parse).map(|switch| switch == Switch::On)
+    one_of!(Switch::ALL).map(|switch| switch == Switch::On)
 }
 
 /// Parses a `KEY=VALUE` flag such as `--build-arg` at its first `=`, so values

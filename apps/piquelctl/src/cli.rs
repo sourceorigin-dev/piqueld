@@ -16,23 +16,31 @@ use std::{
 const GLOBAL: &str = "Global options";
 
 /// Parses one of a fixed set of values, so clap lists them in `--help`.
-/// `$values` yields the values, which have an `as_str` form that `$parse`
-/// turns back into the value, and `$help`, when given, describes each one.
+/// `$values` yields the values, each written as its `as_str` form, and
+/// `$help`, when given, describes each one. The parsed value is the one whose
+/// `as_str` form was given.
 ///
 /// ```text
-/// one_of!(Preset::ALL, Preset::parse)  →  `--preset <PRESET>  [possible values: read-only, …]`
+/// one_of!(Preset::ALL)  →  `--preset <PRESET>  [possible values: read-only, …]`
 /// ```
 macro_rules! one_of {
-    ($values:expr, $parse:path $(, $help:expr)?) => {
-        clap::builder::TypedValueParser::map(
-            clap::builder::PossibleValuesParser::new($values.into_iter().map(|value| {
+    ($values:expr $(, $help:expr)?) => {{
+        let values: Vec<_> = $values.into_iter().collect();
+        clap::builder::TypedValueParser::try_map(
+            clap::builder::PossibleValuesParser::new(values.iter().map(|&value| {
                 let possible = clap::builder::PossibleValue::new(value.as_str());
                 $(let possible = possible.help(($help)(value));)?
                 possible
             })),
-            |value: String| $parse(&value).expect("possible values come from the same type's as_str and parse implementations"),
+            move |chosen: String| {
+                values
+                    .iter()
+                    .copied()
+                    .find(|value| value.as_str() == chosen)
+                    .ok_or("not one of the possible values")
+            },
         )
-    };
+    }};
 }
 pub(crate) use one_of;
 

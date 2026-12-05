@@ -10,7 +10,7 @@ use piqueld_client::{
 /// Parses `hex` or `base64url`, listing them with their help in help and
 /// completions.
 fn secret_encoding() -> impl TypedValueParser<Value = SecretEncoding> {
-    crate::cli::one_of!(SecretEncoding::ALL, SecretEncoding::parse, |encoding| {
+    crate::cli::one_of!(SecretEncoding::ALL, |encoding| {
         match encoding {
             SecretEncoding::Hex => "Lowercase hexadecimal, two characters per byte.",
             SecretEncoding::Base64url => "URL-safe base64 without padding.",
