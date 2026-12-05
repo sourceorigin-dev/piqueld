@@ -80,14 +80,14 @@ impl Journal {
 
     /// The outcome of the attempt an event of `kind` ends, if it may end
     /// one and, with it, the operation.
-    fn attempt_outcome(kind: EventKind) -> Option<&'static str> {
+    fn attempt_outcome(kind: EventKind) -> Option<Outcome> {
         Some(match kind {
-            EventKind::OperationSucceeded => "succeeded",
-            EventKind::OperationFailed => "failed",
-            EventKind::OperationCancelled => "cancelled",
-            EventKind::OperationSuperseded => "superseded",
-            EventKind::OperationInterrupted => "interrupted",
-            EventKind::ReconciliationRequested => "requeued",
+            EventKind::OperationSucceeded => Outcome::Succeeded,
+            EventKind::OperationFailed => Outcome::Failed,
+            EventKind::OperationCancelled => Outcome::Cancelled,
+            EventKind::OperationSuperseded => Outcome::Superseded,
+            EventKind::OperationInterrupted => Outcome::Interrupted,
+            EventKind::ReconciliationRequested => Outcome::Requeued,
             _ => return None,
         })
     }
@@ -130,9 +130,9 @@ impl Journal {
     fn action(&self, event: &Event, context: EventContext<'_>) -> Option<SpanData> {
         let action = event.action_id.as_deref()?;
         let outcome = match event.known_kind() {
-            Some(EventKind::ActionSucceeded) => "succeeded",
-            Some(EventKind::ActionFailed) => "failed",
-            _ => "unknown",
+            Some(EventKind::ActionSucceeded) => Outcome::Succeeded,
+            Some(EventKind::ActionFailed) => Outcome::Failed,
+            _ => Outcome::Unknown,
         };
         let duration = event.duration_ms.map(Duration::from_millis);
         let phase = event.phase.map_or("action", Phase::as_str);
@@ -158,7 +158,7 @@ impl Journal {
         let mut attributes = common_attributes(event, context);
         attributes.extend([
             KeyValue::new("piqueld.action.id", action.to_owned()),
-            KeyValue::new("piqueld.outcome", outcome),
+            KeyValue::new("piqueld.outcome", outcome.as_str()),
         ]);
         attributes.extend(
             event
@@ -189,7 +189,7 @@ impl Journal {
         &mut self,
         event: &Event,
         context: EventContext<'_>,
-        outcome: &'static str,
+        outcome: Outcome,
     ) -> Vec<SpanData> {
         let Some(id) = &event.operation_id else {
             return Vec::new();
@@ -217,7 +217,7 @@ impl Journal {
         let started = self.open.remove(&(id.clone(), attempt));
         if let Some(started) = started {
             let mut attributes = common_attributes(event, context);
-            attributes.push(KeyValue::new("piqueld.outcome", outcome));
+            attributes.push(KeyValue::new("piqueld.outcome", outcome.as_str()));
             spans.push(span(
                 trace,
                 Key::Attempt(id, attempt).span(),
@@ -228,7 +228,10 @@ impl Journal {
                 status.clone(),
             ));
         }
-        if !matches!(outcome, "succeeded" | "failed" | "cancelled" | "superseded") {
+        if !matches!(
+            outcome,
+            Outcome::Succeeded | Outcome::Failed | Outcome::Cancelled | Outcome::Superseded
+        ) {
             return spans;
         }
         if kind.is_some_and(|kind| kind != OperationKind::Delete) {
@@ -247,7 +250,7 @@ impl Journal {
         let mut attributes = common_attributes(event, context);
         attributes.extend(kind.map(|kind| KeyValue::new("piqueld.operation.kind", kind.as_str())));
         attributes.extend([
-            KeyValue::new("piqueld.outcome", outcome),
+            KeyValue::new("piqueld.outcome", outcome.as_str()),
             KeyValue::new(
                 "piqueld.attempts",
                 i64::try_from(attempts).unwrap_or(i64::MAX),
@@ -343,14 +346,49 @@ fn any(value: opentelemetry::Value) -> AnyValue {
     }
 }
 
+/// How an attempt or action ended, as the `outcome` attribute and label
+/// spell it.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Outcome {
+    /// It finished.
+    Succeeded,
+    /// It failed.
+    Failed,
+    /// It was cancelled.
+    Cancelled,
+    /// A newer operation replaced it.
+    Superseded,
+    /// The daemon stopped during it.
+    Interrupted,
+    /// It was queued again.
+    Requeued,
+    /// An action's result isn't known.
+    Unknown,
+}
+
+impl Outcome {
+    /// The value exported.
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Succeeded => "succeeded",
+            Self::Failed => "failed",
+            Self::Cancelled => "cancelled",
+            Self::Superseded => "superseded",
+            Self::Interrupted => "interrupted",
+            Self::Requeued => "requeued",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
 /// Labels of a deployment or build metric. Unknown names, of an environment
 /// deleted meanwhile, are empty.
-fn labels(context: EventContext<'_>, outcome: &'static str) -> [KeyValue; 3] {
+fn labels(context: EventContext<'_>, outcome: Outcome) -> [KeyValue; 3] {
     let (application, environment) = context.names.unwrap_or_default();
     [
         KeyValue::new("application", application.to_owned()),
         KeyValue::new("environment", environment.to_owned()),
-        KeyValue::new("outcome", outcome),
+        KeyValue::new("outcome", outcome.as_str()),
     ]
 }
 

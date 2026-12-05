@@ -23,6 +23,7 @@
 
 use super::{CLOUDFLARED_IMAGE, Ingress};
 use super::{IngressError, Result};
+use bollard::models::HealthStatusEnum;
 use piqueld_config::TunnelCredentials;
 use piqueld_config::directories::PrivateFile;
 use piqueld_core::Phase;
@@ -148,16 +149,23 @@ impl Ingress {
             return PublicIngressStatus::Direct;
         };
         let (connected, message) = if self.enabled {
-            match self.tunnel_health().await.as_deref() {
-                Ok("healthy") => (
+            match self.tunnel_health().await {
+                Ok(Some(HealthStatusEnum::HEALTHY)) => (
                     true,
                     "cloudflared is connected to Cloudflare and forwards to the tunnel listener",
                 ),
-                Ok("starting") => (
+                Ok(Some(HealthStatusEnum::STARTING)) => (
                     false,
                     "cloudflared is starting and not connected to Cloudflare yet",
                 ),
-                Ok(_) => (
+                Ok(
+                    Some(
+                        HealthStatusEnum::EMPTY
+                        | HealthStatusEnum::NONE
+                        | HealthStatusEnum::UNHEALTHY,
+                    )
+                    | None,
+                ) => (
                     false,
                     "cloudflared is not connected to Cloudflare. Check the tunnel credentials and outbound connectivity in daemon logs",
                 ),
@@ -183,8 +191,9 @@ impl Ingress {
     }
 
     /// Docker's health status of the running `cloudflared`, from its
-    /// healthcheck: `starting`, `healthy` or `unhealthy`.
-    async fn tunnel_health(&self) -> Result<String> {
+    /// healthcheck: `starting`, `healthy` or `unhealthy`; `None` for a
+    /// status Docker doesn't define.
+    async fn tunnel_health(&self) -> Result<Option<HealthStatusEnum>> {
         let container = self
             .named_container(&self.tunnel_name())
             .await?
@@ -194,7 +203,7 @@ impl Ingress {
         }
         container["State"]["Health"]["Status"]
             .as_str()
-            .map(str::to_owned)
+            .map(|status| status.parse().ok())
             .ok_or(IngressError::CloudflaredNoHealth)
     }
 }
