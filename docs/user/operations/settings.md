@@ -42,10 +42,14 @@ piquelctl settings
 ```
 
 ```text
+…
 History:
   retention.finished_operation_days: 10 (default)
+  …
   retention.event_days: 30 (changed)
+  …
   retention.audit_days: 365 (default)
+…
 ```
 
 Show one setting with its range, default and what it does:

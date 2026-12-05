@@ -1,22 +1,7 @@
 # HTTP API
 
-The daemon's transport-independent API is `piqueld::api::ApplicationService`.
-It is a cheap, clonable handle shared by HTTP handlers and future MCP or scheduled
-callers. Its private store and runtime back every domain operation: mutation
-acceptance, planning, application views, history, logs, manifest export, and host
-status. Its implementation lives in the private `api::service` module; the Axum
-adapter lives in `api::http`. Future MCP and cron adapters can be added alongside
-HTTP. Adapters decode transport inputs and map service results and errors, while
-runtime implementation and boundary types remain in `application`.
-`accept` enforces revision/identity preconditions, explicit force overrides, and
-idempotency for every caller; `Mutation::save` saves configuration and optionally
-deploys it. Inputs use validated manifests and typed application and environment IDs.
-
-`ApplicationService::start` opens the store, connects Docker, and starts the
-reconciliation worker. The process binds listeners and holds directory locks
-before calling it, then cancels and joins the returned worker before releasing
-those locks. `ApplicationService::new` accepts supplied storage and runtime
-adapters for tests or embedded use; it does not start background work.
+The daemon's HTTP API is what `piquelctl` and the dashboard use. This page
+describes its resources, errors and limits.
 
 To script the API from Rust, use
 [`piqueld-client`](https://crates.io/crates/piqueld-client), the typed client
@@ -27,7 +12,8 @@ daemon's version.
 The API is rooted at `/api/v1` over a Unix socket and optional localhost or Tailscale TCP.
 Responses use a `data` envelope; lists contain `items` and an opaque
 `next_cursor`. Errors expose a safe message, code, details, and request ID.
-Clients poll for progress.
+Clients poll for progress, or follow it through the server-sent event streams
+below.
 
 An error's `code` is a stable string, such as `generation_conflict`. The
 `ApiErrorCode` schema of the [OpenAPI document](../../openapi-v1.json) lists
@@ -38,9 +24,9 @@ its HTTP status.
 Request bodies are limited to 2 MiB, and to 64 KiB on the public sign-in
 endpoints (16 KiB for device starts); larger ones fail with `413
 request_body_too_large`. A body that sends nothing for a minute fails with
-`408 request_body_timeout`. Deployment analytics, logs, commands, event
+`408 request_body_timeout`. Deployment analytics and traffic reports, logs, commands, event
 streams, log streams and installation checks each run a bounded number at once
-across all listeners (4 analytics reads, 8 log reads, 32 commands, 128 event
+across all listeners (4 analytics and traffic reads, 8 log reads, 32 commands, 128 event
 streams, 16 log streams, 2 installation check runs); more fail at once with
 `503 server_busy`, which records no diagnostic. Retry them shortly.
 
@@ -175,7 +161,7 @@ when the complete normalized manifest is needed.
 | GET | `/api/v1/events/stream` | Replay and follow history as server-sent events; see [event history](#event-history) |
 | GET | `/api/v1/environments/{id}/exec` | WebSocket streaming a command in a running service task |
 
-### Local snapshots
+## Local snapshots
 
 `POST /api/v1/applications/{id}/previews/local?branch=feat/login&slot=agent-2`
 deploys a snapshot of a local worktree, which `piquelctl preview deploy
@@ -219,7 +205,7 @@ snapshot, even after a redeployment of its branch failed; pruning keeps such
 previews. Snapshots no preview's latest deployment uses are removed on the next
 full reconciliation scan.
 
-### Field endpoints
+## Field endpoints
 
 All paths below are relative to `/api/v1/applications/{id}`. Edits accept
 `expected_generation=N` (required unless `force=true`), `deploy=true|false`
@@ -229,9 +215,8 @@ with HTTP 200 for saving or HTTP 202 when a deployment is accepted.
 its manifest declares that builds, and otherwise fails with 409
 `environment_required` (listing them in `details.environments`) when it has
 several or none. The server
-loads, edits, validates, and saves its internal manifest inside one transaction;
-clients do not need to read and replace it. The request receipt and optional
-immutable deployment snapshot commit in the same transaction.
+loads, edits, validates, and saves the manifest atomically; clients do not need
+to read and replace it.
 
 | Method | Path | JSON body |
 | --- | --- | --- |
@@ -263,6 +248,7 @@ immutable deployment snapshot commit in the same transaction.
 | PUT | `/services/{service}/receives-telemetry` | `{ "value": true }`; makes the service the application's [telemetry receiver](manifest.md#telemetry-receivers) |
 | PUT | `/services/{service}/rollout` | `{ "value": { "order": "stop-first", "monitor_seconds": 30 } }`; replaces the rollout block, and omitted fields use their defaults |
 | PUT | `/services/{service}/secrets` | `{ "value": [{ "name": "token", "target": "/run/secrets/token" }] }`; replaces file references without exposing values |
+| PUT | `/services/{service}/security` | `{ "value": { "user": "1000:1000", "read_only_root": true, "drop_capabilities": true, "no_new_privileges": true } }`; replaces the container's [hardening](manifest.md#security) |
 | PUT | `/services/{service}/healthcheck` | `{ "value": HealthCheck }`; null clears |
 | PUT | `/services/{service}/healthcheck/{port,path,command,interval,timeout,start-period,retries}` | Typed `{ "value": ... }` |
 | PUT | `/services/{service}/resources/{cpu,memory}` | `{ "value": 500 }`; null clears the selected limit |
@@ -379,7 +365,7 @@ progress. A failed rollout is rolled back only in environments with
 [automatic rollback](manifest.md#rollback), by a new restore deployment.
 History endpoints accept `cursor` for subsequent pages.
 
-### Restoring a deployment
+## Restoring a deployment
 
 `POST /api/v1/environments/{id}/restore` with `{ "deployment": "operation-..." }`
 deploys an earlier deployment of the environment again exactly as it ran: its
@@ -435,7 +421,7 @@ gone, each missing entry naming its `service` and `image`. It is absent when
 Docker can't be asked. Deployments that use a retained image again fail with
 `image_unavailable`, naming the service and image, when it is gone and can't
 be pulled again; see
-[image retention](../../dev/architecture/docker-reconciliation.md#image-retention).
+[image retention](daemon-settings.md#images-section).
 
 A release can be rendered for another environment of its application without
 rebuilding: its own manifest renders with that environment's variables, and
@@ -483,7 +469,7 @@ that builds its own source returns 409 `environment_not_promoted`.
 The release's own manifest is rendered with the environment's
 `[spec.environments.<name>]` block and variables from that manifest and
 compiled with the release's images, and the prepared target is saved with the
-accepted deployment, so the controller only rolls it out. `AcceptedPromotion`
+accepted deployment. `AcceptedPromotion`
 is an `AcceptedOperation` with the pinned `release_id` and its `origin`.
 `DeploymentView.origin` records where every deployment came from:
 `{ "type": "build" }`, `{ "type": "promotion", "environment": "env-...",
@@ -508,11 +494,12 @@ plan. An `unavailable` release adds a blocking `image_unavailable` diagnostic
 for each missing image, since promoting it would fail. Plans of an earlier
 `release` work for any environment.
 
-Mutation endpoints accept an optional `Idempotency-Key` (1–128 ASCII letters,
+Mutations of applications, environments and previews accept an optional
+`Idempotency-Key` (1–128 ASCII letters,
 digits, `-`, `_`, `.`, or `:`; 400 `invalid_request` otherwise). The CLI generates one UUID per command, or
 sends `--request-id`, and reuses it for transport retries. The daemon atomically
-stores the accepted response and a fingerprint of the normalized request in
-SQLite for 24 hours. The fingerprint leaves out the preconditions a caller
+stores the accepted response and a fingerprint of the normalized request for
+24 hours. The fingerprint leaves out the preconditions a caller
 inspects beforehand, `X-Expected-Generation` and the expected application ID,
 so a rerun that inspected the application again still matches. A matching
 request returns the original response before checking the current generation,
@@ -643,8 +630,8 @@ while unchanged observations and timer ticks are omitted.
 
 The API requires a session cookie or bearer credential on every transport,
 except from the [host operator](../accounts/recovery.md#the-host-operator) on the Unix
-socket. Only setup/login endpoints and TCP `/health` are public; see the
-[public endpoints](../../dev/architecture/authentication.md#credentials-and-cookies). What each caller may do is decided by its
+socket. Only setup and sign-in endpoints and TCP `/health` are public; the
+[OpenAPI document](../../openapi-v1.json) marks each. What each caller may do is decided by its
 [grants](../accounts/permissions.md); every operation names its requirement in the
 contract's `x-piqueld-access` extension. TCP requests also validate Host and browser
 Fetch Metadata headers before authentication; DNS names need `server.allowed_hosts` (see
@@ -760,10 +747,7 @@ this way too, so browsers can read them. The caller's access is rechecked while
 the command runs (see [when access changes take effect](../accounts/permissions.md#when-access-changes-take-effect)); once it is
 lost, the session ends with the refusal, such as `401 authentication_required`
 or `403`, and the command, like after a disconnect, may keep running. When the daemon shuts down, the connection
-closes without a final message. `piqueld_core::exec` implements the
-messages. Progenitor's generated WebSocket methods do not build for WASM, so
-`piqueld-client` implements this method by hand, natively and in the browser.
-The dashboard's session cookie and page `Origin` authenticate its handshake.
+closes without a final message. The dashboard's session cookie and page `Origin` authenticate its handshake.
 Browsers hide the response to a refused handshake, so the dashboard can only
 report that the connection closed before it opened. History
 records `command_started` and `command_finished` events, never the command.
@@ -775,7 +759,7 @@ verdicts omit it. HTTP 200 means deployment dependencies are available; HTTP 503
 carries the same structured envelope when they are not. Probes have bounded
 deadlines and do not initialize Swarm or repair resources. Docker being unavailable
 does not block configuration saves or history reads. `/health` remains a
-process-liveness endpoint. No registry checks are introduced.
+process-liveness endpoint.
 
 A separate `ingress` object reports the gateway, without affecting `ready`:
 
@@ -808,7 +792,7 @@ older environments). A connected import reports the exporter's current name.
 `importers` lists the environments reaching its exported services, only from
 applications the caller can read. Daemons older than links omit the field.
 
-### Stopped environments
+## Stopped environments
 
 `POST /api/v1/environments/{id}/stop` stops an environment until it is
 started: its services keep their configuration, volumes and secrets but run no
@@ -838,7 +822,7 @@ into it, and a save or edit that deploys it. Starting retries the latest
 operation once it has ended or failed, so its services scale back to their
 replicas, and the gateway serves the routes again within ten seconds.
 
-### Event history
+## Event history
 
 Routes require the permissions described in [permissions](../accounts/permissions.md):
 application history, diagnostics, and analytics are limited to the applications a
@@ -881,10 +865,9 @@ stops arriving, and a caller that lost access entirely receives a terminal
 `access_ended` message whose data is the refusal's `ErrorBody`. Streams end
 without a message when the daemon shuts down; reconnect with `Last-Event-ID`.
 
-Streams read history again right after each write to the database, at most
-every 100 ms, so new events arrive as they are committed.
+New events arrive as they are recorded, within 100 ms.
 
-### Operation timelines
+## Operation timelines
 
 An operation's timeline lists its steps, each named by its `phase` and
 `resource` like the actions in its history, in the order they run: those it
@@ -924,7 +907,7 @@ since it started. It ends like the event stream, with `stream_error` or
 `access_ended`, or without a message when the daemon shuts down; reconnecting
 sends the whole timeline again.
 
-### URL readiness
+## URL readiness
 
 `EnvironmentDetailView.urls` lists a `RouteUrl` for every route the current
 runtime target of an environment or preview renders: its `name`, `url`
@@ -982,10 +965,10 @@ Optional `stream=stdout|stderr` filters in the daemon before paging. Each of the
 up to 16 chunks includes its byte offset, capture timestamp in milliseconds,
 stream, and text. Stream and capture time are required for every chunk. Pages
 contain at most 64 KiB of output, decoded as lossy UTF-8; offsets count original
-bytes. The old forward `offset` query and combined `text` response are removed.
-Migration expires previously captured unstructured output while retaining build
-metadata. Truncation and expiration are explicit. Output retains the configured
-prefix, defaults to 4 MiB per attempt and expires 30 days after completion.
+bytes. Truncation and expiration are explicit. Output over
+`build_history.log_max_bytes` (4 MiB per attempt by default) keeps its first
+half and its end, with a note of the bytes left out between them, and expires
+30 days after completion.
 Metadata is deleted once deployment history pruning removes its operation and
 its output has expired.
 
@@ -1044,8 +1027,7 @@ belong to their environment. Secret endpoints expose metadata only:
   The captured deployment manifest protects references even before version pinning.
   Deletion waits for deployments' Docker changes in progress and holds off new
   ones, for every application, until it finishes: up to 30 seconds per
-  environment whose Docker secrets it removes. It reserves the secret, releases the database writer
-  lock, then removes Docker versions before encrypted records. Partial failure or restart leaves
+  environment whose Docker secrets it removes. Partial failure or restart leaves
   `deleting: true`; retry DELETE to finish. Replacement and new configuration
   references return 409 `secret_deleting` until cleanup completes. A missing or repeated
   `X-Expected-Generation` returns 400 `secret_generation_required`, and a version

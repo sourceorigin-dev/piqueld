@@ -35,8 +35,8 @@ You manage it from:
   without building them again.
 - **Preview**: a short-lived environment for a Git branch or your local
   changes, which you delete when you're done.
-- **Route**: an HTTPS address that sends requests to a service, either public
-  or only reachable on your tailnet, your private Tailscale network.
+- **Route**: an HTTPS address that sends requests to a service, or redirects
+  them, either public or only reachable on your tailnet, your private Tailscale network.
 - **Link**: a private connection that lets one application's service reach a
   service of another application. Both applications have to agree to it.
 

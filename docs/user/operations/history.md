@@ -13,8 +13,9 @@ are never part of them.
 
 - In the dashboard, the **Events** page lists every event you can read, and
   each environment's **Events** tab lists that environment's.
-- With `piquelctl`, name the application, and optionally one of its
-  environments with `--env`:
+- With `piquelctl`, `piquelctl event` lists every event you can read. Narrow
+  it to an application with `--app`, and to one of its environments with
+  `--env`:
 
   ```console
   $ piquelctl event --app hello --limit 3
@@ -66,7 +67,8 @@ Add `--deployment <operation-id>` for an earlier deployment, as
 ## Find out why something failed
 
 The **Errors** page lists failures, newest first. Filter them by period,
-scope, event kind or error code.
+scope, event kind or error code. With `piquelctl`, `piquelctl event
+--errors-only` lists them, and `--kind` narrows them to one event kind.
 
 ![The Errors page, listing an operation and an action of broken/production that failed with image_resolution_rejected](../../images/operations/errors.png)
 
@@ -121,8 +123,8 @@ The dashboard's **Daemon status** page shows:
 - whether the database, the Docker engine, the Swarm manager and HTTPS ingress
   are ready;
 - the **Installation checks**: whether the daemon's public URL, its tailnet
-  node, the Docker engine, ports 80 and 443, its secret key and its API socket
-  are set up, each with a next step when one needs action. They run when the
+  node, the Docker engine, ports 80 and 443, its secret key, its API socket
+  and its backups are set up, each with a next step when one needs action. They run when the
   page opens, and again when you select **Run checks**;
 - how many previews run against their limits, what image cleanup removed, and
   where telemetry is exported;

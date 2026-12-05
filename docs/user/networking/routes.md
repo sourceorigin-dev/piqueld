@@ -442,7 +442,7 @@ Then check that the gateway stopped, as [above](#turn-the-gateway-off).
   **Ports 80/443** and **Docker Engine** checks say what's wrong. Running them
   needs the `system:read` permission.
 - **A route stays `pending` after its environment was stopped.** A
-  [stopped](../reference/api.md#stopped-environments) environment's routes
+  [stopped](../applications/environments.md#stop-an-environment) environment's routes
   aren't served. It keeps its hostnames, certificates and DNS records, so
   starting it serves them again within ten seconds: select **Start** on the
   environment's page, or run `piquelctl env start <app> <environment>`.

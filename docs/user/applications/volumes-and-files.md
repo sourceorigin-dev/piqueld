@@ -140,8 +140,9 @@ environment is deleted. piqueld measures each volume's size every 15 minutes.
 
   `piquelctl volume show <volume>` shows one volume in full.
 
-Listing every volume of the installation, with `piquelctl volume list`, needs
-the `system:read` [permission](../accounts/permissions.md#grants).
+Listing every volume of the installation, with `piquelctl volume list`, and
+showing one, with `piquelctl volume show`, need the `system:read`
+[permission](../accounts/permissions.md#grants).
 
 ## Attach a detached volume
 
@@ -324,14 +325,14 @@ $ piquelctl app exec notes web -- ls -l /etc/nginx/conf.d/default.conf
   the directory the image has at the mount's path, or belongs to root if the
   image has none. A service that runs as another user can only write to a
   volume mounted where its image has a directory it owns.
-- **A detached volume has no environment it came from.** piqueld found it in
-  Docker, labelled as its own, after its environment had been deleted, before
-  piqueld tracked volumes. Its Docker name starts with `piqueld-` and the
-  environment's ID.
+- **A detached volume is listed as from an unknown environment.** piqueld
+  found it in Docker, labelled as its own, with no record of the environment
+  it came from. Its Docker name starts with `piqueld-` and the environment's
+  ID.
 - **A detached volume comes from an environment that still exists.** The
-  environment's manifest dropped that volume name before piqueld tracked
-  volumes. Declare the name again, and the environment's next deployment
-  binds it to that volume, with its data.
+  environment's manifest no longer declares the name the volume had. Declare
+  it again, and the environment's next deployment binds it to that volume,
+  with its data.
 - **Deleting a volume fails, and it is listed again.** Docker couldn't remove
   it, for example because a container you started yourself mounts it. piqueld
   keeps the volume, under the same ID; delete it again once nothing uses it.

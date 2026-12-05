@@ -170,7 +170,7 @@ A deployment that rebuilds builds every service's image from Git, even one it
 could reuse, and pulls base images again. Use it to pick up a newer base
 image, such as a security fix, without a new commit.
 
-- **In the dashboard,** select **Rebuild**, next to **Deploy**, on the
+- **In the dashboard,** select **Rebuild**, next to **Deploy to production**, on the
   application's page. It deploys the environment the page shows.
 - **With `piquelctl`,** add `--rebuild` to `app deploy` or `env deploy`:
 
@@ -337,8 +337,8 @@ where it ran, `on the host` or `on the build machine` (see
 the build machine's address if you hold `system:read`, and the platform. The
 lines under it name its base images, each pinned to the digest the build
 used. A build that reused an image ends with `reused #<number>` instead, the
-build that produced it, and the dashboard marks it **Reused**. Builds
-recorded before piqueld kept the platform and base images show neither.
+build that produced it, and the dashboard marks it **Reused**. Older
+builds may show neither.
 `--json` prints them as each build's `provenance`. Read a build's output by
 its number:
 
@@ -365,7 +365,8 @@ prints the earlier part.
   says otherwise, and the time spent waiting for other builds counts too.
   Raise
   [`reconciliation.prepare_timeout_seconds`](../reference/daemon-settings.md#reconciliationprepare_timeout_seconds)
-  or `build.parallel` in the daemon's configuration.
+  with `piquelctl settings set` or on the dashboard's **Settings** page, or
+  raise `build.parallel` in the daemon's configuration file.
 - **`piquelctl` times out, but the build goes on.** The command stopped
   waiting, not the deployment, and exited with code 4. Follow the deployment
   on the **Builds** page or with `piquelctl env wait welcome`, or
@@ -406,4 +407,5 @@ prints the earlier part.
   [`build_history.log_max_bytes`](../reference/daemon-settings.md#build_historylog_max_bytes)
   and
   [`build_history.log_retention_days`](../reference/daemon-settings.md#build_historylog_retention_days)
-  in the daemon's configuration change that.
+  change that, with `piquelctl settings set` or on the dashboard's
+  **Settings** page.

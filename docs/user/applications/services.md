@@ -39,7 +39,10 @@ settings as the sections below describe.
 In the dashboard, open the application's **Services** tab, then the service.
 Its page spreads its settings over four tabs, **Image & process**,
 **Configuration**, **Rollout** and **Security**, with a card for each group of
-settings. Once you change a field, select **Save changes** below it.
+settings, then a **Logs** tab with its output. **Security** holds the
+container's [hardening](../reference/manifest.md#security) and the
+[telemetry](../operations/telemetry.md) it receives. Once you change a field,
+select **Save changes** below it.
 
 ![The web service's page, on its Rollout tab: under Health check, an HTTP check of port 80 and path /, every 10 seconds, with a 3-second timeout, no start period and 3 retries](../../images/applications/service-health-check.png)
 
@@ -372,6 +375,20 @@ new name. In the manifest, change its `name`, and every place that names it.
 Applications that [import](links.md) it must import the new name. The next
 deployment replaces the running service with one of the new name.
 
+## Remove a service
+
+In the dashboard, select **Remove service** on the service's page. With
+`piquelctl`:
+
+```console
+piquelctl app service remove notes web
+```
+
+In the manifest, delete its `[[spec.services]]` entry, and every place that
+names it. Its routes, jobs and export go with it, and other services stop
+depending on it. The volumes it mounts keep their data. The next deployment
+removes the running service.
+
 ## Check that it works
 
 In the dashboard, open the environment: **Observed services** lists each
@@ -395,8 +412,8 @@ health check.
   its health check, exited, or never started, and Docker stopped the rollout.
   The deployment's error names the service and, when Docker gave one, its
   reason, such as `No such image`. The dashboard's environment page shows the
-  same reason under **Diagnostics**. Read the service's logs with
-  `piquelctl app logs notes --service web`, fix the cause, and deploy again.
+  same reason under **Diagnostics**. Read the service's logs on its **Logs**
+  tab, or with `piquelctl app logs notes --service web`, fix the cause, and deploy again.
 - **A service never becomes healthy.** Check that the health check's port and
   path match what the container serves. An HTTP check connects to `127.0.0.1`
   inside the container, so the service must listen there too, such as on
