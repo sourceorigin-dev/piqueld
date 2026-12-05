@@ -5,8 +5,8 @@ use super::extract::{body_timeout, single_header};
 use super::{ApiError, ApiJson, ApiPath, ApiQuery, ApiState, QueryParams, ok, openapi::ApiErrors};
 use axum::{
     body::Bytes,
-    extract::{FromRequest, Request, State},
-    http::{HeaderMap, StatusCode, header},
+    extract::{FromRequest, FromRequestParts, Request, State},
+    http::{HeaderMap, StatusCode, header, request::Parts},
     response::IntoResponse,
 };
 use piqueld_core::ApiErrorCode;
@@ -44,23 +44,41 @@ pub(super) async fn list(
     Ok(ok(state.secrets(&EnvironmentId::parse(id)?).await?))
 }
 
-/// Reads the mandatory non-negative `X-Expected-Generation` header, which must
-/// occur once; `0` means the secret must not exist yet.
-fn expected(headers: &HeaderMap) -> Result<i64, ApiError> {
-    let required = |message| {
-        ApiError::new(
-            StatusCode::BAD_REQUEST,
-            ApiErrorCode::SecretGenerationRequired,
-            message,
-        )
-    };
-    single_header(headers, "x-expected-generation", || {
-        required("Supply X-Expected-Generation once")
-    })?
-    .and_then(|v| v.to_str().ok())
-    .and_then(|v| v.parse().ok())
-    .filter(|v| *v >= 0)
-    .ok_or_else(|| required("Supply X-Expected-Generation (0 creates a new secret)"))
+/// The mandatory non-negative `X-Expected-Generation` header of a secret
+/// change, which must occur once; `0` means the secret must not exist yet.
+/// Without it, the request fails with 400 `secret_generation_required`.
+pub(super) struct ExpectedGeneration(i64);
+
+impl ExpectedGeneration {
+    /// Reads the header from `headers`.
+    fn read(headers: &HeaderMap) -> Result<Self, ApiError> {
+        let required = |message| {
+            ApiError::new(
+                StatusCode::BAD_REQUEST,
+                ApiErrorCode::SecretGenerationRequired,
+                message,
+            )
+        };
+        single_header(headers, "x-expected-generation", || {
+            required("Supply X-Expected-Generation once")
+        })?
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse().ok())
+        .filter(|v| *v >= 0)
+        .map(Self)
+        .ok_or_else(|| required("Supply X-Expected-Generation (0 creates a new secret)"))
+    }
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for ExpectedGeneration {
+    type Rejection = ApiError;
+
+    fn from_request_parts(
+        parts: &mut Parts,
+        _: &S,
+    ) -> impl Future<Output = Result<Self, ApiError>> + Send {
+        std::future::ready(Self::read(&parts.headers))
+    }
 }
 
 /// Deletes a generated secret, so a later deployment generates a new value.
@@ -73,9 +91,8 @@ pub(super) async fn delete(
     axum::Extension(identity): axum::Extension<crate::auth::Identity>,
     audited: Audited,
     ApiPath((id, name)): ApiPath<(String, String)>,
-    headers: HeaderMap,
+    ExpectedGeneration(generation): ExpectedGeneration,
 ) -> Result<impl IntoResponse, ApiError> {
-    let generation = expected(&headers)?;
     state
         .delete_secret(
             audited.author(&identity),
@@ -99,9 +116,8 @@ pub(super) async fn regenerate(
     axum::Extension(identity): axum::Extension<crate::auth::Identity>,
     audited: Audited,
     ApiPath((id, name)): ApiPath<(String, String)>,
-    headers: HeaderMap,
+    ExpectedGeneration(generation): ExpectedGeneration,
 ) -> Result<impl IntoResponse, ApiError> {
-    let generation = expected(&headers)?;
     Ok(ok(state
         .regenerate_secret(
             audited.author(&identity),
@@ -208,9 +224,9 @@ pub(super) async fn put_stored(
     audited: Audited,
     ApiPath((id, name)): ApiPath<(String, String)>,
     ApiQuery(query): ApiQuery<AccessQuery>,
+    ExpectedGeneration(generation): ExpectedGeneration,
     request: Request,
 ) -> Result<impl IntoResponse, ApiError> {
-    let generation = expected(request.headers())?;
     let (access, expected_access) = query.into_parts()?;
     if request
         .headers()
@@ -293,9 +309,8 @@ pub(super) async fn delete_stored(
     axum::Extension(identity): axum::Extension<crate::auth::Identity>,
     audited: Audited,
     ApiPath((id, name)): ApiPath<(String, String)>,
-    headers: HeaderMap,
+    ExpectedGeneration(generation): ExpectedGeneration,
 ) -> Result<impl IntoResponse, ApiError> {
-    let generation = expected(&headers)?;
     state
         .delete_stored_secret(
             audited.author(&identity),
