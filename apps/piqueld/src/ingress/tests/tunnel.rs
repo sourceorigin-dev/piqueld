@@ -105,12 +105,12 @@ async fn cloudflared_forwards_everything_to_the_tunnel_listener_without_privileg
                 .credentials
                 .as_ref()
                 .expect("the tunnel is configured"),
-        )["Labels"]["io.piqueld.ingress-configuration"]
+        )["Labels"][crate::ingress::gateway::CONFIGURATION_LABEL]
             .clone()
     };
     assert_eq!(
         hash("c2VjcmV0"),
-        spec["Labels"]["io.piqueld.ingress-configuration"]
+        spec["Labels"][crate::ingress::gateway::CONFIGURATION_LABEL]
     );
     assert_ne!(hash("c2VjcmV0"), hash("bmV3"));
     let gateway = ingress.container_spec();

@@ -935,18 +935,16 @@ impl Ingress {
         journal: &Journaled<'_>,
         cancellation: &CancellationToken,
     ) -> Result<Account> {
-        use sha2::{Digest, Sha256};
         let certificates = &self.certificates;
         let mut cached = certificates.account.lock().await;
         if let Some(account) = &*cached {
             return Ok(account.clone());
         }
         let directory = &certificates.acme.directory;
-        let hash = format!("{:x}", Sha256::digest(directory.as_bytes()));
-        let path = certificates
-            .directory
-            .join("acme")
-            .join(format!("account-{}.json", &hash[..16]));
+        let path = certificates.directory.join("acme").join(format!(
+            "account-{}.json",
+            Self::short_hash(directory.as_bytes())
+        ));
         #[cfg(test)]
         let builder = match &certificates.acme_root {
             Some(root) => Account::builder_with_root(root)?,

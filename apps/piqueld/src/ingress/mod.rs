@@ -81,6 +81,11 @@ const PROBE_PERIOD: Duration = Duration::from_secs(15);
 /// outside the probe client's own timeout.
 const PROBE_LOOKUP_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// Path every route answers with the instance ID, which probes request.
+const PROBE_PATH: &str = "/.well-known/piqueld-ingress";
+
+/// Socket in the control mount that Caddy serves its admin API on.
+const ADMIN_SOCKET: &str = "admin.sock";
 /// Socket in the control mount that the gateway forwards webhook deliveries to.
 const WEBHOOK_SOCKET: &str = "webhooks.sock";
 /// Socket in the control mount that the gateway forwards the dashboard
@@ -180,11 +185,6 @@ impl Ingress {
     /// # Errors
     /// Returns invalid local client configuration errors.
     pub fn new(enabled: bool, socket: &Path, data_dir: &Path, store: Arc<Store>) -> Result<Self> {
-        use sha2::{Digest, Sha256};
-        let suffix = format!(
-            "{:x}",
-            Sha256::digest(store.instance_id().as_str().as_bytes())
-        );
         let directory = data_dir.join("ingress");
         let request_timeout = piqueld_docker::DockerTimeout::Request.duration();
         let certificates = Certificates::new(
@@ -195,8 +195,14 @@ impl Ingress {
         Ok(Self {
             enabled,
             instance_id: store.instance_id().to_string(),
-            name: format!("piqueld-ingress-{}", &suffix[..16]),
-            caddy: CaddyApi::new(directory.join("control/admin.sock"), request_timeout),
+            name: format!(
+                "piqueld-ingress-{}",
+                Self::short_hash(store.instance_id().as_str().as_bytes())
+            ),
+            caddy: CaddyApi::new(
+                directory.join("control").join(ADMIN_SOCKET),
+                request_timeout,
+            ),
             directory,
             docker: piqueld_docker::Infrastructure::connect(socket)
                 .map_err(IngressError::Socket)?,
@@ -1053,10 +1059,7 @@ impl Ingress {
     /// GET https://<hostname>/.well-known/piqueld-ingress  ->  200 "<instance_id>"
     /// ```
     async fn probe_https(&self, client: &reqwest::Client, origin: &str) -> Result<()> {
-        let response = client
-            .get(format!("{origin}/.well-known/piqueld-ingress"))
-            .send()
-            .await?;
+        let response = client.get(format!("{origin}{PROBE_PATH}")).send().await?;
         if !response.status().is_success() {
             return Err(IngressError::ProbeStatus(response.status()));
         }
