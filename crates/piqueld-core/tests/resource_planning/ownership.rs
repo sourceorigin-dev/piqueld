@@ -8,13 +8,15 @@ use piqueld_core::resource::{
     DesiredNetwork, DesiredService, DesiredVolume, NetworkAttachment, ObservedApplication,
     OwnershipState, Sha256Digest,
 };
-use piqueld_core::{DockerNetworkName, EnvironmentId, InstanceId, Plan};
+use piqueld_core::{DockerNetworkName, InstanceId, Plan};
 
-use super::{application, environment, instance, labels_for, observed, resolutions};
+use super::{
+    application, compile, environment, instance, labels_for, observed, reconcile_plan, resolutions,
+};
 
 #[test]
 fn desired_identity_matrices_reject_non_canonical_resources() {
-    let id = EnvironmentId::parse("app-notes-01").expect("the environment id is valid");
+    let id = environment();
     let instance = instance();
     let network = DesiredNetwork {
         name: DockerNetworkName::parse(
@@ -96,7 +98,7 @@ fn desired_identity_matrices_reject_non_canonical_resources() {
 
 #[test]
 fn ownership_states_classify_labels() {
-    let id = EnvironmentId::parse("app-notes-01").expect("the environment id is valid");
+    let id = environment();
     let instance = instance();
 
     assert_eq!(
@@ -140,9 +142,7 @@ fn ownership_states_classify_labels() {
 #[test]
 fn logical_name_is_an_alias_only_on_the_private_network() {
     let app = application();
-    let mut desired = app
-        .compile_application(&environment(), instance(), &resolutions())
-        .expect("the application compiles");
+    let mut desired = compile(&app);
     let ingress = DockerNetworkName::for_ingress(&environment());
     desired.services[0].networks.push(ingress.clone());
     assert_eq!(
@@ -173,9 +173,7 @@ fn logical_name_is_an_alias_only_on_the_private_network() {
 #[test]
 fn compiled_ownership_carries_the_spec_hash_label() {
     let app = application();
-    let desired = app
-        .compile_application(&environment(), instance(), &resolutions())
-        .expect("the application compiles");
+    let desired = compile(&app);
     let hash = Sha256Digest::parse(desired.spec_hash.clone()).expect("the sha256 digest is valid");
     for network in &desired.networks {
         assert_eq!(
@@ -190,9 +188,7 @@ fn compiled_ownership_carries_the_spec_hash_label() {
 
 #[test]
 fn desired_names_are_checked_while_engine_observations_remain_permissive() {
-    let desired = application()
-        .compile_application(&environment(), instance(), &resolutions())
-        .expect("the application compiles");
+    let desired = compile(&application());
     let mut wire = serde_json::to_value(&desired).expect("the value serializes");
     wire["services"][0]["name"] = "Foreign_Service".into();
     serde_json::from_value::<piqueld_core::ResolvedApplication>(wire)
@@ -217,9 +213,7 @@ fn desired_names_are_checked_while_engine_observations_remain_permissive() {
 fn planner_rejects_wrong_resource_roles_before_use_or_deletion() {
     use piqueld_core::ResourceKind;
     use piqueld_core::resource::SERVICE_LABEL;
-    let desired = application()
-        .compile_application(&environment(), instance(), &resolutions())
-        .expect("the application compiles");
+    let desired = compile(&application());
     for role in [
         ResourceKind::Network,
         ResourceKind::Volume,
@@ -257,12 +251,7 @@ fn planner_rejects_wrong_resource_roles_before_use_or_deletion() {
         );
         assert!(deletion.is_blocked(), "{role:?}");
         if role != ResourceKind::Service {
-            let plan = Plan::from_request(
-                &PlanRequest::Reconcile {
-                    desired: desired.clone(),
-                },
-                &snapshot,
-            );
+            let plan = reconcile_plan(&desired, &snapshot);
             assert!(plan.is_blocked(), "{role:?}");
             assert!(
                 !plan

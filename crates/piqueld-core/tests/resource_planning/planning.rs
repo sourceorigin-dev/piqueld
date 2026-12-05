@@ -3,23 +3,16 @@
 use piqueld_core::manifest::{RolloutOrder, ValidatedRollout as Rollout};
 use piqueld_core::planner::{ActionKind, DiagnosticSeverity, PlanRequest};
 use piqueld_core::resource::{Convergence, ObservedApplication, RuntimeMessage, TaskDiagnostic};
-use piqueld_core::{ApplicationId, EnvironmentId, Plan, parse_toml};
+use piqueld_core::{EnvironmentId, Plan, parse_toml};
 use std::collections::BTreeMap;
 
-use super::{application, environment, instance, observed, resolutions};
+use super::{application, application_id, compile, observed, reconcile_plan};
 
 #[test]
 fn planner_creates_only_supported_runtime_actions() {
     let app = application();
-    let desired = app
-        .compile_application(&environment(), instance(), &resolutions())
-        .expect("the application compiles");
-    let plan = Plan::from_request(
-        &PlanRequest::Reconcile {
-            desired: desired.clone(),
-        },
-        &ObservedApplication::default(),
-    );
+    let desired = compile(&app);
+    let plan = reconcile_plan(&desired, &ObservedApplication::default());
     assert!(
         plan.actions
             .iter()
@@ -66,7 +59,7 @@ fn plan_shows_effective_rollouts_and_warns_about_overlapping_writers() {
         include_str!("../fixtures/manifests/prebuilt.toml")
     ))
     .expect("the toml parses")
-    .normalize(ApplicationId::parse("app-notes-01").expect("the application id is valid"));
+    .normalize(application_id());
     let (explicit, plan) = rollout(&overlapping);
     assert_eq!(
         (explicit.order, explicit.order_source),
@@ -95,7 +88,7 @@ fn automatic_rollback_warns_about_routed_services_without_health_checks() {
     let app = |extra: &str| {
         parse_toml(&format!("{fixture}{extra}"))
             .expect("the toml parses")
-            .normalize(ApplicationId::parse("app-notes-01").expect("the application id is valid"))
+            .normalize(application_id())
     };
     let warnings = |app: &piqueld_core::NormalizedApplication, rollback| {
         let mut plan = Plan::default();
@@ -128,16 +121,9 @@ fn automatic_rollback_warns_about_routed_services_without_health_checks() {
 #[test]
 fn converged_services_need_no_work_and_delete_retains_volumes() {
     let app = application();
-    let desired = app
-        .compile_application(&environment(), instance(), &resolutions())
-        .expect("the application compiles");
+    let desired = compile(&app);
     let observed = observed(&desired);
-    let plan = Plan::from_request(
-        &PlanRequest::Reconcile {
-            desired: desired.clone(),
-        },
-        &observed,
-    );
+    let plan = reconcile_plan(&desired, &observed);
     assert!(!plan.has_mutations());
     let deletion = Plan::from_request(
         &PlanRequest::Delete {
@@ -159,12 +145,7 @@ fn converged_services_need_no_work_and_delete_retains_volumes() {
 
     let mut drifted = observed.clone();
     drifted.services[0].runtime_configuration_matches = false;
-    let drift_plan = Plan::from_request(
-        &PlanRequest::Reconcile {
-            desired: desired.clone(),
-        },
-        &drifted,
-    );
+    let drift_plan = reconcile_plan(&desired, &drifted);
     assert!(
         drift_plan
             .actions
@@ -199,9 +180,7 @@ fn converged_services_need_no_work_and_delete_retains_volumes() {
 #[test]
 fn obsolete_cleanup_is_gated_and_reports_deferred_diagnostics() {
     let app = application();
-    let desired = app
-        .compile_application(&environment(), instance(), &resolutions())
-        .expect("the application compiles");
+    let desired = compile(&app);
     let base = observed(&desired);
     let mut gated = base.clone();
     gated.services[0].convergence = Convergence::Updating;
@@ -213,12 +192,7 @@ fn obsolete_cleanup_is_gated_and_reports_deferred_diagnostics() {
         .labels
         .insert("io.piqueld.service".into(), "web-stale".into());
     gated.services.push(stale);
-    let plan = Plan::from_request(
-        &PlanRequest::Reconcile {
-            desired: desired.clone(),
-        },
-        &gated,
-    );
+    let plan = reconcile_plan(&desired, &gated);
     assert!(
         !plan
             .actions
@@ -245,12 +219,7 @@ fn obsolete_cleanup_is_gated_and_reports_deferred_diagnostics() {
         .labels
         .insert("io.piqueld.service".into(), "web-stale".into());
     converged_with_stale.services.push(stale_ready);
-    let plan = Plan::from_request(
-        &PlanRequest::Reconcile {
-            desired: desired.clone(),
-        },
-        &converged_with_stale,
-    );
+    let plan = reconcile_plan(&desired, &converged_with_stale);
     assert!(
         plan.actions
             .iter()
@@ -264,20 +233,13 @@ fn obsolete_cleanup_is_gated_and_reports_deferred_diagnostics() {
 #[test]
 fn failed_convergence_blocks_with_a_service_update_diagnostic() {
     let app = application();
-    let desired = app
-        .compile_application(&environment(), instance(), &resolutions())
-        .expect("the application compiles");
+    let desired = compile(&app);
     let mut failed = observed(&desired);
     let service = &mut failed.services[0];
     service.convergence = Convergence::Failed;
     service.update_message = RuntimeMessage::new("update paused due to failure of task 1");
     let message = |failed: &ObservedApplication| {
-        let plan = Plan::from_request(
-            &PlanRequest::Reconcile {
-                desired: desired.clone(),
-            },
-            failed,
-        );
+        let plan = reconcile_plan(&desired, failed);
         assert!(plan.is_blocked());
         let diagnostic = plan
             .diagnostics
@@ -317,9 +279,7 @@ fn runtime_messages_are_cleaned_and_capped() {
 
 #[test]
 fn cleanup_plans_are_stable_across_engine_listing_order() {
-    let desired = application()
-        .compile_application(&environment(), instance(), &resolutions())
-        .expect("the application compiles");
+    let desired = compile(&application());
     let mut snapshot = observed(&desired);
     let mut obsolete_names = Vec::new();
     for logical in ["old-z", "old-a"] {
@@ -379,9 +339,7 @@ fn cleanup_plans_are_stable_across_engine_listing_order() {
 
 #[test]
 fn a_volume_attached_from_another_environment_is_owned_by_its_creator() {
-    let mut desired = application()
-        .compile_application(&environment(), instance(), &resolutions())
-        .expect("compile application succeeds");
+    let mut desired = compile(&application());
     let creator = EnvironmentId::parse("env-deleted-01").expect("the value parses");
     let name =
         piqueld_core::DockerVolumeName::parse("piqueld-volume-attached").expect("the value parses");
@@ -395,12 +353,7 @@ fn a_volume_attached_from_another_environment_is_owned_by_its_creator() {
     assert_eq!(desired.services[0].mounts[0].volume_name, name);
     let mut observed = observed(&desired);
     observed.other_volumes = std::mem::take(&mut observed.volumes);
-    let plan = Plan::from_request(
-        &PlanRequest::Reconcile {
-            desired: desired.clone(),
-        },
-        &observed,
-    );
+    let plan = reconcile_plan(&desired, &observed);
     assert!(!plan.has_mutations() && !plan.is_blocked());
 
     observed.other_volumes[0].labels = desired.networks[0].labels.clone();
