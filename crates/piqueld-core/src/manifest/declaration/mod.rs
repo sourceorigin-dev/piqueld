@@ -268,9 +268,12 @@ impl ApplicationSpec {
             invalid
                 .0
                 .into_iter()
-                .filter(|error| match error.path.as_str() {
-                    "branch" => config.branch.is_some(),
-                    _ => config.commit.is_some(),
+                .filter(|error| {
+                    if error.code == ApiErrorCode::GitBranchInvalid {
+                        config.branch.is_some()
+                    } else {
+                        config.commit.is_some()
+                    }
                 })
                 .map(|error| ValidationError {
                     path: format!("{path}.{}", error.path),

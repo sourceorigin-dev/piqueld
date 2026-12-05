@@ -40,6 +40,13 @@ fn combined_definitions(value: &Value, names: &mut BTreeSet<String>) {
                 .into_iter()
                 .flatten()
             {
+                #[cfg_attr(
+                    dylint_lib = "standard_lints",
+                    expect(
+                        string_literal_logic,
+                        reason = "a schema's `$ref` is free text the generator rewrites"
+                    )
+                )]
                 if let Some(name) = member["$ref"]
                     .as_str()
                     .and_then(|reference| reference.strip_prefix("#/definitions/"))
@@ -64,6 +71,13 @@ fn combined_definitions(value: &Value, names: &mut BTreeSet<String>) {
 fn relocate_refs(value: &mut Value) {
     match value {
         Value::Object(object) => {
+            #[cfg_attr(
+                dylint_lib = "standard_lints",
+                expect(
+                    string_literal_logic,
+                    reason = "a schema's `$ref` is free text the generator rewrites"
+                )
+            )]
             if let Some(Value::String(reference)) = object.get_mut("$ref")
                 && let Some(name) = reference.strip_prefix("#/components/schemas/")
             {
