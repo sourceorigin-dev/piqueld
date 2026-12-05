@@ -276,15 +276,18 @@ impl Engine {
             let ready = ready();
             async move {
                 match self.running(container).await {
-                    Ok(true) => ready.await.then_some(Ok(true)),
-                    exited_or_failed => Some(exited_or_failed),
+                    Ok(true) => ready.await.then_some(Ok(Readiness::Ready)),
+                    Ok(false) => Some(Ok(Readiness::Exited)),
+                    Err(error) => Some(Err(error)),
                 }
             }
         })
         .await;
         let failure = match outcome {
-            Some(Ok(true)) => return Ok(()),
-            Some(Ok(false)) => format!("container {container} exited before {what} was ready"),
+            Some(Ok(Readiness::Ready)) => return Ok(()),
+            Some(Ok(Readiness::Exited)) => {
+                format!("container {container} exited before {what} was ready")
+            }
             Some(Err(error)) => return Err(error),
             None => format!("{what} in container {container} was not ready within 60 seconds"),
         };
@@ -296,6 +299,15 @@ impl Engine {
         }
         bail!("{failure}")
     }
+}
+
+/// How [`Engine::wait_until`]'s wait for a container ended before its time
+/// limit.
+enum Readiness {
+    /// What it waited for is ready.
+    Ready,
+    /// The container exited first.
+    Exited,
 }
 
 /// A `unix://` Docker endpoint, reduced to its socket path.
