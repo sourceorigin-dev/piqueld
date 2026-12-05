@@ -225,7 +225,7 @@ async fn saved_configuration_preview_and_deployment_are_separate_even_offline() 
     api.client
         .deploy_environment(&production, 1, None, false)
         .await
-        .expect_err("`` should be rejected");
+        .expect_err("the deploy is rejected");
     api.runtime.set_unavailable(false);
     request.expected_generation = Some(saved.generation);
     let preview = api
@@ -286,7 +286,7 @@ async fn unavailable_observation_does_not_claim_services_are_missing() {
     let accepted = api.deploy().await;
     let id = piqueld_core::EnvironmentId::parse(&accepted.environment_id)
         .expect("the environment id parses");
-    let app = api.store.get(&id).await.expect("the item exists");
+    let app = api.store.get(&id).await.expect("the environment exists");
     let target = api
         .runtime
         .prepare(

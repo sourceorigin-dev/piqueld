@@ -101,7 +101,7 @@ async fn fresh_database_persists_resolved_state_and_deletion_intent() {
         store
             .get(&environment)
             .await
-            .expect("the item exists")
+            .expect("the environment exists")
             .delete_intent()
     );
     drop(store);
@@ -109,9 +109,17 @@ async fn fresh_database_persists_resolved_state_and_deletion_intent() {
     let reopened = Store::open_unsynced(&database)
         .await
         .expect("database reopens");
-    let stored = reopened.get(&environment).await.expect("the item exists");
+    let stored = reopened
+        .get(&environment)
+        .await
+        .expect("the environment exists");
     assert!(stored.delete_intent());
-    assert_eq!(stored.resolved.expect("the resolved is present"), desired);
+    assert_eq!(
+        stored
+            .resolved
+            .expect("the environment has a resolved target"),
+        desired
+    );
     reopened
         .transition_operation(
             &deleted.id,
@@ -177,7 +185,7 @@ async fn replacement_cancels_previous_work_and_retry_reuses_the_failed_operation
         store
             .get(&first.environment_id)
             .await
-            .expect("the item exists")
+            .expect("the environment exists")
             .application
             .application,
         ApplicationTemplate::from(&replacement)

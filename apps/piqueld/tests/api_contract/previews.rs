@@ -484,7 +484,7 @@ async fn previews_permissions_never_widen() {
         .expect("the value is an array")
         .iter()
         .find(|credential| credential["name"] == "agent" && credential["user_id"] == "owner")
-        .expect("the item exists")["id"]
+        .expect("the agent credential is listed")["id"]
         .clone();
     let revoke = serde_json::json!({"action": "revoke_credential", "id": id});
     assert_eq!(f.router.call(&f.owner, "POST", manage, revoke).await.0, 200);

@@ -140,7 +140,7 @@ async fn exec_streams_over_both_transports_and_records_history_without_the_comma
             !event
                 .message
                 .as_deref()
-                .expect("the value is present")
+                .expect("the event has a message")
                 .contains("invite")
         );
     }
@@ -215,7 +215,7 @@ async fn event_stream_replays_after_cursor_and_rejects_pruned_history() {
                 .frame()
                 .await
                 .expect("the frame is present")
-                .expect("the nested value is present");
+                .expect("the frame is readable");
             if let Ok(data) = frame.into_data() {
                 bytes.extend_from_slice(&data);
                 if let Some(end) = bytes.windows(2).position(|window| window == b"\n\n") {

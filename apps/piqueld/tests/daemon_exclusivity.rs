@@ -108,7 +108,10 @@ impl LockProcess {
             .stdout(Stdio::piped())
             .spawn()
             .expect("spawn succeeds");
-        let stdout = child.stdout.take().expect("take succeeds");
+        let stdout = child
+            .stdout
+            .take()
+            .expect("the lock holder's stdout is piped");
         let mut ready = false;
         for line in BufReader::new(stdout).lines() {
             if line.expect("the line is present") == "lock acquired" {

@@ -47,7 +47,7 @@ async fn controller_converges_a_prebuilt_application_through_the_docker_seam() {
             .store
             .get(&harness.environment().await)
             .await
-            .expect("the item exists")
+            .expect("the environment exists")
             .delete_intent()
     );
     harness
@@ -312,7 +312,7 @@ async fn full_scan_records_one_docker_failure_for_overlapping_observers() {
     cancellation.cancel();
     task.await
         .expect("the controller task joins")
-        .expect("the nested value is present");
+        .expect("the controller stops cleanly");
     assert_eq!(recorded().await, 1);
 }
 

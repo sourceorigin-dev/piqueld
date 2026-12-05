@@ -27,7 +27,7 @@ async fn assert_active_repair(docker: &FakeDocker, id: &EnvironmentId) {
             .services
             .iter_mut()
             .find(|service| service.labels.get(APPLICATION_LABEL) == Some(&id.to_string()))
-            .expect("the item exists");
+            .expect("the environment runs a service");
         service.replicas = 9;
         service.convergence = Convergence::Degraded;
     }
@@ -115,7 +115,7 @@ async fn save_and_deploy_are_durable_before_resolution_and_reconcile_reuses_imag
         .store
         .get(&accepted.environment_id)
         .await
-        .expect("the item exists");
+        .expect("the environment exists");
     assert_eq!(stored.application.generation, 1);
     assert!(stored.resolved.is_none());
     harness.finish(&accepted).await;
@@ -142,7 +142,7 @@ async fn save_and_deploy_are_durable_before_resolution_and_reconcile_reuses_imag
             .store
             .get(&accepted.environment_id)
             .await
-            .expect("the item exists")
+            .expect("the environment exists")
             .application
             .generation,
         2
@@ -191,7 +191,7 @@ async fn generations_protect_full_replacement_and_deletion_without_merging() {
     applications
         .delete(&first.environment_id, Some(1))
         .await
-        .expect_err("`` should be rejected");
+        .expect_err("the outdated delete is rejected");
     manifest.spec.services[0].environment.clear();
     let third = harness.apply(manifest.clone(), Some(2)).await;
     assert!(
@@ -199,7 +199,7 @@ async fn generations_protect_full_replacement_and_deletion_without_merging() {
             .store
             .get(&first.environment_id)
             .await
-            .expect("the item exists")
+            .expect("the environment exists")
             .manifest()
             .expect("the manifest builds")
             .spec()
@@ -224,7 +224,7 @@ async fn generations_protect_full_replacement_and_deletion_without_merging() {
     applications
         .deploy(&first.environment_id, None)
         .await
-        .expect_err("`` should be rejected");
+        .expect_err("a deploy during deletion is rejected");
     assert!(matches!(
         applications
             .apply(
@@ -242,7 +242,7 @@ async fn generations_protect_full_replacement_and_deletion_without_merging() {
         .store
         .get(&first.environment_id)
         .await
-        .expect("the item exists");
+        .expect("the environment exists");
     assert_eq!(deleting.application.generation, 4);
     assert!(deleting.delete_intent());
     assert_eq!(
@@ -398,9 +398,9 @@ async fn pending_pulls_do_not_block_other_apps_and_superseded_preparation_is_dis
     let original_target = store
         .get(&original.environment_id)
         .await
-        .expect("the item exists")
+        .expect("the environment exists")
         .resolved
-        .expect("the resolved is present");
+        .expect("the environment has a resolved target");
     slow.spec.services[0].source = piqueld_core::Source::Image {
         image: "ghcr.io/example/slow:1".into(),
     };
@@ -433,7 +433,7 @@ async fn pending_pulls_do_not_block_other_apps_and_superseded_preparation_is_dis
     let pending = store
         .get(&accepted.environment_id)
         .await
-        .expect("the item exists");
+        .expect("the environment exists");
     assert_eq!(pending.application.generation, 2);
     assert_eq!(pending.environment.resolved_generation, Some(1));
     assert_eq!(pending.resolved, Some(original_target));
@@ -463,8 +463,8 @@ async fn pending_pulls_do_not_block_other_apps_and_superseded_preparation_is_dis
     cancellation.cancel();
     controller_task
         .await
-        .expect("the controller task is present")
-        .expect("the nested value is present");
+        .expect("the controller task joins")
+        .expect("the controller stops cleanly");
 }
 
 #[tokio::test]
@@ -496,9 +496,11 @@ async fn saving_preserves_active_images_until_deploy_and_rename_preserves_resour
         .store
         .get(&first.environment_id)
         .await
-        .expect("the item exists");
+        .expect("the environment exists");
     assert!(
-        app.resolved.expect("the resolved is present").services[0]
+        app.resolved
+            .expect("the environment has a resolved target")
+            .services[0]
             .image()
             .as_str()
             .ends_with(&"a".repeat(64))
@@ -512,9 +514,9 @@ async fn saving_preserves_active_images_until_deploy_and_rename_preserves_resour
         .store
         .get(&first.environment_id)
         .await
-        .expect("the item exists")
+        .expect("the environment exists")
         .resolved
-        .expect("the resolved is present");
+        .expect("the environment has a resolved target");
     assert!(
         before.services[0]
             .image()
@@ -543,9 +545,9 @@ async fn saving_preserves_active_images_until_deploy_and_rename_preserves_resour
         .store
         .get(&first.environment_id)
         .await
-        .expect("the item exists")
+        .expect("the environment exists")
         .resolved
-        .expect("the resolved is present");
+        .expect("the environment has a resolved target");
     assert_eq!(after.services, before.services);
     assert_eq!(after.networks, before.networks);
     assert_eq!(after.volumes, before.volumes);
@@ -618,7 +620,7 @@ async fn failed_preparation_preserves_active_repair_and_save_does_not_retry() {
         .store
         .get(&first.environment_id)
         .await
-        .expect("the item exists");
+        .expect("the environment exists");
     assert_eq!(stored.environment.resolved_generation, Some(1));
     let events = harness
         .store
@@ -805,9 +807,9 @@ async fn git_deploy_prepares_before_rollout_and_supersedes_pending_requests() {
         .store
         .get(&first.environment_id)
         .await
-        .expect("the item exists")
+        .expect("the environment exists")
         .resolved
-        .expect("the resolved is present");
+        .expect("the environment has a resolved target");
     assert!(matches!(
         &active.services[0].source,
         ResolvedSource::Git { .. }
@@ -817,10 +819,13 @@ async fn git_deploy_prepares_before_rollout_and_supersedes_pending_requests() {
         let actor = Daemon;
         applications.accept(actor, deploy(), None, true, Some("git-deploy"))
     };
-    let MutationResponse::Operation(accepted) = keyed().await.expect("keyed succeeds") else {
+    let MutationResponse::Operation(accepted) =
+        keyed().await.expect("the keyed deploy is accepted")
+    else {
         panic!("expected operation")
     };
-    let MutationResponse::Operation(replay) = keyed().await.expect("keyed succeeds") else {
+    let MutationResponse::Operation(replay) = keyed().await.expect("the keyed deploy is accepted")
+    else {
         panic!("expected operation")
     };
     assert_eq!(accepted.operation_id, replay.operation_id);
@@ -843,9 +848,9 @@ async fn git_deploy_prepares_before_rollout_and_supersedes_pending_requests() {
             .store
             .get(&first.environment_id)
             .await
-            .expect("the item exists")
+            .expect("the environment exists")
             .resolved
-            .expect("the resolved is present"),
+            .expect("the environment has a resolved target"),
         active
     );
     harness
@@ -989,7 +994,7 @@ async fn topology_change_during_preparation_blocks_promotion_and_mutation() {
             .store
             .get(&operation.environment_id)
             .await
-            .expect("the item exists")
+            .expect("the environment exists")
             .resolved
             .is_none()
     );

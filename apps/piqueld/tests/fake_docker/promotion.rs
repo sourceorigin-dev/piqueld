@@ -43,7 +43,7 @@ impl Shop {
             Some(0),
         ))
         .await
-        .expect("pin succeeds");
+        .expect("the shop saves");
         let application =
             ApplicationId::parse(saved.application_id).expect("the application id parses");
         let environments = harness
@@ -55,7 +55,7 @@ impl Shop {
             environments
                 .iter()
                 .find(|environment| environment.name.as_str() == name)
-                .expect("the item exists")
+                .expect("the environment is listed")
                 .id
                 .clone()
         };
@@ -581,7 +581,7 @@ async fn a_promoted_environment_never_builds_a_deployment_requested_before() {
             .store
             .get(&shop.production)
             .await
-            .expect("the item exists")
+            .expect("the environment exists")
             .environment
             .source
             .promoted_from()
@@ -624,7 +624,7 @@ async fn a_promoted_environment_repairs_the_build_it_runs() {
             .services
             .iter_mut()
             .find(|service| service.labels.get(APPLICATION_LABEL) == Some(&production))
-            .expect("the item exists");
+            .expect("production runs a service");
         let replicas = web.replicas;
         web.replicas = 0;
         web.convergence = Convergence::Degraded;
@@ -672,7 +672,7 @@ async fn a_promoted_environment_never_rolls_out_a_build_prepared_before() {
             .store
             .get(&shop.production)
             .await
-            .expect("the item exists")
+            .expect("the environment exists")
             .resolved
             .is_none()
     );
