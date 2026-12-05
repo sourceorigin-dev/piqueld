@@ -83,6 +83,18 @@ impl Auth {
         );
         Ok(Ceremony { id, options })
     }
+    /// Decodes the passkey response a ceremony's finish request carries,
+    /// failing as invalid when it does not decode.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "a decode error can quote the passkey response"
+    )]
+    fn passkey_response<T: serde::de::DeserializeOwned>(
+        credential: serde_json::Value,
+    ) -> Result<T> {
+        serde_json::from_value(credential)
+            .map_err(|_| AuthError::Invalid("invalid passkey response"))
+    }
     /// Removes and returns a pending ceremony if it is unexpired and bound to the
     /// caller's cookie. Mismatched or expired attempts leave the entry in place.
     async fn consume(&self, id: &str, binding: &str) -> Result<Kind> {
@@ -195,10 +207,6 @@ impl Auth {
     /// account adding a passkey to itself gets no token. A link that can no
     /// longer be redeemed, e.g. used concurrently, is invalid; a caller signed
     /// out since the start is unauthorized.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "a decode error can quote the passkey response, and the answer to a bad assertion is deliberately uniform"
-    )]
     pub(crate) async fn registration_finish(
         &self,
         input: CeremonyFinish,
@@ -219,8 +227,7 @@ impl Auth {
         if invitation.is_none() && own.is_none_or(|own| own.id != user.id) {
             return Err(AuthError::Unauthorized);
         }
-        let response = serde_json::from_value(input.credential)
-            .map_err(|_| AuthError::Invalid("invalid passkey response"))?;
+        let response = Self::passkey_response(input.credential)?;
         let credential = self
             .0
             .webauthn
@@ -286,10 +293,6 @@ impl Auth {
     }
     /// Verifies a login assertion against the stored passkey identified by the
     /// response's user handle and credential ID, then opens a browser session.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "a decode error can quote the passkey response, and the answer to a bad assertion is deliberately uniform"
-    )]
     pub(crate) async fn login_finish(
         &self,
         input: CeremonyFinish,
@@ -299,11 +302,14 @@ impl Auth {
         let Kind::Login(mut state) = self.consume(&input.id, binding).await? else {
             return Err(AuthError::stale_ceremony());
         };
-        let response: PublicKeyCredential = serde_json::from_value(input.credential)
-            .map_err(|_| AuthError::Invalid("invalid passkey response"))?;
+        let response: PublicKeyCredential = Self::passkey_response(input.credential)?;
         let handle = response
             .get_user_unique_id()
             .ok_or(AuthError::Unauthorized)?;
+        #[expect(
+            clippy::map_err_ignore,
+            reason = "the answer to a bad assertion is deliberately uniform"
+        )]
         let user_id = std::str::from_utf8(handle).map_err(|_| AuthError::Unauthorized)?;
         let credential_id = super::URL_SAFE_NO_PAD.encode(response.get_credential_id());
         let (token, session) = Self::browser_session(Some(now_secs()))?;
@@ -397,10 +403,6 @@ impl Auth {
     }
     /// Verifies the assertion started by [`Self::reauthenticate_start`] and
     /// marks the same browser session fresh. It issues no new session.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "a decode error can quote the passkey response, and the answer to a bad assertion is deliberately uniform"
-    )]
     pub(crate) async fn reauthenticate_finish(
         &self,
         input: CeremonyFinish,
@@ -419,8 +421,7 @@ impl Auth {
         if caller.credential_id != credential_id {
             return Err(AuthError::stale_ceremony());
         }
-        let response: PublicKeyCredential = serde_json::from_value(input.credential)
-            .map_err(|_| AuthError::Invalid("invalid passkey response"))?;
+        let response: PublicKeyCredential = Self::passkey_response(input.credential)?;
         let passkey_id = super::URL_SAFE_NO_PAD.encode(response.get_credential_id());
         let verify = self.assertion(&mut state, &response);
         let store = &self.0.store;
