@@ -15,7 +15,7 @@ use piqueld_core::wait;
 use serde::Deserialize;
 
 use crate::Workspace;
-use crate::process::{checked_stdout, exit_code};
+use crate::process::{exit_code, stdout};
 
 /// How long a release waits for its version pull request to merge, or for
 /// the release checks' run to appear.
@@ -262,13 +262,13 @@ impl Release<'_> {
         };
         self.merge(number).await?;
         let root = self.workspace.root();
-        let output = Command::new("gh")
-            .args(["pr", "view", &number.to_string()])
-            .args(["--json", "mergeCommit", "--jq", ".mergeCommit.oid"])
-            .current_dir(root)
-            .output()
-            .context("run gh pr view")?;
-        let merge_commit = checked_stdout("gh pr view", output)?;
+        let merge_commit = stdout(
+            "gh pr view",
+            Command::new("gh")
+                .args(["pr", "view", &number.to_string()])
+                .args(["--json", "mergeCommit", "--jq", ".mergeCommit.oid"])
+                .current_dir(root),
+        )?;
         Workspace::git(root, &["fetch", "origin", "main"])?;
         Workspace::git(root, &["merge", "--ff-only", &merge_commit])?;
         let merged = self.workspace.version()?;
@@ -283,15 +283,14 @@ impl Release<'_> {
     /// The pull request from [`Self::branch`] that isn't closed, if any.
     fn pull_request(&self) -> Result<Option<PullRequest>> {
         let branch = self.branch();
-        let output = Command::new("gh")
-            .args(["pr", "list", "--head", &branch, "--state", "all"])
-            .args(["--json", "number,state"])
-            .current_dir(self.workspace.root())
-            .output()
-            .context("run gh pr list")?;
-        let pull_requests: Vec<PullRequest> =
-            serde_json::from_str(&checked_stdout("gh pr list", output)?)
-                .context("parse gh pr list")?;
+        let pull_requests: Vec<PullRequest> = serde_json::from_str(&stdout(
+            "gh pr list",
+            Command::new("gh")
+                .args(["pr", "list", "--head", &branch, "--state", "all"])
+                .args(["--json", "number,state"])
+                .current_dir(self.workspace.root()),
+        )?)
+        .context("parse gh pr list")?;
         Ok(pull_requests
             .into_iter()
             .find(|pull_request| pull_request.state != PullRequestState::Closed))
@@ -318,13 +317,13 @@ impl Release<'_> {
             "## What and why\n\nSets the workspace version to {version}, in `Cargo.toml`, `Cargo.lock` and piqueld.dev's footer, to release it. `just release` opened this pull request, and releases its merge commit once it merges.\n\n## Checklist\n\n- [x] The feature reaches each surface in `AGENTS.md` it applies to,\n      documentation included, with its reverse states. A version changes none.\n\n## Testing\n\n`just release` runs the release checks on the merge commit before it publishes {version}.\n",
             version = self.version
         );
-        let output = Command::new("gh")
-            .args(["pr", "create", "--base", "main", "--head", &branch])
-            .args(["--title", &title, "--body", &body])
-            .current_dir(root)
-            .output()
-            .context("run gh pr create")?;
-        let url = checked_stdout("gh pr create", output)?;
+        let url = stdout(
+            "gh pr create",
+            Command::new("gh")
+                .args(["pr", "create", "--base", "main", "--head", &branch])
+                .args(["--title", &title, "--body", &body])
+                .current_dir(root),
+        )?;
         println!("opened {url}");
         self.pull_request()?
             .map(|pull_request| pull_request.number)
@@ -346,12 +345,10 @@ impl Release<'_> {
         let bumped = bump.manifest(&text)?;
         let site = root.join("apps/site/index.html");
         let page = fs::read_to_string(&site).with_context(|| format!("read {}", site.display()))?;
-        let output = Command::new("date")
-            .arg("+%B %Y")
-            .env("LC_ALL", "C")
-            .output()
-            .context("run date")?;
-        let month = checked_stdout("date", output)?;
+        let month = stdout(
+            "date",
+            Command::new("date").arg("+%B %Y").env("LC_ALL", "C"),
+        )?;
         let footer = bump.footer(&page, &month)?;
         fs::write(&manifest, bumped).with_context(|| format!("write {}", manifest.display()))?;
         fs::write(&site, footer).with_context(|| format!("write {}", site.display()))?;
@@ -373,14 +370,13 @@ impl Release<'_> {
 
     /// Pull request `number`'s state.
     fn state(&self, number: u64) -> Result<PullRequestState> {
-        let output = Command::new("gh")
-            .args(["pr", "view", &number.to_string(), "--json", "number,state"])
-            .current_dir(self.workspace.root())
-            .output()
-            .context("run gh pr view")?;
-        let pull_request: PullRequest =
-            serde_json::from_str(&checked_stdout("gh pr view", output)?)
-                .context("parse gh pr view")?;
+        let pull_request: PullRequest = serde_json::from_str(&stdout(
+            "gh pr view",
+            Command::new("gh")
+                .args(["pr", "view", &number.to_string(), "--json", "number,state"])
+                .current_dir(self.workspace.root()),
+        )?)
+        .context("parse gh pr view")?;
         Ok(pull_request.state)
     }
 
@@ -390,12 +386,12 @@ impl Release<'_> {
         if self.state(number)? == PullRequestState::Merged {
             return Ok(());
         }
-        let output = Command::new("gh")
-            .args(["pr", "merge", &number.to_string()])
-            .current_dir(self.workspace.root())
-            .output()
-            .context("run gh pr merge")?;
-        checked_stdout("gh pr merge", output)?;
+        stdout(
+            "gh pr merge",
+            Command::new("gh")
+                .args(["pr", "merge", &number.to_string()])
+                .current_dir(self.workspace.root()),
+        )?;
         println!("added #{number} to the merge queue; waiting for it to merge");
         wait::poll_until(WAIT, POLL, || async {
             match self.state(number) {
@@ -457,15 +453,16 @@ impl Release<'_> {
     /// The release checks' runs on `commit`, newest first, of the event
     /// `event` that started them, or any.
     fn release_check_runs(&self, commit: &str, event: Option<&str>) -> Result<Vec<WorkflowRun>> {
-        let output = Command::new("gh")
-            .args(["run", "list", "--workflow", "release-checks.yml"])
-            .args(["--commit", commit])
-            .args(event.map(|event| ["--event", event]).into_iter().flatten())
-            .args(["--json", "databaseId,conclusion"])
-            .current_dir(self.workspace.root())
-            .output()
-            .context("run gh run list")?;
-        serde_json::from_str(&checked_stdout("gh run list", output)?).context("parse gh run list")
+        serde_json::from_str(&stdout(
+            "gh run list",
+            Command::new("gh")
+                .args(["run", "list", "--workflow", "release-checks.yml"])
+                .args(["--commit", commit])
+                .args(event.map(|event| ["--event", event]).into_iter().flatten())
+                .args(["--json", "databaseId,conclusion"])
+                .current_dir(self.workspace.root()),
+        )?)
+        .context("parse gh run list")
     }
 
     /// Starts the release checks on `main` at `commit` and returns their run.
@@ -476,12 +473,12 @@ impl Release<'_> {
     async fn start_release_checks(&self, commit: &str) -> Result<WorkflowRun> {
         let before = self.release_check_runs(commit, Some(DISPATCH))?.len();
         self.ensure_main_at(commit)?;
-        let output = Command::new("gh")
-            .args(["workflow", "run", "release-checks.yml", "--ref", "main"])
-            .current_dir(self.workspace.root())
-            .output()
-            .context("run gh workflow run")?;
-        checked_stdout("gh workflow run", output)?;
+        stdout(
+            "gh workflow run",
+            Command::new("gh")
+                .args(["workflow", "run", "release-checks.yml", "--ref", "main"])
+                .current_dir(self.workspace.root()),
+        )?;
         println!("started the release checks on {commit}");
         wait::poll_until(WAIT, POLL, || async {
             match self.release_check_runs(commit, Some(DISPATCH)) {
@@ -525,18 +522,18 @@ impl Release<'_> {
     /// The number of the open GitHub milestone named `title`, if any.
     fn milestone(&self, title: &str) -> Result<Option<u64>> {
         let query = format!(".[] | select(.title == \"{title}\") | .number");
-        let output = Command::new("gh")
-            .args([
-                "api",
-                "--paginate",
-                "repos/{owner}/{repo}/milestones",
-                "--jq",
-                &query,
-            ])
-            .current_dir(self.workspace.root())
-            .output()
-            .context("run gh api")?;
-        let number = checked_stdout("gh api", output)?;
+        let number = stdout(
+            "gh api",
+            Command::new("gh")
+                .args([
+                    "api",
+                    "--paginate",
+                    "repos/{owner}/{repo}/milestones",
+                    "--jq",
+                    &query,
+                ])
+                .current_dir(self.workspace.root()),
+        )?;
         Ok(if number.is_empty() {
             None
         } else {

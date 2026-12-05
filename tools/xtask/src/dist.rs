@@ -17,7 +17,7 @@ use anyhow::{Context, Result};
 use piqueld_client::version::{Channel, Feed, REPOSITORY_URL, Version};
 
 use crate::Workspace;
-use crate::process::{checked_stdout, exit_code};
+use crate::process::{exit_code, stdout};
 
 /// The Rust target the release binaries build for.
 const TARGET: &str = "x86_64-unknown-linux-musl";
@@ -127,11 +127,7 @@ impl Archive {
     /// returns its trimmed output.
     fn run(&self, command: &mut Command) -> Result<String> {
         let name = command.get_program().to_string_lossy().into_owned();
-        let output = command
-            .current_dir(&self.dist)
-            .output()
-            .with_context(|| format!("run {name}"))?;
-        checked_stdout(&name, output)
+        stdout(&name, command.current_dir(&self.dist))
     }
 }
 
@@ -200,15 +196,14 @@ impl Workspace {
         if channel != Some(Channel::Nightly) {
             return Ok(version.to_string());
         }
-        let output = Command::new("date")
-            .args([
+        let time = stdout(
+            "date",
+            Command::new("date").args([
                 "--utc",
                 &format!("--date=@{committed_at}"),
                 "+%Y%m%dT%H%M%S",
-            ])
-            .output()
-            .context("run date")?;
-        let time = checked_stdout("date", output)?;
+            ]),
+        )?;
         Ok(format!("{}-nightly.{time}", version.next_minor()))
     }
 }
