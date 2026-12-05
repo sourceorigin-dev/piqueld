@@ -1,7 +1,8 @@
 //! An environment's deployment history, polled while its tab is shown.
 use super::PAGE;
 use crate::application::Tab;
-use crate::browser::management::timeline::{RunningDeployment, duration};
+use crate::browser::format::duration;
+use crate::browser::management::timeline::RunningDeployment;
 use crate::browser::management::{EditorContext, editor};
 use crate::browser::ui::{Icon, Tone, empty, load_older, loading, operation_badge, when};
 use crate::browser::{Alive, ClientErrorExt, document_hidden, live_row};

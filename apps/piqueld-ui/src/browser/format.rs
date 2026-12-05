@@ -1,6 +1,7 @@
 //! Human-readable time formatting for browser views.
 use leptos::wasm_bindgen::JsValue;
-use piqueld_client::observability::Age;
+use piqueld_client::observability::{Age, Elapsed};
+use std::time::Duration;
 
 /// The current time in Unix milliseconds.
 #[expect(
@@ -21,6 +22,11 @@ pub(super) fn timestamp(milliseconds: i64) -> String {
 /// Local time of day, `HH:MM:SS`.
 pub(super) fn clock(milliseconds: i64) -> String {
     date(milliseconds).clock()
+}
+
+/// A duration of `milliseconds` as people read it, such as `3.2 s`.
+pub(super) fn duration(milliseconds: u64) -> String {
+    Elapsed(Duration::from_millis(milliseconds)).to_string()
 }
 
 /// Compact age such as "4 min ago" or "in 3 d"; from a week on, the date.
