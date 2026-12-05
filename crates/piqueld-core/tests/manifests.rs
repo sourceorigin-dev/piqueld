@@ -480,19 +480,6 @@ fn registry_host_case_is_canonicalized_and_ipv6_is_rejected() {
     assert!(has_code(&error, ApiErrorCode::ImageInvalid));
 }
 
-#[test]
-fn docker_hub_shorthands_are_accepted() {
-    for reference in [
-        "nginx:1",
-        "docker.io/library/nginx:1",
-        "index.docker.io/library/nginx:1",
-        "library/nginx:1",
-    ] {
-        let source = valid_manifest("notes").replace("ghcr.io/example/notes:1", reference);
-        assert!(parse_toml(&source).is_ok(), "reference {reference}");
-    }
-}
-
 /// Each environment entry is checked by key and value; errors quote the key.
 #[test]
 fn environment_entries_are_checked_and_errors_quote_the_key() {
@@ -1057,22 +1044,6 @@ fn normalized_deserialization_revalidates_and_canonicalizes_configuration() {
     let error = serde_json::from_value::<NormalizedApplication>(wire)
         .expect_err("the normalized application is rejected");
     assert!(error.to_string().contains("mount"), "{error}");
-}
-
-#[test]
-fn image_repository_rejects_invalid_internal_bytes() {
-    for image in ["a!a", "aAa", "aéa", "a💥a", "example/a+a", "example/a___a"] {
-        assert!(
-            piqueld_core::ImageReference::parse(image).is_err(),
-            "{image}"
-        );
-    }
-    for image in ["a.a", "a_a", "a__a", "a---a", "example/a-b:latest"] {
-        assert!(
-            piqueld_core::ImageReference::parse(image).is_ok(),
-            "{image}"
-        );
-    }
 }
 
 proptest! {

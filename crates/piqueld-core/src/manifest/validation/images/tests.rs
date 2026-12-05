@@ -13,6 +13,13 @@ const SHA256: &str = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef012
 const CORPUS: &[(&str, Option<&str>)] = &[
     ("nginx", Some("docker.io/library/nginx")),
     ("nginx:1.27", Some("docker.io/library/nginx")),
+    ("library/nginx:1", Some("docker.io/library/nginx")),
+    ("docker.io/library/nginx:1", Some("docker.io/library/nginx")),
+    (
+        "index.docker.io/library/nginx:1",
+        Some("docker.io/library/nginx"),
+    ),
+    ("INDEX.DOCKER.IO/alpine:3", Some("docker.io/library/alpine")),
     ("user/app:v_1.2-3", Some("docker.io/user/app")),
     ("index.docker.io/nginx", Some("docker.io/library/nginx")),
     (
@@ -21,6 +28,11 @@ const CORPUS: &[(&str, Option<&str>)] = &[
     ),
     ("GHCR.io/org/app:v1", Some("ghcr.io/org/app")),
     ("LOCALHOST/notes:1", Some("localhost/notes")),
+    ("a.a", Some("docker.io/library/a.a")),
+    ("a_a", Some("docker.io/library/a_a")),
+    ("a__a", Some("docker.io/library/a__a")),
+    ("a---a", Some("docker.io/library/a---a")),
+    ("example/a-b:latest", Some("docker.io/example/a-b")),
     ("localhost:5000/app@{sha256}", Some("localhost:5000/app")),
     ("registry:5000/team/app", Some("registry:5000/team/app")),
     ("nginx:1.27@{sha256}", Some("docker.io/library/nginx")),
@@ -58,6 +70,12 @@ const CORPUS: &[(&str, Option<&str>)] = &[
     ("-ghcr.io/app", None),
     ("[::1]:5000/app", None),
     ("user:pass@ghcr.io/app", None),
+    ("a!a", None),
+    ("aAa", None),
+    ("aéa", None),
+    ("a💥a", None),
+    ("example/a+a", None),
+    ("example/a___a", None),
 ];
 
 /// The corpus, with [`SHA256`] substituted, plus references at each length
