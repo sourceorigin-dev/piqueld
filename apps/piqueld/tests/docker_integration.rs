@@ -25,7 +25,8 @@ use git_fixture::GitBuildFixture;
 use piqueld::application::RuntimeBoundary;
 use piqueld_core::manifest::ValidatedHealthCheck;
 use piqueld_core::resource::{
-    DesiredNetwork, DesiredService, DesiredVolume, ObservedService, ResolvedSource,
+    DesiredNetwork, DesiredService, DesiredVolume, ObservedApplication, ObservedService,
+    ResolvedSource,
 };
 use piqueld_core::wait;
 use piqueld_core::{ApplicationId, EnvironmentId, InstanceId};
@@ -97,6 +98,37 @@ impl IsolatedDocker {
         .unwrap_or_else(|| panic!("failed to ensure Docker service: {refused:?}"));
     }
 
+    /// What the Engine runs for environment `id`.
+    async fn observe(&self, id: &EnvironmentId) -> ObservedApplication {
+        self.docker
+            .observe(id)
+            .await
+            .expect("the Engine observes the environment")
+    }
+
+    /// Runs the `docker` CLI with `args` against the Engine, and returns its
+    /// trimmed standard output.
+    fn cli(&self, args: &[&str]) -> String {
+        let output = std::process::Command::new("docker")
+            .arg("--host")
+            .arg(format!("unix://{}", self.socket.display()))
+            .args(args)
+            .output()
+            .expect("the docker CLI runs");
+        String::from_utf8(output.stdout)
+            .expect("the bytes are utf-8")
+            .trim()
+            .to_owned()
+    }
+
+    /// The digest reference `reference` resolves to.
+    async fn resolve_image(&self, reference: &str) -> String {
+        self.docker
+            .resolve_image(reference)
+            .await
+            .expect("the image reference resolves")
+    }
+
     /// A Bollard client of the same Engine, bypassing the adapter.
     fn raw(&self) -> bollard::Docker {
         bollard::Docker::connect_with_unix(
@@ -105,6 +137,47 @@ impl IsolatedDocker {
             bollard::API_DEFAULT_VERSION,
         )
         .expect("connect with unix succeeds")
+    }
+
+    /// Builds an Alpine Dockerfile as `owner`, and checks its provenance
+    /// names the Engine's platform, no builder, and the pinned base image.
+    async fn assert_build_provenance(&self, owner: &InstanceId) {
+        let context = tempfile::tempdir().expect("the temporary directory is created");
+        std::fs::write(
+            context.path().join("Dockerfile"),
+            "FROM alpine:3.20\nCMD [\"sleep\", \"3600\"]\n",
+        )
+        .expect("the Dockerfile is written");
+        let provenance = self
+            .docker
+            .build_image(
+                &piqueld_docker::ImageBuild {
+                    owner,
+                    dockerfile: context.path().join("Dockerfile"),
+                    context: context.path().to_owned(),
+                    args: &BTreeMap::new(),
+                    target: None,
+                    priority: piqueld_docker::BuildPriority::Environment,
+                    unavailable: piqueld_core::build_machine::WhenUnavailable::Fail,
+                },
+                None,
+            )
+            .await
+            .expect("the image builds")
+            .provenance;
+        assert_eq!(
+            provenance.platform,
+            self.cli(&["version", "--format", "{{.Server.Os}}/{{.Server.Arch}}"])
+        );
+        assert_eq!(provenance.builder, None);
+        assert!(
+            matches!(
+                &provenance.base_images[..],
+                [image] if image.as_str().starts_with("alpine:3.20@sha256:")
+            ),
+            "{:?}",
+            provenance.base_images
+        );
     }
 
     /// Applies `request`'s plans until nothing is left to do: each environment
@@ -135,7 +208,7 @@ impl IsolatedDocker {
                 tokio::time::Instant::now() < deadline,
                 "{id} did not converge"
             );
-            let observed = self.docker.observe(&id).await.expect("observe succeeds");
+            let observed = self.observe(&id).await;
             let request = match request {
                 PlanRequest::Reconcile { desired } => PlanRequest::Reconcile {
                     desired: desired.clone().with_links(links, &observed),
@@ -218,11 +291,7 @@ impl IsolatedDocker {
         &self,
         desired: &piqueld_core::ResolvedApplication,
     ) -> Vec<(String, String)> {
-        let observed = self
-            .docker
-            .observe(&desired.id)
-            .await
-            .expect("observe succeeds");
+        let observed = self.observe(&desired.id).await;
         let revoked = observed
             .revoked_links(
                 &desired.instance_id,
@@ -238,11 +307,7 @@ impl IsolatedDocker {
                 .await
                 .expect("detach network succeeds");
         }
-        let observed = self
-            .docker
-            .observe(&desired.id)
-            .await
-            .expect("observe succeeds");
+        let observed = self.observe(&desired.id).await;
         assert!(
             observed.services.iter().all(|service| desired
                 .services
@@ -275,7 +340,7 @@ impl SwarmScenario {
             .ensure_network(&network)
             .await
             .expect("ensure network succeeds");
-        let observed = engine.docker.observe(app).await.expect("observe succeeds");
+        let observed = engine.observe(app).await;
         assert!(
             observed.networks[0].runtime_configuration_matches,
             "a network created by piqueld must match Docker's inspected representation"
@@ -337,10 +402,8 @@ impl SwarmScenario {
     /// How Docker runs `service` now, if it exists.
     async fn observed_service(&self, service: &DesiredService) -> Option<ObservedService> {
         self.engine
-            .docker
             .observe(&self.environment.app)
             .await
-            .expect("observe succeeds")
             .services
             .into_iter()
             .find(|observed| observed.name == service.name.as_str())
@@ -406,13 +469,7 @@ impl SwarmScenario {
             .collect::<Vec<_>>();
         assert_eq!(remaining, [self.service.files[0].config_name.to_string()]);
         assert_eq!(
-            self.engine
-                .docker
-                .observe(&self.environment.app)
-                .await
-                .expect("observe succeeds")
-                .services[0]
-                .files,
+            self.engine.observe(&self.environment.app).await.services[0].files,
             self.service
                 .files
                 .iter()
@@ -610,12 +667,7 @@ impl SwarmScenario {
     async fn add_http_service(&self) -> DesiredService {
         let mut http_service = self.derived_service("http");
         let reference = "traefik/whoami:v1.11.0";
-        let image = self
-            .engine
-            .docker
-            .resolve_image(reference)
-            .await
-            .expect("resolve image succeeds");
+        let image = self.engine.resolve_image(reference).await;
         http_service.source =
             ResolvedSource::parse_image(reference, image).expect("the image source parses");
         http_service.command = Vec::new();
@@ -633,10 +685,6 @@ impl SwarmScenario {
         http_service
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "A long end-to-end scenario; rustfmt wraps its expect messages."
-    )]
     async fn assert_healthchecks(&self, http_service: &DesiredService) {
         let web = self
             .observed_service(&self.service)
@@ -679,7 +727,11 @@ impl SwarmScenario {
             });
             assert_eq!(observed.drift(service), [] as [&str; 0]);
         }
+    }
 
+    /// Pruning health probe configs keeps the one `http_service` mounts and
+    /// another installation's, and removes this installation's stale ones.
+    async fn assert_health_probes_pruned(&self, http_service: &DesiredService) {
         let spec = self
             .docker_api("GET", &format!("/services/{}", http_service.name))
             .await;
@@ -1211,12 +1263,7 @@ impl SwarmScenario {
             .expect("remove service succeeds");
         let removed = [self.service.name.as_str(), http_service.name.as_str()];
         eventually(Duration::from_mins(1), POLL, async || {
-            let observed = self
-                .engine
-                .docker
-                .observe(&self.environment.app)
-                .await
-                .expect("observe succeeds");
+            let observed = self.engine.observe(&self.environment.app).await;
             (!observed
                 .services
                 .iter()
@@ -1244,12 +1291,7 @@ impl SwarmScenario {
         .await
         .unwrap_or_else(|| panic!("network task cleanup timed out: {in_use:?}"));
         eventually(Duration::from_mins(1), POLL, async || {
-            let observed = self
-                .engine
-                .docker
-                .observe(&self.environment.app)
-                .await
-                .expect("observe succeeds");
+            let observed = self.engine.observe(&self.environment.app).await;
             (!observed
                 .networks
                 .iter()
@@ -1258,12 +1300,7 @@ impl SwarmScenario {
         })
         .await
         .expect("the network is removed");
-        let retained = self
-            .engine
-            .docker
-            .observe(&self.environment.app)
-            .await
-            .expect("observe succeeds");
+        let retained = self.engine.observe(&self.environment.app).await;
         assert!(
             retained
                 .volumes
@@ -1303,6 +1340,7 @@ async fn swarm_init_create_replica_drift_restart_jobs_delete_and_volume_retentio
     scenario.assert_exec().await;
     let http_service = scenario.add_http_service().await;
     scenario.assert_healthchecks(&http_service).await;
+    scenario.assert_health_probes_pruned(&http_service).await;
     scenario.scale_and_reconnect().await;
     scenario.assert_idempotence_and_repair_drift().await;
     scenario.run_jobs().await;
@@ -1316,10 +1354,6 @@ async fn swarm_init_create_replica_drift_restart_jobs_delete_and_volume_retentio
 
 #[tokio::test]
 #[ignore = "requires an isolated privileged Docker Engine"]
-#[expect(
-    clippy::too_many_lines,
-    reason = "A long end-to-end scenario; rustfmt wraps its expect messages."
-)]
 async fn git_build_runs_as_a_local_swarm_image() {
     let engine = IsolatedDocker::from_env().await;
     let docker = &engine.docker;
@@ -1356,10 +1390,7 @@ async fn git_build_runs_as_a_local_swarm_image() {
         .ensure_network(&target.networks[0])
         .await
         .expect("ensure network succeeds");
-    let observed = docker
-        .observe(&environment)
-        .await
-        .expect("observe succeeds");
+    let observed = engine.observe(&environment).await;
     assert!(observed.networks[0].runtime_configuration_matches);
     docker
         .ensure_network(&target.networks[0])
@@ -1367,10 +1398,7 @@ async fn git_build_runs_as_a_local_swarm_image() {
         .expect("ensure network succeeds");
     engine.ensure_service_eventually(&target.services[0]).await;
     eventually(Duration::from_mins(1), POLL, async || {
-        let observed = docker
-            .observe(&environment)
-            .await
-            .expect("observe succeeds");
+        let observed = engine.observe(&environment).await;
         observed
             .services
             .iter()
@@ -1397,17 +1425,14 @@ async fn git_build_runs_as_a_local_swarm_image() {
     let other = InstanceId::parse("another-installation").expect("the instance id parses");
     let image = built().await.expect("the build is listed by its ID");
     assert!(image.built_by(&owner) && !image.built_by(&other));
-    let tags = std::process::Command::new("docker")
-        .arg("--host")
-        .arg(format!("unix://{}", engine.socket.display()))
-        .args(["image", "inspect", "--format", "{{json .RepoTags}}"])
-        .arg(id.as_str())
-        .output()
-        .expect("output succeeds");
     assert_eq!(
-        String::from_utf8(tags.stdout)
-            .expect("the bytes are utf-8")
-            .trim(),
+        engine.cli(&[
+            "image",
+            "inspect",
+            "--format",
+            "{{json .RepoTags}}",
+            id.as_str()
+        ]),
         format!(
             r#"["piqueld-build/{owner}:{}"]"#,
             id.as_str().trim_start_matches("sha256:")
@@ -1428,49 +1453,7 @@ async fn git_build_runs_as_a_local_swarm_image() {
         .expect("remove image succeeds");
     assert!(built().await.is_none());
 
-    let context = tempfile::tempdir().expect("the temporary directory is created");
-    std::fs::write(
-        context.path().join("Dockerfile"),
-        "FROM alpine:3.20\nCMD [\"sleep\", \"3600\"]\n",
-    )
-    .expect("the Dockerfile is written");
-    let provenance = docker
-        .build_image(
-            &piqueld_docker::ImageBuild {
-                owner: &owner,
-                dockerfile: context.path().join("Dockerfile"),
-                context: context.path().to_owned(),
-                args: &BTreeMap::new(),
-                target: None,
-                priority: piqueld_docker::BuildPriority::Environment,
-                unavailable: piqueld_core::build_machine::WhenUnavailable::Fail,
-            },
-            None,
-        )
-        .await
-        .expect("the image builds")
-        .provenance;
-    let engine_platform = std::process::Command::new("docker")
-        .arg("--host")
-        .arg(format!("unix://{}", engine.socket.display()))
-        .args(["version", "--format", "{{.Server.Os}}/{{.Server.Arch}}"])
-        .output()
-        .expect("output succeeds");
-    assert_eq!(
-        provenance.platform,
-        String::from_utf8(engine_platform.stdout)
-            .expect("the bytes are utf-8")
-            .trim()
-    );
-    assert_eq!(provenance.builder, None);
-    assert!(
-        matches!(
-            &provenance.base_images[..],
-            [image] if image.as_str().starts_with("alpine:3.20@sha256:")
-        ),
-        "{:?}",
-        provenance.base_images
-    );
+    engine.assert_build_provenance(&owner).await;
 }
 
 /// Compiles the application `name` with image `services`, resolved through
@@ -1522,26 +1505,14 @@ fn compile_images(
 /// link detaches the exporter and removes the network.
 #[tokio::test]
 #[ignore = "requires an isolated privileged Docker Engine"]
-#[expect(
-    clippy::too_many_lines,
-    reason = "A long end-to-end scenario; rustfmt wraps its expect messages."
-)]
 async fn links_reach_only_the_imported_service_until_removed() {
     use piqueld_core::links::Link;
     use piqueld_core::{PlanRequest, ServiceName};
     let engine = IsolatedDocker::from_env().await;
     let suffix = &uuid::Uuid::now_v7().simple().to_string()[..12];
     let exporter_name = format!("auth-{suffix}");
-    let whoami = engine
-        .docker
-        .resolve_image("traefik/whoami:v1.10")
-        .await
-        .expect("resolve image succeeds");
-    let alpine = engine
-        .docker
-        .resolve_image("alpine:3.20")
-        .await
-        .expect("resolve image succeeds");
+    let whoami = engine.resolve_image("traefik/whoami:v1.10").await;
+    let alpine = engine.resolve_image("alpine:3.20").await;
     let images = BTreeMap::from([("traefik/whoami:v1.10", whoami), ("alpine:3.20", alpine)]);
     let compile = |name: &str, services: serde_json::Value| compile_images(name, services, &images);
     let exporter = compile(
@@ -1606,10 +1577,8 @@ async fn links_reach_only_the_imported_service_until_removed() {
         [(api.name.to_string(), network.to_string())]
     );
     while engine
-        .docker
         .observe(&importer.id)
         .await
-        .expect("observe succeeds")
         .networks
         .iter()
         .any(|observed| observed.name == network.as_str())
@@ -1619,11 +1588,7 @@ async fn links_reach_only_the_imported_service_until_removed() {
         wait::pause(Duration::from_millis(500)).await;
         engine.converge(&reconcile(&importer), &[]).await;
     }
-    let observed = engine
-        .docker
-        .observe(&exporter.id)
-        .await
-        .expect("observe succeeds");
+    let observed = engine.observe(&exporter.id).await;
     assert_eq!(observed.linked_networks, []);
     assert!(observed.services.iter().all(|service| {
         service

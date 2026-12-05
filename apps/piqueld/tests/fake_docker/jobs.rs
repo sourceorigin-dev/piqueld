@@ -108,7 +108,7 @@ async fn jobs_of_a_deployment_stopped_before_them_still_reach_their_dependencies
         2,
         "the migration's dependencies run"
     );
-    let observed = harness.docker.observe(id).await.expect("observe succeeds");
+    let observed = harness.observe(id).await;
     assert!(
         observed
             .services
