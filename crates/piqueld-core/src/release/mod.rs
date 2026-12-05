@@ -8,7 +8,6 @@ use crate::manifest::{
 use crate::resource::{ResolvedApplication, ResolvedSource, Sha256Digest};
 use crate::{EnvironmentName, GitCommit, ServiceName};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use utoipa::ToSchema;
 
@@ -163,8 +162,7 @@ impl Release {
             sources: &self.sources,
         })
         .expect("release fields and string-keyed maps are JSON-compatible");
-        Sha256Digest::parse(format!("sha256:{:x}", Sha256::digest(bytes)))
-            .expect("a SHA-256 digest is 64 lowercase hexadecimal digits")
+        Sha256Digest::of(bytes)
     }
 
     /// Renders the release's own manifest for `environment`, with that

@@ -20,6 +20,7 @@ pub use resolution::*;
 
 use crate::manifest::ImageParts;
 use crate::names::validated_string;
+use sha2::{Digest, Sha256};
 
 /// Whether a label's value, if it has one, is the flag `true`.
 #[must_use]
@@ -74,6 +75,14 @@ validated_string!(
     "SHA-256 digests must use the sha256:<64 lowercase hexadecimal digits> format",
     valid_sha256
 );
+
+impl Sha256Digest {
+    /// The SHA-256 digest of `bytes`.
+    #[must_use]
+    pub(crate) fn of(bytes: impl AsRef<[u8]>) -> Self {
+        Self(format!("sha256:{:x}", Sha256::digest(bytes)))
+    }
+}
 
 /// Returns whether a logical resource name is safe for Docker naming.
 ///
