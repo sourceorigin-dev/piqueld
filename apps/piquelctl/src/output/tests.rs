@@ -22,6 +22,15 @@ impl Capture {
     fn human_console(&self) -> Console {
         Console::with_writers(false, false, false, self.writer(), Box::new(io::sink()))
     }
+    /// What `report` prints in a plain human console.
+    fn human(report: &impl Report) -> String {
+        let capture = Self::default();
+        capture
+            .human_console()
+            .emit(report)
+            .expect("the output is written");
+        capture.text()
+    }
 }
 impl Write for Capture {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
@@ -338,13 +347,11 @@ fn quiet_still_shows_one_time_secrets() {
 
 #[test]
 fn manifests_print_as_toml_with_their_newlines() {
-    let stdout = Capture::default();
     let manifest = "[metadata]\nname = \"notes\"\n\n[spec]\n";
-    stdout
-        .human_console()
-        .emit(&reports::ManifestReport(manifest.into()))
-        .expect("the output is written");
-    assert_eq!(stdout.text(), "[metadata]\nname = \"notes\"\n\n[spec]\n");
+    assert_eq!(
+        Capture::human(&reports::ManifestReport(manifest.into())),
+        "[metadata]\nname = \"notes\"\n\n[spec]\n"
+    );
 }
 
 /// Tracks whether a transient row occupies the terminal, without depending on
@@ -629,11 +636,8 @@ fn telemetry_status_lists_destinations() {
         ],
         containers: true,
     };
-    let stdout = Capture::default();
-    let mut console = stdout.human_console();
-    console.emit(&status).expect("the output is written");
     assert_eq!(
-        stdout.text(),
+        Capture::human(&status),
         "Telemetry: unix:///run/otel/otlp.sock (failing, last export at 1970-01-01 00:00:00Z, 3 records dropped, headers from /run/credentials/piqueld.service/otlp-headers)\nTelemetry: otel production at unix:///var/lib/piqueld/telemetry/app-otel/collector/otlp.sock (connected, last export at 1970-01-01 00:00:00Z, 0 records dropped)\nTelemetry exports: daemon traces, metrics and logs; container logs and resource usage\n"
     );
 }
@@ -694,10 +698,7 @@ fn route_list_shows_visibility_dns_records_and_unready_causes() {
     ];
     rows[1].route.name =
         Some(piqueld_client::RouteName::parse("web").expect("the route name parses"));
-    let stdout = Capture::default();
-    let mut console = stdout.human_console();
-    console.emit(&rows).expect("the output is written");
-    let text = stdout.text();
+    let text = Capture::human(&rows);
     for expected in [
         "admin.example.com  -     staging      private     pending  web:3000     managed       A/AAAA -> 100.64.0.1, fd7a:115c:a1e0::1\n\
          \x20 Waiting for the gateway configuration to be applied\n\
@@ -721,11 +722,8 @@ fn urls_print_one_line_each_with_name_state_and_what_they_wait_for() {
         ]}
     ]))
     .expect("the json decodes");
-    let stdout = Capture::default();
-    let mut console = stdout.human_console();
-    console.emit(&urls).expect("the output is written");
     assert_eq!(
-        stdout.text(),
+        Capture::human(&urls),
         "URL: https://notes.example.com (web) ready\n\
          URL: https://admin.notes.example.com pending: HTTPS (Ingress is disabled in daemon configuration), service web\n"
     );
@@ -751,9 +749,7 @@ fn status_shows_what_registry_cleanup_deleted_and_what_it_couldnt() {
             "Registry images: registry.example.ts.net:5000/piqueld not listed yet; cleanup deleted 3".to_owned(),
         ),
     ] {
-        let stdout = Capture::default();
-        stdout.human_console().emit(&registry).expect("the output is written");
-        let text = stdout.text();
+        let text = Capture::human(&registry);
         assert!(text.contains(&expected), "{text}");
     }
 }
@@ -778,12 +774,7 @@ fn status_shows_the_build_machine_and_its_latest_check() {
             "(unreachable at 2026-10-24 11:00:46Z: connection refused)",
         ),
     ] {
-        let stdout = Capture::default();
-        stdout
-            .human_console()
-            .emit(&builder)
-            .expect("the output is written");
-        let text = stdout.text();
+        let text = Capture::human(&builder);
         assert!(
             text.contains(&format!(
                 "Build machine: tls://build.example.ts.net:1234 pushing to build.example.ts.net:5000/piqueld {expected}"
@@ -821,12 +812,7 @@ fn build_list_shows_where_and_for_which_platform_a_build_ran_and_its_base_images
         "next_cursor": null,
     }))
     .expect("the page decodes");
-    let stdout = Capture::default();
-    stdout
-        .human_console()
-        .emit(&page)
-        .expect("the output is written");
-    let text = stdout.text();
+    let text = Capture::human(&page);
     assert!(
         text.contains("on the build machine tls://build.example.ts.net:1234 (linux/arm64)\n"),
         "{text}"
