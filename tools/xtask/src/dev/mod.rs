@@ -56,7 +56,8 @@ const SOURCES: [&str; 8] = [
     CONFIG_FILE,
 ];
 /// The label on an engine's container naming its worktree, by which `prune`
-/// finds the engines of removed worktrees and `clean` only removes its own.
+/// finds the engines of removed worktrees, and `clean` and `start` touch only
+/// their own.
 const WORKTREE_LABEL: &str = "io.piqueld.dev.worktree";
 /// The label on an engine's container naming its data directory.
 const DATA_LABEL: &str = "io.piqueld.dev.data";
@@ -800,7 +801,7 @@ mod tests {
     }
 
     #[test]
-    fn instance_names_are_lower_case_words_joined_by_hyphens() {
+    fn a_worktree_name_slugs_to_lower_case_words_joined_by_hyphens() {
         let cases = [
             ("main", "main"),
             ("t3-585550cd-f79c0bf8", "t3-585550cd-f79c0bf8"),
@@ -816,6 +817,10 @@ mod tests {
             ),
             (
                 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_b",
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            ),
+            (
+                "_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             ),
         ];
