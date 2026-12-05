@@ -1,5 +1,5 @@
 use super::*;
-use crate::tailscale::FakeLocalApi;
+use crate::{tailscale::FakeLocalApi, tests::Logs};
 
 #[test]
 fn modes_select_only_the_requested_interfaces() {
@@ -147,4 +147,21 @@ async fn bind_conflict_is_fatal_and_releases_previous_listeners() {
     TcpListener::bind((Ipv4Addr::LOCALHOST, port))
         .await
         .expect("the listener binds");
+}
+
+/// Unavailable Tailscale leaves no Tailscale address, with a warning that
+/// says why.
+#[tokio::test]
+async fn unavailable_tailscale_is_logged_with_its_causes() {
+    let api = LocalApi::new("/nonexistent/tailscaled.sock".into(), DISCOVERY_TIMEOUT);
+    let logs = Logs::default();
+    let addresses = {
+        let _capture = logs.capture();
+        Status::discover_or_warn(&api).await
+    };
+    assert!(addresses.is_empty(), "{addresses:?}");
+    assert_eq!(
+        logs.text(),
+        "Tailscale listening is enabled but unavailable; restart piqueld to retry error=failed to read the host's Tailscale status: failed to ask tailscaled at /nonexistent/tailscaled.sock: connect to /nonexistent/tailscaled.sock: No such file or directory (os error 2)\n"
+    );
 }

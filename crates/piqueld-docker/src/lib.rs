@@ -695,4 +695,21 @@ mod tests {
         assert!(image.retained_by(&retained(format!("example.com/web@sha256:{hex}"))));
         assert!(!image.retained_by(&retained(format!("example.com/api@sha256:{hex}"))));
     }
+
+    /// A build machine's image the engine could not pull in time is logged
+    /// with each cause once.
+    #[tokio::test(start_paused = true)]
+    async fn a_pull_that_timed_out_is_logged_with_each_cause_once() {
+        let error = DockerTimeout::ImageResolution
+            .run(
+                "resolve image",
+                std::future::pending::<Result<(), DockerError>>(),
+            )
+            .await
+            .expect_err("the pull times out");
+        assert_eq!(
+            BuildError::Pull(error).log_line(),
+            "ERROR Could not pull the image the build machine pushed: Docker Engine is unavailable while resolve image: deadline has elapsed\n"
+        );
+    }
 }

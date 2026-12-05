@@ -324,7 +324,7 @@ pub enum ApiError {
         body: String,
     },
     /// The API answered with an unexpected body.
-    #[error("unexpected response: {0}")]
+    #[error("unexpected response")]
     Decode(#[from] serde_json::Error),
     /// The API returned a record of a known type whose content is invalid.
     #[error("unexpected record: {0}")]
