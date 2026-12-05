@@ -110,18 +110,18 @@ pruning expired credentials commit through
 ## Long-lived connections
 
 Event streams, operation timeline streams, live log streams and `apps:exec`
-command sessions are authorized when they open; a `Lease` (`api/http/lease.rs`) then rechecks
-the caller's access while they last. Its first recheck is due at once, so a
-change made between authentication and subscribing is not missed. A recheck is
-due when an access change was notified, or 30 seconds (`RECHECK`) after the
-previous recheck started. A stream waits with `Lease::wait`, which wakes when
-the stream has an item to send, access changes, the daemon shuts down, or the
-next recheck is due, and rechecks before sending once one is. A command
-session runs `Lease::ended`, which looks for a due recheck every second
-(`ConnectionTiming::tick`). The periodic recheck catches
-what isn't notified: an expired credential, grants removed with a deleted
-application, creator grants, and a tailnet peer that no longer matches a
-token's binding, which each recheck looks up afresh.
+command sessions are authorized when they open; a `Lease` (`api/http/lease.rs`)
+then rechecks the caller's access while they last. Its first recheck is due at
+once, so a change made between authentication and subscribing is not missed. A
+recheck is due when an access change was notified, or 30 seconds (`RECHECK`)
+after the previous recheck started. A stream waits with `Lease::wait`, which
+wakes when the stream has an item to send, access changes, the daemon shuts
+down, or the next recheck is due, and rechecks before sending once one is. A
+command session runs `Lease::ended`, which looks for a due recheck every second
+(`ConnectionTiming::tick`). The periodic recheck catches what isn't notified: an
+expired credential, grants removed with a deleted application, creator grants,
+and a tailnet peer that no longer matches a token's binding, which each recheck
+looks up afresh.
 
 - An event stream switches to the caller's new visibility, so it stops
   sending history the caller may no longer read. Once the caller loses access
@@ -203,9 +203,9 @@ the delegation must not depend on what the delegate has become since.
 ## Lockout protection
 
 Setting grants, deleting an account, removing a passkey and a revocation that
-removes passkeys are refused with
-409 `account_lockout` when no account would keep `admin` on every application
-together with a passkey (`crates/piqueld-store/src/auth/access/mod.rs`). The host operator is not an
+removes passkeys are refused with 409 `account_lockout` when no account would
+keep `admin` on every application together with a passkey
+(`crates/piqueld-store/src/auth/access/mod.rs`). The host operator is not an
 account and never counts, and the rule applies to its changes too. Revoking a
 host operator browser session requires `accounts:manage` and `admin` on every
 application.

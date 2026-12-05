@@ -349,15 +349,16 @@ preview, it is about as they were when it was queued, as its `subject`, so
 notifications name them even after a rename or deletion.
 
 Discord messages send the category's message as their text, and describe the
-notification in an embed coloured by category, whose title starts with an
-emoji, such as `❌ Deployment failed · shop / production`: red ❌ for build
-and deployment failures and 🛑 for daemon failures, amber ⚠️ for service
-degradation, green ✅ for recoveries and 🚀 for deployments, 🔐 for security
-events, 🔄 for daemon starts, ⏪ for daemon rollbacks and 🔔 for tests. Fields name the application,
-environment or preview, and branch, with the cause and next step of a
-failure. The title links to the dashboard at `auth.public_url`: the
-diagnostic, else the environment or preview, else the application. Discord shows the event's time
-in each reader's time zone; delivery and event IDs are left out.
+notification in an embed coloured by category, whose title starts with an emoji,
+such as `❌ Deployment failed · shop / production`: red ❌ for build and
+deployment failures and 🛑 for daemon failures, amber ⚠️ for service degradation
+and ⏪ for daemon rollbacks, green ✅ for recoveries and 🚀 for deployments, 🔐 for
+security events, 🔄 for daemon starts and 🔔 for tests. Fields name the
+application, environment or preview, and branch, with the cause and next step of
+a failure. The title links to the dashboard at `auth.public_url`: the
+diagnostic, else the environment or preview, else the application. Discord shows
+the event's time in each reader's time zone; delivery and event IDs are left
+out.
 
 The outbox is durable and separate from runtime work. JSON payloads contain
 `version: 2`, `instance_id`, `delivery_id`, `category`, a `title` such as
@@ -410,8 +411,8 @@ Endpoints cannot carry credentials or a path. Configuration is read at startup;
 restart after changing it.
 
 Every daemon record carries the resource attributes `service.name = piqueld`,
-`service.version`, and `service.instance.id`, the installation's ID (the `instance` that
-`piquelctl status` prints, `instance_id` in its JSON).
+`service.version`, and `service.instance.id`, the installation's ID (the
+`instance` that `piquelctl status` prints, `instance_id` in its JSON).
 
 **Traces.** Each [operation](#history-and-diagnostics) is one trace: a root span
 `operation <kind>` from its creation until it finishes (just `operation`, from its

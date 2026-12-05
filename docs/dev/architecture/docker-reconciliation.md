@@ -7,32 +7,33 @@ environments' volumes on deletion (deleting a preview removes its own). Service
 updates run one task at a time and pause on failure. By default they are
 start-first, except for services that mount any volume read-write or receive
 telemetry: those stop the old task before starting its replacement, so two tasks
-never write the same data directory or listen on the same socket, at the cost of a short downtime per rollout. A service's `rollout` block
-can set the order and the monitor window explicitly; observed services whose
-order or monitor differs from the effective setting are updated with `rollout`
-drift. Tasks are pinned
-to the local manager's immutable node ID so local images and volumes cannot move
-to a subsequently joined node. Preparation, job starts, and resource creation or
-updates recheck the supported single-node topology; an unsupported topology blocks
-that work and is retried with backoff after the operator restores it. Observation
-and removals only need the local manager, so status, health, and deletion keep
-working if another node joins. A service without the constraint gets it at its
-next reconciliation.
+never write the same data directory or listen on the same socket, at the cost of
+a short downtime per rollout. A service's `rollout` block can set the order and
+the monitor window explicitly; observed services whose order or monitor differs
+from the effective setting are updated with `rollout` drift. Tasks are pinned to
+the local manager's immutable node ID so local images and volumes cannot move to
+a subsequently joined node. Preparation, job starts, and resource creation or
+updates recheck the supported single-node topology; an unsupported topology
+blocks that work and is retried with backoff after the operator restores it.
+Observation and removals only need the local manager, so status, health, and
+deletion keep working if another node joins. A service without the constraint
+gets it at its next reconciliation.
 
 The deployable unit is an environment of an application. Every environment
 deploys its application's saved manifest into its own network, services, and
-volumes, named and labelled after the environment ID (the ownership label key
-is `io.piqueld.application`). Volumes are the exception to the naming:
-the store binds each manifest volume name of an environment to a tracked
-volume when it saves a target (`Store::bind_volumes_on`), which rewrites the
-target's volume and mount names to that volume's Docker name: `piqueld-<volume ID>`
+volumes, named and labelled after the environment ID (the ownership label key is
+`io.piqueld.application`). Volumes are the exception to the naming: the store
+binds each manifest volume name of an environment to a tracked volume when it
+saves a target (`Store::bind_volumes_on`), which rewrites the target's volume
+and mount names to that volume's Docker name: `piqueld-<volume ID>`
 (`DockerVolumeName::for_id`), or, for a volume Docker already held under the
-environment's derived name, that name (`DockerVolumeName::for_volume`). A volume keeps the labels of the
-environment that created it, since Docker can't relabel one, so its desired
-labels, which ownership checks compare, are that environment's. Observation
-lists every managed volume and returns those of other environments in
-`other_volumes`, where the planner finds a volume attached from one. Environments are reconciled independently;
-an operation, its status, and its prepared target belong to one environment.
+environment's derived name, that name (`DockerVolumeName::for_volume`). A volume
+keeps the labels of the environment that created it, since Docker can't relabel
+one, so its desired labels, which ownership checks compare, are that
+environment's. Observation lists every managed volume and returns those of other
+environments in `other_volumes`, where the planner finds a volume attached from
+one. Environments are reconciled independently; an operation, its status, and
+its prepared target belong to one environment.
 
 Apply validates and persists the entire normalized manifest. Save-only Apply
 returns the saved configuration without an operation ID or scheduling work.
@@ -300,12 +301,13 @@ daemon, so images need no `wget`, shell, or C library:
 The daemon publishes the probe as a Swarm config named by its content and its
 installation, `piqueld-health-probe-<hash>`, and labelled with its instance ID,
 the first time it deploys a service with an HTTP check. Installations sharing a
-Docker Engine, such as development instances, each publish their own. Services mount it at `/run/piqueld/probe`, root-owned with mode `0555`,
-so Swarm itself stores and distributes it, and Docker still runs the check, so
-health still gates tasks and rollouts. A service whose check runs the probe
-without mounting this daemon's config at `/run/piqueld/probe`, that mounts any
-other config there, or that mounts the probe without its check running it,
-registers as out-of-policy drift.
+Docker Engine, such as development instances, each publish their own. Services
+mount it at `/run/piqueld/probe`, root-owned with mode `0555`, so Swarm itself
+stores and distributes it, and Docker still runs the check, so health still
+gates tasks and rollouts. A service whose check runs the probe without mounting
+this daemon's config at `/run/piqueld/probe`, that mounts any other config
+there, or that mounts the probe without its check running it, registers as
+out-of-policy drift.
 
 The probe's command line is a stable contract that newer probes keep
 accepting. A daemon upgrade that changes the probe publishes a new config, and
@@ -318,8 +320,8 @@ other installations' configs are always kept.
 Daemon builds compile the probe for the daemon architecture's
 `*-unknown-linux-musl` target with the size-optimised `probe` profile, since
 Swarm caps config size. `rust-toolchain.toml`, which rustup, `nix develop`, and
-the Nix packages all use, installs `x86_64-unknown-linux-musl` as its only musl target; building on
-another architecture needs its musl target added.
+the Nix packages all use, installs `x86_64-unknown-linux-musl` as its only musl
+target; building on another architecture needs its musl target added.
 
 ## Service files
 
@@ -355,11 +357,11 @@ Git builds are labelled `io.piqueld.managed=true` and
 `io.piqueld.instance=<instance ID>`, the installation's identity. Image cleanup
 removes only images with both labels for its own installation, so development
 instances and other installations sharing the Docker Engine never lose images,
-and images without both labels, such as those built by hand, are left alone, as are
-pulled registry images. An image ID covers its labels, so they can't change
+and images without both labels, such as those built by hand, are left alone, as
+are pulled registry images. An image ID covers its labels, so they can't change
 under it; removal still rechecks them, then removes the image by ID, without
-force and without its untagged parents. Cleanup never runs a broad prune.
-Each build on the engine's own builder is also tagged
+force and without its untagged parents. Cleanup never runs a broad prune. Each
+build on the engine's own builder is also tagged
 `piqueld-build/<instance ID>:<image ID hex>` on the engine, so an operator's
 `docker image prune` doesn't take it for a dangling image and break restoring or
 rolling back to it. Removing the image by ID removes that tag, its only one

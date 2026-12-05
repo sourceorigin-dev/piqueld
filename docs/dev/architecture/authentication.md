@@ -6,19 +6,21 @@ This page describes how piqueld signs callers in. The user guide covers
 [recovering access](../../user/accounts/recovery.md); what callers may do
 once signed in is described in [authorization](authorization.md).
 
-The generated [OpenAPI contract](../../openapi-v1.json) documents `/api/v1/auth`:
-status, current account and its grants, registration and login ceremonies, logout,
-the account directory, management commands, passkey reauthentication
-(`/auth/reauthenticate/start` and `/finish`), device
-start/poll/inspect/approve/confirm operations, the first-account `GET /auth/setup-link` (Unix socket only), and
-the host operator's links: `POST /auth/recovery` and
-`POST /auth/sign-in-link` (Unix socket only), and `POST /auth/login/operator`,
-which redeems a sign-in link. `GET /auth/me` reports either a `user` or, for the
-host operator, an `operator` with its Unix user ID. `POST /auth/manage` accepts a tagged `action`; actions on other
-accounts follow the [account management](../../user/accounts/permissions.md#who-may-manage-accounts) rules.
-Management responses never return existing credential secrets.
-The device protocol uses the device-code interaction pattern; the JSON endpoints
-are piqueld API contracts, not a general-purpose OAuth authorization server.
+The generated [OpenAPI contract](../../openapi-v1.json) documents
+`/api/v1/auth`: status, current account and its grants, registration and login
+ceremonies, logout, the account directory, management commands, passkey
+reauthentication (`/auth/reauthenticate/start` and `/finish`), device
+start/poll/inspect/approve/confirm operations, the first-account
+`GET /auth/setup-link` (Unix socket only), and the host operator's links:
+`POST /auth/recovery` and `POST /auth/sign-in-link` (Unix socket only), and
+`POST /auth/login/operator`, which redeems a sign-in link. `GET /auth/me`
+reports either a `user` or, for the host operator, an `operator` with its Unix
+user ID. `POST /auth/manage` accepts a tagged `action`; actions on other
+accounts follow the
+[account management](../../user/accounts/permissions.md#who-may-manage-accounts)
+rules. Management responses never return existing credential secrets. The device
+protocol uses the device-code interaction pattern; the JSON endpoints are
+piqueld API contracts, not a general-purpose OAuth authorization server.
 
 Authentication rejections use the same request tracing and paired `x-request-id`
 header/error-body ID as other API responses. Authentication storage failures
@@ -398,20 +400,21 @@ start, ceremony and finish, never resending the consumed response.
 ## Rate limits
 
 Public registration, login, and device-start requests, passkey confirmation
-starts, device confirmations (`/auth/device/confirm`), and redemptions of host operator sign-in links, are limited to 30
-starts per TCP peer per minute, across all listeners. An unknown, used or
-expired sign-in link is turned away by a read, without waiting for the store's
-writer. Requests refused for their Host, Fetch Metadata, or Origin do not
-count. IPv6 peers are grouped by /64 prefix, IPv4-mapped addresses count as
-IPv4, and Unix socket callers share one peer bucket. Excess requests receive
-HTTP 429 `authentication_busy` and `Retry-After: 60`; ongoing ceremonies and
-authenticated API work are unaffected. Each limited route declares it where it
-is registered (`SignInRule::Throttled` in `api/http/auth.rs`), which the
-OpenAPI document records as `x-piqueld-throttled`. There is no daemon-wide
-limit, so one caller cannot block sign-in for everyone else. Client-supplied forwarded IP
-headers are deliberately ignored: callers behind the same external reverse
-proxy share its allowance. The daemon's own tailnet node and [dashboard
-hostname](../../user/networking/private-routes.md#serve-the-dashboard-on-your-own-domain)
+starts, device confirmations (`/auth/device/confirm`), and redemptions of host
+operator sign-in links, are limited to 30 starts per TCP peer per minute, across
+all listeners. An unknown, used or expired sign-in link is turned away by a
+read, without waiting for the store's writer. Requests refused for their Host,
+Fetch Metadata, or Origin do not count. IPv6 peers are grouped by /64 prefix,
+IPv4-mapped addresses count as IPv4, and Unix socket callers share one peer
+bucket. Excess requests receive HTTP 429 `authentication_busy` and
+`Retry-After: 60`; ongoing ceremonies and authenticated API work are unaffected.
+Each limited route declares it where it is registered (`SignInRule::Throttled`
+in `api/http/auth.rs`), which the OpenAPI document records as
+`x-piqueld-throttled`. There is no daemon-wide limit, so one caller cannot block
+sign-in for everyone else. Client-supplied forwarded IP headers are deliberately
+ignored: callers behind the same external reverse proxy share its allowance. The
+daemon's own tailnet node and
+[dashboard hostname](../../user/networking/private-routes.md#serve-the-dashboard-on-your-own-domain)
 gateway pass each client's tailnet address. Limits reset on daemon restart,
 along with pending ceremonies and device requests.
 
