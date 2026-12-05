@@ -855,15 +855,15 @@ impl SwarmScenario {
         drifted_spec
             .task_template
             .as_mut()
-            .expect("as mut succeeds")
+            .expect("the service has a task template")
             .placement = Some(bollard::models::TaskSpecPlacement::default());
         drifted_spec
             .mode
             .as_mut()
-            .expect("as mut succeeds")
+            .expect("the service has a mode")
             .replicated
             .as_mut()
-            .expect("as mut succeeds")
+            .expect("the service is replicated")
             .replicas = Some(1);
         raw.update_service(
             self.service.name.as_str(),
@@ -1575,7 +1575,7 @@ async fn links_reach_only_the_imported_service_until_removed() {
         .services
         .iter()
         .find(|service| service.logical_name.as_str() == "api")
-        .expect("the item exists");
+        .expect("the exporter runs api");
     assert_eq!(
         engine.revoke_links(&exporter).await,
         [(api.name.to_string(), network.to_string())]

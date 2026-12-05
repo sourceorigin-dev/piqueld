@@ -128,7 +128,11 @@ impl ControllerHarness {
         name: &str,
         branch: &str,
     ) -> EnvironmentId {
-        let application = self.store.get(production).await.expect("the item exists");
+        let application = self
+            .store
+            .get(production)
+            .await
+            .expect("the environment exists");
         let MutationResponse::Environment(environment) = self
             .applications()
             .accept(
@@ -196,9 +200,13 @@ async fn repository_files_are_captured_at_the_fetched_commit() {
             .store
             .get(&environment)
             .await
-            .expect("the item exists");
+            .expect("the environment exists");
         assert!(current.application.application.files().is_empty());
-        current.resolved.expect("the resolved is present").services[0].files[0]
+        current
+            .resolved
+            .expect("the environment has a resolved target")
+            .services[0]
+            .files[0]
             .content
             .clone()
     };
@@ -233,7 +241,11 @@ async fn fetched_connections_are_ignored_with_a_warning() {
     let harness = ControllerHarness::new().await;
     let initial = repository.manifest();
     let mut redirected = initial.clone();
-    let declared = redirected.spec.manifest.as_mut().expect("as mut succeeds");
+    let declared = redirected
+        .spec
+        .manifest
+        .as_mut()
+        .expect("the fixture reads its manifest from the repository");
     declared.path = "next.json".into();
     declared.repository.url = "/elsewhere".into();
     declared.repository.branch = "release".into();
@@ -249,9 +261,14 @@ async fn fetched_connections_are_ignored_with_a_warning() {
         .store
         .get(&first.environment_id)
         .await
-        .expect("the item exists");
+        .expect("the environment exists");
     assert_eq!(
-        current.resolved.as_ref().expect("as ref succeeds").services[0].replicas,
+        current
+            .resolved
+            .as_ref()
+            .expect("the environment has a resolved target")
+            .services[0]
+            .replicas,
         2
     );
     assert_eq!(
@@ -267,7 +284,7 @@ async fn fetched_connections_are_ignored_with_a_warning() {
         .spec
         .manifest
         .as_mut()
-        .expect("as mut succeeds")
+        .expect("the fixture reads its manifest from the repository")
         .repository
         .branch = "release".into();
     let mut bare = initial.clone();
@@ -284,7 +301,7 @@ async fn fetched_connections_are_ignored_with_a_warning() {
             .store
             .get(&first.environment_id)
             .await
-            .expect("the item exists");
+            .expect("the environment exists");
         assert_eq!(
             current.tracking().expect("tracking succeeds").repository(),
             initial.spec.manifest
@@ -307,7 +324,7 @@ async fn deployments_record_the_branch_head_sync_follows_from() {
             .store
             .get(&production)
             .await
-            .expect("the item exists")
+            .expect("the environment exists")
             .environment
             .synced
             .and_then(|head| head.commit)
@@ -345,7 +362,7 @@ async fn environments_on_different_branches_deploy_independently() {
             .store
             .get(environment)
             .await
-            .expect("the item exists");
+            .expect("the environment exists");
         (
             current
                 .resolved
@@ -364,7 +381,7 @@ async fn environments_on_different_branches_deploy_independently() {
             .store
             .get(&production)
             .await
-            .expect("the item exists");
+            .expect("the environment exists");
         current.application.application.spec().services[0]
             .replicas
             .clone()
@@ -403,7 +420,11 @@ async fn environments_on_different_branches_deploy_independently() {
         .await;
     assert_eq!(deployed.state, OperationState::Succeeded);
     assert_eq!(replicas(&staging).await.0, Some(3));
-    let current = harness.store.get(&staging).await.expect("the item exists");
+    let current = harness
+        .store
+        .get(&staging)
+        .await
+        .expect("the environment exists");
     assert_eq!(
         current.environment.source,
         piqueld_core::EnvironmentSource::Branch(
@@ -450,7 +471,7 @@ async fn deleting_a_preview_removes_every_volume_it_ever_created() {
                 .store
                 .get(&production.environment_id)
                 .await
-                .expect("the item exists")
+                .expect("the environment exists")
                 .environment
                 .application_id,
             branch: "feat/cache".parse().expect("the value parses"),
@@ -527,7 +548,7 @@ async fn missing_invalid_and_failed_build_manifests_preserve_accepted_configurat
         .store
         .get(&first.environment_id)
         .await
-        .expect("the item exists");
+        .expect("the environment exists");
     std::fs::remove_file(repository.path().join(MANIFEST)).expect("the file is removed");
     repository.commit(&[]);
     let missing = harness.deploy(&first.environment_id).await;
@@ -548,7 +569,7 @@ async fn missing_invalid_and_failed_build_manifests_preserve_accepted_configurat
         .store
         .get(&first.environment_id)
         .await
-        .expect("the item exists");
+        .expect("the environment exists");
     assert_eq!(before.application, after.application);
     assert_eq!(before.application.generation, after.application.generation);
     assert_eq!(before.resolved, after.resolved);
@@ -578,7 +599,7 @@ async fn edits_deploy_until_a_push_changes_the_manifest() {
             .store
             .get(&environment)
             .await
-            .expect("the item exists")
+            .expect("the environment exists")
     };
     let id = saved().await.application.application.id().clone();
     let generation = saved().await.application.generation;
@@ -618,7 +639,10 @@ async fn edits_deploy_until_a_push_changes_the_manifest() {
     harness.finish(&harness.deploy(&environment).await).await;
     let current = saved().await;
     for deployed in [
-        current.own.as_ref().expect("as ref succeeds"),
+        current
+            .own
+            .as_ref()
+            .expect("the environment has its own deployment"),
         &current.application.application,
     ] {
         let web = &deployed.spec().services[0];
@@ -706,9 +730,9 @@ async fn self_sources_build_the_manifest_commit_including_one_time_revisions() {
             .store
             .get(&environment)
             .await
-            .expect("the item exists");
+            .expect("the environment exists");
         assert!(
-            matches!(&stored.resolved.as_ref().expect("as ref succeeds").services[0].source, ResolvedSource::Git { commit, .. } if commit.as_str() == expected)
+            matches!(&stored.resolved.as_ref().expect("the environment has a resolved target").services[0].source, ResolvedSource::Git { commit, .. } if commit.as_str() == expected)
         );
         saved_main |= one_off.is_none();
         assert_eq!(
@@ -721,7 +745,7 @@ async fn self_sources_build_the_manifest_commit_including_one_time_revisions() {
         .spec
         .manifest
         .as_mut()
-        .expect("as mut succeeds")
+        .expect("the fixture reads its manifest from the repository")
         .repository
         .url = "/elsewhere".into();
     let head = repository.push(&moved);
@@ -731,9 +755,9 @@ async fn self_sources_build_the_manifest_commit_including_one_time_revisions() {
         .store
         .get(&environment)
         .await
-        .expect("the item exists");
+        .expect("the environment exists");
     assert!(
-        matches!(&stored.resolved.as_ref().expect("as ref succeeds").services[0].source, ResolvedSource::Git { commit, .. } if commit.as_str() == head)
+        matches!(&stored.resolved.as_ref().expect("the environment has a resolved target").services[0].source, ResolvedSource::Git { commit, .. } if commit.as_str() == head)
     );
 }
 
@@ -786,8 +810,12 @@ async fn local_snapshots_deploy_their_manifest_and_build_self_sources_from_the_s
         .store
         .get(&created.preview.id)
         .await
-        .expect("the item exists");
-    let service = &stored.resolved.as_ref().expect("as ref succeeds").services[0];
+        .expect("the environment exists");
+    let service = &stored
+        .resolved
+        .as_ref()
+        .expect("the environment has a resolved target")
+        .services[0];
     assert!(
         matches!(&service.source, ResolvedSource::Git { commit, .. } if commit.as_str() == snapshot)
     );
@@ -892,7 +920,7 @@ async fn bootstrap_can_pin_manifest_revision_independently_from_git_build_revisi
         .spec
         .manifest
         .as_mut()
-        .expect("as mut succeeds")
+        .expect("the fixture reads its manifest from the repository")
         .repository
         .commit = Some(pinned);
     fetched.metadata.name = "wrong-later-name".into();
@@ -904,9 +932,9 @@ async fn bootstrap_can_pin_manifest_revision_independently_from_git_build_revisi
         .store
         .get(&environment)
         .await
-        .expect("the item exists")
+        .expect("the environment exists")
         .resolved
-        .expect("the resolved is present");
+        .expect("the environment has a resolved target");
     assert!(
         matches!(&resolved.services[0].source, ResolvedSource::Git { commit, .. } if commit.as_str() == build_commit)
     );
