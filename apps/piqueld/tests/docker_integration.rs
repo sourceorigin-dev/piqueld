@@ -804,7 +804,7 @@ impl SwarmScenario {
             .task_template
             .as_mut()
             .expect("as mut succeeds")
-            .placement = None;
+            .placement = Some(bollard::models::TaskSpecPlacement::default());
         drifted_spec
             .mode
             .as_mut()

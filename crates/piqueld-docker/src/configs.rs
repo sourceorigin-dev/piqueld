@@ -3,7 +3,7 @@
 //! new content is a new config. Services mount configs by ID, read-only and
 //! root-owned, and configs no service mounts are removed afterwards.
 
-use super::{BollardDocker, DockerError};
+use super::{BollardDocker, DockerError, DockerTimeout};
 use base64::Engine as _;
 use hyper::{Method, StatusCode};
 use std::collections::{BTreeMap, BTreeSet};
@@ -260,7 +260,7 @@ impl BollardDocker {
             url::form_urlencoded::byte_serialize(filters.as_bytes()).collect::<String>()
         );
         let mut configs = self
-            .engine_list::<ListedConfig>(&path)
+            .engine_decode::<Vec<ListedConfig>>(DockerTimeout::Request, &path)
             .await
             .map_err(|error| error.sanitized(kind.list()))?;
         configs.retain(|config| !keep(config));
@@ -268,7 +268,7 @@ impl BollardDocker {
             return Ok(());
         }
         let referenced = Self::referenced_configs(
-            self.engine_list::<ServiceConfigs>("/services")
+            self.engine_decode::<Vec<ServiceConfigs>>(DockerTimeout::Request, "/services")
                 .await
                 .map_err(|error| error.sanitized("list services"))?,
         );
