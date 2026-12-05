@@ -13,7 +13,7 @@ use crate::{
         Console, TaskOutcome,
         reports::{DeletionReport, EnvironmentRow, EnvironmentShowReport, Named, PromotionReport},
     },
-    support::{MAX_POLL_INTERVAL, POLL_INTERVAL, join_or, retry_transport},
+    support::{MAX_POLL_INTERVAL, POLL_INTERVAL, STREAM_IDLE, join_or, retry_transport},
 };
 use clap::{Args, Subcommand, ValueEnum};
 use piqueld_client::{
@@ -1226,10 +1226,6 @@ impl Console {
     }
 }
 
-/// How long a followed log stream may stay silent before it counts as
-/// dropped: the daemon sends a keep-alive every 15 seconds.
-const LOG_STREAM_IDLE: std::time::Duration = std::time::Duration::from_secs(45);
-
 impl Console {
     /// Emits a bounded snapshot of runtime logs, warning when the daemon truncated
     /// it. With `--follow`, then emits each line written after it, one report
@@ -1297,7 +1293,7 @@ impl Console {
         let mut pause = POLL_INTERVAL;
         loop {
             let error = if let Some(open) = &mut stream {
-                match tokio::time::timeout(LOG_STREAM_IDLE, open.next()).await {
+                match tokio::time::timeout(STREAM_IDLE, open.next()).await {
                     Ok(Some(Ok(Some(record)))) => {
                         if record.timestamp > after {
                             after.clone_from(&record.timestamp);
