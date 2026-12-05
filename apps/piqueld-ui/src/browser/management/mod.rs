@@ -19,14 +19,14 @@ mod timeline;
 mod traffic;
 mod variables;
 
-use super::ui::{Icon, Modal, TabSet, Tone, icon, loading, notice, text_field};
+use super::ui::{Icon, Modal, TabSet, Tone, loading, text_field};
 use super::{
     Alive, ClientErrorExt, DashboardContext, DashboardSignals,
     access::{self, can},
     dashboard_context, environment_href,
 };
-use crate::application::ApplicationViewExt;
 pub(super) use crate::application::Page;
+use crate::application::{ApplicationViewExt, Tab};
 
 use forms::{Draft, RowDialog, Rows};
 use leptos::prelude::*;
@@ -378,21 +378,32 @@ impl EditorContext {
     /// Notice that configuration forms are read-only without `apps:write`.
     fn read_only_notice(self) -> Option<AnyView> {
         (!self.can(AppPermission::Write)).then(|| {
-            notice(
-                Tone::Info,
-                "Read-only: editing this configuration requires the apps:write permission.",
-            )
+            Tone::Info
+                .notice("Read-only: editing this configuration requires the apps:write permission.")
         })
     }
 
     /// Whether the caller may not open tab `tab`: logs and traffic need
     /// `logs:read`, the terminal `apps:exec`, and history `events:read`.
-    fn tab_hidden(self, tab: &str) -> bool {
+    fn tab_hidden(self, tab: Tab) -> bool {
         match tab {
-            "Logs" | "Traffic" => !self.can(AppPermission::LogsRead),
-            "Terminal" => !self.can(AppPermission::Exec),
-            "Events" => !self.can(AppPermission::EventsRead),
-            _ => false,
+            Tab::Logs | Tab::Traffic => !self.can(AppPermission::LogsRead),
+            Tab::Terminal => !self.can(AppPermission::Exec),
+            Tab::Events => !self.can(AppPermission::EventsRead),
+            Tab::Overview
+            | Tab::Services
+            | Tab::Networking
+            | Tab::Configuration
+            | Tab::Releases
+            | Tab::Settings
+            | Tab::Deployments
+            | Tab::Timeline
+            | Tab::Details
+            | Tab::Snapshot
+            | Tab::Attempts
+            | Tab::Profile
+            | Tab::Access
+            | Tab::Section(_) => false,
         }
     }
 
@@ -589,7 +600,7 @@ impl EditorContext {
         if self.environment_page()
             && self.environment.get_untracked().as_deref() == Some(environment)
         {
-            self.tabs.selected.set("Deployments");
+            self.tabs.selected.set(Tab::Deployments);
         } else {
             let href = format!("{}?tab=deployments", self.environment_href(environment));
             navigate(&href, NavigateOptions::default());
@@ -872,7 +883,7 @@ pub(super) fn CreateApplication() -> impl IntoView {
     view! {
         <Show when={move || allowed.get()}>
             <button type="button" class="btn btn-primary" on:click={move |_| opened.set(true)}>
-                {icon(Icon::Plus)}
+                {Icon::Plus.view()}
                 "New application"
             </button>
         </Show>
@@ -898,7 +909,7 @@ pub(super) fn CreateApplication() -> impl IntoView {
                     </p>
                     {text_field("Application name", name)}
                 </fieldset>
-                {move || error.get().map(|e| notice(Tone::Bad, e))}
+                {move || error.get().map(|e| Tone::Bad.notice(e))}
                 <div class="form-actions">
                     <button type="submit" class="btn btn-primary" disabled={move || busy.get()}>
                         "Create application"
@@ -933,7 +944,7 @@ pub(super) fn ApplicationPage(
             (None, Some(e)) => {
                 view! {
                     <div class="stack-sm">
-                        {notice(Tone::Bad, e)}
+                        {Tone::Bad.notice(e)}
                         {back_link("/dashboard/applications", "Back to applications")}
                     </div>
                 }
@@ -949,7 +960,7 @@ fn back_link(href: impl ToHref + Send + Sync + 'static, label: impl IntoView + '
     view! {
         <div class="btn-group">
             <A attr:class="btn" href={href}>
-                {icon(Icon::ArrowLeft)}
+                {Icon::ArrowLeft.view()}
                 {label}
             </A>
         </div>
@@ -1129,9 +1140,7 @@ fn EditorFeedback() -> impl IntoView {
                     .error
                     .get()
                     .map(|e| {
-                        notice(
-                            Tone::Bad,
-                            view! {
+                        Tone::Bad.notice(view! {
                                 <span>{e}</span>
                                 <span>
                                     "Your form edits have been kept. Reload to review the latest saved configuration; edits stay until you save or discard them."
@@ -1153,22 +1162,18 @@ fn EditorFeedback() -> impl IntoView {
                                             }
                                         })}
                                 </div>
-                            },
-                        )
+                            })
                     })
             }}
             {move || {
                 conflict()
                     .then(|| {
-                        notice(
-                            Tone::Warn,
-                            view! {
+                        Tone::Warn.notice(view! {
                                 <span>
                                     "Configuration changed elsewhere. Your edits are preserved; reload to review the latest version."
                                 </span>
                                 <div class="btn-group">{reload_button()}</div>
-                            },
-                        )
+                            })
                     })
             }}
         </div>

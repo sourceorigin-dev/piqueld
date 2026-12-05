@@ -3,8 +3,7 @@ use super::access::can;
 use super::format::{relative, timestamp};
 use super::logs::{LogKind, LogViewer, StreamFilter};
 use super::ui::{
-    Icon, PageHeader, Tone, build_badge, code_or, empty, expander_summary, icon, load_older,
-    notice, when,
+    Icon, PageHeader, Tone, build_badge, code_or, empty, expander_summary, load_older, when,
 };
 use super::{Alive, ClientErrorExt, dashboard_context, live_row, operation_events};
 use crate::log_output::LogLine;
@@ -142,12 +141,12 @@ pub(super) fn BuildHistory(
                         disabled={move || loading.get()}
                         on:click={move |_| refresh.set(true)}
                     >
-                        {icon(Icon::Refresh)}
+                        {Icon::Refresh.view()}
                         "Refresh"
                     </button>
                 </div>
             </div>
-            {move || error.get().map(|e| notice(Tone::Bad, e))}
+            {move || error.get().map(|e| Tone::Bad.notice(e))}
             <Show when={move || {
                 !loading.get() && records.with(Vec::is_empty)
             }}>{empty("No builds recorded yet.")}</Show>
@@ -204,24 +203,20 @@ fn BuildMachine() -> impl IntoView {
                 builder.endpoint, builder.repository
             );
             let state = match &builder.last_check {
-                None => notice(Tone::Neutral, format!("{location} It has not been checked yet.")),
-                Some(check) if check.reachable => notice(
-                    Tone::Ok,
+                None => Tone::Neutral.notice(format!("{location} It has not been checked yet.")),
+                Some(check) if check.reachable => Tone::Ok.notice(
                     format!("{location} It answered {}.", relative(check.checked_at_ms)),
                 ),
-                Some(check) => notice(
-                    Tone::Warn,
-                    format!(
+                Some(check) => Tone::Warn.notice(format!(
                         "{location} It was unreachable {}: {}. Deployments that have to build can't use it until it answers.",
                         relative(check.checked_at_ms),
                         check.message.as_deref().unwrap_or("no reason given"),
-                    ),
-                ),
+                    )),
             };
             view! {
                 <div class="stack-sm" role="group" aria-label="Build machine">
                     {state}
-                    {move || error.get().map(|e| notice(Tone::Bad, e))}
+                    {move || error.get().map(|e| Tone::Bad.notice(e))}
                     <Show when={move || operate.get()}>
                         <div>
                             <button
@@ -230,7 +225,7 @@ fn BuildMachine() -> impl IntoView {
                                 disabled={move || checking.get()}
                                 on:click={check}
                             >
-                                {icon(Icon::Refresh)}
+                                {Icon::Refresh.view()}
                                 {move || if checking.get() { "Checking…" } else { "Check now" }}
                             </button>
                         </div>
@@ -518,7 +513,7 @@ fn BuildOutput(
                     disabled={move || loading.get() || record.get().log_expired}
                     on:click={move |_| refresh.set(true)}
                 >
-                    {icon(Icon::Refresh)}
+                    {Icon::Refresh.view()}
                     {move || if loading.get() { "Loading…" } else { "Refresh" }}
                 </button>
             </div>
@@ -529,8 +524,7 @@ fn BuildOutput(
                     .get()
                     .log_truncated
                     .then(|| {
-                        notice(
-                            Tone::Warn,
+                        Tone::Warn.notice(
                             "Output reached the configured byte limit, so its end is not retained.",
                         )
                     })
@@ -538,11 +532,10 @@ fn BuildOutput(
             <Show when={move || {
                 record.get().log_expired || expired.get()
             }}>
-                {notice(
-                    Tone::Warn,
+                {Tone::Warn.notice(
                     "Output expired under the retention policy; build metadata remains available.",
                 )}
-            </Show> {move || error.get().map(|e| notice(Tone::Bad, e))}
+            </Show> {move || error.get().map(|e| Tone::Bad.notice(e))}
         </div>
         <LogViewer
             lines={lines}

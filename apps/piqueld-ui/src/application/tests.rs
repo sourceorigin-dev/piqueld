@@ -168,28 +168,31 @@ fn query_parameters_open_only_tabs_the_page_has() {
         move |key: &str| pairs.get(key).map(|value| (*value).to_owned())
     };
     let environment = Page::Environment("env".into());
-    assert_eq!(environment.initial_tab(query(&[("tab", "logs")])), "Logs");
+    assert_eq!(
+        environment.initial_tab(query(&[("tab", "logs")])),
+        Tab::Logs
+    );
     assert_eq!(slug("Image & process"), "image-process");
     assert_eq!(
         environment.initial_tab(query(&[("release", "r1")])),
-        "Overview"
+        Tab::Overview
     );
     assert_eq!(
         Page::Application.initial_tab(query(&[("tab", "logs")])),
-        "Overview"
+        Tab::Overview
     );
     assert_eq!(
         Page::Application.initial_tab(query(&[("release", "r1"), ("tab", "settings")])),
-        "Releases"
+        Tab::Releases
     );
     let deployment = Page::Deployment {
         environment: "env".into(),
         operation: "op".into(),
     };
-    assert_eq!(deployment.initial_tab(query(&[])), "Timeline");
+    assert_eq!(deployment.initial_tab(query(&[])), Tab::Timeline);
     assert_eq!(
         deployment.initial_tab(query(&[("tab", "snapshot")])),
-        "Snapshot"
+        Tab::Snapshot
     );
 }
 

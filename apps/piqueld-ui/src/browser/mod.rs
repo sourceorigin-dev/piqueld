@@ -16,7 +16,7 @@ mod ui;
 mod volumes;
 
 use dashboard::{ApplicationsPage, OverviewPage, Sidebar};
-use ui::{Icon, STALE, Tone, confirm, confirm_if, icon, notice};
+use ui::{Icon, STALE, Tone, confirm, confirm_if};
 
 use crate::overview::{ApplicationRow, EnvironmentRow};
 use crate::state::{
@@ -303,18 +303,15 @@ impl DashboardSignals {
                             } else {
                                 "Refresh failed"
                             };
-                            notice(
-                                Tone::Bad,
-                                view! {
+                            Tone::Bad.notice(view! {
                                     <strong>{title}</strong>
                                     {message}
-                                },
-                            )
+                                })
                         })
                 }}
             </div>
             <div class="stack-sm mb-md" hidden={move || self.data_state.get() != DataState::Stale}>
-                {notice(Tone::Warn, STALE)}
+                {Tone::Warn.notice(STALE)}
             </div>
         }
     }
@@ -550,7 +547,7 @@ fn NotFoundPage() -> impl IntoView {
             <p class="hint">"This dashboard address does not exist."</p>
             <div class="form-actions">
                 <A attr:class="btn" href="/dashboard/">
-                    {icon(Icon::ArrowLeft)}
+                    {Icon::ArrowLeft.view()}
                     "Back to overview"
                 </A>
             </div>
@@ -694,7 +691,11 @@ impl ClientErrorExt for ClientError {
                 .get("diagnostic_id")
                 .and_then(|id| id.as_str())
                 .map(str::to_owned),
-            _ => None,
+            Self::Configuration { .. }
+            | Self::Endpoint { .. }
+            | Self::Transport { .. }
+            | Self::Decode { .. }
+            | Self::TextDecode { .. } => None,
         }
     }
 }

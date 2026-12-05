@@ -1,6 +1,6 @@
 //! Interactive one-off commands in a running task of the shown environment.
 use super::super::ClientErrorExt;
-use super::super::ui::{Tone, badge, notice};
+use super::super::ui::Tone;
 use crate::terminal::{Key, Terminal, parse_command};
 use futures_channel::{mpsc, oneshot};
 use futures_util::{
@@ -313,6 +313,13 @@ impl Console {
     }
 
     /// Whether the browser runs on macOS, where Option types characters.
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "`navigator.platform` is free text, such as `MacIntel` on macOS"
+        )
+    )]
     fn mac() -> bool {
         window()
             .navigator()
@@ -509,15 +516,14 @@ pub(super) fn ExecTerminal() -> impl IntoView {
             <div class="exec-status" role="status">
                 {move || match console.status.get() {
                     Status::Idle => None,
-                    Status::Connecting => Some(badge(Tone::Neutral, "Connecting…")),
-                    Status::Running => Some(badge(Tone::Info, "Running")),
-                    Status::Exited(0) => Some(badge(Tone::Ok, "Exited with code 0")),
+                    Status::Connecting => Some(Tone::Neutral.badge("Connecting…")),
+                    Status::Running => Some(Tone::Info.badge("Running")),
+                    Status::Exited(0) => Some(Tone::Ok.badge("Exited with code 0")),
                     Status::Exited(code) => {
-                        Some(badge(Tone::Bad, format!("Exited with code {code}")))
+                        Some(Tone::Bad.badge(format!("Exited with code {code}")))
                     }
-                    Status::Failed(error) => Some(notice(Tone::Bad, error)),
-                    Status::Detached => Some(notice(
-                        Tone::Warn,
+                    Status::Failed(error) => Some(Tone::Bad.notice(error)),
+                    Status::Detached => Some(Tone::Warn.notice(
                         "Disconnected. The command may still be running in the task.",
                     )),
                 }}

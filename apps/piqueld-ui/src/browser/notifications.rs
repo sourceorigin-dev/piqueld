@@ -2,8 +2,7 @@
 //! history.
 use super::observability::{Outcome, Refresh, older_page};
 use super::ui::{
-    Icon, Modal, PageHeader, Tone, badge, checkbox, empty, icon, loaded, member_checkbox, notice,
-    text_field, when,
+    Icon, Modal, PageHeader, Tone, checkbox, empty, loaded, member_checkbox, text_field, when,
 };
 use super::{ClientErrorExt, UserError, access::can, confirm, dashboard_context};
 use crate::overview::{DestinationDraft, Receives};
@@ -38,7 +37,7 @@ pub(super) fn NotificationsPage() -> impl IntoView {
                     refresh.request();
                 }}
             >
-                {icon(Icon::Refresh)}
+                {Icon::Refresh.view()}
                 "Refresh"
             </button>
         </PageHeader>
@@ -113,9 +112,9 @@ fn Destinations(
                 </td>
                 <td>
                     {if settings.enabled {
-                        badge(Tone::Ok, "enabled")
+                        Tone::Ok.badge("enabled")
                     } else {
-                        badge(Tone::Neutral, "disabled")
+                        Tone::Neutral.badge("disabled")
                     }}
                 </td>
                 <td class="actions">
@@ -205,13 +204,13 @@ fn Destinations(
                         class="btn btn-sm btn-primary"
                         on:click={move |_| edit(None)}
                     >
-                        {icon(Icon::Plus)}
+                        {Icon::Plus.view()}
                         "Add destination"
                     </button>
                 </Show>
             </header>
             <div class="stack-sm">
-                {move || outcome.message.get().map(|(tone, message)| notice(tone, message))}
+                {move || outcome.message.get().map(|(tone, message)| tone.notice(message))}
                 {loaded(
                     data,
                     "Loading destinations…",
@@ -243,7 +242,7 @@ fn Destinations(
             </div>
             <Modal title="Notification destination" opened={opened} wide=true>
                 {form.view()}
-                {move || invalid.get().map(|message| notice(Tone::Bad, message))}
+                {move || invalid.get().map(|message| Tone::Bad.notice(message))}
                 <div class="form-actions">
                     <button
                         type="button"
@@ -460,7 +459,7 @@ fn Deliveries(
                 </div>
             </header>
             <div class="stack-sm">
-                {move || error.get().map(|e| notice(Tone::Bad, e))}
+                {move || error.get().map(|e| Tone::Bad.notice(e))}
                 {loaded(
                     data,
                     "Loading deliveries…",
@@ -521,7 +520,7 @@ fn delivery_row(delivery: NotificationDelivery, retry: Retry) -> AnyView {
             <td title={delivery.id.clone()}>{delivery.destination}</td>
             <td>{delivery.category.label()}</td>
             <td>{delivery.subject.describe().unwrap_or_else(|| "daemon".into())}</td>
-            <td>{badge(tone, delivery.state.to_string())}</td>
+            <td>{tone.badge(delivery.state.to_string())}</td>
             <td class="num">{delivery.attempts}</td>
             <td class="muted">{when(delivery.updated_at_ms)}</td>
             <td class="muted">{delivery.last_error.unwrap_or_default()}</td>

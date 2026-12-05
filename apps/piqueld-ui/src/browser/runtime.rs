@@ -1,9 +1,7 @@
 //! Environment runtime overview: lifecycle status, URLs, links,
 //! observed services, and diagnostics.
 use super::format::timestamp;
-use super::ui::{
-    Icon, Tone, badge, empty, health_badge, icon, notice, operation_badge, route_name, when,
-};
+use super::ui::{Icon, Tone, empty, operation_badge, route_name, when};
 use super::{DashboardSignals, dashboard_context, release_link};
 use crate::state::ApplicationHealth;
 use leptos::prelude::*;
@@ -40,7 +38,7 @@ pub(super) fn RuntimeOverview() -> impl IntoView {
                             disabled={move || signals.detail_loading.get()}
                             on:click={move |_| refresh.run(())}
                         >
-                            {icon(Icon::Refresh)}
+                            {Icon::Refresh.view()}
                             "Retry"
                         </button>
                     </div>
@@ -70,12 +68,9 @@ fn detail_view(
                     .detail_error
                     .get()
                     .map(|message| {
-                        notice(
-                            Tone::Warn,
-                            format!(
+                        Tone::Warn.notice(format!(
                                 "Showing the last successful detail; the latest refresh failed: {message}",
-                            ),
-                        )
+                            ))
                     })
             }} {runtime_status_card(detail, signals, client)} {urls_card(detail.urls.as_deref())}
             {links_card(detail)} {observed_card(&detail.observed)}
@@ -122,7 +117,7 @@ fn runtime_status_card(
                     disabled={move || signals.detail_loading.get()}
                     on:click={move |_| refresh_detail()}
                 >
-                    {icon(Icon::Refresh)}
+                    {Icon::Refresh.view()}
                     {move || {
                         if signals.detail_loading.get() { "Refreshing…" } else { "Refresh" }
                     }}
@@ -132,9 +127,9 @@ fn runtime_status_card(
                 <dt>"State"</dt>
                 <dd>
                     {if detail.environment.stopped() {
-                        health_badge(health)
+                        health.badge()
                     } else {
-                        badge(health.tone(), status.state.to_string())
+                        health.tone().badge(status.state.to_string())
                     }}
                 </dd>
                 <dt>"Runtime health"</dt>
@@ -412,7 +407,7 @@ fn url_row(url: &RouteUrl) -> AnyView {
             <td>
                 <code>{url.target.to_string()}</code>
             </td>
-            <td>{badge(tone, url.state.to_string())}</td>
+            <td>{tone.badge(url.state.to_string())}</td>
             <td class="muted">{waiting_for(url)}</td>
         </tr>
     }
@@ -439,7 +434,7 @@ fn links_card(detail: &EnvironmentDetailView) -> Option<AnyView> {
                     <code>{import.alias.clone()}</code>
                 </td>
                 <td>{format!("{} {}", import.application, import.environment)}</td>
-                <td>{badge(tone, state)}</td>
+                <td>{tone.badge(state)}</td>
             </tr>
         }
     });
@@ -451,7 +446,7 @@ fn links_card(detail: &EnvironmentDetailView) -> Option<AnyView> {
                     <code>{importer.service.to_string()}</code>
                 </td>
                 <td>{format!("{} {}", importer.application, importer.environment)}</td>
-                <td>{badge(Tone::Ok, "connected")}</td>
+                <td>{Tone::Ok.badge("connected")}</td>
             </tr>
         }
     });
@@ -514,7 +509,7 @@ fn observed_service_row(service: &ObservedServiceView) -> AnyView {
             <td class="num">
                 {format!("{} / {}", service.healthy_replicas, service.desired_replicas)}
             </td>
-            <td>{health_badge(health)}</td>
+            <td>{health.badge()}</td>
         </tr>
         {(!service.diagnostics.is_empty())
             .then(|| {
@@ -534,15 +529,12 @@ fn observed_service_row(service: &ObservedServiceView) -> AnyView {
 fn diagnostic_view(diagnostic: &DiagnosticView) -> AnyView {
     view! {
         <li>
-            {notice(
-                Tone::Warn,
-                view! {
+            {Tone::Warn.notice(view! {
                     <span class="btn-group">
-                        {badge(Tone::Warn, diagnostic.code.clone())}
+                        {Tone::Warn.badge(diagnostic.code.clone())}
                         <span>{diagnostic.message.clone()}</span>
                     </span>
-                },
-            )}
+                })}
         </li>
     }
     .into_any()

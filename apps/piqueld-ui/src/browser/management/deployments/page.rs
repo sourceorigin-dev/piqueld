@@ -1,13 +1,11 @@
 //! One deployment's page: its progress and timeline, details, snapshot and
 //! attempts, and Restore.
 use super::snapshot::DeploymentSnapshot;
-use crate::application::DEPLOYMENT_TABS;
+use crate::application::{DEPLOYMENT_TABS, Tab};
 use crate::browser::format::timestamp;
-use crate::browser::management::timeline::{
-    DeploymentProgress, LiveTimeline, OperationTimeline, status_pill,
-};
+use crate::browser::management::timeline::{LiveTimeline, status_pill};
 use crate::browser::management::{EditorContext, EditorFeedback, back_link, editor};
-use crate::browser::ui::{Icon, Tone, empty, icon, notice, operation_badge, when};
+use crate::browser::ui::{Icon, Tone, empty, operation_badge, when};
 use crate::browser::{Alive, ClientErrorExt, confirm, operation_events, release_link};
 use crate::deployments::{Attempts, DeploymentFacts};
 use leptos::prelude::*;
@@ -114,7 +112,7 @@ pub(in crate::browser::management) fn DeploymentPage(
     if context.selected_environment().is_none() {
         return view! {
             <div class="stack-sm">
-                {notice(Tone::Bad, "This environment no longer exists.")}
+                {Tone::Bad.notice("This environment no longer exists.")}
                 {back_link(application_href, "Back to the application")}
             </div>
         }
@@ -155,11 +153,11 @@ pub(in crate::browser::management) fn DeploymentPage(
     view! {
         <nav class="breadcrumb" aria-label="Breadcrumb">
             <A href="/dashboard/applications">"Applications"</A>
-            {icon(Icon::ChevronRight)}
+            {Icon::ChevronRight.view()}
             <A href={application_href}>{move || context.name()}</A>
-            {icon(Icon::ChevronRight)}
+            {Icon::ChevronRight.view()}
             <A href={context.deployable_href(&environment)}>{move || context.selected_name()}</A>
-            {icon(Icon::ChevronRight)}
+            {Icon::ChevronRight.view()}
             <span>{title}</span>
         </nav>
         <header class="detail-head">
@@ -174,11 +172,11 @@ pub(in crate::browser::management) fn DeploymentPage(
         <EditorFeedback />
         <section class="card deployment-head" aria-label="Deployment progress">
             {move || deployment.get().map(|deployment| context.deployment_meta(&deployment))}
-            <DeploymentProgress live={live} subject={subject} />
+            {live.deployment_progress(subject)}
         </section>
-        {move || shown.error.get().map(|error| notice(Tone::Bad, error))}
+        {move || shown.error.get().map(|error| Tone::Bad.notice(error))}
         {tabs.bar(&DEPLOYMENT_TABS, None)}
-        {tabs.panel("Timeline", view! { <OperationTimeline live={live} /> })}
+        {tabs.panel(Tab::Timeline, live.operation_timeline())}
         {move || {
             if !loaded.get() {
                 return None;
@@ -207,15 +205,15 @@ fn DeploymentSections(
     view! {
         {tabs
             .panel(
-                "Details",
+                Tab::Details,
                 move || deployment.with(|deployment| context.deployment_details(deployment)),
             )}
-        {tabs.panel("Snapshot", view! { <DeploymentSnapshot deployment={deployment} /> })}
+        {tabs.panel(Tab::Snapshot, view! { <DeploymentSnapshot deployment={deployment} /> })}
         {tabs
             .panel(
-                "Attempts",
+                Tab::Attempts,
                 view! {
-                    <Show when={move || tabs.selected.get() == "Attempts"}>
+                    <Show when={move || tabs.selected.get() == Tab::Attempts}>
                         <DeploymentAttempts deployment={deployment} />
                     </Show>
                 },
@@ -271,7 +269,7 @@ fn RestoreDeployment(
                             );
                     }}
                 >
-                    {icon(Icon::Restore)}
+                    {Icon::Restore.view()}
                     "Restore"
                 </button>
             }
@@ -389,13 +387,10 @@ impl EditorContext {
                 {op
                     .error_message
                     .map(|error| {
-                        notice(
-                            Tone::Bad,
-                            view! {
+                        Tone::Bad.notice(view! {
                                 {op.error_code.map(|code| view! { <strong>{code}</strong> })}
                                 <span>{error}</span>
-                            },
-                        )
+                            })
                     })}
             </div>
         }
@@ -447,7 +442,7 @@ fn DeploymentAttempts(
 
     view! {
         <div class="stack-sm">
-            {move || failure.get().map(|error| notice(Tone::Bad, error))}
+            {move || failure.get().map(|error| Tone::Bad.notice(error))}
             {move || loading.get().then(|| crate::browser::ui::loading("Loading attempts…"))}
             {move || {
                 if visible_attempts.with(Vec::is_empty) {
@@ -486,7 +481,7 @@ fn DeploymentAttempts(
                     disabled={move || loading.get()}
                     on:click={move |_| load.run(None)}
                 >
-                    {icon(Icon::Refresh)}
+                    {Icon::Refresh.view()}
                     "Refresh attempts"
                 </button>
                 <Show when={move || attempts.with(|attempts| attempts.cursor.is_some())}>

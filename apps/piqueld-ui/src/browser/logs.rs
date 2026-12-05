@@ -92,6 +92,13 @@ impl LogLine {
             |_| js_sys::Date::new(&self.timestamp.clone().into()),
             |milliseconds| js_sys::Date::new(&milliseconds.into()),
         );
+        #[cfg_attr(
+            dylint_lib = "standard_lints",
+            expect(
+                string_literal_logic,
+                reason = "a log line's timestamp is free text, Docker's or Unix milliseconds; `0` is none"
+            )
+        )]
         if date.get_time().is_nan() || self.timestamp == "0" {
             return ("—".into(), "Timestamp unavailable".into());
         }

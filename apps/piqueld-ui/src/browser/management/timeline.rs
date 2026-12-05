@@ -11,10 +11,11 @@
 use super::super::format::clock;
 use super::super::observability::{headline, kind_badge};
 use super::super::stream::EventStream;
-use super::super::ui::{Icon, Tone, badge, empty, icon, loading, notice};
+use super::super::ui::{Icon, Tone, empty, loading};
 use super::super::{Alive, ClientErrorExt, document_hidden, format::now_ms, operation_events};
 use super::editor;
 use crate::log_output::LogLine;
+use crate::terminal::KeyName;
 use crate::timeline::{Lanes, Row, RowId, TabTitle, TaskLook, Waterfall, percent};
 use gloo_timers::callback::Interval;
 use gloo_timers::future::TimeoutFuture;
@@ -316,9 +317,9 @@ pub(super) fn RunningProgress() -> impl IntoView {
                             {move || progress.with(|p| p.as_ref().map(|p| p.running.join(", ")))}
                         </small>
                     </span>
-                    <CompactProgress live={live} />
+                    {live.compact_progress()}
                     <span class="chevron" aria-hidden="true">
-                        {icon(Icon::ChevronRight)}
+                        {Icon::ChevronRight.view()}
                     </span>
                 </section>
             }
@@ -326,35 +327,33 @@ pub(super) fn RunningProgress() -> impl IntoView {
     }
 }
 
-/// A running operation in brief: its steps done, time left, and a segment
-/// per step.
-#[component]
-pub(super) fn CompactProgress(
-    /// The timeline to summarize.
-    live: LiveTimeline,
-) -> impl IntoView {
-    let progress = live.progress();
-    view! {
-        <span class="progress-compact">
-            <span>
-                {move || {
-                    progress
-                        .with(|p| {
-                            p.as_ref()
-                                .map(|p| {
-                                    let outlook = p
-                                        .outlook()
-                                        .map(|outlook| format!(" · {outlook}"));
-                                    view! {
-                                        <strong>{p.steps()}</strong>
-                                        {outlook}
-                                    }
-                                })
-                        })
-                }}
+impl LiveTimeline {
+    /// A running operation in brief: its steps done, time left, and a segment
+    /// per step.
+    pub(super) fn compact_progress(self) -> impl IntoView {
+        let progress = self.progress();
+        view! {
+            <span class="progress-compact">
+                <span>
+                    {move || {
+                        progress
+                            .with(|p| {
+                                p.as_ref()
+                                    .map(|p| {
+                                        let outlook = p
+                                            .outlook()
+                                            .map(|outlook| format!(" · {outlook}"));
+                                        view! {
+                                            <strong>{p.steps()}</strong>
+                                            {outlook}
+                                        }
+                                    })
+                            })
+                    }}
+                </span>
+                <ProgressBar live={self} />
             </span>
-            <ProgressBar live={live} />
-        </span>
+        }
     }
 }
 
@@ -367,69 +366,65 @@ pub(super) fn status_pill(progress: &Progress) -> impl IntoView + use<> {
     }
 }
 
-/// How far a deployment has come, for its page: a segment per step, the
-/// steps done and running, the time it has run, about how long is left, and
-/// how long it usually takes. The tab title follows it while the page is
-/// open, titled by `subject`.
-#[component]
-pub(super) fn DeploymentProgress(
-    /// The timeline to show.
-    live: LiveTimeline,
-    /// What the tab title names while the deployment runs.
-    subject: String,
-) -> impl IntoView {
-    let progress = live.progress();
-    let title = Memo::new(move |_| progress.with(|p| p.as_ref().map(|p| p.title(&subject))));
-    let original = document().title();
-    Effect::new(move |_| {
-        if let Some(title) = title.get() {
-            document().set_title(&title);
+impl LiveTimeline {
+    /// How far a deployment has come, for its page: a segment per step, the
+    /// steps done and running, the time it has run, about how long is left, and
+    /// how long it usually takes. The tab title follows it while the page is
+    /// open, titled by `subject`.
+    pub(super) fn deployment_progress(self, subject: String) -> impl IntoView {
+        let progress = self.progress();
+        let title = Memo::new(move |_| progress.with(|p| p.as_ref().map(|p| p.title(&subject))));
+        let original = document().title();
+        Effect::new(move |_| {
+            if let Some(title) = title.get() {
+                document().set_title(&title);
+            }
+        });
+        on_cleanup(move || document().set_title(&original));
+        view! {
+            <ProgressBar live={self} />
+            <p class="deployment-progress-summary">
+                <span>
+                    {move || {
+                        progress
+                            .with(|p| {
+                                p.as_ref()
+                                    .map(|p| {
+                                        let doing = (!p.running.is_empty())
+                                            .then(|| format!(" · {}", p.running.join(", ")));
+                                        view! {
+                                            <strong>{p.steps()}</strong>
+                                            " steps"
+                                            {doing}
+                                        }
+                                    })
+                            })
+                    }}
+                </span>
+                <span>
+                    {move || {
+                        progress
+                            .with(|p| {
+                                p.as_ref()
+                                    .map(|p| {
+                                        let outlook = p
+                                            .outlook()
+                                            .map(|outlook| format!(" · {outlook}"));
+                                        let usual = p
+                                            .usual_ms
+                                            .map(|usual| format!(" · usually {}", duration(usual)));
+                                        view! {
+                                            <strong>{duration(p.elapsed_ms.unwrap_or(0))}</strong>
+                                            " elapsed"
+                                            {outlook}
+                                            {usual}
+                                        }
+                                    })
+                            })
+                    }}
+                </span>
+            </p>
         }
-    });
-    on_cleanup(move || document().set_title(&original));
-    view! {
-        <ProgressBar live={live} />
-        <p class="deployment-progress-summary">
-            <span>
-                {move || {
-                    progress
-                        .with(|p| {
-                            p.as_ref()
-                                .map(|p| {
-                                    let doing = (!p.running.is_empty())
-                                        .then(|| format!(" · {}", p.running.join(", ")));
-                                    view! {
-                                        <strong>{p.steps()}</strong>
-                                        " steps"
-                                        {doing}
-                                    }
-                                })
-                        })
-                }}
-            </span>
-            <span>
-                {move || {
-                    progress
-                        .with(|p| {
-                            p.as_ref()
-                                .map(|p| {
-                                    let outlook = p
-                                        .outlook()
-                                        .map(|outlook| format!(" · {outlook}"));
-                                    let usual = p
-                                        .usual_ms
-                                        .map(|usual| format!(" · usually {}", duration(usual)));
-                                    view! {
-                                        <strong>{duration(p.elapsed_ms.unwrap_or(0))}</strong>
-                                        " elapsed"
-                                        {outlook}
-                                        {usual}
-                                    }
-                                })
-                        })
-                }}
-            </span>
-        </p>
     }
 }
 
@@ -469,59 +464,57 @@ fn ProgressBar(
     }
 }
 
-/// A followed operation's steps, the shown step's detail, and with
-/// `events:read`, its events as they are recorded. The running step is
-/// shown unless a step was picked; "Follow live" returns to it.
-#[component]
-pub(super) fn OperationTimeline(
-    /// The timeline to show.
-    live: LiveTimeline,
-) -> impl IntoView {
-    let picked = RwSignal::new(None::<RowId>);
-    let shown = Memo::new(move |_| {
-        picked
-            .get()
-            .or_else(|| live.waterfall.with(|w| w.current().cloned()))
-    });
-    let feed = editor().can(AppPermission::EventsRead);
-    view! {
-        <div class="deployment-timeline">
-            <section class="deployment-steps" aria-label="Steps and detail">
-                {move || live.error.get().map(|error| notice(Tone::Bad, error))}
-                <Show
-                    when={move || live.timeline.with(Option::is_some)}
-                    fallback={move || {
-                        live.error.with(Option::is_none).then(|| loading("Loading the timeline…"))
-                    }}
-                >
-                    <StepWaterfall
-                        waterfall={live.waterfall.into()}
-                        selection={Selection {
-                            shown,
-                            pick: Callback::new(move |id| picked.set(Some(id))),
+impl LiveTimeline {
+    /// A followed operation's steps, the shown step's detail, and with
+    /// `events:read`, its events as they are recorded. The running step is
+    /// shown unless a step was picked; "Follow live" returns to it.
+    pub(super) fn operation_timeline(self) -> impl IntoView {
+        let picked = RwSignal::new(None::<RowId>);
+        let shown = Memo::new(move |_| {
+            picked
+                .get()
+                .or_else(|| self.waterfall.with(|w| w.current().cloned()))
+        });
+        let feed = editor().can(AppPermission::EventsRead);
+        view! {
+            <div class="deployment-timeline">
+                <section class="deployment-steps" aria-label="Steps and detail">
+                    {move || self.error.get().map(|error| Tone::Bad.notice(error))}
+                    <Show
+                        when={move || self.timeline.with(Option::is_some)}
+                        fallback={move || {
+                            self.error.with(Option::is_none).then(|| loading("Loading the timeline…"))
                         }}
-                        settled={live.settled}
-                    />
-                    <StepDetail live={live} shown={shown} picked={picked} />
-                </Show>
-            </section>
-            {feed
-                .then(|| {
-                    {
-                        let attempt = Memo::new(move |_| {
-                            live.timeline
-                                .with(|t| t.as_ref().map_or(0, |t| t.operation.attempt))
-                        });
-                        view! {
-                            <EventFeed
-                                operation={live.operation.get_value()}
-                                live={live.live}
-                                attempt={attempt}
-                            />
+                    >
+                        <StepWaterfall
+                            waterfall={self.waterfall.into()}
+                            selection={Selection {
+                                shown,
+                                pick: Callback::new(move |id| picked.set(Some(id))),
+                            }}
+                            settled={self.settled}
+                        />
+                        <StepDetail live={self} shown={shown} picked={picked} />
+                    </Show>
+                </section>
+                {feed
+                    .then(|| {
+                        {
+                            let attempt = Memo::new(move |_| {
+                                self.timeline
+                                    .with(|t| t.as_ref().map_or(0, |t| t.operation.attempt))
+                            });
+                            view! {
+                                <EventFeed
+                                    operation={self.operation.get_value()}
+                                    live={self.live}
+                                    attempt={attempt}
+                                />
+                            }
                         }
-                    }
-                })}
-        </div>
+                    })}
+            </div>
+        }
     }
 }
 
@@ -700,7 +693,12 @@ fn StepRow(
                 }
             }}
             on:keydown={move |event| {
-                if let Some(pick) = pick && matches!(event.key().as_str(), "Enter" | " ") {
+                if let Some(pick) = pick
+                    && matches!(
+                        KeyName::parse(&event.key()),
+                        KeyName::Enter | KeyName::Character(' ')
+                    )
+                {
                     event.prevent_default();
                     pick.run(());
                 }
@@ -818,7 +816,7 @@ fn StepDetail(
                                 };
                                 view! {
                                     <h3>{label}</h3>
-                                    {badge(tone, state.as_str())}
+                                    {tone.badge(state.as_str())}
                                 }
                                     .into_any()
                             },
@@ -850,14 +848,11 @@ fn StepDetail(
                         } else {
                             Tone::Warn
                         };
-                        notice(
-                            tone,
-                            view! {
+                        tone.notice(view! {
                                 <strong>{diagnostic.code}</strong>
                                 <span>{diagnostic.summary}</span>
                                 <span>{diagnostic.next_action}</span>
-                            },
-                        )
+                            })
                     });
                 Some(
                     view! {
@@ -1099,7 +1094,7 @@ fn RolloutTasks(
                     {LOOKS
                         .map(|(look, label)| view! { <li data-look={look.as_str()}>{label}</li> })}
                 </ul>
-                {move || callout.get().map(|(tone, text)| notice(tone, text))}
+                {move || callout.get().map(|(tone, text)| tone.notice(text))}
             </div>
         </Show>
     }
@@ -1171,7 +1166,7 @@ fn StepOutput(
     });
     view! {
         <div class="step-output" role="region" aria-label={format!("Output of {label}")}>
-            {move || error.get().map(|e| notice(Tone::Bad, e))}
+            {move || error.get().map(|e| Tone::Bad.notice(e))}
             {move || match lines.get() {
                 None => view! { <p class="hint">"Waiting for output…"</p> }.into_any(),
                 Some(lines) if lines.is_empty() => {
@@ -1219,7 +1214,48 @@ async fn find_build(
                 .is_none_or(|finished| finished >= since_ms)
             && match key.phase {
                 Phase::RunJob => build.job.as_deref() == resource,
-                _ => build.job.is_none() && Some(build.service.as_str()) == resource,
+                Phase::Preparing
+                | Phase::FetchManifest
+                | Phase::BuildGit
+                | Phase::ResolveImage
+                | Phase::Planning
+                | Phase::RemoveJobs
+                | Phase::EnsureNetwork
+                | Phase::EnsureVolume
+                | Phase::EnsureService
+                | Phase::WaitForService
+                | Phase::WaitForServiceRemoval
+                | Phase::RemoveService
+                | Phase::RemoveNetwork
+                | Phase::RetainVolume
+                | Phase::DetachNetwork
+                | Phase::RemoveVolumes
+                | Phase::RemoveSecrets
+                | Phase::Routing
+                | Phase::Observation
+                | Phase::EnsureSwarm
+                | Phase::RemoveImage
+                | Phase::DeleteRegistryImage
+                | Phase::IngressCreateNetwork
+                | Phase::IngressRemoveNetwork
+                | Phase::IngressStartGateway
+                | Phase::IngressStopGateway
+                | Phase::IngressRemoveContainer
+                | Phase::IngressPullImage
+                | Phase::IngressReplaceGateway
+                | Phase::IngressStartTunnel
+                | Phase::IngressStartTailnet
+                | Phase::IngressRecoverGateway
+                | Phase::IngressConfigureRoutes
+                | Phase::IngressDnsCreate
+                | Phase::IngressDnsUpdate
+                | Phase::IngressDnsDelete
+                | Phase::IngressCertificateIssue
+                | Phase::IngressCertificateRenew
+                | Phase::IngressCertificateDelete
+                | Phase::IngressCertificateChallengeDelete => {
+                    build.job.is_none() && Some(build.service.as_str()) == resource
+                }
             }
     };
     let mut cursor = None;

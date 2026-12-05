@@ -3,11 +3,11 @@
 use super::access::{GrantEditor, can, short_summary, summary};
 use super::management::remember_tab;
 use super::ui::{
-    FormModal, Icon, Modal, PageHeader, TabSet, Tone, badge, checkbox, empty, icon, loading, logo,
-    notice, one_time_secret, row_actions, text_field, when,
+    FormModal, Icon, Modal, PageHeader, TabSet, Tone, checkbox, empty, loading, logo,
+    one_time_secret, row_actions, text_field, when,
 };
 use super::{ClientErrorExt, reload};
-use crate::application::named_tab;
+use crate::application::{Tab, named_tab};
 use crate::auth::{DeviceRequestLabels, Invite, SignInPage, TokenForm};
 use leptos::ev;
 use leptos::prelude::*;
@@ -310,14 +310,14 @@ impl Feedback {
 
     /// Notice of the current error, if any.
     fn error_view(self) -> impl IntoView {
-        move || (!self.error.get().is_empty()).then(|| notice(Tone::Bad, self.error.get()))
+        move || (!self.error.get().is_empty()).then(|| Tone::Bad.notice(self.error.get()))
     }
 
     /// The success message and one-time secret of the last action.
     fn outcome(self) -> impl IntoView {
         view! {
             {move || {
-                (!self.message.get().is_empty()).then(|| notice(Tone::Ok, self.message.get()))
+                (!self.message.get().is_empty()).then(|| Tone::Ok.notice(self.message.get()))
             }}
             {one_time_secret("Copy to clipboard", self.secret)}
         }
@@ -436,9 +436,9 @@ impl AuthState {
             return view! {
                 <main class="auth-page">
                     <section class="card auth-card">
-                        {brand()} {notice(Tone::Bad, self.error.get())} <div class="form-actions">
+                        {brand()} {Tone::Bad.notice(self.error.get())} <div class="form-actions">
                             <button type="button" class="btn" on:click={move |_| reload()}>
-                                {icon(Icon::Refresh)}
+                                {Icon::Refresh.view()}
                                 "Retry"
                             </button>
                         </div>
@@ -604,7 +604,7 @@ fn ConfirmPasskey(
                             });
                     }}
                 >
-                    {icon(Icon::Key)}
+                    {Icon::Key.view()}
                     "Confirm with passkey"
                 </button>
                 <button
@@ -683,7 +683,7 @@ fn SessionExpired(
                                 });
                         }}
                     >
-                        {icon(Icon::Key)}
+                        {Icon::Key.view()}
                         "Sign in with a passkey"
                     </button>
                     <button
@@ -737,15 +737,14 @@ fn SignIn(
         .and_then(|w| w.location().hash().ok())
         .unwrap_or_default();
     let content = match SignInPage::new(invitation, initialized, current.as_ref(), &fragment) {
-        SignInPage::Redeem(Invite::Operator(secret)) => operator_sign_in(feedback, secret),
-        SignInPage::Redeem(Invite::Enrollment(secret)) => enrollment(feedback, secret),
-        SignInPage::Redeem(Invite::Account(secret)) => registration(feedback, secret),
+        SignInPage::Redeem(Invite::Operator(secret)) => feedback.operator_sign_in(secret),
+        SignInPage::Redeem(Invite::Enrollment(secret)) => feedback.enrollment(secret),
+        SignInPage::Redeem(Invite::Account(secret)) => feedback.registration(secret),
         SignInPage::Setup => setup(),
-        SignInPage::SignIn => passkey_sign_in(feedback),
+        SignInPage::SignIn => feedback.passkey_sign_in(),
         SignInPage::OperatorCannotApprove => view! {
             <h2>"Connect piquelctl"</h2>
-            {notice(
-                Tone::Warn,
+            {Tone::Warn.notice(
                 "The host operator cannot approve CLI logins, which sign the CLI in as an account. Sign in with an account instead, or run piquelctl on the daemon host as root or the daemon's user, which needs no login.",
             )}
             <div class="form-actions">
@@ -777,124 +776,120 @@ fn SignIn(
     }
 }
 
-/// Signs in as the host operator with a `piquelctl sign-in-link` secret.
-fn operator_sign_in(feedback: Feedback, secret: String) -> AnyView {
-    view! {
-        <h2>"Sign in as the host operator"</h2>
-        <p class="hint">
-            "This one-time link from " <code>"piquelctl sign-in-link"</code>
-            " signs this browser in as the daemon host's operator, with full access, for 12 hours. It is not an account and has no passkeys."
-        </p>
-        <div class="form-actions">
-            <button
-                type="button"
-                class="btn btn-primary"
-                on:click={move |_| {
-                    let secret = secret.clone();
-                    feedback
-                        .run(async move {
-                            Client::browser().auth_operator_sign_in(&secret).await?;
-                            navigate("/dashboard/");
-                            Ok(Shown::default())
-                        });
-                }}
-            >
-                "Sign in as host operator"
-            </button>
-        </div>
+impl Feedback {
+    /// Signs in as the host operator with a `piquelctl sign-in-link` secret.
+    fn operator_sign_in(self, secret: String) -> AnyView {
+        view! {
+            <h2>"Sign in as the host operator"</h2>
+            <p class="hint">
+                "This one-time link from " <code>"piquelctl sign-in-link"</code>
+                " signs this browser in as the daemon host's operator, with full access, for 12 hours. It is not an account and has no passkeys."
+            </p>
+            <div class="form-actions">
+                <button
+                    type="button"
+                    class="btn btn-primary"
+                    on:click={move |_| {
+                        let secret = secret.clone();
+                        self
+                            .run(async move {
+                                Client::browser().auth_operator_sign_in(&secret).await?;
+                                navigate("/dashboard/");
+                                Ok(Shown::default())
+                            });
+                    }}
+                >
+                    "Sign in as host operator"
+                </button>
+            </div>
+        }
+        .into_any()
     }
-    .into_any()
-}
 
-/// Registers a passkey as `input` asks, then opens the dashboard.
-fn register_and_open(feedback: Feedback, input: RegistrationStart) {
-    feedback.run(async move {
-        register(input).await?;
-        navigate("/dashboard/");
-        Ok(Shown::default())
-    });
-}
-
-/// Adds a passkey to an existing account through an enrollment link.
-fn enrollment(feedback: Feedback, secret: String) -> AnyView {
-    let name = RwSignal::new("My passkey".to_owned());
-    view! {
-        <h2>"Add a passkey"</h2>
-        <p class="hint">
-            "This link adds a passkey to an existing piqueld account. Name the passkey and register it to sign in."
-        </p>
-        <div class="stack-sm">{text_field("Passkey name", name)}</div>
-        <div class="form-actions">
-            <button
-                type="button"
-                class="btn btn-primary"
-                on:click={move |_| {
-                    register_and_open(
-                        feedback,
-                        RegistrationStart {
-                            invitation: Some(secret.clone()),
-                            user_id: None,
-                            username: String::new(),
-                            display_name: String::new(),
-                            passkey_name: name.get_untracked(),
-                        },
-                    );
-                }}
-            >
-                {icon(Icon::Key)}
-                "Register passkey"
-            </button>
-        </div>
+    /// Registers a passkey as `input` asks, then opens the dashboard.
+    fn register_and_open(self, input: RegistrationStart) {
+        self.run(async move {
+            register(input).await?;
+            navigate("/dashboard/");
+            Ok(Shown::default())
+        });
     }
-    .into_any()
-}
 
-/// Creates an account through an invitation link.
-fn registration(feedback: Feedback, secret: String) -> AnyView {
-    let username = RwSignal::new(String::new());
-    let display_name = RwSignal::new(String::new());
-    let name = RwSignal::new("My passkey".to_owned());
-    view! {
-        <h2>"Create your account"</h2>
-        <p class="hint">
-            "You have been invited to this piqueld host. Choose a username and register a passkey to finish."
-        </p>
-        <div class="stack-sm">
-            <label class="field">
-                <span>"Username"</span>
-                <input
-                    type="text"
-                    autocomplete="username"
-                    prop:value={move || username.get()}
-                    on:input={move |event| username.set(event_target_value(&event))}
-                />
-            </label>
-            {text_field("Display name (optional)", display_name)}
-            {text_field("Passkey name", name)}
-        </div>
-        <div class="form-actions">
-            <button
-                type="button"
-                class="btn btn-primary"
-                on:click={move |_| {
-                    register_and_open(
-                        feedback,
-                        RegistrationStart {
-                            invitation: Some(secret.clone()),
-                            user_id: None,
-                            username: username.get_untracked(),
-                            display_name: display_name.get_untracked(),
-                            passkey_name: name.get_untracked(),
-                        },
-                    );
-                }}
-            >
-                {icon(Icon::Key)}
-                "Create account with a passkey"
-            </button>
-        </div>
+    /// Adds a passkey to an existing account through an enrollment link.
+    fn enrollment(self, secret: String) -> AnyView {
+        let name = RwSignal::new("My passkey".to_owned());
+        view! {
+            <h2>"Add a passkey"</h2>
+            <p class="hint">
+                "This link adds a passkey to an existing piqueld account. Name the passkey and register it to sign in."
+            </p>
+            <div class="stack-sm">{text_field("Passkey name", name)}</div>
+            <div class="form-actions">
+                <button
+                    type="button"
+                    class="btn btn-primary"
+                    on:click={move |_| {
+                        self.register_and_open(RegistrationStart {
+                                invitation: Some(secret.clone()),
+                                user_id: None,
+                                username: String::new(),
+                                display_name: String::new(),
+                                passkey_name: name.get_untracked(),
+                            });
+                    }}
+                >
+                    {Icon::Key.view()}
+                    "Register passkey"
+                </button>
+            </div>
+        }
+        .into_any()
     }
-    .into_any()
+
+    /// Creates an account through an invitation link.
+    fn registration(self, secret: String) -> AnyView {
+        let username = RwSignal::new(String::new());
+        let display_name = RwSignal::new(String::new());
+        let name = RwSignal::new("My passkey".to_owned());
+        view! {
+            <h2>"Create your account"</h2>
+            <p class="hint">
+                "You have been invited to this piqueld host. Choose a username and register a passkey to finish."
+            </p>
+            <div class="stack-sm">
+                <label class="field">
+                    <span>"Username"</span>
+                    <input
+                        type="text"
+                        autocomplete="username"
+                        prop:value={move || username.get()}
+                        on:input={move |event| username.set(event_target_value(&event))}
+                    />
+                </label>
+                {text_field("Display name (optional)", display_name)}
+                {text_field("Passkey name", name)}
+            </div>
+            <div class="form-actions">
+                <button
+                    type="button"
+                    class="btn btn-primary"
+                    on:click={move |_| {
+                        self.register_and_open(RegistrationStart {
+                                invitation: Some(secret.clone()),
+                                user_id: None,
+                                username: username.get_untracked(),
+                                display_name: display_name.get_untracked(),
+                                passkey_name: name.get_untracked(),
+                            });
+                    }}
+                >
+                    {Icon::Key.view()}
+                    "Create account with a passkey"
+                </button>
+            </div>
+        }
+        .into_any()
+    }
 }
 
 /// First-run instructions, before any account exists.
@@ -908,7 +903,7 @@ fn setup() -> AnyView {
         </p>
         <div class="form-actions">
             <button type="button" class="btn" on:click={move |_| reload()}>
-                {icon(Icon::Refresh)}
+                {Icon::Refresh.view()}
                 "Check again"
             </button>
         </div>
@@ -916,30 +911,32 @@ fn setup() -> AnyView {
     .into_any()
 }
 
-/// Signs in with a registered passkey.
-fn passkey_sign_in(feedback: Feedback) -> AnyView {
-    view! {
-        <h2>"Sign in"</h2>
-        <p class="hint">"Use a passkey registered for this piqueld host."</p>
-        <div class="form-actions">
-            <button
-                type="button"
-                class="btn btn-primary"
-                on:click={move |_| {
-                    feedback
-                        .run(async move {
-                            sign_in().await?;
-                            reload();
-                            Ok(Shown::default())
-                        });
-                }}
-            >
-                {icon(Icon::Key)}
-                "Sign in with a passkey"
-            </button>
-        </div>
+impl Feedback {
+    /// Signs in with a registered passkey.
+    fn passkey_sign_in(self) -> AnyView {
+        view! {
+            <h2>"Sign in"</h2>
+            <p class="hint">"Use a passkey registered for this piqueld host."</p>
+            <div class="form-actions">
+                <button
+                    type="button"
+                    class="btn btn-primary"
+                    on:click={move |_| {
+                        self
+                            .run(async move {
+                                sign_in().await?;
+                                reload();
+                                Ok(Shown::default())
+                            });
+                    }}
+                >
+                    {Icon::Key.view()}
+                    "Sign in with a passkey"
+                </button>
+            </div>
+        }
+        .into_any()
     }
-    .into_any()
 }
 
 /// Two-step CLI approval: the approver first sees where the request came from.
@@ -991,15 +988,12 @@ fn DeviceApproval(
             "Signed in as " <strong>{who}</strong>
             ". Check or enter the code shown by the CLI you are connecting."
         </p>
-        {notice(
-            Tone::Warn,
-            view! {
+        {Tone::Warn.notice(view! {
                 <strong>
                     "Only approve a code shown in a terminal you started yourself in the last ten minutes."
                 </strong>
                 "Approval lets that terminal act as your account with the access shown below. Never approve a code or link someone else sent you."
-            },
-        )}
+            })}
         {feedback.view()}
         <fieldset disabled={move || {
             feedback.busy.get()
@@ -1127,7 +1121,7 @@ pub(super) fn Logout(
             disabled={move || feedback.busy.get()}
             on:click={sign_out}
         >
-            {icon(Icon::LogOut)}
+            {Icon::LogOut.view()}
             {(!compact).then_some("Sign out")}
         </button>
         {feedback.error_view()}
@@ -1195,7 +1189,7 @@ pub(super) fn AccountsPage() -> impl IntoView {
                             disabled={move || feedback.busy.get()}
                             on:click={move |_| inviting.set(true)}
                         >
-                            {icon(Icon::Plus)}
+                            {Icon::Plus.view()}
                             "Invite"
                         </button>
                     </Show>
@@ -1276,7 +1270,7 @@ fn account_row(account: Account, passkeys: usize) -> AnyView {
                 {format!("{passkeys} passkey{}", if passkeys == 1 { "" } else { "s" })}
             </span>
             <span class="chevron" aria-hidden="true">
-                {icon(Icon::ChevronRight)}
+                {Icon::ChevronRight.view()}
             </span>
         </li>
     }
@@ -1333,18 +1327,20 @@ fn activity_link(id: &str) -> AnyView {
     .into_any()
 }
 
-/// Ghost "Revoke" button sending `command`.
-fn revoke_button(feedback: Feedback, command: impl Fn() -> Manage + 'static) -> AnyView {
-    view! {
-        <button
-            type="button"
-            class="btn btn-ghost btn-sm"
-            on:click={move |_| feedback.manage(command())}
-        >
-            "Revoke"
-        </button>
+impl Feedback {
+    /// Ghost "Revoke" button sending `command`.
+    fn revoke_button(self, command: impl Fn() -> Manage + 'static) -> AnyView {
+        view! {
+            <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                on:click={move |_| self.manage(command())}
+            >
+                "Revoke"
+            </button>
+        }
+        .into_any()
     }
-    .into_any()
 }
 
 /// What a credential issued, for a [`CascadeDialog`]'s hint.
@@ -1405,30 +1401,32 @@ fn CascadeDialog(
     }
 }
 
-/// Ghost "Revoke" button for credential `id`, called `name`, confirming in a
-/// [`CascadeDialog`].
-fn revoke_credential(feedback: Feedback, id: String, name: &str) -> AnyView {
-    let opened = RwSignal::new(false);
-    let message = format!("{name} stops working at once.");
-    let revoke = Callback::new(move |cascade| {
-        feedback.manage(Manage::RevokeCredential {
-            id: id.clone(),
-            cascade,
+impl Feedback {
+    /// Ghost "Revoke" button for credential `id`, called `name`, confirming in a
+    /// [`CascadeDialog`].
+    fn revoke_credential(self, id: String, name: &str) -> AnyView {
+        let opened = RwSignal::new(false);
+        let message = format!("{name} stops working at once.");
+        let revoke = Callback::new(move |cascade| {
+            self.manage(Manage::RevokeCredential {
+                id: id.clone(),
+                cascade,
+            });
         });
-    });
-    view! {
-        <button type="button" class="btn btn-ghost btn-sm" on:click={move |_| opened.set(true)}>
-            "Revoke"
-        </button>
-        <CascadeDialog
-            opened={opened}
-            title="Revoke credential"
-            message={message}
-            confirm="Revoke"
-            on_confirm={revoke}
-        />
+        view! {
+            <button type="button" class="btn btn-ghost btn-sm" on:click={move |_| opened.set(true)}>
+                "Revoke"
+            </button>
+            <CascadeDialog
+                opened={opened}
+                title="Revoke credential"
+                message={message}
+                confirm="Revoke"
+                on_confirm={revoke}
+            />
+        }
+        .into_any()
     }
-    .into_any()
 }
 
 /// Live host operator browser sessions, opened with `piquelctl sign-in-link`.
@@ -1459,13 +1457,10 @@ fn OperatorSessions(
                             }}>
                                 {
                                     let id = id.clone();
-                                    revoke_button(
-                                        feedback,
-                                        move || Manage::RevokeCredential {
+                                    feedback.revoke_button(move || Manage::RevokeCredential {
                                             id: id.clone(),
                                             cascade: true,
-                                        },
-                                    )
+                                        })
                                 }
                             </Show>
                         </td>
@@ -1529,12 +1524,9 @@ fn Invitations(
                     <td>{purpose}</td>
                     <td class="muted">{when(invite.expires_at * 1000)}</td>
                     <td class="actions">
-                        {revoke_button(
-                            feedback,
-                            move || Manage::RevokeInvitation {
+                        {feedback.revoke_button(move || Manage::RevokeInvitation {
                                 id: id.clone(),
-                            },
-                        )}
+                            })}
                     </td>
                 </tr>
             }
@@ -1577,7 +1569,7 @@ fn breadcrumb(account: impl IntoView + 'static) -> AnyView {
     view! {
         <nav class="breadcrumb" aria-label="Breadcrumb">
             <A href="/dashboard/accounts">"Accounts"</A>
-            {icon(Icon::ChevronRight)}
+            {Icon::ChevronRight.view()}
             <span>{account}</span>
         </nav>
     }
@@ -1585,7 +1577,7 @@ fn breadcrumb(account: impl IntoView + 'static) -> AnyView {
 }
 
 /// Tabs of an account's page.
-const ACCOUNT_TABS: [&str; 2] = ["Profile", "Access"];
+const ACCOUNT_TABS: [Tab; 2] = [Tab::Profile, Tab::Access];
 
 /// One account's page, `/accounts/:id`: its profile and grants on one tab,
 /// its passkeys, sessions and tokens on the other, and deletion. Passkeys
@@ -1677,10 +1669,10 @@ pub(super) fn AccountPage() -> impl IntoView {
                 view! {
                     {breadcrumb("Account")}
                     <div class="stack-sm">
-                        {notice(Tone::Bad, "This account no longer exists, or you may not see it.")}
+                        {Tone::Bad.notice("This account no longer exists, or you may not see it.")}
                         <div class="btn-group">
                             <A attr:class="btn" href="/dashboard/accounts">
-                                {icon(Icon::ArrowLeft)}
+                                {Icon::ArrowLeft.view()}
                                 "Back to accounts"
                             </A>
                         </div>
@@ -1715,7 +1707,7 @@ pub(super) fn AccountPage() -> impl IntoView {
                     {tabs.bar(&ACCOUNT_TABS, None)}
                     {tabs
                         .panel(
-                            "Profile",
+                            Tab::Profile,
                             view! {
                                 <fieldset class="stack" disabled={move || feedback.busy.get()}>
                                     {move || {
@@ -1742,7 +1734,7 @@ pub(super) fn AccountPage() -> impl IntoView {
                         )}
                     {tabs
                         .panel(
-                            "Access",
+                            Tab::Access,
                             view! {
                                 <fieldset class="stack" disabled={move || feedback.busy.get()}>
                                     {move || {
@@ -1901,7 +1893,7 @@ fn Access(
                 </div>
                 <Show when={move || manage.get() && !editing.get()}>
                     <button type="button" class="btn btn-sm" on:click={move |_| editing.set(true)}>
-                        {icon(Icon::Pencil)}
+                        {Icon::Pencil.view()}
                         "Edit grants"
                     </button>
                 </Show>
@@ -1977,7 +1969,7 @@ fn Passkeys(
                     opened.set(true);
                 }}
             >
-                {icon(Icon::Key)}
+                {Icon::Key.view()}
                 "Add passkey"
             </button>
         }
@@ -1994,7 +1986,7 @@ fn Passkeys(
                         });
                 }}
             >
-                {icon(Icon::Key)}
+                {Icon::Key.view()}
                 "Create enrollment link"
             </button>
         }
@@ -2084,7 +2076,7 @@ fn PasskeyRow(
                 when={move || editing.get()}
                 fallback={move || {
                     view! {
-                        <span class="title">{icon(Icon::Key)} " " {saved.get_value()}</span>
+                        <span class="title">{Icon::Key.view()} " " {saved.get_value()}</span>
                         {row_actions(
                             || false,
                             move || {
@@ -2156,7 +2148,7 @@ fn Credentials(
     let rows = credentials
         .into_iter()
         .map(|credential| {
-            let revoke = revoke_credential(feedback, credential.id.clone(), &credential.name);
+            let revoke = feedback.revoke_credential(credential.id.clone(), &credential.name);
             let access = credential
                 .grants
                 .as_ref()
@@ -2168,7 +2160,7 @@ fn Credentials(
             view! {
                 <tr>
                     <td>{credential.name}</td>
-                    <td>{badge(Tone::Neutral, credential.kind)}</td>
+                    <td>{Tone::Neutral.badge(credential.kind)}</td>
                     <td>
                         {access}
                         {credential
@@ -2295,7 +2287,7 @@ fn NewToken(
                 opened.set(true);
             }}
         >
-            {icon(Icon::Plus)}
+            {Icon::Plus.view()}
             "New token"
         </button>
         <FormModal

@@ -43,7 +43,7 @@ pub struct Key<'a> {
 /// What `KeyboardEvent.key` names: a key the terminal encodes by name, or a
 /// single character.
 #[derive(Clone, Copy)]
-enum KeyName {
+pub enum KeyName {
     /// The up arrow.
     ArrowUp,
     /// The down arrow.
@@ -104,7 +104,8 @@ enum KeyName {
 
 impl KeyName {
     /// The key a `KeyboardEvent.key` value names.
-    fn parse(key: &str) -> Self {
+    #[must_use]
+    pub fn parse(key: &str) -> Self {
         match key {
             "ArrowUp" => Self::ArrowUp,
             "ArrowDown" => Self::ArrowDown,
