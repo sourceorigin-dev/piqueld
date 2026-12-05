@@ -1,5 +1,7 @@
 import {
-  test, expect, deployed, deploymentRows, deploymentTab, environmentTab, openDeployment, rewrite, serveDeployments,
+  test, expect, auth, deployed, deploymentRows, deploymentTab, environmentTab, openDeployment, register, rewrite,
+  serveDeployments,
+  type Managed,
 } from '../fixtures.js';
 import type { Route } from '@playwright/test';
 
@@ -241,4 +243,30 @@ test('a running deployment\'s progress shows on the Overview and Deployments tab
   await environmentTab(page, 'Overview').click();
   await running.getByRole('link').click();
   await expect(page).toHaveURL(`/dashboard/applications/${app}/environments/${env}/deployments/${id}`);
+});
+
+test('an overview says why its latest deployment failed, and offers the logs to those who may read them', async ({ page, account }) => {
+  void account;
+  const { app, env, deployment } = await deployed(page);
+  await rewrite(page, `/api/v1/environments/${env}/detail`, data => {
+    data.latest_operation = {
+      ...deployment.operation, state: 'failed', attempt: 1, phase: 'wait_for_service', resource: 'web',
+      error_message: 'web never became healthy',
+    };
+  });
+  const overview = `/dashboard/applications/${app}/environments/${env}`;
+  await page.goto(overview);
+  const failure = page.getByRole('alert').filter({ hasText: 'Attempt 1 failed at Wait for service web' });
+  await expect(failure).toContainText('web never became healthy');
+  await failure.getByRole('button', { name: 'Open logs', exact: true }).click();
+  await expect(environmentTab(page, 'Logs')).toHaveAttribute('aria-selected', 'true');
+
+  // An account without logs:read has no Logs tab to open.
+  const link = (await auth<Managed>(page, 'manage', { action: 'create_invitation', grants: [
+    { permission: 'apps:read', applications: [app] },
+  ] })).invitation_url;
+  await register(page, link, 'bob');
+  await page.goto(overview);
+  await expect(failure.getByRole('link', { name: 'Open deployment', exact: true })).toBeVisible();
+  await expect(failure.getByRole('button', { name: 'Open logs', exact: true })).toHaveCount(0);
 });
