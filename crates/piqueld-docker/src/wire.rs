@@ -93,3 +93,22 @@ impl From<&bollard::errors::Error> for Refusal {
         }
     }
 }
+
+impl From<&crate::engine::WireError> for Refusal {
+    /// Reads the JSON `message` of an Engine error response; anything else
+    /// is [`Refusal::Other`].
+    fn from(error: &crate::engine::WireError) -> Self {
+        let crate::engine::WireError::Response { status, body, .. } = error else {
+            return Self::Other;
+        };
+        serde_json::from_slice::<serde_json::Value>(body)
+            .ok()
+            .and_then(|value| {
+                Some(Self::parse(
+                    status.as_u16(),
+                    value.get("message")?.as_str()?,
+                ))
+            })
+            .unwrap_or(Self::Other)
+    }
+}

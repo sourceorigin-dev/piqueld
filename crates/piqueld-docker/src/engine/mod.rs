@@ -493,16 +493,7 @@ impl BollardDocker {
     /// Returns whether Docker reported the one transient update conflict that
     /// is safe for the caller to retry with a refreshed service version.
     fn update_out_of_sequence(error: &WireError) -> bool {
-        let WireError::Response { status, body, .. } = error else {
-            return false;
-        };
-        serde_json::from_slice::<serde_json::Value>(body)
-            .ok()
-            .and_then(|value| {
-                let message = value.get("message")?.as_str()?;
-                Some(Refusal::parse(status.as_u16(), message))
-            })
-            == Some(Refusal::OutOfSequence)
+        Refusal::from(error) == Refusal::OutOfSequence
     }
 
     /// Renames the health-check key in either a service spec or a service response.
