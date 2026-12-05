@@ -293,7 +293,8 @@ Renaming an environment would change which `[spec.environments.<name>]` block
 applies, so piqueld refuses to rename an environment while the manifest it
 deploys (for a repository-backed environment, the one last fetched from its
 branch) has a block for its current or its new name (`environment_configured`), or
-while the saved manifest has one (`environment_declared`). See
+while the saved manifest has one (`environment_declared`), so a declared
+environment can't be renamed in place; see
 [renaming a declared environment](../applications/environments.md#rename-a-declared-environment).
 
 A rename never touches running services. When the configuration renders the
@@ -487,9 +488,11 @@ receives what staging ran once you promote it.
 
 A declared environment's existence belongs to its block, so `piquelctl env
 create` and `env delete` refuse it with `environment_declared`: remove the
-block first. `env rename` (to or from a declared name) refuses it with
-`environment_configured` or `environment_declared`; see
-[renaming a declared environment](../applications/environments.md#rename-a-declared-environment). When the block sets its source, `env source`,
+block before deleting it. `env rename` (to or from a declared name) refuses it
+with `environment_configured` or `environment_declared`, and renaming the block
+declares a new environment instead; see
+[renaming a declared environment](../applications/environments.md#rename-a-declared-environment).
+When the block sets its source, `env source`,
 `env branch` and `env sync` refuse it too, and the dashboard shows them
 read-only. Other environments, including every environment of an application
 whose manifest declares none, keep these commands. Field edits configure
