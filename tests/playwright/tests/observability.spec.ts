@@ -25,14 +25,20 @@ test('an event leads to its operation\'s events and to the requests behind them 
   await kind.selectOption('');
 
   const requested = events.filter({ hasText: 'refresh requested' });
-  await requested.getByRole('link', { name: 'Operation', exact: true }).click();
+  await requested.getByRole('button', { name: 'Events of this operation', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/dashboard/events\\?operation=${deployed.operation_id}$`));
-  await expect(page.getByText(/^Showing the events of operation/)).toBeVisible();
+  // The toolbar shows the filter, whole in its title, and the listed events no longer offer it.
+  await expect(page.locator('.filter-chip code')).toHaveAttribute('title', deployed.operation_id);
   await expect(events).toHaveCount(1);
   await expect(events.locator('.badge')).toHaveText('refresh requested');
+  await expect(events.getByRole('button', { name: 'Events of this operation', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: "Show every operation's events", exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard\/events$/);
+  await expect(page.locator('.filter-chip')).toHaveCount(0);
 
   // The requester's trail: their deployments, not the anonymous sign-in check.
-  await requested.getByRole('link', { name: 'Requester', exact: true }).click();
+  await requested.getByRole('button', { name: 'Details', exact: true }).click();
+  await requested.getByRole('link', { name: 'Audit trail', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard\/audit\?credential=/);
   const requests = page.locator('tbody tr');
   await expect(requests.filter({ hasText: 'POST /api/v1/environments/{id}/deploy' })).toHaveCount(2);

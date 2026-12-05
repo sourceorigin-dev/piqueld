@@ -1120,6 +1120,28 @@
         min-width: 140px;
     }
 
+    /* A filter set from the list itself, with a button that removes it. */
+    .filter-chip {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-height: 34px;
+        padding: 0 4px 0 10px;
+        border: 1px solid var(--accent-strong);
+        border-radius: var(--radius-sm);
+        background: var(--accent-bg);
+    }
+
+    .filter-chip code {
+        padding: 0;
+        background: transparent;
+        color: var(--ink);
+    }
+
+    .filter-chip .btn {
+        padding: 3px;
+    }
+
     .toolbar-end {
         display: flex;
         align-items: center;
@@ -1303,6 +1325,8 @@
     }
 
     .event-details {
+        display: grid;
+        gap: 10px;
         margin-top: 10px;
         padding-top: 10px;
         border-top: 1px dashed var(--line);
@@ -1353,11 +1377,14 @@
         font-size: 12px;
     }
 
-    .event-links a {
+    .event-links a,
+    .event-links button {
+        color: var(--accent);
         text-decoration: none;
     }
 
-    .event-links a:hover {
+    .event-links a:hover,
+    .event-links button:hover {
         text-decoration: underline;
     }
 
