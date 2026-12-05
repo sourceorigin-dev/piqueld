@@ -438,7 +438,23 @@ impl ApplicationEdit {
                 off && changed.as_ref().is_some_and(RepositoryManifest::syncs)
             }
             Self::RepositorySync(sync) => off && !sync.is_off(),
-            _ => false,
+            ApplicationEdit::Name(_)
+            | ApplicationEdit::RepositoryUrl(_)
+            | ApplicationEdit::RepositoryPath(_)
+            | ApplicationEdit::AddService(_)
+            | ApplicationEdit::RemoveService(_)
+            | ApplicationEdit::Service { .. }
+            | ApplicationEdit::AddVolume(_)
+            | ApplicationEdit::Volumes(_)
+            | ApplicationEdit::Routes(_)
+            | ApplicationEdit::Jobs(_)
+            | ApplicationEdit::GeneratedSecrets(_)
+            | ApplicationEdit::Exports(_)
+            | ApplicationEdit::Imports(_)
+            | ApplicationEdit::RemoveVolume(_)
+            | ApplicationEdit::Variables(_)
+            | ApplicationEdit::EnvironmentVisibility { .. }
+            | ApplicationEdit::EnvironmentRollback { .. } => false,
         }
     }
 
@@ -448,7 +464,23 @@ impl ApplicationEdit {
         match self {
             Self::EnvironmentVisibility { environment, .. }
             | Self::EnvironmentRollback { environment, .. } => Some(environment),
-            _ => None,
+            Self::Name(_)
+            | Self::Repository(_)
+            | Self::RepositoryUrl(_)
+            | Self::RepositoryPath(_)
+            | Self::RepositorySync(_)
+            | Self::AddService(_)
+            | Self::RemoveService(_)
+            | Self::Service { .. }
+            | Self::AddVolume(_)
+            | Self::Volumes(_)
+            | Self::Routes(_)
+            | Self::Jobs(_)
+            | Self::GeneratedSecrets(_)
+            | Self::Exports(_)
+            | Self::Imports(_)
+            | Self::RemoveVolume(_)
+            | Self::Variables(_) => None,
         }
     }
 
@@ -477,7 +509,42 @@ impl ApplicationEdit {
             Self::Service { name, edit } => {
                 let renamed_to = match &edit {
                     ServiceEdit::Name(value) => Some(value.clone()),
-                    _ => None,
+                    ServiceEdit::Source(_)
+                    | ServiceEdit::Image(_)
+                    | ServiceEdit::GitUrl(_)
+                    | ServiceEdit::GitBranch(_)
+                    | ServiceEdit::GitCommit(_)
+                    | ServiceEdit::Dockerfile(_)
+                    | ServiceEdit::Context(_)
+                    | ServiceEdit::Replicas(_)
+                    | ServiceEdit::Environment(_)
+                    | ServiceEdit::EnvironmentEntry(_)
+                    | ServiceEdit::Command(_)
+                    | ServiceEdit::Arguments(_)
+                    | ServiceEdit::Mounts(_)
+                    | ServiceEdit::Secrets(_)
+                    | ServiceEdit::Mount(_)
+                    | ServiceEdit::RemoveMount(_)
+                    | ServiceEdit::Files(_)
+                    | ServiceEdit::File(_)
+                    | ServiceEdit::RemoveFile(_)
+                    | ServiceEdit::Healthcheck(_)
+                    | ServiceEdit::HealthPort(_)
+                    | ServiceEdit::HealthPath(_)
+                    | ServiceEdit::HealthCommand(_)
+                    | ServiceEdit::HealthInterval(_)
+                    | ServiceEdit::HealthTimeout(_)
+                    | ServiceEdit::HealthStartPeriod(_)
+                    | ServiceEdit::HealthRetries(_)
+                    | ServiceEdit::Resources(_)
+                    | ServiceEdit::Cpu(_)
+                    | ServiceEdit::Memory(_)
+                    | ServiceEdit::General(_)
+                    | ServiceEdit::Process(_)
+                    | ServiceEdit::DependsOn(_)
+                    | ServiceEdit::Rollout(_)
+                    | ServiceEdit::ReceivesTelemetry(_)
+                    | ServiceEdit::Security(_) => None,
                 };
                 edit.apply(Keyed::find(&mut manifest.spec.services, &name)?)?;
                 if let Some(new_name) = renamed_to {

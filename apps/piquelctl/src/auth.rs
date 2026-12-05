@@ -433,7 +433,33 @@ pub(crate) async fn login(cli: &Cli, client: &Client, console: &mut Console) -> 
     }
     let limit = match &cli.command {
         Command::Login { limit } if !limit.is_empty() => Some(limit.grants_by_id()?),
-        _ => None,
+        Command::Login { .. }
+        | Command::Logout
+        | Command::Whoami
+        | Command::Account { .. }
+        | Command::Token { .. }
+        | Command::Audit(_)
+        | Command::RecoverAdmin
+        | Command::SignInLink
+        | Command::SetupLink { .. }
+        | Command::Profiles
+        | Command::Completions { .. }
+        | Command::Secrets { .. }
+        | Command::Notification { .. }
+        | Command::Volume { .. }
+        | Command::Status
+        | Command::Resources
+        | Command::Settings { .. }
+        | Command::Doctor
+        | Command::Dns { .. }
+        | Command::Builder { .. }
+        | Command::App { .. }
+        | Command::Env { .. }
+        | Command::Preview { .. }
+        | Command::Build(_)
+        | Command::Operation(_)
+        | Command::Analytics(_)
+        | Command::Event { .. } => None,
     };
     let start = client.auth_device_start(limit.clone()).await?;
     if start.grants != limit {

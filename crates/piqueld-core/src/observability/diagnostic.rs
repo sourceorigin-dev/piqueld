@@ -238,7 +238,45 @@ impl DiagnosticCode {
         match self {
             Self::JobFailed | Self::JobTimeout => Some(DeploymentFailure::Job),
             Self::ServiceUpdateFailed => Some(DeploymentFailure::Rollout),
-            _ => None,
+            Self::DockerUnavailable
+            | Self::SwarmManagerUnavailable
+            | Self::SwarmTopologyUnsupported
+            | Self::JournalUnavailable
+            | Self::StorageUnavailable
+            | Self::StoredStateCorrupt
+            | Self::SchemaMismatch
+            | Self::InternalError
+            | Self::ApplicationCompilationFailed
+            | Self::ImageResolutionFailed
+            | Self::ImageResolutionRejected
+            | Self::ImageUnavailable
+            | Self::DockerRequestFailed
+            | Self::ConvergenceTimeout
+            | Self::PreparationTimeout
+            | Self::GitBuildFailed
+            | Self::BuilderUnavailable
+            | Self::RegistryDeleteFailed
+            | Self::OwnershipConflict
+            | Self::DockerConfigurationConflict
+            | Self::ManifestNotFound
+            | Self::ManifestInvalid
+            | Self::ManifestFetchFailed
+            | Self::ManifestSerializationFailed
+            | Self::SecretStorageUnavailable
+            | Self::SecretUnavailable
+            | Self::SecretMissing
+            | Self::SecretAccessDenied
+            | Self::EnvironmentPromoted
+            | Self::ValidationFailed
+            | Self::PlanBlocked
+            | Self::Cancelled
+            | Self::Superseded
+            | Self::ServiceDegraded
+            | Self::HostnameConflict
+            | Self::IngressUnavailable
+            | Self::CertificateRenewalFailed
+            | Self::DnsRecordsFailed
+            | Self::TelemetryExportFailed => None,
         }
     }
 }
