@@ -218,7 +218,7 @@ async fn as_peer(
             .body(Body::from(body.to_string())),
         None => request.body(Body::empty()),
     }
-    .expect("the value is present");
+    .expect("the request builds");
     request
         .extensions_mut()
         .insert(axum::extract::ConnectInfo(piqueld::api::http::UnixPeer {

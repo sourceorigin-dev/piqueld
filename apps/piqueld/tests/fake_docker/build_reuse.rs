@@ -107,9 +107,9 @@ async fn a_build_machine_image_runs_by_its_repository_digest_and_is_reused() {
             .store
             .get(environment)
             .await
-            .expect("the item exists")
+            .expect("the environment exists")
             .resolved
-            .expect("the resolved is present")
+            .expect("the environment has a resolved target")
             .services[0]
             .image()
             .to_string()

@@ -152,7 +152,7 @@ async fn failed_or_timed_out_job_dependencies_prevent_jobs_and_other_services() 
                 .store
                 .get(&operation.environment_id)
                 .await
-                .expect("the item exists")
+                .expect("the environment exists")
                 .resolved
                 .is_none()
         );
@@ -223,7 +223,7 @@ async fn failed_migration_rolls_back_prerequisites_and_repairs_active_services()
                 .store
                 .get(&operation.environment_id)
                 .await
-                .expect("the item exists")
+                .expect("the environment exists")
                 .environment
                 .resolved_generation,
             Some(1)
@@ -449,7 +449,7 @@ async fn resumed_job_keeps_the_deadline_of_its_start() {
         harness.wait_for_job_starts(1).await;
         shutdown.cancel();
     });
-    scanned.expect("the scanned is present");
+    scanned.expect("the scan succeeds");
     for run in harness.docker.jobs.lock().await.values_mut() {
         run.deadline = std::time::SystemTime::now() - Duration::from_secs(1);
     }
@@ -470,7 +470,7 @@ async fn before_rollout_jobs_gate_service_changes_and_record_output() {
         .store
         .get(&first.environment_id)
         .await
-        .expect("the item exists");
+        .expect("the environment exists");
     let earlier = manifest_with_jobs(&["seed"], 300)
         .validate()
         .expect("the value validates")
@@ -523,7 +523,7 @@ async fn before_rollout_jobs_gate_service_changes_and_record_output() {
             .store
             .get(&first.environment_id)
             .await
-            .expect("the item exists")
+            .expect("the environment exists")
             .environment
             .resolved_generation,
         Some(1)
@@ -634,7 +634,7 @@ async fn waiting_for_job_runs_to_stop_leaves_docker_mutations_free() {
             .expect("the mutation lock is free while job runs stop"),
     );
     drop(held);
-    scan.await.expect("the scan is present");
+    scan.await.expect("the scan succeeds");
     assert_eq!(
         harness.operation(&operation.id).await.state,
         OperationState::Succeeded
@@ -716,7 +716,7 @@ async fn restarted_daemon_resumes_a_running_job() {
         harness.wait_for_job_starts(1).await;
         shutdown.cancel();
     });
-    scanned.expect("the scanned is present");
+    scanned.expect("the scan succeeds");
     assert_eq!(harness.docker.jobs.lock().await.len(), 1);
 
     harness.reopen().await;
@@ -739,7 +739,7 @@ async fn superseded_job_run_is_stopped() {
         harness.wait_for_job_starts(1).await;
         harness.apply(manifest(), None).await
     });
-    scanned.expect("the scanned is present");
+    scanned.expect("the scan succeeds");
     assert!(harness.docker.jobs.lock().await.is_empty());
     let (run, _) = harness.latest_run(&first.environment_id).await;
     assert_eq!(run.state, piqueld_core::api::BuildState::Interrupted);
@@ -766,7 +766,7 @@ async fn image_cleanup_waits_for_a_running_operation() {
         );
         harness.apply(manifest(), None).await;
     });
-    scanned.expect("the scanned is present");
+    scanned.expect("the scan succeeds");
     assert!(
         harness
             .controller
@@ -831,7 +831,7 @@ async fn timed_out_job_cleanup_retries_after_restart_without_rerunning() {
             .store
             .get(&operation.environment_id)
             .await
-            .expect("the item exists")
+            .expect("the environment exists")
             .resolved
             .is_none()
     );

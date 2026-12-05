@@ -391,7 +391,7 @@ async fn telemetry_sockets_are_mounted_while_the_environment_is_granted() {
         async move {
             Box::pin(applications.accept(Daemon, mutation, None, false, None))
                 .await
-                .expect("pin succeeds");
+                .expect("the telemetry grant is accepted");
         }
     };
     grant(&harness, true).await;
@@ -498,7 +498,7 @@ async fn stopped_environments_run_no_replicas_until_started_or_deployed() {
             .store
             .get(&id)
             .await
-            .expect("the item exists")
+            .expect("the environment exists")
             .environment
             .stopped()
     );

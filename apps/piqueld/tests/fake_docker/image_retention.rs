@@ -167,7 +167,7 @@ async fn an_image_built_for_a_deployment_in_preparation_survives_cleanup() {
     );
 
     gate.release.notify_one();
-    scan.await.expect("the scan is present");
+    scan.await.expect("the scan succeeds");
     assert_eq!(
         harness.operation(&operation.id).await.state,
         OperationState::Succeeded

@@ -170,7 +170,11 @@ impl ControllerHarness {
 
     /// The application environment `environment` belongs to.
     async fn application_of(&self, environment: &EnvironmentId) -> ApplicationId {
-        let stored = self.store.get(environment).await.expect("the item exists");
+        let stored = self
+            .store
+            .get(environment)
+            .await
+            .expect("the environment exists");
         stored.environment.application_id
     }
 
@@ -233,7 +237,7 @@ impl ControllerHarness {
             ),
         )
         .await
-        .expect("pin succeeds")
+        .expect("the application saves")
     }
 
     /// Saves and deploys the fixture with `web` built from `fixture`'s Git
@@ -350,7 +354,7 @@ impl ControllerHarness {
             .latest_operation_for_environment(id)
             .await
             .expect("latest operation for environment succeeds")
-            .expect("the nested value is present")
+            .expect("the environment has an operation")
     }
 
     /// Environment `environment`'s latest 50 deployments.
@@ -375,7 +379,7 @@ impl ControllerHarness {
             .await
             .into_iter()
             .find(|deployment| deployment.operation.id == id)
-            .expect("the item exists")
+            .expect("the operation is a listed deployment")
     }
 
     /// Environment `environment`'s latest 100 events.
@@ -424,9 +428,9 @@ impl ControllerHarness {
         self.store
             .get(id)
             .await
-            .expect("the item exists")
+            .expect("the environment exists")
             .resolved
-            .expect("the resolved is present")
+            .expect("the environment has a resolved target")
     }
 
     /// Image pulls so far, across references.
@@ -467,7 +471,10 @@ impl ControllerHarness {
                 .await
                 .expect("the store opens"),
         );
-        let directory = self.database_path.parent().expect("parent succeeds");
+        let directory = self
+            .database_path
+            .parent()
+            .expect("the database has a directory");
         self.sources = Arc::new(Sources::open(directory).await.expect("the sources open"));
         self.controller = self.new_controller();
     }
@@ -676,7 +683,7 @@ impl ControllerHarness {
         }
         meanwhile.await;
         drop(held);
-        scan.await.expect("the scan is present");
+        scan.await.expect("the scan succeeds");
     }
 
     /// Adds a service of another installation named like `operation`'s
@@ -687,11 +694,11 @@ impl ControllerHarness {
             .prepared_target(&operation.id)
             .await
             .expect("prepared target succeeds")
-            .expect("the nested value is present")
+            .expect("the operation has a prepared target")
             .services
             .into_iter()
             .find(|service| service.logical_name.as_str() == name)
-            .expect("the item exists");
+            .expect("the prepared target has the service");
         let mut labels = foreign_labels(&operation.environment_id);
         labels.insert(SERVICE_LABEL.into(), name.into());
         let foreign = ObservedService {
@@ -785,7 +792,7 @@ fn web(observed: &ObservedApplication) -> ObservedService {
         .services
         .iter()
         .find(|service| service.labels.get(SERVICE_LABEL).map(String::as_str) == Some("web"))
-        .expect("the item exists")
+        .expect("the environment runs web")
         .clone()
 }
 
