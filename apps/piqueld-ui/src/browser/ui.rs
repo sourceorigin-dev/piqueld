@@ -1,4 +1,5 @@
 //! Shared presentational primitives: icons, badges, notices, page chrome, dialogs, and inputs.
+use super::BestEffort;
 use super::format::{relative, timestamp};
 use crate::application::{Tab, slug};
 use crate::state::ApplicationHealth;
@@ -659,8 +660,7 @@ pub(super) fn text_field(label: &'static str, value: RwSignal<String>) -> AnyVie
 /// Moves the focus to `element`, when it is one that takes it.
 pub(super) fn focus(element: &web_sys::Element) {
     if let Some(element) = element.dyn_ref::<web_sys::HtmlElement>() {
-        #[expect(clippy::let_underscore_must_use, reason = "focusing is best effort")]
-        let _ = element.focus();
+        element.focus().best_effort();
     }
 }
 

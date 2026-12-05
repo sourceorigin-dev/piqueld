@@ -1,6 +1,6 @@
 //! Interactive one-off commands in a running task of the shown environment.
 use super::super::ClientErrorExt;
-use super::super::ui::Tone;
+use super::super::ui::{Tone, focus};
 use crate::form;
 use crate::terminal::{Key, Terminal, parse_command};
 use futures_channel::{mpsc, oneshot};
@@ -375,8 +375,7 @@ impl Console {
             .flatten()
             .is_some_and(|selection| !selection.is_collapsed());
         if let (false, Some(keyboard)) = (selecting, self.keyboard.get_untracked()) {
-            #[expect(clippy::let_underscore_must_use, reason = "focusing is best effort")]
-            let _ = keyboard.focus();
+            focus(&keyboard);
         }
     }
 

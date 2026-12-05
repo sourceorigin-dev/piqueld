@@ -6,7 +6,7 @@ use super::ui::{
     FormModal, Icon, Modal, PageHeader, TabSet, Tone, checkbox, empty, loading, logo,
     one_time_secret, row_actions, text_field, when,
 };
-use super::{ClientErrorExt, reload};
+use super::{BestEffort, ClientErrorExt, reload};
 use crate::application::{Tab, named_tab};
 use crate::auth::{DeviceRequestLabels, Invite, SignInPage, TokenForm};
 use leptos::ev;
@@ -217,11 +217,7 @@ impl StepUp {
 /// Performs a full page navigation to `path`.
 fn navigate(path: &str) {
     if let Some(window) = web_sys::window() {
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "best effort: a failing browser call leaves the page as it is"
-        )]
-        let _ = window.location().set_href(path);
+        window.location().set_href(path).best_effort();
     }
 }
 
@@ -233,11 +229,9 @@ impl Invite {
         let window = web_sys::window()?;
         let invite = Self::parse(&window.location().hash().ok()?)?;
         if let (Ok(history), Ok(path)) = (window.history(), window.location().pathname()) {
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "best effort: a failing browser call leaves the page as it is"
-            )]
-            let _ = history.replace_state_with_url(&JsValue::NULL, "", Some(&path));
+            history
+                .replace_state_with_url(&JsValue::NULL, "", Some(&path))
+                .best_effort();
         }
         Some(invite)
     }
