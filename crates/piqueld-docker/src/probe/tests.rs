@@ -24,7 +24,7 @@ fn the_probe_config_must_match_the_health_check() {
     let matches = |health: &HealthCheck, configs: Vec<TaskSpecContainerSpecConfigs>| {
         HealthProbe::matches(
             &TaskSpecContainerSpec {
-                health_check: Some(BollardDocker::health_config(health)),
+                healthcheck: Some(BollardDocker::health_config(health)),
                 configs: Some(configs),
                 ..Default::default()
             },

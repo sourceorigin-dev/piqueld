@@ -7,7 +7,7 @@
 //! pulls, which go through Bollard. Reads ([`Infrastructure`]) and changes
 //! ([`InfrastructureChanges`]) are separate handles: nothing here is
 //! journaled, so callers keep the changes behind their journal.
-use super::{BollardDocker, DockerError, ImageSource, engine::WireError};
+use super::{BollardDocker, DockerError, DockerTimeout, ImageSource, engine::WireError};
 use hyper::Method;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -114,6 +114,7 @@ impl Infrastructure {
             .unwrap_or_default();
         self.docker
             .engine_exchange(
+                DockerTimeout::Request,
                 method,
                 path,
                 body,

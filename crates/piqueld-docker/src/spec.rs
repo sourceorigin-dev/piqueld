@@ -1,7 +1,7 @@
 //! Builds the Swarm service specification of a desired service.
 use super::{
     BollardDocker, DesiredService, DockerError, HealthCheck, HealthConfig, INGRESS_PROXIES_ENV,
-    Limit, Mount, MountTypeEnum, NANO_CPUS_PER_MILLICORE, NANOSECONDS_PER_SECOND,
+    Limit, Mount, MountType, NANO_CPUS_PER_MILLICORE, NANOSECONDS_PER_SECOND,
     NetworkAttachmentConfig, RESTART_DELAY, ResourceLimits, ServiceSpec, ServiceSpecMode,
     ServiceSpecModeReplicated, ServiceSpecUpdateConfig, ServiceSpecUpdateConfigFailureActionEnum,
     ServiceSpecUpdateConfigOrderEnum, TaskSpec, TaskSpecContainerSpec, TaskSpecResources,
@@ -77,7 +77,7 @@ impl BollardDocker {
     /// ```text
     /// 10.0.1.0/24,fd00:1::/64
     /// ```
-    pub(super) fn ingress_proxies(network: &bollard::models::Network) -> Option<String> {
+    pub(super) fn ingress_proxies(network: &bollard::models::NetworkInspect) -> Option<String> {
         let subnets = network
             .ipam
             .as_ref()?
@@ -180,20 +180,20 @@ impl BollardDocker {
                     .map(|mount| Mount {
                         target: Some(Self::swarm_literal(&mount.target)),
                         source: Some(mount.volume_name.to_string()),
-                        typ: Some(MountTypeEnum::VOLUME),
+                        typ: Some(MountType::VOLUME),
                         read_only: Some(mount.read_only),
                         ..Default::default()
                     })
                     .chain(desired.telemetry.as_ref().map(|telemetry| Mount {
                         target: Some(TELEMETRY_TARGET.into()),
                         source: Some(telemetry.source.clone()),
-                        typ: Some(MountTypeEnum::BIND),
+                        typ: Some(MountType::BIND),
                         read_only: Some(false),
                         ..Default::default()
                     }))
                     .chain(security.read_only_root.then(|| Mount {
                         target: Some(ServiceSecurity::TMPFS_TARGET.into()),
-                        typ: Some(MountTypeEnum::TMPFS),
+                        typ: Some(MountType::TMPFS),
                         ..Default::default()
                     }))
                     .collect(),
@@ -213,7 +213,7 @@ impl BollardDocker {
                     no_new_privileges: Some(true),
                     ..Default::default()
                 }),
-            health_check: desired.healthcheck.as_ref().map(Self::health_config),
+            healthcheck: desired.healthcheck.as_ref().map(Self::health_config),
             ..Default::default()
         }
     }
@@ -273,6 +273,8 @@ impl BollardDocker {
                 pids: None,
             }),
             reservations: None,
+            swap_bytes: None,
+            memory_swappiness: None,
         }))
     }
 

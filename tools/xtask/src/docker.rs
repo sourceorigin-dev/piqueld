@@ -59,7 +59,8 @@ impl Deref for Engine {
 impl Engine {
     /// Connects to the engine the Docker CLI uses: `DOCKER_HOST`, else the
     /// current context, else `/var/run/docker.sock`. It must be local, since
-    /// xtask bind-mounts host directories into its containers.
+    /// xtask bind-mounts host directories into its containers. Requests use
+    /// the newest API version both Bollard and that engine support.
     pub(crate) async fn host() -> Result<Self> {
         let endpoint = match std::env::var("DOCKER_HOST") {
             Ok(host) => host,
@@ -68,9 +69,8 @@ impl Engine {
         let socket = endpoint.parse::<UnixSocket>().map_err(|()| {
             anyhow::anyhow!("xtask needs a local Unix-socket Docker endpoint, found {endpoint}")
         })?;
-        let docker = Docker::connect_with_unix(&socket.0, 120, bollard::API_DEFAULT_VERSION)?;
-        docker
-            .ping()
+        let docker = Docker::connect_with_unix(&socket.0, 120, bollard::API_DEFAULT_VERSION)?
+            .negotiate_version()
             .await
             .with_context(|| format!("no running Docker engine at {endpoint}"))?;
         Ok(Self(docker))
@@ -133,7 +133,14 @@ impl Engine {
 
     /// Pulls `image` unless the engine has it.
     pub(crate) async fn pull_missing(&self, image: &str) -> Result<()> {
-        if self.inspect_image(image).await.is_err() {
+        if self
+            .inspect_image(
+                image,
+                None::<bollard::query_parameters::InspectImageOptions>,
+            )
+            .await
+            .is_err()
+        {
             let options = CreateImageOptionsBuilder::new().from_image(image).build();
             self.create_image(Some(options), None, None)
                 .try_collect::<Vec<_>>()
