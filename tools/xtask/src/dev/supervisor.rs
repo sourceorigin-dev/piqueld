@@ -35,6 +35,9 @@ const PID_POLL: Duration = Duration::from_millis(50);
 /// How often a stop checks whether the supervisor has exited.
 const STOP_POLL: Duration = Duration::from_millis(100);
 
+/// How long the supervisor may take to exit once asked to stop.
+const STOP_TIMEOUT: Duration = Duration::from_secs(15);
+
 /// Who holds an instance's dev.pid, as [`Supervisor::holder`] reads it.
 pub(super) enum Holder {
     /// No supervisor runs.
@@ -172,13 +175,11 @@ impl Supervisor {
             return Ok(());
         };
         kill_process(pid, Signal::TERM).context("stop the instance")?;
-        for _ in 0..150 {
-            if self.running().is_none() {
-                return Ok(());
-            }
-            wait::pause(STOP_POLL).await;
-        }
-        bail!("the instance did not stop within 15 seconds")
+        wait::poll_until(STOP_TIMEOUT, STOP_POLL, || async {
+            self.running().is_none().then_some(())
+        })
+        .await
+        .context("the instance did not stop within 15 seconds")
     }
 }
 
