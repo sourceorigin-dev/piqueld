@@ -10,7 +10,7 @@ use crate::{
 use clap::Args;
 use piqueld_client::{
     Client,
-    observability::{Bytes, Elapsed, TrafficCounts, TrafficRank, TrafficReport, UtcTime},
+    observability::{Bytes, DAY_MS, Elapsed, TrafficCounts, TrafficRank, TrafficReport, UtcTime},
 };
 
 /// Arguments of `env traffic`: the environment, optional route filters, and the
@@ -74,7 +74,7 @@ struct TrafficView<'a> {
 
 report!(TrafficView<'_> as TrafficReport = traffic, self, out, {
     let t = self.traffic;
-    let daily = t.bucket_ms >= 86_400_000;
+    let daily = t.bucket_ms >= DAY_MS;
     let time = |ms: i64| if daily { format!("{:#}", UtcTime(ms)) } else { UtcTime(ms).to_string() };
     out.label("Environment", &self.environment)?;
     out.label("Window", format_args!("{} to {} UTC", time(t.since_ms), time(t.until_ms)))?;
