@@ -800,6 +800,31 @@ mod tests {
     }
 
     #[test]
+    fn instance_names_are_lower_case_words_joined_by_hyphens() {
+        let cases = [
+            ("main", "main"),
+            ("t3-585550cd-f79c0bf8", "t3-585550cd-f79c0bf8"),
+            ("My Worktree", "my-worktree"),
+            ("--feat__x--", "feat-x"),
+            ("café", "caf"),
+            ("Ünïcode", "n-code"),
+            ("", ""),
+            ("___", ""),
+            (
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            ),
+            (
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_b",
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            ),
+        ];
+        for (name, slug) in cases {
+            assert_eq!(Instance::slug(name), slug, "{name:?}");
+        }
+    }
+
+    #[test]
     fn clean_only_removes_this_worktrees_engine() {
         let instance = instance(Path::new("/worktrees/a"));
         let owned = |labels| instance.check_owner("engine", labels).is_ok();

@@ -126,3 +126,33 @@ impl fmt::Display for Count {
         f.pad(&format!("{}/{} {percent:>6}", self.covered, self.count))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Count;
+
+    #[test]
+    fn a_count_shows_its_share_to_a_tenth_of_a_percent_rounded_down() {
+        let cases = [
+            (0, 0, "0/0   0.0%"),
+            (3, 1, "1/3  33.3%"),
+            (3, 2, "2/3  66.6%"),
+            (3, 3, "3/3 100.0%"),
+            (1000, 1, "1/1000   0.1%"),
+            (2000, 1, "1/2000   0.0%"),
+        ];
+        for (count, covered, shown) in cases {
+            assert_eq!(Count { count, covered }.to_string(), shown);
+        }
+        assert_eq!(
+            format!(
+                "{:>24}",
+                Count {
+                    count: 4,
+                    covered: 1
+                }
+            ),
+            "              1/4  25.0%"
+        );
+    }
+}

@@ -329,3 +329,29 @@ impl std::str::FromStr for UnixSocket {
             .ok_or(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::UnixSocket;
+
+    #[test]
+    fn only_unix_endpoints_name_a_socket() {
+        let cases = [
+            ("unix:///var/run/docker.sock", Some("/var/run/docker.sock")),
+            ("unix:///tmp/a b/docker.sock", Some("/tmp/a b/docker.sock")),
+            ("unix://", Some("")),
+            ("tcp://127.0.0.1:2375", None),
+            ("npipe:////./pipe/docker_engine", None),
+            ("UNIX:///var/run/docker.sock", None),
+            ("/var/run/docker.sock", None),
+            ("", None),
+        ];
+        for (endpoint, socket) in cases {
+            assert_eq!(
+                endpoint.parse::<UnixSocket>().ok().map(|socket| socket.0),
+                socket.map(str::to_owned),
+                "{endpoint:?}"
+            );
+        }
+    }
+}
