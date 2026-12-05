@@ -9,62 +9,32 @@ use anyhow::{Context, Result, bail, ensure};
 use globset::{Glob, GlobBuilder, GlobSet, GlobSetBuilder};
 use yaml_rust2::{Yaml, YamlLoader};
 
-/// A filter in `.github/filters.yml`. The file names exactly these, so a
-/// filter added there is added here too, and to the jobs it starts in
-/// `ci.rs`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) enum Filter {
-    /// Workspace-wide inputs, which run everything.
-    Workspace,
-    /// The crates the CLI and dashboard build too.
-    Crates,
-    /// Every crate, the daemon's own included.
-    Daemon,
-    /// Every Rust input.
-    Rust,
-    /// Inputs of the dependency audit: manifests and `deny.toml`.
-    Deny,
-    /// The workflows and the shell scripts.
-    Scripts,
-    /// The dashboard's inputs.
-    Ui,
-    /// The CLI's inputs.
-    Cli,
-    /// The Docker integration tests' inputs.
-    Docker,
-    /// The Playwright suite's inputs.
-    Playwright,
-}
-
-impl Filter {
-    /// Every filter.
-    const ALL: [Self; 10] = [
-        Self::Workspace,
-        Self::Crates,
-        Self::Daemon,
-        Self::Rust,
-        Self::Deny,
-        Self::Scripts,
-        Self::Ui,
-        Self::Cli,
-        Self::Docker,
-        Self::Playwright,
-    ];
-
-    /// Its name in the file, and in the `changes` job's outputs.
-    fn name(self) -> &'static str {
-        match self {
-            Self::Workspace => "workspace",
-            Self::Crates => "crates",
-            Self::Daemon => "daemon",
-            Self::Rust => "rust",
-            Self::Deny => "deny",
-            Self::Scripts => "scripts",
-            Self::Ui => "ui",
-            Self::Cli => "cli",
-            Self::Docker => "docker",
-            Self::Playwright => "playwright",
-        }
+named! {
+    /// A filter in `.github/filters.yml`, named as the file and the `changes`
+    /// job's outputs name it. The file names exactly these, so a filter added
+    /// there is added here too, and to the jobs it starts in `ci.rs`.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+    pub(super) enum Filter {
+        /// Workspace-wide inputs, which run everything.
+        Workspace => "workspace",
+        /// The crates the CLI and dashboard build too.
+        Crates => "crates",
+        /// Every crate, the daemon's own included.
+        Daemon => "daemon",
+        /// Every Rust input.
+        Rust => "rust",
+        /// Inputs of the dependency audit: manifests and `deny.toml`.
+        Deny => "deny",
+        /// The workflows and the shell scripts.
+        Scripts => "scripts",
+        /// The dashboard's inputs.
+        Ui => "ui",
+        /// The CLI's inputs.
+        Cli => "cli",
+        /// The Docker integration tests' inputs.
+        Docker => "docker",
+        /// The Playwright suite's inputs.
+        Playwright => "playwright",
     }
 }
 
