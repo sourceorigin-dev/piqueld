@@ -80,7 +80,7 @@ which it accepts GitHub's push webhooks, and nothing else.
 
    - In the dashboard, open the environment's **Settings** tab. In its
      **Source** card, select **Deploy on push**. Its **Deploy on push** label
-     then says `following`.
+     then says `Following`.
    - With `piquelctl`, use
      [`env sync`](../reference/cli-commands.md#piquelctl-env-sync):
 
@@ -97,7 +97,7 @@ which it accepts GitHub's push webhooks, and nothing else.
      ```
 
    An environment that was never deployed starts following pushes from its
-   first deployment. Until then, the label says `waiting for a deployment`.
+   first deployment. Until then, the label says `Waiting for a deployment`.
 
 6. Generate the application's webhook secret. Each application has its own
    payload URL, ending with its ID, and its own secret.

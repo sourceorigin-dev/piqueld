@@ -271,11 +271,20 @@ impl ApplicationHealth {
 }
 
 impl Tone {
-    /// Small pill in this tone with a status `label`.
+    /// Small pill in this tone with a status `label`, shown in sentence case:
+    /// its first letter in upper case, the rest as written.
     pub(super) fn badge(self, label: impl Into<String>) -> AnyView {
+        let label = label.into();
+        let mut rest = label.chars();
+        let label: String = rest
+            .next()
+            .into_iter()
+            .flat_map(char::to_uppercase)
+            .chain(rest)
+            .collect();
         view! {
             <span class="badge" data-tone={self.attr()}>
-                {label.into()}
+                {label}
             </span>
         }
         .into_any()

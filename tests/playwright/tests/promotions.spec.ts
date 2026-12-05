@@ -383,7 +383,7 @@ test('an environment\'s Settings tab edits the stored secrets it may mount', asy
   await page.goto(`/dashboard/applications/${app}/environments/${staging}`);
   await environmentTab(page, 'Settings').click();
   const mounted = card(page, 'Mounted secrets');
-  await expect(mounted.getByRole('row').filter({ hasText: 'staging-api-key' })).toContainText('not set');
+  await expect(mounted.getByRole('row').filter({ hasText: 'staging-api-key' })).toContainText('Not set');
   const store = card(page, 'Secret store');
   await expect(store.getByRole('row').filter({ hasText: 'shared' })).toBeVisible();
   await expect(store).not.toContainText('production-api-key');
@@ -395,7 +395,7 @@ test('an environment\'s Settings tab edits the stored secrets it may mount', asy
   await store.getByLabel('Value', { exact: true }).fill('staging');
   await store.getByRole('button', { name: 'Save secret', exact: true }).click();
   expect(new URL((await saved).url()).searchParams.get('environments')).toBe(staging);
-  await expect(store.getByRole('row').filter({ hasText: 'staging-api-key' })).toContainText('stored');
+  await expect(store.getByRole('row').filter({ hasText: 'staging-api-key' })).toContainText('Stored');
   await expect(mounted.getByRole('row').filter({ hasText: 'staging-api-key' })).toContainText('version 1');
 
   // Before its first promotion, a promoted environment has nothing to mount yet.
@@ -417,5 +417,5 @@ test('a preview\'s Settings tab gives new stored secrets to previews', async ({ 
   await store.getByRole('button', { name: 'Save secret', exact: true }).click();
   const query = new URL((await request).url()).searchParams;
   expect([query.get('environments'), query.get('previews')]).toEqual(['', 'true']);
-  await expect(store.getByRole('row').filter({ hasText: 'preview-key' })).toContainText('stored');
+  await expect(store.getByRole('row').filter({ hasText: 'preview-key' })).toContainText('Stored');
 });

@@ -233,7 +233,7 @@ test('saves volumes and routes, previews the plan, and records a deployment', as
   await expect(page.getByRole('tabpanel', { name: 'Snapshot' })).toContainText('nginx:1.27');
   await page.goto('/dashboard/');
   await expect(page.getByRole('heading', { name: 'Recent deployments' })).toBeVisible();
-  await expect(page.locator('.table', { hasText: 'browser-test' })).toContainText('requested');
+  await expect(page.locator('.table', { hasText: 'browser-test' })).toContainText('Requested');
 });
 
 test('adds, edits, reorders, and removes jobs in a dialog', async ({ page, account }) => {

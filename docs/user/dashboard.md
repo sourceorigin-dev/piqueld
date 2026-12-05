@@ -291,7 +291,7 @@ lists each import as connected or waiting, with why, and the environments of
 readable applications importing its services; a preview's Overview shows it
 too. The URLs card
 lists the URL of each route the current deployment renders, with its name,
-visibility, destination and state: **ready**, or **pending** with what it waits
+visibility, destination and state: **Ready**, or **Pending** with what it waits
 for (ingress, HTTPS, DNS records, or a healthy service), as the daemon reports
 it in [URL readiness](reference/api.md#url-readiness). Each service row opens a service page with a
 breadcrumb back to the application and five tabs: **Image & process** (source

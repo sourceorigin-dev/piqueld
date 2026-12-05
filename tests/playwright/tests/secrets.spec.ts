@@ -160,7 +160,7 @@ test.describe('with deployments', () => {
 
     await page.goto(`/dashboard/applications/${app}/environments/${env}`);
     await environmentTab(page, 'Settings').click();
-    await expect(card(page, 'Mounted secrets').getByRole('row').filter({ hasText: 'session-key' })).toContainText('generated');
+    await expect(card(page, 'Mounted secrets').getByRole('row').filter({ hasText: 'session-key' })).toContainText('Generated');
     const generated = card(page, 'Generated secrets');
     const row = generated.getByRole('row').filter({ hasText: 'session-key' });
     await expect(row.getByRole('cell').nth(1)).toHaveText('1');

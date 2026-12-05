@@ -157,7 +157,7 @@ any port.
    In the dashboard, select **Grant telemetry** on the environment's
    **Settings** tab:
 
-   ![The Telemetry card of the collector's production environment: not granted, with a Grant telemetry button](../../images/operations/telemetry-grant.png)
+   ![The Telemetry card of the collector's production environment, which says Not granted, with a Grant telemetry button](../../images/operations/telemetry-grant.png)
 
    With `piquelctl`:
 
