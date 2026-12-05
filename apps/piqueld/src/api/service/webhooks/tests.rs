@@ -46,7 +46,7 @@ async fn only_signed_deliveries_hint_sync_which_deploys_the_head_it_lists() {
         .await
         .expect("generate webhook secret succeeds")
         .secret;
-    let router = crate::api::http::webhook_router(fixture.service.clone());
+    let router = fixture.service.clone().webhook_router();
     let path = format!("{WEBHOOK_PATH}{}", fixture.application);
     let forged = "dddddddddddddddddddddddddddddddddddddddd";
     let body = format!(r#"{{"ref":"refs/heads/main","after":"{forged}"}}"#).into_bytes();

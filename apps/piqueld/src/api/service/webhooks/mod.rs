@@ -167,7 +167,7 @@ impl ApplicationService {
         let Some(listener) = listener else {
             return;
         };
-        let router = crate::api::http::webhook_router(self.clone());
+        let router = self.clone().webhook_router();
         if let Err(error) = axum::serve(listener, router)
             .with_graceful_shutdown(cancellation.cancelled_owned())
             .await

@@ -7,7 +7,7 @@
 //! cursors saved for restarts only pass a line once every copy queued for
 //! export was sent or dropped, so a line still queued when the daemon dies is
 //! read again after the restart rather than lost.
-use super::{ApplicationService, Names, RECEIVERS_INTERVAL, Ticker, step};
+use super::{ApplicationService, Names, RECEIVERS_INTERVAL, Ticker};
 use crate::application::{BoundaryError, RuntimeBoundary};
 use crate::telemetry::{ContainerExport, ContainerSample, Telemetry};
 use futures_util::StreamExt as _;
@@ -207,12 +207,9 @@ impl ApplicationService {
         tokio::join!(
             self.discover_containers(&exports, &mut discovery, cancellation),
             async {
-                while step(
-                    &mut usage_tick,
-                    cancellation,
-                    self.poll_usage(&exports, &mut previous),
-                )
-                .await
+                while usage_tick
+                    .step(cancellation, self.poll_usage(&exports, &mut previous))
+                    .await
                 {}
             },
         );

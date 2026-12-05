@@ -38,7 +38,7 @@ async fn digest_pinned_requested_images_compile() {
 #[tokio::test]
 async fn toml_save_exposes_summary_and_full_configuration() {
     let temp = tempfile::tempdir().expect("temporary directory");
-    let server = Server::tcp(router(state(&temp).await, FakeAuth)).await;
+    let server = Server::tcp(state(&temp).await.router(FakeAuth)).await;
 
     let valid_toml = r#"
 api_version = "piqueld.dev/v1alpha1"
@@ -101,7 +101,7 @@ image = "ghcr.io/example/notes:1"
 #[tokio::test]
 async fn malformed_expected_application_ids_are_bad_requests() {
     let temp = tempfile::tempdir().expect("temporary directory");
-    let server = Server::tcp(router(state(&temp).await, FakeAuth)).await;
+    let server = Server::tcp(state(&temp).await.router(FakeAuth)).await;
     let json = serde_json::json!({
         "manifest": new_application().manifest,
         "expected_generation": 1,
@@ -395,7 +395,7 @@ async fn downloaded_manifest_round_trips_saved_configuration_without_docker() {
 #[tokio::test]
 async fn application_log_snapshot_validates_bounds_and_preserves_task_identity() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
-    let server = Server::tcp(router(state(&temp).await, FakeAuth)).await;
+    let server = Server::tcp(state(&temp).await.router(FakeAuth)).await;
     let client = server.client();
     let app = client
         .apply_and_deploy(&new_application())
@@ -515,7 +515,9 @@ async fn service_and_http_share_acceptance_receipts_and_application_views() {
         .environment_detail(&id, &piqueld_core::access::Scope::All)
         .await
         .expect("the environment detail loads");
-    let response = api_router(service.clone(), FakeAuth)
+    let response = service
+        .clone()
+        .api_router(FakeAuth)
         .send(request(&format!("/api/v1/environments/{id}/detail")))
         .await;
     assert_eq!(response.status, StatusCode::OK);
@@ -775,7 +777,7 @@ async fn creating_over_a_repository_backed_name_collides() {
 #[tokio::test]
 async fn analytics_default_window_starts_no_earlier_than_the_epoch() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
-    let server = Server::tcp(router(state(&temp).await, FakeAuth)).await;
+    let server = Server::tcp(state(&temp).await.router(FakeAuth)).await;
     let path = "/api/v1/analytics/deployments?until_ms=1000";
     let response = server.send(Method::GET, path, &[], Vec::new()).await;
     assert_eq!(response.status, StatusCode::OK);

@@ -76,10 +76,10 @@ async fn exec_streams_over_both_transports_and_records_history_without_the_comma
     let temp = tempfile::tempdir().expect("the temporary directory is created");
     let state = state(&temp).await;
     let unix = Server::unix(
-        api_router(state.clone(), FakeAuth),
+        state.clone().api_router(FakeAuth),
         &temp.path().join("exec.sock"),
     );
-    let tcp = Server::tcp(router(state, FakeAuth)).await;
+    let tcp = Server::tcp(state.router(FakeAuth)).await;
     let request = |service: &str| ExecRequest {
         service: service.parse().expect("the value parses"),
         command: ExecCommand::parse(vec!["invite".into(), "create".into()])
@@ -426,7 +426,7 @@ async fn exec_sessions_end_once_access_is_lost() {
         ..Default::default()
     };
     let state = f.state.clone().with_connection_timing(timing);
-    let server = Server::tcp(api_router(state, f.auth.clone())).await;
+    let server = Server::tcp(state.api_router(f.auth.clone())).await;
     let admin = admin_token();
     execute(&database, "INSERT INTO auth_passkeys(id,user_id,name,credential,created_at) VALUES('key','contract-admin','key','{}',1)").await;
     let reader = json!([{"permission": "apps:read", "applications": [f.blog]}]);
@@ -554,7 +554,7 @@ async fn exec_notices_a_client_that_left_behind_unread_input() {
         ..Default::default()
     };
     let paced = state.clone().with_connection_timing(timing);
-    let server = Server::tcp(router(paced, FakeAuth)).await;
+    let server = Server::tcp(paced.router(FakeAuth)).await;
     let mut socket = open_exec(server.address(), environment.as_str(), None, "block").await;
     for _ in 0..32 {
         let input = ExecInput::Stdin(vec![0; 1024]).encode();
@@ -608,10 +608,11 @@ async fn event_streams_end_once_access_is_lost_or_the_daemon_stops() {
     let f = GrantFixture::new().await;
     let reader = seed_account(&database(&f.temp), "reader", &[("events:read", None)]).await;
     let shutdown = tokio_util::sync::CancellationToken::new();
-    let router = api_router(
-        f.state.clone().with_shutdown(shutdown.clone()),
-        f.auth.clone(),
-    );
+    let router = f
+        .state
+        .clone()
+        .with_shutdown(shutdown.clone())
+        .api_router(f.auth.clone());
     let open = async |token: &str| {
         let request = Request::builder()
             .uri("/api/v1/events/stream")

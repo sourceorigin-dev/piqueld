@@ -29,25 +29,27 @@ const CONCURRENCY: usize = 16;
 /// Longest a delivery may take, including uploading its body.
 const TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Builds the webhook router: bodies above `WEBHOOK_BODY_LIMIT` get 413, at
-/// most `CONCURRENCY` deliveries run at once, and each gets `TIMEOUT`.
-pub fn webhook_router(state: ApiState) -> Router {
-    let slots = Arc::new(Semaphore::new(CONCURRENCY));
-    Router::new()
-        .route(&format!("{WEBHOOK_PATH}{{id}}"), post(receive))
-        .layer(DefaultBodyLimit::max(WEBHOOK_BODY_LIMIT))
-        .layer(middleware::from_fn(move |request: Request, next: Next| {
-            let slots = Arc::clone(&slots);
-            async move {
-                let Ok(_slot) = slots.try_acquire() else {
-                    return StatusCode::SERVICE_UNAVAILABLE.into_response();
-                };
-                tokio::time::timeout(TIMEOUT, next.run(request))
-                    .await
-                    .unwrap_or_else(|_| StatusCode::REQUEST_TIMEOUT.into_response())
-            }
-        }))
-        .with_state(state)
+impl ApiState {
+    /// Builds the webhook router: bodies above `WEBHOOK_BODY_LIMIT` get 413, at
+    /// most `CONCURRENCY` deliveries run at once, and each gets `TIMEOUT`.
+    pub fn webhook_router(self) -> Router {
+        let slots = Arc::new(Semaphore::new(CONCURRENCY));
+        Router::new()
+            .route(&format!("{WEBHOOK_PATH}{{id}}"), post(receive))
+            .layer(DefaultBodyLimit::max(WEBHOOK_BODY_LIMIT))
+            .layer(middleware::from_fn(move |request: Request, next: Next| {
+                let slots = Arc::clone(&slots);
+                async move {
+                    let Ok(_slot) = slots.try_acquire() else {
+                        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+                    };
+                    tokio::time::timeout(TIMEOUT, next.run(request))
+                        .await
+                        .unwrap_or_else(|_| StatusCode::REQUEST_TIMEOUT.into_response())
+                }
+            }))
+            .with_state(self)
+    }
 }
 
 /// Receives a GitHub delivery for application `id`: 204 once its signature

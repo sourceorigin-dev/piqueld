@@ -100,7 +100,7 @@ async fn connected_application(
     repository: &Repository,
     max_upload_bytes: Option<std::num::NonZeroU64>,
 ) -> (Server, String) {
-    let server = Server::tcp(router(state_with(temp, max_upload_bytes).await, FakeAuth)).await;
+    let server = Server::tcp(state_with(temp, max_upload_bytes).await.router(FakeAuth)).await;
     let saved = server
         .client()
         .apply_application(&ApplyApplicationRequest {
@@ -280,7 +280,7 @@ impl PreviewFixture {
         let limited = [("previews:deploy", app), ("accounts:manage", None)];
         let limited = seed_account(&database, "limited", &limited).await;
         let mut fixture = Self {
-            router: api_router(state, auth(&temp).await),
+            router: state.api_router(auth(&temp).await),
             _temp: temp,
             _repository: repository,
             database,

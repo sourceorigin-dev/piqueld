@@ -101,28 +101,28 @@ impl ApplicationService {
         let mut exported = HashSet::from([None]);
         tokio::join!(
             async {
-                while step(
-                    &mut journal_tick,
-                    &cancellation,
-                    self.export_events(&mut tail),
-                )
-                .await
+                while journal_tick
+                    .step(&cancellation, self.export_events(&mut tail))
+                    .await
                 {}
             },
             async {
-                while step(
-                    &mut daemon_tick,
-                    &cancellation,
-                    self.sample_daemon(&mut exported),
-                )
-                .await
+                while daemon_tick
+                    .step(&cancellation, self.sample_daemon(&mut exported))
+                    .await
                 {}
             },
             async {
-                while step(&mut receivers_tick, &cancellation, self.receive_telemetry()).await {}
+                while receivers_tick
+                    .step(&cancellation, self.receive_telemetry())
+                    .await
+                {}
             },
             async {
-                while step(&mut services_tick, &cancellation, self.sample_services()).await {}
+                while services_tick
+                    .step(&cancellation, self.sample_services())
+                    .await
+                {}
             },
             async {
                 if self.telemetry.containers() {
@@ -332,23 +332,25 @@ impl Names {
     }
 }
 
-/// Runs `work` at the next `tick`, logging its failure, which is retried the
-/// next tick. Returns `false` once cancelled, abandoning `work`.
-async fn step(
-    tick: &mut Ticker,
-    cancellation: &CancellationToken,
-    work: impl Future<Output = Result<(), StoreError>>,
-) -> bool {
-    if !tick.tick(cancellation).await {
-        return false;
-    }
-    tokio::select! {
-        () = cancellation.cancelled() => false,
-        result = work => {
-            if let Err(error) = result {
-                log_error!(ERROR, error, "telemetry export failed");
+impl Ticker {
+    /// Runs `work` at the next `tick`, logging its failure, which is retried the
+    /// next tick. Returns `false` once cancelled, abandoning `work`.
+    async fn step(
+        &mut self,
+        cancellation: &CancellationToken,
+        work: impl Future<Output = Result<(), StoreError>>,
+    ) -> bool {
+        if !self.tick(cancellation).await {
+            return false;
+        }
+        tokio::select! {
+            () = cancellation.cancelled() => false,
+            result = work => {
+                if let Err(error) = result {
+                    log_error!(ERROR, error, "telemetry export failed");
+                }
+                true
             }
-            true
         }
     }
 }

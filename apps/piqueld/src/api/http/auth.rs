@@ -103,7 +103,7 @@ pub(super) fn router() -> OpenApiRouter<ApiState> {
         .routes(authenticated!(device_approve))
 }
 
-/// What [`authorize`] does to a sign-in route beyond authenticating it,
+/// What [`Auth::authorize`] does to a sign-in route beyond authenticating it,
 /// declared where the route is registered and recorded on its `OpenAPI`
 /// operations as an extension set to `true`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -244,22 +244,24 @@ impl From<AuthError> for ApiError {
     }
 }
 
-/// Reads one of `auth`'s cookies from the `Cookie` headers, all of them.
-///
-/// ```text
-/// "a=1; piqueld_session=abc" + Session -> Some("abc")
-/// ```
-fn cookie<'a>(auth: &Auth, headers: &'a HeaderMap, cookie: AuthCookie) -> Option<&'a str> {
-    let name = auth.cookie_name(cookie);
-    headers
-        .get_all(header::COOKIE)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .flat_map(|value| value.split(';'))
-        .find_map(|entry| {
-            let (key, value) = entry.trim().split_once('=')?;
-            (key == name).then_some(value)
-        })
+impl Auth {
+    /// Reads one of `auth`'s cookies from the `Cookie` headers, all of them.
+    ///
+    /// ```text
+    /// "a=1; piqueld_session=abc" + Session -> Some("abc")
+    /// ```
+    fn request_cookie<'a>(&self, headers: &'a HeaderMap, cookie: AuthCookie) -> Option<&'a str> {
+        let name = self.cookie_name(cookie);
+        headers
+            .get_all(header::COOKIE)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .flat_map(|value| value.split(';'))
+            .find_map(|entry| {
+                let (key, value) = entry.trim().split_once('=')?;
+                (key == name).then_some(value)
+            })
+    }
 }
 /// Authentication middleware for API paths; other paths pass through.
 async fn authenticate(
@@ -270,134 +272,135 @@ async fn authenticate(
     if !super::ui::is_api_path(request.uri().path()) {
         return next.run(request).await;
     }
-    authorize(&auth, &rules, request, next).await
+    auth.authorize(&rules, request, next).await
 }
-/// Authenticates one API request before running the handler, after the browser
-/// trust policy (see `browser`) refused untrusted hosts. In order: takes the
-/// credential from `Authorization: Bearer`, else the session cookie; blocks
-/// cross-site mutations and upgrades by `Origin`; throttles the routes
-/// `rules` marks [`SignInRule::Throttled`] per peer IP; lets a
-/// header-less Unix socket request from root or the daemon's user act as the host
-/// operator (see `UnixPeer`); looks up the tailnet peer (see
-/// [`FreshTailnet::verify`]); and inserts the resolved `Identity` and peer as
-/// extensions, leaving `access::enforce` to decide whether one is needed.
-async fn authorize(
-    auth: &Auth,
-    rules: &SignInRoutes,
-    mut request: Request,
-    next: Next,
-) -> Response {
-    let authorization = request.headers().get(header::AUTHORIZATION);
-    let bearer = authorization
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split_once(' '))
-        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
-        .map(|(_, token)| token);
-    let session = cookie(auth, request.headers(), AuthCookie::Session);
-    let secret = bearer.or(session);
-    let operator = (authorization.is_none() && !request.headers().contains_key(header::COOKIE))
-        .then(|| super::UnixPeer::host_operator(request.extensions()))
-        .flatten();
-    let route = rules.of(&request);
-    let ceremony = route.contains(&SignInRule::Ceremony);
-    if cross_site(
-        auth,
-        (request.method(), request.headers(), ceremony),
-        bearer,
-        session,
-    )
-    .await
-    {
-        let response = ApiError::new(
-            StatusCode::FORBIDDEN,
-            ApiErrorCode::OriginMismatch,
-            "Request origin does not match the configured website",
-        )
-        .into_response();
-        return refused(auth, secret, operator, response).await;
-    }
-    if route.contains(&SignInRule::Throttled) {
-        let peer = request
-            .extensions()
-            .get::<ConnectInfo<SocketAddr>>()
-            .map(|peer| peer.0.ip());
-        if let Err(error) = auth.admit_start(peer).await {
-            let mut response = ApiError::from(error).into_response();
-            response
-                .headers_mut()
-                .insert(header::RETRY_AFTER, header::HeaderValue::from_static("60"));
-            return refused(auth, secret, operator, response).await;
+impl Auth {
+    /// Authenticates one API request before running the handler, after the browser
+    /// trust policy (see `browser`) refused untrusted hosts. In order: takes the
+    /// credential from `Authorization: Bearer`, else the session cookie; blocks
+    /// cross-site mutations and upgrades by `Origin`; throttles the routes
+    /// `rules` marks [`SignInRule::Throttled`] per peer IP; lets a
+    /// header-less Unix socket request from root or the daemon's user act as the host
+    /// operator (see `UnixPeer`); looks up the tailnet peer (see
+    /// [`FreshTailnet::verify`]); and inserts the resolved `Identity` and peer as
+    /// extensions, leaving `access::enforce` to decide whether one is needed.
+    async fn authorize(&self, rules: &SignInRoutes, mut request: Request, next: Next) -> Response {
+        let authorization = request.headers().get(header::AUTHORIZATION);
+        let bearer = authorization
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.split_once(' '))
+            .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
+            .map(|(_, token)| token);
+        let session = self.request_cookie(request.headers(), AuthCookie::Session);
+        let secret = bearer.or(session);
+        let operator = (authorization.is_none() && !request.headers().contains_key(header::COOKIE))
+            .then(|| super::UnixPeer::host_operator(request.extensions()))
+            .flatten();
+        let route = rules.of(&request);
+        let ceremony = route.contains(&SignInRule::Ceremony);
+        if self
+            .cross_site(
+                (request.method(), request.headers(), ceremony),
+                bearer,
+                session,
+            )
+            .await
+        {
+            let response = ApiError::new(
+                StatusCode::FORBIDDEN,
+                ApiErrorCode::OriginMismatch,
+                "Request origin does not match the configured website",
+            )
+            .into_response();
+            return self.refused(secret, operator, response).await;
         }
-    }
-    let mut identity = operator.map(|operator| Identity::operator(operator, None));
-    if let Some(secret) = secret {
-        match auth.authenticate(secret).await {
-            Ok(resolved) => identity = Some(resolved),
-            Err(AuthError::Unauthorized) => {}
-            Err(error) => return ApiError::from(error).into_response(),
+        if route.contains(&SignInRule::Throttled) {
+            let peer = request
+                .extensions()
+                .get::<ConnectInfo<SocketAddr>>()
+                .map(|peer| peer.0.ip());
+            if let Err(error) = self.admit_start(peer).await {
+                let mut response = ApiError::from(error).into_response();
+                response
+                    .headers_mut()
+                    .insert(header::RETRY_AFTER, header::HeaderValue::from_static("60"));
+                return self.refused(secret, operator, response).await;
+            }
         }
-    }
-    let source = TailnetSource::of(request.extensions());
-    let fresh = match &identity {
-        Some(resolved) => FreshTailnet::check(resolved, source.as_ref()).await,
-        None => None,
-    };
-    let tailnet = match (&fresh, &source) {
-        (Some(fresh), _) => fresh.peer().cloned(),
-        (None, Some(source)) => source.whois(false).await.ok().flatten(),
-        (None, None) => None,
-    };
-    if let (Some(fresh), Some(resolved)) = (&fresh, &identity)
-        && let Err(error) = fresh.verify(resolved)
-    {
-        let mut response = error.into_response();
-        response.extensions_mut().insert(resolved.clone());
+        let mut identity = operator.map(|operator| Identity::operator(operator, None));
+        if let Some(secret) = secret {
+            match self.authenticate(secret).await {
+                Ok(resolved) => identity = Some(resolved),
+                Err(AuthError::Unauthorized) => {}
+                Err(error) => return ApiError::from(error).into_response(),
+            }
+        }
+        let source = TailnetSource::of(request.extensions());
+        let fresh = match &identity {
+            Some(resolved) => FreshTailnet::check(resolved, source.as_ref()).await,
+            None => None,
+        };
+        let tailnet = match (&fresh, &source) {
+            (Some(fresh), _) => fresh.peer().cloned(),
+            (None, Some(source)) => source.whois(false).await.ok().flatten(),
+            (None, None) => None,
+        };
+        if let (Some(fresh), Some(resolved)) = (&fresh, &identity)
+            && let Err(error) = fresh.verify(resolved)
+        {
+            let mut response = error.into_response();
+            response.extensions_mut().insert(resolved.clone());
+            if let Some(peer) = tailnet {
+                response.extensions_mut().insert(peer);
+            }
+            return response;
+        }
+        if let Some(peer) = &tailnet {
+            request.extensions_mut().insert(peer.clone());
+        }
+        if let Some(identity) = &identity {
+            request.extensions_mut().insert(identity.clone());
+        }
+        let mut response = next.run(request).await;
+        if let Some(identity) = identity {
+            response.extensions_mut().insert(identity);
+        }
         if let Some(peer) = tailnet {
             response.extensions_mut().insert(peer);
         }
-        return response;
+        response
     }
-    if let Some(peer) = &tailnet {
-        request.extensions_mut().insert(peer.clone());
-    }
-    if let Some(identity) = &identity {
-        request.extensions_mut().insert(identity.clone());
-    }
-    let mut response = next.run(request).await;
-    if let Some(identity) = identity {
-        response.extensions_mut().insert(identity);
-    }
-    if let Some(peer) = tailnet {
-        response.extensions_mut().insert(peer);
-    }
-    response
 }
-/// Whether a `method` request with `headers`, carrying `bearer` or `session`,
-/// to a route that is a [`SignInRule::Ceremony`] or not, is a mutation or
-/// upgrade that may come from another site. Any foreign `Origin` is, and
-/// cookies must come with the configured one. So must ceremonies, unless a
-/// bearer token that authenticates shows the caller is no browser. A token
-/// that could not be checked, e.g. while storage fails, is left for
-/// authentication to report.
-async fn cross_site(
-    auth: &Auth,
-    (method, headers, ceremony): (&Method, &HeaderMap, bool),
-    bearer: Option<&str>,
-    session: Option<&str>,
-) -> bool {
-    let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok());
-    let mutation = !matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS)
-        || headers.contains_key(header::UPGRADE);
-    if !mutation || origin == Some(auth.origin()) {
-        return false;
+impl Auth {
+    /// Whether a `method` request with `headers`, carrying `bearer` or `session`,
+    /// to a route that is a [`SignInRule::Ceremony`] or not, is a mutation or
+    /// upgrade that may come from another site. Any foreign `Origin` is, and
+    /// cookies must come with the configured one. So must ceremonies, unless a
+    /// bearer token that authenticates shows the caller is no browser. A token
+    /// that could not be checked, e.g. while storage fails, is left for
+    /// authentication to report.
+    async fn cross_site(
+        &self,
+        (method, headers, ceremony): (&Method, &HeaderMap, bool),
+        bearer: Option<&str>,
+        session: Option<&str>,
+    ) -> bool {
+        let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok());
+        let mutation = !matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS)
+            || headers.contains_key(header::UPGRADE);
+        if !mutation || origin == Some(self.origin()) {
+            return false;
+        }
+        origin.is_some()
+            || (bearer.is_none() && session.is_some())
+            || (ceremony
+                && match bearer {
+                    Some(token) => {
+                        matches!(self.identify(token).await, Err(AuthError::Unauthorized))
+                    }
+                    None => true,
+                })
     }
-    origin.is_some()
-        || (bearer.is_none() && session.is_some())
-        || (ceremony
-            && match bearer {
-                Some(token) => matches!(auth.identify(token).await, Err(AuthError::Unauthorized)),
-                None => true,
-            })
 }
 /// A fresh lookup of a request's tailnet peer, made to check a token bound
 /// to a tailnet identity.
@@ -482,51 +485,57 @@ impl<S: Send + Sync> axum::extract::OptionalFromRequestParts<S> for TailnetSourc
         std::future::ready(Ok(Self::of(&parts.extensions)))
     }
 }
-/// Attaches a valid caller's identity to a refusal made before
-/// authentication, so the audit trail names it, without refreshing its
-/// credential: a refused request must not keep a session alive.
-async fn refused(
-    auth: &Auth,
-    secret: Option<&str>,
-    operator: Option<HostOperator>,
-    mut response: Response,
-) -> Response {
-    if let Some(secret) = secret
-        && let Ok((identity, _)) = auth.identify(secret).await
-    {
-        response.extensions_mut().insert(identity);
-    } else if let Some(operator) = operator {
+impl Auth {
+    /// Attaches a valid caller's identity to a refusal made before
+    /// authentication, so the audit trail names it, without refreshing its
+    /// credential: a refused request must not keep a session alive.
+    async fn refused(
+        &self,
+        secret: Option<&str>,
+        operator: Option<HostOperator>,
+        mut response: Response,
+    ) -> Response {
+        if let Some(secret) = secret
+            && let Ok((identity, _)) = self.identify(secret).await
+        {
+            response.extensions_mut().insert(identity);
+        } else if let Some(operator) = operator {
+            response
+                .extensions_mut()
+                .insert(Identity::operator(operator, None));
+        }
         response
-            .extensions_mut()
-            .insert(Identity::operator(operator, None));
     }
-    response
 }
-/// Returns the user as JSON, setting a seven-day session cookie when a new
-/// session `token` was issued.
-fn session_response(auth: &Auth, user: User, token: Option<String>) -> Response {
-    let who = Principal::User(user.clone());
-    let session = token.map(|token| (token, crate::auth::BROWSER_SESSION_LIFETIME));
-    signed_in(auth, who, user, session)
+impl Auth {
+    /// Returns the user as JSON, setting a seven-day session cookie when a new
+    /// session `token` was issued.
+    fn session_response(&self, user: User, token: Option<String>) -> Response {
+        let who = Principal::User(user.clone());
+        let session = token.map(|token| (token, crate::auth::BROWSER_SESSION_LIFETIME));
+        self.signed_in(who, user, session)
+    }
 }
-/// Returns `body` as JSON, setting a session cookie that lasts `age`
-/// seconds when a new session `(token, age)` was issued. The audit trail
-/// then records `who` signed in; otherwise, e.g. adding a passkey to the
-/// caller's account, the caller.
-fn signed_in(
-    auth: &Auth,
-    who: Principal,
-    body: impl serde::Serialize,
-    session: Option<(String, i64)>,
-) -> Response {
-    let mut response = Json(body).into_response();
-    if let Some((token, age)) = session {
+impl Auth {
+    /// Returns `body` as JSON, setting a session cookie that lasts `age`
+    /// seconds when a new session `(token, age)` was issued. The audit trail
+    /// then records `who` signed in; otherwise, e.g. adding a passkey to the
+    /// caller's account, the caller.
+    fn signed_in(
+        &self,
+        who: Principal,
+        body: impl serde::Serialize,
+        session: Option<(String, i64)>,
+    ) -> Response {
+        let mut response = Json(body).into_response();
+        if let Some((token, age)) = session {
+            response
+                .extensions_mut()
+                .insert(super::access::SignedIn(who));
+            set_cookie(&mut response, self, AuthCookie::Session, &token, age);
+        }
         response
-            .extensions_mut()
-            .insert(super::access::SignedIn(who));
-        set_cookie(&mut response, auth, AuthCookie::Session, &token, age);
     }
-    response
 }
 
 /// Adds a `Set-Cookie` header setting `auth`'s `cookie` to `value` for `age`
@@ -572,18 +581,23 @@ fn hidden() -> ApiError {
     error.denied = Some(piqueld_core::access::Denied::Hidden);
     error
 }
-/// Reads the ceremony binding cookie that ties a passkey finish request to the
-/// browser that started it. Without it, e.g. once it expired, the ceremony
-/// cannot finish.
-fn binding<'a>(auth: &Auth, headers: &'a HeaderMap) -> Result<&'a str, ApiError> {
-    cookie(auth, headers, AuthCookie::Ceremony).ok_or_else(|| AuthError::stale_ceremony().into())
+impl Auth {
+    /// Reads the ceremony binding cookie that ties a passkey finish request to the
+    /// browser that started it. Without it, e.g. once it expired, the ceremony
+    /// cannot finish.
+    fn binding<'a>(&self, headers: &'a HeaderMap) -> Result<&'a str, ApiError> {
+        self.request_cookie(headers, AuthCookie::Ceremony)
+            .ok_or_else(|| AuthError::stale_ceremony().into())
+    }
 }
-/// Returns a passkey challenge and sets its five-minute ceremony binding cookie.
-fn challenge_response(auth: &Auth, ceremony: Ceremony, binding: &str) -> Response {
-    let mut response = Json(ceremony).into_response();
-    let age = crate::auth::CEREMONY_LIFETIME;
-    set_cookie(&mut response, auth, AuthCookie::Ceremony, binding, age);
-    response
+impl Auth {
+    /// Returns a passkey challenge and sets its five-minute ceremony binding cookie.
+    fn challenge_response(&self, ceremony: Ceremony, binding: &str) -> Response {
+        let mut response = Json(ceremony).into_response();
+        let age = crate::auth::CEREMONY_LIFETIME;
+        set_cookie(&mut response, self, AuthCookie::Ceremony, binding, age);
+        response
+    }
 }
 
 /// Gets authentication status.
@@ -653,12 +667,7 @@ pub(super) async fn operator_sign_in(
         .await?;
     let session = Identity::operator(operator, None).session();
     let age = crate::auth::OPERATOR_SESSION_LIFETIME;
-    Ok(signed_in(
-        &auth,
-        session.principal.clone(),
-        session,
-        Some((token, age)),
-    ))
+    Ok(auth.signed_in(session.principal.clone(), session, Some((token, age))))
 }
 /// Gets who is signed in and what the current credential may do.
 ///
@@ -690,7 +699,7 @@ pub(super) async fn register_start(
             identity.as_ref().map(|Extension(identity)| identity),
         )
         .await?;
-    Ok(challenge_response(&auth, ceremony, &binding))
+    Ok(auth.challenge_response(ceremony, &binding))
 }
 /// Finishes passkey registration.
 ///
@@ -708,11 +717,11 @@ pub(super) async fn register_finish(
     ApiJson(input): ApiJson<CeremonyFinish>,
 ) -> Result<Response, ApiError> {
     let caller = identity.as_ref().map(|Extension(identity)| identity);
-    let binding = binding(&auth, &headers)?;
+    let binding = auth.binding(&headers)?;
     let (user, token) = auth
         .registration_finish(input, binding, caller, audited.request())
         .await?;
-    Ok(session_response(&auth, user, token))
+    Ok(auth.session_response(user, token))
 }
 /// Starts a passkey sign-in.
 ///
@@ -723,7 +732,7 @@ pub(super) async fn register_finish(
 pub(super) async fn login_start(Extension(auth): Extension<Auth>) -> Result<Response, ApiError> {
     let binding = Auth::secret()?;
     let ceremony = auth.login_start(&binding).await?;
-    Ok(challenge_response(&auth, ceremony, &binding))
+    Ok(auth.challenge_response(ceremony, &binding))
 }
 /// Finishes a passkey sign-in.
 ///
@@ -735,9 +744,9 @@ pub(super) async fn login_finish(
     headers: HeaderMap,
     ApiJson(input): ApiJson<CeremonyFinish>,
 ) -> Result<Response, ApiError> {
-    let binding = binding(&auth, &headers)?;
+    let binding = auth.binding(&headers)?;
     let (user, token) = auth.login_finish(input, binding, audited.request()).await?;
-    Ok(session_response(&auth, user, Some(token)))
+    Ok(auth.session_response(user, Some(token)))
 }
 /// Starts confirming the browser session with a passkey.
 ///
@@ -756,7 +765,7 @@ pub(super) async fn reauthenticate_start(
 ) -> Result<Response, ApiError> {
     let binding = Auth::secret()?;
     let ceremony = auth.reauthenticate_start(&identity, &binding).await?;
-    Ok(challenge_response(&auth, ceremony, &binding))
+    Ok(auth.challenge_response(ceremony, &binding))
 }
 /// Finishes confirming the browser session with a passkey.
 ///
@@ -771,7 +780,7 @@ pub(super) async fn reauthenticate_finish(
     headers: HeaderMap,
     ApiJson(input): ApiJson<CeremonyFinish>,
 ) -> Result<Json<Managed>, ApiError> {
-    let binding = binding(&auth, &headers)?;
+    let binding = auth.binding(&headers)?;
     auth.reauthenticate_finish(input, binding, &identity, audited.request())
         .await?;
     Ok(Json(Managed::default()))

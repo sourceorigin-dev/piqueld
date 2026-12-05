@@ -246,7 +246,7 @@ async fn main() -> anyhow::Result<()> {
     let sources = Arc::new(Sources::open(&dir).await?);
     let (state, mut controller) = Backend::from_env().serve(store, sources)?;
     let state = state.with_configuration(&config);
-    let router = piqueld::api::http::web_router(state.clone(), UiAssets::resolve(), auth.clone());
+    let router = state.clone().web_router(UiAssets::resolve(), auth.clone());
     let mut server = tokio::spawn(async move {
         axum::serve(
             listener,
@@ -256,7 +256,7 @@ async fn main() -> anyhow::Result<()> {
     });
     let socket = dir.join("api.sock");
     let unix = tokio::net::UnixListener::bind(&socket)?;
-    let router = piqueld::api::http::api_router(state, auth);
+    let router = state.api_router(auth);
     let operator = matches!(
         std::env::var("PIQUELD_PLAYWRIGHT_HOST_OPERATOR").as_deref(),
         Ok("1" | "true")

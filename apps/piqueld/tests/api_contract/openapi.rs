@@ -5,7 +5,7 @@ use super::*;
 #[tokio::test]
 async fn served_openapi_document_matches_the_generated_snapshot_and_resolves_refs() {
     let temp = tempfile::tempdir().expect("temporary directory");
-    let server = Server::tcp(router(state(&temp).await, FakeAuth)).await;
+    let server = Server::tcp(state(&temp).await.router(FakeAuth)).await;
 
     let response = server
         .send(Method::GET, "/api/v1/openapi.json", &[], Vec::new())
@@ -89,7 +89,7 @@ fn collect_unresolved_refs(
 #[tokio::test]
 async fn routed_statuses_and_media_types_are_documented_in_openapi() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
-    let server = Server::tcp(router(state(&temp).await, FakeAuth)).await;
+    let server = Server::tcp(state(&temp).await.router(FakeAuth)).await;
     let document =
         serde_json::to_value(piqueld::api::http::openapi_document()).expect("the value serialises");
     let cases = [

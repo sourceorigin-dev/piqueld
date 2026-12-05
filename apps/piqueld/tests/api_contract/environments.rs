@@ -8,7 +8,7 @@ use piqueld_store::EnvironmentError;
 #[tokio::test]
 async fn environment_branches_are_validated_like_preview_branches() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
-    let server = Server::tcp(router(state(&temp).await, FakeAuth)).await;
+    let server = Server::tcp(state(&temp).await.router(FakeAuth)).await;
     let saved = server
         .client()
         .apply_and_deploy(&new_application())
@@ -40,7 +40,7 @@ async fn environment_branches_are_validated_like_preview_branches() {
 #[tokio::test]
 async fn deployments_read_alone_and_list_as_summaries() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
-    let server = Server::tcp(router(state(&temp).await, FakeAuth)).await;
+    let server = Server::tcp(state(&temp).await.router(FakeAuth)).await;
     let client = server.client();
     let deployed = client
         .apply_and_deploy(&new_application())
@@ -89,7 +89,7 @@ async fn deployments_read_alone_and_list_as_summaries() {
 #[tokio::test]
 async fn the_listing_carries_each_environments_status_and_latest_operation() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
-    let server = Server::tcp(router(state(&temp).await, FakeAuth)).await;
+    let server = Server::tcp(state(&temp).await.router(FakeAuth)).await;
     let client = server.client();
     let deployed = client
         .apply_and_deploy(&new_application())

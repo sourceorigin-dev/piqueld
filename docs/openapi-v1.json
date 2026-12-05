@@ -35271,7 +35271,7 @@
     },
     "/api/v1/system/status": {
       "get": {
-        "description": "DNS providers and certificates are empty without `system:read`, and the\nbuild machine is absent; see [`redact_host`]. Preview counts per\napplication list only readable applications.",
+        "description": "DNS providers and certificates are empty without `system:read`, and the\nbuild machine is absent; see [`Identity::redact_host`]. Preview counts\nper application list only readable applications.",
         "operationId": "systemStatus",
         "responses": {
           "200": {

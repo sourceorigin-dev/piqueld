@@ -481,7 +481,7 @@ async fn secret_key_recovery_api_discards_values_only_for_an_unusable_key() {
         .await
         .expect("the secret is stored");
     let runtime = Arc::new(FakeRuntime::new(&store));
-    let server = Server::tcp(router(api_state(&temp, store, runtime).await, FakeAuth)).await;
+    let server = Server::tcp(api_state(&temp, store, runtime).await.router(FakeAuth)).await;
     let client = server.client();
     let database = database(&temp);
     for (kind, step_up) in [("token", false), ("cli", true)] {
@@ -550,7 +550,7 @@ async fn deploys_and_previews_fail_when_an_environment_may_not_mount_a_stored_se
     let service = state(&temp).await;
     let (saved, staging) = two_environments(&service).await;
     let production = production(&service, saved.application_id.as_str()).await;
-    let server = Server::tcp(router(service, FakeAuth)).await;
+    let server = Server::tcp(service.router(FakeAuth)).await;
     let client = server.client();
     let production_only = SecretAccess {
         environments: EnvironmentAccess::Only([production.clone()].into()),

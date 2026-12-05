@@ -186,7 +186,7 @@ impl Journal {
         let duration = event.duration_ms.map(Duration::from_millis);
         let phase = event.phase.map_or("action", Phase::as_str);
         if event.phase == Some(Phase::BuildGit) {
-            let labels = labels(context, outcome);
+            let labels = context.labels(outcome);
             self.telemetry.with_instruments(|instruments| {
                 instruments.builds.add(1, &labels);
                 if let Some(duration) = duration {
@@ -284,7 +284,7 @@ impl Journal {
             return spans;
         }
         if kind.is_some_and(|kind| kind != OperationKind::Delete) {
-            let labels = labels(context, outcome);
+            let labels = context.labels(outcome);
             self.telemetry.with_instruments(|instruments| {
                 instruments.deployments.add(1, &labels);
                 if let Some(started) = started {
@@ -430,15 +430,17 @@ impl Outcome {
     }
 }
 
-/// Labels of a deployment or build metric. Unknown names, of an environment
-/// deleted meanwhile, are empty.
-fn labels(context: EventContext<'_>, outcome: Outcome) -> [KeyValue; 3] {
-    let (application, environment) = context.names.unwrap_or_default();
-    [
-        KeyValue::new("application", application.to_owned()),
-        KeyValue::new("environment", environment.to_owned()),
-        KeyValue::new("outcome", outcome.as_str()),
-    ]
+impl EventContext<'_> {
+    /// Labels of a deployment or build metric. Unknown names, of an environment
+    /// deleted meanwhile, are empty.
+    fn labels(self, outcome: Outcome) -> [KeyValue; 3] {
+        let (application, environment) = self.names.unwrap_or_default();
+        [
+            KeyValue::new("application", application.to_owned()),
+            KeyValue::new("environment", environment.to_owned()),
+            KeyValue::new("outcome", outcome.as_str()),
+        ]
+    }
 }
 
 /// Attributes every span and log record of `event` carries.

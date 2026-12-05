@@ -14,7 +14,7 @@ async fn settings_change_and_reset_unless_unknown_unavailable_or_out_of_range() 
     );
     let (_runtime, state) =
         contract_state(&temp, Arc::clone(&store), &DaemonConfig::default()).await;
-    let server = Server::tcp(router(state, FakeAuth)).await;
+    let server = Server::tcp(state.router(FakeAuth)).await;
     let client = server.client();
 
     let changed = client
@@ -75,7 +75,7 @@ async fn a_configured_setting_is_refused_with_its_source() {
     let config = DaemonConfig::from_toml("[settings.retention]\nevent_days = 30")
         .expect("the configuration parses");
     let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
-    let server = Server::tcp(router(state.with_configuration(&config), FakeAuth)).await;
+    let server = Server::tcp(state.with_configuration(&config).router(FakeAuth)).await;
     let client = server.client();
     client
         .put_setting("retention.event_days", serde_json::json!(7))
