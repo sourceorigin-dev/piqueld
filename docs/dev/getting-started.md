@@ -24,9 +24,13 @@ Run CI's quick checks for what changed since `origin/main`:
 just
 ```
 
-`just validate` runs every local check on the whole workspace, including the
-Playwright browser tests (run `just setup-playwright` first) and the
-freshness of the checked-in generated files. Neither modifies a file.
+`just validate` runs most of CI's checks on the whole workspace: formatting,
+lints, the standard, compilation (for wasm32 too), tests, documentation tests,
+dependency audits and unused dependencies, crate boundaries, the freshness of the checked-in generated files, the
+Playwright browser tests (run `just setup-playwright` first) and the book.
+Neither modifies a file. Some checks run separately, such as the browser
+transport tests, the Docker test suites and the documentation screenshots;
+see [automated validation](validation.md).
 Regenerate the generated files in dependency order with:
 
 ```console
