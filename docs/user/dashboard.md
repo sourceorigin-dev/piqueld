@@ -180,7 +180,8 @@ is titled by what brought it: "Deployment" for one built from the environment's
 source, "Promotion from \<environment>", "Restore", "Automatic rollback" or
 "Release redeployed". It shows the branch and commit it deploys, tagged with the
 configuration revision, marked **Current target** or **Last successful**, and
-how long it ran. A running deployment shows its progress instead: the steps
+how long it ran and when it ended. Once piqueld tried it again, such as to
+repair drift, it shows the attempt it is at, and the time is that attempt's. A running deployment shows its progress instead: the steps
 done, about how long is left, and a segment per step.
 
 Select a row to open the deployment's own page, whose address you can share or
