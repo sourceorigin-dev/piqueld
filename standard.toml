@@ -29,7 +29,7 @@ reason = "Progenitor writes these attributes into the generated client, so the f
 paths = ["crates/piqueld-client/src/generated.rs"]
 
 [deviations.cache-saves]
-reason = "rule challenge: pull requests save the small prebuilt dashboard on purpose, so the next one finds it before dashboard-cache.yml runs on main (see ci.yml)"
+reason = "rule challenge: pull requests save the prebuilt dashboard on purpose: an entry is a few megabytes, keyed by the content it is compiled from, so a pull request's later pushes restore it instead of recompiling it (docs/dev/validation.md)"
 paths = [".github/actions/dashboard/action.yml"]
 
 [deviations.nextest-config]
