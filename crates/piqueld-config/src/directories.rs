@@ -36,10 +36,8 @@ pub async fn validate_runtime_dir(path: &Path) -> io::Result<()> {
 /// # Errors
 /// Returns any other I/O error.
 pub async fn remove_file(path: &Path) -> io::Result<()> {
-    match tokio::fs::remove_file(path).await {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        result => result,
-    }
+    PrivateFile::removed(tokio::fs::remove_file(path).await)?;
+    Ok(())
 }
 
 /// Why a [`PrivateFile`] could not be written or removed.
