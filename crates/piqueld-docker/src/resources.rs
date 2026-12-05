@@ -10,7 +10,7 @@ use super::{
     ObservedVolume, ResourceKind, StreamExt, SwarmInitRequest, SwarmState, TryStreamExt,
     VolumeCreateOptions, async_trait, identity::Filters, resolve_image_digest, stream,
 };
-use piqueld_core::wait;
+use piqueld_core::{ErrorChain as _, wait};
 
 /// Inspections attempted before an incomplete network response is an error.
 const NETWORK_INSPECT_ATTEMPTS: usize = 10;
@@ -53,6 +53,15 @@ pub enum BuildError {
     /// The build log could not record the pull failure.
     #[error(transparent)]
     Log(#[from] crate::command::LogError),
+}
+
+impl BuildError {
+    /// The line a build log records for this failure: what could not be
+    /// done, with its causes.
+    #[must_use]
+    pub(crate) fn log_line(&self) -> String {
+        format!("ERROR Could not {}\n", self.chain())
+    }
 }
 
 impl From<BuildError> for DockerError {
@@ -715,15 +724,8 @@ impl DockerApi for BollardDocker {
                 .await
                 .map_err(BuildError::Pull);
             if let (Err(error), Some(log)) = (&pulled, log) {
-                let detail =
-                    std::iter::successors(Some(error as &dyn std::error::Error), |error| {
-                        error.source()
-                    })
-                    .map(ToString::to_string)
-                    .collect::<Vec<_>>()
-                    .join(": ");
                 log.append(
-                    format!("ERROR Could not {detail}\n").as_bytes(),
+                    error.log_line().as_bytes(),
                     piqueld_core::api::LogStream::Stderr,
                 )
                 .await?;

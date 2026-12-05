@@ -32,7 +32,9 @@ rule says. Don't drop a source with `map_err(|_| ...)` unless it could hold a
 secret, and say so in the reason of its
 `#[expect(clippy::map_err_ignore, reason = "...")]`.
 Log an error with its causes on one line, as `error = %error.chain_line()`
-(`piqueld_core::ErrorChain`). The daemon logs one with
+(`piqueld_core::ErrorChain`), and store or show one as `error.chain()`:
+not `{:#}`, which adds the causes only for an `anyhow::Error`, nor a walk
+of `source()`, which repeats a cause its wrapper already printed. The daemon logs one with
 `log_error!(WARN, error, …)`, which also records the free text the chain
 joins in its text apart, as `output` (a failed command's streams) and
 `validation_errors`.

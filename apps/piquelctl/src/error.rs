@@ -8,6 +8,7 @@ use piqueld_client::{
     ApiErrorCode, ClientError, PlanView, PreviewLimitReached, TransportFailure,
     observability::Timestamp,
 };
+use piqueld_core::ErrorChain as _;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::{
@@ -448,18 +449,10 @@ impl From<io::Error> for CliError {
 impl From<ClientError> for CliError {
     fn from(error: ClientError) -> Self {
         match error {
-            ClientError::Configuration { source } => {
-                let chain: Vec<String> =
-                    std::iter::successors(Some(&source as &dyn std::error::Error), |error| {
-                        error.source()
-                    })
-                    .map(ToString::to_string)
-                    .collect();
-                Self::new(
-                    ErrorKind::General,
-                    format!("could not initialize the HTTP client: {}", chain.join(": ")),
-                )
-            }
+            ClientError::Configuration { source } => Self::new(
+                ErrorKind::General,
+                format!("could not initialize the HTTP client: {}", source.chain()),
+            ),
             ClientError::Endpoint { message } => {
                 Self::new(ErrorKind::Input, message).diagnostic(Diagnostic::Endpoint)
             }

@@ -7,7 +7,7 @@ use serde::de::DeserializeOwned;
 use std::time::Duration;
 
 use crate::{ApiErrorCode, ClientError, Envelope, ErrorBody, TransportFailure, generated};
-use piqueld_core::auth::is_localhost;
+use piqueld_core::{ErrorChain as _, auth::is_localhost};
 
 /// Upper bound on buffered response bodies for every operation.
 pub(crate) const MAX_RESPONSE_BODY_BYTES: usize = 16 * 1024 * 1024;
@@ -597,33 +597,26 @@ impl ClientError {
         reason = "map_err passes ownership; retaining reqwest's error beyond this conversion is unnecessary"
     )]
     pub(crate) fn transport(error: reqwest::Error) -> Self {
-        use std::error::Error as _;
-
         if error.is_timeout() {
             return Self::Transport {
                 message: "request timed out".to_owned(),
                 kind: TransportFailure::Timeout,
             };
         }
-        let causes = || std::iter::successors(error.source(), |&cause| cause.source());
         #[cfg(not(target_arch = "wasm32"))]
-        let connection = causes()
-            .find_map(|cause| cause.downcast_ref::<std::io::Error>())
-            .map(std::io::Error::kind)
-            .or_else(|| {
-                error
-                    .is_connect()
-                    .then_some(std::io::ErrorKind::ConnectionRefused)
-            });
+        let connection =
+            std::iter::successors(std::error::Error::source(&error), |&cause| cause.source())
+                .find_map(|cause| cause.downcast_ref::<std::io::Error>())
+                .map(std::io::Error::kind)
+                .or_else(|| {
+                    error
+                        .is_connect()
+                        .then_some(std::io::ErrorKind::ConnectionRefused)
+                });
         #[cfg(target_arch = "wasm32")]
         let connection = None;
-        let mut message = error.to_string();
-        for cause in causes() {
-            message.push_str(": ");
-            message.push_str(&cause.to_string());
-        }
         Self::Transport {
-            message,
+            message: error.chain(),
             kind: connection.map_or(TransportFailure::Exchange, TransportFailure::Connect),
         }
     }
