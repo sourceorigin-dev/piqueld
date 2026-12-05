@@ -78,14 +78,17 @@ it, and **Open the diagnostic** opens its page:
 - a badge says whether it's **Retried automatically** or **Needs attention**;
 - **What to do** says how to fix it, and **What led to it** lists its causes,
   such as the Docker request that failed and its HTTP status;
-- **Where** names its environment, operation and request, and links to its
-  deployment;
-- the events of its operation follow, so you can see what happened before and
-  after it.
+- **Where** names its environment, operation and request, and links to the
+  events of its operation, which show what happened before and after it, and
+  to its deployment. A diagnostic that belongs to no operation shows its
+  event instead.
 
-Each event names its environment. On an event of an environment, though not
-of a preview, **Deployment** opens the timeline of the deployment it belongs
-to. **Events of this operation** narrows the list to
+Each event names its environment, and **Deployment** opens the timeline of
+the deployment it belongs to. Neither an event nor a diagnostic has that link
+when it is a preview's, when its environment is not in the dashboard's
+listing, such as once it is deleted, or when its operation is the
+environment's deletion, which is no deployment.
+**Events of this operation** narrows the list to
 that deployment's events: the toolbar then shows the operation, with a button
 that lists every event again. **Details** shows what to do about a failure,
 then every field recorded with the event; next to who caused it, **Audit
