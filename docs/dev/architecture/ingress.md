@@ -112,14 +112,16 @@ ignored and their own address is used.
 
 An ingress network overlapping the tailnet ranges would let its containers pass
 for tailnet clients. While the private listener is configured, the gateway
-therefore checks each ingress network's subnets before attaching it. Unlike an
-unavailable network, whose environment keeps its accepted routes, an overlapping
-one withdraws all of that environment's routes, so the network is detached even
-if it was attached before. Its deployment fails with `ingress network subnet
-<subnet> overlaps the tailnet ranges the private listener trusts; …`, and other
-environments are unaffected. A network with no subnet fails the check too, like
-an unavailable one: its environment keeps its accepted routes, and the backstop
-below detaches the network. As a backstop, any attached network that isn't
+therefore checks each ingress network's subnets before attaching it. An
+overlapping network withdraws all of that environment's routes, so the network
+is detached even if it was attached before. Its deployment fails with `ingress
+network subnet <subnet> overlaps the tailnet ranges the private listener
+trusts; …`, and other environments are unaffected. A network with no subnet
+fails the check too, and is handled like an unavailable one
+(`Ingress::prepare_routes`): its environment keeps those of its accepted routes
+whose listeners are still desired, or loses them all while the gateway switches
+between direct and tunnel mode, and the backstop below detaches the network.
+As a backstop, any attached network that isn't
 verified this pass and whose subnets overlap the tailnet ranges or are unknown
 is detached before Caddy loads a configuration or starts, even if its
 environment's routes are retained.
