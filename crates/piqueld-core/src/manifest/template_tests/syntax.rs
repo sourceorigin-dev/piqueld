@@ -72,6 +72,22 @@ fn variable_text_round_trips_blank_and_numeric_looking_strings() {
 }
 
 #[test]
+fn variables_decode_only_strings_integers_and_booleans() {
+    let decode = |value: Value| serde_json::from_value::<Variable>(value);
+    assert_eq!(decode(json!(true)).ok(), Some(Variable::Boolean(true)));
+    assert_eq!(decode(json!(-12)).ok(), Some(Variable::Integer(-12)));
+    assert_eq!(decode(json!("3")).ok(), Some(Variable::String("3".into())));
+    for value in [json!(1.5), json!(u64::MAX), json!(null), json!([1])] {
+        let error = decode(value.clone()).expect_err("the variable is rejected");
+        assert_eq!(
+            error.to_string(),
+            "variables must be strings, integers, or booleans",
+            "{value}"
+        );
+    }
+}
+
+#[test]
 fn parser_preserves_dollar_edges_and_adjacent_references() {
     let reference = Segment::Reference(Reference::Variable("a".into()));
     for (source, expected) in [
