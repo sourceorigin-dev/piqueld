@@ -243,9 +243,9 @@ To serve public routes on ports 80 and 443 again:
   handshake failure` or `CRYPTO_ERROR 0x128`, the TLS handshake with the
   other end failed. One cause is something between the host and Cloudflare,
   such as a proxy or firewall, that refuses X25519MLKEM768: piqueld has no
-  setting to connect without it. A proxy that intercepts TLS shows as a
-  certificate error instead, `x509: certificate signed by unknown authority`,
-  with or without post-quantum.
+  setting to connect without it. A proxy that intercepts TLS and supports
+  X25519MLKEM768 shows as a certificate error instead, `x509: certificate
+  signed by unknown authority`.
 - **Startup fails with `is not a cloudflared tunnel credentials file`.** The
   file must be the JSON file `cloudflared tunnel create` wrote, holding
   `AccountTag`, `TunnelSecret` and `TunnelID`, not `cert.pem` or a tunnel
