@@ -2,75 +2,38 @@
 //! matches them with dorny/paths-filter.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
 use std::path::Path;
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use globset::{Glob, GlobBuilder, GlobSet, GlobSetBuilder};
 use yaml_rust2::{Yaml, YamlLoader};
 
-/// A filter in `.github/filters.yml`. The file names exactly these, so a
-/// filter added there is added here too, and to the jobs it starts in
-/// `ci.rs`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) enum Filter {
-    /// Workspace-wide inputs, which run everything.
-    Workspace,
-    /// The crates the CLI and dashboard build too.
-    Crates,
-    /// Every crate, the daemon's own included.
-    Daemon,
-    /// Every Rust input.
-    Rust,
-    /// Inputs of the dependency audit: manifests and `deny.toml`.
-    Deny,
-    /// The workflows and the shell scripts.
-    Scripts,
-    /// The dashboard's inputs.
-    Ui,
-    /// The CLI's inputs.
-    Cli,
-    /// The Docker integration tests' inputs.
-    Docker,
-    /// The Playwright suite's inputs.
-    Playwright,
-}
-
-impl Filter {
-    /// Every filter.
-    const ALL: [Self; 10] = [
-        Self::Workspace,
-        Self::Crates,
-        Self::Daemon,
-        Self::Rust,
-        Self::Deny,
-        Self::Scripts,
-        Self::Ui,
-        Self::Cli,
-        Self::Docker,
-        Self::Playwright,
-    ];
-
-    /// Its name in the file, and in the `changes` job's outputs.
-    fn name(self) -> &'static str {
-        match self {
-            Self::Workspace => "workspace",
-            Self::Crates => "crates",
-            Self::Daemon => "daemon",
-            Self::Rust => "rust",
-            Self::Deny => "deny",
-            Self::Scripts => "scripts",
-            Self::Ui => "ui",
-            Self::Cli => "cli",
-            Self::Docker => "docker",
-            Self::Playwright => "playwright",
-        }
-    }
-}
-
-impl fmt::Display for Filter {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.name())
+named_enum! {
+    /// A filter in `.github/filters.yml`, named as the file and the `changes`
+    /// job's outputs name it. The file names exactly these, so a filter added
+    /// there is added here too, and to the jobs it starts in `ci.rs`.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+    pub(super) enum Filter {
+        /// Workspace-wide inputs, which run everything.
+        Workspace => "workspace",
+        /// The crates the CLI and dashboard build too.
+        Crates => "crates",
+        /// Every crate, the daemon's own included.
+        Daemon => "daemon",
+        /// Every Rust input.
+        Rust => "rust",
+        /// Inputs of the dependency audit: manifests and `deny.toml`.
+        Deny => "deny",
+        /// The workflows and the shell scripts.
+        Scripts => "scripts",
+        /// The dashboard's inputs.
+        Ui => "ui",
+        /// The CLI's inputs.
+        Cli => "cli",
+        /// The Docker integration tests' inputs.
+        Docker => "docker",
+        /// The Playwright suite's inputs.
+        Playwright => "playwright",
     }
 }
 
@@ -101,15 +64,12 @@ impl Filters {
         let mut filters = BTreeMap::new();
         for (name, item) in entries {
             let name = name.as_str().context("a filter's name is not a string")?;
-            let filter = Filter::ALL
-                .into_iter()
-                .find(|filter| filter.name() == name)
-                .with_context(|| {
-                    format!(
-                        "unknown filter `{name}`: add it to `Filter` in \
-                         tools/xtask/src/check_changed/filters.rs, and to the jobs it starts"
-                    )
-                })?;
+            let filter = name.parse::<Filter>().map_err(|()| {
+                anyhow!(
+                    "unknown filter `{name}`: add it to `Filter` in \
+                     tools/xtask/src/check_changed/filters.rs, and to the jobs it starts"
+                )
+            })?;
             let mut globs = GlobSetBuilder::new();
             Self::add_globs(item, &mut globs).with_context(|| format!("filter `{name}`"))?;
             filters.insert(filter, globs.build()?);

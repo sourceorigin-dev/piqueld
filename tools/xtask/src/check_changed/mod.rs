@@ -7,6 +7,53 @@
 //! slow jobs, which drafts skip too, are left to CI: it prints those the
 //! change starts, with the command that runs each.
 
+/// Declares a fieldless enum whose variants each map to a name, `Variant =>
+/// "name"`, with `ALL`, every variant in declaration order, `name`, and
+/// `Display` and `FromStr` through the names. It mirrors the plain form of
+/// `piqueld-core`'s crate-private `string_enum!`.
+macro_rules! named_enum {
+    (
+        $(#[$meta:meta])*
+        $vis:vis enum $enum:ident {
+            $($(#[$variant_meta:meta])* $variant:ident => $name:literal),+ $(,)?
+        }
+    ) => {
+        $(#[$meta])*
+        $vis enum $enum {
+            $($(#[$variant_meta])* $variant),+
+        }
+
+        impl $enum {
+            /// Every variant, in declaration order.
+            $vis const ALL: [Self; [$($name),+].len()] = [$(Self::$variant),+];
+
+            /// Its name.
+            $vis fn name(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $name),+
+                }
+            }
+        }
+
+        impl std::fmt::Display for $enum {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(self.name())
+            }
+        }
+
+        impl std::str::FromStr for $enum {
+            type Err = ();
+
+            fn from_str(name: &str) -> Result<Self, ()> {
+                match name {
+                    $($name => Ok(Self::$variant),)+
+                    _ => Err(()),
+                }
+            }
+        }
+    };
+}
+
 mod ci;
 mod filters;
 #[cfg(test)]
