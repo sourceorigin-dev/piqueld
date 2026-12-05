@@ -279,6 +279,23 @@ async fn a_secret_removed_during_creation_is_a_request_failure() {
     );
 }
 
+/// Typed requests name no API version, so every Engine answers at its own.
+#[tokio::test]
+async fn typed_requests_are_unversioned() {
+    let stub = EngineStub::sequence(vec![(
+        "GET /_ping".to_owned(),
+        200,
+        serde_json::json!("OK"),
+    )]);
+    stub.docker
+        .client()
+        .expect("the client connects")
+        .ping()
+        .await
+        .expect("the ping succeeds");
+    stub.task.await.expect("the stub task finishes");
+}
+
 /// Both of Docker's answers to a start over a taken host port are
 /// recognized; other failures are not.
 #[test]

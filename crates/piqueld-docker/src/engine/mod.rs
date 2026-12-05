@@ -184,7 +184,8 @@ impl BollardDocker {
             ))
     }
 
-    /// The typed Bollard client, created on first use. Bollard refuses a
+    /// The typed Bollard client, created on first use. Its requests name no
+    /// API version, so the Engine answers at its own. Bollard refuses a
     /// socket that does not exist, so until Docker creates it, every call
     /// fails as unavailable and the next one tries again.
     ///
