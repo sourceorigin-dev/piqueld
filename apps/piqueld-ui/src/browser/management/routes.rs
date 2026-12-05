@@ -4,6 +4,7 @@
 use super::super::confirm;
 use super::super::ui::{FormModal, Tone, empty, route_name};
 use super::{RowDialog, editor};
+use crate::form;
 use leptos::prelude::*;
 use piqueld_client::{
     ApplicationManifest, Redirect, RedirectStatus, Route, Visibility,
@@ -83,17 +84,13 @@ impl RouteDraft {
     }
 
     /// The route input, or a message when a number does not parse.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the form states what to enter, which a parse error cannot improve on"
-    )]
     fn route(self) -> Result<Route, &'static str> {
         let name = Some(self.name).filter(|name| !name.is_empty());
         let route = if self.redirect {
-            let status = self
-                .status
-                .parse()
-                .map_err(|_| "Redirect status must be 301, 302, 303, 307, or 308")?;
+            let status = form::parse(
+                &self.status,
+                || "Redirect status must be 301, 302, 303, 307, or 308",
+            )?;
             Route::redirect(
                 self.hostname,
                 self.visibility,
@@ -104,10 +101,7 @@ impl RouteDraft {
                 },
             )
         } else {
-            let port = self
-                .port
-                .parse()
-                .map_err(|_| "Route port must be between 1 and 65535")?;
+            let port = form::parse(&self.port, || "Route port must be between 1 and 65535")?;
             Route::service(self.hostname, self.visibility, self.service, port)
         };
         Ok(route.named(name))

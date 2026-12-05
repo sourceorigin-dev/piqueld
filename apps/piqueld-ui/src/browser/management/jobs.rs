@@ -4,6 +4,7 @@ use super::super::confirm;
 use super::super::ui::{FormModal, add_button, empty, remove_button, row_detail};
 use super::{RowDialog, editor};
 use crate::editor::ServiceForm;
+use crate::form;
 use leptos::prelude::*;
 use piqueld_client::{
     ApplicationManifest, Job, JobRun, JobVolumeAccess, SecretMount, edit::ApplicationEdit,
@@ -87,10 +88,6 @@ impl JobDraft {
 
     /// The job input, or a message when an environment key repeats or the
     /// timeout does not parse.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the form states what to enter, which a parse error cannot improve on"
-    )]
     fn job(self) -> Result<Job, String> {
         Ok(Job {
             name: self.name,
@@ -110,10 +107,9 @@ impl JobDraft {
                 })
                 .collect(),
             run: JobRun::BeforeRollout,
-            timeout_seconds: self
-                .timeout
-                .parse()
-                .map_err(|_| "Job timeout must be a whole number of seconds".to_owned())?,
+            timeout_seconds: form::parse(&self.timeout, || {
+                "Job timeout must be a whole number of seconds".to_owned()
+            })?,
             volume_access: self.volume_access,
             stop_service: self.stop_service,
         })

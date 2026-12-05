@@ -1,6 +1,7 @@
 //! Interactive one-off commands in a running task of the shown environment.
 use super::super::ClientErrorExt;
 use super::super::ui::Tone;
+use crate::form;
 use crate::terminal::{Key, Terminal, parse_command};
 use futures_channel::{mpsc, oneshot};
 use futures_util::{
@@ -157,13 +158,10 @@ struct Form {
 
 impl Form {
     /// The request the form describes, for a terminal of `size`.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the form states what to enter, which a parse error cannot improve on"
-    )]
     fn request(self, size: TerminalSize) -> Result<ExecRequest, String> {
-        let service = ServiceName::parse(self.service.get_untracked())
-            .map_err(|_| "Choose a service.".to_owned())?;
+        let service: ServiceName = form::parse(&self.service.get_untracked(), || {
+            "Choose a service.".to_owned()
+        })?;
         let command =
             parse_command(&self.command.get_untracked()).map_err(|error| error.to_string())?;
         let tty = self.tty.get_untracked();
