@@ -114,8 +114,9 @@ fn put_stored_token(
         .expect("the request body builds")
 }
 
-/// Secret uploads refuse a repeated `X-Expected-Generation` rather than
-/// trusting the first, and the wrong content type before reading the body.
+/// Secret changes refuse an `X-Expected-Generation` that is missing,
+/// negative, not a number or repeated, rather than trusting the first, and
+/// uploads refuse the wrong content type before reading the body.
 #[tokio::test]
 async fn stored_secret_uploads_check_their_headers_first() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
@@ -130,6 +131,22 @@ async fn stored_secret_uploads_check_their_headers_first() {
     );
     let response = router.send(repeated).await;
     response.assert_error(StatusCode::BAD_REQUEST, "secret_generation_required");
+    let uri = format!(
+        "/api/v1/applications/{}/secrets/token",
+        app.application_id.as_str()
+    );
+    for generation in [None, Some("-1"), Some("one")] {
+        let mut delete = Request::builder()
+            .method("DELETE")
+            .uri(&uri)
+            .header("host", "localhost");
+        if let Some(generation) = generation {
+            delete = delete.header("x-expected-generation", generation);
+        }
+        let delete = delete.body(Body::empty()).expect("the request builds");
+        let response = router.send(delete).await;
+        response.assert_error(StatusCode::BAD_REQUEST, "secret_generation_required");
+    }
     let mut text = put_stored_token(app.application_id.as_str(), "", 0, "value");
     text.headers_mut().insert(
         "content-type",
