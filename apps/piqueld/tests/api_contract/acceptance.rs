@@ -77,7 +77,7 @@ async fn generations_deploy_reconcile_and_event_pagination_share_the_http_contra
     client
         .deploy_environment(&first.environment_id, 3, None, false)
         .await
-        .expect_err("the deleted environment's deploy is rejected");
+        .expect_err("a deploy during deletion is rejected");
     let repeated = client
         .delete_application_with_generation(
             first.application_id.as_str(),
@@ -490,7 +490,7 @@ async fn mutations_require_preconditions_but_reconcile_uses_current_intent() {
     api.client
         .deploy_environment(&accepted.environment_id, 2, None, false)
         .await
-        .expect_err("the deleted environment's deploy is rejected");
+        .expect_err("a deploy during deletion is rejected");
 }
 
 /// Stopping needs a deployment and lasts until the environment is started,

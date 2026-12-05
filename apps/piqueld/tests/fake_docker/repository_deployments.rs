@@ -642,7 +642,7 @@ async fn edits_deploy_until_a_push_changes_the_manifest() {
         current
             .own
             .as_ref()
-            .expect("the environment has its own deployment"),
+            .expect("the environment has its own manifest"),
         &current.application.application,
     ] {
         let web = &deployed.spec().services[0];
