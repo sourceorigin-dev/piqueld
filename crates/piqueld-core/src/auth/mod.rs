@@ -21,7 +21,7 @@ pub fn is_localhost(host: &str) -> bool {
 }
 
 /// Stands in for a secret in `Debug` output.
-struct Redacted;
+pub(crate) struct Redacted;
 
 impl fmt::Debug for Redacted {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -38,17 +38,18 @@ impl fmt::Debug for Redacted {
 /// ```
 macro_rules! redacted_debug {
     ($type:ident { $($shown:ident),* } secret { $($secret:ident),+ }) => {
-        impl fmt::Debug for $type {
-            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        impl std::fmt::Debug for $type {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
                 let Self { $($shown,)* $($secret: _,)+ } = self;
                 f.debug_struct(stringify!($type))
                     $(.field(stringify!($shown), $shown))*
-                    $(.field(stringify!($secret), &Redacted))+
+                    $(.field(stringify!($secret), &$crate::auth::Redacted))+
                     .finish()
             }
         }
     };
 }
+pub(crate) use redacted_debug;
 
 redacted_debug!(SetupLink {} secret { url });
 redacted_debug!(OperatorLink { expires_at } secret { url });
