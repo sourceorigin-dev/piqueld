@@ -87,6 +87,7 @@ pub struct BollardDocker {
 }
 
 mod timeout;
+mod wire;
 pub use timeout::DockerTimeout;
 mod build_queue;
 pub use build_queue::BuildPriority;

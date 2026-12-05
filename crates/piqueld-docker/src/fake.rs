@@ -300,6 +300,13 @@ impl RegistryState {
     }
 
     /// The digest `reference` points at: its own when pinned, else the one set for it, else the base digest.
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "the fake registry reads an image reference's text as tests write it; `@sha256:` pins a digest"
+        )
+    )]
     fn digest(&self, reference: &str) -> String {
         match reference.split_once("@sha256:") {
             Some((_, pinned)) => pinned.to_owned(),
@@ -336,6 +343,13 @@ struct RegistryView {
 
 #[async_trait]
 impl ImageSource for RegistryView {
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "the fake engine shortens a repository's text as Docker Hub's engine reports it, without `docker.io/` and `library/`"
+        )
+    )]
     async fn repo_digests(&self, reference: &str) -> Result<Option<Vec<String>>, DockerError> {
         let state = self.registry.lock().await;
         if state.missing.contains(reference) {
@@ -754,6 +768,13 @@ impl DockerApi for FakeDocker {
                 operation: "read the Dockerfile",
                 source: source.into(),
             })?;
+        #[cfg_attr(
+            dylint_lib = "standard_lints",
+            expect(
+                string_literal_logic,
+                reason = "the fake engine reads a marker tests write in a Dockerfile's free text"
+            )
+        )]
         if contents.contains("build-fails") {
             return Err(DockerError::Request("build Docker image"));
         }
@@ -859,6 +880,13 @@ impl DockerApi for FakeDocker {
 
     async fn resolve_image(&self, reference: &str) -> Result<String, DockerError> {
         let _probe = self.images.enter().await;
+        #[cfg_attr(
+            dylint_lib = "standard_lints",
+            expect(
+                string_literal_logic,
+                reason = "the fake engine reads a marker tests write in an image reference's free text"
+            )
+        )]
         if reference.contains("/slow:")
             && let Some(gate) = &self.resolution_gate
         {

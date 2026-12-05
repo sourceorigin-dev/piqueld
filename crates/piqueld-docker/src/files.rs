@@ -93,6 +93,13 @@ impl BollardDocker {
 
     /// Whether every service file is mounted by ID as a root-owned file.
     /// Names, targets, and modes are compared with the desired files.
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "Swarm reports a file's owner as the ID text piqueld wrote, `0`"
+        )
+    )]
     pub(super) fn files_match_policy(container: &TaskSpecContainerSpec) -> bool {
         Self::file_configs(container).all(|config| {
             config.config_id.as_ref().is_some_and(|id| !id.is_empty())

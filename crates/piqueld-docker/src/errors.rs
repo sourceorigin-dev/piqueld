@@ -160,6 +160,13 @@ impl DockerError {
     /// Swarm refuses to delete one a task still uses with a 400 "network … is
     /// in use by task …", and fails deleting one it is still removing with a
     /// 500 "network … not found".
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "Swarm reports these refusals only as message text, with no typed kind"
+        )
+    )]
     pub(super) fn delete_network(source: bollard::errors::Error) -> Self {
         match &source {
             bollard::errors::Error::DockerResponseServerError {
@@ -179,6 +186,13 @@ impl DockerError {
     /// Classifies a failed deletion of a secret: Swarm refuses to delete one a
     /// service still mounts with a 400 "secret … is in use by the following
     /// service: …".
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "Swarm reports this refusal only as message text, with no typed kind"
+        )
+    )]
     pub(super) fn delete_secret(source: bollard::errors::Error) -> Self {
         match &source {
             bollard::errors::Error::DockerResponseServerError {
