@@ -6,7 +6,7 @@ use crate::{
     commands::{fold_applications, resolve_application},
     error::{CliError, ErrorKind, Result},
     output::{Console, reports::report},
-    support::{PageArgs, read_hidden},
+    support::PageArgs,
 };
 use clap::{
     Args, Subcommand,
@@ -241,7 +241,9 @@ impl SetArgs {
         if self.url_file.is_none() && !self.url_stdin {
             return Ok(None);
         }
-        let mut url = read_hidden(console, "destination URL", self.url_file.clone(), 8192).await?;
+        let mut url = console
+            .read_hidden("destination URL", self.url_file.clone(), 8192)
+            .await?;
         if self.url_file.is_some() && url.pop_if(|byte| *byte == b'\n').is_some() {
             url.pop_if(|byte| *byte == b'\r');
         }

@@ -3,12 +3,9 @@
 //! `app stop`, `app start`, and `app logs`.
 use crate::{
     cli::{Cli, DeletionFlags, DeployOverrides, LogArgs, OperationFlags, expected_generation},
-    commands::{
-        Wait, finish_operation, resolve_application, wait_for_deletion, wait_for_operation,
-    },
+    commands::{Wait, finish_operation, resolve_application},
     deployments::{
         AttemptsArgs, HistoryArgs, RestoreArgs, Target, UrlArgs, WaitArgs, latest_deployment,
-        wait_for_accepted,
     },
     editing::{EditFlags, on_off, visibility},
     error::{CliError, ErrorKind, ErrorReport, Result},
@@ -284,7 +281,7 @@ impl EnvCommand {
         console: &mut Console,
     ) -> Result<()> {
         match self {
-            Self::List { application } => list(cli, client, console, application).await,
+            Self::List { application } => cli.list_environments(client, console, application).await,
             Self::Create(args) => args.run(client, console).await,
             Self::Source(args) => args.run(client, console).await,
             Self::Promote(args) => args.run(client, console).await,
@@ -327,7 +324,9 @@ impl EnvCommand {
                     .await
             }
             Self::Logs { target, window } => {
-                logs(console, client, &target.resolve(client).await?.1, window).await
+                console
+                    .logs(client, &target.resolve(client).await?.1, window)
+                    .await
             }
             Self::History(args) => args.run(console, client).await,
             Self::Attempts(args) => args.run(console, client).await,
@@ -460,16 +459,22 @@ impl RollbackArgs {
     }
 }
 
-/// Lists an application's environments with their status.
-async fn list(cli: &Cli, client: &Client, console: &mut Console, application: &str) -> Result<()> {
-    let application = resolve_application(client, application).await?;
-    let rows = rows(
-        cli,
-        console,
-        application.application.metadata().name.as_str(),
-        statuses(client, &application.environments).await,
-    )?;
-    console.emit(&rows)
+impl Cli {
+    /// Lists an application's environments with their status.
+    async fn list_environments(
+        &self,
+        client: &Client,
+        console: &mut Console,
+        application: &str,
+    ) -> Result<()> {
+        let application = resolve_application(client, application).await?;
+        let rows = self.rows(
+            console,
+            application.application.metadata().name.as_str(),
+            statuses(client, &application.environments).await,
+        )?;
+        console.emit(&rows)
+    }
 }
 
 /// Arguments of `env create`.
@@ -742,8 +747,9 @@ impl PromoteArgs {
         if self.flags.no_wait {
             return console.emit(&report);
         }
-        let operation =
-            wait_for_operation(console, client, &accepted.operation.operation_id).await?;
+        let operation = console
+            .wait_for_operation(client, &accepted.operation.operation_id)
+            .await?;
         console.emit(&report.finished(&operation))
     }
 }
@@ -856,13 +862,13 @@ impl DeleteArgs {
         if flags.no_wait {
             return console.emit(&DeletionReport::accepted(&accepted));
         }
-        wait_for_deletion(
-            console,
-            client,
-            || client.environment(environment.id.as_str()),
-            std::slice::from_ref(&accepted.operation_id),
-        )
-        .await?;
+        console
+            .wait_for_deletion(
+                client,
+                || client.environment(environment.id.as_str()),
+                std::slice::from_ref(&accepted.operation_id),
+            )
+            .await?;
         console.emit(&DeletionReport::completed(&accepted))
     }
 }
@@ -931,40 +937,44 @@ pub(crate) async fn statuses(client: &Client, environments: &[EnvironmentView]) 
     .await
 }
 
-/// Rows of environments with their statuses, warning with each status
-/// message. A failed status request becomes a warning and an `unavailable`
-/// row instead of hiding the other environments.
-pub(crate) fn rows(
-    cli: &Cli,
-    console: &mut Console,
-    application: &str,
-    environments: Vec<Listed>,
-) -> Result<Vec<EnvironmentRow>> {
-    let mut rows = Vec::with_capacity(environments.len());
-    for (environment, status) in environments {
-        let label = format!("{application}/{}", environment.name);
-        let status = match status {
-            Ok(status) => {
-                if let Some(message) = status.as_ref().and_then(|status| status.message.as_ref()) {
-                    console.warning(format_args!("{label}: {message}"))?;
+impl Cli {
+    /// Rows of environments with their statuses, warning with each status
+    /// message. A failed status request becomes a warning and an `unavailable`
+    /// row instead of hiding the other environments.
+    pub(crate) fn rows(
+        &self,
+        console: &mut Console,
+        application: &str,
+        environments: Vec<Listed>,
+    ) -> Result<Vec<EnvironmentRow>> {
+        let mut rows = Vec::with_capacity(environments.len());
+        for (environment, status) in environments {
+            let label = format!("{application}/{}", environment.name);
+            let status = match status {
+                Ok(status) => {
+                    if let Some(message) =
+                        status.as_ref().and_then(|status| status.message.as_ref())
+                    {
+                        console.warning(format_args!("{label}: {message}"))?;
+                    }
+                    status
                 }
-                status
-            }
-            Err(error) => {
-                console.warning_report(&ErrorReport::warning(
-                    &CliError::from(error),
-                    cli,
-                    &label,
-                ))?;
-                None
-            }
-        };
-        rows.push(EnvironmentRow {
-            environment,
-            status,
-        });
+                Err(error) => {
+                    console.warning_report(&ErrorReport::warning(
+                        &CliError::from(error),
+                        self,
+                        &label,
+                    ))?;
+                    None
+                }
+            };
+            rows.push(EnvironmentRow {
+                environment,
+                status,
+            });
+        }
+        Ok(rows)
     }
-    Ok(rows)
 }
 
 /// Confirms and deploys an environment from its source, fetching the manifest
@@ -1001,7 +1011,9 @@ pub(crate) async fn deploy(
         )
     })
     .await?;
-    let result = wait_for_accepted(console, client, environment, flags.no_wait, &accepted).await;
+    let result = console
+        .wait_for_accepted(client, environment, flags.no_wait, &accepted)
+        .await;
     if !flags.no_wait
         && let Ok(deployment) = client
             .deployment(environment.id.as_str(), &accepted.operation_id)
@@ -1107,12 +1119,15 @@ impl Lifecycle {
         match self {
             Self::Stop if !flags.no_wait => {
                 let operation = &accepted.operation_id;
-                let environment =
-                    wait_until_stopped(console, client, environment, operation, before).await?;
+                let environment = console
+                    .wait_until_stopped(client, environment, operation, before)
+                    .await?;
                 console.emit(&Named::new(&environment, application))
             }
             Self::Reconcile | Self::Stop | Self::Start => {
-                wait_for_accepted(console, client, environment, flags.no_wait, &accepted).await
+                console
+                    .wait_for_accepted(client, environment, flags.no_wait, &accepted)
+                    .await
             }
         }
     }
@@ -1148,64 +1163,66 @@ impl Baseline {
     }
 }
 
-/// Polls `environment`'s status with a progress task until it reports its
-/// services stopped, and returns the environment then. A stop may leave its
-/// latest operation `operation` as it was `before` the stop, e.g. a
-/// deployment that failed before rolling out, so its runtime tells when it
-/// is done; but when the stop ran it again, or it was in progress, and it
-/// fails, so does the wait. Starting or deploying the environment meanwhile
-/// ends the wait.
-async fn wait_until_stopped(
-    console: &mut Console,
-    client: &Client,
-    environment: &EnvironmentView,
-    operation: &str,
-    before: Option<Baseline>,
-) -> Result<EnvironmentView> {
-    let id = environment.id.as_str();
-    let mut wait = Wait::start(console, id);
-    loop {
-        let polled = async {
-            Ok::<_, ClientError>((
-                client.environment_status(id).await?,
-                client.environment(id).await?,
-                client.operation(operation).await?,
-            ))
-        };
-        let Some((status, environment, operation)) = wait.read(polled.await)? else {
+impl Console {
+    /// Polls `environment`'s status with a progress task until it reports its
+    /// services stopped, and returns the environment then. A stop may leave its
+    /// latest operation `operation` as it was `before` the stop, e.g. a
+    /// deployment that failed before rolling out, so its runtime tells when it
+    /// is done; but when the stop ran it again, or it was in progress, and it
+    /// fails, so does the wait. Starting or deploying the environment meanwhile
+    /// ends the wait.
+    async fn wait_until_stopped(
+        &mut self,
+        client: &Client,
+        environment: &EnvironmentView,
+        operation: &str,
+        before: Option<Baseline>,
+    ) -> Result<EnvironmentView> {
+        let id = environment.id.as_str();
+        let mut wait = Wait::start(self, id);
+        loop {
+            let polled = async {
+                Ok::<_, ClientError>((
+                    client.environment_status(id).await?,
+                    client.environment(id).await?,
+                    client.operation(operation).await?,
+                ))
+            };
+            let Some((status, environment, operation)) = wait.read(polled.await)? else {
+                wait.pause().await;
+                continue;
+            };
+            let health = status.runtime_health.as_deref().unwrap_or("unknown");
+            if matches!(
+                RuntimeHealth::parse(health),
+                Some(RuntimeHealth::Stopped | RuntimeHealth::Absent)
+            ) {
+                wait.progress
+                    .finish(TaskOutcome::Succeeded, "services stopped");
+                return Ok(environment);
+            }
+            if !environment.stopped() {
+                wait.progress.finish(
+                    TaskOutcome::Skipped,
+                    "started again before its services stopped",
+                );
+                return Ok(environment);
+            }
+            if operation.state.terminal()
+                && before
+                    .as_ref()
+                    .is_none_or(|before| before.outdated_by(&operation))
+                && !wait.retried(client, &operation).await?
+                && let Err(error) = finish_operation(operation)
+            {
+                wait.progress
+                    .finish(TaskOutcome::Failed, &error.to_string());
+                return Err(error);
+            }
+            wait.progress
+                .update(&format!("stopping services (runtime {health})"));
             wait.pause().await;
-            continue;
-        };
-        let health = status.runtime_health.as_deref().unwrap_or("unknown");
-        if matches!(
-            RuntimeHealth::parse(health),
-            Some(RuntimeHealth::Stopped | RuntimeHealth::Absent)
-        ) {
-            wait.progress
-                .finish(TaskOutcome::Succeeded, "services stopped");
-            return Ok(environment);
         }
-        if !environment.stopped() {
-            wait.progress.finish(
-                TaskOutcome::Skipped,
-                "started again before its services stopped",
-            );
-            return Ok(environment);
-        }
-        if operation.state.terminal()
-            && before
-                .as_ref()
-                .is_none_or(|before| before.outdated_by(&operation))
-            && !wait.retried(client, &operation).await?
-            && let Err(error) = finish_operation(operation)
-        {
-            wait.progress
-                .finish(TaskOutcome::Failed, &error.to_string());
-            return Err(error);
-        }
-        wait.progress
-            .update(&format!("stopping services (runtime {health})"));
-        wait.pause().await;
     }
 }
 
@@ -1213,105 +1230,109 @@ async fn wait_until_stopped(
 /// dropped: the daemon sends a keep-alive every 15 seconds.
 const LOG_STREAM_IDLE: std::time::Duration = std::time::Duration::from_secs(45);
 
-/// Emits a bounded snapshot of runtime logs, warning when the daemon truncated
-/// it. With `--follow`, then emits each line written after it, one report
-/// each (one JSON object per line with `--json`), until interrupted or the
-/// daemon ends the stream. Following resumes after the snapshot's newest
-/// line, or the start of its window, taken before the snapshot is read, so
-/// no line written meanwhile is missed; `--timeout` doesn't count it.
-pub(crate) async fn logs(
-    console: &mut Console,
-    client: &Client,
-    environment: &EnvironmentView,
-    window: &LogArgs,
-) -> Result<()> {
-    let id = environment.id.as_str();
-    let service = window.service.as_deref();
-    let since = std::time::Duration::from_secs(window.since_seconds.into());
-    let window_start = std::time::SystemTime::now()
-        .checked_sub(since)
-        .and_then(|start| start.duration_since(std::time::UNIX_EPOCH).ok())
-        .unwrap_or_default();
-    let window_start =
-        LogTime(i64::try_from(window_start.as_nanos()).unwrap_or(i64::MAX)).to_string();
-    let logs = client
-        .environment_logs(id, service, window.tail, window.since_seconds)
-        .await?;
-    if window.follow {
-        logs.items.iter().try_for_each(|log| console.emit(log))?;
-    } else {
-        console.emit(&logs)?;
+impl Console {
+    /// Emits a bounded snapshot of runtime logs, warning when the daemon truncated
+    /// it. With `--follow`, then emits each line written after it, one report
+    /// each (one JSON object per line with `--json`), until interrupted or the
+    /// daemon ends the stream. Following resumes after the snapshot's newest
+    /// line, or the start of its window, taken before the snapshot is read, so
+    /// no line written meanwhile is missed; `--timeout` doesn't count it.
+    pub(crate) async fn logs(
+        &mut self,
+        client: &Client,
+        environment: &EnvironmentView,
+        window: &LogArgs,
+    ) -> Result<()> {
+        let id = environment.id.as_str();
+        let service = window.service.as_deref();
+        let since = std::time::Duration::from_secs(window.since_seconds.into());
+        let window_start = std::time::SystemTime::now()
+            .checked_sub(since)
+            .and_then(|start| start.duration_since(std::time::UNIX_EPOCH).ok())
+            .unwrap_or_default();
+        let window_start =
+            LogTime(i64::try_from(window_start.as_nanos()).unwrap_or(i64::MAX)).to_string();
+        let logs = client
+            .environment_logs(id, service, window.tail, window.since_seconds)
+            .await?;
+        if window.follow {
+            logs.items.iter().try_for_each(|log| self.emit(log))?;
+        } else {
+            self.emit(&logs)?;
+        }
+        if logs.truncated {
+            self.warning("Log snapshot was truncated; narrow the service or time window.")?;
+        }
+        if !window.follow {
+            return Ok(());
+        }
+        let after = logs
+            .items
+            .last()
+            .map_or(window_start, |newest| newest.timestamp.clone());
+        let stream = client
+            .environment_logs_stream(id, service, None, Some(&after))
+            .await?;
+        crate::support::interactive(self.follow_logs(client, id, service, stream, after)).await
     }
-    if logs.truncated {
-        console.warning("Log snapshot was truncated; narrow the service or time window.")?;
-    }
-    if !window.follow {
-        return Ok(());
-    }
-    let after = logs
-        .items
-        .last()
-        .map_or(window_start, |newest| newest.timestamp.clone());
-    let stream = client
-        .environment_logs_stream(id, service, None, Some(&after))
-        .await?;
-    crate::support::interactive(follow_logs(console, client, id, service, stream, after)).await
 }
 
-/// Prints each line `stream` sends until interrupted. A stream that ends,
-/// or goes silent past the keep-alives, as when the daemon restarts, is
-/// reopened after the newest line printed, `after`, pausing longer between
-/// failed attempts, as long as the failure is one trying again may fix
-/// ([`CliError::is_unavailable`]). Any other ends it, such as the caller
-/// losing access or the environment being deleted. Timestamps share one
-/// fixed-width format, so the newest is found by comparing them as text.
-async fn follow_logs(
-    console: &mut Console,
-    client: &Client,
-    id: &str,
-    service: Option<&str>,
-    stream: LogRecordStream,
-    mut after: String,
-) -> Result<()> {
-    let mut stream = Some(stream);
-    let mut pause = POLL_INTERVAL;
-    loop {
-        let error = if let Some(open) = &mut stream {
-            match tokio::time::timeout(LOG_STREAM_IDLE, open.next()).await {
-                Ok(Some(Ok(Some(record)))) => {
-                    if record.timestamp > after {
-                        after.clone_from(&record.timestamp);
+impl Console {
+    /// Prints each line `stream` sends until interrupted. A stream that ends,
+    /// or goes silent past the keep-alives, as when the daemon restarts, is
+    /// reopened after the newest line printed, `after`, pausing longer between
+    /// failed attempts, as long as the failure is one trying again may fix
+    /// ([`CliError::is_unavailable`]). Any other ends it, such as the caller
+    /// losing access or the environment being deleted. Timestamps share one
+    /// fixed-width format, so the newest is found by comparing them as text.
+    async fn follow_logs(
+        &mut self,
+        client: &Client,
+        id: &str,
+        service: Option<&str>,
+        stream: LogRecordStream,
+        mut after: String,
+    ) -> Result<()> {
+        let mut stream = Some(stream);
+        let mut pause = POLL_INTERVAL;
+        loop {
+            let error = if let Some(open) = &mut stream {
+                match tokio::time::timeout(LOG_STREAM_IDLE, open.next()).await {
+                    Ok(Some(Ok(Some(record)))) => {
+                        if record.timestamp > after {
+                            after.clone_from(&record.timestamp);
+                        }
+                        self.emit(&record)?;
+                        pause = POLL_INTERVAL;
+                        continue;
                     }
-                    console.emit(&record)?;
-                    pause = POLL_INTERVAL;
-                    continue;
+                    Ok(Some(Ok(None))) => continue,
+                    Ok(Some(Err(error))) => error.into(),
+                    Ok(None) => CliError::new(ErrorKind::Unavailable, "the daemon ended it"),
+                    Err(_) => CliError::new(ErrorKind::Unavailable, "it went silent"),
                 }
-                Ok(Some(Ok(None))) => continue,
-                Ok(Some(Err(error))) => error.into(),
-                Ok(None) => CliError::new(ErrorKind::Unavailable, "the daemon ended it"),
-                Err(_) => CliError::new(ErrorKind::Unavailable, "it went silent"),
-            }
-        } else {
-            wait::pause(pause).await;
-            pause = (pause * 2).min(MAX_POLL_INTERVAL);
-            match client
-                .environment_logs_stream(id, service, None, Some(&after))
-                .await
-            {
-                Ok(opened) => {
-                    stream = Some(opened);
-                    continue;
+            } else {
+                wait::pause(pause).await;
+                pause = (pause * 2).min(MAX_POLL_INTERVAL);
+                match client
+                    .environment_logs_stream(id, service, None, Some(&after))
+                    .await
+                {
+                    Ok(opened) => {
+                        stream = Some(opened);
+                        continue;
+                    }
+                    Err(error) => error.into(),
                 }
-                Err(error) => error.into(),
+            };
+            if !error.is_unavailable() {
+                return Err(error);
             }
-        };
-        if !error.is_unavailable() {
-            return Err(error);
-        }
-        if stream.take().is_some() {
-            console.warning(format_args!(
-                "The log stream was interrupted ({error}); reconnecting."
-            ))?;
+            if stream.take().is_some() {
+                self.warning(format_args!(
+                    "The log stream was interrupted ({error}); reconnecting."
+                ))?;
+            }
         }
     }
 }

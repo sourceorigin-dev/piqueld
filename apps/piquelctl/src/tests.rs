@@ -191,7 +191,8 @@ async fn oversized_timeout_is_an_input_error_instead_of_a_panic() {
     let cli = Cli::try_parse_from(["piquelctl", "--timeout", "18446744073709551615s", "status"])
         .expect("the duration parser accepts a syntactically valid value");
 
-    let error = super::run_with_timeout(&cli, std::future::pending::<Result<(), _>>())
+    let error = cli
+        .run_with_timeout(std::future::pending::<Result<(), _>>())
         .await
         .expect_err("the platform cannot represent the deadline");
 

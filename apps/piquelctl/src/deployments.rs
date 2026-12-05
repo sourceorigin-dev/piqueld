@@ -3,7 +3,7 @@
 //! `url` to read its URLs. Readiness comes from the daemon; the CLI never
 //! probes a URL.
 use crate::{
-    commands::{Settled, Wait, finish_operation, wait_for_operation, wait_for_operation_until},
+    commands::{Settled, Wait, finish_operation},
     error::{CliCode, CliError, ErrorKind, Result},
     output::{
         Console,
@@ -202,27 +202,31 @@ pub(crate) async fn latest_deployment(
         .filter(|operation| operation.kind != OperationKind::Delete))
 }
 
-/// Emits an accepted deployment as is with `no_wait`, otherwise waits for it
-/// and emits how it ended.
-pub(crate) async fn wait_for_accepted(
-    console: &mut Console,
-    client: &Client,
-    environment: &EnvironmentView,
-    no_wait: bool,
-    accepted: &AcceptedOperation,
-) -> Result<()> {
-    if no_wait {
-        return console.emit(&AcceptedDeploymentReport {
-            generation: accepted.generation,
-            deployed: Deployed::accepted(environment, &accepted.operation_id),
-        });
+impl Console {
+    /// Emits an accepted deployment as is with `no_wait`, otherwise waits for it
+    /// and emits how it ended.
+    pub(crate) async fn wait_for_accepted(
+        &mut self,
+        client: &Client,
+        environment: &EnvironmentView,
+        no_wait: bool,
+        accepted: &AcceptedOperation,
+    ) -> Result<()> {
+        if no_wait {
+            return self.emit(&AcceptedDeploymentReport {
+                generation: accepted.generation,
+                deployed: Deployed::accepted(environment, &accepted.operation_id),
+            });
+        }
+        let operation = self
+            .wait_for_operation(client, &accepted.operation_id)
+            .await?;
+        self.emit(&OperationOutcomeReport {
+            accepted,
+            deployed: Deployed::read(client, environment, operation.clone()).await?,
+            operation,
+        })
     }
-    let operation = wait_for_operation(console, client, &accepted.operation_id).await?;
-    console.emit(&OperationOutcomeReport {
-        accepted,
-        deployed: Deployed::read(client, environment, operation.clone()).await?,
-        operation,
-    })
 }
 
 /// How ready a deployment must be for `wait` to end.
@@ -289,8 +293,8 @@ impl<T: Args + Target> WaitArgs<T> {
     pub(crate) async fn run(&self, console: &mut Console, client: &Client) -> Result<()> {
         let environment = &self.target.environment(client).await?;
         let id = self.deployment(client, environment).await?;
-        let (deployment, detail) =
-            wait_for_operation_until(console, client, &id, async |operation| {
+        let (deployment, detail) = console
+            .wait_for_operation_until(client, &id, async |operation| {
                 if operation.state == OperationState::Superseded {
                     return Err(superseded(&id, None));
                 }
@@ -458,7 +462,9 @@ impl<T: Args + Target> RestoreArgs<T> {
             .await?;
         let accepted =
             retry_transport(|| client.restore_deployment(&environment, &self.deployment)).await?;
-        wait_for_accepted(console, client, &environment, self.no_wait, &accepted).await
+        console
+            .wait_for_accepted(client, &environment, self.no_wait, &accepted)
+            .await
     }
 }
 

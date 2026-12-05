@@ -8,7 +8,6 @@ use crate::{
         Console,
         reports::{NameDeletionReport, StoredSecretReport, StoredSecretsReport},
     },
-    support::read_hidden,
 };
 use clap::{Args, Subcommand};
 use piqueld_client::{
@@ -217,13 +216,9 @@ impl SecretAction {
                         ),
                     )
                     .await?;
-                let value = read_hidden(
-                    console,
-                    "secret value",
-                    file.clone(),
-                    MAX_SECRET_VALUE_BYTES as u64,
-                )
-                .await?;
+                let value = console
+                    .read_hidden("secret value", file.clone(), MAX_SECRET_VALUE_BYTES as u64)
+                    .await?;
                 if value.is_empty() || value.len() > MAX_SECRET_VALUE_BYTES {
                     return Err(CliError::new(
                         ErrorKind::Input,

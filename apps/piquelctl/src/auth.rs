@@ -340,157 +340,167 @@ report!(User, self, out, {
 });
 report!(once SetupLink, self, out, { out.line(&self.url) });
 report!(once OperatorLink, self, out, { out.line(&self.url) });
-/// Refuses `command` locally unless it will reach the daemon's Unix socket,
-/// the only transport serving it.
-fn require_socket(cli: &Cli, command: &str) -> Result<()> {
-    if cli.url.is_some() {
-        return Err(CliError::new(
-            ErrorKind::Input,
-            format!("{command} is only served over the daemon's Unix socket; use --socket"),
-        ));
+impl Cli {
+    /// Refuses `command` locally unless it will reach the daemon's Unix socket,
+    /// the only transport serving it.
+    fn require_socket(&self, command: &str) -> Result<()> {
+        if self.url.is_some() {
+            return Err(CliError::new(
+                ErrorKind::Input,
+                format!("{command} is only served over the daemon's Unix socket; use --socket"),
+            ));
+        }
+        Ok(())
     }
-    Ok(())
 }
-/// Prints the first-account setup link and optionally opens it in a browser.
-pub(crate) async fn setup_link(
-    cli: &Cli,
-    client: &Client,
-    console: &mut Console,
-    open: bool,
-) -> Result<()> {
-    require_socket(cli, "setup-link")?;
-    let link = client.auth_setup_link().await?;
-    console.emit(&link)?;
-    if open {
-        let opener = if cfg!(target_os = "macos") {
-            "open"
-        } else {
-            "xdg-open"
-        };
-        std::process::Command::new(opener)
-            .arg(&link.url)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .map_err(|error| {
-                CliError::new(
-                    ErrorKind::General,
-                    format!("could not open a browser with {opener}: {error}"),
-                )
-            })?;
+impl Cli {
+    /// Prints the first-account setup link and optionally opens it in a browser.
+    pub(crate) async fn setup_link(
+        &self,
+        client: &Client,
+        console: &mut Console,
+        open: bool,
+    ) -> Result<()> {
+        self.require_socket("setup-link")?;
+        let link = client.auth_setup_link().await?;
+        console.emit(&link)?;
+        if open {
+            let opener = if cfg!(target_os = "macos") {
+                "open"
+            } else {
+                "xdg-open"
+            };
+            std::process::Command::new(opener)
+                .arg(&link.url)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .map_err(|error| {
+                    CliError::new(
+                        ErrorKind::General,
+                        format!("could not open a browser with {opener}: {error}"),
+                    )
+                })?;
+        }
+        Ok(())
     }
-    Ok(())
 }
-/// Prints a one-time admin recovery link. The daemon serves it only over its
-/// Unix socket to root or its own user, so run this with `sudo` on the
-/// daemon host.
-pub(crate) async fn recover_admin(cli: &Cli, client: &Client, console: &mut Console) -> Result<()> {
-    require_socket(cli, "recover-admin")?;
-    let link = client.auth_recover_admin().await?;
-    operator_link(
-        console,
-        &link,
-        "this link creates a new administrator account and works once within 24 hours; \
+impl Cli {
+    /// Prints a one-time admin recovery link. The daemon serves it only over its
+    /// Unix socket to root or its own user, so run this with `sudo` on the
+    /// daemon host.
+    pub(crate) async fn recover_admin(&self, client: &Client, console: &mut Console) -> Result<()> {
+        self.require_socket("recover-admin")?;
+        let link = client.auth_recover_admin().await?;
+        console.operator_link(
+            &link,
+            "this link creates a new administrator account and works once within 24 hours; \
          open it in a browser and register a passkey. It was recorded as a security event, \
          which notifies administrators when security notifications are enabled.",
-    )
+        )
+    }
 }
-/// Prints a one-time link that signs a browser in as the host operator. Like
-/// `recover-admin`, the daemon serves it only over its Unix socket to root or
-/// its own user.
-pub(crate) async fn sign_in_link(cli: &Cli, client: &Client, console: &mut Console) -> Result<()> {
-    require_socket(cli, "sign-in-link")?;
-    let link = client.auth_sign_in_link().await?;
-    operator_link(
-        console,
-        &link,
-        "this link signs a browser in as the host operator, with full access, for 12 hours; \
+impl Cli {
+    /// Prints a one-time link that signs a browser in as the host operator. Like
+    /// `recover-admin`, the daemon serves it only over its Unix socket to root or
+    /// its own user.
+    pub(crate) async fn sign_in_link(&self, client: &Client, console: &mut Console) -> Result<()> {
+        self.require_socket("sign-in-link")?;
+        let link = client.auth_sign_in_link().await?;
+        console.operator_link(
+            &link,
+            "this link signs a browser in as the host operator, with full access, for 12 hours; \
          it works once within 10 minutes. It was recorded as a security event, \
          which notifies administrators when security notifications are enabled.",
-    )
-}
-/// Prints a link issued to the host operator after `warning` about what it
-/// grants.
-fn operator_link(console: &mut Console, link: &OperatorLink, warning: &str) -> Result<()> {
-    console.warning(warning)?;
-    console.emit(link)
-}
-/// Runs the browser device-code login:
-/// 1. Refuses when the daemon has no first account yet (that needs the setup link).
-/// 2. Starts a device login and waits for its approval (see [`Approval::wait`]).
-/// 3. Saves the token as the endpoint's selected account and emits it.
-///
-/// A limited login stops before anyone can approve it unless the daemon echoes
-/// the requested grants: older daemons ignore them and would issue full access.
-pub(crate) async fn login(cli: &Cli, client: &Client, console: &mut Console) -> Result<()> {
-    let status = client.auth_status().await?;
-    if !status.initialized {
-        return Err(CliError::new(
-            ErrorKind::Input,
-            "daemon needs its first account; run piquelctl setup-link on the daemon host",
-        ));
+        )
     }
-    let limit = match &cli.command {
-        Command::Login { limit } if !limit.is_empty() => Some(limit.grants_by_id()?),
-        Command::Login { .. }
-        | Command::Logout
-        | Command::Whoami
-        | Command::Account { .. }
-        | Command::Token { .. }
-        | Command::Audit(_)
-        | Command::RecoverAdmin
-        | Command::SignInLink
-        | Command::SetupLink { .. }
-        | Command::Profiles
-        | Command::Completions { .. }
-        | Command::Secrets { .. }
-        | Command::Notification { .. }
-        | Command::Volume { .. }
-        | Command::Status
-        | Command::Resources
-        | Command::Settings { .. }
-        | Command::Doctor
-        | Command::Dns { .. }
-        | Command::Builder { .. }
-        | Command::App { .. }
-        | Command::Env { .. }
-        | Command::Preview { .. }
-        | Command::Build(_)
-        | Command::Operation(_)
-        | Command::Analytics(_)
-        | Command::Event { .. } => None,
-    };
-    let start = client.auth_device_start(limit.clone()).await?;
-    if start.grants != limit {
-        return Err(CliError::new(
-            ErrorKind::General,
-            "the daemon ignored the requested access; it predates limited logins",
-        ));
+}
+impl Console {
+    /// Prints a link issued to the host operator after `warning` about what it
+    /// grants.
+    fn operator_link(&mut self, link: &OperatorLink, warning: &str) -> Result<()> {
+        self.warning(warning)?;
+        self.emit(link)
     }
-    let result = Approval::Login.wait(client, console, &start).await?;
-    let user = result
-        .user
-        .ok_or_else(|| CliError::new(ErrorKind::General, "device login omitted account"))?;
-    let token = result
-        .token
-        .ok_or_else(|| CliError::new(ErrorKind::General, "device login omitted credential"))?;
-    Credentials::update_at(&Credentials::path()?, |credentials| {
-        let endpoint = credentials
-            .endpoints
-            .entry(cli.endpoint().key())
-            .or_default();
-        endpoint.selected.clone_from(&user.id);
-        endpoint.accounts.insert(
-            user.id.clone(),
-            Account {
-                username: user.username.clone(),
-                token,
-            },
-        );
-        Ok(())
-    })?;
-    console.emit(&user)
+}
+impl Cli {
+    /// Runs the browser device-code login:
+    /// 1. Refuses when the daemon has no first account yet (that needs the setup link).
+    /// 2. Starts a device login and waits for its approval (see [`Approval::wait`]).
+    /// 3. Saves the token as the endpoint's selected account and emits it.
+    ///
+    /// A limited login stops before anyone can approve it unless the daemon echoes
+    /// the requested grants: older daemons ignore them and would issue full access.
+    pub(crate) async fn login(&self, client: &Client, console: &mut Console) -> Result<()> {
+        let status = client.auth_status().await?;
+        if !status.initialized {
+            return Err(CliError::new(
+                ErrorKind::Input,
+                "daemon needs its first account; run piquelctl setup-link on the daemon host",
+            ));
+        }
+        let limit = match &self.command {
+            Command::Login { limit } if !limit.is_empty() => Some(limit.grants_by_id()?),
+            Command::Login { .. }
+            | Command::Logout
+            | Command::Whoami
+            | Command::Account { .. }
+            | Command::Token { .. }
+            | Command::Audit(_)
+            | Command::RecoverAdmin
+            | Command::SignInLink
+            | Command::SetupLink { .. }
+            | Command::Profiles
+            | Command::Completions { .. }
+            | Command::Secrets { .. }
+            | Command::Notification { .. }
+            | Command::Volume { .. }
+            | Command::Status
+            | Command::Resources
+            | Command::Settings { .. }
+            | Command::Doctor
+            | Command::Dns { .. }
+            | Command::Builder { .. }
+            | Command::App { .. }
+            | Command::Env { .. }
+            | Command::Preview { .. }
+            | Command::Build(_)
+            | Command::Operation(_)
+            | Command::Analytics(_)
+            | Command::Event { .. } => None,
+        };
+        let start = client.auth_device_start(limit.clone()).await?;
+        if start.grants != limit {
+            return Err(CliError::new(
+                ErrorKind::General,
+                "the daemon ignored the requested access; it predates limited logins",
+            ));
+        }
+        let result = Approval::Login.wait(client, console, &start).await?;
+        let user = result
+            .user
+            .ok_or_else(|| CliError::new(ErrorKind::General, "device login omitted account"))?;
+        let token = result
+            .token
+            .ok_or_else(|| CliError::new(ErrorKind::General, "device login omitted credential"))?;
+        Credentials::update_at(&Credentials::path()?, |credentials| {
+            let endpoint = credentials
+                .endpoints
+                .entry(self.endpoint().key())
+                .or_default();
+            endpoint.selected.clone_from(&user.id);
+            endpoint.accounts.insert(
+                user.id.clone(),
+                Account {
+                    username: user.username.clone(),
+                    token,
+                },
+            );
+            Ok(())
+        })?;
+        console.emit(&user)
+    }
 }
 /// Sends `request`, made for `action`. When the daemon asks this CLI login
 /// to confirm with a passkey first (403 `reauthentication_required` with
@@ -627,43 +637,47 @@ impl Approval {
         .await
     }
 }
-/// Revokes the current credential on the daemon, then drops its saved copy.
-/// A 401 counts as already revoked. With `PIQUELD_TOKEN` set, only the
-/// environment token is revoked and the credentials file is left untouched.
-/// Without either, there is nothing to revoke and no request is sent.
-pub(crate) async fn logout(cli: &Cli, client: &Client, console: &mut Console) -> Result<()> {
-    let environment = std::env::var_os("PIQUELD_TOKEN").is_some();
-    let saved = if environment {
-        None
-    } else {
-        Credentials::read()?
-            .selected(cli)?
-            .map(|(id, account)| (id.to_owned(), account.token.clone()))
-    };
-    let client = match &saved {
-        Some((_, token)) => client.clone().with_bearer(token)?,
-        None if environment => client.clone(),
-        None => return console.info("No saved login for this daemon"),
-    };
-    let revoked = match client.auth_logout().await {
-        Ok(_) => true,
-        Err(ClientError::Api {
-            status: http::StatusCode::UNAUTHORIZED,
-            ..
-        }) => false,
-        Err(error) => return Err(error.into()),
-    };
-    if let Some((id, token)) = saved {
-        Credentials::update_at(&Credentials::path()?, |credentials| {
-            credentials.remove(&cli.endpoint().key(), &id, &token);
-            Ok(())
-        })?;
+impl Cli {
+    /// Revokes the current credential on the daemon, then drops its saved copy.
+    /// A 401 counts as already revoked. With `PIQUELD_TOKEN` set, only the
+    /// environment token is revoked and the credentials file is left untouched.
+    /// Without either, there is nothing to revoke and no request is sent.
+    pub(crate) async fn logout(&self, client: &Client, console: &mut Console) -> Result<()> {
+        let environment = std::env::var_os("PIQUELD_TOKEN").is_some();
+        let saved = if environment {
+            None
+        } else {
+            Credentials::read()?
+                .selected(self)?
+                .map(|(id, account)| (id.to_owned(), account.token.clone()))
+        };
+        let client = match &saved {
+            Some((_, token)) => client.clone().with_bearer(token)?,
+            None if environment => client.clone(),
+            None => return console.info("No saved login for this daemon"),
+        };
+        let revoked = match client.auth_logout().await {
+            Ok(_) => true,
+            Err(ClientError::Api {
+                status: http::StatusCode::UNAUTHORIZED,
+                ..
+            }) => false,
+            Err(error) => return Err(error.into()),
+        };
+        if let Some((id, token)) = saved {
+            Credentials::update_at(&Credentials::path()?, |credentials| {
+                credentials.remove(&self.endpoint().key(), &id, &token);
+                Ok(())
+            })?;
+        }
+        console.info(match (revoked, environment) {
+            (true, _) => "Signed out",
+            (false, true) => "PIQUELD_TOKEN had already expired or been revoked",
+            (false, false) => {
+                "This login had already expired or been revoked; removed its saved copy"
+            }
+        })
     }
-    console.info(match (revoked, environment) {
-        (true, _) => "Signed out",
-        (false, true) => "PIQUELD_TOKEN had already expired or been revoked",
-        (false, false) => "This login had already expired or been revoked; removed its saved copy",
-    })
 }
 
 #[cfg(test)]
