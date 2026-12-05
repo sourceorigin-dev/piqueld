@@ -19,7 +19,7 @@ const MAX_VOLUMES: usize = 64;
 const MAX_VARIABLE_ENTRIES: usize = 256;
 /// Variable keys and build targets share the common 255-byte identifier bound so one entry
 /// cannot dominate a manifest, a container environment list, or a build command.
-const MAX_IDENTIFIER_BYTES: usize = 255;
+pub(super) const MAX_IDENTIFIER_BYTES: usize = 255;
 /// Longest value of a variable map entry, in bytes.
 const MAX_VARIABLE_VALUE_BYTES: usize = 65_536;
 /// Most elements of a command, entrypoint or argument list.
