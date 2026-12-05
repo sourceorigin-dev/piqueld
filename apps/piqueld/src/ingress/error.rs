@@ -278,9 +278,9 @@ pub enum IngressError {
     /// A stored certificate has no private key.
     #[error("no PKCS#8 private key")]
     NoPrivateKey,
-    /// A certificate's leaf could not be read; its text names the part.
-    #[error("decode {0}")]
-    DecodeCertificate(LeafError),
+    /// A certificate's leaf could not be read.
+    #[error("decode {}", .0.part())]
+    DecodeCertificate(#[source] LeafError),
     /// An ACME call was cancelled by the daemon's shutdown.
     #[error("{step}: cancelled by daemon shutdown")]
     AcmeShutdown {

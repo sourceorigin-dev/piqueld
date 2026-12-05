@@ -11,6 +11,7 @@
 //! and must hold the tunnel's `AccountTag`, `TunnelSecret` and `TunnelID`.
 
 use super::{Credential, CredentialError, CredentialFile, schema_from_raw};
+use piqueld_core::ErrorChain as _;
 use serde::Deserialize;
 use std::path::PathBuf;
 use thiserror::Error;
@@ -95,16 +96,17 @@ struct RawTunnelConfig {
 schema_from_raw!(TunnelConfig => RawTunnelConfig);
 
 impl TryFrom<RawTunnelConfig> for TunnelConfig {
-    type Error = TunnelConfigError;
+    type Error = String;
     fn try_from(raw: RawTunnelConfig) -> Result<Self, Self::Error> {
         if !raw.enabled {
             return Ok(Self::default());
         }
         let file = raw
             .credentials_file
-            .ok_or(TunnelConfigError::MissingCredentials)?;
+            .ok_or(TunnelConfigError::MissingCredentials)
+            .map_err(|error| error.chain())?;
         Ok(Self {
-            credentials: Some(TunnelCredentials::read(file)?),
+            credentials: Some(TunnelCredentials::read(file).map_err(|error| error.chain())?),
         })
     }
 }
@@ -119,11 +121,12 @@ pub enum TunnelConfigError {
     #[error(transparent)]
     Credential(#[from] CredentialError),
     /// The file is not a tunnel credentials file, such as `cert.pem`.
-    #[error("{} is not a cloudflared tunnel credentials file: {error}", path.display())]
+    #[error("{} is not a cloudflared tunnel credentials file", path.display())]
     Decode {
         /// Resolved path.
         path: PathBuf,
         /// What is missing or malformed.
+        #[source]
         error: serde_json::Error,
     },
     /// `TunnelID` is not a UUID.

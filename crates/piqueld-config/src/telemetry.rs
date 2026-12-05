@@ -1,5 +1,6 @@
 //! Export of the daemon's own traces, metrics and logs over OTLP/gRPC.
-use super::{ConfigError, Credential, CredentialError, CredentialFile, schema_from_raw};
+use super::{ConfigError, Credential, CredentialFile, schema_from_raw};
+use piqueld_core::ErrorChain as _;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use thiserror::Error;
@@ -65,14 +66,15 @@ impl Default for RawTelemetryConfig {
 }
 
 impl TryFrom<RawTelemetryConfig> for TelemetryConfig {
-    type Error = CredentialError;
+    type Error = String;
     fn try_from(raw: RawTelemetryConfig) -> Result<Self, Self::Error> {
         Ok(Self {
             endpoint: raw.endpoint,
             headers: raw
                 .headers_file
                 .map(|file| Credential::read("headers", file))
-                .transpose()?,
+                .transpose()
+                .map_err(|error| error.chain())?,
             containers: raw.containers,
         })
     }

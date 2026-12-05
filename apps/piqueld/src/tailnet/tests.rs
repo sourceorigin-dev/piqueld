@@ -135,3 +135,17 @@ async fn only_unserved_or_stale_ports_are_taken_over() {
     check(7003).await.expect("the port check succeeds");
     check(443).await.expect_err("the port check fails");
 }
+
+/// A certificate that doesn't read names the part that failed, then its
+/// cause, once.
+#[test]
+fn an_invalid_certificate_names_its_failing_part() {
+    let error = TailnetError::InvalidCertificate(
+        crate::certificate::Validity::of_leaf(b"not PEM").expect_err("the chain is not PEM"),
+    );
+    assert_eq!(error.to_string(), "invalid certificate PEM");
+    assert_eq!(
+        error.chain(),
+        "invalid certificate PEM: Parsing Error: MissingHeader"
+    );
+}

@@ -238,13 +238,14 @@ pub enum CredentialError {
         path: PathBuf,
     },
     /// The file could not be read.
-    #[error("could not read `{key}_file` {}: {error}", path.display())]
+    #[error("could not read `{key}_file` {}", path.display())]
     Read {
         /// Setting name, without `_file`.
         key: &'static str,
         /// Resolved path.
         path: PathBuf,
         /// Underlying filesystem failure.
+        #[source]
         error: std::io::Error,
     },
     /// The file contained only whitespace.
@@ -260,6 +261,7 @@ pub enum CredentialError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use piqueld_core::ErrorChain as _;
 
     #[test]
     fn relative_files_resolve_against_the_credentials_directory() {
@@ -303,7 +305,7 @@ mod tests {
         assert!(
             error
                 .expect_err("the fifo cannot be read")
-                .to_string()
+                .chain()
                 .contains("not a regular file")
         );
     }
