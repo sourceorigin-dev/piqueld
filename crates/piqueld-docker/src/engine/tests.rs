@@ -1,4 +1,4 @@
-use super::{BollardDocker, StatusCode, WireError};
+use super::{BollardDocker, ServiceSpec, StatusCode, WireError};
 
 struct EngineStub {
     docker: BollardDocker,
@@ -100,7 +100,7 @@ async fn service_update_retry_uses_id_and_rechecks_ownership() {
     let app =
         piqueld_core::EnvironmentId::parse("app-update-race").expect("the environment id parses");
     let name = app.docker_resource_name(piqueld_core::ResourceKind::Service, Some("web"));
-    let spec = bollard::models::ServiceSpec {
+    let spec = ServiceSpec {
         name: Some(name.clone()),
         labels: Some(std::collections::HashMap::from([
             (MANAGED_LABEL.into(), "true".into()),
@@ -326,18 +326,17 @@ fn update_retry_requires_the_exact_transient_daemon_response() {
 }
 
 #[test]
-fn healthcheck_key_is_translated_at_the_docker_wire_boundary() {
-    let mut value = serde_json::json!({
-        "TaskTemplate": {"ContainerSpec": {"HealthCheck": {"Test": ["CMD", "true"]}}}
+fn service_health_check_uses_the_swarm_api_key() {
+    let value = serde_json::json!({
+        "TaskTemplate": {"ContainerSpec": {"Healthcheck": {"Test": ["CMD", "true"]}}}
     });
-    BollardDocker::rename_swarm_healthcheck(&mut value, "HealthCheck", "Healthcheck");
-    let container = &value["TaskTemplate"]["ContainerSpec"];
-    assert!(container.get("HealthCheck").is_none());
-    assert!(container.get("Healthcheck").is_some());
+    let spec: ServiceSpec = serde_json::from_value(value.clone()).expect("decode spec");
 
-    let mut response = serde_json::json!({"Spec": value});
-    BollardDocker::rename_swarm_healthcheck(&mut response, "Healthcheck", "HealthCheck");
-    let container = &response["Spec"]["TaskTemplate"]["ContainerSpec"];
-    assert!(container.get("HealthCheck").is_some());
-    assert!(container.get("Healthcheck").is_none());
+    assert!(
+        spec.task_template
+            .as_ref()
+            .and_then(|task| task.container_spec.as_ref())
+            .is_some_and(|container| container.healthcheck.is_some())
+    );
+    assert_eq!(serde_json::to_value(&spec).expect("encode spec"), value);
 }

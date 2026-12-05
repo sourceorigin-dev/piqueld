@@ -1,6 +1,6 @@
 //! The runtime policy an observed service spec must meet to count as piqueld's own.
 use super::{
-    BTreeSet, BollardDocker, HealthConfig, HealthProbe, INSTANCE_LABEL, MountTypeEnum,
+    BTreeSet, BollardDocker, HealthConfig, HealthProbe, INSTANCE_LABEL, MountType,
     NANO_CPUS_PER_MILLICORE, RESTART_DELAY, SERVICE_LABEL, ServiceSpec,
     ServiceSpecUpdateConfigFailureActionEnum, TaskSpec, TaskSpecContainerSpec,
     TaskSpecRestartPolicyConditionEnum, spec::ALL_CAPABILITIES,
@@ -142,7 +142,7 @@ impl ServiceRuntimePolicy {
             )
         )]
         let tmpfs = container.mounts.iter().flatten().any(|mount| {
-            mount.typ == Some(MountTypeEnum::TMPFS)
+            mount.typ == Some(MountType::TMPFS)
                 && mount.target.as_deref() == Some(ServiceSecurity::TMPFS_TARGET)
         });
         container.user.as_deref().is_none_or(|user| {
@@ -232,12 +232,12 @@ impl ServiceRuntimePolicy {
     fn mounts(container: &TaskSpecContainerSpec) -> bool {
         container.mounts.as_ref().is_none_or(|mounts| {
             let telemetry = |mount: &&bollard::models::Mount| {
-                mount.typ == Some(MountTypeEnum::BIND)
+                mount.typ == Some(MountType::BIND)
                     && mount.target.as_deref() == Some(piqueld_core::resource::TELEMETRY_TARGET)
                     && !mount.read_only.unwrap_or(false)
             };
             let tmpfs = |mount: &&bollard::models::Mount| {
-                mount.typ == Some(MountTypeEnum::TMPFS)
+                mount.typ == Some(MountType::TMPFS)
                     && mount.target.as_deref() == Some(ServiceSecurity::TMPFS_TARGET)
                     && mount.source.as_deref().is_none_or(str::is_empty)
                     && !mount.read_only.unwrap_or(false)
@@ -246,7 +246,7 @@ impl ServiceRuntimePolicy {
                 && mounts.iter().filter(tmpfs).count() <= 1
                 && mounts.iter().all(|mount| {
                     (tmpfs(&mount)
-                        || (mount.typ == Some(MountTypeEnum::VOLUME) || telemetry(&mount))
+                        || (mount.typ == Some(MountType::VOLUME) || telemetry(&mount))
                             && mount.source.as_ref().is_some_and(|value| !value.is_empty()))
                         && mount.target.as_ref().is_some_and(|value| {
                             !value.is_empty() && BollardDocker::is_swarm_literal(value)
@@ -312,7 +312,7 @@ impl ServiceRuntimePolicy {
     /// Accepts no healthcheck or one that round-trips through observation.
     fn health(container: &TaskSpecContainerSpec) -> bool {
         container
-            .health_check
+            .healthcheck
             .as_ref()
             .is_none_or(Self::supported_health_config)
     }

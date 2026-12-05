@@ -80,7 +80,7 @@ impl HealthProbe {
     /// is drift. Service files are checked separately.
     pub(super) fn matches(container: &TaskSpecContainerSpec, instance: Option<&str>) -> bool {
         let runs_probe = container
-            .health_check
+            .healthcheck
             .as_ref()
             .and_then(BollardDocker::observed_health)
             .is_some_and(|health| health.execution().runs_probe());
