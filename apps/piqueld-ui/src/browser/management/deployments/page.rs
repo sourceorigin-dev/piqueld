@@ -16,9 +16,7 @@ use leptos::task::spawn_local;
 use leptos_router::NavigateOptions;
 use leptos_router::components::A;
 use leptos_router::hooks::use_navigate;
-use piqueld_client::{
-    AcceptedOperation, Client, ClientError, DeploymentView, Operation, access::AppPermission,
-};
+use piqueld_client::{AcceptedOperation, Client, DeploymentView, Operation, access::AppPermission};
 
 /// The deployment a deployment page shows, read as the page opens and again
 /// once it ended.
@@ -66,9 +64,9 @@ impl ShownDeployment {
                     self.deployment.set(Some(deployment));
                     self.error.set(None);
                 }
-                Err(ClientError::Api { status, .. }) if status.as_u16() == 404 => self.error.set(
-                    Some("This deployment is not in the environment's history.".into()),
-                ),
+                Err(error) if error.is_not_found() => self.error.set(Some(
+                    "This deployment is not in the environment's history.".into(),
+                )),
                 Err(error) => self.error.set(Some(error.user_message())),
             }
         });
