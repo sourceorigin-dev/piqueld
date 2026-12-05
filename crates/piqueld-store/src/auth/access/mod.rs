@@ -346,14 +346,14 @@ impl Authority {
     }
 }
 
-impl Holder<'_> {
+impl<'a> Holder<'a> {
     /// The `(user_id, credential_id, invitation_id)` values selecting this
     /// holder: its ID in its own column, `NULL` in the others.
-    fn ids(self) -> (Option<String>, Option<String>, Option<String>) {
+    const fn ids(self) -> (Option<&'a str>, Option<&'a str>, Option<&'a str>) {
         match self {
-            Self::User(id) => (Some(id.to_owned()), None, None),
-            Self::Credential(id) => (None, Some(id.to_owned()), None),
-            Self::Invitation(id) => (None, None, Some(id.to_owned())),
+            Self::User(id) => (Some(id), None, None),
+            Self::Credential(id) => (None, Some(id), None),
+            Self::Invitation(id) => (None, None, Some(id)),
         }
     }
 
