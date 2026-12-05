@@ -119,6 +119,11 @@ impl Destinations {
             visit(destination);
         }
     }
+
+    /// Queues a finished span on every destination.
+    fn push_span(&self, span: &SpanData) {
+        self.each(|destination| destination.push_span(span.clone()));
+    }
 }
 
 /// The span and log processor and metric exporter that copy each record
@@ -136,8 +141,7 @@ impl SpanProcessor for Fanout {
     fn on_start(&self, _span: &mut Span, _cx: &opentelemetry::Context) {}
 
     fn on_end(&self, span: SpanData) {
-        self.0
-            .each(|destination| destination.push_span(span.clone()));
+        self.0.push_span(&span);
     }
 
     fn force_flush(&self) -> OTelSdkResult {
@@ -547,8 +551,7 @@ impl Telemetry {
     /// Queues a finished span on every destination.
     fn export_span(&self, span: &SpanData) {
         if let Some(hub) = &self.0 {
-            hub.destinations
-                .each(|destination| destination.push_span(span.clone()));
+            hub.destinations.push_span(span);
         }
     }
 
@@ -589,8 +592,8 @@ mod tests {
     async fn receivers_follow_the_grants_and_revoked_ones_stop_at_once() {
         let directory = tempfile::tempdir().expect("the temp dir is created");
         let sockets = Sockets::new(directory.path());
-        let telemetry = Telemetry::new(&TelemetryConfig::default(), sockets.clone())
-            .expect("the value is valid");
+        let telemetry =
+            Telemetry::new(&TelemetryConfig::default(), sockets.clone()).expect("telemetry starts");
         telemetry.start(
             &piqueld_core::InstanceId::parse("instance-test").expect("the instance id parses"),
         );
@@ -613,10 +616,11 @@ mod tests {
             .receive(listed(&[(&kept, &collector), (&revoked, &collector)]))
             .await
             .expect("receive succeeds");
-        let hub = telemetry.0.as_ref().expect("the value is present");
+        let hub = telemetry.0.as_ref().expect("telemetry is enabled");
         let (dropped, old) = (
-            hub.destination(&revoked).expect("destination succeeds"),
-            hub.destination(&kept).expect("destination succeeds"),
+            hub.destination(&revoked)
+                .expect("the revoked receiver is listed"),
+            hub.destination(&kept).expect("the kept receiver is listed"),
         );
         assert!(dropped.running(), "receivers start exporting");
         assert_eq!(

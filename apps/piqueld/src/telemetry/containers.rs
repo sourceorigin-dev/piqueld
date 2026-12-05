@@ -534,7 +534,7 @@ mod tests {
             ..Default::default()
         };
         Telemetry::new(&config, crate::telemetry::Sockets::new(directory))
-            .expect("the value is valid")
+            .expect("telemetry starts")
     }
 
     /// A follower skips lines before where it resumes, keeps the one at it,
@@ -585,7 +585,7 @@ mod tests {
                 .await
                 .expect("export container logs succeeds");
         }
-        let hub = telemetry.0.as_ref().expect("the container exists");
+        let hub = telemetry.0.as_ref().expect("telemetry is enabled");
         let mut queued = Vec::new();
         hub.destinations.each(|destination| {
             queued.push((destination.receiver().cloned(), destination.queued_logs()));
