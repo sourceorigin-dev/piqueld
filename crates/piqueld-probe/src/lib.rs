@@ -239,11 +239,25 @@ impl HttpProbe {
             .position(|pair| pair == b"\r\n")
             .map_or(head, |line| &head[..line]);
         let line = String::from_utf8_lossy(line).into_owned();
+        line.parse::<StatusLine>()
+            .map(|status| status.0)
+            .map_err(|()| ProbeError::Malformed(line))
+    }
+}
+
+/// A response's status line, `HTTP/1.1 200 OK`, reduced to its code.
+struct StatusLine(u16);
+
+impl std::str::FromStr for StatusLine {
+    type Err = ();
+
+    fn from_str(line: &str) -> Result<Self, ()> {
         line.strip_prefix("HTTP/")
             .and_then(|rest| rest.split(' ').nth(1))
             .filter(|code| code.len() == 3)
             .and_then(|code| code.parse().ok())
-            .ok_or(ProbeError::Malformed(line))
+            .map(Self)
+            .ok_or(())
     }
 }
 

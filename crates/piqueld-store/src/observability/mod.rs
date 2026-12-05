@@ -22,6 +22,20 @@ use sqlx::SqliteConnection;
 use super::{Store, StoreError, now_ms};
 use piqueld_core::observability::{ActionDuration, DaemonStats, DeploymentAnalytics, FailureCount};
 
+/// The `VmRSS:` line of `/proc/self/status`: resident memory in kilobytes.
+struct ResidentKilobytes(u64);
+
+impl std::str::FromStr for ResidentKilobytes {
+    type Err = ();
+
+    fn from_str(line: &str) -> Result<Self, ()> {
+        line.strip_prefix("VmRSS:")
+            .and_then(|value| value.split_whitespace().next()?.parse().ok())
+            .map(Self)
+            .ok_or(())
+    }
+}
+
 impl Store {
     /// Returns a snapshot cached for five seconds to avoid expensive per-request scans.
     /// Combines database counters, database and WAL file sizes, free disk space,
@@ -128,11 +142,9 @@ impl Store {
             .await
             .ok()
             .and_then(|s| {
-                s.lines().find_map(|line| {
-                    line.strip_prefix("VmRSS:")
-                        .and_then(|v| v.split_whitespace().next()?.parse::<u64>().ok())
-                        .map(|kb| kb.saturating_mul(1024))
-                })
+                s.lines()
+                    .find_map(|line| line.parse::<ResidentKilobytes>().ok())
+                    .map(|kb| kb.0.saturating_mul(1024))
             });
         let cpu = tokio::fs::read_to_string("/proc/self/stat")
             .await

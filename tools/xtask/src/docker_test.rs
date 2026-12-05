@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, anyhow, ensure};
 use bollard::models::{ContainerCreateBody, PortBinding};
 use bollard::query_parameters::InspectContainerOptions;
 use tokio::process::Command;
@@ -212,19 +212,33 @@ fn limit() -> Result<Duration> {
     let Ok(value) = std::env::var("PIQUELD_DOCKER_TEST_TIMEOUT") else {
         return Ok(DEFAULT);
     };
-    let (number, unit) = value
-        .split_at_checked(value.len().saturating_sub(1))
-        .unwrap_or_default();
-    let scale = match unit {
-        "s" => 1,
-        "m" => 60,
-        "h" => 3600,
-        _ => 0,
-    };
-    let number: u64 = number.parse().unwrap_or(0);
-    ensure!(
-        scale > 0 && number > 0,
-        "PIQUELD_DOCKER_TEST_TIMEOUT must look like 90s, 30m, or 1h, not {value:?}"
-    );
-    Ok(Duration::from_secs(number * scale))
+    let timeout = value.parse::<TestTimeout>().map_err(|()| {
+        anyhow!("PIQUELD_DOCKER_TEST_TIMEOUT must look like 90s, 30m, or 1h, not {value:?}")
+    })?;
+    Ok(timeout.0)
+}
+
+/// A duration written as a positive number and a unit: `90s`, `30m`, `1h`.
+struct TestTimeout(Duration);
+
+impl std::str::FromStr for TestTimeout {
+    type Err = ();
+
+    fn from_str(text: &str) -> Result<Self, ()> {
+        let (number, unit) = text
+            .split_at_checked(text.len().saturating_sub(1))
+            .unwrap_or_default();
+        let scale = match unit {
+            "s" => 1,
+            "m" => 60,
+            "h" => 3600,
+            _ => 0,
+        };
+        let number: u64 = number.parse().unwrap_or(0);
+        if scale > 0 && number > 0 {
+            Ok(Self(Duration::from_secs(number * scale)))
+        } else {
+            Err(())
+        }
+    }
 }

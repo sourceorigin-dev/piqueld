@@ -166,6 +166,13 @@ impl Workspace {
     fn command(&self, program: &str) -> std::process::Command {
         let mut command = std::process::Command::new(program);
         command.current_dir(&self.root);
+        #[cfg_attr(
+            dylint_lib = "standard_lints",
+            expect(
+                string_literal_logic,
+                reason = "an environment variable's name is free text; these are the ones `cargo run` sets"
+            )
+        )]
         for (key, _) in std::env::vars_os() {
             if key.to_str().is_some_and(|key| {
                 key.starts_with("CARGO_PKG_")
@@ -217,6 +224,13 @@ impl Workspace {
     }
 
     /// Every checkout of the repository, the main one first.
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "a `git worktree list --porcelain` line is git's text, a key and a value; `worktree ` starts each checkout's entry with its path"
+        )
+    )]
     fn worktrees(&self) -> Result<Vec<PathBuf>> {
         let list = Self::git(&self.root, &["worktree", "list", "--porcelain"])?;
         Ok(list
