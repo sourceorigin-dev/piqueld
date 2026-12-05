@@ -7,6 +7,8 @@ pub mod access;
 pub mod api;
 pub mod audit;
 pub mod auth;
+#[cfg(not(target_arch = "wasm32"))]
+mod body_error;
 pub mod build_machine;
 mod changes;
 mod docker_names;
@@ -37,6 +39,8 @@ mod urls;
 pub mod wait;
 
 pub use api::ApiErrorCode;
+#[cfg(not(target_arch = "wasm32"))]
+pub use body_error::BodyError;
 pub use docker_names::{
     DockerConfigName, DockerConfigNameError, DockerNetworkName, DockerNetworkNameError,
     DockerServiceName, DockerServiceNameError, DockerVolumeName, DockerVolumeNameError,

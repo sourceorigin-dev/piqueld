@@ -75,7 +75,7 @@ impl From<BuildError> for DockerError {
             | BuildError::Pull(_)
             | BuildError::Log(_)) => DockerError::RequestSource {
                 operation: "build Docker image",
-                source: source.into(),
+                source: Box::new(source.into()),
             },
         }
     }

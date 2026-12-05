@@ -112,6 +112,7 @@ pub use exec::{Exec, ExecIo};
 mod limited;
 mod logs;
 pub use limited::LimitedDocker;
+mod cause;
 pub mod command;
 mod errors;
 #[cfg(feature = "fake")]
@@ -129,6 +130,7 @@ use probe::HealthProbe;
 mod resources;
 mod secrets;
 mod spec;
+pub use cause::{ReachCause, RequestCause, UnavailableCause};
 use errors::BollardResult;
 pub use errors::DockerError;
 

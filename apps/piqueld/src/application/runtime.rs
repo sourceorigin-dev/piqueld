@@ -408,7 +408,7 @@ impl<D: DockerApi> ApplicationRuntime<D> {
                 ResolvedSource::parse_image(image.clone(), digest).map_err(|source| {
                     BoundaryError::Runtime(DockerError::RequestSource {
                         operation: "validate resolved image",
-                        source: Box::new(source),
+                        source: Box::new(source.into()),
                     })
                 })
             }

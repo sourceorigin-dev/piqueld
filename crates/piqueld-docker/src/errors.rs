@@ -1,4 +1,5 @@
 //! The Docker boundary's errors, and the diagnostic codes they report.
+use crate::cause::{RequestCause, UnavailableCause};
 use piqueld_core::observability::DiagnosticCode;
 
 #[derive(Debug, thiserror::Error)]
@@ -14,7 +15,7 @@ pub enum DockerError {
         operation: &'static str,
         /// The underlying engine failure.
         #[source]
-        source: Box<dyn std::error::Error + Send + Sync>,
+        source: Box<UnavailableCause>,
     },
     /// The engine is reachable but is not an active Swarm manager.
     #[error("Docker Engine is not an active Swarm manager")]
@@ -77,7 +78,7 @@ pub enum DockerError {
         operation: &'static str,
         /// The internal failure; public formatting excludes this detail.
         #[source]
-        source: Box<dyn std::error::Error + Send + Sync>,
+        source: Box<RequestCause>,
     },
 }
 
@@ -161,13 +162,10 @@ impl DockerError {
     }
 
     /// Builds a [`DockerError::UnavailableSource`] that keeps `source` for diagnostics.
-    pub fn unavailable(
-        operation: &'static str,
-        source: impl std::error::Error + Send + Sync + 'static,
-    ) -> Self {
+    pub fn unavailable(operation: &'static str, source: impl Into<UnavailableCause>) -> Self {
         Self::UnavailableSource {
             operation,
-            source: Box::new(source),
+            source: Box::new(source.into()),
         }
     }
 
@@ -234,13 +232,10 @@ impl DockerError {
     }
 
     /// Builds a [`DockerError::RequestSource`] that keeps `source` for diagnostics.
-    pub(super) fn request(
-        operation: &'static str,
-        source: impl std::error::Error + Send + Sync + 'static,
-    ) -> Self {
+    pub fn request(operation: &'static str, source: impl Into<RequestCause>) -> Self {
         Self::RequestSource {
             operation,
-            source: Box::new(source),
+            source: Box::new(source.into()),
         }
     }
 }

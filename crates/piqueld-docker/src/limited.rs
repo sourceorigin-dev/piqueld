@@ -341,7 +341,8 @@ mod tests {
         assert!(
             error
                 .source()
-                .expect("the error has a source")
+                .and_then(Error::source)
+                .expect("the error has a cause with a source")
                 .is::<tokio::time::error::Elapsed>()
         );
         drop(permits);

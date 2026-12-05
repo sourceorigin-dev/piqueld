@@ -201,6 +201,8 @@ async fn missing_engine_retains_io_cause_and_public_classification() {
     let source = error
         .source()
         .expect("the error has a source")
+        .source()
+        .expect("the cause has a source")
         .downcast_ref::<std::io::Error>()
         .expect("the source is a bollard error");
     assert_eq!(source.kind(), std::io::ErrorKind::NotFound);
@@ -223,7 +225,10 @@ async fn bad_service_responses_retain_their_cause() {
             .await
             .expect_err("the inspection fails");
         engine.task.await.expect("the engine task finishes");
-        let source = error.source().expect("the error has a source");
+        let source = error
+            .source()
+            .and_then(Error::source)
+            .expect("the error has a cause with a source");
         if decoding {
             assert!(source.is::<serde_json::Error>(), "{error:?}");
             assert_eq!(
@@ -231,7 +236,11 @@ async fn bad_service_responses_retain_their_cause() {
                 "Docker request failed while decode service response"
             );
         } else {
-            assert!(source.is::<hyper::Error>(), "{error:?}");
+            assert!(
+                std::iter::successors(Some(source), |cause| (*cause).source())
+                    .any(<dyn Error>::is::<hyper::Error>),
+                "{error:?}"
+            );
         }
         assert!(
             matches!(error, super::DockerError::RequestSource { .. }),

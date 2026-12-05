@@ -22,6 +22,9 @@ toml.workspace = true
 utoipa.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# `BodyError`'s kinds of a size-limited response body's failure.
+http-body-util.workspace = true
+hyper.workspace = true
 # `wait`'s timers.
 tokio.workspace = true
 

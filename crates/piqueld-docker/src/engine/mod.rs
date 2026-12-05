@@ -78,7 +78,7 @@ impl WireError {
         match self.response() {
             Ok(response) => DockerError::RequestSource {
                 operation,
-                source: Box::new(response),
+                source: Box::new(response.into()),
             },
             Err(error) => error,
         }
@@ -364,7 +364,7 @@ impl BollardDocker {
             .await
             .map_err(|source| DockerError::RequestSource {
                 operation: "read Docker response",
-                source,
+                source: Box::new(piqueld_core::BodyError::from(source).into()),
             })?
             .to_bytes()
             .to_vec();

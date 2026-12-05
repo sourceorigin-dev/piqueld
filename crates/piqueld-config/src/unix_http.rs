@@ -5,7 +5,7 @@
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::{Method, Request, StatusCode, body::Bytes};
 use hyper_util::rt::TokioIo;
-use piqueld_core::ErrorChain as _;
+use piqueld_core::{BodyError, ErrorChain as _};
 use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
