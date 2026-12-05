@@ -6,6 +6,19 @@ use piqueld_core::Phase;
 use piqueld_core::{EnvironmentId, ObservedApplication, resource::APPLICATION_LABEL};
 
 impl<D: DockerApi> Controller<D> {
+    /// Keeps `id`'s link networks ([`Self::enforce_links`]), then its
+    /// telemetry sockets ([`Self::enforce_telemetry`]), to what it is
+    /// granted now.
+    pub(super) async fn enforce_grants(
+        &self,
+        id: &EnvironmentId,
+        operation_id: &str,
+        observed: &ObservedApplication,
+    ) -> Result<(), OperationError> {
+        Box::pin(self.enforce_links(id, operation_id, observed)).await?;
+        self.enforce_telemetry(id).await
+    }
+
     /// Detaches `id`'s services from the link networks its links no longer
     /// grant them, then removes the unused link networks of importers since
     /// deleted, as `observed` shows them. Neither waits for a rollout: an
@@ -13,7 +26,7 @@ impl<D: DockerApi> Controller<D> {
     /// revoked link open, nor does an exporter hold up an importer's deletion.
     /// Runs on full scans and as an environment's deletion ends. Each change
     /// is journaled under `operation_id`.
-    pub(super) async fn enforce_links(
+    async fn enforce_links(
         &self,
         id: &EnvironmentId,
         operation_id: &str,
@@ -72,7 +85,7 @@ impl<D: DockerApi> Controller<D> {
     /// as soon as they stopped being the receiver. Holds the mutation lock
     /// and observes afresh, so no mount lands between the observation and
     /// the removal. Runs on full scans and as an environment's deletion ends.
-    pub(super) async fn enforce_telemetry(&self, id: &EnvironmentId) -> Result<(), OperationError> {
+    async fn enforce_telemetry(&self, id: &EnvironmentId) -> Result<(), OperationError> {
         let Some(sockets) = self.sockets.as_ref().filter(|sockets| sockets.exists(id)) else {
             return Ok(());
         };

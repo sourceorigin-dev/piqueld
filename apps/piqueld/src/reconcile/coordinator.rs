@@ -168,8 +168,7 @@ impl<D: DockerApi> Controller<D> {
         let reported = async {
             let observed = self.docker.observe(&id).await?;
             self.store.record_health(&operation_id, &observed).await?;
-            self.enforce_links(&id, &operation_id, &observed).await?;
-            self.enforce_telemetry(&id).await
+            self.enforce_grants(&id, &operation_id, &observed).await
         }
         .await;
         for error in [maintained.err(), reported.err()].into_iter().flatten() {
@@ -299,9 +298,8 @@ impl<D: DockerApi> Controller<D> {
                 .await?;
                 let enforced = async {
                     let observed = self.docker.observe(application.id()).await?;
-                    self.enforce_links(application.id(), &operation.id, &observed)
-                        .await?;
-                    self.enforce_telemetry(application.id()).await
+                    self.enforce_grants(application.id(), &operation.id, &observed)
+                        .await
                 }
                 .await;
                 match enforced {
