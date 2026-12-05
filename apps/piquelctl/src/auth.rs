@@ -1,5 +1,6 @@
 //! Browser-assisted login and private credentials, separate from connection profiles.
 use crate::{
+    accounts::GrantArgs,
     cli::{Cli, Command},
     error::{CliError, ErrorKind, Result},
     output::{Console, reports::report},
@@ -340,6 +341,14 @@ report!(User, self, out, {
 });
 report!(once SetupLink, self, out, { out.line(&self.url) });
 report!(once OperatorLink, self, out, { out.line(&self.url) });
+impl Console {
+    /// Prints a link issued to the host operator after `warning` about what it
+    /// grants.
+    fn operator_link(&mut self, link: &OperatorLink, warning: &str) -> Result<()> {
+        self.warning(warning)?;
+        self.emit(link)
+    }
+}
 impl Cli {
     /// Refuses `command` locally unless it will reach the daemon's Unix socket,
     /// the only transport serving it.
@@ -352,8 +361,7 @@ impl Cli {
         }
         Ok(())
     }
-}
-impl Cli {
+
     /// Prints the first-account setup link and optionally opens it in a browser.
     pub(crate) async fn setup_link(
         &self,
@@ -385,8 +393,7 @@ impl Cli {
         }
         Ok(())
     }
-}
-impl Cli {
+
     /// Prints a one-time admin recovery link. The daemon serves it only over its
     /// Unix socket to root or its own user, so run this with `sudo` on the
     /// daemon host.
@@ -400,8 +407,7 @@ impl Cli {
          which notifies administrators when security notifications are enabled.",
         )
     }
-}
-impl Cli {
+
     /// Prints a one-time link that signs a browser in as the host operator. Like
     /// `recover-admin`, the daemon serves it only over its Unix socket to root or
     /// its own user.
@@ -415,16 +421,7 @@ impl Cli {
          which notifies administrators when security notifications are enabled.",
         )
     }
-}
-impl Console {
-    /// Prints a link issued to the host operator after `warning` about what it
-    /// grants.
-    fn operator_link(&mut self, link: &OperatorLink, warning: &str) -> Result<()> {
-        self.warning(warning)?;
-        self.emit(link)
-    }
-}
-impl Cli {
+
     /// Runs the browser device-code login:
     /// 1. Refuses when the daemon has no first account yet (that needs the setup link).
     /// 2. Starts a device login and waits for its approval (see [`Approval::wait`]).
@@ -432,7 +429,12 @@ impl Cli {
     ///
     /// A limited login stops before anyone can approve it unless the daemon echoes
     /// the requested grants: older daemons ignore them and would issue full access.
-    pub(crate) async fn login(&self, client: &Client, console: &mut Console) -> Result<()> {
+    pub(crate) async fn login(
+        &self,
+        limit: &GrantArgs,
+        client: &Client,
+        console: &mut Console,
+    ) -> Result<()> {
         let status = client.auth_status().await?;
         if !status.initialized {
             return Err(CliError::new(
@@ -440,36 +442,10 @@ impl Cli {
                 "daemon needs its first account; run piquelctl setup-link on the daemon host",
             ));
         }
-        let limit = match &self.command {
-            Command::Login { limit } if !limit.is_empty() => Some(limit.grants_by_id()?),
-            Command::Login { .. }
-            | Command::Logout
-            | Command::Whoami
-            | Command::Account { .. }
-            | Command::Token { .. }
-            | Command::Audit(_)
-            | Command::RecoverAdmin
-            | Command::SignInLink
-            | Command::SetupLink { .. }
-            | Command::Profiles
-            | Command::Completions { .. }
-            | Command::Secrets { .. }
-            | Command::Notification { .. }
-            | Command::Volume { .. }
-            | Command::Status
-            | Command::Resources
-            | Command::Settings { .. }
-            | Command::Doctor
-            | Command::Dns { .. }
-            | Command::Builder { .. }
-            | Command::Update { .. }
-            | Command::App { .. }
-            | Command::Env { .. }
-            | Command::Preview { .. }
-            | Command::Build(_)
-            | Command::Operation(_)
-            | Command::Analytics(_)
-            | Command::Event { .. } => None,
+        let limit = if limit.is_empty() {
+            None
+        } else {
+            Some(limit.grants_by_id()?)
         };
         let start = client.auth_device_start(limit.clone()).await?;
         if start.grants != limit {
@@ -501,6 +477,47 @@ impl Cli {
             Ok(())
         })?;
         console.emit(&user)
+    }
+
+    /// Revokes the current credential on the daemon, then drops its saved copy.
+    /// A 401 counts as already revoked. With `PIQUELD_TOKEN` set, only the
+    /// environment token is revoked and the credentials file is left untouched.
+    /// Without either, there is nothing to revoke and no request is sent.
+    pub(crate) async fn logout(&self, client: &Client, console: &mut Console) -> Result<()> {
+        let environment = std::env::var_os("PIQUELD_TOKEN").is_some();
+        let saved = if environment {
+            None
+        } else {
+            Credentials::read()?
+                .selected(self)?
+                .map(|(id, account)| (id.to_owned(), account.token.clone()))
+        };
+        let client = match &saved {
+            Some((_, token)) => client.clone().with_bearer(token)?,
+            None if environment => client.clone(),
+            None => return console.info("No saved login for this daemon"),
+        };
+        let revoked = match client.auth_logout().await {
+            Ok(_) => true,
+            Err(ClientError::Api {
+                status: http::StatusCode::UNAUTHORIZED,
+                ..
+            }) => false,
+            Err(error) => return Err(error.into()),
+        };
+        if let Some((id, token)) = saved {
+            Credentials::update_at(&Credentials::path()?, |credentials| {
+                credentials.remove(&self.endpoint().key(), &id, &token);
+                Ok(())
+            })?;
+        }
+        console.info(match (revoked, environment) {
+            (true, _) => "Signed out",
+            (false, true) => "PIQUELD_TOKEN had already expired or been revoked",
+            (false, false) => {
+                "This login had already expired or been revoked; removed its saved copy"
+            }
+        })
     }
 }
 /// Sends `request`, made for `action`. When the daemon asks this CLI login
@@ -636,48 +653,6 @@ impl Approval {
             }
         })
         .await
-    }
-}
-impl Cli {
-    /// Revokes the current credential on the daemon, then drops its saved copy.
-    /// A 401 counts as already revoked. With `PIQUELD_TOKEN` set, only the
-    /// environment token is revoked and the credentials file is left untouched.
-    /// Without either, there is nothing to revoke and no request is sent.
-    pub(crate) async fn logout(&self, client: &Client, console: &mut Console) -> Result<()> {
-        let environment = std::env::var_os("PIQUELD_TOKEN").is_some();
-        let saved = if environment {
-            None
-        } else {
-            Credentials::read()?
-                .selected(self)?
-                .map(|(id, account)| (id.to_owned(), account.token.clone()))
-        };
-        let client = match &saved {
-            Some((_, token)) => client.clone().with_bearer(token)?,
-            None if environment => client.clone(),
-            None => return console.info("No saved login for this daemon"),
-        };
-        let revoked = match client.auth_logout().await {
-            Ok(_) => true,
-            Err(ClientError::Api {
-                status: http::StatusCode::UNAUTHORIZED,
-                ..
-            }) => false,
-            Err(error) => return Err(error.into()),
-        };
-        if let Some((id, token)) = saved {
-            Credentials::update_at(&Credentials::path()?, |credentials| {
-                credentials.remove(&self.endpoint().key(), &id, &token);
-                Ok(())
-            })?;
-        }
-        console.info(match (revoked, environment) {
-            (true, _) => "Signed out",
-            (false, true) => "PIQUELD_TOKEN had already expired or been revoked",
-            (false, false) => {
-                "This login had already expired or been revoked; removed its saved copy"
-            }
-        })
     }
 }
 
