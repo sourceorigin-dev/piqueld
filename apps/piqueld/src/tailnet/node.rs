@@ -10,7 +10,7 @@ use super::TailnetError;
 use super::{ProxyListener, Tailscaled};
 use axum::serve::{ListenerExt, TapIo};
 use piqueld_config::DaemonConfig;
-use piqueld_config::tailscale::PortUse;
+use piqueld_config::tailscale::{BackendState, PortUse};
 use piqueld_core::ErrorChain as _;
 use piqueld_core::api::TailnetStatus;
 use piqueld_core::wait;
@@ -136,7 +136,7 @@ impl Node {
         }
         tracing::info!(%url, "tailnet node is serving HTTPS");
         let observation = Observation {
-            state: status.backend_state.to_string(),
+            state: Some(status.backend_state),
             certificate_error: false,
             expires_at_ms,
         };
@@ -385,10 +385,10 @@ impl Monitor {
     /// Reads the node's login state and certificate expiry and publishes the status.
     async fn refresh(&mut self) {
         let state = match self.tailscaled.api.status().await {
-            Ok(status) => status.backend_state.to_string(),
+            Ok(status) => Some(status.backend_state),
             Err(error) => {
                 tracing::warn!(error = %error.chain(), "tailnet status refresh failed");
-                "Unknown".into()
+                None
             }
         };
         let certificate_error = match self.tailscaled.certificate_expiry_ms(&self.dns_name).await {
@@ -417,8 +417,8 @@ impl Monitor {
 
 /// One refresh of the node's login state and certificate.
 struct Observation {
-    /// The node's backend state, such as `Running`.
-    state: String,
+    /// The node's backend state; `None` when it couldn't be read.
+    state: Option<BackendState>,
     /// Whether reading the certificate failed.
     certificate_error: bool,
     /// When the node's certificate expires, in Unix milliseconds.
@@ -435,8 +435,12 @@ impl Observation {
         now_ms: i64,
     ) -> TailnetStatus {
         let mut problems = Vec::new();
-        if self.state != "Running" {
-            problems.push(format!("Tailscale is {}", self.state));
+        let state = self
+            .state
+            .as_ref()
+            .map_or_else(|| "Unknown".to_owned(), ToString::to_string);
+        if self.state != Some(BackendState::Running) {
+            problems.push(format!("Tailscale is {state}"));
         }
         if self.expires_at_ms <= now_ms {
             problems.push("the HTTPS certificate has expired".into());
@@ -453,7 +457,7 @@ impl Observation {
         TailnetStatus {
             enabled: true,
             healthy,
-            state: self.state,
+            state,
             dns_name: Some(dns_name.to_owned()),
             certificate_expires_at_ms: Some(self.expires_at_ms),
             public_url_matches,
@@ -518,9 +522,13 @@ mod tests {
         }
     }
 
-    fn observe(state: &str, certificate_error: bool, expires_at_ms: i64) -> Observation {
+    fn observe(
+        state: Option<BackendState>,
+        certificate_error: bool,
+        expires_at_ms: i64,
+    ) -> Observation {
         Observation {
-            state: state.into(),
+            state,
             certificate_error,
             expires_at_ms,
         }
@@ -528,32 +536,44 @@ mod tests {
 
     /// A running node with a valid certificate is healthy, even when the
     /// public URL is another origin, which is only reported; login and
-    /// certificate problems make it unhealthy.
+    /// certificate problems, and a state that couldn't be read, make it
+    /// unhealthy.
     #[test]
     fn reports_follow_login_certificate_and_public_url() {
         let url = "https://piqueld.tail.ts.net:8443";
         for (observation, public_url_matches, healthy, message) in [
             (
-                observe("Running", false, 2_000),
+                observe(Some(BackendState::Running), false, 2_000),
                 true,
                 true,
                 "Serving HTTPS at https://piqueld.tail.ts.net:8443",
             ),
-            (observe("Running", false, 2_000), false, true, url),
             (
-                observe("NeedsLogin", false, 2_000),
+                observe(Some(BackendState::Running), false, 2_000),
+                false,
+                true,
+                url,
+            ),
+            (
+                observe(Some(BackendState::NeedsLogin), false, 2_000),
                 true,
                 false,
                 "Tailscale is NeedsLogin",
             ),
             (
-                observe("Running", false, 1_000),
+                observe(None, false, 2_000),
+                true,
+                false,
+                "Tailscale is Unknown",
+            ),
+            (
+                observe(Some(BackendState::Running), false, 1_000),
                 true,
                 false,
                 "certificate has expired",
             ),
             (
-                observe("Running", true, 2_000),
+                observe(Some(BackendState::Running), true, 2_000),
                 true,
                 false,
                 "refresh failed",
@@ -565,8 +585,12 @@ mod tests {
             assert_eq!(status.public_url_matches, public_url_matches);
             assert!(status.message.contains(message), "{}", status.message);
         }
-        let status =
-            observe("Running", false, 2_000).report("piqueld.tail.ts.net", url, true, 1_000);
+        let status = observe(Some(BackendState::Running), false, 2_000).report(
+            "piqueld.tail.ts.net",
+            url,
+            true,
+            1_000,
+        );
         assert_eq!(status.certificate_expires_at_ms, Some(2_000));
     }
 }
