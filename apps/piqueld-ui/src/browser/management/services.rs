@@ -6,7 +6,7 @@ use super::{
     settings::ServiceGroup,
 };
 use crate::application::{ApplicationViewExt, Tab, named_tab};
-use crate::editor::{Section, SectionTab};
+use crate::editor::{Section, SectionTab, ServiceForm};
 use crate::state::ApplicationHealth;
 use leptos::prelude::*;
 use leptos_router::NavigateOptions;
@@ -126,13 +126,14 @@ pub(super) fn ServiceEditor(
 ) -> impl IntoView {
     let context = editor();
     let app_href = move || format!("/dashboard/applications/{}?tab=services", context.id());
-    if !context
+    let Some(shown) = context
         .manifest()
         .spec
         .services
         .iter()
-        .any(|service| service.name == name)
-    {
+        .find(|service| service.name == name)
+        .map(ServiceForm::from)
+    else {
         return view! {
             <div class="stack-sm">
                 {Tone::Bad.notice(
@@ -141,7 +142,7 @@ pub(super) fn ServiceEditor(
             </div>
         }
         .into_any();
-    }
+    };
     let navigate = use_navigate();
     let remove_name = name.clone();
     let remove = move |_| {
@@ -169,7 +170,9 @@ pub(super) fn ServiceEditor(
             let sections = Section::ALL
                 .into_iter()
                 .filter(|section| section.tab() == tab)
-                .map(|section| view! { <ServiceGroup name={name.clone()} section={section} /> })
+                .map(|section| {
+                    view! { <ServiceGroup name={name.clone()} section={section} shown={shown.clone()} /> }
+                })
                 .collect_view();
             tabs.panel(
                 Tab::Section(tab),
