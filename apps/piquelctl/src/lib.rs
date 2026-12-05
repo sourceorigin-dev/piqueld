@@ -79,7 +79,7 @@ pub async fn run() -> ExitCode {
         profiles.resolve(&mut cli, &matches)?;
         let client = cli.build_client()?;
         match &cli.command {
-            cli::Command::Login { .. } => cli.login(&client, &mut console).await?,
+            cli::Command::Login { limit } => cli.login(limit, &client, &mut console).await?,
             cli::Command::Doctor => cli.doctor(&client, &mut console).await?,
             cli::Command::App {
                 command: cli::AppCommand::Exec(args),
