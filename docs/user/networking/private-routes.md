@@ -22,6 +22,8 @@ so you can give it its own tags and access rules.
   piqueld gets its certificates through the provider; see
   [DNS-01 certificates](wildcards.md#dns-01-certificates).
 - Run `piquelctl` on the host, or on any machine where it is signed in.
+- Browsers and programs recent enough for private routes' TLS; see
+  [Clients that can connect](#clients-that-can-connect).
 
 ## Set it up
 
@@ -326,8 +328,53 @@ user of each request, and
 [tailnet-bound tokens](../accounts/cli-and-tokens.md#bind-a-token-to-tailnet-devices) work
 on this hostname. piqueld asks the apps node who each client is.
 
+## Clients that can connect
+
+Private routes and the dashboard hostname accept only TLS 1.3 with the
+`X25519MLKEM768` key exchange. It combines X25519 with ML-KEM-768, so a
+connection recorded today can't be decrypted later by a quantum computer.
+Public routes offer it too, and still accept clients without it.
+
+A client without it fails the TLS handshake, before any request reaches your
+application. These connect:
+
+- Chrome and Edge 131 or later and Firefox 132 or later on a computer, and
+  Safari on macOS 26 or later. On iOS and iPadOS, every browser uses the
+  system's TLS, which offers it from version 26.
+- `piquelctl` of the daemon's release or a later one.
+- `curl` and other programs that use OpenSSL 3.5 or later, or LibreSSL 4.4
+  or later.
+  `curl --version` and `openssl version` print the version.
+- Programs built with Go 1.24 or later, unless their `go.mod` declares an
+  earlier Go. `go version -m <program>` prints the Go version, and its
+  `DefaultGODEBUG` line contains `tlsmlkem=0` when the program leaves the
+  hybrid out.
+
+These don't:
+
+- Older browsers, and an older `piquelctl`: upgrade it along with the daemon.
+- Programs that use OpenSSL 3.4 or earlier, which many distributions still
+  ship, or a LibreSSL before 4.4.
+- `git` on Debian and Ubuntu, which uses GnuTLS rather than OpenSSL.
+- Programs built with Go 1.23 or earlier, and those whose `go.mod` declares
+  Go 1.23 or earlier without setting `tlsmlkem=1`.
+- Clients limited to TLS 1.2.
+
+Check a client's machine with `curl`:
+
+```console
+curl -sv -o /dev/null https://admin.example.com 2>&1 | grep 'SSL connection'
+```
+
+It prints the protocol and key exchange it negotiated, such as
+`TLSv1.3 / TLS_AES_128_GCM_SHA256 / X25519MLKEM768`.
+
 ## Troubleshooting
 
+- **A program can't connect while a browser can, with an error such as
+  `handshake failure`, `HandshakeFailure` or `tlsv1 alert`.** The program
+  lacks the key exchange private routes require; see
+  [Clients that can connect](#clients-that-can-connect).
 - **Private routes are `disabled` with `Private ingress is disabled in daemon
   TOML ([ingress.private])`.** Enable `[ingress.private]` and restart.
 - **`The apps node needs login`.** The node has no auth key, its auth key

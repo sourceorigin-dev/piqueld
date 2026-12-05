@@ -190,6 +190,33 @@ async fn exact_hostnames_win_over_wildcards_covering_them() {
 }
 
 #[tokio::test]
+async fn only_the_private_listener_requires_tls_1_3_with_the_hybrid_key_exchange() {
+    let dashboard = Hostname::parse("dashboard.example.com").expect("the hostname parses");
+    let (_engine, ingress) = private_ingress().await;
+    let ingress = ingress.with_private(&PrivateIngressConfig {
+        dashboard_hostname: Some(dashboard),
+        ..private_config()
+    });
+    let configuration = ingress.build_configuration(&listener_table(), &[], Some(&edge()), None);
+    let servers = &configuration["apps"]["http"]["servers"];
+    assert_eq!(
+        servers["private"]["tls_connection_policies"],
+        json!([{
+            "match":{
+                "sni":["admin.example.com", "dashboard.example.com"],
+                "remote_ip":{"ranges":["100.64.0.0/10", "fd7a:115c:a1e0::/48"]}
+            },
+            "protocol_min":"tls1.3",
+            "curves":["x25519mlkem768"]
+        }])
+    );
+    assert_eq!(
+        servers["public"]["tls_connection_policies"],
+        json!([{"match":{"sni":["www.example.com"]}}])
+    );
+}
+
+#[tokio::test]
 async fn the_apps_node_forwards_to_the_private_listener_without_privileges() {
     let (_engine, ingress) = private_ingress().await;
     let gateway = &ingress.name;

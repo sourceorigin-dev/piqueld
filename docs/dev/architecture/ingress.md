@@ -71,6 +71,12 @@ nothing does.
   `strict_sni_host`. A forged SNI for a private route on the public listener
   gets no certificate. A forged Host for one gets a 404 on port 80; over HTTPS
   with another hostname's SNI, Caddy's strict SNI check refuses it.
+- The private server's policy also sets `protocol_min` to `tls1.3` and
+  `curves` to `x25519mlkem768` alone, so it completes a handshake only with
+  the hybrid post-quantum key exchange. Every client of a private hostname
+  must offer it, the daemon's private route probe included. The public
+  server's policy keeps Caddy's defaults, which prefer the hybrid and still
+  accept TLS 1.2, X25519 and P-256.
 - Each route serves the probe endpoint, `/.well-known/piqueld-ingress`, which
   returns the instance ID, then its handler. Every server ends with a 404.
 - Known hosts redirect HTTP to HTTPS with a 308. Unknown HTTP hosts get a 404,

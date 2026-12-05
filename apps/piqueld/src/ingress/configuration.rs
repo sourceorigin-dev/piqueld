@@ -5,7 +5,7 @@
 //! ```text
 //! public, public_http    :443, :80 (published)         public routes
 //! tunnel, not public     :8080 HTTP (not published)    public routes, from cloudflared
-//! private, private_http  :8443, :8081 (not published)  private routes
+//! private, private_http  :8443, :8081 (not published)  private routes, :8443 over TLS 1.3 with X25519MLKEM768 alone
 //! ```
 //!
 //! A hostname appears only on its own listener, and each HTTPS server's TLS
@@ -172,7 +172,10 @@ impl Ingress {
                 json!({"wrapper":"proxy_protocol","allow":proxies,"fallback_policy":"ignore"});
             let tailnet = json!({"ranges":TAILNET_RANGES});
             let mut https = private.https_server(&[format!(":{PRIVATE_HTTPS_PORT}")]);
-            https["tls_connection_policies"][0]["match"]["remote_ip"] = tailnet.clone();
+            let policy = &mut https["tls_connection_policies"][0];
+            policy["match"]["remote_ip"] = tailnet.clone();
+            policy["protocol_min"] = json!("tls1.3");
+            policy["curves"] = json!(["x25519mlkem768"]);
             https["listener_wrappers"] = json!([wrapper, {"wrapper":"tls"}]);
             https["automatic_https"] = json!({"disable":true});
             servers["private"] = https;
