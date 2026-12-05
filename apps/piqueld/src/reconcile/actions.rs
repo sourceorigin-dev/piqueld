@@ -276,17 +276,14 @@ impl<D: DockerApi> Controller<D> {
         F: FnMut() -> Fut,
         Fut: Future<Output = Result<(), DockerError>>,
     {
-        let attempts = self.retry.attempts.max(1);
+        let attempts = self.retry.attempts;
         let started = tokio::time::Instant::now();
         let mut delay = self.retry.initial_delay;
         let mut failures = 0;
         let mut request = 0;
         loop {
             request += 1;
-            self.check_current(operation).await?;
-            if cancellation.is_cancelled() {
-                return Err(OperationError::Cancelled);
-            }
+            self.check_live(operation, cancellation).await?;
             let result = {
                 let _guard = self.mutations.lock().await;
                 self.check_current(operation).await?;
@@ -461,10 +458,7 @@ impl<D: DockerApi> Controller<D> {
         let mut attempt = 0_u32;
         loop {
             attempt = attempt.saturating_add(1);
-            self.check_current(operation).await?;
-            if cancellation.is_cancelled() {
-                return Err(OperationError::Cancelled);
-            }
+            self.check_live(operation, cancellation).await?;
             let error = match self.docker.observe(&operation.environment_id).await {
                 Ok(observed) => return Ok(observed),
                 Err(error) => error,

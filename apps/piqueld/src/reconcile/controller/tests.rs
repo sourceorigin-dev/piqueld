@@ -23,7 +23,7 @@ impl Harness {
         let sources = Arc::new(
             crate::git::Sources::open(directory.path())
                 .await
-                .expect("the store opens"),
+                .expect("the sources open"),
         );
         let socket = directory.path().join("unused.sock");
         let listener = tokio::net::UnixListener::bind(&socket).expect("the listener binds");
@@ -117,7 +117,7 @@ async fn routing_superseded_while_waiting_for_the_gateway_is_superseded() {
             harness.directory.path(),
             Arc::clone(store),
         )
-        .expect("the value is valid"),
+        .expect("the ingress is created"),
     );
     let controller = Arc::new(harness.controller().with_ingress(Arc::clone(&ingress)));
 
@@ -221,7 +221,7 @@ async fn secret_deletion_waits_for_docker_mutations() {
         controller.runtime(Arc::default()),
         Arc::clone(&harness.sources),
     )
-    .expect("the value is valid");
+    .expect("the application service is created");
     let deleting = async || store.secrets(environment).await.expect("secrets succeeds")[0].deleting;
     let guard = controller.mutations.lock().await;
     let deletion = service.delete_secret(daemon, environment, "token", 1);
@@ -229,12 +229,12 @@ async fn secret_deletion_waits_for_docker_mutations() {
     let wait = std::time::Duration::from_millis(200);
     tokio::time::timeout(wait, &mut deletion)
         .await
-        .expect_err("`tokio::time::timeout` should be rejected");
+        .expect_err("the deletion waits for the mutation lock");
     assert!(!deleting().await);
     drop(guard);
     tokio::time::timeout(wait, &mut deletion)
         .await
-        .expect_err("`tokio::time::timeout` should be rejected");
+        .expect_err("the deletion waits for Docker");
     assert!(deleting().await);
 }
 
@@ -280,7 +280,7 @@ async fn execution_cleanup_waits_for_live_repair_to_commit() {
     tokio::pin!(cleanup);
     tokio::time::timeout(std::time::Duration::from_millis(100), &mut cleanup)
         .await
-        .expect_err("`tokio::time::timeout` should be rejected");
+        .expect_err("the operation waits for the mutation lock");
     store
         .finish_action(&repair, None)
         .await
@@ -289,7 +289,7 @@ async fn execution_cleanup_waits_for_live_repair_to_commit() {
     tokio::time::timeout(std::time::Duration::from_secs(1), cleanup)
         .await
         .expect("the step finishes in time")
-        .expect("the value is present");
+        .expect("the operation's history is stored");
     let events = store
         .events(Some(&operation.environment_id), None, 100)
         .await
@@ -298,15 +298,19 @@ async fn execution_cleanup_waits_for_live_repair_to_commit() {
     assert!(
         events
             .iter()
-            .any(|e| e.action_id.as_deref() == Some(&repair.id) && e.kind == "action_succeeded")
+            .any(|e| e.action_id.as_deref() == Some(&repair.id)
+                && e.kind == piqueld_core::EventKind::ActionSucceeded)
     );
     assert!(
         !events
             .iter()
             .any(|e| e.action_id.as_deref() == Some(&repair.id)
-                && e.kind == "action_outcome_unknown")
+                && e.kind == piqueld_core::EventKind::ActionOutcomeUnknown)
     );
-    assert!(events.iter().any(
-        |e| e.action_id.as_deref() == Some(&abandoned.id) && e.kind == "action_outcome_unknown"
-    ));
+    assert!(
+        events
+            .iter()
+            .any(|e| e.action_id.as_deref() == Some(&abandoned.id)
+                && e.kind == piqueld_core::EventKind::ActionOutcomeUnknown)
+    );
 }
