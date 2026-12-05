@@ -44,10 +44,6 @@ zeroize.workspace = true
 [target.'cfg(target_env = "musl")'.dependencies]
 openssl = { workspace = true, features = ["vendored"] }
 
-[dev-dependencies]
-tokio = { workspace = true, features = ["test-util"] }
-toml.workspace = true
-
 # The build script provisions the database `SQLx` checks queries against.
 [build-dependencies]
 piqueld-build.workspace = true
