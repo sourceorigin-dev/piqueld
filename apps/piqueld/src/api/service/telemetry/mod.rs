@@ -7,14 +7,11 @@ use crate::ticker::Ticker;
 use piqueld_core::EnvironmentId;
 use piqueld_core::access::Scope;
 use piqueld_core::api::TelemetryStatus;
-use piqueld_core::observability::EventFilter;
+use piqueld_core::observability::{DiagnosticCode, EventFilter};
 use piqueld_store::{JournalPosition, StoreError, Visibility, now_ms};
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
-
-/// The diagnostic and condition key of a collector that keeps failing.
-const TELEMETRY_EXPORT_FAILED: &str = "telemetry_export_failed";
 
 /// Events read from the journal at once.
 const EVENT_PAGE: usize = 100;
@@ -222,10 +219,8 @@ impl ApplicationService {
         receiver: Option<&EnvironmentId>,
         failing: bool,
     ) -> Result<(), StoreError> {
-        let key = receiver.map_or_else(
-            || TELEMETRY_EXPORT_FAILED.to_owned(),
-            |id| format!("{TELEMETRY_EXPORT_FAILED}:{id}"),
-        );
+        let code = DiagnosticCode::TelemetryExportFailed.as_str();
+        let key = receiver.map_or_else(|| code.to_owned(), |id| format!("{code}:{id}"));
         let environment = receiver.map(EnvironmentId::as_str);
         self.store
             .observe_condition(&key, environment, failing, now_ms(), 90_000)
