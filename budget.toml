@@ -3,7 +3,7 @@
 # until a count equals its budget.
 [expect]
 piquelctl = 31
-piqueld = 73
+piqueld = 81
 piqueld-build = 2
 piqueld-client = 19
 piqueld-config = 6

@@ -11,9 +11,13 @@
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use piqueld_generated::Page;
-use serde::{Deserialize, de::IgnoredAny};
+use serde::{
+    Deserialize,
+    de::{self, IgnoredAny, IntoDeserializer},
+};
 use serde_json::Value;
 use std::{collections::BTreeMap, fmt::Write as _};
+use utoipa::openapi::schema::Type;
 
 /// A settings reference page: where it goes, and its hand-written parts.
 pub(crate) struct SettingsPage {
@@ -186,9 +190,30 @@ struct Schema {
 #[serde(untagged)]
 enum Types {
     /// A single type name.
-    One(String),
+    One(TypeName),
     /// Several type names, such as `["integer", "null"]`.
-    Many(Vec<String>),
+    Many(Vec<TypeName>),
+}
+
+/// A name in a schema's `type`, as written, and the JSON Schema type it
+/// names, if any. A setting whose type has an unknown name fails to render.
+#[derive(Deserialize)]
+#[serde(from = "String")]
+struct TypeName {
+    /// The name as written.
+    name: String,
+    /// The JSON Schema type it names.
+    known: Option<Type>,
+}
+
+impl From<String> for TypeName {
+    fn from(name: String) -> Self {
+        let known = Type::deserialize(IntoDeserializer::<de::value::Error>::into_deserializer(
+            name.as_str(),
+        ))
+        .ok();
+        Self { name, known }
+    }
 }
 
 /// A schema's `additionalProperties`.
@@ -203,21 +228,27 @@ enum AdditionalProperties {
 
 impl Schema {
     /// The types it allows besides `null`.
-    fn types(&self) -> Vec<&str> {
+    fn types(&self) -> Vec<&TypeName> {
         match &self.types {
-            Some(Types::One(name)) => vec![name.as_str()],
-            Some(Types::Many(names)) => names.iter().map(String::as_str).collect(),
+            Some(Types::One(name)) => vec![name],
+            Some(Types::Many(names)) => names.iter().collect(),
             None => Vec::new(),
         }
         .into_iter()
-        .filter(|name| *name != "null")
+        .filter(|name| name.known != Some(Type::Null))
         .collect()
     }
 
     /// Whether it only allows `null`, as the alternative utoipa adds to
     /// optional values.
     fn is_null(&self) -> bool {
-        matches!(&self.types, Some(Types::One(name)) if name == "null")
+        matches!(
+            &self.types,
+            Some(Types::One(TypeName {
+                known: Some(Type::Null),
+                ..
+            }))
+        )
     }
 
     /// Whether it is a plain value, such as a string, that a definition
@@ -421,6 +452,13 @@ impl<'a> Renderer<'a> {
         }
         if let Some(shown) = shown {
             write!(facts, " Default: `{shown}`")?;
+            #[cfg_attr(
+                dylint_lib = "standard_lints",
+                expect(
+                    string_literal_logic,
+                    reason = "a setting's path is free text; `_bytes` names a size"
+                )
+            )]
             if let Some(size) = default
                 .and_then(Value::as_u64)
                 .filter(|_| path.ends_with("_bytes"))
@@ -592,6 +630,13 @@ impl<'a> Renderer<'a> {
     fn entry(&self, key: &str, property: &'a Schema, required: bool) -> Result<Setting<'a>> {
         let (key, value) = match &self.inner(property)?.additional_properties {
             Some(AdditionalProperties::Values(values)) => {
+                #[cfg_attr(
+                    dylint_lib = "standard_lints",
+                    expect(
+                        string_literal_logic,
+                        reason = "a table's description is free text; it names the key in backticks, `` `<key>` ``"
+                    )
+                )]
                 let name = property
                     .description()
                     .and_then(|text| {
@@ -695,29 +740,36 @@ impl<'a> Renderer<'a> {
         ensure!(!types.is_empty(), "schema has no type");
         types
             .into_iter()
-            .map(|name| match name {
-                "string" | "boolean" => Ok(word(name)),
-                "integer" => Ok(
+            .map(|ty| match ty.known {
+                Some(Type::String) => Ok(word("string")),
+                Some(Type::Boolean) => Ok(word("boolean")),
+                Some(Type::Integer) => Ok(
                     match (
                         schema.minimum.filter(|minimum| *minimum > 0),
                         schema.maximum,
                     ) {
                         (Some(minimum), Some(maximum)) => {
-                            format!("{} from {minimum} to {maximum}", word(name))
+                            format!("{} from {minimum} to {maximum}", word("integer"))
                         }
-                        (Some(minimum), None) => format!("{} of at least {minimum}", word(name)),
-                        (None, Some(maximum)) => format!("{} of at most {maximum}", word(name)),
-                        (None, None) => word(name),
+                        (Some(minimum), None) => {
+                            format!("{} of at least {minimum}", word("integer"))
+                        }
+                        (None, Some(maximum)) => {
+                            format!("{} of at most {maximum}", word("integer"))
+                        }
+                        (None, None) => word("integer"),
                     },
                 ),
-                "array" => {
+                Some(Type::Array) => {
                     let items = schema.items.as_deref().context("array has no items")?;
                     Ok(format!(
                         "array of {}",
                         Self::join_or(self.alternatives(items, true)?)
                     ))
                 }
-                _ => bail!("unexpected schema type {name}"),
+                Some(Type::Object | Type::Number | Type::Null) | None => {
+                    bail!("unexpected schema type {}", ty.name)
+                }
             })
             .collect()
     }
@@ -744,6 +796,13 @@ impl<'a> Renderer<'a> {
 
     /// The name and definition a `$ref` points to.
     fn resolve(&self, reference: &str) -> Result<(&'a str, &'a Schema)> {
+        #[cfg_attr(
+            dylint_lib = "standard_lints",
+            expect(
+                string_literal_logic,
+                reason = "a schema's `$ref` is free text the generator rewrites"
+            )
+        )]
         let name = reference
             .strip_prefix("#/definitions/")
             .with_context(|| format!("unexpected reference {reference}"))?;
@@ -796,6 +855,13 @@ impl<'a> Renderer<'a> {
     /// The TOML header of the table at `path`: `[[spec.services]]` for
     /// `spec.services[]`, `[spec.services.healthcheck]` for
     /// `spec.services[].healthcheck`.
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            string_literal_logic,
+            reason = "a setting's path is free text; `[]` marks an array of tables"
+        )
+    )]
     fn header(path: &str) -> String {
         let table = path.replace("[]", "");
         if path.ends_with("[]") {

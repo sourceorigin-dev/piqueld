@@ -4,9 +4,10 @@ use axum::{Extension, body::Bytes, response::IntoResponse};
 use http::header;
 use piqueld_core::api::{Envelope, ErrorBody, SecretMetadata, VolumeView};
 use piqueld_core::{edit::RoutesValue, manifest::Route};
+use serde::Deserialize as _;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
-use utoipa::openapi::{RefOr, Response};
+use utoipa::openapi::{RefOr, Response, schema::Type};
 use utoipa::{OpenApi, ToResponse};
 
 /// The `OpenAPI` document's static parts: its info, tags and schemas.
@@ -261,7 +262,7 @@ fn convert_to_openapi_30(value: &mut Value) {
             if let Some(Value::Array(types)) = object.get("type") {
                 let non_null = types
                     .iter()
-                    .filter(|value| value.as_str() != Some("null"))
+                    .filter(|value| Type::deserialize(*value).ok() != Some(Type::Null))
                     .cloned()
                     .collect::<Vec<_>>();
                 if non_null.len() == 1 && non_null.len() != types.len() {
@@ -278,7 +279,8 @@ fn convert_to_openapi_30(value: &mut Value) {
                         let non_null = schemas
                             .iter()
                             .filter(|schema| {
-                                schema.get("type").and_then(Value::as_str) != Some("null")
+                                schema.get("type").and_then(|ty| Type::deserialize(ty).ok())
+                                    != Some(Type::Null)
                             })
                             .collect::<Vec<_>>();
                         (non_null.len() == 1 && non_null.len() != schemas.len())
@@ -329,6 +331,13 @@ fn complete_http_contract(document: &mut Value) {
             .and_then(Value::as_object_mut)
         {
             let untrusted = "TCP authority or browser origin is not trusted";
+            #[cfg_attr(
+                dylint_lib = "standard_lints",
+                expect(
+                    string_literal_logic,
+                    reason = "a response's description is free text; the generic one gives way to a specific one"
+                )
+            )]
             let own = responses
                 .get("403")
                 .and_then(|response| response.get("description"))
