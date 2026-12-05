@@ -2,8 +2,10 @@
 //! each account may do is decided by its grants (see `piqueld_core::access`).
 mod ceremonies;
 mod management;
+mod secret;
 mod sessions;
 mod throttle;
+pub(crate) use secret::Secret;
 pub(crate) use sessions::OPERATOR_SESSION_LIFETIME;
 pub use sessions::{Credential, Identity};
 pub(crate) use throttle::bucket as network;
@@ -50,48 +52,6 @@ pub(crate) const BROWSER_SESSION_LIFETIME: i64 = 7 * DAY;
 const MAX_PENDING: usize = 1024;
 /// Prefix of credential secrets issued since authorization was introduced.
 const CREDENTIAL_PREFIX: &str = "pqd_";
-
-/// A secret the daemon generated: unpadded URL-safe base64, after
-/// [`CREDENTIAL_PREFIX`] for a credential's, so it goes in a cookie, a header
-/// or a link as is.
-pub(crate) struct Secret(String);
-
-impl Secret {
-    /// Generates 32 random bytes as unpadded URL-safe base64 (43 characters).
-    pub(crate) fn generate() -> Result<Self> {
-        Ok(Self(URL_SAFE_NO_PAD.encode(Auth::random::<32>()?)))
-    }
-
-    /// Generates a credential's secret, which carries the
-    /// [`CREDENTIAL_PREFIX`] so leaked ones are easy to find with secret
-    /// scanners:
-    ///
-    /// ```text
-    /// pqd_q2C5Rk9…   (4 + 43 characters)
-    /// ```
-    fn credential() -> Result<Self> {
-        Ok(Self(format!("{CREDENTIAL_PREFIX}{}", Self::generate()?.0)))
-    }
-
-    /// The secret's text.
-    pub(crate) fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-/// Prints `<redacted>`, like `piqueld_core::auth`'s secrets, so a secret
-/// never reaches logs or panic messages.
-impl std::fmt::Debug for Secret {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("<redacted>")
-    }
-}
-
-impl From<Secret> for String {
-    fn from(secret: Secret) -> Self {
-        secret.0
-    }
-}
 
 /// An invalid origin is invalid input, with the reason as its message.
 impl From<piqueld_config::InvalidOrigin> for AuthError {

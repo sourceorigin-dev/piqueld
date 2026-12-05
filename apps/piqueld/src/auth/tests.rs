@@ -2344,7 +2344,7 @@ async fn https_cookies_use_host_prefix_and_ignore_unprefixed_names() {
         )
         .await;
     let auth = Auth::new(&f.auth.0.store, "https://piqueld.example").expect("the value is valid");
-    let secret = Secret("secret".into());
+    let secret = Secret::fixed("secret");
     assert_eq!(
         auth.cookie(AuthCookie::Session, Some(&secret), 60),
         "__Host-piqueld_session=secret; Path=/; HttpOnly; SameSite=Strict; Max-Age=60; Secure"
@@ -2352,6 +2352,10 @@ async fn https_cookies_use_host_prefix_and_ignore_unprefixed_names() {
     assert_eq!(
         f.auth.cookie(AuthCookie::Session, Some(&secret), 60),
         "piqueld_session_7845=secret; Path=/; HttpOnly; SameSite=Strict; Max-Age=60"
+    );
+    assert_eq!(
+        f.auth.cookie(AuthCookie::Session, None, 0),
+        "piqueld_session_7845=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"
     );
     assert_eq!(
         Auth::new(&f.auth.0.store, "https://piqueld.example:8443")
