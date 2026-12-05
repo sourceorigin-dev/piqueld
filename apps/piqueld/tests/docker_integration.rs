@@ -121,6 +121,28 @@ impl IsolatedDocker {
             .to_owned()
     }
 
+    /// The digest reference `reference` resolves to.
+    async fn resolve_image(&self, reference: &str) -> String {
+        self.docker
+            .resolve_image(reference)
+            .await
+            .expect("the image reference resolves")
+    }
+
+    /// A Bollard client of the same Engine, bypassing the adapter, at the
+    /// newest API version both support.
+    async fn raw(&self) -> bollard::Docker {
+        bollard::Docker::connect_with_unix(
+            self.socket.to_str().expect("the path is utf-8"),
+            120,
+            bollard::API_DEFAULT_VERSION,
+        )
+        .expect("connect with unix succeeds")
+        .negotiate_version()
+        .await
+        .expect("negotiating the API version succeeds")
+    }
+
     /// Builds an Alpine Dockerfile as `owner`, and checks its provenance
     /// names the Engine's platform, no builder, and the pinned base image.
     async fn assert_build_provenance(&self, owner: &InstanceId) {
@@ -160,28 +182,6 @@ impl IsolatedDocker {
             "{:?}",
             provenance.base_images
         );
-    }
-
-    /// The digest reference `reference` resolves to.
-    async fn resolve_image(&self, reference: &str) -> String {
-        self.docker
-            .resolve_image(reference)
-            .await
-            .expect("the image reference resolves")
-    }
-
-    /// A Bollard client of the same Engine, bypassing the adapter, at the
-    /// newest API version both support.
-    async fn raw(&self) -> bollard::Docker {
-        bollard::Docker::connect_with_unix(
-            self.socket.to_str().expect("the path is utf-8"),
-            120,
-            bollard::API_DEFAULT_VERSION,
-        )
-        .expect("connect with unix succeeds")
-        .negotiate_version()
-        .await
-        .expect("negotiating the API version succeeds")
     }
 
     /// Applies `request`'s plans until nothing is left to do: each environment

@@ -248,11 +248,8 @@ impl ControllerHarness {
 
     /// The `remove_secrets` actions of `environment` that ended as `kind`.
     async fn removals(&self, environment: &EnvironmentId, kind: &str) -> usize {
-        self.store
-            .events(Some(environment), None, 100)
+        self.events(environment)
             .await
-            .expect("the events list")
-            .items
             .iter()
             .filter(|event| {
                 event.phase == Some(piqueld_core::Phase::RemoveSecrets) && event.kind == kind
