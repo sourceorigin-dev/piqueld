@@ -77,10 +77,7 @@ impl WireError {
     /// a response becomes an [`ErrorResponse`] source (see [`Self::response`]).
     pub(super) fn sanitized(self, operation: &'static str) -> DockerError {
         match self.response() {
-            Ok(response) => DockerError::RequestSource {
-                operation,
-                source: Box::new(response.into()),
-            },
+            Ok(response) => DockerError::request(operation, response),
             Err(error) => error,
         }
     }
@@ -363,9 +360,11 @@ impl BollardDocker {
         let body = Limited::new(response.into_body(), LIMIT)
             .collect()
             .await
-            .map_err(|source| DockerError::RequestSource {
-                operation: "read Docker response",
-                source: Box::new(piqueld_core::BodyError::from(source).into()),
+            .map_err(|source| {
+                DockerError::request(
+                    "read Docker response",
+                    piqueld_core::BodyError::from(source),
+                )
             })?
             .to_bytes()
             .to_vec();
