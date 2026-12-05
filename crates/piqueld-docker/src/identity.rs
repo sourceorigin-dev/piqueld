@@ -5,7 +5,7 @@ use super::{
     DockerError, EnvironmentId, HashMap, INSTANCE_LABEL, ImageSource, MANAGED_LABEL, ResourceKind,
     SERVICE_LABEL, TryStreamExt, docker_resource_name, docker_resource_readable_prefix,
 };
-use piqueld_core::resource::LINK_LABEL;
+use piqueld_core::resource::{LINK_LABEL, label_flag_set};
 
 /// Label Swarm puts on every task container, naming its service's ID.
 pub(super) const SWARM_SERVICE_ID_LABEL: &str = "com.docker.swarm.service.id";
@@ -158,7 +158,7 @@ impl BollardDocker {
         let owned = application
             .zip(instance)
             .is_some_and(|(application, instance)| {
-                expected.get(MANAGED_LABEL).map(String::as_str) == Some("true")
+                label_flag_set(expected.get(MANAGED_LABEL).map(String::as_str))
                     && expected
                         .get(SERVICE_LABEL)
                         .is_none_or(|service| observed.get(SERVICE_LABEL) == Some(service))

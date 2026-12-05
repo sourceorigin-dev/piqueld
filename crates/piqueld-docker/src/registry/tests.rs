@@ -73,6 +73,14 @@ async fn deletes_by_digest_and_reports_why_the_registry_kept_an_image() {
         (response("404 Not Found", unknown), None),
         (response("404 Not Found", None), Some("404 Not Found")),
         (
+            with_body(
+                "404 Not Found",
+                "",
+                r#"{"errors":[{"code":{"MANIFEST_UNKNOWN":null},"message":"malformed"}]}"#,
+            ),
+            Some("404 Not Found"),
+        ),
+        (
             response("405 Method Not Allowed", disabled),
             Some("405 Method Not Allowed: The operation is unsupported."),
         ),

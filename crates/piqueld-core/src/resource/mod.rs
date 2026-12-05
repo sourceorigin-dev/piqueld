@@ -21,6 +21,12 @@ pub use resolution::*;
 use crate::manifest::ImageParts;
 use crate::names::validated_string;
 
+/// Whether a label's value, if it has one, is the flag `true`.
+#[must_use]
+pub fn label_flag_set(value: Option<&str>) -> bool {
+    value.and_then(|value| value.parse::<bool>().ok()) == Some(true)
+}
+
 /// The prefix of every label piqueld sets.
 pub const LABEL_PREFIX: &str = "io.piqueld.";
 /// Label marking a resource as managed by piqueld.

@@ -7,7 +7,7 @@ use utoipa::ToSchema;
 
 use super::{
     APPLICATION_LABEL, INSTANCE_LABEL, InstanceId, JOB_LABEL, MANAGED_LABEL, SERVICE_LABEL,
-    SPEC_HASH_LABEL, valid_sha256,
+    SPEC_HASH_LABEL, label_flag_set, valid_sha256,
 };
 use crate::{
     DockerNetworkName, EnvironmentId, JobName, ResourceKind, ServiceName, docker_resource_name,
@@ -69,7 +69,7 @@ impl Ownership {
     /// Whether `labels` carry the managed marker `"true"` and a valid
     /// `sha256:` spec hash, as every resource piqueld manages does.
     fn is_managed(labels: &BTreeMap<String, String>) -> bool {
-        labels.get(MANAGED_LABEL).map(String::as_str) == Some("true")
+        label_flag_set(labels.get(MANAGED_LABEL).map(String::as_str))
             && labels
                 .get(SPEC_HASH_LABEL)
                 .is_some_and(|hash| valid_sha256(hash))

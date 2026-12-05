@@ -1264,18 +1264,20 @@ impl EnvironmentRow {
             (None, None) => EnvironmentSource::Saved,
             (Some(_), Some(_)) => return Err(StoreError::Corrupt),
         };
-        let kind = match (self.kind.as_str(), source.branch()) {
-            ("environment", _) => EnvironmentKind::Environment,
-            ("preview", Some(branch)) => EnvironmentKind::Preview(Box::new(Preview {
-                branch: piqueld_core::GitBranch::parse(branch.branch())
-                    .map_err(StoreError::corrupt)?,
-                slot: self
-                    .preview_slot
-                    .map(PreviewSlot::parse)
-                    .transpose()
-                    .map_err(StoreError::corrupt)?,
-                slug: PreviewSlug::parse(self.name.as_str()).map_err(StoreError::corrupt)?,
-            })),
+        let kind = match (application::Kind::parse(&self.kind), source.branch()) {
+            (Some(application::Kind::Environment), _) => EnvironmentKind::Environment,
+            (Some(application::Kind::Preview), Some(branch)) => {
+                EnvironmentKind::Preview(Box::new(Preview {
+                    branch: piqueld_core::GitBranch::parse(branch.branch())
+                        .map_err(StoreError::corrupt)?,
+                    slot: self
+                        .preview_slot
+                        .map(PreviewSlot::parse)
+                        .transpose()
+                        .map_err(StoreError::corrupt)?,
+                    slug: PreviewSlug::parse(self.name.as_str()).map_err(StoreError::corrupt)?,
+                }))
+            }
             _ => return Err(StoreError::Corrupt),
         };
         Ok(EnvironmentView {
