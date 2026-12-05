@@ -8,6 +8,7 @@ use futures_util::TryStreamExt as _;
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::{Method, Request, StatusCode, body::Bytes, header};
 use hyper_util::rt::TokioIo;
+use piqueld_core::ErrorChain as _;
 use piqueld_core::wait;
 use std::time::Duration;
 use tokio::net::UnixStream;
@@ -130,7 +131,7 @@ impl WireError {
 
 /// Why a build has no build machine to run on.
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum ReachError {
+pub enum ReachError {
     /// The build machine is unreachable and the build must not run elsewhere.
     #[error(transparent)]
     Unavailable(#[from] super::BuilderUnavailable),
@@ -314,7 +315,7 @@ impl BollardDocker {
         let mut drivers = tokio::task::JoinSet::new();
         drivers.spawn(async move {
             if let Err(source) = connection.await {
-                tracing::debug!(error = ?source, "Docker connection driver failed");
+                tracing::debug!(error = %source.chain_line(), "Docker connection driver failed");
             }
         });
         let result = tokio::time::timeout_at(deadline, async {
@@ -583,7 +584,7 @@ impl BollardDocker {
             return Ok(Some(remote));
         };
         let local = when_unavailable == piqueld_core::build_machine::WhenUnavailable::Local;
-        tracing::warn!(error = ?unavailable, local, "the build machine is unreachable");
+        tracing::warn!(error = %unavailable.chain_line(), local, "the build machine is unreachable");
         if let Some(log) = log {
             let outcome = if local {
                 "WARN Building on this host instead, as build.unavailable allows"

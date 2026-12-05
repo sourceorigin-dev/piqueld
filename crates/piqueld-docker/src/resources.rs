@@ -19,7 +19,7 @@ const NETWORK_INSPECT_RETRY_DELAY: std::time::Duration = std::time::Duration::fr
 
 /// Why an image build failed.
 #[derive(Debug, thiserror::Error)]
-enum BuildError {
+pub enum BuildError {
     /// The Dockerfile or build context is not what its path says.
     #[error("Dockerfile must be a file and build context must be a directory")]
     Inputs,

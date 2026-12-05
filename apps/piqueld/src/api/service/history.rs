@@ -168,7 +168,9 @@ impl ApplicationService {
                     release.availability = Some(present.availability(release.release.sources()));
                 }
             }
-            Err(error) => tracing::warn!(?error, "release availability unknown"),
+            Err(error) => {
+                log_error!(WARN, error, "release availability unknown");
+            }
         }
     }
 

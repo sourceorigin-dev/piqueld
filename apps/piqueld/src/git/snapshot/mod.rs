@@ -270,7 +270,7 @@ impl Snapshots {
             && installed
             && let Err(error) = tokio::fs::remove_dir_all(&path).await
         {
-            tracing::warn!(?error, "removing a refused snapshot failed");
+            log_error!(WARN, error, "removing a refused snapshot failed");
         }
         accepted
     }
@@ -405,7 +405,7 @@ impl Staged {
         let bundle = bundle.to_str().ok_or(SnapshotError::Invalid("path"))?;
         let invalid = |reason| {
             move |error: CommandError| {
-                tracing::warn!(?error, reason, "snapshot bundle refused");
+                log_error!(WARN, error, reason, "snapshot bundle refused");
                 SnapshotError::Invalid(reason)
             }
         };

@@ -94,7 +94,7 @@ impl ApiError {
                 | StoreError::Corrupt
                 | StoreError::CorruptSource(_)
         ) {
-            tracing::error!(?error, "storage request failed");
+            log_error!(ERROR, error, "storage request failed");
         }
     }
 }
@@ -496,7 +496,17 @@ impl From<BoundaryError> for ApiError {
     fn from(value: BoundaryError) -> Self {
         let diagnostic = value.diagnostic();
         if !matches!(&value, BoundaryError::Store(_)) {
-            tracing::error!(error = ?value, "runtime boundary request failed");
+            let compile_errors = if let BoundaryError::Compilation(errors) = &value {
+                Some(errors)
+            } else {
+                None
+            };
+            log_error!(
+                ERROR,
+                value,
+                compile_errors = compile_errors.map(tracing::field::debug),
+                "runtime boundary request failed",
+            );
         }
         let mut error = match value {
             BoundaryError::Store(error) => error.into(),
@@ -659,7 +669,7 @@ impl From<ApplicationError> for ApiError {
                 "Effective host configuration is unavailable",
             ),
             ApplicationError::ManifestSerialization(error) => {
-                tracing::error!(?error, "serialize saved manifest");
+                log_error!(ERROR, error, "serialize saved manifest");
                 Self::new(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     ApiErrorCode::ManifestSerializationFailed,
@@ -729,7 +739,7 @@ impl From<crate::git::snapshot::SnapshotError> for ApiError {
                 message,
             ),
             SnapshotError::Internal(error) => {
-                tracing::error!(?error, "snapshot upload failed");
+                log_error!(ERROR, error, "snapshot upload failed");
                 Self::new(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     ApiErrorCode::SnapshotUnavailable,

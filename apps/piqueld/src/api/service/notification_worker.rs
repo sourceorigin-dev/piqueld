@@ -155,7 +155,7 @@ impl ApplicationService {
             }
             .await;
             if let Err(error) = result {
-                tracing::error!(?error, "observability sampling failed");
+                log_error!(ERROR, error, "observability sampling failed");
             }
         }
     }
@@ -174,7 +174,7 @@ impl ApplicationService {
                 result = self.deliver_next_notification() => result,
             };
             idle = !result.unwrap_or_else(|error| {
-                tracing::error!(error=?error, "notification delivery failed");
+                log_error!(ERROR, error, "notification delivery failed");
                 false
             });
         }
@@ -188,7 +188,7 @@ impl ApplicationService {
     /// doubling, at most an hour); one the receiver rejects fails for good.
     async fn deliver_next_notification(&self) -> Result<bool, StoreError> {
         if let Err(error) = self.store.process_notifications().await {
-            tracing::error!(error=?error, "notification event processing failed");
+            log_error!(ERROR, error, "notification event processing failed");
         }
         let Some((delivery, destination)) = self.store.claim_delivery().await? else {
             return Ok(false);

@@ -11,7 +11,6 @@ use super::{ProxyListener, Subcommand, Tailscaled};
 use axum::serve::{ListenerExt, TapIo};
 use piqueld_config::DaemonConfig;
 use piqueld_config::tailscale::{BackendState, PortUse};
-use piqueld_core::ErrorChain as _;
 use piqueld_core::api::TailnetStatus;
 use piqueld_core::wait;
 use std::{
@@ -348,7 +347,7 @@ impl Monitor {
         }
         .await;
         if let Err(error) = result {
-            tracing::warn!(error = %error.chain(), "failed to remove the tailnet HTTPS port");
+            log_error!(WARN, error, "failed to remove the tailnet HTTPS port");
         }
     }
 
@@ -389,7 +388,7 @@ impl Monitor {
         let state = match self.tailscaled.api.status().await {
             Ok(status) => Some(status.backend_state),
             Err(error) => {
-                tracing::warn!(error = %error.chain(), "tailnet status refresh failed");
+                log_error!(WARN, error, "tailnet status refresh failed");
                 None
             }
         };
@@ -399,7 +398,7 @@ impl Monitor {
                 false
             }
             Err(error) => {
-                tracing::warn!(error = %error.chain(), "tailnet certificate refresh failed");
+                log_error!(WARN, error, "tailnet certificate refresh failed");
                 true
             }
         };

@@ -1,0 +1,56 @@
+//! Tests of the free text an error log event records apart.
+use super::LoggedError as _;
+use crate::{api::ApplicationError, application::BoundaryError};
+use piqueld_core::{ErrorChain as _, ValidationError, ValidationErrors};
+use piqueld_docker::{BuildError, DockerError, command::LoggedCommand};
+use piqueld_store::StoreError;
+
+/// A failed command's stdout that prints the stderr label reads the same in
+/// the chain as the label printed on stderr, and stays apart in `output`,
+/// found past `BuildError`'s transparent variant.
+#[tokio::test]
+async fn output_keeps_each_stream_apart() {
+    let failed = async |stdout: &str, stderr: &str| {
+        let script = format!("printf '%s' '{stdout}'; printf '%s' '{stderr}' >&2; exit 128");
+        let error = LoggedCommand::run_recorded(
+            tokio::process::Command::new("sh").args(["-c", &script]),
+            "list Git branches",
+            None,
+        )
+        .await
+        .expect_err("the command fails");
+        DockerError::from(BuildError::Command(error))
+    };
+    let in_stdout = failed("notice\nstderr: hint", "fatal").await;
+    let in_stderr = failed("notice", "hint\nstderr: fatal").await;
+    assert_eq!(in_stdout.chain_line(), in_stderr.chain_line());
+    assert_eq!(
+        format!("{:?}", in_stdout.free_text().output),
+        r#"Some(Streams { stdout: "notice\nstderr: hint", stderr: "fatal" })"#
+    );
+    assert_eq!(
+        format!("{:?}", in_stderr.free_text().output),
+        r#"Some(Streams { stdout: "notice", stderr: "hint\nstderr: fatal" })"#
+    );
+}
+
+/// A field path that holds a message's text reads the same in the chain, and
+/// stays apart in `validation_errors`, found past three transparent variants.
+#[test]
+fn validation_errors_keep_each_record_apart() {
+    let invalid = |path: &str, message: &str| {
+        ApplicationError::Runtime(BoundaryError::Store(StoreError::Validation(
+            ValidationErrors(vec![ValidationError {
+                code: "template_invalid".to_owned(),
+                path: path.to_owned(),
+                message: message.to_owned(),
+            }]),
+        )))
+    };
+    let in_path = invalid("spec.services[0].environment.A: `bad", "broken");
+    let in_message = invalid("spec.services[0].environment.A", "`bad: broken");
+    assert_eq!(in_path.chain_line(), in_message.chain_line());
+    let records = |error: &ApplicationError| format!("{:?}", error.free_text().validation_errors);
+    assert_ne!(records(&in_path), records(&in_message));
+    assert!(records(&in_path).contains(r#"path: "spec.services[0].environment.A: `bad""#));
+}

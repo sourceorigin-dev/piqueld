@@ -143,7 +143,7 @@ impl TailnetLookup for Whois {
                 Ok(Some(peer))
             }
             Ok(Err(error)) => {
-                tracing::warn!(?error, %address, "could not identify tailnet peer");
+                log_error!(WARN, error, %address, "could not identify tailnet peer");
                 Ok(None)
             }
             Err(_) => {

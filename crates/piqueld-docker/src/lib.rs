@@ -104,7 +104,8 @@ pub use containers::{
     Workload,
 };
 mod engine;
-pub use engine::ErrorResponse;
+pub use engine::{ErrorResponse, ReachError};
+pub use resources::BuildError;
 mod exec;
 mod files;
 pub use exec::{Exec, ExecIo};

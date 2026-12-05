@@ -110,7 +110,7 @@ impl ExecSession {
             Err(_) => format!("Command stream in task {} failed", self.exec.task),
         };
         if let Err(error) = self.record(EventKind::CommandFinished, &message).await {
-            tracing::error!(?error, task = %self.exec.task, "could not record command completion");
+            log_error!(ERROR, error, task = %self.exec.task, "could not record command completion");
         }
         Ok(result?)
     }

@@ -130,7 +130,7 @@ impl<D: DockerApi> Controller<D> {
                 .checkout(repository, None)
                 .await
                 .map_err(|error| {
-                    tracing::error!(?error, "manifest repository fetch failed");
+                    log_error!(ERROR, error, "manifest repository fetch failed");
                     OperationError::ManifestFetchFailed(error)
                 })
         };
@@ -237,7 +237,7 @@ impl<D: DockerApi> Controller<D> {
             crate::git::Heads::list(&url)
                 .await
                 .map_err(|error| {
-                    tracing::error!(?error, "listing the tracked branch failed");
+                    log_error!(ERROR, error, "listing the tracked branch failed");
                     OperationError::ManifestFetchFailed(error)
                 })?
                 .head(tracked)
@@ -289,7 +289,7 @@ impl<D: DockerApi> Controller<D> {
             }
         })?;
         let unreadable = |error: std::io::Error| {
-            tracing::error!(?error, "repository file read failed");
+            log_error!(ERROR, error, "repository file read failed");
             OperationError::ManifestInput {
                 not_found: false,
                 source: error.into(),
@@ -314,7 +314,7 @@ impl<D: DockerApi> Controller<D> {
         relative: &str,
     ) -> Result<ApplicationManifest, OperationError> {
         let path = checkout.path(relative).await.map_err(|error| {
-            tracing::error!(?error, "manifest file lookup failed");
+            log_error!(ERROR, error, "manifest file lookup failed");
             OperationError::manifest_input(error)
         })?;
         let metadata = tokio::fs::metadata(&path)
@@ -327,7 +327,7 @@ impl<D: DockerApi> Controller<D> {
             return Err(OperationError::ManifestInvalid);
         }
         let contents = tokio::fs::read_to_string(&path).await.map_err(|error| {
-            tracing::error!(?error, "manifest read failed");
+            log_error!(ERROR, error, "manifest read failed");
             OperationError::manifest_input(error)
         })?;
         if path
@@ -364,7 +364,7 @@ impl<D: DockerApi> Controller<D> {
 
     /// Reports an invalid repository manifest.
     fn invalid_manifest(error: piqueld_core::ValidationErrors) -> OperationError {
-        tracing::error!(?error, "repository manifest validation failed");
+        log_error!(ERROR, error, "repository manifest validation failed");
         OperationError::ManifestInput {
             not_found: false,
             source: error.into(),

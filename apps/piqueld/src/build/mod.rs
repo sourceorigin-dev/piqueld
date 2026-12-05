@@ -345,7 +345,12 @@ impl Drop for BuildAttempt {
         let log = self.log.clone();
         tokio::spawn(async move {
             if let Err(error) = log.finish(&outcome).await {
-                tracing::error!(build_id=log.id,error=?error,"failed to record build completion; startup recovery will mark it interrupted");
+                log_error!(
+                    ERROR,
+                    error,
+                    build_id = log.id,
+                    "failed to record build completion; startup recovery will mark it interrupted",
+                );
             }
         });
     }

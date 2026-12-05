@@ -81,7 +81,11 @@ pub(super) async fn exec(
     let timing = state.connection_timing();
     Ok(upgrade
         .max_message_size(MAX_MESSAGE_BYTES)
-        .on_failed_upgrade(|error| tracing::warn!(?error, "exec connection upgrade failed"))
+        .on_failed_upgrade(|error: axum::Error| log_error!(
+            WARN,
+            error,
+            "exec connection upgrade failed",
+        ))
         .on_upgrade(move |socket| async move {
             let _admitted = admitted;
             let (mut writer, mut reader) = socket.split();

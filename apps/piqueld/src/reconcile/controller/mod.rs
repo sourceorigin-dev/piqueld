@@ -41,7 +41,9 @@ impl<D: DockerApi> Controller<D> {
         let duration_ms = started.elapsed().as_secs_f64() * 1_000.0;
         match &result {
             Ok(outcome) => tracing::info!(outcome, duration_ms, "operation execution completed"),
-            Err(error) => tracing::error!(?error, duration_ms, "operation journal update failed"),
+            Err(error) => {
+                log_error!(ERROR, error, duration_ms, "operation journal update failed");
+            }
         }
         result.map(|_| ())
     }
@@ -140,13 +142,13 @@ impl<D: DockerApi> Controller<D> {
                 }
             }
             Err(error) if operation.kind == OperationKind::Delete => {
-                tracing::warn!(code = error.code(), error = ?error, "deletion will be retried");
+                log_error!(WARN, error, code = error.code(), "deletion will be retried");
                 self.store
                     .record_operation_error(operation, &error.failure())
                     .await
             }
             Err(error) => {
-                tracing::error!(code = error.code(), error = ?error, "operation failed");
+                log_error!(ERROR, error, code = error.code(), "operation failed");
                 self.fail(operation, &error).await
             }
         };
@@ -180,7 +182,9 @@ impl<D: DockerApi> Controller<D> {
         let stopped = executed?;
         match pruned {
             Err(error) if operation.kind == OperationKind::Delete => return Err(error.into()),
-            Err(error) => tracing::warn!(?error, "removing unused service files failed"),
+            Err(error) => {
+                log_error!(WARN, error, "removing unused service files failed");
+            }
             Ok(()) => {}
         }
         if operation.kind == OperationKind::Delete {
@@ -593,7 +597,7 @@ impl<D: DockerApi> Controller<D> {
                 crate::application::BoundaryError::Store(error) => OperationError::from(error),
                 crate::application::BoundaryError::Runtime(error) => OperationError::from(error),
                 crate::application::BoundaryError::GitBuild(error) => {
-                    tracing::warn!(error = ?error, "Git source build failed");
+                    log_error!(WARN, error, "Git source build failed");
                     OperationError::GitBuildFailed(error)
                 }
                 crate::application::BoundaryError::ImageUnavailable(error) => *error,

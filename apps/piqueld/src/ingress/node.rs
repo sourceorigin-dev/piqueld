@@ -237,7 +237,7 @@ pub(super) async fn proxy_relay(
                 }
                 .await;
                 if let Err(error) = result {
-                    tracing::debug!(?error, %target, "PROXY relay connection ended");
+                    log_error!(DEBUG, error, %target, "PROXY relay connection ended");
                 }
             });
         }

@@ -96,11 +96,21 @@ impl Exported {
                 }
                 Ok(Err(error)) if !self.warned => {
                     self.warned = true;
-                    tracing::warn!(container = %self.container.name, ?error, "container output could not be exported; retrying");
+                    log_error!(
+                        WARN,
+                        error,
+                        container = %self.container.name,
+                        "container output could not be exported; retrying",
+                    );
                 }
                 Ok(Err(_)) => {}
                 Err(error) => {
-                    tracing::error!(container = %self.container.name, ?error, "container output follower failed");
+                    log_error!(
+                        ERROR,
+                        error,
+                        container = %self.container.name,
+                        "container output follower failed",
+                    );
                 }
             }
         }
@@ -177,9 +187,10 @@ impl ApplicationService {
             .container_cursors()
             .await
             .inspect_err(|error| {
-                tracing::error!(
-                    ?error,
-                    "container log cursors are unreadable; exporting from the present"
+                log_error!(
+                    ERROR,
+                    error,
+                    "container log cursors are unreadable; exporting from the present",
                 );
             })
             .unwrap_or_default();
@@ -253,7 +264,7 @@ impl ApplicationService {
                 continue;
             }
             if let Err(error) = self.discover(exports, discovery).await {
-                tracing::warn!(?error, "containers could not be listed for telemetry");
+                log_error!(WARN, error, "containers could not be listed for telemetry");
                 continue;
             }
             if !interval {
@@ -271,7 +282,7 @@ impl ApplicationService {
                     .collect(),
             };
             if let Err(error) = self.store.save_container_cursors(&cursors).await {
-                tracing::error!(?error, "container log cursors could not be saved");
+                log_error!(ERROR, error, "container log cursors could not be saved");
             }
         }
     }
@@ -390,7 +401,7 @@ impl ApplicationService {
                 Ok(Some(usage)) => usage,
                 Ok(None) => continue,
                 Err(error) => {
-                    tracing::debug!(container = %id, ?error, "container stats could not be read");
+                    log_error!(DEBUG, error, container = %id, "container stats could not be read");
                     continue;
                 }
             };

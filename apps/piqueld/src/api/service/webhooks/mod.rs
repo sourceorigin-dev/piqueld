@@ -67,7 +67,7 @@ impl Signature {
         match Self::of(secret, body) {
             Ok(expected) => openssl::memcmp::eq(&expected.0, &self.0),
             Err(error) => {
-                tracing::error!(?error, "webhook signature could not be computed");
+                log_error!(ERROR, error, "webhook signature could not be computed");
                 false
             }
         }
@@ -172,7 +172,7 @@ impl ApplicationService {
             .with_graceful_shutdown(cancellation.cancelled_owned())
             .await
         {
-            tracing::error!(?error, "webhook listener failed");
+            log_error!(ERROR, error, "webhook listener failed");
         }
     }
 

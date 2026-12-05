@@ -5,6 +5,7 @@
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::{Method, Request, StatusCode, body::Bytes};
 use hyper_util::rt::TokioIo;
+use piqueld_core::ErrorChain as _;
 use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
@@ -161,7 +162,7 @@ impl UnixHttp {
             let mut drivers = tokio::task::JoinSet::new();
             drivers.spawn(async move {
                 if let Err(error) = connection.await {
-                    tracing::debug!(?error, "local HTTP connection ended");
+                    tracing::debug!(error = %error.chain_line(), "local HTTP connection ended");
                 }
             });
             let bytes = value

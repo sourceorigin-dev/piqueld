@@ -334,7 +334,7 @@ impl<D: DockerApi> Controller<D> {
                 Ok(output.truncated)
             }
             Err(error) => {
-                tracing::warn!(error = ?error, job = %job.logical_name, "job output unavailable");
+                log_error!(WARN, error, job = %job.logical_name, "job output unavailable");
                 Self::note(log, &format!("job output unavailable: {error}")).await?;
                 Ok(false)
             }
@@ -383,7 +383,12 @@ impl<D: DockerApi> Controller<D> {
                 }
                 Ok(status) => return Ok(status),
                 Err(error) => {
-                    tracing::warn!(error = ?error, job = %job.logical_name, "job status check failed; retrying");
+                    log_error!(
+                        WARN,
+                        error,
+                        job = %job.logical_name,
+                        "job status check failed; retrying",
+                    );
                     failure = Some(error);
                 }
             }
@@ -451,7 +456,7 @@ impl<D: DockerApi> Controller<D> {
         if !pending.is_empty() {
             let _guard = self.mutations.lock().await;
             if let Err(error) = self.docker.prune_files(&ownership).await {
-                tracing::warn!(?error, "removing unused service files failed");
+                log_error!(WARN, error, "removing unused service files failed");
             }
         }
         Ok(())
@@ -461,7 +466,12 @@ impl<D: DockerApi> Controller<D> {
     /// leaves durable intent for subsequent scans, including after a restart.
     async fn remove_job_run(&self, operation: &Operation, ownership: &BTreeMap<String, String>) {
         if let Err(error) = self.stop_job_run(&operation.id, ownership).await {
-            tracing::warn!(error = ?error, operation = %operation.id, "job service removal failed; cleanup will be retried");
+            log_error!(
+                WARN,
+                error,
+                operation = %operation.id,
+                "job service removal failed; cleanup will be retried",
+            );
         }
     }
 

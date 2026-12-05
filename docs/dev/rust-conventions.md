@@ -31,7 +31,11 @@ uses `anyhow`, with `.context` on each step, as the standard's
 rule says. Don't drop a source with `map_err(|_| ...)` unless it could hold a
 secret, and say so in the reason of its
 `#[expect(clippy::map_err_ignore, reason = "...")]`.
-Log an error with `error = %error`, its `Display`, as the daemon does.
+Log an error with its causes on one line, as `error = %error.chain_line()`
+(`piqueld_core::ErrorChain`). The daemon logs one with
+`log_error!(WARN, error, …)`, which also records the free text the chain
+joins in its text apart, as `output` (a failed command's streams) and
+`validation_errors`.
 
 Every machine-readable code the API returns is a variant of
 `piqueld_core::ApiErrorCode`: the `code` of an error response, and those of

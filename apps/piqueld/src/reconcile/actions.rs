@@ -296,7 +296,7 @@ impl<D: DockerApi> Controller<D> {
             let error = match result {
                 Ok(()) => return Ok(()),
                 Err(error) if error.is_terminal() => {
-                    tracing::error!(error = ?error, "Docker operation rejected");
+                    log_error!(ERROR, error, "Docker operation rejected");
                     return Err(error.into());
                 }
                 Err(error) => error,
@@ -305,7 +305,7 @@ impl<D: DockerApi> Controller<D> {
             if !releasing {
                 failures += 1;
                 if failures == attempts {
-                    tracing::error!(error = ?error, "Docker operation failed after retries");
+                    log_error!(ERROR, error, "Docker operation failed after retries");
                     return Err(error.into());
                 }
             }
