@@ -55,9 +55,10 @@ const SOURCES: [&str; 8] = [
     "rust-toolchain.toml",
     CONFIG_FILE,
 ];
-/// Labels on each instance's engine, which let `prune` find what to delete.
+/// The label on an engine's container naming its worktree, by which `prune`
+/// finds the engines of removed worktrees and `clean` only removes its own.
 const WORKTREE_LABEL: &str = "io.piqueld.dev.worktree";
-/// The label on an engine's container naming its worktree.
+/// The label on an engine's container naming its data directory.
 const DATA_LABEL: &str = "io.piqueld.dev.data";
 /// The label on an engine's container naming its runtime directory.
 const RUNTIME_LABEL: &str = "io.piqueld.dev.runtime";
@@ -404,17 +405,28 @@ auto_initialize_swarm = true
     fn name_for(workspace: &Workspace) -> Result<String> {
         let main = workspace.worktrees()?.into_iter().next();
         let name = if main.as_deref() == Some(workspace.root()) {
-            "main".to_owned()
+            "main".into()
         } else {
             workspace
                 .root()
                 .file_name()
                 .context("the worktree has no directory name")?
                 .to_string_lossy()
-                .to_lowercase()
         };
+        let mut hasher = DefaultHasher::new();
+        workspace.root().hash(&mut hasher);
+        let hash = hasher.finish() & 0xffff_ffff;
+        Ok(format!("{}-{hash:08x}", Self::slug(&name))
+            .trim_start_matches('-')
+            .to_owned())
+    }
+
+    /// `name` in lower case, with each run of characters other than ASCII
+    /// letters and digits as one `-`, cut to 40 characters, without a
+    /// leading or trailing `-`: `My Worktree` becomes `my-worktree`.
+    fn slug(name: &str) -> String {
         let mut slug = String::new();
-        for character in name.chars() {
+        for character in name.to_lowercase().chars() {
             if character.is_ascii_alphanumeric() {
                 slug.push(character);
             } else if !slug.ends_with('-') {
@@ -422,12 +434,7 @@ auto_initialize_swarm = true
             }
         }
         slug.truncate(40);
-        let mut hasher = DefaultHasher::new();
-        workspace.root().hash(&mut hasher);
-        let hash = hasher.finish() & 0xffff_ffff;
-        Ok(format!("{}-{hash:08x}", slug.trim_matches('-'))
-            .trim_start_matches('-')
-            .to_owned())
+        slug.trim_matches('-').to_owned()
     }
 
     /// The lowest port from 7846 that nothing listens on and no other

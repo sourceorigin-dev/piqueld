@@ -179,7 +179,12 @@ impl Supervisor {
             self.running().is_none().then_some(())
         })
         .await
-        .context("the instance did not stop within 15 seconds")
+        .with_context(|| {
+            format!(
+                "the instance did not stop within {} seconds",
+                STOP_TIMEOUT.as_secs()
+            )
+        })
     }
 }
 

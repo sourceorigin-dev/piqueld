@@ -296,13 +296,19 @@ impl Engine {
                 format!("container {container} exited before {what} was ready")
             }
             Some(Err(error)) => return Err(error),
-            None => format!("{what} in container {container} was not ready within 60 seconds"),
+            None => format!(
+                "{what} in container {container} was not ready within {} seconds",
+                READY_TIMEOUT.as_secs()
+            ),
         };
         if tokio::time::timeout(LOGS_TIMEOUT, self.print_logs(container))
             .await
             .is_err()
         {
-            eprintln!("gave up reading the output of container {container} after 10 seconds");
+            eprintln!(
+                "gave up reading the output of container {container} after {} seconds",
+                LOGS_TIMEOUT.as_secs()
+            );
         }
         bail!("{failure}")
     }
