@@ -292,8 +292,9 @@ it are replaced on every deployment.
 Renaming an environment would change which `[spec.environments.<name>]` block
 applies, so piqueld refuses to rename an environment while the manifest it
 deploys (for a repository-backed environment, the one last fetched from its
-branch) has a block for its current or its new name (`environment_configured`). Remove
-the block, rename the environment, then add the block back under the new name.
+branch) has a block for its current or its new name (`environment_configured`), or
+while the saved manifest has one (`environment_declared`). See
+[renaming a declared environment](../applications/environments.md#rename-a-declared-environment).
 
 A rename never touches running services. When the configuration renders the
 changed name through `${{ env.name }}`, `${{ env.slug }}` or `${{ app.name }}`,
@@ -374,7 +375,7 @@ piqueld shows them in manifests and build history. Use service secrets for
 sensitive values. There is no automatic build backend detection, submodule or LFS
 setup, or publishing to a registry of your choice: a build machine pushes only to
 its build registry. Built images are labelled with the installation's
-identity, and [image cleanup](../../dev/architecture/docker-reconciliation.md#image-retention) removes
+identity, and [image cleanup](daemon-settings.md#images-section) removes
 the ones no environment runs, deploys, or keeps so their releases can be
 promoted again. Docker's build cache is
 reused and base images are refreshed with `--pull`. Builds record no provenance
@@ -485,9 +486,10 @@ applying it with `--deploy` is enough: staging follows `main`, and production
 receives what staging ran once you promote it.
 
 A declared environment's existence belongs to its block, so `piquelctl env
-create`, `env rename` (to or from a declared name) and `env delete` refuse it
-with `environment_declared`: remove the block first, then delete or
-rename the environment, as [variables](#variables) describes for a rename. When the block sets its source, `env source`,
+create` and `env delete` refuse it with `environment_declared`: remove the
+block first. `env rename` (to or from a declared name) refuses it with
+`environment_configured` or `environment_declared`; see
+[renaming a declared environment](../applications/environments.md#rename-a-declared-environment). When the block sets its source, `env source`,
 `env branch` and `env sync` refuse it too, and the dashboard shows them
 read-only. Other environments, including every environment of an application
 whose manifest declares none, keep these commands. Field edits configure
@@ -821,7 +823,7 @@ Promotion never happens automatically when the source deploys.
   they did when it was built (`release_incompatible`, see
   [Variables](#variables));
 - its images are present, or are registry images pulled again by digest
-  (`image_unavailable` otherwise); [image cleanup](../../dev/architecture/docker-reconciliation.md#image-retention)
+  (`image_unavailable` otherwise); [image cleanup](daemon-settings.md#images-section)
   is held off until the promotion is saved;
 - every secret the rendered release mounts is usable: stored secrets exist,
   their access list allows the environment, and their value wasn't discarded by

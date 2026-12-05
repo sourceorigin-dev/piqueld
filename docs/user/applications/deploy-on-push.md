@@ -260,14 +260,28 @@ connect the application and turn it on at once.
 
 An environment the manifest
 [declares](environments.md#declare-environments-in-the-manifest) opts in with
-`sync = true` in its block. To turn deploying on push on for the application,
-set `sync` in `[spec.manifest]` of a manifest you apply with
-`piquelctl app apply`:
+`sync = true` in its block.
+
+To turn deploying on push on for the application as you connect it, set
+`sync` in the `[spec.manifest]` of the
+[bootstrap manifest](#in-the-manifest):
 
 ```toml
 [spec.manifest]
+path = "infra/piqueld.toml"
 sync = { mode = "poll", interval_seconds = 120 }
+
+[spec.manifest.repository]
+url = "https://github.com/example/blog.git"
+branch = "main"
 ```
+
+> **Warning:** `piquelctl app apply` replaces the whole saved manifest. On an
+> application that already runs, the services the saved manifest held are
+> gone, and the next deployment runs only what the repository's file declares.
+> To turn deploying on push on for an existing application, use
+> [`app repository sync`](../reference/cli-commands.md#piquelctl-app-repository-sync)
+> instead, as [with piquelctl](#with-piquelctl-1) shows.
 
 piqueld ignores `[spec.manifest]` in the file it fetches from the repository.
 

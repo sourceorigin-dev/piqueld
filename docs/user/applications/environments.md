@@ -142,10 +142,8 @@ In the dashboard or with `piquelctl`, when the manifest doesn't declare
 environments yet, setting a value for one environment adds a block for every
 existing environment, which
 [declares](#declare-environments-in-the-manifest) them all. From then on,
-deleting or renaming them fails with `environment_declared`. Once an
-environment deploys a manifest with a block for it, renaming it fails with
-`environment_configured` instead: remove the block, rename the environment,
-then add the block back under the new name.
+deleting them fails with `environment_declared`, and renaming them takes
+[these steps](#rename-a-declared-environment).
 
 ### From the manifest
 
@@ -488,7 +486,9 @@ piquelctl env source blog production --tracking
 
 ## Rename an environment
 
-Renaming changes only the name: nothing is redeployed.
+Renaming changes only the name: nothing is redeployed. When the manifest
+renders the environment's name, such as through `${{ env.name }}`, the
+environment shows as not up to date until its next deployment.
 
 - **In the dashboard**, open the environment's **Settings** tab. In its
   **Environment** card, change **Environment name**, then select **Rename
@@ -500,10 +500,27 @@ Renaming changes only the name: nothing is redeployed.
   piquelctl env rename hello staging qa
   ```
 
+### Rename a declared environment
 
-A declared environment can't be renamed: renaming its block in the manifest
-declares a new environment and leaves the old one running. Remove its block,
-deploy, rename the environment, then add the block back under the new name.
+Renaming fails with `environment_configured` while the manifest the
+environment deploys has a `[spec.environments.<name>]` block for its old or
+its new name, and otherwise with `environment_declared` while the saved
+manifest has one. Renaming the block in the manifest doesn't rename the
+environment: it declares a new one and leaves the old one running.
+
+> **Warning:** until you add the block back, the environment runs without the
+> block's variables, visibility and rollback setting. If the block set
+> `branch`, `commit` or `promote_from`, the environment is back on its default
+> source.
+
+1. Remove the environment's block from the manifest.
+2. Make the environment deploy a manifest without the block:
+   - for one that deploys the saved manifest, saving it is enough;
+   - for one that follows a branch, push the removal and deploy it;
+   - for a promoted one, promote a release made without the block.
+3. Rename the environment, in the dashboard or with `piquelctl env rename`.
+4. Add the block back under the new name, then save, push and deploy, or
+   promote, as in step 2.
 
 ## Stop an environment
 

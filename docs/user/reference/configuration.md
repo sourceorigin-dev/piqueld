@@ -196,7 +196,7 @@ Images built on the host before piqueld tagged builds stay untagged, so
 deployments replace them. With a build machine, cleanup also deletes images
 from the build registry; see [cleaning up the
 registry](#cleaning-up-the-registry). See [image
-retention](../../dev/architecture/docker-reconciliation.md#image-retention).
+retention](daemon-settings.md#images-section).
 
 ## Local snapshots
 
