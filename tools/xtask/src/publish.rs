@@ -223,7 +223,7 @@ impl ShippedDashboard {
         for line in BufReader::new(stdout).lines() {
             let message: Message = serde_json::from_str(&line.context("read cargo's output")?)
                 .context("parse cargo's output")?;
-            if message.reason == "build-script-executed" && message.package_id == package_id {
+            if message.reason == Reason::BuildScriptExecuted && message.package_id == package_id {
                 out_dir = message.out_dir;
             }
         }
@@ -252,11 +252,28 @@ impl Drop for ShippedDashboard {
     }
 }
 
+/// What a Cargo JSON message reports, its `reason`.
+#[derive(Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+enum Reason {
+    /// A compiler diagnostic.
+    CompilerMessage,
+    /// A compiled target's files.
+    CompilerArtifact,
+    /// A build script ran.
+    BuildScriptExecuted,
+    /// The build finished.
+    BuildFinished,
+    /// A reason a later Cargo added.
+    #[serde(other)]
+    Unknown,
+}
+
 /// The fields of Cargo's JSON messages this reads.
 #[derive(Deserialize)]
 struct Message {
-    /// What the message reports, such as `build-script-executed`.
-    reason: String,
+    /// What the message reports.
+    reason: Reason,
     /// The package the message is about.
     #[serde(default)]
     package_id: String,

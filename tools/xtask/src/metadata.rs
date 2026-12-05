@@ -38,7 +38,50 @@ pub(crate) struct Dependency {
 #[derive(Deserialize)]
 pub(crate) struct Target {
     /// Such as `lib`, `rlib`, `bin` or `test`.
-    pub kind: Vec<String>,
+    pub kind: Vec<TargetKind>,
+}
+
+/// What a target builds, as `cargo metadata` names it.
+#[derive(Clone, Copy, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum TargetKind {
+    /// A library with the compiler's default crate type.
+    Lib,
+    /// A Rust static library.
+    Rlib,
+    /// A Rust dynamic library.
+    Dylib,
+    /// A C-compatible dynamic library.
+    Cdylib,
+    /// A C-compatible static library.
+    Staticlib,
+    /// A procedural macro.
+    ProcMacro,
+    /// A binary.
+    Bin,
+    /// An example.
+    Example,
+    /// An integration test.
+    Test,
+    /// A benchmark.
+    Bench,
+    /// A build script.
+    CustomBuild,
+}
+
+impl TargetKind {
+    /// Whether the target is a library of any crate type.
+    const fn is_library(self) -> bool {
+        match self {
+            Self::Lib
+            | Self::Rlib
+            | Self::Dylib
+            | Self::Cdylib
+            | Self::Staticlib
+            | Self::ProcMacro => true,
+            Self::Bin | Self::Example | Self::Test | Self::Bench | Self::CustomBuild => false,
+        }
+    }
 }
 
 impl Workspace {
@@ -67,11 +110,6 @@ impl Package {
         self.targets
             .iter()
             .flat_map(|target| &target.kind)
-            .any(|kind| {
-                matches!(
-                    kind.as_str(),
-                    "lib" | "rlib" | "dylib" | "cdylib" | "staticlib" | "proc-macro"
-                )
-            })
+            .any(|kind| kind.is_library())
     }
 }

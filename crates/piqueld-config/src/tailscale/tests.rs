@@ -30,6 +30,29 @@ async fn status_reads_the_node_without_its_peers() {
     assert_eq!(status.addresses().count(), 0);
 }
 
+/// A state `tailscaled` names reads as its variant, and one a later
+/// `tailscaled` adds keeps its spelling; both display as sent.
+#[test]
+fn backend_states_read_and_display_as_tailscaled_spells_them() {
+    for (sent, state) in [
+        ("NeedsMachineAuth", BackendState::NeedsMachineAuth),
+        ("Running", BackendState::Running),
+        ("Hibernating", BackendState::Unknown("Hibernating".into())),
+    ] {
+        let read: BackendState =
+            serde_json::from_value(serde_json::Value::from(sent)).expect("the state reads");
+        assert_eq!(read, state);
+        assert_eq!(read.to_string(), sent);
+    }
+}
+
+/// A state that isn't a string, such as an object naming one, is an error.
+#[test]
+fn backend_states_are_strings() {
+    let read = serde_json::from_str::<Status>(r#"{"BackendState":{"Running":null},"Self":null}"#);
+    assert!(read.is_err(), "{read:?}");
+}
+
 #[tokio::test]
 async fn whois_reads_users_and_treats_tagged_nodes_as_userless() {
     let fake = FakeLocalApi::serve(&[
