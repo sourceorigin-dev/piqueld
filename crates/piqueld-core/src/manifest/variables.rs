@@ -83,8 +83,7 @@ impl Template {
                     rest = after;
                 }
                 Marker::Open(after) => {
-                    let closed =
-                        Closed::try_from(after).map_err(|()| TemplateError::Unterminated)?;
+                    let closed = Closed::try_from(after)?;
                     if !text.is_empty() {
                         segments.push(Segment::Text(std::mem::take(&mut text)));
                     }
@@ -293,7 +292,7 @@ pub(super) fn echo(text: &str) -> String {
 /// A user-supplied map key as a path component, truncated to the 255-byte
 /// identifier bound so diagnostics stay small for oversized keys.
 fn path_key(key: &str) -> &str {
-    let mut end = key.len().min(255);
+    let mut end = key.len().min(super::validation::MAX_IDENTIFIER_BYTES);
     while !key.is_char_boundary(end) {
         end -= 1;
     }
@@ -1167,10 +1166,10 @@ struct Closed<'a> {
 }
 
 impl<'a> TryFrom<&'a str> for Closed<'a> {
-    type Error = ();
+    type Error = TemplateError;
 
-    fn try_from(after_open: &'a str) -> Result<Self, ()> {
-        let end = after_open.find(CLOSE).ok_or(())?;
+    fn try_from(after_open: &'a str) -> Result<Self, TemplateError> {
+        let end = after_open.find(CLOSE).ok_or(TemplateError::Unterminated)?;
         Ok(Self {
             inside: &after_open[..end],
             rest: &after_open[end + CLOSE.len()..],

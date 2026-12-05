@@ -1,5 +1,6 @@
 //! Validation of each service and job, and the variables, secret mounts, resources and health checks they declare.
 
+use super::super::files::inside;
 use super::super::variables::{Template, Typed};
 use super::super::{
     FileSource, HealthCheck, Job, ResourceLimits, SecretMount, Service, ServiceFile,
@@ -231,7 +232,7 @@ impl Service {
                 (piqueld_probe::CONTAINER_PATH, "health probe"),
                 (crate::resource::TELEMETRY_TARGET, "telemetry socket"),
             ] {
-                if mount.target == reserved || mount.target.starts_with(&format!("{reserved}/")) {
+                if mount.target == reserved || inside(&mount.target, reserved) {
                     errors.push(ValidationError::new(
                         ApiErrorCode::MountTargetUnsafe,
                         format!("{path}.target"),
