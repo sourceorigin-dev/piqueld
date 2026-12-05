@@ -199,9 +199,8 @@ impl<D: DockerApi> Controller<D> {
             }
             Box::pin(self.remove_preview_volumes(operation)).await?;
             let observed = self.docker.observe(&operation.environment_id).await?;
-            Box::pin(self.enforce_links(&operation.environment_id, &operation.id, &observed))
+            self.enforce_grants(&operation.environment_id, &operation.id, &observed)
                 .await?;
-            self.enforce_telemetry(&operation.environment_id).await?;
         }
         Ok(stopped)
     }
@@ -308,10 +307,7 @@ impl<D: DockerApi> Controller<D> {
         );
         let mut recorded: Option<Vec<StepKey>> = None;
         loop {
-            self.check_current(operation).await?;
-            if cancellation.is_cancelled() {
-                return Err(OperationError::Cancelled);
-            }
+            self.check_live(operation, cancellation).await?;
             if tokio::time::Instant::now() >= deadline {
                 return Err(OperationError::ConvergenceTimeout);
             }
@@ -568,18 +564,11 @@ impl<D: DockerApi> Controller<D> {
             return Err(StoreError::Corrupt.into());
         }
         let tracking = application.tracking()?;
-        let runtime = crate::application::ApplicationRuntime::new(
-            Arc::clone(&self.docker),
-            &self.store,
-            &self.sources,
-            Arc::new(tokio::sync::Notify::new()),
-            self.prepare_timeout,
-            self.images_lock(),
-            Arc::clone(&self.mutations),
-        )
-        .with_progress(Arc::clone(&self.store), operation.id.clone())
-        .with_build_priority(&application.environment.kind)
-        .with_rebuild(self.store.rebuild_requested(&operation.id).await?);
+        let runtime = self
+            .application_runtime(Arc::default())
+            .with_progress(Arc::clone(&self.store), operation.id.clone())
+            .with_build_priority(&application.environment.kind)
+            .with_rebuild(self.store.rebuild_requested(&operation.id).await?);
         let (manifest, snapshot) = Box::pin(self.deployment_manifest(operation, tracking)).await?;
         let runtime = runtime.with_snapshot(snapshot);
         let manifest =
@@ -618,6 +607,20 @@ impl<D: DockerApi> Controller<D> {
             .save_prepared(operation, &prepared)
             .await
             .map_err(OperationError::from)
+    }
+
+    /// Fails like [`Self::check_current`], then with `Cancelled` once
+    /// `cancellation` fires.
+    pub(super) async fn check_live(
+        &self,
+        operation: &Operation,
+        cancellation: &CancellationToken,
+    ) -> Result<(), OperationError> {
+        self.check_current(operation).await?;
+        if cancellation.is_cancelled() {
+            return Err(OperationError::Cancelled);
+        }
+        Ok(())
     }
 
     /// Fails with `Superseded` when a newer operation exists for the environment,

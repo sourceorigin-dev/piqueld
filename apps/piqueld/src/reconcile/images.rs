@@ -16,6 +16,7 @@ use tokio_util::sync::CancellationToken;
 
 /// Cleanup's schedule and state, and the lock that keeps it from removing an
 /// image an operation or promotion still uses.
+#[derive(Default)]
 pub(super) struct ImageRetention {
     /// Held shared by each running operation, from start to finish, and by
     /// each promotion and restore, from before it checks images until its
@@ -28,16 +29,6 @@ pub(super) struct ImageRetention {
     requested: Notify,
     /// The status reported to the API after each cleanup.
     status: watch::Sender<ImageStatus>,
-}
-
-impl Default for ImageRetention {
-    fn default() -> Self {
-        Self {
-            in_use: Arc::default(),
-            requested: Notify::new(),
-            status: watch::Sender::default(),
-        }
-    }
 }
 
 impl ImageRetention {
