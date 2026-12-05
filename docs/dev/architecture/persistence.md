@@ -126,5 +126,5 @@ raw SQL inside the transaction that records its version, with foreign keys
 enforced, so it must not start or commit a transaction itself, and
 `PRAGMA foreign_keys` has no effect there. Never edit or renumber a released
 migration's statements: databases that already applied it would not run it
-again. Work that needs the daemon, such as re-encrypting secrets or hashing
-releases, belongs in `Store::open`, after the migrations.
+again. Work a migration can't do in SQL belongs in Rust, in `Store::open` after the
+migrations.

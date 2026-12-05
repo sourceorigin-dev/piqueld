@@ -5,9 +5,9 @@ manages private overlay networks, named volumes, Swarm secrets and configs, and
 replicated services and jobs, verifies ownership before mutations, and retains
 environments' volumes on deletion (deleting a preview removes its own). Service
 updates run one task at a time and pause on failure. By default they are
-start-first, except for services that mount any volume read-write: those stop the
-old task before starting its replacement, so two tasks never write the same data
-directory, at the cost of a short downtime per rollout. A service's `rollout` block
+start-first, except for services that mount any volume read-write or receive
+telemetry: those stop the old task before starting its replacement, so two tasks
+never write the same data directory or listen on the same socket, at the cost of a short downtime per rollout. A service's `rollout` block
 can set the order and the monitor window explicitly; observed services whose
 order or monitor differs from the effective setting are updated with `rollout`
 drift. Tasks are pinned
@@ -16,17 +16,18 @@ to a subsequently joined node. Preparation, job starts, and resource creation or
 updates recheck the supported single-node topology; an unsupported topology blocks
 that work and is retried with backoff after the operator restores it. Observation
 and removals only need the local manager, so status, health, and deletion keep
-working if another node joins. Existing unpinned services acquire the constraint
-during their next reconciliation.
+working if another node joins. A service without the constraint gets it at its
+next reconciliation.
 
 The deployable unit is an environment of an application. Every environment
 deploys its application's saved manifest into its own network, services, and
 volumes, named and labelled after the environment ID (the ownership label key
-remains `io.piqueld.application`). Volumes are the exception to the naming:
+is `io.piqueld.application`). Volumes are the exception to the naming:
 the store binds each manifest volume name of an environment to a tracked
 volume when it saves a target (`Store::bind_volumes_on`), which rewrites the
-target's volume and mount names to that volume's Docker name, `piqueld-<volume
-ID>` for volumes created since tracking. A volume keeps the labels of the
+target's volume and mount names to that volume's Docker name: `piqueld-<volume ID>`
+(`DockerVolumeName::for_id`), or, for a volume Docker already held under the
+environment's derived name, that name (`DockerVolumeName::for_volume`). A volume keeps the labels of the
 environment that created it, since Docker can't relabel one, so its desired
 labels, which ownership checks compare, are that environment's. Observation
 lists every managed volume and returns those of other environments in
@@ -299,9 +300,7 @@ daemon, so images need no `wget`, shell, or C library:
 The daemon publishes the probe as a Swarm config named by its content and its
 installation, `piqueld-health-probe-<hash>`, and labelled with its instance ID,
 the first time it deploys a service with an HTTP check. Installations sharing a
-Docker Engine, such as development instances, each publish their own, so the
-first daemon release with instance-scoped probes rolls every service with an
-HTTP check once. Services mount it at `/run/piqueld/probe`, root-owned with mode `0555`,
+Docker Engine, such as development instances, each publish their own. Services mount it at `/run/piqueld/probe`, root-owned with mode `0555`,
 so Swarm itself stores and distributes it, and Docker still runs the check, so
 health still gates tasks and rollouts. A service whose check runs the probe
 without mounting this daemon's config at `/run/piqueld/probe`, that mounts any
@@ -310,17 +309,16 @@ registers as out-of-policy drift.
 
 The probe's command line is a stable contract that newer probes keep
 accepting. A daemon upgrade that changes the probe publishes a new config, and
-services move to it through a normal health-gated rollout, as do services
-whose HTTP checks earlier daemons pointed at `wget`. Image cleanup removes
-its installation's probe configs of other versions, and unlabelled ones older
-daemons published, that no service mounts any longer, in its current spec or
+services move to it through a normal health-gated rollout. Image cleanup removes
+its installation's probe configs of other versions, and probe configs with no
+instance label, that no service mounts any longer, in its current spec or
 in the previous one a rollback would restore; the current version's config and
 other installations' configs are always kept.
 
 Daemon builds compile the probe for the daemon architecture's
 `*-unknown-linux-musl` target with the size-optimised `probe` profile, since
 Swarm caps config size. `rust-toolchain.toml`, which rustup, `nix develop`, and
-the Nix packages all use, installs only `x86_64-unknown-linux-musl`; building on
+the Nix packages all use, installs `x86_64-unknown-linux-musl` as its only musl target; building on
 another architecture needs its musl target added.
 
 ## Service files
@@ -357,7 +355,7 @@ Git builds are labelled `io.piqueld.managed=true` and
 `io.piqueld.instance=<instance ID>`, the installation's identity. Image cleanup
 removes only images with both labels for its own installation, so development
 instances and other installations sharing the Docker Engine never lose images,
-and images built by hand or before these labels existed are left alone, as are
+and images without both labels, such as those built by hand, are left alone, as are
 pulled registry images. An image ID covers its labels, so they can't change
 under it; removal still rechecks them, then removes the image by ID, without
 force and without its untagged parents. Cleanup never runs a broad prune.
@@ -377,7 +375,8 @@ An image is kept while a retention root uses it:
 - each environment's and preview's latest deployment, in progress or retried
   with its prepared target until a newer one replaces it;
 - each environment's last `images.keep_deployments` successful deployments
-  (default 3), so their releases can be promoted again; previews keep none;
+  (default 3), so they can be restored or rolled back to, and their releases
+  promoted again; previews keep none;
 - what every environment that a
   [promoted environment](../../user/reference/manifest.md#promoted-environments)
   promotes from currently runs: the release `env promote` takes by default.
@@ -510,18 +509,6 @@ its collector creates there. The runtime policy accepts that one bind mount and
 user override, and the mount's source and the user are compared like any other
 field: a bind mount or user that differs from them is `telemetry` drift.
 
-## Security settings
-
-A service's [`security`](../../user/reference/manifest.md#security) settings
-become the Swarm container's `User`, `ReadOnly` with a `tmpfs` mount at
-`/tmp`, `CapabilityDrop: ["ALL"]` and `Privileges.NoNewPrivileges`. The runtime
-policy accepts only those shapes: a numeric user, a read-only root exactly
-when `/tmp` is in memory, all capabilities dropped or none, and no other
-privilege setting. Within them, observation reads the settings back and a
-difference is `security` drift. While a telemetry receiver's socket is
-mounted, the container's user is the receiver's and counts as `telemetry`
-instead; validation keeps receivers from setting a user.
-
 Like links, the mount is projected each time the target is planned, from the
 grant as it is now, and is never part of a prepared target. Granting or
 revoking telemetry runs a full scan right away, so the controller adds or
@@ -535,6 +522,18 @@ while the environment is granted, observed under the lock that service
 updates take. That covers revoked and deleted environments, and a renamed
 receiver's old directory once its service is removed. At startup, it removes
 those of environments that no longer exist.
+
+## Security settings
+
+A service's [`security`](../../user/reference/manifest.md#security) settings
+become the Swarm container's `User`, `ReadOnly` with a `tmpfs` mount at
+`/tmp`, `CapabilityDrop: ["ALL"]` and `Privileges.NoNewPrivileges`. The runtime
+policy accepts only those shapes: a numeric user, a read-only root exactly
+when `/tmp` is in memory, all capabilities dropped or none, and no other
+privilege setting. Within them, observation reads the settings back and a
+difference is `security` drift. While a telemetry receiver's socket is
+mounted, the container's user is the receiver's and counts as `telemetry`
+instead; validation keeps receivers from setting a user.
 
 ## Ingress coordination
 

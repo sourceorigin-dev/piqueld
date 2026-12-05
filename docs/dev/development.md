@@ -15,7 +15,8 @@ This watches the daemon, dashboard, and crate sources, the migrations, the
 Cargo manifests and build settings (`.cargo/config.toml`,
 `rust-toolchain.toml`), and `piqueld.local.toml` (hidden files aside),
 rebuilds the daemon with the
-embedded dashboard, and restarts it on every save. Stopping it gives the
+embedded dashboard, and restarts it on every save. Data and sessions survive
+a restart; passkey registrations and CLI logins in progress don't. Stopping it gives the
 daemon its graceful shutdown period before terminating any remaining processes.
 `just dev start` does the same in the background and returns once the instance
 is ready, printing its dashboard URL.

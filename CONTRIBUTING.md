@@ -18,9 +18,9 @@ to start with. Before working on a larger change, open an issue to discuss it.
   `feat(server): add docker swarm reconciliation`.
 - Keep pull requests small and focused: one change each. Stack dependent
   ones, each on the last.
-- A feature is reachable through the manifest, `piquelctl`, and the dashboard;
-  a change to one updates the others. Configuration changes also update the
-  NixOS module.
+- A feature reaches every [surface](docs/dev/surfaces.md) it applies to: the
+  manifest, the HTTP API, `piquelctl`, the dashboard, the daemon's
+  configuration and the documentation.
 - Update the documentation in the same pull request; see
   [changing the documentation](docs/dev/documentation.md).
 

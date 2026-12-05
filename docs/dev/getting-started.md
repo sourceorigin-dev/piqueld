@@ -13,27 +13,26 @@ Silicon Nix package.
 See [macOS support](../user/reference/cli.md#macos-support) for development and
 connecting to a Linux daemon. `just lint` also runs the standard's Dylint
 lints, which need `cargo-dylint` and `dylint-link` and their nightly; see
-[recipe notes](validation.md#recipe-notes). The full Linux validation command is:
+[recipe notes](validation.md#recipe-notes).
+
+Run CI's quick checks for what changed since `origin/main`:
 
 ```console
 just
 ```
 
-`just` formats sources, then checks lints, compilation, tests, documentation
-tests, dependency licenses, dependency boundaries, browser compilation, the
-Playwright browser tests (run `just setup-playwright` first), the
-[documentation](documentation.md#building-and-checking), and the freshness
-of the checked-in generated files: the OpenAPI specification, its client, the
-manifest and configuration JSON Schemas, the command and settings
-references, and the manual pages. It does not modify generated files. Regenerate them all in
-dependency order with:
+`just validate` runs every local check on the whole workspace, including the
+Playwright browser tests (run `just setup-playwright` first) and the
+freshness of the checked-in generated files. Neither modifies a file.
+Regenerate the generated files in dependency order with:
 
 ```console
 just generate
 ```
 
-See [automated validation](validation.md) for the CI jobs and
-[contract coverage](contract-coverage.md) for where tests live.
+See [automated validation](validation.md) for what each check runs and the CI
+jobs, [development instances](development.md) to run piqueld while you work,
+and [contract coverage](contract-coverage.md) for where tests live.
 
 Client generation is implemented in Rust with Progenitor. Ordinary Cargo builds
 use the checked-in client without compiling the generator. See

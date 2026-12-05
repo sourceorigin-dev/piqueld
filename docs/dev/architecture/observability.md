@@ -23,6 +23,8 @@ vocabulary.
 Operations store no phase of their own: `Operation.phase` and `resource` are
 read through the `operation_progress` view, from the latest event of the
 operation's current attempt that has a phase, found through a partial index.
+A failed operation uses the step its `operation_failed` event names, else its
+latest `action_failed`, and a requested operation has no phase.
 Plans are recorded with the phase of their coverage (`preparing` or
 `planning`) and, when blocked, the resource that blocks them; the manifest
 fetch and putting new routes in service are journaled actions, so every
@@ -285,7 +287,9 @@ the daemon settings; see [persistence](persistence.md#daemon-settings).
 
 Resource snapshots are cached for five seconds. They include process uptime,
 resident memory and CPU, DB/WAL sizes, available disk, retained event and
-diagnostic counts, retained build-output bytes, operation queues, and pending/failed deliveries. OS
+diagnostic counts, retained build-output bytes, operation queues, the age of
+the oldest queued operation and pending delivery, database writes waiting for
+their turn and how long writes waited, and pending/failed deliveries. OS
 measurements that are unavailable are null and omitted from exported metrics, not
 zero.
 These are current samples; piqueld does not persist a resource time series.
@@ -349,10 +353,10 @@ notification in an embed coloured by category, whose title starts with an
 emoji, such as `❌ Deployment failed · shop / production`: red ❌ for build
 and deployment failures and 🛑 for daemon failures, amber ⚠️ for service
 degradation, green ✅ for recoveries and 🚀 for deployments, 🔐 for security
-events, 🔄 for daemon starts and 🔔 for tests. Fields name the application,
+events, 🔄 for daemon starts, ⏪ for daemon rollbacks and 🔔 for tests. Fields name the application,
 environment or preview, and branch, with the cause and next step of a
 failure. The title links to the dashboard at `auth.public_url`: the
-diagnostic, else the environment or preview. Discord shows the event's time
+diagnostic, else the environment or preview, else the application. Discord shows the event's time
 in each reader's time zone; delivery and event IDs are left out.
 
 The outbox is durable and separate from runtime work. JSON payloads contain
@@ -361,7 +365,7 @@ The outbox is durable and separate from runtime work. JSON payloads contain
 `environment` and `branch` are null for daemon notifications and whose
 `preview` is a boolean, the category's `message` (or null), and the source
 `event`; test notifications have a null `category`.
-Version 1 payloads had neither `title` nor `subject`. Payloads are not signed. Every request
+Payloads are not signed. Every request
 carries `Idempotency-Key: <delivery_id>`; delivery is at least once, so receivers
 should deduplicate. Retries preserve that ID through restart and manual retry.
 
@@ -406,8 +410,8 @@ Endpoints cannot carry credentials or a path. Configuration is read at startup;
 restart after changing it.
 
 Every daemon record carries the resource attributes `service.name = piqueld`,
-`service.version`, and `service.instance.id`, the installation's ID (`instance_id`
-in `piquelctl status`).
+`service.version`, and `service.instance.id`, the installation's ID (the `instance` that
+`piquelctl status` prints, `instance_id` in its JSON).
 
 **Traces.** Each [operation](#history-and-diagnostics) is one trace: a root span
 `operation <kind>` from its creation until it finishes (just `operation`, from its
@@ -425,18 +429,9 @@ end; an operation retried later sends its root span again with its new end.
 API requests are spans too, named after their route, such as
 `GET /api/v1/environments/{id}`.
 
-**Metrics**, collected every 30 seconds with cumulative temporality:
-
-| Metric | Labels | Meaning |
-| --- | --- | --- |
-| `piqueld.deployments` | `application`, `environment`, `outcome` | Finished deployment attempts: `succeeded`, `failed`, `cancelled`, `superseded` |
-| `piqueld.deployment.duration` | same | Their duration in seconds, for attempts that started |
-| `piqueld.builds`, `piqueld.build.duration` | `application`, `environment`, `outcome` | Finished builds (`succeeded`, `failed`, `unknown`) and their duration |
-| `piqueld.operations` | `state` (`running`, `queued`) | Operation queue depth |
-| `piqueld.service.replicas` | `application`, `environment`, `service`, `state` (`desired`, `running`, `healthy`) | Replicas of every deployed service; health is `healthy` against `desired` |
-| `http.server.request.duration` | `http.request.method`, `http.route`, `http.response.status_code` | API latency in seconds |
-| `piqueld.access.denials` | | API requests refused for missing credentials or permission |
-| `piqueld.uptime`, `process.memory.usage`, `process.cpu.time`, `process.cpu.utilization`, `piqueld.database.size` (`file`), `piqueld.disk.available`, `piqueld.events`, `piqueld.diagnostics`, `piqueld.build_output.size`, `piqueld.notification.deliveries` (`state`) | | The [daemon statistics](#api-and-dashboard) |
+**Metrics** are collected every 30 seconds with cumulative temporality. The
+user guide's [table](../../user/operations/telemetry.md#what-piqueld-sends)
+lists each, from `apps/piqueld/src/telemetry/metrics.rs`.
 
 Prometheus translates the names, such as `piqueld_deployments_total` and
 `piqueld_deployment_duration_seconds`.

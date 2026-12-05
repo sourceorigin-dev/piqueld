@@ -1,90 +1,83 @@
 # Quickstart
 
-This is the smallest complete development workflow for a local Docker Engine.
-It assumes the Docker Unix socket is available to the current user and that
-the engine can run a single-node Swarm.
+This page walks you through deploying an application to your worktree's own
+piqueld, then deleting it. Every command runs in the worktree, against its
+[development instance](development.md), which has its own Docker engine.
 
-## Build and start
-
-```console
-just build
-mkdir -p -m 0700 /tmp/piqueld-dev-run
-just daemon-embedded --config examples/piqueld.toml
-```
-
-The example keeps its state in `/tmp/piqueld-dev` and its Unix API socket at
-`/tmp/piqueld-dev-run/piqueld.sock`. The daemon creates the data directory with
-mode `0700`; an existing directory must be private and owned by your user.
-The daemon's production default is
-`/etc/piqueld/config.toml`; use `--config` when running as a non-root
-developer.
-
-## Inspect and operate
-
-In a second terminal, open the first-account setup link and create an account
-with a passkey, then sign in. The daemon runs as your user, so over its socket
-the CLI also works without `login`, as the
-[host operator](../user/accounts/recovery.md#the-host-operator); `piquelctl sign-in-link`
-signs a browser in the same way, without a passkey. Over TCP, `login` is
-required:
+## Start the instance
 
 ```console
-just run --socket /tmp/piqueld-dev-run/piqueld.sock setup-link --open
-just run --socket /tmp/piqueld-dev-run/piqueld.sock login
-just run --socket /tmp/piqueld-dev-run/piqueld.sock status
-just run --url http://localhost:7845 login
-just run --url http://localhost:7845 status
-just run --socket /tmp/piqueld-dev-run/piqueld.sock app plan \
-  --file examples/basic-website.toml
-just run --socket /tmp/piqueld-dev-run/piqueld.sock app apply \
-  --file examples/basic-website.toml --deploy --yes
-just run --socket /tmp/piqueld-dev-run/piqueld.sock app show basic-website
+just dev start
 ```
 
-[`examples/basic-website.toml`](https://github.com/sourceorigin-dev/piqueld/blob/main/examples/basic-website.toml) runs one
-`nginx:alpine` replica with an HTTP health check.
+The first build compiles the daemon and the dashboard, which takes a few
+minutes. The command prints the dashboard's URL once the instance is ready.
 
-`status` reports the daemon version and `--json` produces the same structured
-result as the public API. `app apply` saves configuration; `app apply --deploy` also
-creates a deployment and waits for its operation. Add `--no-wait` to return after
-acceptance. Each explicit deployment prepares sources again and supersedes pending
-work. Use the same development socket for repair, source refresh, and history:
+The instance runs as your user, so `just ctl` acts as the
+[host operator](../user/accounts/recovery.md#the-host-operator) without
+signing in. To sign the browser in, open the link it prints:
 
 ```console
-just run --socket /tmp/piqueld-dev-run/piqueld.sock app reconcile basic-website --yes
-just run --socket /tmp/piqueld-dev-run/piqueld.sock app deploy basic-website --yes
-just run --socket /tmp/piqueld-dev-run/piqueld.sock event --app basic-website
+just ctl sign-in-link
 ```
 
-The application got one environment, `production`, with its own `env-…` ID. Add
-another with `piquelctl env create basic-website staging`; `app deploy`,
-`app reconcile`, and `app logs` then need an environment, so use
-`piquelctl env deploy basic-website staging`. A manifest can also
-[declare its environments](../user/reference/manifest.md#declared-environments).
-The [`piquelctl` reference](../user/reference/cli.md) covers field edits, secrets, previews, and
-promotion.
+## Deploy an application
 
-## Dashboard and cleanup
+1. Preview what the manifest would change:
 
-The development toolchain serves the dashboard through the running
-daemon, exactly like a deployment: run `just dev` instead of the commands
-above. It runs an isolated instance for the worktree, with its own Docker
-engine, on its own localhost port (see [development instances](development.md)). Give
-the first embedded build a moment to compile the dashboard, open the URL that
-`just dev wait` prints to inspect the overview, application list, and detail
-routes, and use `just ctl` instead of `just run --socket ...` for `piquelctl`;
-refresh after Rust or CSS changes. Any other daemon built with
-`--features embedded-ui` ships its own dashboard bundle inside the binary, as
-described in the [dashboard architecture](architecture/dashboard.md).
+   ```console
+   just ctl app plan --file examples/basic-website.toml
+   ```
 
-When finished, delete the application with its environments and note that
-their named volumes, if any, are retained (with several environments, add
-`--environments production,staging`):
+   [`examples/basic-website.toml`](https://github.com/sourceorigin-dev/piqueld/blob/main/examples/basic-website.toml)
+   runs one `nginx:alpine` replica with an HTTP health check.
+
+2. Save the manifest and deploy it:
+
+   ```console
+   just ctl app apply --file examples/basic-website.toml --deploy --yes
+   ```
+
+   The command waits until the deployment finishes. Without `--deploy`, it
+   only saves the manifest.
+
+3. Show the application and its `production` environment:
+
+   ```console
+   just ctl app show basic-website
+   ```
+
+The dashboard's URL shows the same application. After you edit the daemon or
+the dashboard, run `just dev wait`, then reload the page.
+
+## Operate it
+
+Deploy again, repair drift, and read the application's history:
 
 ```console
-just run --socket /tmp/piqueld-dev-run/piqueld.sock app delete basic-website --yes
+just ctl app deploy basic-website --yes
+just ctl app reconcile basic-website --yes
+just ctl event --app basic-website
 ```
 
-The retained named volumes are deliberate so deleting an application does not
-silently destroy its data. Remove them separately only after confirming that
-the data is no longer needed.
+Add a second environment and deploy it:
+
+```console
+just ctl env create basic-website staging
+just ctl env deploy basic-website staging --yes
+```
+
+With more than one environment, `app deploy`, `app reconcile` and `app logs`
+need one named. The [`piquelctl` reference](../user/reference/cli.md) covers
+the other commands, such as secrets, previews and promotion.
+
+## Clean up
+
+Delete the application and its environments:
+
+```console
+just ctl app delete basic-website --environments production,staging --yes
+```
+
+piqueld keeps the environments' named volumes, so deleting an application
+doesn't delete its data. Stop the instance with `just dev stop`.
