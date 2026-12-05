@@ -46,7 +46,8 @@ pub(super) async fn list(
 
 /// The mandatory non-negative `X-Expected-Generation` header of a secret
 /// change, which must occur once; `0` means the secret must not exist yet.
-/// Without it, the request fails with 400 `secret_generation_required`.
+/// Unless it occurs once as a non-negative integer, the request fails with
+/// 400 `secret_generation_required`.
 pub(super) struct ExpectedGeneration(i64);
 
 impl ExpectedGeneration {
