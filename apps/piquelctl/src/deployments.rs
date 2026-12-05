@@ -104,7 +104,10 @@ impl Deployed {
         }
         let snapshot = match origin {
             DeploymentOrigin::Local(snapshot) => Some(snapshot),
-            _ => None,
+            DeploymentOrigin::Build
+            | DeploymentOrigin::Promotion { .. }
+            | DeploymentOrigin::Release
+            | DeploymentOrigin::Restore { .. } => None,
         };
         Ok(Self {
             local: snapshot.is_some(),
@@ -178,7 +181,12 @@ fn not_found(environment: &EnvironmentView, id: &str) -> impl FnOnce(ClientError
             ErrorKind::Input,
             format!("deployment {id:?} of {} was not found", environment.name),
         ),
-        error => error.into(),
+        error @ (ClientError::Configuration { .. }
+        | ClientError::Endpoint { .. }
+        | ClientError::Transport { .. }
+        | ClientError::Api { .. }
+        | ClientError::Decode { .. }
+        | ClientError::TextDecode { .. }) => error.into(),
     }
 }
 

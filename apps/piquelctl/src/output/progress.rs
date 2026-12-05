@@ -128,7 +128,7 @@ impl Output {
     fn suspend<T>(&self, event: impl FnOnce() -> T) -> T {
         match &self.backend {
             Backend::Terminal(multi) => multi.suspend(event),
-            _ => event(),
+            Backend::Plain | Backend::Json | Backend::Hidden => event(),
         }
     }
 

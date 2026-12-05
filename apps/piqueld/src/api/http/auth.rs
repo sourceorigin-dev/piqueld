@@ -228,7 +228,11 @@ impl From<AuthError> for ApiError {
             ),
             AuthError::Store(source) => source.into(),
             AuthError::Denied(denied) => denied.into(),
-            error => {
+            error @ (AuthError::Encoding(_)
+            | AuthError::Random(_)
+            | AuthError::RemoveSetupLink(_)
+            | AuthError::ReadSetupLink { .. }
+            | AuthError::WriteSetupLink(_)) => {
                 tracing::error!(error = ?error, "authentication operation failed");
                 Self::new(
                     StatusCode::INTERNAL_SERVER_ERROR,

@@ -341,7 +341,7 @@ impl Ingress {
             _ if !converged => {
                 Desired::Pending("Waiting for the gateway to apply this daemon's configuration")
             }
-            wanted => wanted,
+            wanted @ (Desired::Records(_) | Desired::Pending(_) | Desired::Removed) => wanted,
         })
     }
 

@@ -426,7 +426,21 @@ impl Mutation {
             Self::SetTelemetry { .. } => {
                 Some(piqueld_core::access::GlobalPermission::TelemetryGrant)
             }
-            _ => None,
+            Self::Save { .. }
+            | Self::Edit { .. }
+            | Self::DeleteApplication { .. }
+            | Self::CreateEnvironment { .. }
+            | Self::SetBranch { .. }
+            | Self::Promotion(_)
+            | Self::RenameEnvironment { .. }
+            | Self::Deploy { .. }
+            | Self::Delete { .. }
+            | Self::Reconcile { .. }
+            | Self::Stop { .. }
+            | Self::Restore(_)
+            | Self::SetSync { .. }
+            | Self::Sync(_)
+            | Self::Preview(_) => None,
         }
     }
 
@@ -462,7 +476,19 @@ impl Mutation {
             Self::SetSync { enabled, .. } => {
                 *enabled && connection.is_some_and(RepositoryManifest::syncs)
             }
-            _ => false,
+            Self::DeleteApplication { .. }
+            | Self::CreateEnvironment { .. }
+            | Self::SetBranch { .. }
+            | Self::Promotion(_)
+            | Self::RenameEnvironment { .. }
+            | Self::Deploy { .. }
+            | Self::Delete { .. }
+            | Self::Reconcile { .. }
+            | Self::Stop { .. }
+            | Self::Restore(_)
+            | Self::Sync(_)
+            | Self::SetTelemetry { .. }
+            | Self::Preview(_) => false,
         }
     }
 

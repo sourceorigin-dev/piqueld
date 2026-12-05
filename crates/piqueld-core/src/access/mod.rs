@@ -83,7 +83,14 @@ impl AppPermission {
         match self {
             Self::PreviewsDeploy => Some(Self::Deploy),
             Self::PreviewsDelete => Some(Self::Delete),
-            _ => None,
+            Self::Read
+            | Self::Write
+            | Self::Deploy
+            | Self::Delete
+            | Self::SecretsWrite
+            | Self::LogsRead
+            | Self::Exec
+            | Self::EventsRead => None,
         }
     }
 
@@ -95,7 +102,15 @@ impl AppPermission {
     pub const fn on_previews(self) -> Option<Self> {
         match self {
             Self::LogsRead => Some(Self::PreviewsDeploy),
-            _ => None,
+            Self::Read
+            | Self::Write
+            | Self::Deploy
+            | Self::Delete
+            | Self::PreviewsDeploy
+            | Self::PreviewsDelete
+            | Self::SecretsWrite
+            | Self::Exec
+            | Self::EventsRead => None,
         }
     }
 
@@ -703,7 +718,15 @@ impl Grants {
                 AppPermission::Write => {
                     self.require(Permission::Global(GlobalPermission::AppsCreate))
                 }
-                permission => self.require(Permission::App(*permission)),
+                permission @ (AppPermission::Read
+                | AppPermission::Deploy
+                | AppPermission::Delete
+                | AppPermission::PreviewsDeploy
+                | AppPermission::PreviewsDelete
+                | AppPermission::SecretsWrite
+                | AppPermission::LogsRead
+                | AppPermission::Exec
+                | AppPermission::EventsRead) => self.require(Permission::App(*permission)),
             })
         };
         match target {

@@ -145,7 +145,9 @@ impl Store {
             Some(verifier) => cipher.verify(verifier).map(|()| KeyBinding::Matches),
             None if bound => match Self::probe_ciphertext_on(tx, Some(&cipher)).await? {
                 Ciphertext::Decrypts => Ok(KeyBinding::Matches),
-                _ => Err(KeyFailure::AuthenticationFailed.into()),
+                Ciphertext::None | Ciphertext::Undecryptable => {
+                    Err(KeyFailure::AuthenticationFailed.into())
+                }
             },
             None => Ok(KeyBinding::Unbound { present: true }),
         })

@@ -88,7 +88,7 @@ impl TimelineProgress {
                 bar.enable_steady_tick(SPINNER_TICK);
                 Some(bar)
             }
-            _ => None,
+            Backend::Plain | Backend::Json | Backend::Hidden => None,
         };
         Self {
             output,

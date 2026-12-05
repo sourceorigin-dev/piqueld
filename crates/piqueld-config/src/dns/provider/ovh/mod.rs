@@ -287,7 +287,7 @@ impl Provider for Ovh {
                 ));
             }
             Record::Cname { target, .. } => format!("{target}."),
-            record => record.content(),
+            record @ (Record::A(_) | Record::Aaaa(_) | Record::Txt(_)) => record.content(),
         };
         let subdomain = zone.relative(name);
         let records = format!("/domain/zone/{}/record", zone.id);

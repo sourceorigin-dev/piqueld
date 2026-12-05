@@ -90,7 +90,12 @@ impl ApplicationService {
     ) -> Result<AcceptedPromotion, ApplicationError> {
         match response {
             MutationResponse::Promotion(accepted) => Ok(accepted),
-            _ => Err(StoreError::Corrupt.into()),
+            MutationResponse::Saved(_)
+            | MutationResponse::Operation(_)
+            | MutationResponse::Environment(_)
+            | MutationResponse::Preview(_)
+            | MutationResponse::Deleted(_)
+            | MutationResponse::Synced(_) => Err(StoreError::Corrupt.into()),
         }
     }
 

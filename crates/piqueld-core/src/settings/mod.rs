@@ -50,7 +50,7 @@ impl Values {
                 },
                 nullable,
             },
-            other => other,
+            other @ (Values::Boolean | Values::Choice(_)) => other,
         }
     }
 

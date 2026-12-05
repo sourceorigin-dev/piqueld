@@ -82,6 +82,29 @@ pub enum DockerError {
 }
 
 impl DockerError {
+    /// The Docker operation that failed, when the error names one.
+    #[must_use]
+    pub fn failed_operation(&self) -> Option<&'static str> {
+        match self {
+            Self::Unavailable(operation)
+            | Self::ImageResolution(operation)
+            | Self::Request(operation)
+            | Self::Validation(operation)
+            | Self::UnavailableSource { operation, .. }
+            | Self::ImageResolutionSource { operation, .. }
+            | Self::RequestSource { operation, .. } => Some(operation),
+            Self::NetworkInUse(_) | Self::NetworkRemoving(_) => Some("delete network"),
+            Self::PortInUse(_) => Some("start container"),
+            Self::NotManager
+            | Self::IncompatibleSwarm
+            | Self::OwnershipConflict
+            | Self::ConfigurationConflict
+            | Self::SecretInUse(_)
+            | Self::BuilderUnavailable(_)
+            | Self::Registry(_) => None,
+        }
+    }
+
     /// Whether retrying within the current attempt cannot help: failures
     /// diagnostic policy never retries, and Swarm topology failures, which
     /// don't recover within a request's short backoff; the operation's own

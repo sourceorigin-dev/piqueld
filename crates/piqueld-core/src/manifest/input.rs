@@ -406,7 +406,7 @@ impl Variable {
             {
                 format!("\"{text}\"")
             }
-            value => value.to_string(),
+            value @ (Self::Boolean(_) | Self::Integer(_) | Self::String(_)) => value.to_string(),
         }
     }
 }

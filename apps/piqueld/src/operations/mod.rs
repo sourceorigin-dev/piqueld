@@ -394,21 +394,7 @@ impl OperationError {
                 break;
             };
             if let Some(error) = error.downcast_ref::<piqueld_docker::DockerError>() {
-                use piqueld_docker::DockerError;
-                let operation = match error {
-                    DockerError::Unavailable(operation)
-                    | DockerError::ImageResolution(operation)
-                    | DockerError::Request(operation)
-                    | DockerError::Validation(operation)
-                    | DockerError::UnavailableSource { operation, .. }
-                    | DockerError::ImageResolutionSource { operation, .. }
-                    | DockerError::RequestSource { operation, .. } => Some(*operation),
-                    DockerError::NetworkInUse(_) | DockerError::NetworkRemoving(_) => {
-                        Some("delete network")
-                    }
-                    DockerError::PortInUse(_) => Some("start container"),
-                    _ => None,
-                };
+                let operation = error.failed_operation();
                 if let Some(operation) = operation {
                     diagnostic
                         .causes
@@ -514,7 +500,10 @@ impl crate::application::BoundaryError {
         };
         let source: &(dyn std::error::Error + 'static) = match self {
             Self::GitBuild(error) => error,
-            _ => self,
+            Self::Runtime(_)
+            | Self::Store(_)
+            | Self::Compilation(_)
+            | Self::ImageUnavailable(_) => self,
         };
         let mut diagnostic = OperationError::diagnostic_from(code, summary, source);
         if let Self::Compilation(errors) = self {

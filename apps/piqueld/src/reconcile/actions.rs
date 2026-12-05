@@ -90,7 +90,15 @@ impl<D: DockerApi> Controller<D> {
                 self.wait_service(operation, service, wait, cancellation, deadline)
                     .await
             }
-            _ => Ok(()),
+            ActionKind::BuildGit { .. }
+            | ActionKind::ResolveImage { .. }
+            | ActionKind::EnsureNetwork { .. }
+            | ActionKind::EnsureVolume { .. }
+            | ActionKind::EnsureService { .. }
+            | ActionKind::RemoveService { .. }
+            | ActionKind::RemoveNetwork { .. }
+            | ActionKind::RetainVolume { .. }
+            | ActionKind::RunJob { .. } => Ok(()),
         };
         let result = self.close_action(&journal, result).await;
         tracing::debug!(
@@ -228,7 +236,14 @@ impl<D: DockerApi> Controller<D> {
             }
             ActionKind::RemoveService { name } => self.docker.remove_service(name, ownership).await,
             ActionKind::RemoveNetwork { name } => self.docker.remove_network(name, ownership).await,
-            _ => Err(DockerError::Validation("execute a non-mutating action")),
+            ActionKind::BuildGit { .. }
+            | ActionKind::ResolveImage { .. }
+            | ActionKind::WaitForService { .. }
+            | ActionKind::WaitForServiceRemoval { .. }
+            | ActionKind::RetainVolume { .. }
+            | ActionKind::RunJob { .. } => {
+                Err(DockerError::Validation("execute a non-mutating action"))
+            }
         }
     }
 

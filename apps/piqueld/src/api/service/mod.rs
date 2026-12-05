@@ -549,7 +549,21 @@ impl ApplicationService {
         let stops = matches!(mutation, Mutation::Stop { .. });
         let started = match &mutation {
             Mutation::Reconcile { id } => Some(id.clone()),
-            _ => None,
+            Mutation::Save { .. }
+            | Mutation::Edit { .. }
+            | Mutation::DeleteApplication { .. }
+            | Mutation::CreateEnvironment { .. }
+            | Mutation::SetBranch { .. }
+            | Mutation::Promotion(_)
+            | Mutation::RenameEnvironment { .. }
+            | Mutation::Deploy { .. }
+            | Mutation::Delete { .. }
+            | Mutation::Stop { .. }
+            | Mutation::Restore(_)
+            | Mutation::SetSync { .. }
+            | Mutation::Sync(_)
+            | Mutation::SetTelemetry { .. }
+            | Mutation::Preview(_) => None,
         };
         let (response, wake) =
             Box::pin(

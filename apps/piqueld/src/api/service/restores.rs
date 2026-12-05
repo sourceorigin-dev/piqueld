@@ -48,7 +48,12 @@ impl ApplicationService {
     fn restore_response(response: MutationResponse) -> Result<AcceptedOperation, ApplicationError> {
         match response {
             MutationResponse::Operation(accepted) => Ok(accepted),
-            _ => Err(StoreError::Corrupt.into()),
+            MutationResponse::Saved(_)
+            | MutationResponse::Environment(_)
+            | MutationResponse::Promotion(_)
+            | MutationResponse::Preview(_)
+            | MutationResponse::Deleted(_)
+            | MutationResponse::Synced(_) => Err(StoreError::Corrupt.into()),
         }
     }
 }

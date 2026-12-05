@@ -64,7 +64,9 @@ impl ApplicationHealth {
             ApplicationState::Ready => Self::Converged,
             ApplicationState::Degraded => Self::Degraded,
             ApplicationState::Failed => Self::Failed,
-            _ => Self::Pending,
+            ApplicationState::Pending
+            | ApplicationState::Deploying
+            | ApplicationState::Deleting => Self::Pending,
         }
     }
 

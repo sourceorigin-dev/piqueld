@@ -65,7 +65,16 @@ impl BollardDocker {
                 reason,
             }),
             TaskState::Rejected => Some(TaskDiagnostic::Rejected { reason }),
-            _ => None,
+            TaskState::New
+            | TaskState::Pending
+            | TaskState::Assigned
+            | TaskState::Accepted
+            | TaskState::Preparing
+            | TaskState::Starting
+            | TaskState::Running
+            | TaskState::Complete
+            | TaskState::Shutdown
+            | TaskState::Unknown => None,
         };
         ObservedTask {
             state,

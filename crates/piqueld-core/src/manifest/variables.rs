@@ -909,7 +909,7 @@ impl ApplicationSpec {
                         "vars.{name} is not declared in [spec.variables], any [spec.environments.<name>.variables], or [spec.previews.variables]"
                     ),
                 )),
-                reference => reference.unavailable(repository),
+                reference @ (Reference::Variable(_) | Reference::System(_)) => reference.unavailable(repository),
             });
         });
     }

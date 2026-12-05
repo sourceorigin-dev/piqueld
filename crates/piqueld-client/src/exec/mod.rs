@@ -76,7 +76,9 @@ impl ExecWriter {
                 }
                 Ok(())
             }
-            frame => self.0.send(&frame.encode()).await,
+            frame @ (ExecInput::CloseStdin | ExecInput::Resize(_)) => {
+                self.0.send(&frame.encode()).await
+            }
         }
     }
 }

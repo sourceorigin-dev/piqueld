@@ -127,7 +127,7 @@ impl Identity {
                 operator,
                 session: None,
             } => Some(*operator),
-            _ => None,
+            Credential::Account { .. } | Credential::Operator { .. } => None,
         }
     }
     /// Class of the credential: host operator sessions are browser sessions.
@@ -186,7 +186,9 @@ impl Identity {
     pub fn caller(&self) -> Result<Caller<'_>> {
         match self.actor() {
             Actor::Account(caller) => Ok(caller),
-            _ => Err(AuthError::Invalid(NOT_AN_ACCOUNT)),
+            Actor::Daemon | Actor::Operator { .. } | Actor::System(_) => {
+                Err(AuthError::Invalid(NOT_AN_ACCOUNT))
+            }
         }
     }
 }

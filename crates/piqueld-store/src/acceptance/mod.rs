@@ -368,7 +368,22 @@ impl Store {
                 },
                 force,
             ),
-            mutation => Self::fingerprint(mutation, force),
+            mutation @ (Mutation::Save { .. }
+            | Mutation::Edit { .. }
+            | Mutation::DeleteApplication { .. }
+            | Mutation::CreateEnvironment { .. }
+            | Mutation::SetBranch { .. }
+            | Mutation::Promotion(_)
+            | Mutation::RenameEnvironment { .. }
+            | Mutation::Deploy { .. }
+            | Mutation::Delete { .. }
+            | Mutation::Reconcile { .. }
+            | Mutation::Stop { .. }
+            | Mutation::Restore(_)
+            | Mutation::SetSync { .. }
+            | Mutation::Sync(_)
+            | Mutation::SetTelemetry { .. }
+            | Mutation::Preview(_)) => Self::fingerprint(mutation, force),
         }
     }
 
@@ -851,7 +866,22 @@ impl Store {
                 Some(name.as_str())
             }
             ApplicationEdit::AddService(service) => Some(service.name.as_str()),
-            _ => None,
+            ApplicationEdit::Name(_)
+            | ApplicationEdit::Repository(_)
+            | ApplicationEdit::RepositoryUrl(_)
+            | ApplicationEdit::RepositoryPath(_)
+            | ApplicationEdit::RepositorySync(_)
+            | ApplicationEdit::AddVolume(_)
+            | ApplicationEdit::Volumes(_)
+            | ApplicationEdit::Routes(_)
+            | ApplicationEdit::Jobs(_)
+            | ApplicationEdit::GeneratedSecrets(_)
+            | ApplicationEdit::Exports(_)
+            | ApplicationEdit::Imports(_)
+            | ApplicationEdit::RemoveVolume(_)
+            | ApplicationEdit::Variables(_)
+            | ApplicationEdit::EnvironmentVisibility { .. }
+            | ApplicationEdit::EnvironmentRollback { .. } => None,
         };
         let (mut saved, changed) = if let ApplicationEdit::Name(name) = edit {
             Self::rename_on(tx, current, name, now).await?

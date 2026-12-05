@@ -98,7 +98,12 @@ impl UnixHttpError {
     pub fn response(&self) -> Option<&ResponseError> {
         match self {
             Self::Response(error) => Some(error),
-            _ => None,
+            UnixHttpError::Connect { .. }
+            | UnixHttpError::Exchange(_)
+            | UnixHttpError::Encode(_)
+            | UnixHttpError::Request(_)
+            | UnixHttpError::Body { .. }
+            | UnixHttpError::Timeout { .. } => None,
         }
     }
 }
