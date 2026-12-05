@@ -11,6 +11,7 @@ use crate::{
     support::{self, TerminalMode},
 };
 use clap::Args;
+use futures_util::future::OptionFuture;
 use http::StatusCode;
 use piqueld_client::{
     ApplicationView, Client, ClientError, EnvironmentView, ServiceName,
@@ -142,10 +143,6 @@ async fn write(target: &mut (impl AsyncWrite + Unpin), data: &[u8]) -> Result<()
 /// stops accepting input or there is nothing left to forward.
 /// # Errors
 /// Returns a failure to read standard input.
-#[expect(
-    clippy::expect_used,
-    reason = "`select!` polls each branch only while its source is `Some`."
-)]
 async fn forward(
     mut input: ExecWriter,
     mut stdin: Option<mpsc::Receiver<std::io::Result<Vec<u8>>>>,
@@ -153,7 +150,7 @@ async fn forward(
 ) -> Result<()> {
     loop {
         let frame = tokio::select! {
-            chunk = async { stdin.as_mut().expect("select polls this branch only when stdin is Some").recv().await }, if stdin.is_some() => {
+            Some(chunk) = OptionFuture::from(stdin.as_mut().map(mpsc::Receiver::recv)) => {
                 match chunk {
                     Some(Ok(data)) => ExecInput::Stdin(data),
                     Some(Err(error)) => return Err(local_error("read standard input", &error)),
@@ -163,7 +160,7 @@ async fn forward(
                     }
                 }
             }
-            Some(()) = async { resizes.as_mut().expect("select polls this branch only when resizes is Some").recv().await }, if resizes.is_some() => match RawTerminal::size() {
+            Some(Some(())) = OptionFuture::from(resizes.as_mut().map(Signal::recv)) => match RawTerminal::size() {
                 Ok(size) => ExecInput::Resize(size),
                 Err(_) => continue,
             },
