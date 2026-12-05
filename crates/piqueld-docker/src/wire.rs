@@ -33,17 +33,63 @@ pub(crate) struct LoopbackUrl {
     pub(crate) path: String,
 }
 
-impl std::str::FromStr for LoopbackUrl {
-    type Err = ();
-
-    fn from_str(url: &str) -> Result<Self, ()> {
-        let url = url.strip_prefix("http://127.0.0.1:").ok_or(())?;
+impl LoopbackUrl {
+    /// Reads `url`, or `None` when it isn't such a URL.
+    pub(crate) fn parse(url: &str) -> Option<Self> {
+        let url = url.strip_prefix("http://127.0.0.1:")?;
         let (port, path) = url
             .split_once('/')
             .map_or((url, "/"), |(port, _)| (port, &url[port.len()..]));
-        Ok(Self {
-            port: port.parse().map_err(|_error| ())?,
+        Some(Self {
+            port: port.parse().ok()?,
             path: path.into(),
         })
+    }
+}
+
+/// What an Engine error response says went wrong, where piqueld acts on it.
+/// Docker gives these only as message text, with no typed kind.
+#[derive(Debug, Eq, PartialEq)]
+pub(crate) enum Refusal {
+    /// 400 `… is in use by task …`: a task still uses the network.
+    InUseByTask,
+    /// 400 `… is in use by …`: something else still uses the resource, such
+    /// as the service that mounts a secret.
+    InUse,
+    /// 500 `network … not found`: Swarm is still removing the network.
+    NetworkNotFound,
+    /// 500 `rpc error: code = Unknown desc = update out of sequence`: the
+    /// service changed since its version was read.
+    OutOfSequence,
+    /// Any other failure.
+    Other,
+}
+
+impl Refusal {
+    /// Reads Docker's HTTP `status` and error `message`.
+    pub(crate) fn parse(status: u16, message: &str) -> Self {
+        match status {
+            400 if message.contains("is in use by task") => Self::InUseByTask,
+            400 if message.contains("is in use by") => Self::InUse,
+            500 if message.starts_with("network ") && message.ends_with(" not found") => {
+                Self::NetworkNotFound
+            }
+            500 if message == "rpc error: code = Unknown desc = update out of sequence" => {
+                Self::OutOfSequence
+            }
+            _ => Self::Other,
+        }
+    }
+}
+
+impl From<&bollard::errors::Error> for Refusal {
+    fn from(error: &bollard::errors::Error) -> Self {
+        match error {
+            bollard::errors::Error::DockerResponseServerError {
+                status_code,
+                message,
+            } => Self::parse(*status_code, message),
+            _ => Self::Other,
+        }
     }
 }

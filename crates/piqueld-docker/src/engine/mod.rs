@@ -4,6 +4,7 @@ use super::{
     Arc, BollardDocker, BollardResult, Docker, DockerError, ListNodesOptions, Path, ResourceKind,
     ServiceSpec,
 };
+use crate::wire::Refusal;
 use futures_util::TryStreamExt as _;
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::{Method, Request, StatusCode, body::Bytes, header};
@@ -491,24 +492,17 @@ impl BollardDocker {
 
     /// Returns whether Docker reported the one transient update conflict that
     /// is safe for the caller to retry with a refreshed service version.
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            string_literal_logic,
-            reason = "Docker reports this conflict only as message text, with no typed kind"
-        )
-    )]
     fn update_out_of_sequence(error: &WireError) -> bool {
         let WireError::Response { status, body, .. } = error else {
             return false;
         };
-        *status == StatusCode::INTERNAL_SERVER_ERROR
-            && serde_json::from_slice::<serde_json::Value>(body)
-                .ok()
-                .and_then(|value| value.get("message")?.as_str().map(str::to_owned))
-                .is_some_and(|message| {
-                    message == "rpc error: code = Unknown desc = update out of sequence"
-                })
+        serde_json::from_slice::<serde_json::Value>(body)
+            .ok()
+            .and_then(|value| {
+                let message = value.get("message")?.as_str()?;
+                Some(Refusal::parse(status.as_u16(), message))
+            })
+            == Some(Refusal::OutOfSequence)
     }
 
     /// Renames the health-check key in either a service spec or a service response.
