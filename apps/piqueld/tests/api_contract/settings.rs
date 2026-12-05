@@ -7,11 +7,7 @@ use super::*;
 #[tokio::test]
 async fn settings_change_and_reset_unless_unknown_unavailable_or_out_of_range() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
-    let store = Arc::new(
-        Store::open_unsynced(database(&temp))
-            .await
-            .expect("the store opens"),
-    );
+    let store = open_store(&temp).await;
     let (_runtime, state) =
         contract_state(&temp, Arc::clone(&store), &DaemonConfig::default()).await;
     let server = Server::tcp(state.router(FakeAuth)).await;
@@ -67,11 +63,7 @@ async fn settings_change_and_reset_unless_unknown_unavailable_or_out_of_range() 
 #[tokio::test]
 async fn a_configured_setting_is_refused_with_its_source() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
-    let store = Arc::new(
-        Store::open_unsynced(database(&temp))
-            .await
-            .expect("the store opens"),
-    );
+    let store = open_store(&temp).await;
     let config = DaemonConfig::from_toml("[settings.retention]\nevent_days = 30")
         .expect("the configuration parses");
     let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;

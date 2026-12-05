@@ -365,9 +365,7 @@ async fn tcp_rejects_untrusted_authorities() {
 async fn tcp_login_uses_canonical_origin_behind_https_proxy() {
     let temp = TempDir::new().expect("the tempdir opens");
     let state = state(&temp).await;
-    let store = Store::open_unsynced(database(&temp))
-        .await
-        .expect("the store opens");
+    let store = open_store(&temp).await;
     let origin = "https://daemon.example.ts.net:8443";
     let auth = piqueld::auth::Auth::new(&store, origin).expect("auth builds");
     let server = Server::tcp(state.web_router_with_hosts(
