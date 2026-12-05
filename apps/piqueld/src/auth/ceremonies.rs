@@ -2,10 +2,10 @@
 //! exact origin/RP binding, and server-side single-use ceremony state.
 use super::{
     Auth, AuthError, BROWSER_SESSION_LIFETIME, CEREMONY_LIFETIME, CredentialKind, Identity,
-    MAX_PENDING, Result, Secret, now_secs, sessions,
+    MAX_PENDING, Result, Secret, now_secs,
 };
 use base64::Engine;
-use piqueld_core::access::{Denied, Reauthenticate};
+use piqueld_core::access::Denied;
 use piqueld_core::auth::{Ceremony, CeremonyFinish, RegistrationStart, User};
 use piqueld_store::{AuditRequest, Author, Invitation, NewPasskey, PasskeyOwner};
 use webauthn_rs_core::proto::{
@@ -350,22 +350,10 @@ impl Auth {
         caller: &Identity,
         binding: &str,
     ) -> Result<Ceremony> {
-        let sessions::Credential::Account { user, id, proof } = &caller.credential else {
-            return Err(AuthError::Invalid(
-                "the host operator needs no passkey confirmation",
-            ));
-        };
-        match proof.kind {
-            CredentialKind::Browser => {}
-            CredentialKind::Token => {
-                return Err(Denied::Reauthenticate(Reauthenticate::Token).into());
-            }
-            CredentialKind::Cli => {
-                return Err(AuthError::Invalid(
-                    "CLI logins confirm with a passkey through piquelctl, not this endpoint",
-                ));
-            }
-        }
+        let (user, id) = caller.confirmable(
+            CredentialKind::Browser,
+            "CLI logins confirm with a passkey through piquelctl, not this endpoint",
+        )?;
         let passkeys = self
             .0
             .store
