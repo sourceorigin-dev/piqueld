@@ -25,6 +25,23 @@ impl BollardDocker {
         HashMap::from([("label".to_owned(), labels)])
     }
 
+    /// `path` with the `filters` query selecting resources that carry every
+    /// one of `labels`, for a raw Engine request.
+    ///
+    /// ```text
+    /// "/configs", ["io.piqueld.file"] -> /configs?filters=%7B%22label%22%3A%5B%22io.piqueld.file%22%5D%7D
+    /// ```
+    pub(super) fn label_query(
+        path: &str,
+        labels: Vec<String>,
+    ) -> Result<String, serde_json::Error> {
+        let filters = serde_json::to_string(&Self::label_filter(labels))?;
+        Ok(format!(
+            "{path}?filters={}",
+            url::form_urlencoded::byte_serialize(filters.as_bytes()).collect::<String>()
+        ))
+    }
+
     /// Builds the Docker label filter selecting one application's resources.
     ///
     /// ```text

@@ -764,10 +764,7 @@ impl DockerApi for FakeDocker {
         }
         let contents = tokio::fs::read_to_string(&build.dockerfile)
             .await
-            .map_err(|source| DockerError::RequestSource {
-                operation: "read the Dockerfile",
-                source: Box::new(source.into()),
-            })?;
+            .map_err(|source| DockerError::request("read the Dockerfile", source))?;
         #[cfg_attr(
             dylint_lib = "standard_lints",
             expect(
@@ -779,12 +776,8 @@ impl DockerApi for FakeDocker {
             return Err(DockerError::Request("build Docker image"));
         }
         self.registry.lock().await.pull("git-build");
-        let id = Sha256Digest::parse(format!("sha256:{}", "b".repeat(64))).map_err(|source| {
-            DockerError::RequestSource {
-                operation: "name the built image",
-                source: Box::new(source.into()),
-            }
-        })?;
+        let id = Sha256Digest::parse(format!("sha256:{}", "b".repeat(64)))
+            .map_err(|source| DockerError::request("name the built image", source))?;
         let pushed = self
             .build_repository
             .as_ref()
@@ -813,10 +806,7 @@ impl DockerApi for FakeDocker {
             "node:22-alpine@sha256:{}",
             "a".repeat(64)
         ))
-        .map_err(|source| DockerError::RequestSource {
-            operation: "name the base image",
-            source: Box::new(source.into()),
-        })?;
+        .map_err(|source| DockerError::request("name the base image", source))?;
         let builder = pushed
             .is_some()
             .then(|| {
@@ -825,10 +815,7 @@ impl DockerApi for FakeDocker {
                 )
             })
             .transpose()
-            .map_err(|source| DockerError::RequestSource {
-                operation: "name the build machine",
-                source: Box::new(source.into()),
-            })?;
+            .map_err(|source| DockerError::request("name the build machine", source))?;
         Ok(crate::Built {
             provenance: piqueld_core::api::BuildProvenance {
                 platform: "linux/amd64".into(),
@@ -899,10 +886,8 @@ impl DockerApi for FakeDocker {
             reference,
         )
         .await?;
-        let parse = |source: crate::RequestCause| DockerError::RequestSource {
-            operation: "record the pulled image",
-            source: Box::new(source),
-        };
+        let parse =
+            |source: crate::RequestCause| DockerError::request("record the pulled image", source);
         let (_, id) = digest
             .split_once('@')
             .ok_or(DockerError::ImageResolution("split the repository digest"))?;
@@ -964,10 +949,7 @@ impl DockerApi for FakeDocker {
             return Err(crate::RegistryError::Refused {
                 image: image.clone(),
                 status: reqwest::StatusCode::from_u16(status).map_err(|source| {
-                    DockerError::RequestSource {
-                        operation: "refuse with a valid HTTP status",
-                        source: Box::new(source.into()),
-                    }
+                    DockerError::request("refuse with a valid HTTP status", source)
                 })?,
                 message: String::new(),
             }
