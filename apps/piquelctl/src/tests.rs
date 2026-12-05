@@ -156,26 +156,19 @@ fn subcommand_arguments_never_reuse_global_ids() {
 
 #[test]
 fn timeout_parser_accepts_bounded_units() {
-    assert_eq!(
-        parse_duration("500ms").expect("the duration parses"),
-        Duration::from_millis(500)
-    );
-    assert_eq!(
-        parse_duration("30s").expect("the duration parses"),
-        Duration::from_secs(30)
-    );
-    assert_eq!(
-        parse_duration("2m").expect("the duration parses"),
-        Duration::from_mins(2)
-    );
-    assert_eq!(
-        parse_duration("1").expect("the duration parses"),
-        Duration::from_secs(1)
-    );
-    assert_eq!(
-        parse_duration("7d").expect("the duration parses"),
-        Duration::from_hours(7 * 24)
-    );
+    for (text, duration) in [
+        ("500ms", Duration::from_millis(500)),
+        ("30s", Duration::from_secs(30)),
+        ("2m", Duration::from_mins(2)),
+        ("1", Duration::from_secs(1)),
+        ("7d", Duration::from_hours(7 * 24)),
+    ] {
+        assert_eq!(
+            parse_duration(text).expect("the duration parses"),
+            duration,
+            "{text}"
+        );
+    }
 }
 
 #[test]
