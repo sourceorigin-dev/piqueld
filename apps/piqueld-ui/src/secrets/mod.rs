@@ -1,5 +1,6 @@
 //! Editable declarations of the secrets piqueld generates, `spec.secrets`.
 
+use crate::form;
 use piqueld_client::{ApplicationManifest, SecretDeclaration, SecretEncoding, SecretGenerator};
 
 /// One editable generated-secret declaration. `size` is the number of random
@@ -75,15 +76,10 @@ impl DeclarationDraft {
     /// # Errors
     ///
     /// Returns a message naming the secret when its size does not parse.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the form states what to enter, which a parse error cannot improve on"
-    )]
     pub fn declaration(self) -> Result<SecretDeclaration, String> {
-        let size = self
-            .size
-            .parse()
-            .map_err(|_| format!("The size of {} must be a whole number", self.name))?;
+        let size = form::parse(&self.size, || {
+            format!("The size of {} must be a whole number", self.name)
+        })?;
         Ok(SecretDeclaration {
             name: self.name,
             generate: if self.rsa {
