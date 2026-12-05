@@ -72,11 +72,11 @@ impl Ingress {
     /// Builds the hardened `cloudflared` container spec (see
     /// [`Self::managed_spec`]): no published ports, and its directory
     /// bind-mounted read-only. `--post-quantum` makes it offer Cloudflare
-    /// only hybrid post-quantum key agreements, so it connects with one or
-    /// not at all. Its healthcheck fails until a connection to Cloudflare is
-    /// up; failures in the first 30 s are ignored while it connects, checked
-    /// every 2 s. Like the gateway's, the spec's own hash is stored in
-    /// `CONFIGURATION_LABEL` to detect drift.
+    /// only the hybrid post-quantum key agreement `X25519MLKEM768`, so it
+    /// connects with it or not at all. Its healthcheck fails until a
+    /// connection to Cloudflare is up; failures in the first 30 s are ignored
+    /// while it connects, checked every 2 s. Like the gateway's, the spec's
+    /// own hash is stored in `CONFIGURATION_LABEL` to detect drift.
     pub(super) fn tunnel_spec(&self, credentials: &TunnelCredentials) -> Value {
         let mut labels = self.labels();
         labels[CREDENTIALS_LABEL] = Self::fingerprint(&credentials.file).into();
