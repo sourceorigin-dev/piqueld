@@ -12,7 +12,7 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
 
 use crate::Workspace;
-use crate::process::{checked_stdout, exit_code};
+use crate::process::{exit_code, stdout};
 
 /// A release of the workspace version, from `HEAD`, by `cargo xtask release`.
 struct Release<'a> {
@@ -113,18 +113,18 @@ impl Release<'_> {
     /// The number of the open GitHub milestone named `title`, if any.
     fn milestone(&self, title: &str) -> Result<Option<u64>> {
         let query = format!(".[] | select(.title == \"{title}\") | .number");
-        let output = Command::new("gh")
-            .args([
-                "api",
-                "--paginate",
-                "repos/{owner}/{repo}/milestones",
-                "--jq",
-                &query,
-            ])
-            .current_dir(self.workspace.root())
-            .output()
-            .context("run gh api")?;
-        let number = checked_stdout("gh api", output)?;
+        let number = stdout(
+            "gh api",
+            Command::new("gh")
+                .args([
+                    "api",
+                    "--paginate",
+                    "repos/{owner}/{repo}/milestones",
+                    "--jq",
+                    &query,
+                ])
+                .current_dir(self.workspace.root()),
+        )?;
         Ok(if number.is_empty() {
             None
         } else {

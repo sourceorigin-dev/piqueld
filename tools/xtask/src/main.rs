@@ -198,23 +198,16 @@ impl Workspace {
     /// Runs a cargo subcommand that prints JSON and parses its output.
     fn cargo_json<T: DeserializeOwned>(&self, args: &[&str]) -> Result<T> {
         let name = format!("cargo {}", args.join(" "));
-        let output = self
-            .cargo()
-            .args(args)
-            .output()
-            .with_context(|| format!("run {name}"))?;
-        serde_json::from_str(&process::checked_stdout(&name, output)?)
+        serde_json::from_str(&process::stdout(&name, self.cargo().args(args))?)
             .with_context(|| format!("parse {name}"))
     }
 
     /// The daemon's package ID, such as `path+file:///…/apps/piqueld#0.1.0`.
     fn daemon_package_id(&self) -> Result<String> {
-        let output = self
-            .cargo()
-            .args(["pkgid", "--package", "piqueld"])
-            .output()
-            .context("run cargo pkgid")?;
-        process::checked_stdout("cargo pkgid", output)
+        process::stdout(
+            "cargo pkgid",
+            self.cargo().args(["pkgid", "--package", "piqueld"]),
+        )
     }
 
     /// The workspace version, which every crate shares, such as `0.1.0`.

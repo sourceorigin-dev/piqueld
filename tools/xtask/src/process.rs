@@ -150,6 +150,13 @@ pub(crate) fn exit_code(status: ExitStatus) -> ExitCode {
         .map_or(ExitCode::FAILURE, ExitCode::from)
 }
 
+/// Runs `command` and returns its trimmed standard output, or an error
+/// naming `name` when it can't start or fails, as [`checked_stdout`] does.
+pub(crate) fn stdout(name: &str, command: &mut std::process::Command) -> Result<String> {
+    let output = command.output().with_context(|| format!("run {name}"))?;
+    checked_stdout(name, output)
+}
+
 /// The trimmed standard output of `name`, a finished command, or an error
 /// with its status and standard error when it failed.
 pub(crate) fn checked_stdout(name: &str, output: Output) -> Result<String> {
