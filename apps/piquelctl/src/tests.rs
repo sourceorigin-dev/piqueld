@@ -163,11 +163,7 @@ fn timeout_parser_accepts_bounded_units() {
         ("1", Duration::from_secs(1)),
         ("7d", Duration::from_hours(7 * 24)),
     ] {
-        assert_eq!(
-            parse_duration(text).expect("the duration parses"),
-            duration,
-            "{text}"
-        );
+        assert_eq!(parse_duration(text), Ok(duration), "{text}");
     }
 }
 
