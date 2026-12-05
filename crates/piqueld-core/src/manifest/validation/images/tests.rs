@@ -19,7 +19,17 @@ const CORPUS: &[(&str, Option<&str>)] = &[
         "index.docker.io/library/nginx:1",
         Some("docker.io/library/nginx"),
     ),
+    ("nginx:1", Some("docker.io/library/nginx")),
     ("INDEX.DOCKER.IO/alpine:3", Some("docker.io/library/alpine")),
+    (
+        "index.docker.io/library/alpine:3",
+        Some("docker.io/library/alpine"),
+    ),
+    (
+        "docker.io/library/alpine:3",
+        Some("docker.io/library/alpine"),
+    ),
+    ("DoCkEr.Io/alpine:3", Some("docker.io/library/alpine")),
     ("user/app:v_1.2-3", Some("docker.io/user/app")),
     ("index.docker.io/nginx", Some("docker.io/library/nginx")),
     (
