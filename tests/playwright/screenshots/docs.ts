@@ -2,7 +2,7 @@
 // a page, or state, a guide shows; `shoot` then saves it into docs/images,
 // and `shootForSite` a part of it into apps/site.
 import type { Locator, Page, Route } from '@playwright/test';
-import { test as base, expect, accountRows, adminToken, confirmPasskey, fillRegistration, applicationTab, environmentTab, card, rewrite, title, chooseGrants, done, Process, type Cli } from '../fixtures.js';
+import { test as base, expect, accountRows, adminToken, confirmPasskey, fillRegistration, applicationTab, environmentTab, serviceTab, card, rewrite, title, chooseGrants, done, Process, type Cli } from '../fixtures.js';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -511,7 +511,7 @@ export async function service(page: Page, app: string, name: string, tab: string
   await application(page, app, 'Services');
   await page.locator('a.list-row', { hasText: name }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
-  await page.getByRole('tablist', { name: 'Service sections' }).getByRole('tab', { name: tab, exact: true }).click();
+  await serviceTab(page, tab).click();
 }
 
 /** Environment `name` of application `app`, reached as a reader would, once

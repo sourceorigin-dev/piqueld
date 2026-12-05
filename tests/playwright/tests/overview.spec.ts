@@ -1,9 +1,7 @@
-import { test, expect, apply, call, rewrite, webManifest } from '../fixtures.js';
+import { test, expect, apply, call, refusal, rewrite, webManifest } from '../fixtures.js';
 import type { Page, Route } from '@playwright/test';
 /** The value of the overview's `label` metric tile. */
 const metric = (page: Page, label: string) => page.locator('.metric', { hasText: label }).locator('strong');
-/** A refused API response with `message`. */
-const refusal = (message: string) => ({ status: 503, json: { code: 'unavailable', message, request_id: 'request' } });
 
 test('the overview sums up applications by their least healthy environment', async ({ page, account }) => {
   void account;

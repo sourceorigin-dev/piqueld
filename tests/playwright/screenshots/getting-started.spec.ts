@@ -1,4 +1,4 @@
-import { submitRegistration, applicationTab, environmentTab, expect } from '../fixtures.js';
+import { submitRegistration, applicationTab, environmentTab, serviceTab, expect } from '../fixtures.js';
 import { test, accountForm, createApplication, environment, newApplication, overview, saveChanges, shoot } from './docs.js';
 
 // docs/user/getting-started: the first account, then the first application,
@@ -21,7 +21,7 @@ test('getting started', async ({ page, daemon, passkeys }) => {
   await dialog.getByRole('button', { name: 'Add service', exact: true }).click();
   await expect(dialog).toBeHidden();
   await page.locator('a.list-row', { hasText: 'web' }).click();
-  await page.getByRole('tablist', { name: 'Service sections' }).getByRole('tab', { name: 'Rollout', exact: true }).click();
+  await serviceTab(page, 'Rollout').click();
   await page.getByRole('combobox', { name: 'Check type', exact: true }).selectOption({ label: 'HTTP' });
   await page.getByLabel('Port', { exact: true }).fill('80');
   await page.getByLabel('Path', { exact: true }).fill('/');
