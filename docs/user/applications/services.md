@@ -384,10 +384,11 @@ In the dashboard, select **Remove service** on the service's page. With
 piquelctl app service remove notes web
 ```
 
-In the manifest, delete its `[[spec.services]]` entry, and every place that
-names it. Its routes, jobs and export go with it, and other services stop
-depending on it. The volumes it mounts keep their data. The next deployment
-removes the running service.
+Its routes, jobs and export go with it, and other services stop depending on
+it. In the manifest, delete its `[[spec.services]]` entry, and remove those
+yourself: every route, job, export and `depends_on` that names it. Either way,
+the volumes it mounts keep their data, and the next deployment removes the
+running service.
 
 ## Check that it works
 

@@ -495,8 +495,9 @@ for each missing image, since promoting it would fail. Plans of an earlier
 `release` work for any environment.
 
 Mutations of applications, environments and previews accept an optional
-`Idempotency-Key` (1–128 ASCII letters,
-digits, `-`, `_`, `.`, or `:`; 400 `invalid_request` otherwise). The CLI generates one UUID per command, or
+`Idempotency-Key` (1–128 ASCII letters, digits, `-`, `_`, `.`, or `:`; 400
+`invalid_request` otherwise), except those of secrets, the webhook secret,
+volume attachments and `preview prune`. The CLI generates one UUID per command, or
 sends `--request-id`, and reuses it for transport retries. The daemon atomically
 stores the accepted response and a fingerprint of the normalized request for
 24 hours. The fingerprint leaves out the preconditions a caller
@@ -630,8 +631,8 @@ while unchanged observations and timer ticks are omitted.
 
 The API requires a session cookie or bearer credential on every transport,
 except from the [host operator](../accounts/recovery.md#the-host-operator) on the Unix
-socket. Only setup and sign-in endpoints and TCP `/health` are public; the
-[OpenAPI document](../../openapi-v1.json) marks each. What each caller may do is decided by its
+socket. Only setup and sign-in endpoints, `auth/status` and TCP `/health` are public;
+the [OpenAPI document](../../openapi-v1.json) marks the public API endpoints. What each caller may do is decided by its
 [grants](../accounts/permissions.md); every operation names its requirement in the
 contract's `x-piqueld-access` extension. TCP requests also validate Host and browser
 Fetch Metadata headers before authentication; DNS names need `server.allowed_hosts` (see

@@ -63,7 +63,7 @@ On Apple Silicon, Nix users can run `nix build .#cli` or
 `nix run .#cli -- --help`. On macOS the default flake package is also the CLI;
 daemon and dashboard packages are Linux
 only. To work on the CLI on macOS, see
-[automated validation](../../dev/validation.md). nix-darwin users can import
+[getting started](../../dev/getting-started.md). nix-darwin users can import
 `darwinModules.piquelctl` to install it with profiles; see the [NixOS module](nixos.md).
 
 The daemon runs on Linux. With its listen mode set to `tailscale` or `both`,
@@ -1046,9 +1046,10 @@ when Docker observation is unavailable.
 
 Commands that change applications, environments or previews, and commands
 that delete something, ask for confirmation on a terminal unless `--yes` is
-supplied; `env sync`, `env telemetry`, `app secret access`, `preview create`
-and `preview deploy` don't ask. Other changes, such as `volume attach`,
-`notification set` and `settings set`, never ask. Apply,
+supplied; `env sync`, `env telemetry`, `app secret access`, `preview create`,
+`preview deploy` and `account invitation revoke` don't ask. `account access`,
+`token revoke` and `secrets recover-key` ask too. Other changes, such as
+`volume attach`, `notification set` and `settings set`, never ask. Apply,
 delete, rename, field edits, and `env create`, `rename`, `branch` and `source`
 accept `--force` independently of confirmation. Every explicit
 deployment creates a new snapshot, refreshes image references and supersedes pending
