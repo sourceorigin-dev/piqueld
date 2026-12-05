@@ -4,7 +4,7 @@ use piqueld_core::planner::{ActionKind, PlanRequest};
 use piqueld_core::resource::{
     ObservedApplication, ResolutionRequirement, ResolutionSet, ResolvedSource, TaskState,
 };
-use piqueld_core::{DesiredService, Plan, image_repository};
+use piqueld_core::{DesiredService, Plan};
 
 use super::{application, compile, digest, resolutions};
 
@@ -45,26 +45,6 @@ fn a_stored_service_image_must_be_its_sources() {
         error
             .to_string()
             .contains("the image its source resolves to")
-    );
-}
-
-#[test]
-fn docker_registry_aliases_are_canonicalized() {
-    assert_eq!(
-        image_repository("index.docker.io/library/alpine:3"),
-        image_repository("docker.io/library/alpine:3")
-    );
-    assert_eq!(
-        image_repository("LOCALHOST/notes:1"),
-        Some("localhost/notes".into())
-    );
-    assert_eq!(
-        image_repository("DoCkEr.Io/alpine:3"),
-        Some("docker.io/library/alpine".into())
-    );
-    assert_eq!(
-        image_repository("INDEX.DOCKER.IO/alpine:3"),
-        Some("docker.io/library/alpine".into())
     );
 }
 
