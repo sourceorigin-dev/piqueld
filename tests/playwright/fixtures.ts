@@ -317,6 +317,8 @@ export const applicationTab = (page: Page, name: string) =>
 /** One of an environment or preview page's section tabs. */
 export const environmentTab = (page: Page, name: string) =>
   page.getByRole('tablist', { name: 'Environment sections' }).getByRole('tab', { name, exact: true });
+/** A response refusing an API call as unavailable, with `message`. */
+export const refusal = (message: string) => ({ status: 503, json: { code: 'unavailable', message, request_id: 'request' } });
 /** One of a service page's section tabs. */
 export const serviceTab = (page: Page, name: string) =>
   page.getByRole('tablist', { name: 'Service sections' }).getByRole('tab', { name, exact: true });

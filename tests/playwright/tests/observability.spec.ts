@@ -1,4 +1,4 @@
-import { test, expect, apply, call, webManifest } from '../fixtures.js';
+import { test, expect, apply, call, refusal, webManifest } from '../fixtures.js';
 
 test('an event leads to its operation\'s events and to the requests behind them in the audit trail', async ({ page, account }) => {
   void account;
@@ -53,7 +53,7 @@ test('a failed refetch keeps the events shown, marked stale, until one succeeds'
   void account;
   let failing = false;
   await page.route(url => url.pathname === '/api/v1/events', route => failing
-    ? route.fulfill({ status: 503, json: { code: 'unavailable', message: 'maintenance window', request_id: 'request' } })
+    ? route.fulfill(refusal('maintenance window'))
     : route.fallback());
   await page.goto('/dashboard/events');
   const promoted = page.locator('.event').filter({ hasText: 'alice became an administrator' });
