@@ -4,6 +4,10 @@ use std::error::Error;
 
 /// Renders an error with the causes it keeps, for log lines and the failure
 /// texts stored for the API: what `{:#}` prints for an `anyhow::Error`.
+///
+/// Use it rather than `{:#}`, which adds the causes only for an
+/// `anyhow::Error`, or a walk of `source()` by hand, which repeats a cause
+/// its wrapper already printed.
 pub trait ErrorChain: Error + Sized {
     /// This error and its causes, joined as `outer: inner`. A cause that
     /// prints what the error wrapping it printed, as an enum variant that

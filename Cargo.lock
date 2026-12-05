@@ -2791,6 +2791,7 @@ dependencies = [
  "toml",
  "tonic",
  "tracing",
+ "tracing-subscriber",
  "url",
  "utoipa",
  "uuid",
