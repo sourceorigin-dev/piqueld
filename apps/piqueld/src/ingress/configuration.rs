@@ -5,7 +5,7 @@
 //! ```text
 //! public, public_http    :443, :80 (published)         public routes
 //! tunnel, not public     :8080 HTTP (not published)    public routes, from cloudflared
-//! private, private_http  :8443, :8081 (not published)  private routes, over TLS 1.3 with X25519MLKEM768 alone
+//! private, private_http  :8443, :8081 (not published)  private routes, :8443 over TLS 1.3 with X25519MLKEM768 alone
 //! ```
 //!
 //! A hostname appears only on its own listener, and each HTTPS server's TLS

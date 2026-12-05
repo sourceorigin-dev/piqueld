@@ -342,8 +342,8 @@ application. These connect:
   Safari on macOS 26 or later. On iOS and iPadOS, every browser uses the
   system's TLS, which offers it from version 26.
 - `piquelctl` of the daemon's release or a later one.
-- `curl`, `git` and other programs that use OpenSSL 3.5 or later, or
-  LibreSSL 4.4 or later.
+- `curl` and other programs that use OpenSSL 3.5 or later, or LibreSSL 4.4
+  or later.
   `curl --version` and `openssl version` print the version.
 - Programs built with Go 1.24 or later, such as recent Docker Engines.
   `docker version` prints the Go version.
@@ -353,6 +353,7 @@ These don't:
 - Older browsers, and an older `piquelctl`: upgrade it along with the daemon.
 - Programs that use OpenSSL 3.4 or earlier, which many distributions still
   ship, or a LibreSSL before 4.4.
+- `git` on Debian and Ubuntu, which uses GnuTLS rather than OpenSSL.
 - Programs built with Go 1.23 or earlier.
 - Clients limited to TLS 1.2.
 
