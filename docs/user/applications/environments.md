@@ -488,7 +488,8 @@ piquelctl env source blog production --tracking
 
 Renaming changes only the name: nothing is redeployed. When the manifest
 renders the environment's name, such as through `${{ env.name }}`, the
-environment shows as not up to date until its next deployment.
+environment no longer reports the saved configuration as resolved: deploy it
+to apply the new name.
 
 - **In the dashboard**, open the environment's **Settings** tab. In its
   **Environment** card, change **Environment name**, then select **Rename
@@ -508,19 +509,32 @@ its new name, and otherwise with `environment_declared` while the saved
 manifest has one. Renaming the block in the manifest doesn't rename the
 environment: it declares a new one and leaves the old one running.
 
-> **Warning:** until you add the block back, the environment runs without the
-> block's variables, visibility and rollback setting. If the block set
-> `branch`, `commit` or `promote_from`, the environment is back on its default
-> source.
+> **Warning:** until you add the block back, the environment's deployments
+> run without the block's variables, visibility and rollback setting. A
+> deployment fails to render while a service uses a variable that only the
+> block gives a value for.
 
-1. Remove the environment's block from the manifest.
-2. Make the environment deploy a manifest without the block:
-   - for one that deploys the saved manifest, saving it is enough;
-   - for one that follows a branch, push the removal and deploy it;
-   - for a promoted one, promote a release made without the block.
-3. Rename the environment, in the dashboard or with `piquelctl env rename`.
-4. Add the block back under the new name, then save, push and deploy, or
-   promote, as in step 2.
+The environment keeps the source and the deploy-on-push setting it has, even
+those its block set. Until the block is back, `piquelctl env source`,
+`env branch` and `env sync` can change them.
+
+1. Give each variable the block sets a default under `[spec.variables]`, if
+   it has none.
+2. Remove the environment's block from the manifest.
+3. Make the environment deploy a manifest without the block:
+   - If the application isn't repository-backed, saving the manifest is
+     enough.
+   - If it is, the saved manifest changes only when a deployment reads the
+     file from the branch `spec.manifest` names. Push the removal to that
+     branch, then deploy an environment that follows it. An environment that
+     follows another branch needs the removal on its own branch, and a
+     deployment of it. One pinned to a commit stays pinned: move it to a
+     branch with `piquelctl env branch` first.
+   - If the environment is promoted, promote a release that its source
+     environment deployed without the block.
+4. Rename the environment, in the dashboard or with `piquelctl env rename`.
+5. Add the block back under the new name, and make the environment deploy it
+   as in step 3.
 
 ## Stop an environment
 

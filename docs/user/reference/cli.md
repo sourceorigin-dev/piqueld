@@ -1048,7 +1048,7 @@ Commands that change applications, environments or previews, and commands
 that delete something, ask for confirmation on a terminal unless `--yes` is
 supplied; `env sync`, `env telemetry`, `app secret access`, `preview create`,
 `preview deploy` and `account invitation revoke` don't ask. `account access`,
-`token revoke` and `secrets recover-key` ask too. Other changes, such as
+`token revoke --all` and `secrets recover-key` ask too. Other changes, such as
 `volume attach`, `notification set` and `settings set`, never ask. Apply,
 delete, rename, field edits, and `env create`, `rename`, `branch` and `source`
 accept `--force` independently of confirmation. Every explicit

@@ -277,9 +277,10 @@ branch = "main"
 ```
 
 > **Warning:** `piquelctl app apply` replaces the whole saved manifest. On an
-> application that already runs, the services the saved manifest held are
-> gone, and the next deployment runs only what the repository's file declares.
-> To turn deploying on push on for an existing application, use
+> application already connected to the repository, its deployments then run
+> the bootstrap manifest, with no services, until a push changes the
+> repository's file or you run `piquelctl app repository reset`. To turn
+> deploying on push on for an existing application, use
 > [`app repository sync`](../reference/cli-commands.md#piquelctl-app-repository-sync)
 > instead, as [with piquelctl](#with-piquelctl-1) shows.
 
