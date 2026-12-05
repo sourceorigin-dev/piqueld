@@ -79,26 +79,14 @@ impl EnvironmentHarness {
 }
 
 #[tokio::test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "A long end-to-end scenario; rustfmt wraps its expect messages."
-)]
 async fn deleting_staging_preserves_production_runtime_secrets_and_history() {
     let fixture = Box::pin(EnvironmentHarness::new()).await;
     let harness = &fixture.harness;
     let store = &harness.store;
     let production = &fixture.production;
     let staging = &fixture.staging;
-    let production_runtime = harness
-        .docker
-        .observe(production)
-        .await
-        .expect("observe succeeds");
-    let staging_runtime = harness
-        .docker
-        .observe(staging)
-        .await
-        .expect("observe succeeds");
+    let production_runtime = harness.observe(production).await;
+    let staging_runtime = harness.observe(staging).await;
     assert_eq!(production_runtime.services.len(), 1);
     assert_eq!(staging_runtime.services.len(), 1);
     assert_ne!(
@@ -109,24 +97,10 @@ async fn deleting_staging_preserves_production_runtime_secrets_and_history() {
         production_runtime.volumes[0].name,
         staging_runtime.volumes[0].name
     );
-    let production_history = store
-        .deployments(production, None, 10)
-        .await
-        .expect("the deployments list");
-    let production_events = store
-        .events(Some(production), None, 100)
-        .await
-        .expect("the events list");
-    assert!(!production_history.items.is_empty());
-    assert_eq!(
-        store
-            .deployments(staging, None, 10)
-            .await
-            .expect("the deployments list")
-            .items
-            .len(),
-        1
-    );
+    let production_history = harness.deployments(production).await;
+    let production_events = harness.events(production).await;
+    assert!(!production_history.is_empty());
+    assert_eq!(harness.deployments(staging).await.len(), 1);
     assert_eq!(harness.docker.secrets.lock().await.len(), 2);
 
     fixture.delete_staging().await;
@@ -135,25 +109,14 @@ async fn deleting_staging_preserves_production_runtime_secrets_and_history() {
         store.get(staging).await,
         Err(piqueld_store::StoreError::NotFound)
     ));
-    let remaining = harness
-        .docker
-        .observe(staging)
-        .await
-        .expect("observe succeeds");
+    let remaining = harness.observe(staging).await;
     assert_eq!(remaining.services, [] as [ObservedService; 0]);
     assert_eq!(remaining.networks, [] as [ObservedNetwork; 0]);
     assert_eq!(
         remaining.volumes, staging_runtime.volumes,
         "staging volume data is retained"
     );
-    assert_eq!(
-        harness
-            .docker
-            .observe(production)
-            .await
-            .expect("observe succeeds"),
-        production_runtime
-    );
+    assert_eq!(harness.observe(production).await, production_runtime);
     assert_eq!(
         store
             .status(production)
@@ -162,39 +125,27 @@ async fn deleting_staging_preserves_production_runtime_secrets_and_history() {
             .state,
         piqueld_store::ApplicationState::Ready
     );
-    let history = store
-        .deployments(production, None, 10)
-        .await
-        .expect("the deployments list");
+    let history = harness.deployments(production).await;
     assert_eq!(
         history
-            .items
             .iter()
             .map(|item| (&item.operation.id, &item.application))
             .collect::<Vec<_>>(),
         production_history
-            .items
             .iter()
             .map(|item| (&item.operation.id, &item.application))
             .collect::<Vec<_>>()
     );
-    let events = store
-        .events(Some(production), None, 100)
-        .await
-        .expect("the events list");
+    let events = harness.events(production).await;
     assert!(
         production_events
-            .items
             .iter()
-            .all(|old| events.items.iter().any(|event| event.id == old.id))
+            .all(|old| events.iter().any(|event| event.id == old.id))
     );
-    let staging_events = store
-        .events(Some(staging), None, 100)
-        .await
-        .expect("the events list");
     assert!(
-        staging_events
-            .items
+        harness
+            .events(staging)
+            .await
             .iter()
             .any(|event| event.environment_id.as_ref() == Some(staging))
     );
@@ -267,11 +218,7 @@ async fn linked_applications_join_the_importers_network() {
     use piqueld_core::links::ImportState;
     let (harness, auth, notes) = linked_harness().await;
     let network = piqueld_core::DockerNetworkName::for_link(&notes, &auth);
-    let importer = harness
-        .docker
-        .observe(&notes)
-        .await
-        .expect("observe succeeds");
+    let importer = harness.observe(&notes).await;
     assert!(
         importer
             .networks
@@ -281,11 +228,7 @@ async fn linked_applications_join_the_importers_network() {
     assert!(importer.services[0].networks.iter().any(|attachment| {
         attachment.network == network.as_str() && attachment.aliases.is_empty()
     }));
-    let exporter = harness
-        .docker
-        .observe(&auth)
-        .await
-        .expect("observe succeeds");
+    let exporter = harness.observe(&auth).await;
     assert!(
         web(&exporter)
             .networks
@@ -343,11 +286,7 @@ async fn revoked_links_close_while_the_exporters_plan_is_blocked() {
         harness.store.get(&notes).await,
         Err(piqueld_store::StoreError::NotFound)
     ));
-    let exporter = harness
-        .docker
-        .observe(&auth)
-        .await
-        .expect("observe succeeds");
+    let exporter = harness.observe(&auth).await;
     assert!(
         web(&exporter)
             .networks
@@ -437,12 +376,7 @@ async fn telemetry_sockets_are_mounted_while_the_environment_is_granted() {
     harness.finish(&created).await;
     let environment = harness.environment().await;
     let mounted = async |harness: &ControllerHarness| {
-        harness
-            .docker
-            .observe(&environment)
-            .await
-            .expect("observe succeeds")
-            .services[0]
+        harness.observe(&environment).await.services[0]
             .telemetry
             .clone()
     };
@@ -617,11 +551,7 @@ async fn a_deleted_environments_volume_attached_elsewhere_mounts_with_its_labels
         .expect("latest operation for environment succeeds")
         .expect("qa has an operation");
     assert_eq!(operation.state, OperationState::Succeeded);
-    let observed = harness
-        .docker
-        .observe(&qa.id)
-        .await
-        .expect("observe succeeds");
+    let observed = harness.observe(&qa.id).await;
     assert!(
         observed
             .other_volumes
