@@ -11,7 +11,7 @@ piqueld-core = 34
 piqueld-docker = 29
 piqueld-generated = 3
 piqueld-probe = 2
-piqueld-store = 22
+piqueld-store = 20
 piqueld-ui = 65
 xtask = 7
 

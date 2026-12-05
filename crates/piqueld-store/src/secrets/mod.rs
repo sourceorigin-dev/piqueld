@@ -154,10 +154,6 @@ impl SecretCipher {
 
     /// Opens an existing key without creating or changing anything, as the
     /// installation check does.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the error is a key-length marker with no detail"
-    )]
     pub(crate) fn open(path: &Path) -> Result<Self, SecretError> {
         let descriptor = rustix::fs::open(
             path,
@@ -182,12 +178,10 @@ impl SecretCipher {
         file.take(KEY_BYTES as u64 + 1)
             .read_to_end(&mut bytes)
             .map_err(SecretError::io("read secret master key"))?;
-        if bytes.len() != KEY_BYTES {
+        let Ok(key) = <&[u8; KEY_BYTES]>::try_from(bytes.as_slice()) else {
             return Err(KeyFailure::InvalidLength.into());
-        }
-        Ok(Self(
-            XChaCha20Poly1305::new_from_slice(&bytes).map_err(|_| KeyFailure::InvalidLength)?,
-        ))
+        };
+        Ok(Self(XChaCha20Poly1305::new(key.into())))
     }
     /// Moves an unusable key aside after its values were discarded, so the next value
     /// write generates a fresh key. The file is kept rather than deleted: it may belong
