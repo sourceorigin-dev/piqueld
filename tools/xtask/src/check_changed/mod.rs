@@ -7,6 +7,34 @@
 //! slow jobs, which drafts skip too, are left to CI: it prints those the
 //! change starts, with the command that runs each.
 
+/// Declares a fieldless enum whose variants each map to a name, `Variant =>
+/// "name"`, with `ALL`, every variant in declaration order, and `name`.
+macro_rules! named {
+    (
+        $(#[$meta:meta])*
+        $vis:vis enum $enum:ident {
+            $($(#[$variant_meta:meta])* $variant:ident => $name:literal),+ $(,)?
+        }
+    ) => {
+        $(#[$meta])*
+        $vis enum $enum {
+            $($(#[$variant_meta])* $variant),+
+        }
+
+        impl $enum {
+            /// Every variant, in declaration order.
+            $vis const ALL: [Self; [$($name),+].len()] = [$(Self::$variant),+];
+
+            /// Its name.
+            $vis fn name(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $name),+
+                }
+            }
+        }
+    };
+}
+
 mod ci;
 mod filters;
 #[cfg(test)]
