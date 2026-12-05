@@ -1,5 +1,5 @@
 import type { Locator } from '@playwright/test';
-import { test, expect, cancelDialog, confirmDialog } from '../fixtures.js';
+import { test, expect, cancelDialog, confirmDialog, apiRequest } from '../fixtures.js';
 
 test('daemon settings change in their fields, say why a value is refused, and reset', async ({ page, account }) => {
   void account;
@@ -141,12 +141,7 @@ test('daemon settings change in their fields, say why a value is refused, and re
   // A change made elsewhere doesn't replace what is being typed: Escape
   // then shows it.
   await days.fill('45');
-  const elsewhere = await page.evaluate(async () => (await fetch('/api/v1/system/settings/retention.event_days', {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ value: 120 }),
-  })).status);
-  expect(elsewhere).toBe(200);
+  expect((await apiRequest(page, 'PUT', 'system/settings/retention.event_days', { value: 120 })).status).toBe(200);
   const daemonEvents = page.getByRole('textbox', { name: 'Daemon events (days)', exact: true });
   await daemonEvents.fill('100');
   await daemonEvents.press('Enter');

@@ -120,13 +120,22 @@ export class Passkeys {
   async close() { await this.cdp.detach(); }
 }
 
-export async function api<T = Record<string, unknown>>(page: Page, path: string, body?: unknown): Promise<{ status: number; body: T }> {
-  return page.evaluate(async ({ path, body }) => {
-    const response = await fetch(`/api/v1/auth/${path}`, body === undefined ? {} : {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+/** Calls API `path` from the page, returning the response's status and
+ * body. A string body is sent as raw bytes. */
+export async function apiRequest<T = Record<string, unknown>>(page: Page, method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<{ status: number; body: T }> {
+  return page.evaluate(async ({ method, path, body, headers }) => {
+    const raw = typeof body === 'string';
+    const response = await fetch(`/api/v1/${path}`, {
+      method,
+      headers: body === undefined ? headers : { 'Content-Type': raw ? 'application/octet-stream' : 'application/json', ...headers },
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     });
     return { status: response.status, body: await response.json() };
-  }, { path, body });
+  }, { method, path, body, headers });
+}
+/** Calls auth endpoint `path`: a `POST` of `body`, or a `GET` without one. */
+export async function api<T = Record<string, unknown>>(page: Page, path: string, body?: unknown): Promise<{ status: number; body: T }> {
+  return apiRequest<T>(page, body === undefined ? 'GET' : 'POST', `auth/${path}`, body);
 }
 export async function auth<T = Record<string, unknown>>(page: Page, path: string, body?: unknown): Promise<T> {
   const result = await api<T>(page, path, body);
@@ -178,20 +187,12 @@ export async function confirmPasskey(page: Page) {
   await auth(page, 'reauthenticate/finish', await proof(page, ceremony));
 }
 
-/** Calls the API from the signed-in page, returning the response's `data`.
- * A string body is sent as raw bytes; a failed response throws. */
+/** Calls the API like `apiRequest`, returning the response's `data`; a
+ * failed response throws. */
 export async function call(page: Page, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
-  return page.evaluate(async ({ method, path, body, headers }) => {
-    const raw = typeof body === 'string';
-    const response = await fetch(`/api/v1/${path}`, {
-      method,
-      headers: body === undefined ? headers : { 'Content-Type': raw ? 'application/octet-stream' : 'application/json', ...headers },
-      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
-    });
-    const value = await response.json();
-    if (!response.ok) throw new Error(JSON.stringify(value));
-    return value.data;
-  }, { method, path, body, headers });
+  const response = await apiRequest<{ data: any }>(page, method, path, body, headers);
+  if (response.status < 200 || response.status > 299) throw new Error(JSON.stringify(response.body));
+  return response.body.data;
 }
 
 /** The ID of application `app`'s environment `name`. */
