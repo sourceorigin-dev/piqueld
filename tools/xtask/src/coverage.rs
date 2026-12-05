@@ -14,50 +14,54 @@ use serde::Deserialize;
 use crate::Workspace;
 use crate::process::exit_code;
 
-/// Runs the tests `just test` runs under coverage instrumentation, writes the
-/// HTML report to target/llvm-cov/html, and prints each crate's totals.
-/// `args` go on to `cargo nextest run`.
-pub(crate) fn run(workspace: &Workspace, args: &[String]) -> Result<ExitCode> {
-    let status = workspace
-        .cargo()
-        .args([
-            "llvm-cov",
-            "nextest",
-            "--locked",
-            "--workspace",
-            "--all-features",
-            "--html",
-        ])
-        .args(args)
-        .status()
-        .context("run cargo llvm-cov")?;
-    if !status.success() {
-        return Ok(exit_code(status));
-    }
-    let export: Export =
-        workspace.cargo_json(&["llvm-cov", "report", "--json", "--summary-only"])?;
-    let metadata = workspace.metadata()?;
-
-    let mut crates = BTreeMap::<&str, Summary>::new();
-    let mut total = Summary::default();
-    for data in &export.data {
-        for file in &data.files {
-            let package = metadata
-                .package_of(&file.filename)
-                .with_context(|| format!("{} is in no workspace crate", file.filename.display()))?
-                .name
-                .as_str();
-            *crates.entry(package).or_default() += file.summary;
-            total += file.summary;
+impl Workspace {
+    /// Runs the tests `just test` runs under coverage instrumentation, writes the
+    /// HTML report to target/llvm-cov/html, and prints each crate's totals.
+    /// `args` go on to `cargo nextest run`.
+    pub(crate) fn coverage(&self, args: &[String]) -> Result<ExitCode> {
+        let status = self
+            .cargo()
+            .args([
+                "llvm-cov",
+                "nextest",
+                "--locked",
+                "--workspace",
+                "--all-features",
+                "--html",
+            ])
+            .args(args)
+            .status()
+            .context("run cargo llvm-cov")?;
+        if !status.success() {
+            return Ok(exit_code(status));
         }
-    }
+        let export: Export =
+            self.cargo_json(&["llvm-cov", "report", "--json", "--summary-only"])?;
+        let metadata = self.metadata()?;
 
-    println!("\n{:<20} {:>24} {:>24}", "crate", "lines", "functions");
-    for (name, summary) in crates.iter().chain([(&"total", &total)]) {
-        println!("{name:<20} {:>24} {:>24}", summary.lines, summary.functions);
+        let mut crates = BTreeMap::<&str, Summary>::new();
+        let mut total = Summary::default();
+        for data in &export.data {
+            for file in &data.files {
+                let package = metadata
+                    .package_of(&file.filename)
+                    .with_context(|| {
+                        format!("{} is in no workspace crate", file.filename.display())
+                    })?
+                    .name
+                    .as_str();
+                *crates.entry(package).or_default() += file.summary;
+                total += file.summary;
+            }
+        }
+
+        println!("\n{:<20} {:>24} {:>24}", "crate", "lines", "functions");
+        for (name, summary) in crates.iter().chain([(&"total", &total)]) {
+            println!("{name:<20} {:>24} {:>24}", summary.lines, summary.functions);
+        }
+        println!("\nHTML report: target/llvm-cov/html/index.html");
+        Ok(ExitCode::SUCCESS)
     }
-    println!("\nHTML report: target/llvm-cov/html/index.html");
-    Ok(ExitCode::SUCCESS)
 }
 
 /// `llvm-cov export --summary-only`, as `cargo llvm-cov report --json` prints it.

@@ -98,20 +98,22 @@ impl Archive {
     }
 }
 
-/// Builds the binaries for [`TARGET`], with the embedded dashboard, then
-/// writes their [`Archive`].
-pub(crate) fn run(workspace: &Workspace) -> Result<ExitCode> {
-    let status = workspace
-        .cargo()
-        .args(["build", "--release", "--locked", "--target", TARGET])
-        .args(["--package", "piqueld", "--package", "piquelctl"])
-        .args(["--bin", "piqueld", "--bin", "piquelctl"])
-        .args(["--features", "embedded-ui"])
-        .status()
-        .context("run cargo build")?;
-    if !status.success() {
-        return Ok(exit_code(status));
+impl Workspace {
+    /// Builds the binaries for [`TARGET`], with the embedded dashboard, then
+    /// writes their [`Archive`].
+    pub(crate) fn dist(&self) -> Result<ExitCode> {
+        let status = self
+            .cargo()
+            .args(["build", "--release", "--locked", "--target", TARGET])
+            .args(["--package", "piqueld", "--package", "piquelctl"])
+            .args(["--bin", "piqueld", "--bin", "piquelctl"])
+            .args(["--features", "embedded-ui"])
+            .status()
+            .context("run cargo build")?;
+        if !status.success() {
+            return Ok(exit_code(status));
+        }
+        Archive::new(self, &self.version()?).write()?;
+        Ok(ExitCode::SUCCESS)
     }
-    Archive::new(workspace, &workspace.version()?).write()?;
-    Ok(ExitCode::SUCCESS)
 }
