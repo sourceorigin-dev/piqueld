@@ -55,10 +55,7 @@ impl BollardDocker {
         &self,
         ownership: &BTreeMap<String, String>,
     ) -> Result<(), DockerError> {
-        let labels = Self::file_labels(ownership)?
-            .into_iter()
-            .map(|(key, value)| format!("{key}={value}"))
-            .collect::<Vec<_>>();
+        let labels = Self::label_pairs(Self::file_labels(ownership)?);
         self.remove_unused_configs(ConfigKind::File, &labels, |_| false)
             .await
     }

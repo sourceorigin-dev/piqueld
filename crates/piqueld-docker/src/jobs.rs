@@ -306,9 +306,10 @@ impl BollardDocker {
 
     /// Label filters selecting the application named by `ownership`.
     fn ownership_filter(ownership: &BTreeMap<String, String>) -> Result<Vec<String>, DockerError> {
-        Ok(Self::environment_labels(ownership, "job ownership")?
-            .map(|(key, value)| format!("{key}={value}"))
-            .into())
+        Ok(Self::label_pairs(Self::environment_labels(
+            ownership,
+            "job ownership",
+        )?))
     }
 
     /// Whether every service `job` stops has stopped: no task of the
