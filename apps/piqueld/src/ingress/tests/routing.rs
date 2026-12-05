@@ -12,8 +12,10 @@ impl Scenario {
             .await
             .expect("the events load")
             .items;
-        assert!(history.iter().any(|event| event.kind == "action_succeeded"
-            && event.phase.map(piqueld_core::Phase::as_str) == Some("ingress_start_gateway")));
+        assert!(history.iter().any(
+            |event| event.kind == piqueld_core::EventKind::ActionSucceeded
+                && event.phase == Some(piqueld_core::Phase::IngressStartGateway)
+        ));
         let retained = history.len();
         self.gateway
             .synchronize()

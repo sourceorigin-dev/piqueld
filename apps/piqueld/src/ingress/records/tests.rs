@@ -174,7 +174,7 @@ impl Harness {
         events.sort_by_key(|event| event.id);
         events
             .into_iter()
-            .filter(|event| event.kind == "action_started")
+            .filter(|event| event.kind == piqueld_core::EventKind::ActionStarted)
             .map(|event| {
                 event
                     .phase
