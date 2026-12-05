@@ -246,3 +246,37 @@ impl std::str::FromStr for TestTimeout {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::TestTimeout;
+
+    #[test]
+    fn docker_test_timeouts_are_a_positive_number_and_a_unit() {
+        let cases = [
+            ("90s", Some(90)),
+            ("30m", Some(1800)),
+            ("1h", Some(3600)),
+            ("0s", None),
+            ("", None),
+            ("s", None),
+            ("10", None),
+            ("1d", None),
+            ("90S", None),
+            ("-5s", None),
+            ("1.5h", None),
+            (" 90s", None),
+            ("5é", None),
+            ("18446744073709551616s", None),
+        ];
+        for (text, seconds) in cases {
+            assert_eq!(
+                text.parse::<TestTimeout>().ok().map(|timeout| timeout.0),
+                seconds.map(Duration::from_secs),
+                "{text:?}"
+            );
+        }
+    }
+}

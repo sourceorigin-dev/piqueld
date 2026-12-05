@@ -289,13 +289,19 @@ impl Engine {
                 format!("container {container} exited before {what} was ready")
             }
             Some(Err(error)) => return Err(error),
-            None => format!("{what} in container {container} was not ready within 60 seconds"),
+            None => format!(
+                "{what} in container {container} was not ready within {} seconds",
+                READY_TIMEOUT.as_secs()
+            ),
         };
         if tokio::time::timeout(LOGS_TIMEOUT, self.print_logs(container))
             .await
             .is_err()
         {
-            eprintln!("gave up reading the output of container {container} after 10 seconds");
+            eprintln!(
+                "gave up reading the output of container {container} after {} seconds",
+                LOGS_TIMEOUT.as_secs()
+            );
         }
         bail!("{failure}")
     }
@@ -321,5 +327,30 @@ impl std::str::FromStr for UnixSocket {
             .strip_prefix("unix://")
             .map(|path| Self(path.to_owned()))
             .ok_or(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::UnixSocket;
+
+    #[test]
+    fn only_unix_endpoints_name_a_socket() {
+        let cases = [
+            ("unix:///var/run/docker.sock", Some("/var/run/docker.sock")),
+            ("unix:///tmp/a b/docker.sock", Some("/tmp/a b/docker.sock")),
+            ("tcp://127.0.0.1:2375", None),
+            ("npipe:////./pipe/docker_engine", None),
+            ("UNIX:///var/run/docker.sock", None),
+            ("/var/run/docker.sock", None),
+            ("", None),
+        ];
+        for (endpoint, socket) in cases {
+            assert_eq!(
+                endpoint.parse::<UnixSocket>().ok().map(|socket| socket.0),
+                socket.map(str::to_owned),
+                "{endpoint:?}"
+            );
+        }
     }
 }
