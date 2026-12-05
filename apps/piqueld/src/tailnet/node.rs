@@ -7,7 +7,7 @@
 //! from, each on its own port.
 
 use super::TailnetError;
-use super::{ProxyListener, Tailscaled};
+use super::{ProxyListener, Subcommand, Tailscaled};
 use axum::serve::{ListenerExt, TapIo};
 use piqueld_config::DaemonConfig;
 use piqueld_config::tailscale::{BackendState, PortUse};
@@ -105,13 +105,15 @@ impl Node {
             Tailscaled::check_takeover(https_port, tailscaled.serving(https_port).await?).await?;
         }
         tailscaled
-            .run(&[
-                "serve",
-                "--bg",
-                &format!("--tls-terminated-tcp={https_port}"),
-                "--proxy-protocol=2",
-                &format!("tcp://{address}"),
-            ])
+            .run(
+                Subcommand::Serve,
+                &[
+                    "--bg",
+                    &format!("--tls-terminated-tcp={https_port}"),
+                    "--proxy-protocol=2",
+                    &format!("tcp://{address}"),
+                ],
+            )
             .await
             .map_err(TailnetError::Forward)?;
         if tailscaled.serving(https_port).await? != PortUse::Forwarded(address) {
@@ -180,13 +182,13 @@ impl Node {
             .auth_key_file
             .as_ref()
             .map(|file| format!("--auth-key=file:{}", file.path().display()));
-        let mut up = vec!["up", "--reset", &hostname];
+        let mut up = vec!["--reset", hostname.as_str()];
         up.extend(auth_key.as_deref());
         tokio::select! {
             exit = daemon.wait() => {
                 return Err(TailnetError::ExitedDuringLogin(exit.map_err(TailnetError::Process)?));
             }
-            result = tailscaled.run(&up) => result.map_err(TailnetError::Login)?,
+            result = tailscaled.run(Subcommand::Up, &up) => result.map_err(TailnetError::Login)?,
         };
         Ok((Daemon::Owned(daemon), tailscaled))
     }
@@ -339,7 +341,7 @@ impl Monitor {
             }
             let port = format!("--tls-terminated-tcp={}", self.https_port);
             self.tailscaled
-                .run(&["serve", &port, "off"])
+                .run(Subcommand::Serve, &[&port, "off"])
                 .await
                 .map(drop)
                 .map_err(TailnetError::from)

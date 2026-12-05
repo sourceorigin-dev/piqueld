@@ -6,6 +6,7 @@
 //! own user, like the `tailscaled` it starts. Those could already read the
 //! daemon's database; anyone else could otherwise pose as any tailnet peer.
 
+use crate::tcp_state::TcpState;
 use axum::serve::Listener;
 use std::{
     io::{Error, ErrorKind},
@@ -197,14 +198,17 @@ impl ProxyListener {
     /// which would otherwise vouch for whatever the client queued before
     /// closing.
     fn owner_in(table: &str, local: SocketAddr, remote: SocketAddr) -> Option<u32> {
-        const ESTABLISHED: &str = "01";
         let (local, remote) = (Self::proc_address(local), Self::proc_address(remote));
         table.lines().skip(1).find_map(|line| {
             let columns: Vec<&str> = line.split_whitespace().collect();
             let open = columns.get(1) == Some(&local.as_str())
                 && columns.get(2) == Some(&remote.as_str())
-                && columns.get(3) == Some(&ESTABLISHED)
-                && columns.get(9).is_some_and(|inode| *inode != "0");
+                && columns.get(3).and_then(|state| TcpState::parse(state))
+                    == Some(TcpState::Established)
+                && columns
+                    .get(9)
+                    .and_then(|inode| inode.parse::<u64>().ok())
+                    .is_some_and(|inode| inode != 0);
             open.then(|| columns.get(7)?.parse().ok()).flatten()
         })
     }
