@@ -20,11 +20,7 @@ async fn every_documented_operation_requires_authentication() {
         "/api/v1/auth/device/poll",
     ];
     let temp = TempDir::new().expect("the temporary directory is created");
-    let store = Arc::new(
-        Store::open_unsynced(database(&temp))
-            .await
-            .expect("the store opens"),
-    );
+    let store = open_store(&temp).await;
     let auth = piqueld::auth::Auth::new(&store, "https://piqueld.example")
         .expect("the auth service builds");
     let runtime = Arc::new(FakeRuntime::new(&store));
@@ -463,9 +459,7 @@ async fn tailnet_bound_token(temp: &TempDir) -> (ApiState, piqueld::auth::Auth, 
     let database = database(temp);
     let admin = seed_account(&database, "admin", &[("admin", None)]).await;
     sign_in_with_passkey(&database, "admin").await;
-    let store = Store::open_unsynced(&database)
-        .await
-        .expect("the store opens");
+    let store = open_store(temp).await;
     let tokens = TokenPolicy { tailnet: true };
     let auth = Auth::configured(&store, "https://piqueld.example", tokens)
         .expect("the auth service builds");
@@ -665,9 +659,7 @@ async fn authentication_errors_preserve_request_and_diagnostic_ids() {
 
     let temp = TempDir::new().expect("the tempdir opens");
     let state = state(&temp).await;
-    let store = Store::open_unsynced(database(&temp))
-        .await
-        .expect("the store opens");
+    let store = open_store(&temp).await;
     let mut connection = sqlite::connect(&database(&temp)).await;
     sqlx::query("ALTER TABLE auth_credentials RENAME TO unavailable_credentials")
         .execute(&mut connection)
