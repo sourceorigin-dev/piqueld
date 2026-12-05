@@ -103,13 +103,14 @@ passkeys, tokens, application mutations, secrets, key recovery, notification
 destinations and retries) also re-reads the caller's credential and grants
 inside its transaction, so a request that authenticated just before a
 demotion, revocation, or expiry cannot use the access it lost. Revoking a
-credential, setting grants and deleting an account commit through
+credential, setting grants, removing a passkey, deleting an account and
+pruning expired credentials commit through
 `commit_access_change`, which notifies long-lived connections.
 
 ## Long-lived connections
 
-Event streams, operation timeline streams and `apps:exec` command sessions
-are authorized when they open; a `Lease` (`api/http/lease.rs`) then rechecks
+Event streams, operation timeline streams, live log streams and `apps:exec`
+command sessions are authorized when they open; a `Lease` (`api/http/lease.rs`) then rechecks
 the caller's access while they last. Its first recheck is due at once, so a
 change made between authentication and subscribing is not missed. A recheck is
 due when an access change was notified, or 30 seconds (`RECHECK`) after the
@@ -124,7 +125,7 @@ token's binding, which each recheck looks up afresh.
 
 - An event stream switches to the caller's new visibility, so it stops
   sending history the caller may no longer read. Once the caller loses access
-  entirely, an event or timeline stream ends with an `access_ended` message
+  entirely, an event, timeline or log stream ends with an `access_ended` message
   whose data is the `ErrorBody` the request would now get.
 - A command session that lost access ends with a `Failed` frame carrying the
   refusal, such as 401, 403, or 404 once the application is hidden, which is
@@ -204,7 +205,7 @@ the delegation must not depend on what the delegate has become since.
 Setting grants, deleting an account, removing a passkey and a revocation that
 removes passkeys are refused with
 409 `account_lockout` when no account would keep `admin` on every application
-together with a passkey (`crates/piqueld-store/src/auth/access.rs`). The host operator is not an
+together with a passkey (`crates/piqueld-store/src/auth/access/mod.rs`). The host operator is not an
 account and never counts, and the rule applies to its changes too. Revoking a
 host operator browser session requires `accounts:manage` and `admin` on every
 application.

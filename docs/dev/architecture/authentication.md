@@ -8,8 +8,9 @@ once signed in is described in [authorization](authorization.md).
 
 The generated [OpenAPI contract](../../openapi-v1.json) documents `/api/v1/auth`:
 status, current account and its grants, registration and login ceremonies, logout,
-the account directory, management commands, device start/poll/inspect/approve
-operations, the first-account `GET /auth/setup-link` (Unix socket only), and
+the account directory, management commands, passkey reauthentication
+(`/auth/reauthenticate/start` and `/finish`), device
+start/poll/inspect/approve/confirm operations, the first-account `GET /auth/setup-link` (Unix socket only), and
 the host operator's links: `POST /auth/recovery` and
 `POST /auth/sign-in-link` (Unix socket only), and `POST /auth/login/operator`,
 which redeems a sign-in link. `GET /auth/me` reports either a `user` or, for the
@@ -159,8 +160,8 @@ back to the host operator.
 ## Credentials and cookies
 
 Every credential secret is `pqd_` followed by 43 characters of unpadded
-URL-safe base64 from 32 random bytes; 43-character secrets issued before the
-prefix are still accepted. Anything else is refused without a database
+URL-safe base64 from 32 random bytes; a bare 43-character secret without the
+prefix is also accepted. Anything else is refused without a database
 lookup. Only SHA-256 hashes are stored. A credential's last-used time is
 refreshed at most once a minute (`TOUCH_INTERVAL`), which keeps ordinary
 requests read-only; a browser session also ends after a day unused. No
@@ -240,8 +241,8 @@ transaction that stores it:
 | Passkey from the setup secret or an admin recovery link | nothing: a root |
 | Browser session | the passkey it signed in with, or registered |
 
-Host operator links and sessions are not in the tree. Nothing recorded before
-lineage existed has an issuer.
+Host operator links and sessions are not in the tree. A credential, invitation
+or passkey stored without a lineage node has no issuer.
 
 A step-up only renews a credential's proof time; it never changes its issuer.
 A session opened with passkey A and confirmed with passkey B stays A's
@@ -260,7 +261,8 @@ their live credentials, invitations and passkeys in the same transaction.
 `Cascade::No` deletes only the named rows. Revoking a credential names it;
 revoking all of an account's names every credential node it owns and every
 credential it still stores; removing a passkey names the passkey; deleting an
-account names every node it owns and its stored credentials and passkeys,
+account names every node it owns, its stored credentials and passkeys, and
+the invitations it issued or that target it,
 collected before the foreign keys delete them. Credential and passkey nodes
 record their owning account (`user_id`) at issuance, so the account's
 credentials that logged out or were pruned still lead to what they issued,
@@ -399,7 +401,7 @@ start, ceremony and finish, never resending the consumed response.
 ## Rate limits
 
 Public registration, login, and device-start requests, passkey confirmation
-starts, and redemptions of host operator sign-in links, are limited to 30
+starts, device confirmations (`/auth/device/confirm`), and redemptions of host operator sign-in links, are limited to 30
 starts per TCP peer per minute, across all listeners. An unknown, used or
 expired sign-in link is turned away by a read, without waiting for the store's
 writer. Requests refused for their Host, Fetch Metadata, or Origin do not
