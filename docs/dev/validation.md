@@ -113,9 +113,9 @@ measures the tests without checking a minimum; see
 
 - `lint` runs Clippy with warnings denied on the workspace, then on the
   dashboard and client as wasm32, since the native build compiles the browser
-  code out, and then on each crate alone. The wasm32 pass lints with
-  `--no-deps`, as without it the workspace dependencies (`piqueld-core`) would
-  be linted as wasm32 too. The workspace pass unifies features across crates,
+  code out, and then on each crate alone. The wasm32 pass also lints the
+  workspace crates they depend on, such as `piqueld-core`, as wasm32. The
+  workspace pass unifies features across crates,
   so a crate can compile there only because another crate enables a feature it
   needs; linting each crate alone catches that. `--package <crate>` (or `-p`)
   narrows it: the workspace pass lints those crates together, each is linted
@@ -142,8 +142,8 @@ measures the tests without checking a minimum; see
   dependencies and schedules both. It names the daemon's feature,
   `embedded-ui`: `piqueld/embedded-ui` would name the feature of the daemon's
   dev-dependency on itself, which this build leaves out.
-- `test-wasm` needs `wasm-bindgen-test-runner` and a supported WebDriver, which
-  the development shell provides.
+- `test-wasm` needs `wasm-bindgen-test-runner`, which the development shell
+  provides, and a WebDriver, such as ChromeDriver, which you install yourself.
 - `test-playwright` serves the embedded dashboard and API from a Rust fixture
   with isolated state and no Docker backend. `docs-screenshots` regenerates the
   screenshots in `docs/images` and `apps/site` whose page changed, through the same fixture
@@ -207,7 +207,7 @@ standard's checks of the pull request itself, beside `ci`:
 - No description or commit has a `Co-authored-by` trailer.
 - A `fix` changes a test, or carries the `visual` label and images in its
   description.
-- A change to `standard.toml`, `clippy.toml`, `deny.toml` or
+- A change to `standard.toml`, `clippy.toml`, `deny.toml`, `dylint.toml` or
   `.cargo/config.toml`, or a raised budget in `budget.toml`, waits for the
   owner's `approved-exception` label, added after the latest push.
 

@@ -69,15 +69,14 @@ configuration. Its `testing` feature adds the in-memory and
 answers.
 
 `piqueld-store` holds the control-plane state, the mutations its acceptance
-commits, and secret encryption. It reads its retention settings as
-`piqueld-core`'s `RetentionConfig`, `BuildHistoryConfig` and `ImagesConfig`.
-`piqueld-config` uses the same types for those tables of the configuration
-file, so the store doesn't depend on it. Its build script checks its
-migrations with `piqueld-build`'s `migrations` checks, and the
-`sqlx::query!` macros against them, and shares `piqueld-build`'s `utf8`
-with the daemon's. Its `testing` feature adds
-`Store::open_unsynced` and fixtures the daemon's tests share; the daemon's
-`fake-docker` feature enables it.
+commits, and secret encryption. It holds the daemon settings as `piqueld-core`'s
+`Settings`. `piqueld-config` reads the configuration file's `[settings]` table
+as `piqueld-core`'s `ConfiguredSettings`, which the daemon passes to
+`Store::configure_settings`, so the store doesn't depend on it. Its build script
+checks its migrations with `piqueld-build`'s `migrations` checks, and the
+`sqlx::query!` macros against them, and shares `piqueld-build`'s `utf8` with the
+daemon's. Its `testing` feature adds `Store::open_unsynced` and fixtures the
+daemon's tests share; the daemon's `fake-docker` feature enables it.
 
 `piqueld-docker` holds the Docker boundary and `command`, which runs Git's and
 Docker's commands with bounded output capture. The boundary is the reconciler's

@@ -10,13 +10,10 @@ description: >
 
 # Run the development instance
 
-Every worktree has its own instance: configuration (`piqueld.local.toml`),
-data, Unix socket, localhost port, and Docker-in-Docker engine. Its workloads
-run in that engine, not on the host's Docker Engine, which every worktree
-shares and which, on the server, runs production: the host engine holds only
-the instance's `piqueld-dev-<instance>` container and volume, unless
-`docker.socket` points at it. It never touches another worktree's instance
-either. `docs/dev/development.md` describes it in full.
+Every worktree has its own instance, with its own configuration, data, port
+and Docker engine. Read `docs/dev/development.md` first: it describes the
+instance, its commands, its log files and how to sign in. This skill says how
+an agent drives it.
 
 ## Start and wait
 
@@ -24,56 +21,36 @@ either. `docs/dev/development.md` describes it in full.
 just dev start
 ```
 
-It starts the instance in the background (unless the user already runs
-`just dev` in this worktree), waits, and prints `ready: <url>/dashboard/`. The
-first build compiles the daemon and the WASM dashboard and can take several
-minutes: run it as a background command rather than polling. If it prints:
-
-- Compiler output and `the build failed`: fix it; the watcher rebuilds on save.
-- `the daemon exited`: a startup error, shown above the message.
+The first build can take several minutes: run it as a background command
+rather than polling. It prints `ready: <url>/dashboard/`, or fails with the
+compiler's output or the daemon's startup error. Fix the error and save: the
+instance rebuilds.
 
 ## Iterate
 
-Every save under `apps/piqueld` (its migrations included), `apps/piqueld-ui`, `crates`, the
-Cargo manifests and build settings, or `piqueld.local.toml` rebuilds and
-restarts the daemon. Run `just dev wait` after editing and before testing: it
-treats files saved after the current build started as unbuilt, so it never
-returns the previous build. Then reload the preview with `preview_navigate`.
-Data survives restarts; pending passkey ceremonies and CLI device logins do
-not.
+After each edit, run `just dev wait` before testing, then reload the preview
+with `preview_navigate`.
 
 ## Use it
 
-- **Browser:** open the printed URL in the preview. It is `public_url`,
-  `http://<instance>.localhost:<port>` (never `localhost` or `127.0.0.1`), the
-  only origin where passkeys and sign-in work. When this machine is not the
-  user's, tell them to forward the port in the T3 Code desktop app (the
-  thread's Servers list, or **Forwarded ports** in the command palette), then
-  open the same URL; see "From another machine" in `docs/dev/development.md`.
-- **CLI:** `just ctl <args>` runs this worktree's `piquelctl` against the
-  instance's socket.
-- **Signing in:** `just ctl` needs no login: it acts as the host operator,
-  with full access, unless `PIQUELD_TOKEN` or a saved login selects an
-  account. For the browser, run `just ctl sign-in-link` and open the
-  printed link in the preview; it works once within 10 minutes, and the
-  session lasts 12 hours, across restarts. Only test account features
-  (passkeys, tokens, invitations, enrollment links, CLI login approval) need
-  an account: open the link from `just ctl setup-link` and ask the user to
-  register a passkey; agents cannot create passkeys.
-- **State and logs:** `just dev status` prints the instance's files.
-  `output.log` has the latest build and the daemon's fatal errors;
-  `daemon.log` has its logs as JSON lines.
-- **Docker:** pass `-H unix://<docker socket from status>` to `docker`, which
-  no `DOCKER_HOST` or `DOCKER_CONTEXT` overrides.
-- When creating a dev instance for a user, make sure to give them the link
-  to the dashboard & setup in chat so they can access it without having to
-  go to a terminal.
+- **Browser:** open the printed URL in the preview, never `localhost` or
+  `127.0.0.1` (the guide's *Browser*). When this machine is not the user's,
+  tell them to forward the port, as *From another machine* says.
+- **CLI:** `just ctl <args>`, never bare `piquelctl`.
+- **Signing in:** run `just ctl sign-in-link` and open its link in the
+  preview. To test account features, such as passkeys, tokens, invitations,
+  enrollment links or CLI login approval, open the link from
+  `just ctl setup-link` and ask the user to register a passkey: agents can't
+  create passkeys.
+- **Logs and Docker:** `just dev status` prints the log files and the
+  instance's Docker socket. Pass `-H unix://<socket>` to `docker`, never the
+  default socket.
+- Give the user the dashboard URL, and the setup link when there is one, in
+  chat, so they can open it without a terminal.
 
 ## Stop
 
-`just dev stop` stops the daemon and watcher; the Docker engine keeps running
-so images stay cached. Leave the instance running at the end of a task if the
-user is likely to keep testing, and say so in your summary: T3 Code stops it
-when the thread settles, and it stops itself if the worktree is removed.
-`just dev clean` deletes the instance's data, engine, and images: only run it
-when the user asks.
+`just dev stop` stops the instance. Leave it running at the end of a task if
+the user is likely to keep testing, and say so in your summary: T3 Code stops
+it when the thread settles. Run `just dev clean`, which deletes the instance's
+data, engine and images, only when the user asks.

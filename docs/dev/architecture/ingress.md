@@ -110,17 +110,20 @@ network may set the client address with a PROXY protocol header
 (`proxy_protocol` with `fallback_policy: ignore`); anyone else's header is
 ignored and their own address is used.
 
-An ingress network overlapping the tailnet ranges would let its containers
-pass for tailnet clients. While the private listener is configured, the
-gateway therefore checks each ingress network's subnets before attaching it.
-Unlike an unavailable network, whose environment keeps its accepted routes, an
-overlapping one withdraws all of that environment's routes, so the network is
-detached even if it was attached before. Its deployment fails with `ingress
+An ingress network overlapping the tailnet ranges would let its containers pass
+for tailnet clients. While the private listener is configured, the gateway
+therefore checks each ingress network's subnets before attaching it. An
+overlapping network withdraws all of that environment's routes, so the network
+is detached even if it was attached before. Its deployment fails with `ingress
 network subnet <subnet> overlaps the tailnet ranges the private listener
 trusts; …`, and other environments are unaffected. A network with no subnet
-fails the check too. As a backstop, any attached network that isn't verified
-this pass and whose subnets overlap the tailnet ranges or are unknown is
-detached before Caddy loads a configuration or starts, even if its
+fails the check too, and is handled like an unavailable one
+(`Ingress::prepare_routes`): its environment keeps those of its accepted routes
+whose listeners are still desired, or loses them all while the gateway switches
+between direct and tunnel mode, and the backstop below detaches the network.
+As a backstop, any attached network that isn't
+verified this pass and whose subnets overlap the tailnet ranges or are unknown
+is detached before Caddy loads a configuration or starts, even if its
 environment's routes are retained.
 
 ## Networks
@@ -255,10 +258,10 @@ rather than `disabled`. Its logs are relayed at debug level.
 
 ## Cloudflare Tunnel
 
-The tunnel (`ingress/tunnel.rs`, `crates/piqueld-config/src/tunnel.rs`) is locally managed:
-piqueld generates `cloudflared`'s configuration with a single catch-all rule
-to `http://<gateway>:8080`, so adding or removing routes never touches
-Cloudflare, and hostnames the gateway doesn't know get Caddy's 404.
+The tunnel (`ingress/tunnel.rs`, `crates/piqueld-config/src/tunnel/mod.rs`) is
+locally managed: piqueld generates `cloudflared`'s configuration with a single
+catch-all rule to `http://<gateway>:8080`, so adding or removing routes never
+touches Cloudflare, and hostnames the gateway doesn't know get Caddy's 404.
 
 The credentials file is read at startup only when `enabled = true`. It must be
 JSON with `AccountTag` and `TunnelSecret` present and `TunnelID` a UUID.
@@ -322,7 +325,7 @@ daemon's user, which the gateway runs as: the two below, and
 
 The webhook endpoint verifies `X-Hub-Signature-256` (`sha256=<64 hex digits>`,
 HMAC-SHA256 of the body) against the application's secret with OpenSSL's
-constant-time comparison (`api/service/webhooks.rs`). Secrets are 32 random
+constant-time comparison (`api/service/webhooks/mod.rs`). Secrets are 32 random
 bytes, hex-encoded, encrypted with the secret master key, and deleted by
 lost-key recovery. Responses:
 
@@ -384,14 +387,14 @@ environment's **Traffic** tab.
 ## Hostname reservations
 
 Hostnames are reserved per environment in `hostname_reservations`
-(`crates/piqueld-store/src/ingress.rs`): the routes of its manifest rendered for that
-environment, plus those its resolved spec, latest operation's target and
-deployment manifest, and desired and applied gateway routes still hold. They
+(`crates/piqueld-store/src/ingress/mod.rs`): the routes of its manifest rendered
+for that environment, plus those its resolved spec, latest operation's target
+and deployment manifest, and desired and applied gateway routes still hold. They
 are recomputed in the transaction that changes their source, so they survive
-pending deployments and incomplete withdrawals. Visibility doesn't affect
-them. A unique violation means another environment owns the name; one of the
-same application reports `hostname {hostname} is reserved by environment
-<name> of this application`.
+pending deployments and incomplete withdrawals. Visibility doesn't affect them.
+A unique violation means another environment owns the name; one of the same
+application reports `hostname {hostname} is reserved by environment <name> of
+this application`.
 
 The installation reserves the effective `auth.public_url` hostname, the
 dashboard hostname and the webhook hostname, with their subdomains, in
@@ -465,17 +468,18 @@ the deployment starts, and joins the new one once backends are ready.
 
 Private routes and the dashboard hostname, which a public CA can't reach, and
 public wildcards outside tunnel mode get certificates through ACME DNS-01
-instead of Caddy (`ingress/certificates.rs`, `dns/`). piqueld obtains them
-with `instant-acme`, finalizing each order with a key and signing request
-from `rcgen`, and loads them into stock Caddy; DNS credentials stay in
-the daemon, so a compromised gateway can't take over a domain.
+instead of Caddy (`ingress/certificates.rs`, `crates/piqueld-config/src/dns`).
+piqueld obtains them with `instant-acme`, finalizing each order with a key and
+signing request from `rcgen`, and loads them into stock Caddy; DNS credentials
+stay in the daemon, so a compromised gateway can't take over a domain.
 
 - A hostname is covered by the wildcard of its parent when the parent is
   within the zone of the provider owning it, and by its exact name otherwise.
   A wildcard route is covered by its own wildcard
   (`CertificateName::covering`).
 - A hostname belongs to the provider with the longest matching zone. Two
-  providers listing the same zone is a conflict (`crates/piqueld-config/src/dns/zones.rs`).
+  providers listing the same zone is a conflict
+  (`crates/piqueld-config/src/dns/zones/mod.rs`).
 - Issuing creates the `_acme-challenge` TXT record (TTL 60 s), publishes the
   zone, and polls each authoritative nameserver from the zone's NS records,
   over TCP without recursion or caching, every 5 seconds for up to 10 minutes,
@@ -533,8 +537,8 @@ empty `subDomain` filter would list the whole zone.
 
 ## Managed DNS records
 
-`ingress/records.rs` maintains each route's records through the providers that
-set `manage_records`:
+`ingress/records/mod.rs` maintains each route's records through the providers
+that set `manage_records`:
 
 | Route | Records |
 | --- | --- |
@@ -618,7 +622,9 @@ Ingress has its own fields under `ingress` in `GET /api/v1/system/readiness`
   connection in tunnel mode. An application network failure clears it.
 - `gateway`: only whether the gateway accepted its configuration, which
   another application's broken network doesn't clear.
-- `message`: which stage failed, without the error, which stays in the logs.
+- `message`: which stage failed and, for an unmet host requirement (a taken
+  port 80 or 443, or a Docker Engine too old), which one; other errors stay in
+  the logs.
 - `public`: `direct`, or `tunnel` with its `id`, `connected` and `message`.
 - `private`: the apps node's `enabled`, `healthy`, `state`, `dns_name`,
   `addresses` and `message`. A broken node degrades only private routes.
@@ -662,7 +668,7 @@ The data directory holds, below `ingress/`:
 ```text
 data/            Caddy's data home: its certificates
 config/caddy/    autosave.json, rollback.json, candidate.json (0600; they can hold DNS-01 keys)
-control/         admin.sock, webhooks.sock, dashboard.sock
+control/         admin.sock, webhooks.sock, dashboard.sock, traffic.sock
 acme/            the ACME account key
 certificates/    DNS-01 certificates
 tailscale/       the apps node's state, socket and configuration
