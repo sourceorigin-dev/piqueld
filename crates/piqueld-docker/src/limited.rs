@@ -47,13 +47,14 @@ impl<D> LimitedDocker<D> {
         Self::new(Arc::clone(&self.inner), builds)
     }
 
-    /// Waits for an observation permit, held until the returned guard drops.
+    /// Waits for a permit of `semaphore`, one of these limits, held until
+    /// the returned guard drops.
     #[expect(
         clippy::expect_used,
-        reason = "The observation semaphore is never closed."
+        reason = "The limits' semaphores are never closed."
     )]
-    async fn observing(&self) -> SemaphorePermit<'_> {
-        self.observations
+    async fn permit(semaphore: &Semaphore) -> SemaphorePermit<'_> {
+        semaphore
             .acquire()
             .await
             .expect("semaphore is never closed")
@@ -71,7 +72,7 @@ impl<D: DockerApi> DockerApi for LimitedDocker<D> {
         since: u32,
         stream: Option<piqueld_core::api::LogStream>,
     ) -> Result<piqueld_core::api::ApplicationLogs, DockerError> {
-        let _permit = self.observing().await;
+        let _permit = Self::permit(&self.observations).await;
         self.inner
             .application_logs(instance, application, service, tail, since, stream)
             .await
@@ -84,7 +85,7 @@ impl<D: DockerApi> DockerApi for LimitedDocker<D> {
     ) -> Result<Vec<super::ManagedContainer>, DockerError> {
         DockerTimeout::Request
             .run("list managed containers", async {
-                let _permit = self.observing().await;
+                let _permit = Self::permit(&self.observations).await;
                 self.inner.managed_containers(instance).await
             })
             .await
@@ -97,7 +98,7 @@ impl<D: DockerApi> DockerApi for LimitedDocker<D> {
     ) -> Result<Option<super::ContainerUsage>, DockerError> {
         DockerTimeout::Request
             .run("read container stats", async {
-                let _permit = self.observing().await;
+                let _permit = Self::permit(&self.observations).await;
                 self.inner.container_usage(id).await
             })
             .await
@@ -156,15 +157,10 @@ impl<D: DockerApi> DockerApi for LimitedDocker<D> {
         self.inner.ensure_swarm(auto).await
     }
     /// Waiting for an image permit counts against the resolution budget.
-    #[expect(clippy::expect_used, reason = "The image semaphore is never closed.")]
     async fn resolve_image(&self, reference: &str) -> Result<String, DockerError> {
         DockerTimeout::ImageResolution
             .run("resolve image", async {
-                let _permit = self
-                    .images
-                    .acquire()
-                    .await
-                    .expect("semaphore is never closed");
+                let _permit = Self::permit(&self.images).await;
                 self.inner.resolve_image(reference).await
             })
             .await
@@ -181,14 +177,14 @@ impl<D: DockerApi> DockerApi for LimitedDocker<D> {
     async fn observe(&self, id: &EnvironmentId) -> Result<ObservedApplication, DockerError> {
         DockerTimeout::Request
             .run("observe application", async {
-                let _permit = self.observing().await;
+                let _permit = Self::permit(&self.observations).await;
                 self.inner.observe(id).await
             })
             .await
     }
     /// Listing images counts as an observation.
     async fn images(&self) -> Result<Vec<super::LocalImage>, DockerError> {
-        let _permit = self.observing().await;
+        let _permit = Self::permit(&self.observations).await;
         self.inner.images().await
     }
     async fn remove_image(
@@ -253,14 +249,14 @@ impl<D: DockerApi> DockerApi for LimitedDocker<D> {
         &self,
         job: &piqueld_core::DesiredJobRun,
     ) -> Result<super::JobStatus, DockerError> {
-        let _permit = self.observing().await;
+        let _permit = Self::permit(&self.observations).await;
         self.inner.job_status(job).await
     }
     async fn job_output(
         &self,
         job: &piqueld_core::DesiredJobRun,
     ) -> Result<super::JobOutput, DockerError> {
-        let _permit = self.observing().await;
+        let _permit = Self::permit(&self.observations).await;
         self.inner.job_output(job).await
     }
     async fn remove_jobs(
@@ -295,7 +291,7 @@ impl<D: DockerApi> DockerApi for LimitedDocker<D> {
         &self,
         instance: &piqueld_core::InstanceId,
     ) -> Result<Vec<piqueld_core::resource::ManagedVolume>, DockerError> {
-        let _permit = self.observing().await;
+        let _permit = Self::permit(&self.observations).await;
         self.inner.volumes(instance).await
     }
     /// Measuring volumes takes no observation permit: it can take minutes.
