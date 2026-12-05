@@ -5,11 +5,12 @@
 //! whether it just started or a crash interrupted it.
 
 use super::{BackupError, Result, StagingKept};
-use super::{Backups, Refusal, RolledBack, entries, millis_after, move_entries, sync};
+use super::{
+    Backups, Refusal, RolledBack, create_private_dir, entries, millis_after, move_entries, sync,
+};
 use std::{
     ffi::OsStr,
     fs,
-    os::unix::fs::DirBuilderExt,
     path::{Path, PathBuf},
 };
 
@@ -128,14 +129,7 @@ impl Backups {
                 Staging::parse(name).is_none() && !Self::kept(name)
             })?;
             if !state.is_empty() {
-                fs::DirBuilder::new()
-                    .mode(0o700)
-                    .create(&aside)
-                    .or_else(|error| match error.kind() {
-                        std::io::ErrorKind::AlreadyExists => Ok(()),
-                        _ => Err(error),
-                    })
-                    .map_err(BackupError::io("create", &aside))?;
+                create_private_dir(&aside)?;
                 sync(data_dir)?;
                 move_entries(data_dir, &aside, &state)?;
             }

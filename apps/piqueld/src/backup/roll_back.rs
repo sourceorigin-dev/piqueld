@@ -10,6 +10,7 @@
 use super::{BackupError, Result};
 use super::{Backups, Manifest, PreMigration, Refusal, entries, millis_after};
 use crate::ingress::IngressError;
+use piqueld_config::directories::PrivateFileError;
 use piqueld_core::InstanceId;
 use piqueld_store::SCHEMA_VERSION;
 use serde::{Deserialize, Serialize};
@@ -33,11 +34,10 @@ impl RolledBack {
     /// Deletes all but the newest `keep` generated directories in
     /// `data_dir`. Others, such as one a person named, stay.
     fn prune(data_dir: &Path, keep: usize) -> Result<()> {
-        let mut generated: Vec<_> =
-            entries(data_dir, |name| millis_after(name, Self::PREFIX).is_some())?
-                .into_iter()
-                .filter_map(|name| Some((millis_after(&name, Self::PREFIX)?, name)))
-                .collect();
+        let mut generated: Vec<_> = entries(data_dir, |_| true)?
+            .into_iter()
+            .filter_map(|name| Some((millis_after(&name, Self::PREFIX)?, name)))
+            .collect();
         generated.sort_unstable_by(|left, right| right.cmp(left));
         for (_, name) in generated.into_iter().skip(keep) {
             let path = data_dir.join(name);
@@ -120,12 +120,10 @@ impl RollBackReport {
     }
 
     /// Removes the report in `data_dir`, durably, if there is one.
-    async fn remove(data_dir: &Path) -> Result<()> {
-        Ok(
-            piqueld_config::directories::PrivateFile::at(data_dir.join(Self::FILE))
-                .remove()
-                .await?,
-        )
+    async fn remove(data_dir: &Path) -> std::result::Result<(), PrivateFileError> {
+        piqueld_config::directories::PrivateFile::at(data_dir.join(Self::FILE))
+            .remove()
+            .await
     }
 
     /// `error`, once the report in `data_dir` is removed, or with why it
@@ -133,11 +131,10 @@ impl RollBackReport {
     async fn remove_after(data_dir: &Path, error: BackupError) -> BackupError {
         match Self::remove(data_dir).await {
             Ok(()) => error,
-            Err(BackupError::Report(removal)) => BackupError::ReportNotRemoved {
+            Err(removal) => BackupError::ReportNotRemoved {
                 removal,
                 source: Box::new(error),
             },
-            Err(removal) => removal,
         }
     }
 
@@ -181,7 +178,7 @@ impl Backups {
             .await
             .map_err(BackupError::io("inspect", replaced))?
         {
-            return RollBackReport::remove(&self.data_dir).await;
+            return Ok(RollBackReport::remove(&self.data_dir).await?);
         }
         let message = report.message();
         tracing::warn!(backup = %report.backup, replaced = %report.replaced.display(), "{message}");
@@ -189,7 +186,7 @@ impl Backups {
             .record_daemon_rolled_back(&report.backup, &message)
             .await
             .map_err(BackupError::RecordRollBack)?;
-        RollBackReport::remove(&self.data_dir).await
+        Ok(RollBackReport::remove(&self.data_dir).await?)
     }
 
     /// Finishes an unfinished restore, if any, and stops there unless
