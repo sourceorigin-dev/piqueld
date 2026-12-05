@@ -115,8 +115,8 @@ impl Identity {
             ));
         };
         match proof.kind {
-            confirmed if confirmed == kind => Ok((user, id)),
             CredentialKind::Token => Err(Denied::Reauthenticate(Reauthenticate::Token).into()),
+            confirmed if confirmed == kind => Ok((user, id)),
             CredentialKind::Browser | CredentialKind::Cli => Err(AuthError::Invalid(elsewhere)),
         }
     }
