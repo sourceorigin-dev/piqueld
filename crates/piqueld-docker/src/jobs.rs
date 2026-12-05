@@ -51,7 +51,7 @@ impl BollardDocker {
             ..Default::default()
         });
         let container = task.container_spec.get_or_insert_with(Default::default);
-        container.health_check = Some(HealthConfig {
+        container.healthcheck = Some(HealthConfig {
             test: Some(vec!["NONE".into()]),
             ..Default::default()
         });
@@ -565,7 +565,7 @@ mod tests {
             labels: Some(labels.clone()),
             task_template: Some(TaskSpec {
                 container_spec: Some(TaskSpecContainerSpec {
-                    health_check: None,
+                    healthcheck: None,
                     ..Default::default()
                 }),
                 networks: Some(vec![NetworkAttachmentConfig {
@@ -596,7 +596,7 @@ mod tests {
         let container = task.container_spec.expect("the task has a container spec");
         assert_eq!(
             container
-                .health_check
+                .healthcheck
                 .expect("the container has a health check")
                 .test,
             Some(vec!["NONE".into()])

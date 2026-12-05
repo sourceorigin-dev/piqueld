@@ -179,7 +179,7 @@ fn a_telemetry_mount_without_a_receiver_is_observed_as_telemetry() {
         .push(bollard::models::Mount {
             target: Some(piqueld_core::resource::TELEMETRY_TARGET.into()),
             source: Some("/srv/telemetry".into()),
-            typ: Some(MountTypeEnum::BIND),
+            typ: Some(MountType::BIND),
             ..Default::default()
         });
     let observed = BollardDocker::observed_telemetry(container);

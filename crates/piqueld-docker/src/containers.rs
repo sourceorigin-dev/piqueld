@@ -48,9 +48,9 @@ pub struct ManagedContainer {
 pub enum ContainerState {
     /// Not started yet: no output.
     Created,
-    /// Running, paused or restarting: output may still come.
+    /// Running, paused, restarting or stopping: output may still come.
     Running,
-    /// Exited or dead: its output is final.
+    /// Exited, stopped or dead: its output is final.
     Stopped,
 }
 
@@ -217,9 +217,11 @@ impl BollardDocker {
                 }
                 ContainerSummaryStateEnum::RUNNING
                 | ContainerSummaryStateEnum::PAUSED
-                | ContainerSummaryStateEnum::RESTARTING => ContainerState::Running,
+                | ContainerSummaryStateEnum::RESTARTING
+                | ContainerSummaryStateEnum::STOPPING => ContainerState::Running,
                 ContainerSummaryStateEnum::REMOVING
                 | ContainerSummaryStateEnum::EXITED
+                | ContainerSummaryStateEnum::STOPPED
                 | ContainerSummaryStateEnum::DEAD => ContainerState::Stopped,
             },
             created: container.created.unwrap_or_default(),

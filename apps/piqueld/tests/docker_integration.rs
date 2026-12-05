@@ -97,14 +97,18 @@ impl IsolatedDocker {
         .unwrap_or_else(|| panic!("failed to ensure Docker service: {refused:?}"));
     }
 
-    /// A Bollard client of the same Engine, bypassing the adapter.
-    fn raw(&self) -> bollard::Docker {
+    /// A Bollard client of the same Engine, bypassing the adapter, at the
+    /// newest API version both support.
+    async fn raw(&self) -> bollard::Docker {
         bollard::Docker::connect_with_unix(
             self.socket.to_str().expect("the path is utf-8"),
             120,
             bollard::API_DEFAULT_VERSION,
         )
         .expect("connect with unix succeeds")
+        .negotiate_version()
+        .await
+        .expect("negotiating the API version succeeds")
     }
 
     /// Applies `request`'s plans until nothing is left to do: each environment
@@ -759,7 +763,7 @@ impl SwarmScenario {
     }
 
     async fn assert_idempotence_and_repair_drift(&self) {
-        let raw = self.engine.raw();
+        let raw = self.engine.raw().await;
         let inspect = async || {
             raw.inspect_service(self.service.name.as_str(), None::<InspectServiceOptions>)
                 .await
@@ -880,7 +884,7 @@ impl SwarmScenario {
         service.secrets.clear();
         service.mounts = mounts;
         self.engine.ensure_service_eventually(&service).await;
-        let raw = self.engine.raw();
+        let raw = self.engine.raw().await;
         let filters = std::collections::HashMap::from([(
             "label",
             vec![format!(
@@ -1270,7 +1274,7 @@ impl SwarmScenario {
                 .iter()
                 .any(|v| v.name == self.volume.name.as_str())
         );
-        let raw = self.engine.raw();
+        let raw = self.engine.raw().await;
         let secret_name = &self.service.secrets[0].secret_name;
         self.engine
             .docker

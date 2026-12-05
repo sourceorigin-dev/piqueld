@@ -113,7 +113,7 @@ impl BollardDocker {
             reason = "a network's driver options are free-form keys; Docker adds this one after creation"
         )
     )]
-    pub(super) fn network_configuration_matches(network: &bollard::models::Network) -> bool {
+    pub(super) fn network_configuration_matches(network: &bollard::models::NetworkInspect) -> bool {
         network.driver.as_deref().map(Driver::from) == Some(Driver::Overlay)
             && !network.internal.unwrap_or(false)
             && network.attachable.unwrap_or(false)
@@ -229,7 +229,10 @@ impl ImageSource for Docker {
     /// Inspects the local image; a 404 means the reference was never pulled.
     async fn repo_digests(&self, reference: &str) -> Result<Option<Vec<String>>, DockerError> {
         Ok(self
-            .inspect_image(reference)
+            .inspect_image(
+                reference,
+                None::<bollard::query_parameters::InspectImageOptions>,
+            )
             .await
             .found()
             .map_err(|error| DockerError::image_resolution("inspect image", error))?
@@ -261,11 +264,12 @@ mod tests {
     /// network, and adds its VXLAN option; a named source is a conflict.
     #[test]
     fn empty_config_from_is_an_engine_default_but_named_sources_are_conflicts() {
-        let mut network: bollard::models::Network = serde_json::from_value(serde_json::json!({
-            "Driver":"overlay","Internal":false,"Attachable":true,"ConfigFrom":{"Network":""},
-            "Options":{"com.docker.network.driver.overlay.vxlanid_list":"4100"}
-        }))
-        .expect("the json decodes");
+        let mut network: bollard::models::NetworkInspect =
+            serde_json::from_value(serde_json::json!({
+                "Driver":"overlay","Internal":false,"Attachable":true,"ConfigFrom":{"Network":""},
+                "Options":{"com.docker.network.driver.overlay.vxlanid_list":"4100"}
+            }))
+            .expect("the json decodes");
         assert!(BollardDocker::network_configuration_matches(&network));
         network
             .config_from

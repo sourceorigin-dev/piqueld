@@ -8,9 +8,46 @@ use super::{
     ListVolumesOptionsBuilder, MANAGED_LABEL, ManagedVolume, NetworkCreateRequest,
     OBSERVATION_INSPECT_CONCURRENCY, ObservedApplication, ObservedNetwork, ObservedService,
     ObservedVolume, ResourceKind, StreamExt, SwarmInitRequest, SwarmState, TryStreamExt,
-    VolumeCreateOptions, async_trait, identity::Filters, resolve_image_digest, stream,
+    VolumeCreateRequest, async_trait,
+    engine::{ENGINE_API_VERSION, MAX_SERVICE_RESPONSE_BYTES},
+    identity::Filters,
+    resolve_image_digest, stream,
 };
 use piqueld_core::wait;
+
+/// Docker's `/system/df?type=volume` answer at [`ENGINE_API_VERSION`]: each
+/// volume's name and measured size, skipping the rest of its description.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct VolumeDiskUsage {
+    /// Every volume, or `null` when there are none.
+    volumes: Option<Vec<MeasuredVolume>>,
+}
+
+/// One volume of a [`VolumeDiskUsage`].
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct MeasuredVolume {
+    /// The volume's name.
+    name: String,
+    /// Its size, `-1` until Docker has measured it.
+    usage_data: Option<bollard::models::VolumeUsageData>,
+}
+
+impl VolumeDiskUsage {
+    /// Each measured volume's size in bytes, by name; unmeasured volumes are
+    /// left out.
+    fn sizes(self) -> BTreeMap<String, u64> {
+        self.volumes
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|volume| {
+                let size = u64::try_from(volume.usage_data?.size).ok()?;
+                Some((volume.name, size))
+            })
+            .collect()
+    }
+}
 
 /// Inspections attempted before an incomplete network response is an error.
 const NETWORK_INSPECT_ATTEMPTS: usize = 10;
@@ -455,7 +492,7 @@ impl BollardDocker {
     async fn inspect_network_complete(
         &self,
         identifier: &str,
-    ) -> Result<Option<bollard::models::Network>, DockerError> {
+    ) -> Result<Option<bollard::models::NetworkInspect>, DockerError> {
         self.inspect_network_until(identifier, |_| true).await
     }
 
@@ -467,8 +504,8 @@ impl BollardDocker {
     pub(super) async fn inspect_network_until(
         &self,
         identifier: &str,
-        ready: impl Fn(&bollard::models::Network) -> bool,
-    ) -> Result<Option<bollard::models::Network>, DockerError> {
+        ready: impl Fn(&bollard::models::NetworkInspect) -> bool,
+    ) -> Result<Option<bollard::models::NetworkInspect>, DockerError> {
         for attempt in 1..=NETWORK_INSPECT_ATTEMPTS {
             let Some(network) = self
                 .client()?
@@ -914,7 +951,7 @@ impl DockerApi for BollardDocker {
                     );
                 }
                 self.client()?
-                    .create_volume(VolumeCreateOptions {
+                    .create_volume(VolumeCreateRequest {
                         name: Some(desired.name.to_string()),
                         driver: Some("local".into()),
                         driver_opts: Some(HashMap::new()),
@@ -1219,31 +1256,20 @@ impl DockerApi for BollardDocker {
     }
 
     async fn volume_sizes(&self) -> Result<BTreeMap<String, u64>, DockerError> {
-        let timeout = DockerTimeout::Measurement;
-        timeout
-            .run("measure volumes", async {
-                let usage = self
-                    .client()?
-                    .clone()
-                    .with_timeout(timeout.duration())
-                    .df(Some(
-                        bollard::query_parameters::DataUsageOptionsBuilder::new()
-                            ._type(vec!["volume".to_owned()])
-                            .build(),
-                    ))
-                    .await
-                    .or_request("measure volumes")?;
-                Ok(usage
-                    .volumes
-                    .unwrap_or_default()
-                    .into_iter()
-                    .filter_map(|volume| {
-                        let size = u64::try_from(volume.usage_data?.size).ok()?;
-                        Some((volume.name, size))
-                    })
-                    .collect())
-            })
+        let operation = "measure volumes";
+        let bytes = self
+            .engine_exchange(
+                DockerTimeout::Measurement,
+                hyper::Method::GET,
+                &format!("/v{ENGINE_API_VERSION}/system/df?type=volume"),
+                Vec::new(),
+                Self::read_response::<MAX_SERVICE_RESPONSE_BYTES>,
+            )
             .await
+            .map_err(|error| error.sanitized(operation))?;
+        serde_json::from_slice(&bytes)
+            .map(VolumeDiskUsage::sizes)
+            .map_err(|source| DockerError::request(operation, source))
     }
 
     /// Removes the volume by name after rechecking its ownership. Volume
@@ -1298,7 +1324,7 @@ impl BollardDocker {
                     .as_ref()
                     .and_then(|spec| spec.task_template.as_ref())
                     .and_then(|task| task.container_spec.as_ref())
-                    .is_some_and(|container| container.health_check.is_some())
+                    .is_some_and(|container| container.healthcheck.is_some())
             })
             .filter_map(|service| service.id.clone())
             .collect::<BTreeSet<_>>();

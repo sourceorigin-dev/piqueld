@@ -273,6 +273,12 @@ impl<D: DockerApi> Contract<D> {
                 && observed.labels == volume.labels
                 && observed.runtime_configuration_matches
         }));
+        let sizes = self
+            .docker
+            .volume_sizes()
+            .await
+            .expect("measuring volumes succeeds");
+        assert!(sizes.contains_key(volume.name.as_str()));
 
         self.docker
             .ensure_network(&network)

@@ -116,14 +116,7 @@ fn dind(image: String, runtime: &Path, store: Store) -> ContainerCreateBody {
             .get_or_insert_default()
             .push("--storage-driver=overlay2".to_owned());
     }
-    #[expect(
-        clippy::zero_sized_map_values,
-        reason = "bollard requires HashMap<(), ()> for each exposed port"
-    )]
-    let exposed_ports = PUBLISHED
-        .map(|(port, _)| (port.to_owned(), HashMap::new()))
-        .into();
-    body.exposed_ports = Some(exposed_ports);
+    body.exposed_ports = Some(PUBLISHED.map(|(port, _)| port.to_owned()).into());
     let host = body.host_config.get_or_insert_default();
     host.tmpfs = Some(HashMap::from([(
         "/tmp".to_owned(),

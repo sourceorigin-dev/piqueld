@@ -3,7 +3,7 @@ use super::policy::ServiceRuntimePolicy;
 use super::spec::ALL_CAPABILITIES;
 use super::{
     BTreeMap, BollardDocker, BollardResult, Convergence, DockerError, HealthCheck, HealthConfig,
-    INGRESS_PROXIES_ENV, InspectContainerOptionsBuilder, MountTypeEnum, NANO_CPUS_PER_MILLICORE,
+    INGRESS_PROXIES_ENV, InspectContainerOptionsBuilder, MountType, NANO_CPUS_PER_MILLICORE,
     NANOSECONDS_PER_SECOND, NetworkAttachment, ObservedMount, ObservedService, ObservedTask,
     ResourceLimits, ServiceSpec, TaskDiagnostic, TaskSpecContainerSpec, TaskState,
 };
@@ -189,7 +189,7 @@ impl BollardDocker {
             .collect();
         let runtime_configuration_matches = ServiceRuntimePolicy::matches(spec, node_id);
         let healthcheck_configured = container
-            .health_check
+            .healthcheck
             .as_ref()
             .is_some_and(Self::healthcheck_configured);
         let convergence = Self::convergence(&tasks, replicas, update, healthcheck_configured);
@@ -214,7 +214,7 @@ impl BollardDocker {
                 .collect(),
             files: Self::observed_files(container),
             healthcheck: container
-                .health_check
+                .healthcheck
                 .as_ref()
                 .and_then(Self::observed_health),
             healthcheck_configured,
@@ -284,7 +284,7 @@ impl BollardDocker {
             .clone()
             .unwrap_or_default()
             .into_iter()
-            .filter(|mount| mount.typ == Some(MountTypeEnum::VOLUME))
+            .filter(|mount| mount.typ == Some(MountType::VOLUME))
             .filter_map(|mount| {
                 Some(ObservedMount {
                     volume_name: mount.source?,
@@ -312,7 +312,7 @@ impl BollardDocker {
             .iter()
             .flatten()
             .find(|mount| {
-                mount.typ == Some(MountTypeEnum::BIND)
+                mount.typ == Some(MountType::BIND)
                     && mount.target.as_deref() == Some(TELEMETRY_TARGET)
             })
             .map(|mount| TelemetryMount {
