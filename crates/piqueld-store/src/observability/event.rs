@@ -1,8 +1,8 @@
 //! Immutable diagnostic history, independent of operation retention.
 use crate::auth::access::{Visibility, scope_json};
 use crate::{
-    ApplicationId, EnvironmentId, Paging, Store, StoreError, days_ago_ms, decode_name, new_id,
-    now_ms,
+    ApplicationId, Cursor, EnvironmentId, Paging, Store, StoreError, days_ago_ms, decode_name,
+    new_id, now_ms,
 };
 use piqueld_core::{
     Event, EventActor, EventDetail, EventKind, Operation,
@@ -277,7 +277,7 @@ impl Store {
         if id <= 0 {
             return Err(StoreError::NotFound);
         }
-        self.events(None, Some(&format!("v1:{}", id - 1)), 1)
+        self.events(None, Some(&Cursor::after(id - 1)), 1)
             .await?
             .items
             .into_iter()
