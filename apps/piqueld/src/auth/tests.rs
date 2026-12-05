@@ -62,7 +62,7 @@ impl Fixture {
             .insert_credential(&user.id, &credential)
             .await
             .expect("insert credential succeeds");
-        (user.id, token)
+        (user.id, token.into())
     }
 
     /// Seeds an account holding `grants` behind a non-expiring CLI session
@@ -165,7 +165,7 @@ impl Fixture {
     async fn stale(
         &self,
         identity: &Identity,
-        (secret, credential): (String, NewCredential<'static>),
+        (secret, credential): (Secret, NewCredential<'static>),
     ) -> (String, Identity) {
         self.auth
             .0
@@ -175,10 +175,10 @@ impl Fixture {
             .expect("the store keeps the credential");
         let identity = self
             .auth
-            .authenticate(&secret)
+            .authenticate(secret.as_str())
             .await
             .expect("the stored credential authenticates");
-        (secret, identity)
+        (secret.into(), identity)
     }
 
     /// Confirms `identity`'s credential with `passkey`, as a verified
@@ -888,7 +888,7 @@ async fn scoped_credentials_follow_their_owner_and_never_widen() {
         .expect("insert credential succeeds");
     let limited = f
         .auth
-        .authenticate(&secret)
+        .authenticate(secret.as_str())
         .await
         .expect("authenticate succeeds");
     let grant = set_grants(&bob, read_only);
@@ -908,7 +908,7 @@ async fn scoped_credentials_follow_their_owner_and_never_widen() {
         .expect("insert credential succeeds");
     let nothing = f
         .auth
-        .authenticate(&secret)
+        .authenticate(secret.as_str())
         .await
         .expect("authenticate succeeds");
     assert!(nothing.scoped);
@@ -1193,7 +1193,7 @@ async fn device_logins_inherit_their_approvals_passkey_proof() {
             .await
             .expect("the store keeps the credential");
         f.auth
-            .authenticate(&secret)
+            .authenticate(secret.as_str())
             .await
             .expect("the stored credential authenticates")
     };
@@ -2344,13 +2344,18 @@ async fn https_cookies_use_host_prefix_and_ignore_unprefixed_names() {
         )
         .await;
     let auth = Auth::new(&f.auth.0.store, "https://piqueld.example").expect("the value is valid");
+    let secret = Secret::fixed("secret");
     assert_eq!(
-        auth.cookie(AuthCookie::Session, "secret", 60),
+        auth.cookie(AuthCookie::Session, Some(&secret), 60),
         "__Host-piqueld_session=secret; Path=/; HttpOnly; SameSite=Strict; Max-Age=60; Secure"
     );
     assert_eq!(
-        f.auth.cookie(AuthCookie::Session, "secret", 60),
+        f.auth.cookie(AuthCookie::Session, Some(&secret), 60),
         "piqueld_session_7845=secret; Path=/; HttpOnly; SameSite=Strict; Max-Age=60"
+    );
+    assert_eq!(
+        f.auth.cookie(AuthCookie::Session, None, 0),
+        "piqueld_session_7845=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"
     );
     assert_eq!(
         Auth::new(&f.auth.0.store, "https://piqueld.example:8443")
@@ -2566,7 +2571,7 @@ async fn operator_sign_in_links_work_once_and_act_as_the_operator() {
     drop(writer);
     let identity = f
         .auth
-        .authenticate(&token)
+        .authenticate(token.as_str())
         .await
         .expect("authenticate succeeds");
     assert!(identity.user().is_none());
@@ -2599,7 +2604,7 @@ async fn operator_sign_in_links_work_once_and_act_as_the_operator() {
         .logout(&identity, None)
         .await
         .expect("logout succeeds");
-    assert!(f.auth.authenticate(&token).await.is_err());
+    assert!(f.auth.authenticate(token.as_str()).await.is_err());
 
     let filter = piqueld_core::observability::EventFilter::default();
     let visible = piqueld_store::Visibility::ALL;

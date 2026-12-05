@@ -1,6 +1,6 @@
 //! Durable opaque sessions, host operator sessions, and short-lived,
 //! explicitly approved device logins.
-use super::{Auth, AuthError, CredentialKind, DAY, MAX_PENDING, Result, now_secs};
+use super::{Auth, AuthError, CredentialKind, DAY, MAX_PENDING, Result, Secret, now_secs};
 use piqueld_core::access::{Denied, Grants, Reauthenticate};
 use piqueld_core::auth::{
     DeviceConfirmation, DeviceLoginStatus, DeviceRequest, DeviceStart, DeviceToken, HostOperator,
@@ -438,21 +438,21 @@ impl Auth {
         operator: HostOperator,
         request: Option<&AuditRequest>,
     ) -> Result<OperatorLink> {
-        let secret = Self::secret()?;
+        let secret = Secret::generate()?;
         let expires_at = now_secs() + OPERATOR_LINK_LIFETIME;
         self.0
             .store
             .create_operator_link(
                 request,
                 &Self::id(),
-                &Self::hash(&secret),
+                &Self::hash(secret.as_str()),
                 expires_at,
                 operator,
             )
             .await?;
         tracing::warn!(uid = operator.uid, "issued a host operator sign-in link");
         Ok(OperatorLink {
-            url: self.link("operator", &secret),
+            url: self.link("operator", secret.as_str()),
             expires_at,
         })
     }
@@ -463,8 +463,8 @@ impl Auth {
         &self,
         secret: &str,
         request: Option<&AuditRequest>,
-    ) -> Result<(HostOperator, String)> {
-        let token = format!("{}{}", super::CREDENTIAL_PREFIX, Self::secret()?);
+    ) -> Result<(HostOperator, Secret)> {
+        let token = Secret::credential()?;
         let expires_at = now_secs() + OPERATOR_SESSION_LIFETIME;
         let (_, operator) = self
             .0
@@ -472,7 +472,7 @@ impl Auth {
             .redeem_operator_link(
                 request,
                 &Self::hash(secret),
-                &Self::hash(&token),
+                &Self::hash(token.as_str()),
                 expires_at,
             )
             .await?
@@ -544,7 +544,7 @@ impl Auth {
         if devices.len() >= MAX_PENDING {
             return Err(AuthError::Busy);
         }
-        let device_code = Self::secret()?;
+        let device_code = String::from(Secret::generate()?);
         let user_code = loop {
             let bytes = Self::random::<8>()?;
             let alphabet = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -816,7 +816,7 @@ impl Auth {
         let (token, credential) =
             Self::new_credential(CredentialKind::Cli, CLI_SESSION, Some(expires_at), None)?;
         Ok(Prepared {
-            token,
+            token: token.into(),
             id: credential.id,
             expires_at,
         })

@@ -2,8 +2,10 @@
 //! each account may do is decided by its grants (see `piqueld_core::access`).
 mod ceremonies;
 mod management;
+mod secret;
 mod sessions;
 mod throttle;
+pub(crate) use secret::Secret;
 pub(crate) use sessions::OPERATOR_SESSION_LIFETIME;
 pub use sessions::{Credential, Identity};
 pub(crate) use throttle::bucket as network;
@@ -288,7 +290,7 @@ impl Auth {
         };
         let secret = match preserved {
             Some(secret) => secret.to_owned(),
-            None => Self::secret()?,
+            None => Secret::generate()?.into(),
         };
         let link = self.link("invite", &secret);
         piqueld_config::directories::PrivateFile::at(path)
@@ -327,10 +329,6 @@ impl Auth {
             .await
             .admit(peer, std::time::Instant::now())
     }
-    /// Generates 32 random bytes as unpadded URL-safe base64 (43 characters).
-    pub(crate) fn secret() -> Result<String> {
-        Ok(URL_SAFE_NO_PAD.encode(Self::random::<32>()?))
-    }
     /// Reads `N` bytes of operating-system entropy.
     fn random<const N: usize>() -> Result<[u8; N]> {
         let mut bytes = [0_u8; N];
@@ -350,23 +348,16 @@ impl Auth {
     /// `grants` limits a scoped credential; `None` acts with the account's
     /// full access. No passkey proved its holder present yet, so it is not
     /// fresh enough for sensitive actions.
-    ///
-    /// Secrets carry the [`CREDENTIAL_PREFIX`] so leaked ones are easy to find
-    /// with secret scanners:
-    ///
-    /// ```text
-    /// pqd_q2C5Rk9…   (4 + 43 characters)
-    /// ```
     fn new_credential<'a>(
         kind: CredentialKind,
         name: &'a str,
         expires_at: Option<i64>,
         grants: Option<&'a piqueld_core::access::Grants>,
-    ) -> Result<(String, NewCredential<'a>)> {
-        let secret = format!("{CREDENTIAL_PREFIX}{}", Self::secret()?);
+    ) -> Result<(Secret, NewCredential<'a>)> {
+        let secret = Secret::credential()?;
         let credential = NewCredential {
             id: Self::id(),
-            secret_hash: Self::hash(&secret),
+            secret_hash: Self::hash(secret.as_str()),
             kind,
             name,
             expires_at,
@@ -398,15 +389,17 @@ impl Auth {
             None => format!("{prefix}{name}"),
         }
     }
-    /// Builds a strict, `HttpOnly` `Set-Cookie` value that expires after `age` seconds.
+    /// Builds a strict, `HttpOnly` `Set-Cookie` value holding `secret`, or
+    /// empty for `None`, that expires after `age` seconds.
     ///
     /// ```text
     /// __Host-piqueld_session=<secret>; Path=/; HttpOnly; SameSite=Strict; Max-Age=604800; Secure
     /// ```
-    pub(crate) fn cookie(&self, cookie: AuthCookie, secret: &str, age: i64) -> String {
+    pub(crate) fn cookie(&self, cookie: AuthCookie, secret: Option<&Secret>, age: i64) -> String {
         format!(
-            "{}={secret}; Path=/; HttpOnly; SameSite=Strict; Max-Age={age}{}",
+            "{}={}; Path=/; HttpOnly; SameSite=Strict; Max-Age={age}{}",
             self.cookie_name(cookie),
+            secret.map_or("", Secret::as_str),
             if self.0.secure { "; Secure" } else { "" }
         )
     }
