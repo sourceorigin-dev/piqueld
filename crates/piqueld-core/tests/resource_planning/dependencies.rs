@@ -1,9 +1,9 @@
 //! Rolling services out after the services they depend on.
 
+use piqueld_core::parse_toml;
 use piqueld_core::resource::{Convergence, ObservedApplication, ResolvedApplication};
-use piqueld_core::{ApplicationId, parse_toml};
 
-use super::{observed, reconcile_plan, resolve_all};
+use super::{application_id, observed, reconcile_plan, resolve_all};
 
 /// `server` depends on `db`; `web` is independent and sorts after both.
 fn dependent_application() -> ResolvedApplication {
@@ -19,7 +19,7 @@ fn dependent_application() -> ResolvedApplication {
         service("web", ""),
     ))
     .expect("the toml parses")
-    .normalize(ApplicationId::parse("app-notes-01").expect("the application id is valid"));
+    .normalize(application_id());
     resolve_all(&app)
 }
 

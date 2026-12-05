@@ -6,7 +6,7 @@ use piqueld_core::resource::{
 };
 use piqueld_core::{DesiredService, Plan, image_repository};
 
-use super::{application, digest, environment, instance, resolutions};
+use super::{application, compile, digest, resolutions};
 
 #[test]
 fn image_resolution_is_the_only_pending_compilation_input() {
@@ -15,9 +15,7 @@ fn image_resolution_is_the_only_pending_compilation_input() {
     assert!(
         matches!(app.preview_resolution(&missing).as_slice(), [ResolutionRequirement::ResolveImage { service, .. }] if service.as_str() == "web")
     );
-    let desired = app
-        .compile_application(&environment(), instance(), &resolutions())
-        .expect("the application compiles");
+    let desired = compile(&app);
     assert_eq!(
         desired.services[0].image().as_str(),
         format!("ghcr.io/example/notes@sha256:{}", "a".repeat(64))
@@ -32,9 +30,7 @@ fn image_resolution_is_the_only_pending_compilation_input() {
 /// its source.
 #[test]
 fn a_stored_service_image_must_be_its_sources() {
-    let desired = application()
-        .compile_application(&environment(), instance(), &resolutions())
-        .expect("the application compiles");
+    let desired = compile(&application());
     let service = &desired.services[0];
     let mut stored = serde_json::to_value(service).expect("the service serializes");
     assert_eq!(stored["image"], service.image().as_str());
@@ -89,9 +85,7 @@ fn preview_plans_splice_resolution_actions_first() {
     ));
     assert!(!plan.is_blocked());
 
-    let desired = app
-        .compile_application(&environment(), instance(), &resolutions())
-        .expect("the application compiles");
+    let desired = compile(&app);
     let with_desired = Plan::from_request(
         &PlanRequest::Preview {
             unresolved: Vec::new(),
