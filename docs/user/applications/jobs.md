@@ -327,6 +327,17 @@ the job changed, such as the database, stays changed.
 piqueld doesn't run a failed job again on its own. Read its output, fix the
 cause, and deploy again.
 
+## Remove a job
+
+In the dashboard, select **Remove** on the job's row of the **Jobs** card.
+With `piquelctl`:
+
+```console
+piquelctl app job remove reader migrate
+```
+
+In the manifest, delete its `[[spec.jobs]]` entry. Later deployments skip it.
+
 ## Check that it works
 
 Each run of a job, with its output, is kept in the application's build

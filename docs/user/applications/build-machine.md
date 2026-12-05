@@ -32,6 +32,9 @@ can be on the build machine, on another machine, or any registry that meets
   [Limit who reaches them](#limit-who-reaches-them) with your tailnet's access
   rules. Both also listen on their machine's loopback, so every local user of
   those machines can reach them too.
+- Checking the build machine needs the `system:operate`
+  [permission](../accounts/permissions.md#grants), and changing
+  `build.unavailable` needs `settings:manage`.
 - Build only repositories you trust. A build step can reach BuildKit itself,
   the registry, and whatever else listens on the build machine's addresses
   other than its loopback.
@@ -296,17 +299,9 @@ so it needs the registry to be reachable, wherever it runs.
 - **The daemon doesn't start, or the NixOS rebuild fails, with
   `build.builder must be tls://host:port`.** `builder` starts with `tcp://`,
   which sends builds without TLS and is only accepted for a BuildKit daemon
-  on the host's own loopback. Serve BuildKit over TLS on the build machine
-  first. On NixOS, rebuild the build machine with this version's
-  `piqueld-builder` module. Otherwise, replace its Serve entry:
-
-  ```console
-  sudo tailscale serve --tcp=1234 off
-  sudo tailscale serve --bg --tls-terminated-tcp=1234 tcp://127.0.0.1:1234
-  ```
-
-  Then change `builder` to `tls://` on the host. Builds fail between the two
-  steps, and your applications keep running.
+  on the host's own loopback. Serve BuildKit over TLS on the build machine,
+  as in [Set up the build machine](#set-up-the-build-machine), then change
+  `builder` to `tls://` on the host.
 - **`piquelctl builder check` says the build machine's BuildKit daemon is
   unreachable.** Check that BuildKit runs, with `systemctl status buildkitd`
   on NixOS, that `tailscale serve status` on the build machine lists port

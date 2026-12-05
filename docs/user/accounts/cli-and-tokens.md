@@ -60,8 +60,8 @@ The login lasts 30 days. Then run `piquelctl login` again.
 
 ### Confirm a sensitive action
 
-Creating tokens and links, giving `admin`, `accounts:manage` or
-`system:operate`, and recovering the secret key need a
+Creating tokens and links, giving `admin`, `accounts:manage`,
+`system:operate` or `settings:manage`, and recovering the secret key need a
 [passkey sign-in within the last 2 minutes](accounts.md#confirm-with-your-passkey).
 A login counts as signed in when your passkey last confirmed you in the
 browser that approved it. Later, `piquelctl` asks you to confirm the same

@@ -1,7 +1,7 @@
 # Receiving webhooks
 
 This page lets GitHub tell piqueld about each push, so that applications that
-[deploy on push](../reference/manifest.md#deploying-on-push) with
+[deploy on push](../applications/deploy-on-push.md) with
 `sync = { mode = "webhook" }` deploy it right away. GitHub needs a public
 address to send these reports to, but piqueld's API and dashboard stay off the
 internet. So piqueld receives them on a webhook hostname: a public hostname on

@@ -98,9 +98,7 @@ The convergence timeout bounds how long a deployment waits without progress:
 it restarts each time a service converges, so each link of a
 [startup dependency](manifest.md#startup-dependencies) chain gets
 the full timeout.
-One async controller overlaps pending work. Internal global limits allow two
-image resolutions, eight observations, and one resource mutation request.
-Timers consume no I/O slot. These limits are not configurable. Image builds
+Image builds
 run one at a time unless
 [`build.parallel`](configuration-settings.md#buildparallel) allows more.
 Waiting environment builds go before waiting preview builds,
@@ -109,12 +107,8 @@ of it, so a steady stream of environment builds cannot starve previews. A
 running build is never interrupted. Waiting for a build slot counts against
 the preparation timeout.
 
-The data directory is the only persistent daemon state. Back up the database,
-`secrets.key` (see below), and `<data_dir>/ingress/acme` and
-`<data_dir>/ingress/certificates`, which hold the ACME account key and the
-DNS-01 certificates with their private keys (all mode 0600), and
-`<data_dir>/ingress/tailscale`, the apps tailnet node's identity. Lost certificates
-are reissued, but each reissue counts against the CA's rate limits. The daemon holds
+The data directory is the only persistent daemon state: back it up whole, as
+[what to back up](../operations/backups.md#what-to-back-up) describes. The daemon holds
 exclusive OS locks on both directories for its lifetime. Separate instances
 require separate data and runtime directories. A competing process fails before
 opening the database or replacing a socket. Process exit (including a crash)
@@ -132,10 +126,9 @@ left untouched; a connection-refused socket is removed and rebound. Unexpected
 files, symlinks, timeouts, and other probe errors stop startup without replacing
 the path. Both listeners are bound before reconciliation starts.
 
-The CLI now defaults to `/run/piqueld/piqueld.sock`; it does not fall back to the
-old state-directory socket. Existing custom installations must prepare a runtime
-directory and update their configuration. CLI socket overrides and profiles
-remain available for custom locations.
+`piquelctl` connects to `/run/piqueld/piqueld.sock` by default. With another
+`runtime_dir`, give it the socket with `--socket` or a
+[connection profile](cli.md#connection-profiles).
 
 The dashboard is not configurable at runtime. The daemon that the NixOS module
 and `cargo install piqueld` install embeds it; one built from a checkout
@@ -175,8 +168,7 @@ replicas.
 Lowering a limit never deletes or redeploys anything. Previews over a lowered
 count keep running and only new ones are refused; `piquelctl status` and the
 dashboard show the overage. Previews pick up changed resource bounds on their
-next deployment; until then, previews deployed before the limits existed run
-without them, which status reports as unlimited replicas. Previews are never deleted automatically.
+next deployment. Previews are never deleted automatically.
 
 
 The `build_history` daemon settings bound persisted build output:
@@ -204,7 +196,7 @@ Images built on the host before piqueld tagged builds stay untagged, so
 deployments replace them. With a build machine, cleanup also deletes images
 from the build registry; see [cleaning up the
 registry](#cleaning-up-the-registry). See [image
-retention](../../dev/architecture/docker-reconciliation.md#image-retention).
+retention](daemon-settings.md#images-section).
 
 ## Local snapshots
 
@@ -215,9 +207,7 @@ limit of other request bodies. Bundles are usually thin, carrying only what
 the application's repository lacks, so the limit mostly matters for branches
 whose history the repository does not have. `<data_dir>/snapshots` keeps only
 the snapshots previews' latest deployments use; the others are removed on the
-next full reconciliation scan. It need not be backed up. It is a section of its
-own, rather than part of `previews`, because the API reports the
-`previews` limits and older clients reject fields they don't know.
+next full reconciliation scan. It need not be backed up.
 
 A bundle is kept as uploaded, so receiving one takes about as much disk as the
 upload, and every allocation Git makes for it is capped at 1 GiB, so a small
@@ -392,8 +382,7 @@ row.
 `server.listen_mode` selects `off` (Unix socket only), `localhost` (127.0.0.1
 and ::1), `tailscale` (the host's Tailscale IPv4 and IPv6 addresses), or `both`.
 Every selected TCP address uses `server.port`, which must be 1–65535. The Unix
-socket remains available in every mode. The old `server.http_listen` setting is
-rejected; replace it with `listen_mode` and `port`.
+socket remains available in every mode.
 
 For remote access, install and connect Tailscale on the daemon host and client:
 

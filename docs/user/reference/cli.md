@@ -1,8 +1,7 @@
 # `piquelctl`
 
-`piquelctl` is the small operator client for piqueld. It uses the
-public `piqueld-client` contracts and talks to the daemon over a Unix socket by
-default.
+`piquelctl` is the command-line client for piqueld. It talks to the daemon
+over a Unix socket by default.
 
 [piquelctl commands](cli-commands.md) lists every command with its arguments
 and options.
@@ -63,10 +62,8 @@ fails for it.
 On Apple Silicon, Nix users can run `nix build .#cli` or
 `nix run .#cli -- --help`. On macOS the default flake package is also the CLI;
 daemon and dashboard packages are Linux
-only. `nix develop` provides the CLI development tools, and `just validate-cli`
-lints and tests the CLI and its shared client/core crates. `just build-cli`
-builds the release binary. CI runs `just validate-cli` on `macos-latest` when
-the CLI or its shared crates change. nix-darwin users can import
+only. To work on the CLI on macOS, see
+[getting started](../../dev/getting-started.md). nix-darwin users can import
 `darwinModules.piquelctl` to install it with profiles; see the [NixOS module](nixos.md).
 
 The daemon runs on Linux. With its listen mode set to `tailscale` or `both`,
@@ -204,7 +201,7 @@ as `stopped`, and `env show` says so. Previews are deleted instead.
 [telemetry](../operations/telemetry.md#receive-telemetry-in-an-application): its
 receiving service, marked with `app service telemetry APP SERVICE on`, gets
 the traces, metrics and logs of every application. It needs `telemetry:grant`,
-which no preset includes. `off` revokes it, which stops export at once. Either
+which only `admin` on every application holds, unless it is granted on its own. `off` revokes it, which stops export at once. Either
 way the controller mounts or unmounts the socket within seconds, which
 restarts the service; nothing is deployed, and `env telemetry` needs no revision
 and asks no confirmation. Previews are never granted. `env show` reports whether
@@ -283,7 +280,7 @@ again (`image_unavailable`), or lists secrets. `--release ID --plan` plans an
 earlier release for any environment.
 
 `env history APP [ENV]` lists an environment's deployments, newest first, three
-per page (`--cursor` for older ones): each one's ID, outcome, where it came
+per page unless `--limit` says otherwise, up to 100 (`--cursor` for older ones): each one's ID, outcome, where it came
 from, its release, and which is the current target and the last successful
 one. An [automatic rollback](manifest.md#rollback) shows as "rolled back from
 deployment \<failed> to deployment \<restored>".
@@ -494,7 +491,7 @@ and each DNS-01 certificate with its hostnames, expiry and last error.
 `piquelctl dns refresh` checks the providers' credentials and zones now instead
 of at the next hourly discovery, then prints the same DNS lines. `status` also
 reports how many images this installation built that
-[image cleanup](../../dev/architecture/docker-reconciliation.md#image-retention) kept, and the total
+[image cleanup](daemon-settings.md#images-section) kept, and the total
 size of those it removed since the daemon started. With a
 [build machine](configuration.md#build-machine), it shows its address, its
 repository and its latest check, with `system:read`. `piquelctl builder check`
@@ -543,6 +540,10 @@ written to stderr, so stdout remains valid JSON.
 | `status` | `SystemStatus` |
 | `resources` | `DaemonStats` |
 | `settings` | `HostConfiguration` |
+| `settings get` / `settings set` / `settings reset` | `Setting` |
+| `volume list` | `[VolumeView]` |
+| `volume show` / `volume attach` | `VolumeView` |
+| `volume delete` | `{ "deleted": string }` |
 | `doctor` | `{ "connection": { "endpoint": string, "endpoint_source": string, "credential": string }, "checks": [SystemCheck] or null }`; `checks` is null when the daemon could not be asked |
 | `dns refresh` | `DnsStatus` |
 | `builder check` | `BuilderCheck` |
@@ -1043,9 +1044,12 @@ neither requires a runtime plan or Docker availability. Use `app plan` separatel
 to inspect redacted changes and image resolution requirements. Planning may fail
 when Docker observation is unavailable.
 
-Mutating commands require TTY confirmation unless `--yes` is supplied; `env sync`,
-`env telemetry`,
-`app secret access`, `preview create` and `preview deploy` do not ask. Apply,
+Commands that change applications, environments or previews, and commands
+that delete something, ask for confirmation on a terminal unless `--yes` is
+supplied; `env sync`, `env telemetry`, `app secret access`, `preview create`,
+`preview deploy` and `account invitation revoke` don't ask. `account access`,
+`token revoke --all` and `secrets recover-key` ask too. Other changes, such as
+`volume attach`, `notification set` and `settings set`, never ask. Apply,
 delete, rename, field edits, and `env create`, `rename`, `branch` and `source`
 accept `--force` independently of confirmation. Every explicit
 deployment creates a new snapshot, refreshes image references and supersedes pending
@@ -1056,8 +1060,7 @@ Unchanged healthy containers do not restart unnecessarily.
 Deletion removes application configuration and all its history after runtime
 resources are absent. Environments' named Docker volumes remain, which output
 reports as `volumes_retained: true`; previews' volumes are removed with their
-data. The CLI waits for application absence because deletion
-also removes its operation record.
+data. The CLI waits until the application is gone.
 
 For apply, delete, rename, and field edits, the CLI automatically sends the revision it
 inspected before confirmation. Apply also sends the inspected application ID,
@@ -1072,8 +1075,9 @@ Each command has a request ID, a new UUID unless `--request-id ID` or
 `PIQUELD_REQUEST_ID` gives one, sent as `Idempotency-Key` with its change; the
 CLI's one automatic transport retry sends the same. Only changes to
 applications, environments and previews honor it: secret, notification,
-account, token and sign-in commands, and `preview prune`, make their change
-again when rerun. SQLite receipts replay the
+account, token, sign-in, volume, settings and webhook secret commands,
+`dns refresh`, `builder check` and `preview prune` make their change again
+when rerun. The daemon replays the
 original acceptance response for 24 hours across daemon restarts, to the same
 account. So when a command loses its connection, run it again with the same
 `--request-id`: it returns the earlier result and never repeats the change,
@@ -1130,9 +1134,6 @@ usage or input errors, 3 for conflicts, 4 for unavailable or timed
 out requests, 5 for a failed operation, 7 for a rejected credential, and 130 when local operation waiting is
 interrupted. `wait` uses the same codes, except that supersession is a
 conflict (3): it waits for one deployment, so another one running is not success.
-
-The dashboard provides application management forms and recent application logs. Remote
-registry management and advanced interactive CLI flows remain future work.
 
 Use `piquelctl setup-link` on the daemon host to print the first-account setup
 link (`--open` also opens it in the default browser); only the Unix socket serves
@@ -1217,17 +1218,9 @@ retains original values.
 Result, information, warning, and prompt write failures fail the command;
 progress and final error reporting are best effort.
 
-Internally, command handlers emit typed `Report` values through one `Console`;
-they do not branch on `--json` or `--quiet`. Reports define their JSON type and
-stream human rendering through `HumanWriter`. Contextual errors and warnings
-share a borrowed diagnostic renderer, whose `--json` form is one stderr event;
-every error is one `CliError` with one JSON serialization. Task handles may be cloned across workers,
-but ordinary console writes remain serialized. Only explicit task completion
-prints an outcome; dropping the last unfinished handle clears its transient row
-without claiming the server-side operation was cancelled.
-
 `piquelctl app logs NAME_OR_ID [--service NAME] [--tail 200] [--since-seconds 3600]`
-(or `env logs APP [ENV]` with the same options) reads a recent Docker snapshot with timestamps, service, task, and stream labels.
+(or `env logs APP [ENV]` with the same options) reads recent output with timestamps, service, task, and stream labels.
+`--follow` keeps printing output as it is written.
 `--json` returns the structured records and a truncation indicator.
 
 ## Connection profiles
@@ -1268,7 +1261,7 @@ Precedence is explicit flags, then `PIQUELD_SOCKET` / `PIQUELD_URL` /
 `PIQUELD_TIMEOUT`, then profile settings, then built-in defaults. A transport
 override replaces the entire profile transport. Simultaneous environment socket
 and URL values are rejected unless an explicit transport overrides them.
-Authentication and credentials are not profile settings yet.
+Profiles hold no credentials: `piquelctl login` saves those.
 
 `piquelctl profiles` lists the effective profile names and endpoints in alphabetical
 order after file selection and replacement, marking the default. It does not contact a daemon or check
