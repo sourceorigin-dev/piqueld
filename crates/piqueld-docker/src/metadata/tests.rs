@@ -15,6 +15,8 @@ fn base_images_are_the_image_materials_pinned_to_their_digests_each_once() {
             {"uri": "https://example.com/archive.tar.gz", "digest": {"sha256": hex('d')}},
             {"digest": {"sha256": hex('e')}},
             {"uri": "pkg:docker/alpine@3.20?platform=linux%2Farm64", "digest": {"sha256": hex('b')}},
+            {"uri": "pkg:docker/busybox@1.36?platform=linux%2Famd64#rootfs", "digest": {"sha256": hex('1')}},
+            {"uri": "PKG:docker/nginx@1.27", "digest": {"sha256": hex('2')}},
         ]}
     }))
     .expect("the metadata decodes");
@@ -28,6 +30,7 @@ fn base_images_are_the_image_materials_pinned_to_their_digests_each_once() {
             format!("docker/dockerfile:1@sha256:{}", hex('a')),
             format!("alpine:3.20@sha256:{}", hex('b')),
             format!("ghcr.io/team/app@sha256:{}", hex('c')),
+            format!("busybox:1.36@sha256:{}", hex('1')),
         ]
     );
 }

@@ -84,9 +84,10 @@ pub enum ApplicationError {
     Busy(Expensive),
 }
 
+pub(crate) use piqueld_store::Author;
 pub use piqueld_store::{
-    Actor, Author, ListedHead, Mutation, MutationResponse, PreviewMutation, PromotionMutation,
-    Restore, SourceChoice, SyncOutcome,
+    Actor, ListedHead, Mutation, MutationResponse, PreviewMutation, PromotionMutation, Restore,
+    SourceChoice, SyncOutcome,
 };
 
 /// Cheaply clonable entry point for all daemon operations.

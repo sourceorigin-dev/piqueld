@@ -55,38 +55,69 @@ impl Migration<'_> {
         Ok(())
     }
 
-    /// The tables its `CREATE TABLE` statements create without `STRICT`:
-    /// the table options after a definition's last `)` don't name it, or it
-    /// is `CREATE TABLE … AS SELECT`, which has no definition.
+    /// The tables its `CREATE TABLE` statements create without `STRICT`.
     fn loose_tables(&self) -> Vec<String> {
-        let code = code(self.sql);
-        code.split(';')
-            .filter_map(|statement| {
-                let mut words = statement.split_whitespace().map(str::to_ascii_uppercase);
-                let create = words.next().as_deref() == Some("CREATE");
-                let mut word = words.next()?;
-                if matches!(word.as_str(), "TEMP" | "TEMPORARY") {
-                    word = words.next()?;
-                }
-                if !create || word != "TABLE" {
-                    return None;
-                }
-                let head = statement
-                    .split_once('(')
-                    .map_or(statement, |(head, _)| head);
-                let selected = head
-                    .split_whitespace()
-                    .any(|word| word.eq_ignore_ascii_case("AS"));
-                let options = statement
-                    .rsplit_once(')')
-                    .map_or("", |(_, options)| options);
-                let strict = !selected
-                    && options
-                        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-                        .any(|option| option.eq_ignore_ascii_case("STRICT"));
-                (!strict).then(|| table_name(statement))
-            })
+        code(self.sql)
+            .split(';')
+            .filter_map(CreateTable::parse)
+            .filter(|create| !create.strict)
+            .map(|create| create.table)
             .collect()
+    }
+}
+
+/// A `CREATE TABLE` statement, as far as the `STRICT` rule reads it.
+struct CreateTable {
+    /// The table it creates, after any `IF NOT EXISTS`.
+    table: String,
+    /// Whether the table is `STRICT`: the table options after its
+    /// definition's last `)` name it, and it isn't `CREATE TABLE … AS
+    /// SELECT`, which has no definition.
+    strict: bool,
+}
+
+impl CreateTable {
+    /// Reads a statement of comment-free SQL, or `None` when it creates no
+    /// table.
+    fn parse(statement: &str) -> Option<Self> {
+        let mut words = statement.split_whitespace().map(str::to_ascii_uppercase);
+        let create = words.next().as_deref() == Some("CREATE");
+        let mut word = words.next()?;
+        if matches!(word.as_str(), "TEMP" | "TEMPORARY") {
+            word = words.next()?;
+        }
+        if !create || word != "TABLE" {
+            return None;
+        }
+        let head = statement
+            .split_once('(')
+            .map_or(statement, |(head, _)| head);
+        let selected = head
+            .split_whitespace()
+            .any(|word| word.eq_ignore_ascii_case("AS"));
+        let options = statement
+            .rsplit_once(')')
+            .map_or("", |(_, options)| options);
+        let strict = !selected
+            && options
+                .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                .any(|option| option.eq_ignore_ascii_case("STRICT"));
+        let words: Vec<&str> = statement
+            .split(|c: char| c.is_whitespace() || c == '(')
+            .filter(|word| !word.is_empty())
+            .collect();
+        let table = words
+            .iter()
+            .position(|word| word.eq_ignore_ascii_case("TABLE"));
+        let mut rest = words[table.map_or(words.len(), |table| table + 1)..].iter();
+        let mut name = rest.next();
+        if name.is_some_and(|word| word.eq_ignore_ascii_case("IF")) {
+            name = rest.nth(2);
+        }
+        Some(Self {
+            table: name.map_or_else(String::new, |name| (*name).to_owned()),
+            strict,
+        })
     }
 }
 
@@ -125,23 +156,6 @@ fn code(sql: &str) -> String {
         }
     }
     code
-}
-
-/// The table a `CREATE TABLE` `statement` names, after any `IF NOT EXISTS`.
-fn table_name(statement: &str) -> String {
-    let words: Vec<&str> = statement
-        .split(|c: char| c.is_whitespace() || c == '(')
-        .filter(|word| !word.is_empty())
-        .collect();
-    let table = words
-        .iter()
-        .position(|word| word.eq_ignore_ascii_case("TABLE"));
-    let mut rest = words[table.map_or(words.len(), |table| table + 1)..].iter();
-    let mut name = rest.next();
-    if name.is_some_and(|word| word.eq_ignore_ascii_case("IF")) {
-        name = rest.nth(2);
-    }
-    name.map_or_else(String::new, |name| (*name).to_owned())
 }
 
 #[cfg(test)]
