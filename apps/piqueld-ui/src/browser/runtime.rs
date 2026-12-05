@@ -5,13 +5,14 @@ use super::observability::FailureNotice;
 use super::ui::{Icon, Tone, empty, operation_badge, route_name, when};
 use super::{DashboardSignals, dashboard_context, deployment_href, release_link};
 use crate::diagnostics::Failure;
+use crate::events::StepName;
 use crate::state::ApplicationHealth;
 use leptos::prelude::*;
 use leptos_router::components::A;
 use piqueld_client::{
     Client, DiagnosticView, EnvironmentDetailView, ObservedApplicationView, ObservedServiceView,
     Operation, OperationKind, OperationState, RouteUrl, UrlState, links::ImportState,
-    timeline::StepKey, volumes::VolumeView,
+    volumes::VolumeView,
 };
 
 /// Where an environment's overview leads.
@@ -43,13 +44,9 @@ impl Overview {
         };
         let step = match operation.state {
             OperationState::Failed => Failure::of(operation).and_then(|failure| failure.place()),
-            OperationState::Running => operation.phase.map(|phase| {
-                StepKey {
-                    phase,
-                    resource: operation.resource.clone(),
-                }
-                .to_string()
-            }),
+            OperationState::Running => operation
+                .phase
+                .map(|phase| phase.step(operation.resource.as_deref())),
             OperationState::Requested
             | OperationState::Succeeded
             | OperationState::Cancelled

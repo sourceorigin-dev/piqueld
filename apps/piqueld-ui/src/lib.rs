@@ -8,6 +8,7 @@ pub mod deployments;
 pub mod diagnostics;
 pub mod editor;
 pub mod environments;
+pub mod events;
 pub mod log_output;
 pub mod overview;
 pub mod secrets;
