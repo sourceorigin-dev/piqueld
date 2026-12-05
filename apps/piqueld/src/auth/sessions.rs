@@ -100,6 +100,26 @@ impl Identity {
             Credential::Operator { .. } => None,
         }
     }
+    /// The account and credential ID of a caller confirming its `kind` of
+    /// credential with a passkey. The host operator needs no confirmation,
+    /// API tokens can never be confirmed, and the other kind fails with
+    /// `elsewhere`, which says how it confirms.
+    pub(super) fn confirmable(
+        &self,
+        kind: CredentialKind,
+        elsewhere: &'static str,
+    ) -> Result<(&User, &str)> {
+        let Credential::Account { user, id, proof } = &self.credential else {
+            return Err(AuthError::Invalid(
+                "the host operator needs no passkey confirmation",
+            ));
+        };
+        match proof.kind {
+            CredentialKind::Token => Err(Denied::Reauthenticate(Reauthenticate::Token).into()),
+            confirmed if confirmed == kind => Ok((user, id)),
+            CredentialKind::Browser | CredentialKind::Cli => Err(AuthError::Invalid(elsewhere)),
+        }
+    }
     /// Who is acting, as history messages name it: the account's username
     /// or `host operator (uid N)`.
     #[must_use]
@@ -507,24 +527,12 @@ impl Auth {
         requester: Option<std::net::IpAddr>,
         action: SensitiveAction,
     ) -> Result<DeviceStart> {
-        let Credential::Account { user, id, proof } = &identity.credential else {
-            return Err(AuthError::Invalid(
-                "the host operator needs no passkey confirmation",
-            ));
-        };
-        match proof.kind {
-            CredentialKind::Cli => {}
-            CredentialKind::Token => {
-                return Err(Denied::Reauthenticate(Reauthenticate::Token).into());
-            }
-            CredentialKind::Browser => {
-                return Err(AuthError::Invalid(
-                    "browser sessions confirm with a passkey through /auth/reauthenticate",
-                ));
-            }
-        }
+        let (user, id) = identity.confirmable(
+            CredentialKind::Cli,
+            "browser sessions confirm with a passkey through /auth/reauthenticate",
+        )?;
         let confirms = Confirmation {
-            credential_id: id.clone(),
+            credential_id: id.to_owned(),
             user: user.clone(),
             action,
         };

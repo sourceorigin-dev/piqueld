@@ -86,19 +86,20 @@ impl ApplicationService {
         Ok(self.store.daemon_stats().await?)
     }
     /// Derives deployment analytics over a bounded time selection, from the
-    /// history `visible` allows.
+    /// history `visible` allows, of the environment with ID `environment`
+    /// when given.
     /// # Errors
     /// Returns invalid selection or storage failures.
     pub async fn deployment_analytics(
         &self,
-        application: Option<&str>,
+        environment: Option<&str>,
         visible: &Visibility,
         since: i64,
         until: i64,
     ) -> Result<DeploymentAnalytics, ApplicationError> {
         Ok(self
             .store
-            .deployment_analytics(application, visible, since, until)
+            .deployment_analytics(environment, visible, since, until)
             .await?)
     }
     /// Records one audited API request in the background, so responses never

@@ -11,8 +11,8 @@ use piqueld_core::{
     api::{Envelope, Page},
     audit::{AuditEvent, AuditFilter, AuditOutcome, AuditVerification},
     observability::{
-        DaemonStats, DeploymentAnalytics, DestinationName, DestinationRequest, DestinationTest,
-        NotificationDelivery, NotificationDestination,
+        DAY_MS, DaemonStats, DeploymentAnalytics, DestinationName, DestinationRequest,
+        DestinationTest, NotificationDelivery, NotificationDestination,
     },
 };
 
@@ -76,7 +76,7 @@ pub(super) async fn analytics(
             &super::access::history(&identity.grants)?,
             query
                 .since_ms
-                .unwrap_or_else(|| until.saturating_sub(30 * 86_400_000).max(0)),
+                .unwrap_or_else(|| until.saturating_sub(30 * DAY_MS).max(0)),
             until,
         )
         .await?))

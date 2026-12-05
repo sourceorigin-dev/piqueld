@@ -56,8 +56,9 @@ pub enum BoundaryError {
 
 /// Resolves accepted intent during execution and observes runtime for API reads.
 ///
-/// Methods have no default implementations: every adapter states its own
-/// behavior, so a new method cannot be silently missing from one of them.
+/// Only [`Self::trigger_full_scan`] has a default implementation, doing
+/// nothing for runtimes without a reconciler. Every other method has none, so
+/// a new one cannot be silently missing from an adapter.
 #[async_trait]
 pub trait RuntimeBoundary: Send + Sync + 'static {
     /// Reads recent workload logs from Docker.
