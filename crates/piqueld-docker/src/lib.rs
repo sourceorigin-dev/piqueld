@@ -35,7 +35,7 @@ use piqueld_core::resource::{
 use piqueld_core::wait;
 use piqueld_core::{
     DockerNetworkName, EnvironmentId, ImageReference, InstanceId, ObservedApplication,
-    RepositoryDigest, ResourceKind, docker_resource_name, docker_resource_readable_prefix,
+    RepositoryDigest, ResourceKind,
 };
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},

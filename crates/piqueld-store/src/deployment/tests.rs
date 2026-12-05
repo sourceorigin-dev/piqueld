@@ -258,19 +258,19 @@ async fn failure_survives_success_and_empty_target_has_no_resources() {
         .request_deploy(&id, Some(1))
         .await
         .expect("request deploy succeeds");
-    let target = piqueld_core::compile_application(
-        &store
-            .deployment_snapshot(&op.id)
-            .await
-            .expect("deployment snapshot succeeds")
-            .rendering
-            .expect("rendering is present")
-            .application,
-        &id,
-        store.instance_id().clone(),
-        &piqueld_core::ResolutionSet::default(),
-    )
-    .expect("compile application succeeds");
+    let target = (store
+        .deployment_snapshot(&op.id)
+        .await
+        .expect("deployment snapshot succeeds")
+        .rendering
+        .expect("rendering is present")
+        .application)
+        .compile_application(
+            &id,
+            store.instance_id().clone(),
+            &piqueld_core::ResolutionSet::default(),
+        )
+        .expect("compile application succeeds");
     assert!(target.services.is_empty() && target.networks.is_empty() && target.volumes.is_empty());
     store.mark_running(&op.id).await;
     store

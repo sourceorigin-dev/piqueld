@@ -2,9 +2,7 @@
 //! with a `data` volume, resolved to one pinned digest.
 
 use piqueld_core::manifest::ApplicationManifest;
-use piqueld_core::resource::{
-    ResolutionSet, ResolvedApplication, ResolvedSource, compile_application,
-};
+use piqueld_core::resource::{ResolutionSet, ResolvedApplication, ResolvedSource};
 use piqueld_core::{ApplicationId, EnvironmentId, InstanceId, NormalizedApplication};
 
 /// The image every fixture service runs.
@@ -48,13 +46,9 @@ pub(crate) fn resolve(
     environment: &EnvironmentId,
     instance: &InstanceId,
 ) -> ResolvedApplication {
-    compile_application(
-        application,
-        environment,
-        instance.clone(),
-        &resolutions(application),
-    )
-    .expect("fixture resolves")
+    application
+        .compile_application(environment, instance.clone(), &resolutions(application))
+        .expect("fixture resolves")
 }
 
 /// [`resolve`] for whichever environment of `application` it is given, as

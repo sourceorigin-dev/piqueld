@@ -170,8 +170,8 @@ impl Release {
     /// Renders the release's own manifest for `environment`, with that
     /// environment's variables, at the release's commit, and pins `"self"`
     /// sources to it. Nothing is rebuilt: compile the result with
-    /// [`crate::compile_release`], which requires every build input to
-    /// render as it did for the release.
+    /// [`crate::NormalizedApplication::compile_release`], which requires every
+    /// build input to render as it did for the release.
     ///
     /// # Errors
     ///

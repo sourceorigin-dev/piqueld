@@ -70,7 +70,8 @@ pub struct ResolvedApplication {
 }
 
 impl ResolvedApplication {
-    /// Validates resolutions as `origin` requires, then compiles; see [`compile_application`].
+    /// Validates resolutions as `origin` requires, then compiles; see
+    /// [`NormalizedApplication::compile_application`].
     fn compile(
         app: &NormalizedApplication,
         environment: &EnvironmentId,
@@ -477,67 +478,69 @@ impl From<Vec<CompileError>> for crate::ValidationErrors {
     }
 }
 
-/// Compiles normalized intent for one environment once all image references
-/// have immutable resolutions: one private network (when there are services),
-/// one Docker volume per declared volume and one `DesiredService` per service,
-/// all named after and labelled with `environment`.
-///
-/// # Errors
-///
-/// Returns diagnostics for a service whose image resolution is missing or
-/// not an immutable reference to the requested repository.
-///
-/// # Panics
-///
-/// Panics on a malformed spec hash, a missing validated resolution or a job
-/// naming an undeclared service, all internal bugs.
-pub fn compile_application(
-    app: &NormalizedApplication,
-    environment: &EnvironmentId,
-    instance_id: InstanceId,
-    resolutions: &ResolutionSet,
-) -> Result<ResolvedApplication, Vec<CompileError>> {
-    ResolvedApplication::compile(
-        app,
-        environment,
-        instance_id,
-        resolutions,
-        SourceOrigin::Prepared,
-    )
-}
+impl NormalizedApplication {
+    /// Compiles normalized intent for one environment once all image references
+    /// have immutable resolutions: one private network (when there are services),
+    /// one Docker volume per declared volume and one `DesiredService` per service,
+    /// all named after and labelled with `environment`.
+    ///
+    /// # Errors
+    ///
+    /// Returns diagnostics for a service whose image resolution is missing or
+    /// not an immutable reference to the requested repository.
+    ///
+    /// # Panics
+    ///
+    /// Panics on a malformed spec hash, a missing validated resolution or a job
+    /// naming an undeclared service, all internal bugs.
+    pub fn compile_application(
+        &self,
+        environment: &EnvironmentId,
+        instance_id: InstanceId,
+        resolutions: &ResolutionSet,
+    ) -> Result<ResolvedApplication, Vec<CompileError>> {
+        ResolvedApplication::compile(
+            self,
+            environment,
+            instance_id,
+            resolutions,
+            SourceOrigin::Prepared,
+        )
+    }
 
-/// Compiles `app`, a release's manifest rendered for `environment` by
-/// [`Release::render`], with the release's own images and `secret_names`
-/// pinned for this deployment. Nothing is rebuilt, so every build input must
-/// render as it did for the release: each that does not is a
-/// `release_incompatible` error whose resource names the field, e.g.
-/// `web.source.build.args.VITE_ORIGIN`.
-///
-/// # Errors
-///
-/// Returns those errors, or the errors of [`compile_application`].
-///
-/// # Panics
-///
-/// Panics in the same internal-bug cases as [`compile_application`].
-pub fn compile_release(
-    app: &NormalizedApplication,
-    environment: &EnvironmentId,
-    instance_id: InstanceId,
-    release: &Release,
-    secret_names: BTreeMap<String, String>,
-) -> Result<ResolvedApplication, Vec<CompileError>> {
-    let resolutions = ResolutionSet {
-        sources: release.sources().clone(),
-        secret_names,
-    };
-    ResolvedApplication::compile(
-        app,
-        environment,
-        instance_id,
-        &resolutions,
-        SourceOrigin::Release,
-    )
+    /// Compiles this application, a release's manifest rendered for `environment` by
+    /// [`Release::render`], with the release's own images and `secret_names`
+    /// pinned for this deployment. Nothing is rebuilt, so every build input must
+    /// render as it did for the release: each that does not is a
+    /// `release_incompatible` error whose resource names the field, e.g.
+    /// `web.source.build.args.VITE_ORIGIN`.
+    ///
+    /// # Errors
+    ///
+    /// Returns those errors, or the errors of [`Self::compile_application`].
+    ///
+    /// # Panics
+    ///
+    /// Panics in the same internal-bug cases as [`Self::compile_application`].
+    pub fn compile_release(
+        &self,
+        environment: &EnvironmentId,
+        instance_id: InstanceId,
+        release: &Release,
+        secret_names: BTreeMap<String, String>,
+    ) -> Result<ResolvedApplication, Vec<CompileError>> {
+        let resolutions = ResolutionSet {
+            sources: release.sources().clone(),
+            secret_names,
+        };
+        ResolvedApplication::compile(
+            self,
+            environment,
+            instance_id,
+            &resolutions,
+            SourceOrigin::Release,
+        )
+    }
 }
 
 /// Where compiled sources come from, which decides how the source check

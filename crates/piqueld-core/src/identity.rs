@@ -85,48 +85,46 @@ const NAME_SUFFIX_LEN: usize = 12;
 /// Characters left for the readable head between `piqueld-` and `-<digest>`.
 const NAME_HEAD_LEN: usize = NAME_LIMIT - NAME_PREFIX.len() - NAME_SUFFIX_LEN - 2;
 
-/// Produces a stable, collision-resistant Docker name no longer than 63 bytes,
-/// formatted `piqueld-{readable head}-{digest}`.
-///
-/// The readable head joins the sanitized parts and may be truncated; uniqueness
-/// comes from the digest: the first `NAME_SUFFIX_LEN` hex characters of SHA-256
-/// over the raw environment ID, kind, and logical name joined by NUL, so
-/// distinct inputs stay distinct even when sanitizing or truncating makes them
-/// look alike.
-///
-/// ```text
-/// (01jz8r7b4w-test, Service, Some("web")) -> piqueld-01jz8r7b4w-test-service-web-<12 hex>
-/// (01jz8r7b4w-test, Network, None)        -> piqueld-01jz8r7b4w-test-network-<12 hex>
-/// ```
-#[must_use]
-pub fn docker_resource_name(
-    id: &EnvironmentId,
-    kind: ResourceKind,
-    logical_name: Option<&str>,
-) -> String {
-    let parts = [id.as_str(), kind.token(), logical_name.unwrap_or("")];
-    let digest = format!("{:x}", Sha256::digest(parts.join("\0")));
-    let readable = parts
-        .iter()
-        .filter(|part| !part.is_empty())
-        .map(|part| sanitize(part))
-        .collect::<Vec<_>>()
-        .join("-");
-    format!(
-        "{NAME_PREFIX}-{}-{}",
-        readable_head(&readable),
-        &digest[..NAME_SUFFIX_LEN]
-    )
-}
+impl EnvironmentId {
+    /// Produces a stable, collision-resistant Docker name no longer than 63 bytes,
+    /// formatted `piqueld-{readable head}-{digest}`.
+    ///
+    /// The readable head joins the sanitized parts and may be truncated; uniqueness
+    /// comes from the digest: the first `NAME_SUFFIX_LEN` hex characters of SHA-256
+    /// over the raw environment ID, kind, and logical name joined by NUL, so
+    /// distinct inputs stay distinct even when sanitizing or truncating makes them
+    /// look alike.
+    ///
+    /// ```text
+    /// (01jz8r7b4w-test, Service, Some("web")) -> piqueld-01jz8r7b4w-test-service-web-<12 hex>
+    /// (01jz8r7b4w-test, Network, None)        -> piqueld-01jz8r7b4w-test-network-<12 hex>
+    /// ```
+    #[must_use]
+    pub fn docker_resource_name(&self, kind: ResourceKind, logical_name: Option<&str>) -> String {
+        let parts = [self.as_str(), kind.token(), logical_name.unwrap_or("")];
+        let digest = format!("{:x}", Sha256::digest(parts.join("\0")));
+        let readable = parts
+            .iter()
+            .filter(|part| !part.is_empty())
+            .map(|part| sanitize(part))
+            .collect::<Vec<_>>()
+            .join("-");
+        format!(
+            "{NAME_PREFIX}-{}-{}",
+            readable_head(&readable),
+            &digest[..NAME_SUFFIX_LEN]
+        )
+    }
 
-/// Returns the readable name prefix shared by all resources of an environment.
-///
-/// Prefixes are advisory and not unique: distinct identities can sanitize to
-/// the same readable head, so ownership decisions must use labels and exact
-/// names instead.
-#[must_use]
-pub fn docker_resource_readable_prefix(id: &EnvironmentId) -> String {
-    format!("{NAME_PREFIX}-{}-", readable_head(&sanitize(id.as_str())))
+    /// Returns the readable name prefix shared by all resources of an environment.
+    ///
+    /// Prefixes are advisory and not unique: distinct identities can sanitize to
+    /// the same readable head, so ownership decisions must use labels and exact
+    /// names instead.
+    #[must_use]
+    pub fn docker_resource_readable_prefix(&self) -> String {
+        format!("{NAME_PREFIX}-{}-", readable_head(&sanitize(self.as_str())))
+    }
 }
 
 /// Truncates a readable name to `NAME_HEAD_LEN` characters, trimming the
@@ -162,15 +160,12 @@ mod tests {
     #[test]
     fn names_are_bounded_safe_stable_and_distinct() {
         let id = EnvironmentId::parse("01jz8r7b4w-test").expect("the environment id is valid");
-        let a = docker_resource_name(&id, ResourceKind::Service, Some(&"a".repeat(100)));
-        let b = docker_resource_name(
-            &id,
-            ResourceKind::Service,
-            Some(&format!("{}b", "a".repeat(99))),
-        );
+        let a = id.docker_resource_name(ResourceKind::Service, Some(&"a".repeat(100)));
+        let b =
+            id.docker_resource_name(ResourceKind::Service, Some(&format!("{}b", "a".repeat(99))));
         assert_eq!(
             a,
-            docker_resource_name(&id, ResourceKind::Service, Some(&"a".repeat(100)))
+            id.docker_resource_name(ResourceKind::Service, Some(&"a".repeat(100)))
         );
         assert_ne!(a, b);
         assert!(
@@ -184,8 +179,8 @@ mod tests {
     fn readable_prefix_matches_names_with_a_trailing_hyphen_at_the_limit() {
         let id = EnvironmentId::parse(format!("{}-a", "a".repeat(41)))
             .expect("the environment id is valid");
-        let name = docker_resource_name(&id, ResourceKind::Network, None);
-        assert!(name.starts_with(&docker_resource_readable_prefix(&id)));
+        let name = id.docker_resource_name(ResourceKind::Network, None);
+        assert!(name.starts_with(&id.docker_resource_readable_prefix()));
     }
 
     #[test]

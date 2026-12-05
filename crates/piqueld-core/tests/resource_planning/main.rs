@@ -10,7 +10,6 @@ use piqueld_core::planner::PlanRequest;
 use piqueld_core::resource::{
     Convergence, ObservedApplication, ObservedNetwork, ObservedService, ObservedTask,
     ObservedVolume, ResolutionSet, ResolvedApplication, ResolvedSource, TaskState,
-    compile_application,
 };
 use piqueld_core::{ApplicationId, EnvironmentId, InstanceId, Plan, parse_toml};
 
@@ -157,6 +156,6 @@ fn resolve_all(app: &piqueld_core::NormalizedApplication) -> ResolvedApplication
             .map(|service| (service.name.clone(), source.clone()))
             .collect(),
     };
-    compile_application(app, &environment(), instance(), &resolutions)
+    app.compile_application(&environment(), instance(), &resolutions)
         .expect("the application compiles")
 }

@@ -5,7 +5,6 @@ use std::collections::BTreeMap;
 use piqueld_core::planner::{ActionKind, PlanRequest};
 use piqueld_core::resource::{
     NetworkAttachment, ObservedApplication, ObservedNetwork, ResolvedApplication,
-    compile_application,
 };
 use piqueld_core::{DockerNetworkName, EnvironmentId, Plan};
 
@@ -18,13 +17,13 @@ fn linked_environments() -> (
     piqueld_core::links::Link,
 ) {
     let compiled = |id: &str| {
-        compile_application(
-            &application(),
-            &EnvironmentId::parse(id).expect("the environment id is valid"),
-            instance(),
-            &resolutions(),
-        )
-        .expect("the application compiles")
+        application()
+            .compile_application(
+                &EnvironmentId::parse(id).expect("the environment id is valid"),
+                instance(),
+                &resolutions(),
+            )
+            .expect("the application compiles")
     };
     let importer = compiled("env-importer");
     let exporter = compiled("env-exporter");

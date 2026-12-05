@@ -11,7 +11,6 @@ use piqueld_core::{
     EnvironmentKind, EnvironmentName, EnvironmentSource, InstanceId, NormalizedApplication,
     PromotedFrom, Release, ReleaseId, ValidationErrors,
     api::{DeploymentOrigin, EnvironmentView, PromotionSelection, SecretProblem},
-    compile_release,
     manifest::SecretSource,
 };
 use sqlx::SqliteConnection;
@@ -487,14 +486,10 @@ impl Store {
         let pins = self
             .pin_secrets_on(tx, &operation, &rendering.application, &promotion.generated)
             .await?;
-        let mut resolved = compile_release(
-            &rendering.application,
-            target.id(),
-            instance,
-            &release,
-            pins,
-        )
-        .map_err(ValidationErrors::from)?;
+        let mut resolved = rendering
+            .application
+            .compile_release(target.id(), instance, &release, pins)
+            .map_err(ValidationErrors::from)?;
         Box::pin(Self::bind_links_on(tx, &mut resolved)).await?;
         Self::bind_volumes_on(tx, &mut resolved).await?;
         let (manifest, variables) = Self::snapshot_json(Some(&rendering))?;

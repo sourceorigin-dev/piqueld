@@ -3,9 +3,7 @@
 use crate::manifest::FileMode;
 use crate::names::validated_string;
 use crate::resource::LINK_LABEL;
-use crate::{
-    EnvironmentId, JobName, ResourceKind, ServiceName, VolumeId, VolumeName, docker_resource_name,
-};
+use crate::{EnvironmentId, JobName, ResourceKind, ServiceName, VolumeId, VolumeName};
 use std::collections::BTreeMap;
 
 validated_string!(
@@ -52,8 +50,7 @@ impl DockerConfigName {
     /// container, so files sharing content but not mode need their own.
     #[must_use]
     pub fn for_file(id: &EnvironmentId, content: &str, mode: FileMode) -> Self {
-        Self(docker_resource_name(
-            id,
+        Self(id.docker_resource_name(
             ResourceKind::File,
             Some(&format!(
                 "{}-{mode}",
@@ -85,27 +82,21 @@ impl DockerNetworkName {
     /// the exporter's linked services join.
     #[must_use]
     pub fn for_link(importer: &EnvironmentId, exporter: &EnvironmentId) -> Self {
-        Self(docker_resource_name(
-            importer,
-            ResourceKind::Network,
-            Some(&format!("link-{exporter}")),
-        ))
+        Self(
+            importer.docker_resource_name(ResourceKind::Network, Some(&format!("link-{exporter}"))),
+        )
     }
 
     /// Derives a separate network for this application's exposed services.
     #[must_use]
     pub fn for_ingress(id: &EnvironmentId) -> Self {
-        Self(docker_resource_name(
-            id,
-            ResourceKind::Network,
-            Some("ingress"),
-        ))
+        Self(id.docker_resource_name(ResourceKind::Network, Some("ingress")))
     }
 
     /// Derives the application's private network name.
     #[must_use]
     pub fn for_application(id: &EnvironmentId) -> Self {
-        Self(docker_resource_name(id, ResourceKind::Network, None))
+        Self(id.docker_resource_name(ResourceKind::Network, None))
     }
 }
 
@@ -113,21 +104,13 @@ impl DockerServiceName {
     /// Derives a service name from stable application and logical service identity.
     #[must_use]
     pub fn for_service(id: &EnvironmentId, service: &ServiceName) -> Self {
-        Self(docker_resource_name(
-            id,
-            ResourceKind::Service,
-            Some(service.as_str()),
-        ))
+        Self(id.docker_resource_name(ResourceKind::Service, Some(service.as_str())))
     }
 
     /// Derives a job's service name, disjoint from every logical service's name.
     #[must_use]
     pub fn for_job(id: &EnvironmentId, job: &JobName) -> Self {
-        Self(docker_resource_name(
-            id,
-            ResourceKind::Job,
-            Some(job.as_str()),
-        ))
+        Self(id.docker_resource_name(ResourceKind::Job, Some(job.as_str())))
     }
 }
 
@@ -144,11 +127,7 @@ impl DockerVolumeName {
     /// still uses it until saving binds each name to its volume.
     #[must_use]
     pub fn for_volume(id: &EnvironmentId, volume: &VolumeName) -> Self {
-        Self(docker_resource_name(
-            id,
-            ResourceKind::Volume,
-            Some(volume.as_str()),
-        ))
+        Self(id.docker_resource_name(ResourceKind::Volume, Some(volume.as_str())))
     }
 }
 

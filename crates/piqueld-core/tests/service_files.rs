@@ -13,7 +13,7 @@ use piqueld_core::manifest::{
 use piqueld_core::resource::{ResolutionSet, ResolvedApplication, ResolvedSource};
 use piqueld_core::{
     ApiErrorCode, ApplicationId, DockerConfigName, EnvironmentId, EnvironmentName, InstanceId,
-    NormalizedApplication, Release, compile_application,
+    NormalizedApplication, Release,
 };
 
 /// A manifest of `notes`, with `spec` appended as written.
@@ -65,13 +65,13 @@ fn compile(application: &NormalizedApplication) -> Result<ResolvedApplication, V
             .collect(),
         secret_names: std::collections::BTreeMap::default(),
     };
-    compile_application(
-        application,
-        &environment(),
-        InstanceId::parse("instance").expect("the instance id is valid"),
-        &resolutions,
-    )
-    .map_err(|errors| errors.into_iter().map(|error| error.code).collect())
+    application
+        .compile_application(
+            &environment(),
+            InstanceId::parse("instance").expect("the instance id is valid"),
+            &resolutions,
+        )
+        .map_err(|errors| errors.into_iter().map(|error| error.code).collect())
 }
 
 fn captured(content: &str) -> RepositoryFiles {

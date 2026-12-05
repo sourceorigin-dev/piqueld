@@ -99,8 +99,7 @@ async fn service_update_retry_uses_id_and_rechecks_ownership() {
     };
     let app =
         piqueld_core::EnvironmentId::parse("app-update-race").expect("the environment id parses");
-    let name =
-        piqueld_core::docker_resource_name(&app, piqueld_core::ResourceKind::Service, Some("web"));
+    let name = app.docker_resource_name(piqueld_core::ResourceKind::Service, Some("web"));
     let spec = bollard::models::ServiceSpec {
         name: Some(name.clone()),
         labels: Some(std::collections::HashMap::from([

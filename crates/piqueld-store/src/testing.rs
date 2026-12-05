@@ -9,7 +9,6 @@ use piqueld_core::{
     access::Grants,
     api::SavedApplication,
     auth::{CredentialKind, User},
-    compile_application,
     manifest::ValidatedTemplate,
 };
 use sqlx::{SqlitePool, sqlite::SqlitePoolOptions};
@@ -57,19 +56,19 @@ pub(super) fn target(
     instance: &str,
     web: ResolvedSource,
 ) -> ResolvedApplication {
-    compile_application(
-        application,
-        environment,
-        InstanceId::parse(instance).expect("the instance id parses"),
-        &ResolutionSet {
-            sources: BTreeMap::from([(
-                ServiceName::parse("web").expect("the service name parses"),
-                web,
-            )]),
-            secret_names: BTreeMap::new(),
-        },
-    )
-    .expect("compile application succeeds")
+    application
+        .compile_application(
+            environment,
+            InstanceId::parse(instance).expect("the instance id parses"),
+            &ResolutionSet {
+                sources: BTreeMap::from([(
+                    ServiceName::parse("web").expect("the service name parses"),
+                    web,
+                )]),
+                secret_names: BTreeMap::new(),
+            },
+        )
+        .expect("compile application succeeds")
 }
 
 /// Renames application `id` to `name` through the name edit, as the CLI and

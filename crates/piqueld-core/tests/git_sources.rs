@@ -6,8 +6,7 @@ use piqueld_core::manifest::{
 };
 use piqueld_core::resource::{ResolvedSource, Sha256Digest};
 use piqueld_core::{
-    ApiErrorCode, ApplicationId, EnvironmentId, InstanceId, ResolutionSet, compile_application,
-    parse_json,
+    ApiErrorCode, ApplicationId, EnvironmentId, InstanceId, ResolutionSet, parse_json,
 };
 
 fn manifest() -> serde_json::Value {
@@ -124,7 +123,8 @@ fn git_resolution_retains_commit_and_local_image_and_rejects_mismatched_inputs()
     );
     let instance = InstanceId::parse("test").expect("the instance id is valid");
     let environment = EnvironmentId::parse("example-id").expect("the environment id is valid");
-    let resolved = compile_application(&app, &environment, instance.clone(), &resolutions)
+    let resolved = app
+        .compile_application(&environment, instance.clone(), &resolutions)
         .expect("the application compiles");
     assert_eq!(resolved.services[0].image().as_str(), image_id.as_str());
     assert_eq!(resolved.reusable_resolutions(&app), resolutions);
@@ -141,7 +141,8 @@ fn git_resolution_retains_commit_and_local_image_and_rejects_mismatched_inputs()
         .validate()
         .expect("the manifest validates")
         .normalize(app.id().clone());
-    compile_application(&changed, &environment, instance, &resolutions)
+    changed
+        .compile_application(&environment, instance, &resolutions)
         .expect_err("`compile_application` should be rejected");
     assert!(resolved.reusable_resolutions(&changed).sources.is_empty());
 }
@@ -258,13 +259,13 @@ fn docker_build_arguments_and_target_validate_and_are_part_of_source_identity() 
         ..ResolutionSet::default()
     };
     let environment = EnvironmentId::parse("example-id").expect("the environment id is valid");
-    let resolved = compile_application(
-        &app,
-        &environment,
-        InstanceId::parse("test").expect("the instance id is valid"),
-        &resolutions,
-    )
-    .expect("the application compiles");
+    let resolved = app
+        .compile_application(
+            &environment,
+            InstanceId::parse("test").expect("the instance id is valid"),
+            &resolutions,
+        )
+        .expect("the application compiles");
     assert_eq!(resolved.reusable_resolutions(&app), resolutions);
     for field in ["args", "target"] {
         let mut changed = valid.clone();

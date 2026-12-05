@@ -7,7 +7,6 @@ use futures_util::{StreamExt, TryStreamExt, stream};
 use piqueld_core::timeline::{PlanCoverage, StepKey};
 use piqueld_core::{
     EnvironmentId, EnvironmentKind, GitCommit, InstanceId, NormalizedApplication, ResolutionSet,
-    compile_application,
     manifest::{SourceRepository, ValidatedSource as Source},
     resource::{GitSource, ResolvedSource},
 };
@@ -286,13 +285,9 @@ impl<D: DockerApi> RuntimeBoundary for ApplicationRuntime<D> {
             let sources = sources?;
             let mut resolutions = reusable.clone();
             resolutions.sources.extend(sources);
-            let resolved = compile_application(
-                application,
-                environment,
-                self.instance_id.clone(),
-                &resolutions,
-            )
-            .map_err(BoundaryError::Compilation)?;
+            let resolved = application
+                .compile_application(environment, self.instance_id.clone(), &resolutions)
+                .map_err(BoundaryError::Compilation)?;
             Ok(resolved)
         })
         .await

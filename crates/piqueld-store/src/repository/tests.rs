@@ -72,13 +72,14 @@ async fn fetched_snapshot_preserves_intervening_saved_configuration() {
         )
         .await
         .expect("accept succeeds");
-    let target = piqueld_core::compile_application(
-        &rendering.application,
-        &op.environment_id,
-        store.instance_id().clone(),
-        &ResolutionSet::default(),
-    )
-    .expect("compile application succeeds");
+    let target = rendering
+        .application
+        .compile_application(
+            &op.environment_id,
+            store.instance_id().clone(),
+            &ResolutionSet::default(),
+        )
+        .expect("compile application succeeds");
     store
         .save_prepared(&op, &target)
         .await
@@ -193,13 +194,10 @@ async fn prepared(
         .into(),
         ..ResolutionSet::default()
     };
-    let target = piqueld_core::compile_application(
-        &rendering.application,
-        environment,
-        store.instance_id().clone(),
-        &resolutions,
-    )
-    .expect("compile application succeeds");
+    let target = rendering
+        .application
+        .compile_application(environment, store.instance_id().clone(), &resolutions)
+        .expect("compile application succeeds");
     (op, target)
 }
 

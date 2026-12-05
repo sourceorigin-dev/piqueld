@@ -1,7 +1,7 @@
 use super::{Hostname, RouteTarget, ValidatedRoute};
 use crate::{
     ApiErrorCode, ApplicationId, EnvironmentId, InstanceId, ResolutionSet, ResolvedSource,
-    ServiceName, api::RouteStatus, compile_application, parse_toml,
+    ServiceName, api::RouteStatus, parse_toml,
 };
 
 fn manifest(routes: &str) -> String {
@@ -234,14 +234,14 @@ fn redirect_only_applications_have_no_ingress_network() {
     let app = parse_toml("api_version='piqueld.dev/v1alpha1'\nkind='Application'\n[metadata]\nname='old'\n[[spec.routes]]\nhostname='old.example.com'\nredirect={to='https://new.example.com'}")
         .expect("the toml parses")
         .normalize(ApplicationId::parse("test-app").expect("the application id is valid"));
-    let target = compile_application(
-        &app,
-        &EnvironmentId::parse("test-app").expect("the environment id is valid"),
-        InstanceId::parse("test-instance").expect("the instance id is valid"),
-        &ResolutionSet::default(),
-    )
-    .expect("the application compiles")
-    .with_ingress(true);
+    let target = app
+        .compile_application(
+            &EnvironmentId::parse("test-app").expect("the environment id is valid"),
+            InstanceId::parse("test-instance").expect("the instance id is valid"),
+            &ResolutionSet::default(),
+        )
+        .expect("the application compiles")
+        .with_ingress(true);
     assert_eq!(target.networks, []);
     assert_eq!(target.routes, app.spec().routes);
 }
@@ -265,16 +265,16 @@ fn only_exposed_services_join_ingress_and_disabling_preserves_route_intent() {
             )
         })
         .collect();
-    let target = compile_application(
-        &app,
-        &EnvironmentId::parse("test-app").expect("the environment id is valid"),
-        InstanceId::parse("test-instance").expect("the instance id is valid"),
-        &ResolutionSet {
-            sources,
-            ..ResolutionSet::default()
-        },
-    )
-    .expect("the application compiles");
+    let target = app
+        .compile_application(
+            &EnvironmentId::parse("test-app").expect("the environment id is valid"),
+            InstanceId::parse("test-instance").expect("the instance id is valid"),
+            &ResolutionSet {
+                sources,
+                ..ResolutionSet::default()
+            },
+        )
+        .expect("the application compiles");
     let enabled = target.clone().with_ingress(true);
     assert_eq!(enabled.networks.len(), 2);
     assert!(

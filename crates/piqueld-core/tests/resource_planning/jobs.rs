@@ -3,10 +3,7 @@
 use std::collections::BTreeMap;
 
 use piqueld_core::planner::PlanRequest;
-use piqueld_core::resource::{
-    ObservedApplication, ResolutionSet, ResolvedApplication, compile_application,
-    preview_resolution,
-};
+use piqueld_core::resource::{ObservedApplication, ResolutionSet, ResolvedApplication};
 use piqueld_core::{ApiErrorCode, ApplicationId, Plan, parse_toml};
 
 use super::{environment, instance, observed, resolutions, resolve_all};
@@ -21,7 +18,8 @@ fn jobs_reuse_their_service_container_under_a_distinct_identity() {
     ))
     .expect("the toml parses")
     .normalize(ApplicationId::parse("app-notes-01").expect("the application id is valid"));
-    let desired = compile_application(&app, &environment(), instance(), &resolutions())
+    let desired = app
+        .compile_application(&environment(), instance(), &resolutions())
         .expect("the application compiles");
     let (service, job) = (&desired.services[0], &desired.jobs[0]);
     assert!(job.has_valid_identity());
@@ -87,7 +85,8 @@ fn jobs_add_their_environment_and_secrets_to_their_container_only() {
     ))
     .expect("the toml parses")
     .normalize(ApplicationId::parse("app-notes-01").expect("the application id is valid"));
-    let errors = compile_application(&app, &environment(), instance(), &resolutions())
+    let errors = app
+        .compile_application(&environment(), instance(), &resolutions())
         .expect_err("the application is rejected");
     assert_eq!(
         errors
@@ -101,7 +100,8 @@ fn jobs_add_their_environment_and_secrets_to_their_container_only() {
     pinned
         .secret_names
         .insert("owner-password".into(), "owner-password-v1".into());
-    let desired = compile_application(&app, &environment(), instance(), &pinned)
+    let desired = app
+        .compile_application(&environment(), instance(), &pinned)
         .expect("the application compiles");
     let (service, job) = (&desired.services[0], &desired.jobs[0]);
     assert_eq!(
@@ -275,7 +275,7 @@ fn previews_list_jobs_after_their_dependencies_and_warn_about_stopped_services()
 
     let mut plan = Plan::from_request(
         &PlanRequest::Preview {
-            unresolved: preview_resolution(&app, &ResolutionSet::default()),
+            unresolved: app.preview_resolution(&ResolutionSet::default()),
             desired: None,
         },
         &ObservedApplication::default(),

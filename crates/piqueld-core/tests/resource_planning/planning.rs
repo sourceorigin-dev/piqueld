@@ -2,9 +2,7 @@
 
 use piqueld_core::manifest::{RolloutOrder, ValidatedRollout as Rollout};
 use piqueld_core::planner::{ActionKind, DiagnosticSeverity, PlanRequest};
-use piqueld_core::resource::{
-    Convergence, ObservedApplication, RuntimeMessage, TaskDiagnostic, compile_application,
-};
+use piqueld_core::resource::{Convergence, ObservedApplication, RuntimeMessage, TaskDiagnostic};
 use piqueld_core::{ApplicationId, EnvironmentId, Plan, parse_toml};
 use std::collections::BTreeMap;
 
@@ -13,7 +11,8 @@ use super::{application, environment, instance, observed, resolutions};
 #[test]
 fn planner_creates_only_supported_runtime_actions() {
     let app = application();
-    let desired = compile_application(&app, &environment(), instance(), &resolutions())
+    let desired = app
+        .compile_application(&environment(), instance(), &resolutions())
         .expect("the application compiles");
     let plan = Plan::from_request(
         &PlanRequest::Reconcile {
@@ -129,7 +128,8 @@ fn automatic_rollback_warns_about_routed_services_without_health_checks() {
 #[test]
 fn converged_services_need_no_work_and_delete_retains_volumes() {
     let app = application();
-    let desired = compile_application(&app, &environment(), instance(), &resolutions())
+    let desired = app
+        .compile_application(&environment(), instance(), &resolutions())
         .expect("the application compiles");
     let observed = observed(&desired);
     let plan = Plan::from_request(
@@ -199,17 +199,16 @@ fn converged_services_need_no_work_and_delete_retains_volumes() {
 #[test]
 fn obsolete_cleanup_is_gated_and_reports_deferred_diagnostics() {
     let app = application();
-    let desired = compile_application(&app, &environment(), instance(), &resolutions())
+    let desired = app
+        .compile_application(&environment(), instance(), &resolutions())
         .expect("the application compiles");
     let base = observed(&desired);
     let mut gated = base.clone();
     gated.services[0].convergence = Convergence::Updating;
     let mut stale = gated.services[0].clone();
-    stale.name = piqueld_core::docker_resource_name(
-        &desired.id,
-        piqueld_core::ResourceKind::Service,
-        Some("web-stale"),
-    );
+    stale.name = desired
+        .id
+        .docker_resource_name(piqueld_core::ResourceKind::Service, Some("web-stale"));
     stale
         .labels
         .insert("io.piqueld.service".into(), "web-stale".into());
@@ -239,11 +238,9 @@ fn obsolete_cleanup_is_gated_and_reports_deferred_diagnostics() {
     let ready = observed(&desired);
     let mut converged_with_stale = ready.clone();
     let mut stale_ready = ready.services[0].clone();
-    stale_ready.name = piqueld_core::docker_resource_name(
-        &desired.id,
-        piqueld_core::ResourceKind::Service,
-        Some("web-stale"),
-    );
+    stale_ready.name = desired
+        .id
+        .docker_resource_name(piqueld_core::ResourceKind::Service, Some("web-stale"));
     stale_ready
         .labels
         .insert("io.piqueld.service".into(), "web-stale".into());
@@ -267,7 +264,8 @@ fn obsolete_cleanup_is_gated_and_reports_deferred_diagnostics() {
 #[test]
 fn failed_convergence_blocks_with_a_service_update_diagnostic() {
     let app = application();
-    let desired = compile_application(&app, &environment(), instance(), &resolutions())
+    let desired = app
+        .compile_application(&environment(), instance(), &resolutions())
         .expect("the application compiles");
     let mut failed = observed(&desired);
     let service = &mut failed.services[0];
@@ -319,28 +317,25 @@ fn runtime_messages_are_cleaned_and_capped() {
 
 #[test]
 fn cleanup_plans_are_stable_across_engine_listing_order() {
-    let desired = compile_application(&application(), &environment(), instance(), &resolutions())
+    let desired = application()
+        .compile_application(&environment(), instance(), &resolutions())
         .expect("the application compiles");
     let mut snapshot = observed(&desired);
     let mut obsolete_names = Vec::new();
     for logical in ["old-z", "old-a"] {
         let mut service = snapshot.services[0].clone();
-        service.name = piqueld_core::docker_resource_name(
-            &desired.id,
-            piqueld_core::ResourceKind::Service,
-            Some(logical),
-        );
+        service.name = desired
+            .id
+            .docker_resource_name(piqueld_core::ResourceKind::Service, Some(logical));
         service
             .labels
             .insert("io.piqueld.service".into(), logical.into());
         obsolete_names.push(service.name.clone());
         snapshot.services.push(service);
         let mut volume = snapshot.volumes[0].clone();
-        volume.name = piqueld_core::docker_resource_name(
-            &desired.id,
-            piqueld_core::ResourceKind::Volume,
-            Some(logical),
-        );
+        volume.name = desired
+            .id
+            .docker_resource_name(piqueld_core::ResourceKind::Volume, Some(logical));
         snapshot.volumes.push(volume);
     }
     let mut foreign = snapshot.networks[0].clone();
@@ -384,9 +379,9 @@ fn cleanup_plans_are_stable_across_engine_listing_order() {
 
 #[test]
 fn a_volume_attached_from_another_environment_is_owned_by_its_creator() {
-    let mut desired =
-        compile_application(&application(), &environment(), instance(), &resolutions())
-            .expect("compile application succeeds");
+    let mut desired = application()
+        .compile_application(&environment(), instance(), &resolutions())
+        .expect("compile application succeeds");
     let creator = EnvironmentId::parse("env-deleted-01").expect("the value parses");
     let name =
         piqueld_core::DockerVolumeName::parse("piqueld-volume-attached").expect("the value parses");

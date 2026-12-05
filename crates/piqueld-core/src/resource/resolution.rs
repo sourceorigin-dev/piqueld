@@ -8,8 +8,6 @@ use utoipa::ToSchema;
 
 use super::CompileError;
 use super::application::SourceOrigin;
-#[cfg(doc)]
-use super::compile_application;
 use super::image_repository;
 use crate::manifest::domain::ValidatedSecretMount;
 use crate::manifest::{
@@ -245,7 +243,7 @@ impl ResolutionSet {
         })
     }
 
-    /// Collects every reason [`compile_application`] cannot proceed with these
+    /// Collects every reason [`NormalizedApplication::compile_application`] cannot proceed with these
     /// resolutions: unresolved sources, unpinned secrets, uncaptured
     /// repository files, and resolutions that do not match their source. A
     /// release's sources are first checked field by field against the build
@@ -255,7 +253,8 @@ impl ResolutionSet {
         app: &NormalizedApplication,
         origin: SourceOrigin,
     ) -> Vec<CompileError> {
-        let mut errors = preview_resolution(app, self)
+        let mut errors = app
+            .preview_resolution(self)
             .into_iter()
             .map(|requirement| match requirement {
                 ResolutionRequirement::ResolveImage { service, .. }
@@ -342,30 +341,29 @@ pub enum ResolutionRequirement {
     },
 }
 
-/// Returns the image resolutions still needed before compilation.
-///
-/// Every service without an entry in `resolutions.sources` yields one
-/// requirement: image sources need digest resolution, Git sources need a build.
-/// Existing entries are not checked here; `compile_application` rejects
-/// mismatched ones.
-#[must_use]
-pub fn preview_resolution(
-    app: &NormalizedApplication,
-    resolutions: &ResolutionSet,
-) -> Vec<ResolutionRequirement> {
-    app.spec()
-        .services
-        .iter()
-        .filter(|service| !resolutions.sources.contains_key(&service.name))
-        .map(|service| match &service.source {
-            ValidatedSource::Image { image } => ResolutionRequirement::ResolveImage {
-                service: service.name.clone(),
-                reference: image.to_string(),
-            },
-            ValidatedSource::Git { .. } => ResolutionRequirement::BuildGit {
-                service: service.name.clone(),
-                source: service.source.clone(),
-            },
-        })
-        .collect()
+impl NormalizedApplication {
+    /// Returns the image resolutions still needed before compilation.
+    ///
+    /// Every service without an entry in `resolutions.sources` yields one
+    /// requirement: image sources need digest resolution, Git sources need a build.
+    /// Existing entries are not checked here; `NormalizedApplication::compile_application` rejects
+    /// mismatched ones.
+    #[must_use]
+    pub fn preview_resolution(&self, resolutions: &ResolutionSet) -> Vec<ResolutionRequirement> {
+        self.spec()
+            .services
+            .iter()
+            .filter(|service| !resolutions.sources.contains_key(&service.name))
+            .map(|service| match &service.source {
+                ValidatedSource::Image { image } => ResolutionRequirement::ResolveImage {
+                    service: service.name.clone(),
+                    reference: image.to_string(),
+                },
+                ValidatedSource::Git { .. } => ResolutionRequirement::BuildGit {
+                    service: service.name.clone(),
+                    source: service.source.clone(),
+                },
+            })
+            .collect()
+    }
 }

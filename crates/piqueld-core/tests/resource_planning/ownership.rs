@@ -6,7 +6,7 @@ use piqueld_core::manifest::ValidatedRollout as Rollout;
 use piqueld_core::planner::{ActionKind, PlanRequest};
 use piqueld_core::resource::{
     DesiredNetwork, DesiredService, DesiredVolume, NetworkAttachment, ObservedApplication,
-    OwnershipState, Sha256Digest, compile_application,
+    OwnershipState, Sha256Digest,
 };
 use piqueld_core::{DockerNetworkName, EnvironmentId, InstanceId, Plan};
 
@@ -17,11 +17,9 @@ fn desired_identity_matrices_reject_non_canonical_resources() {
     let id = EnvironmentId::parse("app-notes-01").expect("the environment id is valid");
     let instance = instance();
     let network = DesiredNetwork {
-        name: DockerNetworkName::parse(piqueld_core::docker_resource_name(
-            &id,
-            piqueld_core::ResourceKind::Network,
-            None,
-        ))
+        name: DockerNetworkName::parse(
+            id.docker_resource_name(piqueld_core::ResourceKind::Network, None),
+        )
         .expect("the docker network name is valid"),
         labels: labels_for(&instance, &id),
     };
@@ -40,11 +38,9 @@ fn desired_identity_matrices_reject_non_canonical_resources() {
 
     let volume = DesiredVolume {
         logical_name: piqueld_core::VolumeName::parse("data").expect("the volume name is valid"),
-        name: piqueld_core::DockerVolumeName::parse(piqueld_core::docker_resource_name(
-            &id,
-            piqueld_core::ResourceKind::Volume,
-            Some("data"),
-        ))
+        name: piqueld_core::DockerVolumeName::parse(
+            id.docker_resource_name(piqueld_core::ResourceKind::Volume, Some("data")),
+        )
         .expect("the docker volume name is valid"),
         labels: labels_for(&instance, &id),
     };
@@ -60,11 +56,9 @@ fn desired_identity_matrices_reject_non_canonical_resources() {
         secrets: Vec::new(),
         files: Vec::new(),
         logical_name: piqueld_core::ServiceName::parse("web").expect("the service name is valid"),
-        name: piqueld_core::DockerServiceName::parse(piqueld_core::docker_resource_name(
-            &id,
-            piqueld_core::ResourceKind::Service,
-            Some("web"),
-        ))
+        name: piqueld_core::DockerServiceName::parse(
+            id.docker_resource_name(piqueld_core::ResourceKind::Service, Some("web")),
+        )
         .expect("the docker service name is valid"),
         source: resolved,
         replicas: 1,
@@ -80,11 +74,9 @@ fn desired_identity_matrices_reject_non_canonical_resources() {
         receives_telemetry: false,
         telemetry: None,
         networks: vec![
-            DockerNetworkName::parse(piqueld_core::docker_resource_name(
-                &id,
-                piqueld_core::ResourceKind::Network,
-                None,
-            ))
+            DockerNetworkName::parse(
+                id.docker_resource_name(piqueld_core::ResourceKind::Network, None),
+            )
             .expect("the docker network name is valid"),
         ],
         labels: {
@@ -148,7 +140,8 @@ fn ownership_states_classify_labels() {
 #[test]
 fn logical_name_is_an_alias_only_on_the_private_network() {
     let app = application();
-    let mut desired = compile_application(&app, &environment(), instance(), &resolutions())
+    let mut desired = app
+        .compile_application(&environment(), instance(), &resolutions())
         .expect("the application compiles");
     let ingress = DockerNetworkName::for_ingress(&environment());
     desired.services[0].networks.push(ingress.clone());
@@ -180,7 +173,8 @@ fn logical_name_is_an_alias_only_on_the_private_network() {
 #[test]
 fn compiled_ownership_carries_the_spec_hash_label() {
     let app = application();
-    let desired = compile_application(&app, &environment(), instance(), &resolutions())
+    let desired = app
+        .compile_application(&environment(), instance(), &resolutions())
         .expect("the application compiles");
     let hash = Sha256Digest::parse(desired.spec_hash.clone()).expect("the sha256 digest is valid");
     for network in &desired.networks {
@@ -196,7 +190,8 @@ fn compiled_ownership_carries_the_spec_hash_label() {
 
 #[test]
 fn desired_names_are_checked_while_engine_observations_remain_permissive() {
-    let desired = compile_application(&application(), &environment(), instance(), &resolutions())
+    let desired = application()
+        .compile_application(&environment(), instance(), &resolutions())
         .expect("the application compiles");
     let mut wire = serde_json::to_value(&desired).expect("the value serializes");
     wire["services"][0]["name"] = "Foreign_Service".into();
@@ -220,9 +215,10 @@ fn desired_names_are_checked_while_engine_observations_remain_permissive() {
 
 #[test]
 fn planner_rejects_wrong_resource_roles_before_use_or_deletion() {
+    use piqueld_core::ResourceKind;
     use piqueld_core::resource::SERVICE_LABEL;
-    use piqueld_core::{ResourceKind, docker_resource_name};
-    let desired = compile_application(&application(), &environment(), instance(), &resolutions())
+    let desired = application()
+        .compile_application(&environment(), instance(), &resolutions())
         .expect("the application compiles");
     for role in [
         ResourceKind::Network,
@@ -246,7 +242,7 @@ fn planner_rejects_wrong_resource_roles_before_use_or_deletion() {
                 service
                     .labels
                     .insert(SERVICE_LABEL.into(), "INVALID".into());
-                service.name = docker_resource_name(&desired.id, role, Some("INVALID"));
+                service.name = desired.id.docker_resource_name(role, Some("INVALID"));
             }
             ResourceKind::Job | ResourceKind::File => {
                 panic!("observation never reports jobs or configs")

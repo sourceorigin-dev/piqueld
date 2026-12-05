@@ -9,7 +9,6 @@ use crate::{
 use piqueld_core::{
     ApplicationId, NormalizedApplication, ResolutionSet, ResolvedSource, ServiceName,
     api::{EnvironmentAccess, SecretAccess},
-    compile_application,
     manifest::{Export, SecretDeclaration, SecretEncoding, SecretGenerator, SecretMount},
 };
 use std::collections::BTreeMap;
@@ -83,7 +82,8 @@ async fn deploy(
             .expect("pin secrets succeeds"),
     };
     let instance = store.instance_id().clone();
-    let target = compile_application(app, &environment, instance, &resolutions)
+    let target = app
+        .compile_application(&environment, instance, &resolutions)
         .expect("compile application succeeds");
     store
         .save_prepared(&operation, &target)

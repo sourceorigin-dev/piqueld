@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
-    ApiErrorCode, ApplicationId, EnvironmentId, InstanceId, ResolutionSet, compile_application,
-    compile_release, manifest::parse_template_toml,
+    ApiErrorCode, ApplicationId, EnvironmentId, InstanceId, ResolutionSet,
+    manifest::parse_template_toml,
 };
 
 const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -86,13 +86,10 @@ fn staging_release(template: ApplicationTemplate) -> Release {
         )]),
         secret_names: BTreeMap::new(),
     };
-    let target = compile_application(
-        &rendering.application,
-        &environment("staging"),
-        instance(),
-        &resolutions,
-    )
-    .expect("the application compiles");
+    let target = rendering
+        .application
+        .compile_application(&environment("staging"), instance(), &resolutions)
+        .expect("the application compiles");
     Release::new(unprepared.template, unprepared.commit, &target)
 }
 
@@ -158,14 +155,15 @@ fn instantiates_for_an_environment_whose_variables_change_only_runtime_fields() 
             Some("deployment".into()),
         )
         .expect("the template renders");
-    let target = compile_release(
-        &rendering.application,
-        &environment("production"),
-        instance(),
-        &release,
-        BTreeMap::new(),
-    )
-    .expect("the release compiles");
+    let target = rendering
+        .application
+        .compile_release(
+            &environment("production"),
+            instance(),
+            &release,
+            BTreeMap::new(),
+        )
+        .expect("the release compiles");
     let web = &target.services[0];
     assert_eq!(web.replicas, 3);
     assert_eq!(web.environment["ORIGIN"], "https://example.com");
@@ -189,14 +187,15 @@ fn refuses_an_environment_that_renders_a_build_argument_differently() {
             None,
         )
         .expect("the template renders");
-    let errors = compile_release(
-        &rendering.application,
-        &environment("production"),
-        instance(),
-        &release,
-        BTreeMap::new(),
-    )
-    .expect_err("the release is rejected");
+    let errors = rendering
+        .application
+        .compile_release(
+            &environment("production"),
+            instance(),
+            &release,
+            BTreeMap::new(),
+        )
+        .expect_err("the release is rejected");
     assert_eq!(
         errors
             .iter()
@@ -233,14 +232,15 @@ fn a_built_service_is_stored_byte_for_byte_as_before() {
             Some("deployment".into()),
         )
         .expect("the template renders");
-    let target = compile_release(
-        &rendering.application,
-        &environment("production"),
-        instance(),
-        &release,
-        BTreeMap::new(),
-    )
-    .expect("the release compiles");
+    let target = rendering
+        .application
+        .compile_release(
+            &environment("production"),
+            instance(),
+            &release,
+            BTreeMap::new(),
+        )
+        .expect("the release compiles");
     assert_eq!(
         serde_json::to_string(&target.services[0]).expect("the service serializes"),
         concat!(

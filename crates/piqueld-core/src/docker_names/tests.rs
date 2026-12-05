@@ -15,7 +15,7 @@ fn generated_names_preserve_existing_identity_and_round_trip() {
     let network = DockerNetworkName::for_application(&application);
     assert_eq!(
         service.as_str(),
-        docker_resource_name(&application, ResourceKind::Service, Some(&logical))
+        application.docker_resource_name(ResourceKind::Service, Some(&logical))
     );
     assert_ne!(service.as_str(), volume.as_str());
     assert_ne!(volume.as_str(), network.as_str());
