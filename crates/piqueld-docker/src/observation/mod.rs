@@ -571,7 +571,7 @@ impl BollardDocker {
     /// http://127.0.0.1:8080        → port 8080, path /
     /// ```
     fn observed_http_health(url: &str, timing: HealthTiming) -> Option<HealthCheck> {
-        let url = url.parse::<LoopbackUrl>().ok()?;
+        let url = LoopbackUrl::parse(url)?;
         Some(Self::http_health(url.port, url.path, timing))
     }
 
