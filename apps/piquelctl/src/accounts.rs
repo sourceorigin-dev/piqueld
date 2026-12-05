@@ -207,7 +207,7 @@ pub(crate) enum InvitationCommand {
 #[derive(Debug, Args)]
 pub(crate) struct GrantArgs {
     /// Grant the permissions of this preset.
-    #[arg(long, value_parser = one_of!(Preset::ALL, Preset::parse, GrantArgs::describe_preset))]
+    #[arg(long, value_parser = one_of!(Preset::ALL, GrantArgs::describe_preset))]
     preset: Option<Preset>,
     /// Grant this permission.
     ///
@@ -215,7 +215,7 @@ pub(crate) struct GrantArgs {
     #[arg(
         long = "permission",
         value_name = "PERMISSION",
-        value_parser = one_of!(Permission::all(), Permission::parse, Permission::description)
+        value_parser = one_of!(Permission::all(), Permission::description)
     )]
     permissions: Vec<Permission>,
     /// Limit the application permissions to this application.
@@ -891,7 +891,7 @@ pub(crate) struct AuditArgs {
     #[arg(long)]
     credential: Option<String>,
     /// Only show the requests with this outcome.
-    #[arg(long, value_parser = one_of!(AuditOutcome::ALL, AuditOutcome::parse, AuditArgs::describe_outcome))]
+    #[arg(long, value_parser = one_of!(AuditOutcome::ALL, AuditArgs::describe_outcome))]
     outcome: Option<AuditOutcome>,
     /// Which page of requests to show.
     #[command(flatten)]
