@@ -751,11 +751,23 @@ fn confirm_leave(message: &str) -> bool {
 /// Reloads the current page.
 fn reload() {
     if let Some(window) = browser_window() {
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "best effort: a failing browser call leaves the page as it is"
-        )]
-        let _ = window.location().reload();
+        window.location().reload().best_effort();
+    }
+}
+
+/// Browser calls made on a best-effort basis.
+trait BestEffort {
+    /// Drops the call's result: a failure leaves the page as it is.
+    fn best_effort(self);
+}
+
+impl BestEffort for Result<(), wasm_bindgen::JsValue> {
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "best effort: a failing browser call leaves the page as it is"
+    )]
+    fn best_effort(self) {
+        let _ = self;
     }
 }
 
