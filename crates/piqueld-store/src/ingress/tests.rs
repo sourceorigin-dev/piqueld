@@ -141,10 +141,7 @@ async fn environments_of_one_application_cannot_share_a_hostname() {
     ));
     assert_eq!(
         store
-            .environments(
-                &piqueld_core::ApplicationId::parse(saved.application_id)
-                    .expect("the application id parses")
-            )
+            .environments(&saved.application_id)
             .await
             .expect("environments succeeds")
             .len(),
@@ -728,8 +725,7 @@ async fn route_statuses_are_limited_to_readable_applications() {
         let saved = save(&store, input.clone(), false)
             .await
             .expect("save succeeds");
-        let application = piqueld_core::ApplicationId::parse(saved.application_id)
-            .expect("the application id parses");
+        let application = saved.application_id;
         let route = &input.spec().routes[0];
         statuses.push(RouteStatus {
             name: None,

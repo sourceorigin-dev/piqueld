@@ -3,9 +3,7 @@ use crate::Actor::Daemon;
 use crate::testing::template;
 use crate::{Mutation, MutationResponse, PreviewMutation};
 use crate::{Operation, OperationState};
-use piqueld_core::{
-    ApplicationId, EnvironmentId, GitBranch, ResolutionSet, ResolvedSource, ServiceName,
-};
+use piqueld_core::{EnvironmentId, GitBranch, ResolutionSet, ResolvedSource, ServiceName};
 use std::collections::BTreeMap;
 
 /// The digest of `web`'s image in deployments marked `byte`.
@@ -26,8 +24,7 @@ async fn production_and_preview(store: &Store) -> (EnvironmentId, EnvironmentId)
          [[spec.services]]\nname='web'\n[spec.services.source]\ntype='image'\nimage='ghcr.io/example/notes:1'",
     );
     let saved = store.save_template(template, false).await;
-    let application =
-        ApplicationId::parse(saved.application_id).expect("the application id parses");
+    let application = saved.application_id;
     let create = Mutation::Preview(PreviewMutation::Create {
         application: application.clone(),
         branch: GitBranch::parse("feat/login").expect("the git branch parses"),

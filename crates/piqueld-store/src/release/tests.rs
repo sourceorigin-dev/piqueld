@@ -13,8 +13,7 @@ async fn save_with_staging(store: &Store) -> (ApplicationId, EnvironmentId, Envi
         .validate_template()
         .expect("validate template succeeds");
     let saved = store.save_template(template, false).await;
-    let application =
-        ApplicationId::parse(saved.application_id.as_str()).expect("the application id parses");
+    let application = saved.application_id;
     let create = Mutation::CreateEnvironment {
         application: application.clone(),
         name: EnvironmentName::parse("staging").expect("the environment name parses"),

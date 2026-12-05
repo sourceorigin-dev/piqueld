@@ -11,7 +11,7 @@ async fn application(store: &Store, name: &str) -> ApplicationId {
         "[spec.manifest]\npath='app.toml'\n[spec.manifest.repository]\nurl='https://example.com/{name}.git'\nbranch='main'"
     );
     let saved = store.save_template(template(name, &spec), false).await;
-    ApplicationId::parse(saved.application_id).expect("the application id parses")
+    saved.application_id
 }
 
 /// Creates environment `name` of `application`, promoted from `source` when given.

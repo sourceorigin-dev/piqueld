@@ -41,7 +41,7 @@ fn template(saved: bool) -> ValidatedTemplate {
 /// Saves `template(saved)` and returns its ID.
 async fn save(store: &Store, saved: bool) -> ApplicationId {
     let saved = store.save_template(template(saved), false).await;
-    ApplicationId::parse(saved.application_id).expect("the application id parses")
+    saved.application_id
 }
 
 /// Accepts `mutation`, which creates or deploys a preview, without a
@@ -134,7 +134,7 @@ async fn concurrent_creations_never_pass_a_preview_limit_and_repeats_never_count
     )
     .await;
     let (created, refused): (Vec<_>, Vec<_>) = results.into_iter().partition(Result::is_ok);
-    let created = created.into_iter().map(Result::unwrap).collect::<Vec<_>>();
+    let created = created.into_iter().flatten().collect::<Vec<_>>();
     assert_eq!((created.len(), refused.len()), (2, 3));
     let Err(StoreError::Environment(EnvironmentError::PreviewLimitReached(reached))) = &refused[0]
     else {
@@ -338,10 +338,12 @@ async fn previews_mount_shared_secrets_only_when_their_access_allows_previews() 
         environments: EnvironmentAccess::Only([preview.id.clone()].into()),
         previews: false,
     };
-    store
-        .set_secret_access(Daemon, &application, "stripe", &named, None)
-        .await
-        .expect_err("`` should be rejected");
+    assert!(matches!(
+        store
+            .set_secret_access(Daemon, &application, "stripe", &named, None)
+            .await,
+        Err(StoreError::InvalidInput)
+    ));
     let previews = SecretAccess {
         environments: EnvironmentAccess::Only([].into()),
         previews: true,

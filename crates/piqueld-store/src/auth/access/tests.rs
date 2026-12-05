@@ -16,7 +16,7 @@ fn alice() -> piqueld_core::EventActor {
 /// Saves an empty application named `name`, returning its ID.
 async fn application(store: &Store, name: &str) -> ApplicationId {
     let saved = store.save_template(template(name, "[spec]"), false).await;
-    ApplicationId::parse(saved.application_id).expect("the application id parses")
+    saved.application_id
 }
 
 /// Creating an application gives its creator's account matching grants
@@ -59,7 +59,7 @@ async fn only_unscoped_creators_receive_creator_grants() {
             else {
                 panic!("saved application");
             };
-            ApplicationId::parse(saved.application_id).expect("the application id parses")
+            saved.application_id
         }
     };
     let readable = |store: &Store| {
