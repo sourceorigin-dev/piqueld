@@ -6,7 +6,7 @@ fn header(family: u8, addresses: &[u8]) -> Vec<u8> {
     header.extend([PROXY_COMMAND, family]);
     header.extend(
         u16::try_from(addresses.len())
-            .expect("the seconds fit")
+            .expect("the address block's length fits a u16")
             .to_be_bytes(),
     );
     header.extend(addresses);
@@ -37,7 +37,7 @@ async fn reads_ipv4_and_ipv6_clients_and_leaves_the_payload() {
     assert_eq!(
         ProxyListener::client(&mut stream)
             .await
-            .expect("the docker client is available"),
+            .expect("the header names a client"),
         "100.64.0.1:40000".parse().expect("the value parses")
     );
     assert_eq!(stream, b"GET /");
@@ -53,7 +53,7 @@ async fn reads_ipv4_and_ipv6_clients_and_leaves_the_payload() {
     assert_eq!(
         ProxyListener::client(&mut header(TCP_V6, &v6).as_slice())
             .await
-            .expect("the docker client is available"),
+            .expect("the header names a client"),
         SocketAddr::new(client.into(), 40000)
     );
 }

@@ -488,7 +488,7 @@ mod tests {
                 .kill_on_drop(true)
                 .spawn()
                 .expect("spawn succeeds");
-            let stdin = daemon.stdin.take().expect("the counter is present");
+            let stdin = daemon.stdin.take().expect("the daemon's stdin is piped");
             let cancellation = CancellationToken::new();
             let refresh_dropped = CancellationToken::new();
             let guard = refresh_dropped.clone().drop_guard();
