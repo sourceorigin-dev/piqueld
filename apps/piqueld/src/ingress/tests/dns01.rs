@@ -379,7 +379,7 @@ impl Scenario {
         for refused in [
             ["--curves", "X25519"].as_slice(),
             &["--curves", "P-256:P-384"],
-            &["--curves", "X25519MLKEM768", "--tls-max", "1.2"],
+            &["--tls-max", "1.2"],
         ] {
             let (code, _) = private(refused).await;
             assert_eq!(code, 35, "curl fails the TLS handshake with {refused:?}");

@@ -338,10 +338,12 @@ Public routes offer it too, and still accept clients without it.
 A client without it fails the TLS handshake, before any request reaches your
 application. These connect:
 
-- Chrome and Edge 131 or later, Firefox 132 or later on a computer, and
-  Safari on iOS 26 and macOS 26 or later.
+- Chrome and Edge 131 or later and Firefox 132 or later on a computer, and
+  Safari on macOS 26 or later. On iOS and iPadOS, every browser uses the
+  system's TLS, which offers it from version 26.
 - `piquelctl` of the daemon's release or a later one.
-- `curl`, `git` and other programs that use OpenSSL 3.5 or later.
+- `curl`, `git` and other programs that use OpenSSL 3.5 or later, or
+  LibreSSL 4.4 or later.
   `curl --version` and `openssl version` print the version.
 - Programs built with Go 1.24 or later, such as recent Docker Engines.
   `docker version` prints the Go version.
@@ -350,7 +352,7 @@ These don't:
 
 - Older browsers, and an older `piquelctl`: upgrade it along with the daemon.
 - Programs that use OpenSSL 3.4 or earlier, which many distributions still
-  ship, or LibreSSL.
+  ship, or a LibreSSL before 4.4.
 - Programs built with Go 1.23 or earlier.
 - Clients limited to TLS 1.2.
 
@@ -366,8 +368,8 @@ It prints the protocol and key exchange it negotiated, such as
 ## Troubleshooting
 
 - **A program can't connect while a browser can, with an error such as
-  `handshake failure` or `tlsv1 alert`.** The program lacks the key exchange
-  private routes require; see
+  `handshake failure`, `HandshakeFailure` or `tlsv1 alert`.** The program
+  lacks the key exchange private routes require; see
   [Clients that can connect](#clients-that-can-connect).
 - **Private routes are `disabled` with `Private ingress is disabled in daemon
   TOML ([ingress.private])`.** Enable `[ingress.private]` and restart.
