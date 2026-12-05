@@ -538,8 +538,8 @@ impl Auth {
     }
 }
 
-/// Adds a `Set-Cookie` header setting `auth`'s `cookie` to `value`, or
-/// clearing it for `None`, for `age` seconds.
+/// Adds a `Set-Cookie` header that sets `auth`'s `cookie` to `value` for
+/// `age` seconds, or clears it for `None`.
 #[expect(
     clippy::expect_used,
     reason = "Cookie names and attributes are ASCII and a `Secret` is base64url, so the header always parses."
