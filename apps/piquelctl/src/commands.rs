@@ -62,6 +62,9 @@ pub(crate) async fn run(cli: &Cli, client: &Client, console: &mut Console) -> Re
         Command::Settings { command } => {
             crate::settings::SettingsCommand::run(command.as_ref(), client, console).await
         }
+        Command::Registry { command } => {
+            crate::registry::RegistryCommand::run(command.as_ref(), client, console).await
+        }
         Command::Doctor => Err(CliError::misrouted(
             "doctor runs without the command timeout",
         )),

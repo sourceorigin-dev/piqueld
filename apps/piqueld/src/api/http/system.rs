@@ -179,6 +179,65 @@ pub(super) async fn reset_setting(
         .await?))
 }
 
+/// Lists the registry logins application image pulls send.
+///
+/// Lists each login by registry host, with its username and where it comes
+/// from: set through the API, or the daemon's configuration file. Passwords
+/// are write-only and never returned.
+#[utoipa::path(get,path="/api/v1/system/registries",operation_id="registryLogins",
+    responses((status=200,description="The registry logins, by host",body=Envelope<Vec<piqueld_core::api::SavedRegistryLogin>>),
+    ApiErrors<503>))]
+pub(super) async fn registry_logins(State(state): State<ApiState>) -> impl IntoResponse {
+    ok(state.registry_logins().list())
+}
+
+/// Sets a registry's login.
+///
+/// Every application image pull from the registry `host` sends it from then on,
+/// without a restart. The password is stored encrypted, and the change is
+/// recorded in the audit trail without it. Fails with 400
+/// `registry_host_invalid`, 409 `registry_login_configured` for a login the
+/// configuration file sets, or 422 `registry_login_invalid`.
+#[utoipa::path(put,path="/api/v1/system/registries/{host}",operation_id="putRegistryLogin",
+    params(("host"=String,Path,description="The registry's host, such as `ghcr.io`, or `docker.io` for Docker Hub")),
+    request_body=piqueld_core::registry::RegistryLogin,
+    responses((status=200,description="The login, set",body=Envelope<piqueld_core::api::SavedRegistryLogin>),
+    ApiErrors<400, 409, 415, 422, 503>))]
+pub(super) async fn put_registry_login(
+    State(state): State<ApiState>,
+    Extension(identity): Extension<Identity>,
+    audited: Audited,
+    ApiPath(host): ApiPath<String>,
+    ApiJson(login): ApiJson<piqueld_core::registry::RegistryLogin>,
+) -> Result<impl IntoResponse, ApiError> {
+    let host = piqueld_core::RegistryHost::parse(host)?;
+    Ok(ok(state
+        .put_registry_login(audited.author(&identity), &host, login)
+        .await?))
+}
+
+/// Deletes a registry's login.
+///
+/// Pulls from the registry go without a login from then on. Fails with 404
+/// when none is stored, or 409 `registry_login_configured` for a login the
+/// configuration file sets.
+#[utoipa::path(delete,path="/api/v1/system/registries/{host}",operation_id="deleteRegistryLogin",
+    params(("host"=String,Path,description="The registry's host, such as `ghcr.io`")),
+    responses((status=200,description="The login was deleted",body=Envelope<bool>),
+    ApiErrors<400, 404, 409, 503>))]
+pub(super) async fn delete_registry_login(
+    State(state): State<ApiState>,
+    Extension(identity): Extension<Identity>,
+    audited: Audited,
+    ApiPath(host): ApiPath<String>,
+) -> Result<impl IntoResponse, ApiError> {
+    let host = piqueld_core::RegistryHost::parse(host)?;
+    state
+        .delete_registry_login(audited.author(&identity), &host)
+        .await?;
+    Ok(ok(true))
+}
+
 /// Checks whether deployment dependencies are ready.
 ///
 /// Probes the database, Docker Engine, and the Swarm manager with bounded

@@ -292,6 +292,19 @@ async fn promotes_the_source_release_rendered_for_the_target_without_building() 
     );
 }
 
+/// A promotion whose image the host no longer has pulls it again by digest
+/// with the login of its registry.
+#[tokio::test]
+async fn a_promotion_pulls_a_missing_image_again_with_its_registrys_login() {
+    let shop = Shop::new(&shop_toml("", "", IMAGE)).await;
+    shop.deploy_staging().await;
+    let image = shop.web(&shop.staging).await.1;
+    shop.harness.docker.local_images.lock().await.clear();
+    shop.harness.log_in_to_ghcr().await;
+    shop.promoted().await;
+    assert_eq!(shop.harness.pulled_as(&image).await.as_deref(), Some("bot"));
+}
+
 /// A later source deployment never retargets an accepted promotion, a
 /// reviewed deployment that is no longer current is refused, and an
 /// earlier release can be deployed again by ID.

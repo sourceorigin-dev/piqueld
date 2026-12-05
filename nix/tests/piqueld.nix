@@ -1,9 +1,9 @@
 # The piqueld and piquelctl modules, as the flake's `default` module enables
 # them: the daemon starts as its own user, after checking whether to roll
 # back, reaches Docker, serves the dashboard on localhost, root runs
-# piquelctl over its socket, and a daemon setting the module sets is pinned.
-# Then a newer daemon's database rolls back as the unit starts, and a
-# database no backup fits stops it.
+# piquelctl over its socket, and a daemon setting and a registry login the
+# module sets are pinned. Then a newer daemon's database rolls back as the
+# unit starts, and a database no backup fits stops it.
 { modules }:
 { pkgs, ... }:
 let
@@ -28,6 +28,13 @@ in
       restoreCompatible = true;
       settings.server.listen_mode = "localhost";
       daemonSettings.retention.audit_days = 400;
+      settings.registries = [
+        {
+          host = "ghcr.io";
+          username = "example-bot";
+          password_file = "${pkgs.writeText "ghcr-token" "example-token"}";
+        }
+      ];
     };
     environment.systemPackages = [
       pkgs.curl
@@ -79,6 +86,11 @@ in
         setting = json.loads(machine.succeed("piquelctl --json settings get retention.audit_days"))
         assert (setting["value"], setting["source"]) == (400, "configured"), setting
         machine.fail("piquelctl settings set retention.audit_days 30")
+
+    with subtest("A registry login the module sets is listed without its password, and pinned"):
+        logins = json.loads(machine.succeed("piquelctl --json registry"))
+        assert [(login["host"], login["username"], login["source"]) for login in logins] == [("ghcr.io", "example-bot", "configured")], logins
+        machine.fail("piquelctl registry delete ghcr.io --yes")
 
     with subtest("man finds the daemon's and piquelctl's manual pages"):
         machine.succeed("man --where piqueld piquelctl")

@@ -432,6 +432,17 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: Option<crate::settings::SettingsCommand>,
     },
+    /// Show and change the logins application image pulls send to container
+    /// registries.
+    ///
+    /// Each login belongs to a registry host, such as `ghcr.io`, and every
+    /// pull from it sends it, so deployments, promotions and restores can
+    /// pull private images. `registry` alone lists them.
+    Registry {
+        /// The registry operation to run; none lists the logins.
+        #[command(subcommand)]
+        command: Option<crate::registry::RegistryCommand>,
+    },
     /// Check this CLI's connection and the installation's health.
     ///
     /// Shows the resolved endpoint and credential, then each daemon check as

@@ -128,8 +128,8 @@ permissions! {
         /// receive notifications about every application.
         NotificationsManage => "notifications:manage", "Manage notification destinations",
         /// Change and reset daemon settings, such as how long history and the
-        /// audit trail are kept.
-        SettingsManage => "settings:manage", "Change daemon settings",
+        /// audit trail are kept, and set and delete registry logins.
+        SettingsManage => "settings:manage", "Change daemon settings and registry logins",
     }
 }
 

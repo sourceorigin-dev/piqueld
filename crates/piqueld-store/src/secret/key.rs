@@ -203,7 +203,8 @@ impl Store {
             r#"SELECT 'environment' AS "kind!: String",environment_id AS "owner!",name AS "name!",generation AS "generation!",nonce AS "nonce!",ciphertext AS "ciphertext!" FROM secret_versions WHERE available=1
             UNION ALL SELECT 'application',application_id,name,generation,nonce,ciphertext FROM application_secret_versions WHERE available=1
             UNION ALL SELECT 'webhook',application_id,'webhook',1,nonce,ciphertext FROM webhook_secrets
-            UNION ALL SELECT 'destination',id,'url',1,nonce,ciphertext FROM notification_destinations"#
+            UNION ALL SELECT 'destination',id,'url',1,nonce,ciphertext FROM notification_destinations
+            UNION ALL SELECT 'registry',host,'password',1,nonce,ciphertext FROM registry_logins"#
         )
         .fetch(&mut *tx);
         let mut probed = Ciphertext::None;
@@ -222,6 +223,7 @@ impl Store {
                     decrypt(SecretOwner::Environment(&id)).is_ok()
                 }
                 "destination" => decrypt(SecretOwner::NotificationDestination(&row.owner)).is_ok(),
+                "registry" => decrypt(SecretOwner::RegistryLogin(&row.owner)).is_ok(),
                 kind => {
                     let id = ApplicationId::parse(row.owner).map_err(StoreError::corrupt)?;
                     let owner = if kind == "webhook" {
@@ -292,7 +294,8 @@ impl Store {
         }
     }
 
-    /// Discards every stored value and webhook secret in `tx`, the key
+    /// Discards every stored value, webhook secret, notification destination
+    /// and registry login in `tx`, the key
     /// recovery `author` requested, and moves the lost key aside once
     /// committed, still holding the writer's turn, so no other writer loads
     /// the lost key in between and encrypts with it.
@@ -349,13 +352,18 @@ impl Store {
             .execute(&mut *tx)
             .await
             .map_err(StoreError::database)?;
+        let registry_logins = sqlx::query!("DELETE FROM registry_logins")
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::database)?
+            .rows_affected();
         sqlx::query!("DELETE FROM secret_key_verification")
             .execute(&mut *tx)
             .await
             .map_err(StoreError::database)?;
         let discarded = usage.versions + stored.versions;
         let counts = format!(
-            "{discarded} values across {} environments and {} applications, {webhooks} webhook secrets, and {destinations} notification destinations",
+            "{discarded} values across {} environments and {} applications, {webhooks} webhook secrets, {destinations} notification destinations, and {registry_logins} registry logins",
             usage.environments, stored.applications
         );
         let message = format!("Recovered the secret master key; discarded {counts}");
@@ -368,6 +376,8 @@ impl Store {
         let writer = tx.commit_holding().await.map_err(StoreError::database)?;
         appended.committed();
         SecretCipher::retire(&self.secret_key_path, now).map_err(StoreError::secret)?;
+        self.registry_logins
+            .send_modify(|logins| logins.stored.clear());
         drop(writer);
         Ok(SecretKeyRecovery {
             affected_environments: usage.environments,
@@ -375,6 +385,7 @@ impl Store {
             affected_secrets: usage.secrets + stored.secrets,
             discarded_versions: discarded,
             deleted_destinations: destinations,
+            deleted_registry_logins: i64::try_from(registry_logins).map_err(StoreError::corrupt)?,
         })
     }
 }

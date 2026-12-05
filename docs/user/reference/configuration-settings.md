@@ -60,6 +60,12 @@ Type: table. Optional.
 
 The managed HTTP gateway that serves applications' routes.
 
+### `registries`
+
+Type: array of tables. Optional.
+
+Logins to container registries, one `[[registries]]` table each.
+
 ### `server`
 
 Type: table. Optional.
@@ -300,6 +306,28 @@ The tunnel's credentials file, which `cloudflared tunnel create` writes. piqueld
 Type: boolean. Default: `false`.
 
 Serve public routes through the tunnel. Requires `credentials_file`.
+
+## `[[registries]]` table
+
+A login that every application image pull from the registry `host` sends, such as when a deployment pulls a private image, or a promotion or a restore pulls it again. The API, `piquelctl registry` and the dashboard show it as set in the configuration file, and can't change or delete it. A login set through the API for the same host stays stored, unused, and applies again once this file no longer sets one.
+
+### `registries[].host`
+
+Type: string. Required.
+
+The registry's host, lowercase, with its port if it has one, as image references name it, such as `ghcr.io` or `registry.example.com:5000`: one with a dot or a port, or `localhost`. Docker Hub, which an image without a registry pulls from, is `docker.io`. Each host takes one login.
+
+### `registries[].password_file`
+
+Type: [credential file](#credential-file). Required.
+
+A file holding the user's password or, better, an access token.
+
+### `registries[].username`
+
+Type: string. Required.
+
+The registry user, 1 to 256 bytes.
 
 ## `[server]` table
 

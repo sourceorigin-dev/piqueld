@@ -3,9 +3,13 @@ pub use piqueld_core::api::{
     BuilderCheck, BuilderStatus, BuiltOn, CertificateStatus, CheckStatus, DependencyStatus,
     DnsProviderStatus, DnsRecordState, DnsRecords, DnsStatus, HostConfiguration, ImageStatus,
     IngressStatus, PrivateIngressStatus, Pruning, PublicIngressStatus, ReadinessStatus,
-    RegistryImageStatus, RouteState, RouteStatus, Setting, SettingChange, SettingKind,
-    SettingSource, SnapshotLimits, SystemCheck, SystemCheckId, SystemChecks, SystemStatus,
-    TailnetStatus, TelemetryDestinationStatus, TelemetryReceiver, TelemetryStatus,
+    RegistryImageStatus, RegistryLoginSource, RouteState, RouteStatus, SavedRegistryLogin, Setting,
+    SettingChange, SettingKind, SettingSource, SnapshotLimits, SystemCheck, SystemCheckId,
+    SystemChecks, SystemStatus, TailnetStatus, TelemetryDestinationStatus, TelemetryReceiver,
+    TelemetryStatus,
+};
+pub use piqueld_core::registry::{
+    MAX_PASSWORD_BYTES, RegistryHost, RegistryLogin, RegistryUsername,
 };
 
 use crate::{Client, ClientError, client::EnvelopedCall};
@@ -68,6 +72,42 @@ impl Client {
     /// `setting_unknown` and `setting_configured`.
     pub async fn reset_setting(&self, key: &str) -> Result<Setting, ClientError> {
         self.generated.reset_setting(key).data().await
+    }
+
+    /// Lists the registry logins application image pulls send, by host,
+    /// without their passwords.
+    /// # Errors
+    /// Returns transport, API or decoding errors.
+    pub async fn registry_logins(&self) -> Result<Vec<SavedRegistryLogin>, ClientError> {
+        self.generated.registry_logins().data().await
+    }
+
+    /// Sets the login pulls from `host` send, which applies to the next pull.
+    /// The host's type keeps the request on that host's path.
+    /// # Errors
+    /// Returns transport, decoding or API errors, including
+    /// `registry_login_configured` and `registry_login_invalid`.
+    pub async fn put_registry_login(
+        &self,
+        host: &RegistryHost,
+        login: &RegistryLogin,
+    ) -> Result<SavedRegistryLogin, ClientError> {
+        self.generated
+            .put_registry_login(host.as_str(), login)
+            .data()
+            .await
+    }
+
+    /// Deletes the login pulls from `host` send.
+    /// # Errors
+    /// Returns transport, decoding or API errors, including not found and
+    /// `registry_login_configured`.
+    pub async fn delete_registry_login(&self, host: &RegistryHost) -> Result<(), ClientError> {
+        self.generated
+            .delete_registry_login(host.as_str())
+            .data()
+            .await
+            .map(drop)
     }
 
     /// Checks the installation's health without changing it.

@@ -243,6 +243,40 @@ impl SettingSource {
     }
 }
 
+/// A registry login, as the API reports it: never its password.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct SavedRegistryLogin {
+    /// The registry's host, such as `ghcr.io`, or `docker.io` for Docker Hub.
+    pub host: crate::registry::RegistryHost,
+    /// The registry user.
+    #[schema(value_type = String, min_length = 1, max_length = 256)]
+    pub username: crate::registry::RegistryUsername,
+    /// Where the login comes from.
+    pub source: RegistryLoginSource,
+}
+
+/// Where a registry login comes from.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RegistryLoginSource {
+    /// Set through the API, `piquelctl registry set` or the dashboard.
+    Stored,
+    /// Pinned in the daemon's configuration file: the API,
+    /// `piquelctl registry` and the dashboard can't change it.
+    Configured,
+}
+
+impl RegistryLoginSource {
+    /// How the CLI and the dashboard name it.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Stored => "stored",
+            Self::Configured => "configuration file",
+        }
+    }
+}
+
 /// The values a daemon setting takes.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]

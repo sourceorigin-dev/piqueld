@@ -110,6 +110,27 @@ async fn a_failed_rollout_restores_the_last_successful_deployment() {
     assert_eq!(harness.latest(environment).await.id, rollback.id);
 }
 
+/// An automatic rollback whose image the host no longer has pulls it again
+/// with the login of its registry.
+#[tokio::test]
+async fn a_rollback_pulls_a_missing_image_again_with_its_registrys_login() {
+    let harness = ControllerHarness::new().await;
+    let failure = &harness.docker.fail_convergence;
+    let (first, second) =
+        deploy_twice(&harness, manifest(Some(Rollback::Automatic)), failure).await;
+    let target = harness
+        .store
+        .prepared_target(&first.id)
+        .await
+        .expect("the prepared target loads")
+        .expect("the first deployment has a prepared target");
+    let original = target.services[0].image().to_string();
+    harness.docker.local_images.lock().await.clear();
+    harness.log_in_to_ghcr().await;
+    assert_eq!(harness.scan_result(&second).await.0, OperationState::Failed);
+    assert_eq!(harness.pulled_as(&original).await.as_deref(), Some("bot"));
+}
+
 /// A rollback whose own rollout fails is left failed.
 #[tokio::test]
 async fn a_failed_rollback_is_not_rolled_back_again() {

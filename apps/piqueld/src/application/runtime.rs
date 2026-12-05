@@ -40,6 +40,9 @@ pub struct ApplicationRuntime<D> {
     prepare_timeout: Option<Duration>,
     /// The daemon settings, which set `prepare_timeout` unless fixed.
     settings: tokio::sync::watch::Receiver<piqueld_store::SettingsState>,
+    /// The registry logins application image pulls send, read as each pull
+    /// starts.
+    registry_logins: tokio::sync::watch::Receiver<piqueld_core::registry::RegistryLogins>,
     /// Set only for execution, never API previews. Records the source-preparation
     /// phase and service names, and journals each source-preparation action.
     progress: Option<(Arc<piqueld_store::Store>, String)>,
@@ -81,6 +84,7 @@ impl<D> ApplicationRuntime<D> {
             rescan: Arc::new(Notify::new()),
             prepare_timeout,
             settings: store.settings_changes(),
+            registry_logins: store.registry_login_changes(),
             progress: None,
             priority: BuildPriority::Environment,
             rebuild: false,
@@ -313,9 +317,10 @@ impl<D: DockerApi> RuntimeBoundary for ApplicationRuntime<D> {
         sources: &std::collections::BTreeMap<piqueld_core::ServiceName, ResolvedSource>,
     ) -> Result<ImagesInUse, BoundaryError> {
         let in_use = ImagesInUse::hold(Arc::clone(&self.images)).await;
+        let logins = self.registry_logins.borrow().clone();
         tokio::time::timeout(
             self.prepare_timeout(),
-            in_use.ensure(&*self.docker, sources),
+            in_use.ensure(&*self.docker, &logins, sources),
         )
         .await
         .map_err(|source| {
@@ -407,8 +412,16 @@ impl<D: DockerApi> ApplicationRuntime<D> {
     ) -> Result<ResolvedSource, BoundaryError> {
         match &source {
             Source::Image { image } => {
+                let login = self
+                    .registry_logins
+                    .borrow()
+                    .get(&image.registry())
+                    .cloned();
                 let digest = DockerTimeout::ImageResolution
-                    .run("resolve image", self.docker.resolve_image(image.as_str()))
+                    .run(
+                        "resolve image",
+                        self.docker.resolve_image(image.as_str(), login.as_ref()),
+                    )
                     .await?;
                 ResolvedSource::parse_image(image.clone(), digest).map_err(|source| {
                     BoundaryError::Runtime(DockerError::RequestSource {

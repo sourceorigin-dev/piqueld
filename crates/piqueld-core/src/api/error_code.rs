@@ -70,6 +70,9 @@ string_enum! {
         PreviewSlotInvalid => "preview_slot_invalid",
         /// 400: a notification destination name is malformed.
         DestinationNameInvalid => "destination_name_invalid",
+        /// 400: a registry host is malformed, such as one with a scheme, a
+        /// path or uppercase letters.
+        RegistryHostInvalid => "registry_host_invalid",
         /// 400: an environment pins a commit without following a branch.
         RevisionInvalid => "revision_invalid",
         /// 400: a promoted environment also names a branch or commit.
@@ -486,6 +489,11 @@ string_enum! {
         /// 409: the daemon's configuration file sets the setting, which only
         /// a change to the file, and a restart, changes.
         SettingConfigured => "setting_configured",
+        /// 409: the daemon's configuration file sets the registry's login,
+        /// which only a change to the file, and a restart, changes.
+        RegistryLoginConfigured => "registry_login_configured",
+        /// 422: a registry login's password is empty or too long.
+        RegistryLoginInvalid => "registry_login_invalid",
         /// 422: the value is not one the setting takes; the message says
         /// which it does.
         SettingInvalid => "setting_invalid",

@@ -1,5 +1,6 @@
 //! `/settings` page: the daemon settings, each changed in its own field and
-//! applied at once, then the host's settings, read-only.
+//! applied at once, the registry logins, then the host's settings,
+//! read-only.
 use super::observability::Refresh;
 use super::ui::{
     Icon, PageHeader, Tone, confirm_if, focus, icon, key_values, loading, notice, prose,
@@ -81,6 +82,7 @@ pub(super) fn SettingsPage() -> impl IntoView {
                     }
                 }}
             />
+            <super::registries::RegistryLogins />
         </div>
         <Show when={move || groups.with(|groups| !groups.is_empty())}>
             <div class="section-header">

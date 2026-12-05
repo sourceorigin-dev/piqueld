@@ -93,5 +93,11 @@ report!(piqueld_client::SecretKeyRecovery, self, out, {
             self.deleted_destinations
         ))?;
     }
+    if self.deleted_registry_logins > 0 {
+        out.line(format_args!(
+            "{} registry logins were deleted with their passwords; set them again.",
+            self.deleted_registry_logins
+        ))?;
+    }
     out.line("The next stored value generates a new key; back it up with the database.")
 });

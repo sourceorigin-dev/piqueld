@@ -27,7 +27,8 @@ default under the field, and a button beside it to reset it.
 
 ![The Settings page: the History section lists each retention setting with its key, what it does and its value in a field; Application events (days), just changed to 30, says Saved and its default, 90, under the field, with a reset button beside it](../../images/operations/settings.png)
 
-The host's settings follow, read-only.
+The [registry logins](../applications/private-registries.md) image pulls
+send follow, then the host's settings, read-only.
 
 On your machine, `piquelctl settings` lists the same, with where each value
 comes from:

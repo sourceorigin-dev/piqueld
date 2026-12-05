@@ -8,6 +8,7 @@ mod credential;
 pub mod directories;
 pub mod dns;
 mod listeners;
+mod registry;
 pub mod runtime_dir;
 pub mod tailscale;
 mod telemetry;
@@ -18,6 +19,7 @@ pub use build::BuildConfig;
 use credential::Resolution;
 pub use credential::{Credential, CredentialError, CredentialFile};
 pub use listeners::ListenError;
+pub use registry::RegistryConfig;
 pub use telemetry::{Headers, HeadersError, OtlpEndpoint, TelemetryConfig};
 pub use tunnel::{TunnelConfig, TunnelConfigError, TunnelCredentials};
 
@@ -95,6 +97,10 @@ pub struct DaemonConfig {
     /// The disk space Git checkouts may take.
     #[serde(default)]
     pub checkouts: CheckoutsConfig,
+    /// Logins to container registries, one `[[registries]]` table each.
+    #[serde(default)]
+    #[schema(default = json!([]))]
+    pub registries: Vec<RegistryConfig>,
     /// Daemon settings this file pins, by section: `retention.event_days`
     /// is `event_days` under `[settings.retention]`. The API, `piquelctl
     /// settings` and the dashboard show a pinned setting as set in the
@@ -210,6 +216,19 @@ impl DaemonConfig {
         Ok(pinned.into())
     }
 
+    /// The registry logins this file sets, by host, which application image
+    /// pulls send.
+    ///
+    /// # Errors
+    /// [`ConfigError::Invalid`] when two name the same host, or a login is
+    /// empty or too long.
+    pub fn registry_logins(
+        &self,
+    ) -> Result<BTreeMap<piqueld_core::RegistryHost, piqueld_core::RegistryLogin>, ConfigError>
+    {
+        RegistryConfig::logins(&self.registries)
+    }
+
     /// What this installation offers the daemon settings that need it, such
     /// as a build machine.
     #[must_use]
@@ -224,12 +243,14 @@ impl DaemonConfig {
     /// Checks cross-field and range invariants that serde cannot express:
     /// non-zero ports, distinct absolute state directories, a data directory
     /// Docker can bind-mount, the public origin, the Docker socket path,
-    /// `server.allowed_hosts` DNS hostname syntax, and the daemon settings.
+    /// `server.allowed_hosts` DNS hostname syntax, the daemon settings, and
+    /// one registry login a host.
     fn validate(&self) -> Result<(), ConfigError> {
         self.telemetry.validate()?;
         self.settings
             .check(&self.requirements())
             .map_err(|error| ConfigError::Invalid(format!("[settings]: {error}")))?;
+        self.registry_logins()?;
         for (name, path) in [
             ("server.data_dir", &self.server.data_dir),
             ("server.runtime_dir", &self.server.runtime_dir),

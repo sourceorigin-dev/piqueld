@@ -93,7 +93,7 @@ impl Environment {
         );
         Self {
             image: docker
-                .resolve_image(IMAGE)
+                .resolve_image(IMAGE, None)
                 .await
                 .expect("resolve image succeeds"),
             app,
@@ -473,7 +473,7 @@ impl<D: DockerApi> Contract<D> {
     pub(crate) async fn missing_images_are_rejected(&self) {
         let error = self
             .docker
-            .resolve_image(MISSING_IMAGE)
+            .resolve_image(MISSING_IMAGE, None)
             .await
             .expect_err("a missing tag doesn't resolve");
         assert_eq!(
@@ -489,7 +489,7 @@ impl<D: DockerApi> Contract<D> {
         let image = &self.environment.image;
         assert_eq!(
             self.docker
-                .resolve_image(image)
+                .resolve_image(image, None)
                 .await
                 .expect("resolve image succeeds"),
             *image
@@ -497,7 +497,7 @@ impl<D: DockerApi> Contract<D> {
         let aliased = self.aliased();
         assert_eq!(
             self.docker
-                .resolve_image(&aliased)
+                .resolve_image(&aliased, None)
                 .await
                 .expect("resolve image succeeds"),
             aliased
@@ -509,7 +509,7 @@ impl<D: DockerApi> Contract<D> {
     pub(crate) async fn an_image_in_two_repositories_lists_both_digests(&self) {
         let aliased = self
             .docker
-            .resolve_image(&self.aliased())
+            .resolve_image(&self.aliased(), None)
             .await
             .expect("resolve image succeeds");
         let resolved = [self.environment.image.as_str(), aliased.as_str()];

@@ -56,6 +56,21 @@
       "rustType": "piqueld_core::api::SettingChange"
     },
     {
+      "schema": "Envelope_Vec_SavedRegistryLogin",
+      "name": "EnvelopeVecSavedRegistryLogin",
+      "rustType": "piqueld_core::api::Envelope<Vec<piqueld_core::api::SavedRegistryLogin>>"
+    },
+    {
+      "schema": "Envelope_SavedRegistryLogin",
+      "name": "EnvelopeSavedRegistryLogin",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::SavedRegistryLogin>"
+    },
+    {
+      "schema": "RegistryLogin",
+      "name": "RegistryLogin",
+      "rustType": "piqueld_core::RegistryLogin"
+    },
+    {
       "schema": "Envelope_Operation",
       "name": "EnvelopeOperation",
       "rustType": "piqueld_core::api::Envelope<piqueld_core::Operation>"

@@ -300,6 +300,8 @@ pub(crate) fn documented_router() -> OpenApiRouter<ApiState> {
         .routes(authenticated!(system::readiness))
         .routes(granted!(Global(SystemRead) => system::configuration))
         .routes(granted!(Global(SettingsManage) => system::put_setting, system::reset_setting))
+        .routes(granted!(Global(SystemRead) => system::registry_logins))
+        .routes(granted!(Global(SettingsManage) => system::put_registry_login, system::delete_registry_login))
         .routes(granted!(Global(SystemRead) => system::checks))
         .routes(granted!(Global(SystemOperate) => system::refresh_dns))
         .routes(granted!(Global(SystemOperate) => system::check_builder))

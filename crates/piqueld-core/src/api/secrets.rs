@@ -272,4 +272,7 @@ pub struct SecretKeyRecovery {
     /// Notification destinations deleted, since their URLs were encrypted.
     #[serde(default)]
     pub deleted_destinations: i64,
+    /// Registry logins deleted, since their passwords were encrypted.
+    #[serde(default)]
+    pub deleted_registry_logins: i64,
 }

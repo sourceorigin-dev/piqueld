@@ -1300,6 +1300,7 @@ mod environments;
 mod field_edits;
 mod openapi;
 mod previews;
+mod registries;
 mod secrets;
 mod settings;
 mod streams;

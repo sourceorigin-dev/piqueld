@@ -13,6 +13,8 @@ database, and an nginx web server that starts once the database is ready.
 - Creating `notes` needs the `apps:create`
   [permission](../accounts/permissions.md#grants). Editing it needs
   `apps:write` on it, and deploying it `apps:deploy`.
+- A service whose image is in a private registry needs a
+  [registry login](private-registries.md).
 
 ## Set it up
 

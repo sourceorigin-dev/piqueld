@@ -74,6 +74,8 @@ let
   dnsFiles =
     provider: lib.filterAttrs (name: value: lib.hasSuffix "_file" name && value != null) provider;
   dnsCredential = index: setting: "dns-${toString index}-${lib.removeSuffix "_file" setting}";
+  registries = cfg.settings.registries;
+  registryCredential = index: "registry-${toString index}-password";
   generatedConfiguration = (pkgs.formats.toml { }).generate "piqueld.toml" (
     lib.foldl' lib.recursiveUpdate (withoutNulls cfg.settings) (
       [
@@ -87,6 +89,9 @@ let
               provider // lib.mapAttrs (setting: _: dnsCredential index setting) (dnsFiles provider)
             )
           ) providers;
+          registries = lib.imap0 (
+            index: registry: registry // { password_file = registryCredential index; }
+          ) registries;
         }
       ]
       ++ map (credential: lib.setAttrByPath credential.setting credential.name) settingCredentials
@@ -315,6 +320,31 @@ in
               default = [ ];
               description = "DNS provider accounts piqueld uses for DNS-01 certificates and, with manage_records, routes' DNS records. Cloudflare needs api_token_file; OVH needs endpoint and the three OVH files.";
             };
+            registries = lib.mkOption {
+              type = lib.types.listOf (
+                lib.types.submodule {
+                  options = {
+                    host = lib.mkOption {
+                      type = lib.types.nonEmptyStr;
+                      example = "ghcr.io";
+                      description = "The registry's host, lowercase, with its port if it has one, and a dot or a port unless it is localhost, as image references name it; Docker Hub is docker.io. `piqueld check-config` refuses any other.";
+                    };
+                    username = lib.mkOption {
+                      type = lib.types.addCheck lib.types.str (
+                        username: username != "" && builtins.stringLength username <= 256
+                      );
+                      description = "The registry user, 1 to 256 bytes.";
+                    };
+                    password_file = lib.mkOption {
+                      type = absolutePath;
+                      description = "Host file with the user's password or, better, an access token, such as an agenix secret, passed to piqueld as a systemd credential.";
+                    };
+                  };
+                }
+              );
+              default = [ ];
+              description = "Logins every application image pull from each registry sends, so deployments, promotions and restores can pull private images. The dashboard, piquelctl and the API show them as set in the configuration file, and can't change them.";
+            };
             checkouts.max_bytes = lib.mkOption {
               type = lib.types.ints.positive;
               default = 4294967296;
@@ -446,7 +476,8 @@ in
               index: provider:
               lib.mapAttrsToList (setting: path: "${dnsCredential index setting}:${path}") (dnsFiles provider)
             ) providers
-          );
+          )
+          ++ lib.imap0 (index: registry: "${registryCredential index}:${registry.password_file}") registries;
         User = "piqueld";
         Group = "piqueld";
         SupplementaryGroups = [ "docker" ];
