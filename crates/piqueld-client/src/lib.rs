@@ -126,8 +126,8 @@ pub use piqueld_core::{
     TomlDiagnostic, ValidatedApplication, ValidationError, ValidationErrors, is_request_id,
 };
 pub use piqueld_core::{
-    ApplicationState, Convergence, Event, EventActor, Operation, OperationKind, OperationState,
-    Phase, RuntimeHealth, TaskState,
+    ApplicationState, Convergence, Event, EventActor, EventDetail, EventKind, Operation,
+    OperationKind, OperationState, Phase, RuntimeHealth, TaskState,
 };
 pub use previews::{
     ApplicationPreviews, BranchState, CountedPreview, CreatePreviewRequest, CreatedPreview,

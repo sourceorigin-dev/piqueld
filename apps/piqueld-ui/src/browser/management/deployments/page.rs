@@ -5,9 +5,11 @@ use crate::application::{DEPLOYMENT_TABS, Tab};
 use crate::browser::format::timestamp;
 use crate::browser::management::timeline::{LiveTimeline, status_pill};
 use crate::browser::management::{EditorContext, EditorFeedback, back_link, editor};
+use crate::browser::observability::FailureNotice;
 use crate::browser::ui::{Icon, Tone, empty, operation_badge, when};
 use crate::browser::{Alive, ClientErrorExt, confirm, operation_events, release_link};
 use crate::deployments::{Attempts, DeploymentFacts};
+use crate::diagnostics::Failure;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::NavigateOptions;
@@ -175,6 +177,7 @@ pub(in crate::browser::management) fn DeploymentPage(
             {live.deployment_progress(subject)}
         </section>
         {move || shown.error.get().map(|error| Tone::Bad.notice(error))}
+        <AttemptFailure live={live} />
         {tabs.bar(&DEPLOYMENT_TABS, None)}
         {tabs.panel(Tab::Timeline, live.operation_timeline())}
         {move || {
@@ -191,6 +194,35 @@ pub(in crate::browser::management) fn DeploymentPage(
         }}
     }
     .into_any()
+}
+
+/// Why the deployment's latest attempt failed, above its tabs, with a link
+/// to the environment's logs for a reader who may read them.
+#[component]
+fn AttemptFailure(
+    /// The deployment's timeline, whose operation may have failed.
+    live: LiveTimeline,
+) -> impl IntoView {
+    let context = editor();
+    let failure = Memo::new(move |_| live.operation().as_ref().and_then(Failure::of));
+    let logs = context.can(AppPermission::LogsRead).then(|| {
+        format!(
+            "{}?tab=logs",
+            context.deployable_href(&context.environment_id())
+        )
+    });
+    view! {
+        <FailureNotice failure={failure} advised={context.can(AppPermission::EventsRead)}>
+            {logs
+                .map(|logs| {
+                    view! {
+                        <A attr:class="btn btn-sm" href={logs}>
+                            "Open logs"
+                        </A>
+                    }
+                })}
+        </FailureNotice>
+    }
 }
 
 /// A deployment page's tabs past its timeline: its operation's fields, the

@@ -124,7 +124,7 @@ pub struct Row {
     /// when it should start.
     pub usual: Option<Span>,
     /// How long it ran, or has run so far; for a step left, how long it
-    /// usually takes.
+    /// usually takes; `None` for one not run.
     pub duration_ms: Option<u64>,
     /// Whether it took, or is taking, notably longer than usual.
     pub slow: bool,
@@ -132,15 +132,28 @@ pub struct Row {
     pub down: Vec<Span>,
     /// The stage it opens, when it is the first step of its stage.
     pub stage: Option<Stage>,
+    /// Whether its operation ended without starting it.
+    pub skipped: bool,
 }
 
 impl Row {
+    /// Where the step stands, in a word: its state, or "not run" once its
+    /// operation ended without starting it.
+    #[must_use]
+    pub const fn state(&self) -> &'static str {
+        if self.skipped {
+            "not run"
+        } else {
+            self.step.state.as_str()
+        }
+    }
+
     /// Where the step stands, in a few words: its state, then how many
     /// requests it retried, or why it failed.
     #[must_use]
     pub fn summary(&self) -> String {
         let step = &self.step;
-        let mut summary = step.state.as_str().to_owned();
+        let mut summary = self.state().to_owned();
         if let Some(diagnostic) = step
             .diagnostic
             .as_ref()
@@ -276,6 +289,7 @@ impl Waterfall {
                     duration_ms,
                     slow,
                     stage: (stage.replace(opens) != Some(opens)).then_some(opens),
+                    skipped: false,
                     step: step.clone(),
                 }
             })
@@ -285,6 +299,20 @@ impl Waterfall {
             axis,
             rows,
         }
+    }
+
+    /// Lays out the `steps` of an operation that ended: those it never
+    /// started were not run, and have no place in time.
+    #[must_use]
+    pub fn ended(steps: &[Step]) -> Self {
+        let mut waterfall = Self::new(steps, None);
+        for row in &mut waterfall.rows {
+            row.skipped = !row.step.state.started();
+            if row.skipped {
+                row.duration_ms = None;
+            }
+        }
+        waterfall
     }
 
     /// The row of `id`.
@@ -591,6 +619,25 @@ mod tests {
         let plan = Waterfall::new(&[left(Phase::EnsureService, "web", 3)], None);
         assert_eq!(plan.axis, None);
         assert_eq!((plan.rows[0].bar, plan.rows[0].usual), (None, None));
+    }
+
+    #[test]
+    fn the_steps_an_ended_operation_never_started_were_not_run() {
+        let steps = [
+            ran(Phase::EnsureService, "web", 0, Some(1), 1),
+            left(Phase::WaitForService, "web", 3),
+        ];
+        let summaries =
+            |waterfall: Waterfall| waterfall.rows.iter().map(Row::summary).collect::<Vec<_>>();
+        assert_eq!(Waterfall::ended(&steps).rows[1].duration_ms, None);
+        assert_eq!(
+            summaries(Waterfall::ended(&steps)),
+            ["succeeded", "not run"]
+        );
+        assert_eq!(
+            summaries(Waterfall::new(&steps, None)),
+            ["succeeded", "planned"]
+        );
     }
 
     #[test]

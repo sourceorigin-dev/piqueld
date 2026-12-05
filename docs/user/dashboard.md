@@ -189,6 +189,10 @@ and release, and its progress (see [deployment
 timelines](#deployment-timelines)). Its tabs show its steps (**Timeline**), its
 operation's fields and why it failed (**Details**), the configuration it
 captured (**Snapshot**), and each time piqueld tried it (**Attempts**).
+When its latest attempt failed, the page says above its tabs where the attempt
+stopped, why, and what to do about it, with links to the environment's logs
+and to the failure's [diagnostic](operations/history.md#find-out-why-something-failed).
+A step the attempt never started reads **not run**.
 A deployment that succeeded offers **Restore** at the top of its page, unless
 it is the newest and already current, so you can also return to it after a
 newer deployment failed. Once confirmed, it deploys the deployment again exactly as it
