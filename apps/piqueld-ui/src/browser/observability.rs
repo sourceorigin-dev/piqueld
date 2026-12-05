@@ -619,10 +619,9 @@ fn EventCard(
     }
 }
 
-/// What an event's `diagnostic` says, within its details: what to do, what
-/// led to it, and a link to its own page.
-fn diagnostic_summary(diagnostic: &Diagnostic) -> AnyView {
-    let causes = (!diagnostic.causes.is_empty()).then(|| {
+/// What led to `diagnostic`, as a list; `None` when it records no cause.
+fn causes(diagnostic: &Diagnostic) -> Option<AnyView> {
+    (!diagnostic.causes.is_empty()).then(|| {
         view! {
             <ul class="bullets">
                 {diagnostic
@@ -632,11 +631,17 @@ fn diagnostic_summary(diagnostic: &Diagnostic) -> AnyView {
                     .collect_view()}
             </ul>
         }
-    });
+        .into_any()
+    })
+}
+
+/// What an event's `diagnostic` says, within its details: what to do, what
+/// led to it, and a link to its own page.
+fn diagnostic_summary(diagnostic: &Diagnostic) -> AnyView {
     Tone::Info.notice(view! {
         <strong>"What to do"</strong>
         <span>{diagnostic.advice()}</span>
-        {causes}
+        {causes(diagnostic)}
         <A href={format!("/dashboard/errors/{}", diagnostic.id)}>"Open the diagnostic"</A>
     })
 }
@@ -730,8 +735,10 @@ pub(super) fn DiagnosticPage() -> impl IntoView {
     }
 }
 
-/// Full diagnostic view: what failed and what to do, where it happened, and
-/// the events of its operation, or the event itself without one.
+/// Full diagnostic view: what failed, under its code and whether piqueld
+/// retries it, what to do and what led to it, where it happened, with a
+/// link to its deployment, and the events of its operation, or the event
+/// itself without one.
 #[component]
 fn DiagnosticDetails(
     /// The diagnostic event to show.
@@ -740,93 +747,79 @@ fn DiagnosticDetails(
     let detail = event.diagnostic.clone();
     let operation = event.operation_id.clone();
     let signals = dashboard_context().signals;
-    let environment = event.environment_id.clone().map_or_else(
+    let environment = event.environment_id.clone();
+    let link = Signal::derive(move || {
+        environment
+            .as_ref()
+            .and_then(|id| signals.environment_link(id.as_str()))
+    });
+    let place = event.environment_id.clone().map_or_else(
         || "Daemon".into_any(),
         |id| view! { {move || signals.environment_label(id.as_str())} }.into_any(),
     );
+    let deployment = operation.clone().map(|id| {
+        view! {
+            {move || {
+                link.get()
+                    .map(|(_, href)| {
+                        view! { <A href={format!("{href}/deployments/{id}")}>"Open deployment"</A> }
+                    })
+            }}
+        }
+        .into_any()
+    });
     let (code, summary, retryable) = detail.as_ref().map_or_else(
         || (event.kind.clone(), event.headline(), None),
         |d| (d.code.clone(), d.summary.clone(), Some(d.retryable)),
     );
+    let code_view = |id: String| view! { <code>{id}</code> }.into_any();
     let context = [
         ("Recorded", Some(timestamp(event.created_at_ms).into_any())),
-        ("Environment", Some(environment)),
-        (
-            "Operation",
-            operation.clone().map(|id| {
-                view! {
-                    <A href={operation_events(&id)}>
-                        <code>{id.clone()}</code>
-                    </A>
-                }
-                .into_any()
-            }),
-        ),
-        (
-            "Action",
-            event
-                .action_id
-                .clone()
-                .map(|id| view! { <code>{id}</code> }.into_any()),
-        ),
-        (
-            "Request ID",
-            event
-                .request_id
-                .clone()
-                .map(|id| view! { <code>{id}</code> }.into_any()),
-        ),
+        ("Environment", Some(place)),
+        ("Deployment", deployment),
+        ("Operation", operation.clone().map(code_view)),
+        ("Action", event.action_id.clone().map(code_view)),
+        ("Request ID", event.request_id.clone().map(code_view)),
         (
             "Diagnostic ID",
-            detail
-                .as_ref()
-                .map(|d| view! { <code>{d.id.clone()}</code> }.into_any()),
+            detail.as_ref().map(|d| code_view(d.id.clone())),
         ),
     ];
     view! {
         <header class="page-header">
             <div>
-                <h1>
-                    <code>{code}</code>
-                </h1>
-                <p>{summary}</p>
-            </div>
-            <div class="page-actions">
-                {retryable
-                    .map(|retryable| {
-                        if retryable {
-                            Tone::Info.badge("retryable")
-                        } else {
-                            Tone::Warn.badge("needs attention")
-                        }
-                    })}
+                <h1>{summary}</h1>
+                <p class="btn-group">
+                    {Tone::Bad.code_badge(code)}
+                    {retryable
+                        .map(|retryable| {
+                            if retryable {
+                                Tone::Info.badge("retried automatically")
+                            } else {
+                                Tone::Warn.badge("needs attention")
+                            }
+                        })}
+                </p>
             </div>
         </header>
         <div class="stack">
             {detail
                 .map(|d| {
+                    let advice = d.advice();
                     view! {
-                        {Tone::Info.notice(view! {
-                                <strong>"What to do"</strong>
-                                {d.advice()}
-                            })}
-                        {(!d.causes.is_empty())
-                            .then(|| {
-                                view! {
-                                    <section class="card">
-                                        <header>
-                                            <h3>"Causes"</h3>
-                                        </header>
-                                        <ul class="bullets">
-                                            {d
-                                                .causes
-                                                .into_iter()
-                                                .map(|cause| view! { <li>{cause}</li> })
-                                                .collect_view()}
-                                        </ul>
-                                    </section>
-                                }
-                            })}
+                        <section class="card">
+                            <header>
+                                <h3>"What to do"</h3>
+                            </header>
+                            <p>{advice}</p>
+                            {causes(&d)
+                                .map(|causes| {
+                                    view! {
+                                        <h4 class="mt-sm">"What led to it"</h4>
+                                        {causes}
+                                    }
+                                })}
+                        </section>
                     }
                 })} <section class="card">
                 <header>
@@ -854,7 +847,11 @@ fn DiagnosticDetails(
                     None => {
                         view! {
                             <section class="list">
-                                <EventCard event={event} expanded={RwSignal::new(BTreeSet::new())} />
+                                <EventCard
+                                    event={event}
+                                    expanded={RwSignal::new(BTreeSet::new())}
+                                    follow={None}
+                                />
                             </section>
                         }
                             .into_any()

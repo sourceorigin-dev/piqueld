@@ -73,13 +73,13 @@ scope, event kind or error code.
 Each failure has a diagnostic. An event's **Details** say what to do about
 it, and **Open the diagnostic** opens its page:
 
-- its heading is a stable error code, such as `image_resolution_rejected`, and
-  a summary of what went wrong;
-- a badge says whether it's **retryable** or **needs attention**;
-- **What to do** says how to fix it;
-- **Causes** lists what led to it, such as the Docker request that failed and
-  its HTTP status;
-- **Where** names its environment, operation and request;
+- its heading says what went wrong, above its stable error code, such as
+  `image_resolution_rejected`;
+- a badge says whether it's **retried automatically** or **needs attention**;
+- **What to do** says how to fix it, and **What led to it** lists its causes,
+  such as the Docker request that failed and its HTTP status;
+- **Where** names its environment, operation and request, and links to its
+  deployment;
 - the events of its operation follow, so you can see what happened before and
   after it.
 
