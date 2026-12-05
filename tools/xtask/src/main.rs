@@ -21,6 +21,8 @@ mod metadata;
 mod playwright;
 mod process;
 mod publish;
+#[cfg(test)]
+mod site;
 mod standard;
 
 use std::path::{Path, PathBuf};
