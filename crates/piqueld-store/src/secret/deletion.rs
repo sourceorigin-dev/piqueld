@@ -2,6 +2,7 @@
 use super::{EnvironmentId, NormalizedApplication, SecretScope, SecretSource, Store, StoreError};
 use crate::SecretFailure;
 use crate::StoredEnvironment;
+use crate::decode_optional_json;
 use piqueld_core::EventKind;
 use sqlx::SqliteConnection;
 use std::collections::{BTreeMap, BTreeSet};
@@ -61,11 +62,8 @@ impl Store {
         let id = environment.id().as_str();
         let captured = sqlx::query_scalar!("SELECT d.manifest_json FROM deployments d JOIN operations o ON o.id=d.id WHERE o.environment_id=?1 AND o.state!='superseded' AND o.id=(SELECT id FROM operations WHERE environment_id=?1 ORDER BY created_at_ms DESC,id DESC LIMIT 1)",id)
             .fetch_optional(&mut *tx).await.map_err(StoreError::database)?;
-        let captured = captured
-            .map(|json| serde_json::from_str::<Option<NormalizedApplication>>(&json))
-            .transpose()
-            .map_err(StoreError::corrupt)?
-            .flatten();
+        let captured =
+            decode_optional_json::<Option<NormalizedApplication>>(captured.as_deref())?.flatten();
         let pins = match source {
             SecretSource::Generated => sqlx::query_scalar!("SELECT COUNT(*) FROM deployment_secret_pins p JOIN operations o ON o.id=p.operation_id WHERE p.environment_id=?1 AND p.name=?2 AND o.state!='superseded' AND o.id=(SELECT id FROM operations WHERE environment_id=?1 ORDER BY created_at_ms DESC,id DESC LIMIT 1)",id,name)
                 .fetch_one(&mut *tx).await,

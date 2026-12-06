@@ -6,6 +6,7 @@ use super::{
     ApplicationState, EnvironmentId, Operation, OperationKind, Store, StoreError,
     StoredEnvironment, now_ms,
 };
+use crate::decode_json;
 use piqueld_core::EventKind;
 use piqueld_core::{
     EnvironmentKind, EnvironmentName, EnvironmentSource, InstanceId, NormalizedApplication,
@@ -307,7 +308,7 @@ impl Store {
         .await
         .map_err(StoreError::database)?
         .ok_or(StoreError::NotFound)?;
-        serde_json::from_str(&json).map_err(StoreError::corrupt)
+        decode_json(&json)
     }
 
     /// Every secret `app`, rendered for `environment`, mounts that it can't

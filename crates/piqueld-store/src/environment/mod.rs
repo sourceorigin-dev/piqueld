@@ -10,6 +10,7 @@ use super::{
     StoredEnvironment, StoredEnvironmentRow, now_ms,
 };
 use crate::SourceChoice;
+use crate::decode_optional_json;
 use piqueld_core::EventKind;
 use piqueld_core::{
     EnvironmentName, EnvironmentSource, GitCommit, PromotedFrom, TrackedBranch,
@@ -536,10 +537,7 @@ impl Store {
             .await
             .map_err(StoreError::database)?
             .ok_or(StoreError::NotFound)?;
-        json.as_deref()
-            .map(serde_json::from_str)
-            .transpose()
-            .map_err(StoreError::corrupt)
+        decode_optional_json(json.as_deref())
     }
 
     /// Publishes a completely resolved target only while its operation is current.

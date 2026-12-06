@@ -4,6 +4,7 @@ use super::{
     Actor, Author, Operation, OperationKind, Store, StoreError, StoredApplication, now_ms,
 };
 use crate::EnvironmentError;
+use crate::decode_json;
 use crate::{Mutation, MutationResponse, PreviewMutation, PromotionMutation};
 use piqueld_core::EventKind;
 use piqueld_core::access::{AppPermission, Grants, Target};
@@ -420,7 +421,7 @@ impl Store {
                 if receipt.user_id.as_deref() != owner || receipt.fingerprint != fingerprint {
                     return Err(StoreError::ReplayConflict);
                 }
-                serde_json::from_str(&receipt.response_json).map_err(StoreError::corrupt)
+                decode_json(&receipt.response_json)
             })
             .transpose()
     }

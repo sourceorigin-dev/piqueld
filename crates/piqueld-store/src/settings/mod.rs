@@ -1,6 +1,7 @@
 //! Daemon settings: the values set through the API, kept in
 //! `daemon_settings`, and the effective settings every part of the daemon
 //! reads while it runs (see `piqueld_core::settings`).
+use crate::decode_json;
 use crate::{Author, Store, StoreError};
 use piqueld_core::access::{GlobalPermission, Permission};
 use piqueld_core::api::Setting;
@@ -54,7 +55,7 @@ impl Store {
         let stored = rows
             .into_iter()
             .map(|row| {
-                let value = serde_json::from_str(&row.value_json).map_err(StoreError::corrupt)?;
+                let value = decode_json(&row.value_json)?;
                 Ok((row.key, value))
             })
             .collect::<Result<BTreeMap<String, Value>, StoreError>>()?;

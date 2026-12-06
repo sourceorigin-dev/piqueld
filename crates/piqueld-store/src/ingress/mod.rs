@@ -1,5 +1,6 @@
 //! Transactional hostname ownership and the gateway's durable routing projection.
 use super::{Store, StoreError, auth::access::scope_json};
+use crate::{decode_json, decode_optional_json};
 use piqueld_core::{
     EnvironmentId,
     access::Scope,
@@ -205,11 +206,7 @@ impl Store {
         .fetch_optional(&self.pool)
         .await
         .map_err(StoreError::database)?;
-        json.as_deref()
-            .map(serde_json::from_str)
-            .transpose()
-            .map_err(StoreError::corrupt)
-            .map(Option::unwrap_or_default)
+        decode_optional_json(json.as_deref()).map(Option::unwrap_or_default)
     }
 
     /// Whether the application has desired or applied routes, i.e. whether the
@@ -350,12 +347,8 @@ impl Store {
         .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::database)?;
-        let mut desired: Vec<ValidatedRoute> = previous
-            .as_deref()
-            .map(serde_json::from_str)
-            .transpose()
-            .map_err(StoreError::corrupt)?
-            .unwrap_or_default();
+        let mut desired: Vec<ValidatedRoute> =
+            decode_optional_json(previous.as_deref())?.unwrap_or_default();
         if ready {
             desired = routes.to_vec();
         } else {
@@ -400,7 +393,7 @@ impl Store {
         .into_iter()
         .map(|row| {
             let mut routes: Vec<ValidatedRoute> =
-                serde_json::from_str(&row.desired_json).map_err(StoreError::corrupt)?;
+                decode_json(&row.desired_json)?;
             routes.retain(|route| {
                 !installation
                     .iter()
@@ -497,7 +490,7 @@ impl Store {
         .map(|row| {
             Ok((
                 EnvironmentId::parse(row.environment_id).map_err(StoreError::corrupt)?,
-                serde_json::from_str(&row.applied_json).map_err(StoreError::corrupt)?,
+                decode_json(&row.applied_json)?,
             ))
         })
         .collect()
@@ -521,9 +514,9 @@ impl Store {
         .fetch_optional(&self.pool)
         .await
         .map_err(StoreError::database)?
-        .map(|route| serde_json::from_str::<ValidatedRoute>(&route))
-        .transpose()
-        .map_err(StoreError::corrupt)?;
+        .as_deref()
+        .map(decode_json::<ValidatedRoute>)
+        .transpose()?;
         let desired = sqlx::query_scalar!(
             r#"SELECT COUNT(*) AS "count!: i64" FROM environment_routes e JOIN json_each(e.desired_json) r WHERE json_extract(r.value,'$.hostname')=?1"#,
             name

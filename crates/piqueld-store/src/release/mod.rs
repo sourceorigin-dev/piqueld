@@ -2,6 +2,7 @@
 //! succeeds. They belong to the application, so they outlive the environment
 //! and deployments that recorded them.
 use super::{CreationCursor, Paging, Store, StoreError, new_id};
+use crate::decode_json;
 use piqueld_core::{
     ApplicationId, EnvironmentId, Release, ReleaseId,
     api::{Page, ReleasePromotion, ReleaseView},
@@ -26,8 +27,7 @@ struct ReleaseRow {
 impl ReleaseRow {
     /// Decodes the release, with every deployment that received it.
     async fn view(self, connection: &mut SqliteConnection) -> Result<ReleaseView, StoreError> {
-        let release: Release =
-            serde_json::from_str(&self.release_json).map_err(StoreError::corrupt)?;
+        let release: Release = decode_json(&self.release_json)?;
         let promotions = sqlx::query!(
             r#"SELECT id AS "id!",environment_id,origin_json,created_at_ms FROM deployments WHERE release_id=?1 AND json_extract(origin_json,'$.type')!='build' ORDER BY id DESC"#,
             self.id
@@ -41,7 +41,7 @@ impl ReleaseRow {
                 environment_id: EnvironmentId::parse(row.environment_id)
                     .map_err(StoreError::corrupt)?,
                 deployment_id: row.id,
-                origin: serde_json::from_str(&row.origin_json).map_err(StoreError::corrupt)?,
+                origin: decode_json(&row.origin_json)?,
                 created_at_ms: row.created_at_ms,
             })
         })
@@ -90,7 +90,7 @@ impl Store {
         else {
             return Ok(());
         };
-        let template = serde_json::from_str(&row.template_json).map_err(StoreError::corrupt)?;
+        let template = decode_json(&row.template_json)?;
         let release = Release::new(template, row.repository_commit, target);
         let hash = release.content_hash();
         let (hash, json) = (

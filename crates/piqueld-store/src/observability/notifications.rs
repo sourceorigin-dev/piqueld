@@ -1,5 +1,6 @@
 //! Durable notification conditions and delivery outbox, driven by committed events.
 use super::DestinationRow;
+use crate::decode_json;
 use crate::{Paging, Store, StoreError, Visibility, new_id, now_ms, seconds_ms};
 use piqueld_core::{
     Event, EventKind, OperationKind, RuntimeHealth,
@@ -103,7 +104,7 @@ impl Store {
     }
     /// Decodes a delivery's stored subject.
     fn subject(json: &str) -> Result<NotificationSubject, StoreError> {
-        serde_json::from_str(json).map_err(StoreError::corrupt)
+        decode_json(json)
     }
     /// Retries a failed delivery only while its destination still exists,
     /// unchanged, enabled, receiving its category and, unless it is a recovery,

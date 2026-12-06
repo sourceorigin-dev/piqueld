@@ -1,4 +1,5 @@
 //! Where container log export stopped reading, kept across restarts.
+use crate::decode_optional_json;
 use crate::{Store, StoreError};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -30,10 +31,7 @@ impl Store {
                 .fetch_optional(&self.pool)
                 .await
                 .map_err(StoreError::database)?;
-        state.map_or_else(
-            || Ok(ContainerCursors::default()),
-            |state| serde_json::from_str(&state).map_err(StoreError::corrupt),
-        )
+        decode_optional_json(state.as_deref()).map(Option::unwrap_or_default)
     }
 
     /// Replaces the saved cursors.
