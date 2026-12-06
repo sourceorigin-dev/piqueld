@@ -57,7 +57,7 @@ struct Reply {
     status: &'static str,
     content_type: &'static str,
     body: Vec<u8>,
-    drop_connection: bool,
+    connection: Connection,
     /// Signalled once an upgraded exec session has read its exec request.
     exec_started: Option<mpsc::Sender<()>>,
 }
@@ -69,7 +69,7 @@ impl Reply {
             status,
             content_type: "application/json",
             body: serde_json::to_vec(body).expect("JSON response"),
-            drop_connection: false,
+            connection: Connection::Answer,
             exec_started: None,
         }
     }
@@ -99,7 +99,7 @@ impl Reply {
             status: "101 Switching Protocols",
             content_type: "",
             body: Vec::new(),
-            drop_connection: false,
+            connection: Connection::Answer,
             exec_started: None,
         }
     }
@@ -131,7 +131,7 @@ impl Reply {
             status: "200 OK",
             content_type: "text/event-stream",
             body,
-            drop_connection: false,
+            connection: Connection::Answer,
             exec_started: None,
         }
     }
@@ -155,10 +155,76 @@ impl Reply {
             status: "200 OK",
             content_type: "application/json",
             body: Vec::new(),
-            drop_connection: true,
+            connection: Connection::Close,
             exec_started: None,
         }
     }
+
+    /// Never answers: the connection stays open until the client gives up.
+    fn stalled() -> Self {
+        Self {
+            connection: Connection::Stall,
+            ..Self::dropped()
+        }
+    }
+
+    /// Writes this reply to `stream`, whose request sent `websocket_key`,
+    /// as its [`Connection`] says.
+    fn write(self, mut stream: Box<dyn Stream>, websocket_key: Option<String>) {
+        match self.connection {
+            Connection::Answer => {}
+            Connection::Close => return,
+            Connection::Stall => {
+                thread::spawn(move || {
+                    let mut buffer = [0_u8; 64];
+                    while stream.read(&mut buffer).is_ok_and(|read| read > 0) {}
+                });
+                return;
+            }
+        }
+        if self.status == Self::upgrade().status {
+            let accept = tokio_tungstenite::tungstenite::handshake::derive_accept_key(
+                websocket_key.expect("WebSocket key").as_bytes(),
+            );
+            write!(
+                stream,
+                "HTTP/1.1 101 Switching Protocols\r\nconnection: upgrade\r\nupgrade: websocket\r\nsec-websocket-accept: {accept}\r\n\r\n"
+            )
+            .expect("upgrade response");
+            echo_exec(stream, self.exec_started);
+            return;
+        }
+        let header = format!(
+            "HTTP/1.1 {}\r\ncontent-type: {}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+            self.status,
+            self.content_type,
+            self.body.len()
+        );
+        if let Err(error) = stream
+            .write_all(header.as_bytes())
+            .and_then(|()| stream.write_all(&self.body))
+        {
+            assert!(
+                matches!(
+                    error.kind(),
+                    std::io::ErrorKind::BrokenPipe | std::io::ErrorKind::ConnectionReset
+                ),
+                "HTTP response: {error}"
+            );
+        }
+    }
+}
+
+/// What the test server does with a connection once it read its request.
+#[derive(Clone, Copy, Debug)]
+enum Connection {
+    /// Writes the reply, then closes the connection.
+    Answer,
+    /// Closes the connection without replying.
+    Close,
+    /// Holds the connection open without replying until the client closes
+    /// it, so only the client's own timeout ends the request.
+    Stall,
 }
 
 enum Endpoint {
@@ -261,7 +327,7 @@ where
                 match finished {
                     Ok(true) => break,
                     Ok(false) => {}
-                    Err(panic) => served.lock().fail("serving a connection", &*panic),
+                    Err(panic) => served.lock().fail("reading a request", &*panic),
                 }
             }
         }
@@ -298,8 +364,8 @@ where
 }
 
 /// A connection the test server reads a request from and answers.
-trait Stream: Read + Write {}
-impl<S: Read + Write> Stream for S {}
+trait Stream: Read + Write + Send {}
+impl<S: Read + Write + Send> Stream for S {}
 
 /// Accepts the listener's next connection.
 type Accept = Box<dyn FnMut() -> std::io::Result<Box<dyn Stream>> + Send>;
@@ -352,48 +418,23 @@ impl Served {
     }
 }
 
-/// Writes the reply [`Served::reply`] gives `request`.
+/// Answers `request` with the reply [`Served::reply`] gives it. A panic
+/// while answering fails the server, naming the request.
 fn serve_request(
-    mut stream: Box<dyn Stream>,
+    stream: Box<dyn Stream>,
     request: Request,
     served: &Mutex<Served>,
     expected: usize,
     handler: &mut impl FnMut(Request) -> Reply,
 ) {
     let websocket_key = request.headers.get("sec-websocket-key").cloned();
+    let target = format!("{} {}", request.method, request.path);
     let reply = served.lock().reply(request, expected, handler);
-    if reply.drop_connection {
-        return;
-    }
-    if reply.status == Reply::upgrade().status {
-        let accept = tokio_tungstenite::tungstenite::handshake::derive_accept_key(
-            websocket_key.expect("WebSocket key").as_bytes(),
-        );
-        write!(
-            stream,
-            "HTTP/1.1 101 Switching Protocols\r\nconnection: upgrade\r\nupgrade: websocket\r\nsec-websocket-accept: {accept}\r\n\r\n"
-        )
-        .expect("upgrade response");
-        echo_exec(stream, reply.exec_started);
-        return;
-    }
-    let header = format!(
-        "HTTP/1.1 {}\r\ncontent-type: {}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
-        reply.status,
-        reply.content_type,
-        reply.body.len()
-    );
-    if let Err(error) = stream
-        .write_all(header.as_bytes())
-        .and_then(|()| stream.write_all(&reply.body))
+    if let Err(panic) = panic::catch_unwind(AssertUnwindSafe(|| reply.write(stream, websocket_key)))
     {
-        assert!(
-            matches!(
-                error.kind(),
-                std::io::ErrorKind::BrokenPipe | std::io::ErrorKind::ConnectionReset
-            ),
-            "HTTP response: {error}"
-        );
+        let mut served = served.lock();
+        let number = served.requests.len();
+        served.fail(&format!("answering request {number}, {target}"), &*panic);
     }
 }
 
@@ -664,10 +705,12 @@ const TIMELINE_STREAM: &str = "/api/v1/operations/operation-01/timeline/stream";
 /// `delay`, then a `404` for the ingress readiness it reads next, which it
 /// shows only when the daemon reports it.
 fn status_server(unix: bool, delay: Duration) -> TestServer {
+    let mut reads = 0;
     start_server(unix, 2, move |request| {
+        reads += 1;
         assert_eq!(request.method, "GET");
-        match request.path.as_str() {
-            "/api/v1/system/status" => {
+        match (reads, request.path.as_str()) {
+            (1, "/api/v1/system/status") => {
                 // wall-clock: piquelctl is a real process, whose clock the
                 // test can't pause.
                 #[expect(
@@ -680,11 +723,11 @@ fn status_server(unix: bool, delay: Duration) -> TestServer {
                     "daemon_version": "0.1.0", "instance_id": "instance-test"
                 }))
             }
-            "/api/v1/system/readiness" => Reply::status(
+            (2, "/api/v1/system/readiness") => Reply::status(
                 "404 Not Found",
                 &json!({"code": "not_found", "message": "no readiness"}),
             ),
-            path => panic!("unexpected path {path}"),
+            (read, path) => panic!("unexpected read {read} of {path}"),
         }
     })
 }

@@ -266,6 +266,37 @@ fn waits_ride_out_an_unavailable_daemon_and_retried_failures() {
     let _ = server.finish();
 }
 
+/// `--timeout` ends a stalled read of a wait, which the wait retries, but not
+/// the wait itself, which outlasts it by its pauses.
+#[test]
+fn a_request_timeout_ends_one_read_of_a_wait_not_the_wait() {
+    let mut reads = 0;
+    let server = start_server(false, 4, move |request| {
+        reads += 1;
+        match (reads, request.path.as_str()) {
+            (1, TIMELINE_STREAM) => Reply::timeline(&operation("running")),
+            (2, TIMELINE_STREAM) => Reply::status(
+                "503 Service Unavailable",
+                &json!({"code": "unavailable", "message": "too many streams"}),
+            ),
+            (3, "/api/v1/operations/operation-01/timeline") => Reply::stalled(),
+            (4, "/api/v1/operations/operation-01/timeline") => {
+                Reply::json(timeline(&operation("succeeded"), &json!([])))
+            }
+            (read, path) => panic!("unexpected read {read} of {path}"),
+        }
+    });
+    let output = run_with_timeout(&server, &["operation", "operation-01"], "1s");
+    let value = assert_json_success(&output);
+    assert_eq!(value["state"], "succeeded");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("request timed out; retrying"),
+        "the stalled read timed out: {stderr}"
+    );
+    let _ = server.finish();
+}
+
 #[test]
 fn a_retryable_failure_is_waited_on_only_while_it_is_the_latest_operation() {
     for (latest, exit, code) in [
