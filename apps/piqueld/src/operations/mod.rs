@@ -301,6 +301,15 @@ impl OperationError {
             source,
         }
     }
+
+    /// A repository manifest that could not be read because of `source`,
+    /// reported as invalid whatever caused it.
+    pub(crate) fn manifest_invalid_input(source: impl Into<ManifestInputError>) -> Self {
+        Self::ManifestInput {
+            not_found: false,
+            source: source.into(),
+        }
+    }
 }
 
 impl From<piqueld_docker::DockerError> for OperationError {
