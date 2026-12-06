@@ -496,8 +496,9 @@ impl Store {
     }
 
     /// Starts a refresh of `environment` within `tx` (see `start_operation`)
-    /// and marks it `pending`, without capturing its deployment: for callers
-    /// that record a deployment of their own.
+    /// and marks it `pending`, both at `now`, without capturing its
+    /// deployment: for callers that record a deployment of their own. Returns
+    /// the started operation.
     pub(super) async fn start_refresh_on(
         tx: &mut SqliteConnection,
         environment: &EnvironmentId,
