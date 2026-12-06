@@ -128,8 +128,8 @@ impl Store {
             .generated_secrets(&operation.environment_id, application)
             .await?;
         let mut tx = self.begin_immediate().await?;
-        let app_id = operation.environment_id.as_str();
-        let changed = sqlx::query!("UPDATE deployment_inputs SET application_json=?1,repository_commit=?2,fetched_json=?5,fetched=1 WHERE operation_id=?3 AND fetched=0 AND operation_id=(SELECT id FROM operations WHERE environment_id=?4 ORDER BY created_at_ms DESC,id DESC LIMIT 1) AND EXISTS(SELECT 1 FROM operations WHERE id=?3 AND state='running')", json,commit,operation.id,app_id,fetched).execute(&mut *tx).await.map_err(StoreError::database)?.rows_affected();
+        let id = operation.environment_id.as_str();
+        let changed = sqlx::query!("UPDATE deployment_inputs SET application_json=?1,repository_commit=?2,fetched_json=?5,fetched=1 WHERE operation_id=?3 AND fetched=0 AND operation_id=(SELECT id FROM operations WHERE environment_id=?4 ORDER BY created_at_ms DESC,id DESC LIMIT 1) AND EXISTS(SELECT 1 FROM operations WHERE id=?3 AND state='running')", json,commit,operation.id,id,fetched).execute(&mut *tx).await.map_err(StoreError::database)?.rows_affected();
         if changed != 1 {
             return Err(StoreError::IllegalTransition);
         }
@@ -158,7 +158,7 @@ impl Store {
         }
         self.pin_secrets_on(&mut tx, operation, application, &generated)
             .await?;
-        Self::commit_environment_changes(tx, [app_id]).await
+        Self::commit_environment_changes(tx, [id]).await
     }
 
     /// Records a fetched repository manifest, under the application's current

@@ -189,16 +189,16 @@ impl Store {
     /// Returns a storage error.
     pub async fn start_build(
         &self,
-        application: &EnvironmentId,
+        environment: &EnvironmentId,
         operation: &str,
         service: &str,
         source: &Source,
         job: Option<&str>,
     ) -> Result<i64, StoreError> {
         let source = serde_json::to_string(source).map_err(StoreError::invalid_input)?;
-        let app = application.as_str();
+        let id = environment.as_str();
         let now = now_ms();
-        Ok(self.write(sqlx::query!("INSERT INTO builds(environment_id,operation_id,service,job,source_json,state,started_at_ms) VALUES(?1,?2,?3,?4,?5,'running',?6)",app,operation,service,job,source,now)).await.map_err(StoreError::database)?.last_insert_rowid())
+        Ok(self.write(sqlx::query!("INSERT INTO builds(environment_id,operation_id,service,job,source_json,state,started_at_ms) VALUES(?1,?2,?3,?4,?5,'running',?6)",id,operation,service,job,source,now)).await.map_err(StoreError::database)?.last_insert_rowid())
     }
     /// Appends build output, splitting it into chunks of at most 4096 bytes.
     /// Output past `cap`, the build's byte cap, is dropped and the build is

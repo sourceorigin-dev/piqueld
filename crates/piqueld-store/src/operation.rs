@@ -246,34 +246,34 @@ impl Store {
             now,
         )
         .await?;
-        let app_id = operation.environment_id.as_str();
+        let id = operation.environment_id.as_str();
         sqlx::query!(
             "DELETE FROM notification_conditions WHERE environment_id=?1",
-            app_id
+            id
         )
         .execute(&mut *tx)
         .await
         .map_err(StoreError::database)?;
-        sqlx::query!("DELETE FROM dependency_observations WHERE key=?1", app_id)
+        sqlx::query!("DELETE FROM dependency_observations WHERE key=?1", id)
             .execute(&mut *tx)
             .await
             .map_err(StoreError::database)?;
-        sqlx::query!("DELETE FROM active_actions WHERE environment_id=?1", app_id)
+        sqlx::query!("DELETE FROM active_actions WHERE environment_id=?1", id)
             .execute(&mut *tx)
             .await
             .map_err(StoreError::database)?;
-        sqlx::query!("DELETE FROM request_receipts WHERE json_extract(response_json,'$.Operation.environment_id')=?1 OR json_extract(response_json,'$.Environment.id')=?1 OR json_extract(response_json,'$.Preview.preview.id')=?1",app_id).execute(&mut *tx).await.map_err(StoreError::database)?;
+        sqlx::query!("DELETE FROM request_receipts WHERE json_extract(response_json,'$.Operation.environment_id')=?1 OR json_extract(response_json,'$.Environment.id')=?1 OR json_extract(response_json,'$.Preview.preview.id')=?1",id).execute(&mut *tx).await.map_err(StoreError::database)?;
         let application = sqlx::query_scalar!(
             r#"SELECT application_id AS "application_id!" FROM environments WHERE id=?1 AND delete_intent=1"#,
-            app_id
+            id
         )
         .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::database)?;
-        Self::detach_volumes_on(&mut tx, app_id).await?;
+        Self::detach_volumes_on(&mut tx, id).await?;
         sqlx::query!(
             "DELETE FROM environments WHERE id=?1 AND delete_intent=1",
-            app_id
+            id
         )
         .execute(&mut *tx)
         .await

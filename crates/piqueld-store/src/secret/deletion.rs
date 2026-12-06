@@ -100,17 +100,17 @@ impl Store {
     pub async fn begin_secret_deletion(
         &self,
         author: impl Into<crate::Author<'_>>,
-        application: &EnvironmentId,
+        environment: &EnvironmentId,
         name: &str,
         expected: i64,
     ) -> Result<SecretDeletion, StoreError> {
         let author = author.into();
         let actor = author.actor;
         let mut tx = self.begin_immediate().await?;
-        let id = application.as_str();
-        let app = Self::existing_environment_on(&mut tx, application).await?;
+        let id = environment.as_str();
+        let current = Self::existing_environment_on(&mut tx, environment).await?;
         actor
-            .require_on_environment(&mut tx, Self::SECRETS_WRITE, application)
+            .require_on_environment(&mut tx, Self::SECRETS_WRITE, environment)
             .await?;
         let row = sqlx::query!("SELECT generation,deletion_id FROM environment_secrets WHERE environment_id=?1 AND name=?2",id,name)
             .fetch_optional(&mut *tx).await.map_err(StoreError::database)?.ok_or(StoreError::NotFound)?;
@@ -124,7 +124,7 @@ impl Store {
         .await
         .map_err(StoreError::database)?;
         if row.deletion_id.is_none()
-            && Self::secret_in_use_on(&mut tx, &app, name, SecretSource::Generated, &versions)
+            && Self::secret_in_use_on(&mut tx, &current, name, SecretSource::Generated, &versions)
                 .await?
         {
             return Err(StoreError::Secret(SecretFailure::Referenced));
@@ -148,7 +148,7 @@ impl Store {
             .await?;
         Ok(SecretDeletion {
             id: deletion_id,
-            versions: BTreeMap::from([(application.clone(), versions)]),
+            versions: BTreeMap::from([(environment.clone(), versions)]),
         })
     }
 
@@ -161,20 +161,20 @@ impl Store {
     pub async fn finish_secret_deletion(
         &self,
         author: impl Into<crate::Author<'_>>,
-        application: &EnvironmentId,
+        environment: &EnvironmentId,
         name: &str,
         deletion_id: &str,
     ) -> Result<(), StoreError> {
         let author = author.into();
         let mut tx = self.begin_immediate().await?;
-        let id = application.as_str();
+        let id = environment.as_str();
         sqlx::query!("DELETE FROM deployment_secret_pins WHERE environment_id=?1 AND name=?2 AND EXISTS(SELECT 1 FROM environment_secrets WHERE environment_id=?1 AND name=?2 AND deletion_id=?3)",id,name,deletion_id)
             .execute(&mut *tx).await.map_err(StoreError::database)?;
         let deleted = sqlx::query!("DELETE FROM environment_secrets WHERE environment_id=?1 AND name=?2 AND deletion_id=?3",id,name,deletion_id)
             .execute(&mut *tx).await.map_err(StoreError::database)?.rows_affected();
         let mut change = None;
         if deleted > 0 {
-            let scope = SecretScope::Environment(application);
+            let scope = SecretScope::Environment(environment);
             let event = (EventKind::SecretDeleted, Self::SECRET_DELETED, name);
             let by = author.actor.attribution();
             Self::secret_event_on(&mut tx, scope, event, by, super::now_ms()).await?;
