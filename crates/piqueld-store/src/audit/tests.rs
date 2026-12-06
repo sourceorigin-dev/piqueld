@@ -159,9 +159,11 @@ async fn the_audit_chain_detects_alteration_and_survives_pruning() {
         run(&format!("DELETE FROM audit_events WHERE id={id}")).await;
     }
     let half = sqlx::query("UPDATE audit_chain SET pruned_link=NULL");
-    half.execute(&store.pool)
-        .await
-        .expect_err("`execute` should be rejected");
+    let refused = half.execute(&store.pool).await;
+    assert!(
+        matches!(refused, Err(sqlx::Error::Database(_))),
+        "{refused:?}"
+    );
     let removed = run("DELETE FROM audit_events WHERE peer='c'").await;
     assert_eq!(
         removed.broken_at,
@@ -169,6 +171,7 @@ async fn the_audit_chain_detects_alteration_and_survives_pruning() {
         "removing breaks the next record"
     );
 }
+
 /// A record appended inside a write transaction commits or rolls back with
 /// it: a rolled-back append leaves neither a row nor a gap in the IDs, and
 /// appends interleaved with background records and pruning keep the chain

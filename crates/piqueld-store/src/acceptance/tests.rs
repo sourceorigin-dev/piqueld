@@ -36,17 +36,7 @@ async fn environments<const N: usize>(
             ids.push(environment.id.clone());
             continue;
         }
-        let create = Mutation::CreateEnvironment {
-            application: application.clone(),
-            name: EnvironmentName::parse(name).expect("the environment name parses"),
-            source: None,
-        };
-        let MutationResponse::Environment(environment) =
-            store.force(create).await.expect("force succeeds")
-        else {
-            panic!("environment response")
-        };
-        ids.push(environment.id);
+        ids.push(store.add_environment(&application, name).await);
     }
     (
         application,
