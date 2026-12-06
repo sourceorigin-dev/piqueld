@@ -48,6 +48,17 @@ pub struct HostnameRoutes {
     pub tracked: bool,
 }
 
+/// The hostnames reserved for the installation itself, which no route
+/// claims.
+struct InstallationHostnames(Vec<Hostname>);
+
+impl InstallationHostnames {
+    /// Whether `hostname` is one of them or a subdomain of one.
+    fn reserves(&self, hostname: &RouteHostname) -> bool {
+        self.0.iter().any(|domain| hostname.is_within(domain))
+    }
+}
+
 /// A DNS-01 challenge TXT record piqueld creates, saved before it exists and
 /// kept until it is deleted.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -172,20 +183,21 @@ impl Store {
     /// # Errors
     /// Returns a storage error.
     pub async fn reserved_hostnames(&self) -> Result<Vec<Hostname>, StoreError> {
-        Self::installation_hostnames(&self.pool).await
+        Ok(Self::installation_hostnames(&self.pool).await?.0)
     }
 
     /// Loads the hostnames reserved for the installation itself.
     async fn installation_hostnames<'e>(
         executor: impl SqliteExecutor<'e>,
-    ) -> Result<Vec<Hostname>, StoreError> {
+    ) -> Result<InstallationHostnames, StoreError> {
         sqlx::query_scalar!("SELECT hostname FROM installation_hostnames")
             .fetch_all(executor)
             .await
             .map_err(StoreError::database)?
             .into_iter()
             .map(|hostname| Hostname::parse(hostname).map_err(StoreError::corrupt))
-            .collect()
+            .collect::<Result<_, _>>()
+            .map(InstallationHostnames)
     }
 
     /// Routes the gateway last accepted for an application; empty when none were
@@ -265,7 +277,7 @@ impl Store {
         .collect();
         for hostname in names.difference(&reserved) {
             let parsed = RouteHostname::parse(hostname.as_str()).map_err(StoreError::corrupt)?;
-            if installation.iter().any(|domain| parsed.is_within(domain))
+            if installation.reserves(&parsed)
                 || Self::under_foreign_wildcard(&mut *connection, &parsed, environment_id).await?
             {
                 return Err(StoreError::Hostname(HostnameConflict::Reserved {
@@ -393,11 +405,7 @@ impl Store {
         .map(|row| {
             let mut routes: Vec<ValidatedRoute> =
                 decode_json(&row.desired_json)?;
-            routes.retain(|route| {
-                !installation
-                    .iter()
-                    .any(|domain| route.hostname.is_within(domain))
-            });
+            routes.retain(|route| !installation.reserves(&route.hostname));
             Ok((
                 EnvironmentId::parse(row.environment_id).map_err(StoreError::corrupt)?,
                 routes,
@@ -533,8 +541,7 @@ impl Store {
         let desired = desired > 0
             && !Self::installation_hostnames(&self.pool)
                 .await?
-                .iter()
-                .any(|domain| hostname.is_within(domain));
+                .reserves(hostname);
         Ok(HostnameRoutes {
             applied: applied.map(|route| route.visibility),
             desired,

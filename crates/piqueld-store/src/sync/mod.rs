@@ -98,9 +98,10 @@ impl Store {
         now: i64,
     ) -> Result<Accepted, StoreError> {
         let outcome = Self::sync_outcome_on(tx, &listed, now).await?;
+        let deployed = matches!(outcome, SyncOutcome::Deployed(_));
         Ok(Accepted {
-            changed: true,
-            wake: matches!(outcome, SyncOutcome::Deployed(_)),
+            changed: deployed,
+            wake: deployed,
             response: MutationResponse::Synced(outcome),
             environments: vec![listed.id],
         })
