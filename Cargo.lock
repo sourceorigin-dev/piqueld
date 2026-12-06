@@ -2791,7 +2791,6 @@ dependencies = [
  "toml",
  "tonic",
  "tracing",
- "tracing-subscriber",
  "url",
  "utoipa",
  "uuid",
@@ -2813,6 +2812,8 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "toml",
+ "tracing",
+ "tracing-subscriber",
  "utoipa",
 ]
 

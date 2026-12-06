@@ -11,7 +11,9 @@ use super::{
 };
 use crate::SourceChoice;
 use piqueld_core::EventKind;
-use piqueld_core::{EnvironmentName, EnvironmentSource, GitCommit, PromotedFrom, TrackedBranch};
+use piqueld_core::{
+    EnvironmentName, EnvironmentSource, ErrorChain as _, GitCommit, PromotedFrom, TrackedBranch,
+};
 use sqlx::SqliteConnection;
 
 /// Why an environment or preview could not be selected, renamed or created.
@@ -769,7 +771,7 @@ impl Store {
             let id = row.id.clone();
             match row.decode() {
                 Ok(environment) => Some(environment),
-                Err(error) => { tracing::error!(environment_id=%id,%error,"quarantined undecodable environment row"); None }
+                Err(error) => { tracing::error!(environment_id=%id,error=%error.chain_line(),"quarantined undecodable environment row"); None }
             }
         }).collect();
         Ok(EnvironmentPage { items, next_cursor })

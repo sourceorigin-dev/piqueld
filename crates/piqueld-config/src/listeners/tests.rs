@@ -1,5 +1,6 @@
 use super::*;
-use crate::{tailscale::FakeLocalApi, tests::Logs};
+use crate::tailscale::FakeLocalApi;
+use piqueld_core::testing::Logs;
 
 #[test]
 fn modes_select_only_the_requested_interfaces() {

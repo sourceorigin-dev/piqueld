@@ -273,7 +273,7 @@ async fn a_failed_discovery_reports_each_cause_once() {
     .await;
     let dns = crate::dns::Dns::new(vec![provider(recorded.url.clone()).into()])
         .expect("the provider is valid");
-    let logs = crate::tests::Logs::default();
+    let logs = piqueld_core::testing::Logs::default();
     {
         let _capture = logs.capture();
         dns.discover().await;

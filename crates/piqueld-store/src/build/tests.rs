@@ -162,6 +162,42 @@ async fn only_the_applications_builds_of_the_same_commit_and_settings_are_reusab
     assert_eq!(reusable(&release).await, [original.clone(), original]);
 }
 
+/// A build whose record no longer decodes is skipped, with a warning that
+/// says why.
+#[tokio::test]
+async fn an_undecodable_build_is_skipped_with_its_cause() {
+    let fixture = Fixture::new().await;
+    let source = git_source("main", "release");
+    let id = record(
+        &fixture,
+        &fixture.environment,
+        &source,
+        'c',
+        succeeded("gone"),
+    )
+    .await;
+    let logs = piqueld_core::testing::Logs::default();
+    let reusable = {
+        let _capture = logs.capture();
+        fixture
+            .store
+            .reusable_builds(
+                &fixture.environment,
+                &source,
+                &GitCommit::parse(hex('c', 40)).expect("the commit is valid"),
+            )
+            .await
+            .expect("reusable builds succeeds")
+    };
+    assert!(reusable.is_empty(), "{reusable:?}");
+    assert_eq!(
+        logs.text(),
+        format!(
+            "skipping a build whose record no longer decodes build={id} error=stored application state is corrupt: runtime image must be a repository digest or local SHA-256 image ID\n"
+        )
+    );
+}
+
 #[tokio::test]
 async fn build_metadata_obeys_the_writer_gate() {
     let Fixture {

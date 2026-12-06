@@ -32,6 +32,8 @@ mod retention;
 pub mod settings;
 pub mod sync;
 pub mod tailnet;
+#[cfg(feature = "testing")]
+pub mod testing;
 pub mod timeline;
 mod toml_diagnostic;
 mod urls;
