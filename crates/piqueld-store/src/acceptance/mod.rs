@@ -601,7 +601,7 @@ impl Store {
                         Some(operation) if !created => (operation, false),
                         _ => (Self::deploy_preview_on(tx, &preview).await?, true),
                     };
-                let accepted = Self::preview_accepted(preview, &operation, created, created);
+                let accepted = Self::preview_accepted(preview, &operation, created, deployed);
                 Ok(accepted.changing(created || deployed))
             }
             PreviewMutation::Local {
