@@ -752,6 +752,20 @@ impl Plan {
         });
     }
 
+    /// The first action executing the plan runs (see [`ActionKind::runs`]),
+    /// if any.
+    #[must_use]
+    pub fn next_run(&self) -> Option<&PlanAction> {
+        self.actions.iter().find(|action| action.kind.runs())
+    }
+
+    /// Whether executing the plan runs any action, rather than only
+    /// reporting retained volumes.
+    #[must_use]
+    pub fn requires_execution(&self) -> bool {
+        self.next_run().is_some()
+    }
+
     /// Whether desired resources have converged and obsolete backends can be
     /// retired: the plan is unblocked and only cleanup actions (removals,
     /// removal waits, and volume retention) remain. Route cutover must
