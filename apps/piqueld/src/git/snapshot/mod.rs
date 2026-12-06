@@ -465,7 +465,10 @@ impl Staged {
             .map_err(invalid)?;
         let bases = String::from_utf8_lossy(&bases);
         let [base] = bases.split_whitespace().collect::<Vec<_>>()[..] else {
-            tracing::warn!("snapshot prerequisites refused: several are independent");
+            tracing::warn!(
+                error = "several independent prerequisites",
+                "snapshot prerequisites refused"
+            );
             return Err(refused());
         };
         self.git(
