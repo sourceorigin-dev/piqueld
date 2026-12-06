@@ -143,9 +143,7 @@ impl Store {
         let actor = author.actor;
         let mut tx = self.begin_immediate().await?;
         Self::require_secrets_write_on(&mut tx, actor, application).await?;
-        let app = Self::application_on(&mut tx, application.as_str())
-            .await?
-            .ok_or(StoreError::NotFound)?;
+        let app = Self::existing_application_on(&mut tx, application).await?;
         if app.delete_intent {
             return Err(StoreError::Busy);
         }
@@ -465,8 +463,7 @@ impl Store {
         }
         if row.deletion_id.is_none() {
             for environment in Self::deployables_on(&mut tx, id).await? {
-                let environment =
-                    Self::existing_environment_on(&mut tx, environment.id.as_str()).await?;
+                let environment = Self::existing_environment_on(&mut tx, &environment.id).await?;
                 let copies = versions
                     .get(environment.id())
                     .map_or(&[][..], Vec::as_slice);

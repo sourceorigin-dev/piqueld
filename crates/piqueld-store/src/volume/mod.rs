@@ -145,9 +145,7 @@ impl Store {
             .actor
             .require_on_environment(&mut tx, AppPermission::Write, environment)
             .await?;
-        let target = Self::environment_on(&mut tx, environment.as_str())
-            .await?
-            .ok_or(StoreError::NotFound)?;
+        let target = Self::existing_environment_on(&mut tx, environment).await?;
         if target.environment.preview().is_some() {
             return Err(VolumeError::Preview.into());
         }

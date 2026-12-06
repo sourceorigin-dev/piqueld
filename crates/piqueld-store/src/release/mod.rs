@@ -75,7 +75,7 @@ impl Store {
         target: &ResolvedApplication,
         now: i64,
     ) -> Result<(), StoreError> {
-        let environment = Self::existing_environment_on(tx, environment.as_str()).await?;
+        let environment = Self::existing_environment_on(tx, environment).await?;
         if !environment.environment.kind.records_releases() {
             return Ok(());
         }

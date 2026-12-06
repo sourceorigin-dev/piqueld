@@ -200,7 +200,7 @@ impl Store {
         value: &[u8],
     ) -> Result<SecretMetadata, StoreError> {
         Self::check_secret_write(name, value, expected)?;
-        let app = Self::existing_environment_on(tx, application.as_str()).await?;
+        let app = Self::existing_environment_on(tx, application).await?;
         if app.delete_intent() {
             return Err(StoreError::Busy);
         }
@@ -469,7 +469,8 @@ impl Store {
             SecretScope::Environment(&operation.environment_id),
         )
         .await?;
-        let (operation, id) = (operation.id.as_str(), operation.environment_id.as_str());
+        let environment_id = &operation.environment_id;
+        let (operation, id) = (operation.id.as_str(), environment_id.as_str());
         let prepared = sqlx::query_scalar!(
             "SELECT operation_id FROM deployment_secrets_prepared WHERE operation_id=?1",
             operation
@@ -479,7 +480,7 @@ impl Store {
         .map_err(StoreError::database)?
         .is_some();
         if !prepared {
-            let environment = Self::existing_environment_on(tx, id).await?;
+            let environment = Self::existing_environment_on(tx, environment_id).await?;
             Self::check_secret_access_on(tx, &environment.environment, app).await?;
             let application = environment.environment.application_id.as_str();
             let mut missing = Vec::new();

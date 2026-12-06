@@ -183,7 +183,7 @@ impl Store {
         name: &EnvironmentName,
     ) -> Result<crate::StoredEnvironment, StoreError> {
         let id = live.get(name).ok_or(StoreError::NotFound)?;
-        Self::existing_environment_on(tx, id.as_str()).await
+        Self::existing_environment_on(tx, id).await
     }
 
     /// Declares the environments an edit through the CLI or dashboard configures,
