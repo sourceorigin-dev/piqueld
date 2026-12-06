@@ -345,7 +345,7 @@ impl<D: DockerApi> Controller<D> {
             if self.store.applied_routes(&operation.environment_id).await? != accepted_routes {
                 continue;
             }
-            let Some(action) = plan.next_run() else {
+            let Some(action) = plan.first_run() else {
                 if operation.kind != OperationKind::Delete
                     && !self
                         .store
