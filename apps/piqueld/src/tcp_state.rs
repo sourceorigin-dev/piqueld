@@ -1,4 +1,45 @@
-//! The socket state column of `/proc/net/tcp*`.
+//! The rows of `/proc/net/tcp*` tables, and their socket state column.
+
+/// One socket row of a `/proc/net/tcp*` table, whose columns read
+/// `sl local_address rem_address st tx_queue:rx_queue tr:tm->when retrnsmt
+/// uid timeout inode …`. Each column is `None` when the row is too short
+/// for it, or doesn't parse.
+pub(crate) struct TcpRow<'a>(Vec<&'a str>);
+
+impl<'a> TcpRow<'a> {
+    /// The socket rows of `table`, after its header.
+    pub(crate) fn rows(table: &'a str) -> impl Iterator<Item = Self> {
+        table
+            .lines()
+            .skip(1)
+            .map(|row| Self(row.split_whitespace().collect()))
+    }
+
+    /// The local address and port, as hexadecimal `ADDRESS:PORT`.
+    pub(crate) fn local(&self) -> Option<&'a str> {
+        self.0.get(1).copied()
+    }
+
+    /// The remote address and port, as hexadecimal `ADDRESS:PORT`.
+    pub(crate) fn remote(&self) -> Option<&'a str> {
+        self.0.get(2).copied()
+    }
+
+    /// The socket's TCP state.
+    pub(crate) fn state(&self) -> Option<TcpState> {
+        TcpState::parse(self.0.get(3)?)
+    }
+
+    /// The user ID owning the socket.
+    pub(crate) fn uid(&self) -> Option<u32> {
+        self.0.get(7)?.parse().ok()
+    }
+
+    /// The socket's inode, 0 once no process holds it.
+    pub(crate) fn inode(&self) -> Option<u64> {
+        self.0.get(9)?.parse().ok()
+    }
+}
 
 /// A socket's TCP state, as the kernel lists it.
 #[derive(Clone, Copy, Eq, PartialEq)]
