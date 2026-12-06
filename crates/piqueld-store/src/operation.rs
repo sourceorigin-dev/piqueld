@@ -262,7 +262,7 @@ impl Store {
             .execute(&mut *tx)
             .await
             .map_err(StoreError::database)?;
-        sqlx::query!("DELETE FROM request_receipts WHERE json_extract(response_json,'$.Operation.environment_id')=?1 OR json_extract(response_json,'$.Environment.id')=?1 OR json_extract(response_json,'$.Preview.preview.id')=?1",id).execute(&mut *tx).await.map_err(StoreError::database)?;
+        sqlx::query!("DELETE FROM request_receipts WHERE json_extract(response_json,'$.Operation.environment_id')=?1 OR json_extract(response_json,'$.Environment.id')=?1 OR json_extract(response_json,'$.Promotion.environment_id')=?1 OR json_extract(response_json,'$.Preview.preview.id')=?1",id).execute(&mut *tx).await.map_err(StoreError::database)?;
         let application = sqlx::query_scalar!(
             r#"SELECT application_id AS "application_id!" FROM environments WHERE id=?1 AND delete_intent=1"#,
             id

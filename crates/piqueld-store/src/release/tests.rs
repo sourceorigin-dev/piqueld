@@ -1,5 +1,8 @@
 use super::*;
+use crate::Actor::Daemon;
 use crate::testing::{prebuilt, pulled, target};
+use crate::{Mutation, Promotion, PromotionMutation};
+use piqueld_core::api::{DeploymentOrigin, PromotionSelection};
 use piqueld_core::{ResolvedSource, ServiceName, manifest::ApplicationTemplate};
 use std::collections::BTreeMap;
 
@@ -117,6 +120,75 @@ async fn identical_preparations_share_a_release_that_outlives_its_environment() 
             .collect::<Vec<_>>(),
         [&newer.id, &older.id]
     );
+}
+
+/// Once an environment's deletion finishes, a request that changed it,
+/// replayed with its request ID, is treated as new rather than answered
+/// with the stored response: an environment's or a promotion's.
+#[tokio::test]
+async fn deleting_an_environment_forgets_the_receipts_naming_it() {
+    let (_temp, store) = Store::temporary().await;
+    let (application, production, staging) = save_with_staging(&store).await;
+    prepare(&store, &production, pulled('a')).await;
+    let release = store
+        .releases(&application, None, 1)
+        .await
+        .expect("releases succeeds")
+        .items
+        .remove(0)
+        .id;
+    let requests = |promotion| {
+        [
+            (
+                "set-source",
+                Mutation::Promotion(PromotionMutation::SetSource {
+                    id: staging.clone(),
+                    promote_from: Some(production.clone()),
+                }),
+            ),
+            (
+                "promote",
+                Mutation::Promotion(PromotionMutation::Promote {
+                    id: staging.clone(),
+                    selection: PromotionSelection::Release {
+                        release: release.clone(),
+                    },
+                    promotion,
+                }),
+            ),
+        ]
+    };
+    let pinned = Promotion {
+        release: release.clone(),
+        origin: DeploymentOrigin::Release,
+        generated: Vec::new(),
+    };
+    for (request_id, mutation) in requests(Some(pinned)) {
+        store
+            .accept(Daemon, mutation, None, true, Some(request_id))
+            .await
+            .expect("accept succeeds");
+    }
+
+    let deletion = store
+        .request_delete(&staging)
+        .await
+        .expect("request delete succeeds");
+    store.mark_running(&deletion.id).await;
+    store
+        .finish_delete_operation(&deletion)
+        .await
+        .expect("finish delete operation succeeds");
+    for (request_id, replay) in requests(None) {
+        let stored = store
+            .replay(Daemon, &replay, true, Some(request_id))
+            .await
+            .expect("replay succeeds");
+        assert!(
+            stored.is_none(),
+            "{request_id} still replays {stored:?} for the deleted environment"
+        );
+    }
 }
 
 /// A release recorded while the clock is behind the application's newest one,
