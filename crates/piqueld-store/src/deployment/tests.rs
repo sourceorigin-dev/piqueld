@@ -60,7 +60,7 @@ async fn deploy(
 async fn save_and_deploy_accepts_saved_only_configuration_but_cannot_reverse_deletion() {
     let (_temp, store) = Store::temporary().await;
     let saved = save(&store, empty(), 0).await;
-    let id = store.saved_production(&saved).await;
+    let id = store.production(&saved.application_id).await;
     let application = store
         .get(&id)
         .await
@@ -156,7 +156,7 @@ async fn saved_changes_cannot_enter_deployments_or_retries_after_restart() {
         .await
         .expect("open unsynced succeeds");
     let saved = save(&store, empty(), 0).await;
-    let id = store.saved_production(&saved).await;
+    let id = store.production(&saved.application_id).await;
     assert_eq!(
         store.status(&id).await.expect("status succeeds").state,
         ApplicationState::NotDeployed
@@ -253,7 +253,7 @@ async fn saved_changes_cannot_enter_deployments_or_retries_after_restart() {
 async fn failure_survives_success_and_empty_target_has_no_resources() {
     let (_temp, store) = Store::temporary().await;
     let saved = save(&store, empty(), 0).await;
-    let id = store.saved_production(&saved).await;
+    let id = store.production(&saved.application_id).await;
     let op = store
         .request_deploy(&id, Some(1))
         .await
@@ -338,7 +338,7 @@ async fn current_deployment_is_the_newest_by_creation_time_not_by_id() {
     let saved = store
         .save_template(crate::testing::template("alpha", "[spec]"), true)
         .await;
-    let id = store.saved_production(&saved).await;
+    let id = store.production(&saved.application_id).await;
     let alpha = saved.operation_id.expect("operation id is present");
     sqlx::query("UPDATE operations SET promoted=1,state='succeeded',finished_at_ms=created_at_ms WHERE id=?1")
         .bind(&alpha)
@@ -402,7 +402,7 @@ async fn current_deployment_is_the_newest_by_creation_time_not_by_id() {
 async fn deployments_page_newest_first_by_creation_time_not_by_id() {
     let (_temp, store) = Store::temporary().await;
     let saved = save(&store, empty(), 0).await;
-    let id = store.saved_production(&saved).await;
+    let id = store.production(&saved.application_id).await;
     let mut deployed = Vec::new();
     for _ in 0..2 {
         deployed.push(

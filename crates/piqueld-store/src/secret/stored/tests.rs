@@ -1,7 +1,7 @@
 use super::*;
 use crate::Actor::Daemon;
+use crate::Mutation;
 use crate::SecretFailure;
-use crate::{Mutation, MutationResponse};
 use piqueld_core::{
     EnvironmentName,
     manifest::{ApplicationTemplate, SecretMount, Variable},
@@ -64,25 +64,9 @@ async fn fixture() -> (tempfile::TempDir, Store, EnvironmentId, EnvironmentId) {
         .save_application(&template, None, None)
         .await
         .expect("the store can save application");
-    let (MutationResponse::Environment(staging), _) = store
-        .accept(
-            Daemon,
-            Mutation::CreateEnvironment {
-                application: template.id().clone(),
-                name: EnvironmentName::parse("staging").expect("the environment name is valid"),
-                source: None,
-            },
-            Some(1),
-            false,
-            None,
-        )
-        .await
-        .expect("the store can accept")
-    else {
-        panic!("environment")
-    };
+    let staging = store.add_environment(template.id(), "staging").await;
     let production = store.production(template.id()).await;
-    (temp, store, production, staging.id)
+    (temp, store, production, staging)
 }
 
 /// Captures a deployment of `environment` and pins its secrets.
@@ -682,11 +666,11 @@ async fn requested_secret_changes_commit_with_their_audit_record() {
     };
     put(0, None).await.expect("the first upload is stored");
     store.refuse_audit(true).await;
-    put(1, Some(&staging_only))
-        .await
-        .expect_err("`put` should be rejected");
+    let refused = put(1, Some(&staging_only)).await;
+    assert!(matches!(refused, Err(StoreError::Corrupt)), "{refused:?}");
     let access = store.set_secret_access(author, &application, "stripe-dev", &staging_only, None);
-    access.await.expect_err("`access` should be rejected");
+    let refused = access.await;
+    assert!(matches!(refused, Err(StoreError::Corrupt)), "{refused:?}");
     store.refuse_audit(false).await;
     let [kept] = store
         .stored_secrets(&application)
@@ -704,9 +688,8 @@ async fn requested_secret_changes_commit_with_their_audit_record() {
     generated.await.expect("the generated value is stored");
     store.refuse_audit(true).await;
     let regenerated = store.regenerate_secret(author, &staging, "session", 1);
-    regenerated
-        .await
-        .expect_err("`regenerated` should be rejected");
+    let refused = regenerated.await;
+    assert!(matches!(refused, Err(StoreError::Corrupt)), "{refused:?}");
     store.refuse_audit(false).await;
     let [session] = store
         .secrets(&staging)

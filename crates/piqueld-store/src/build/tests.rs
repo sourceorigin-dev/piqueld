@@ -132,9 +132,8 @@ async fn only_the_applications_builds_of_the_same_commit_and_settings_are_reusab
     record(&fixture, ours, &release, 'c', failed).await;
     record(&fixture, ours, &release, 'c', succeeded("gone")).await;
     let other = crate::testing::template("other", "[spec]");
-    let theirs = store
-        .saved_production(&store.save_template(other, false).await)
-        .await;
+    let theirs = store.save_template(other, false).await.application_id;
+    let theirs = store.production(&theirs).await;
     record(&fixture, &theirs, &release, 'c', succeeded(&image('b'))).await;
 
     let preview = git_source("feat/notes", "release");

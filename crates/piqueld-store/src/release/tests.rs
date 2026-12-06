@@ -1,8 +1,6 @@
 use super::*;
-use crate::Actor::Daemon;
 use crate::testing::{prebuilt, pulled, target};
-use crate::{Mutation, MutationResponse};
-use piqueld_core::{EnvironmentName, ResolvedSource, ServiceName, manifest::ApplicationTemplate};
+use piqueld_core::{ResolvedSource, ServiceName, manifest::ApplicationTemplate};
 use std::collections::BTreeMap;
 
 /// Saves `notes` with a `staging` environment next to `production`.
@@ -14,20 +12,9 @@ async fn save_with_staging(store: &Store) -> (ApplicationId, EnvironmentId, Envi
         .expect("validate template succeeds");
     let saved = store.save_template(template, false).await;
     let application = saved.application_id;
-    let create = Mutation::CreateEnvironment {
-        application: application.clone(),
-        name: EnvironmentName::parse("staging").expect("the environment name parses"),
-        source: None,
-    };
-    let (MutationResponse::Environment(staging), _) = store
-        .accept(Daemon, create, None, true, None)
-        .await
-        .expect("accept succeeds")
-    else {
-        panic!("environment")
-    };
+    let staging = store.add_environment(&application, "staging").await;
     let production = store.production(&application).await;
-    (application, production, staging.id)
+    (application, production, staging)
 }
 
 /// Deploys `environment` and prepares it with `web` pulled as `web`,

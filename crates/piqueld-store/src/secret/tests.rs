@@ -325,10 +325,19 @@ async fn rotation_preserves_retry_pins_and_secret_values_never_enter_snapshots()
         .put_stored_secret(Daemon, app.id(), "token", 1, b"second-value".to_vec(), None)
         .await
         .expect("the store can put stored secret");
-    store
+    let stale = store
         .put_stored_secret(Daemon, app.id(), "token", 1, b"stale".to_vec(), None)
-        .await
-        .expect_err("`` should be rejected");
+        .await;
+    assert!(
+        matches!(
+            stale,
+            Err(StoreError::Secret(SecretFailure::VersionConflict {
+                expected: 1,
+                actual: 2
+            }))
+        ),
+        "{stale:?}"
+    );
     assert_eq!(
         store
             .secret_plaintext(&env, &pins["token"])
@@ -343,13 +352,9 @@ async fn rotation_preserves_retry_pins_and_secret_values_never_enter_snapshots()
             .await,
         Err(StoreError::Secret(SecretFailure::Referenced))
     ));
-    store
-        .secret_plaintext(
-            &EnvironmentId::parse("app-another").expect("the environment id is valid"),
-            &pins["token"],
-        )
-        .await
-        .expect_err("`` should be rejected");
+    let another = EnvironmentId::parse("app-another").expect("the environment id is valid");
+    let foreign = store.secret_plaintext(&another, &pins["token"]).await;
+    assert!(matches!(foreign, Err(StoreError::NotFound)), "{foreign:?}");
     drop(store);
     let store = Store::open_unsynced(&path).await.expect("the store opens");
     assert_eq!(
@@ -403,10 +408,18 @@ async fn rotation_preserves_retry_pins_and_secret_values_never_enter_snapshots()
         2,
         "metadata reads do not require the key"
     );
-    store
+    let keyless = store
         .put_stored_secret(Daemon, app.id(), "token", 2, b"replacement".to_vec(), None)
-        .await
-        .expect_err("`` should be rejected");
+        .await;
+    assert!(
+        matches!(
+            keyless,
+            Err(StoreError::Secret(SecretFailure::Source(SecretError::Key(
+                _
+            ))))
+        ),
+        "{keyless:?}"
+    );
     assert!(!directory.path().join("secrets.key").exists());
 }
 
@@ -766,7 +779,6 @@ async fn deployments_replace_generated_values_discarded_by_key_recovery() {
 
 #[tokio::test]
 async fn sibling_environment_deletions_do_not_block_another_environments_deployment() {
-    use crate::{Mutation, MutationResponse};
     let (_temp, store) = Store::temporary().await;
     let app = application();
     let captured = with_generated_secret(&app);
@@ -775,25 +787,8 @@ async fn sibling_environment_deletions_do_not_block_another_environments_deploym
         .await
         .expect("the store can save application");
     let production = store.production(app.id()).await;
-    let (MutationResponse::Environment(staging), _) = store
-        .accept(
-            Daemon,
-            Mutation::CreateEnvironment {
-                application: app.id().clone(),
-                name: piqueld_core::EnvironmentName::parse("staging")
-                    .expect("the environment name is valid"),
-                source: None,
-            },
-            Some(1),
-            false,
-            None,
-        )
-        .await
-        .expect("the store can accept")
-    else {
-        panic!("environment")
-    };
-    for environment in [&production, &staging.id] {
+    let staging = store.add_environment(app.id(), "staging").await;
+    for environment in [&production, &staging] {
         store
             .put_secret(Daemon, environment, "token", 0, b"value".to_vec())
             .await
@@ -805,7 +800,7 @@ async fn sibling_environment_deletions_do_not_block_another_environments_deploym
         .expect("the store can request deploy");
     save(&store, &app, 2).await.expect("the store can save");
     store
-        .begin_secret_deletion(Daemon, &staging.id, "token", 1)
+        .begin_secret_deletion(Daemon, &staging, "token", 1)
         .await
         .expect("the store can begin secret deletion");
     assert_eq!(

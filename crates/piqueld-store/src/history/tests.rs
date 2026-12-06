@@ -31,7 +31,7 @@ async fn store() -> (tempfile::TempDir, Store, EnvironmentId) {
         .validate_template()
         .expect("validate template succeeds");
     let saved = store.save_template(template, false).await;
-    let production = store.saved_production(&saved).await;
+    let production = store.production(&saved.application_id).await;
     (temp, store, production)
 }
 

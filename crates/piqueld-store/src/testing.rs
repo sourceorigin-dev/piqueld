@@ -113,6 +113,22 @@ pub(super) fn proved(credential: NewCredential<'_>) -> NewCredential<'_> {
     }
 }
 
+/// A refused request from `peer`, as the audit middleware records it.
+pub(super) fn refused(peer: &str) -> crate::NewAuditEvent {
+    crate::NewAuditEvent {
+        action: "GET /api/v1/applications/{id}".into(),
+        outcome: piqueld_core::audit::AuditOutcome::Denied,
+        status: 404,
+        origin: crate::AuditOrigin {
+            peer: Some(peer.into()),
+            ..crate::AuditOrigin::default()
+        },
+        application_id: None,
+        environment_id: None,
+        permission: None,
+    }
+}
+
 /// An API request by `alice` on `route`, whose changes record themselves.
 pub(super) fn audit_request(route: &str) -> crate::AuditRequest {
     crate::AuditRequest {
@@ -150,12 +166,6 @@ impl Store {
             .expect("fetch all succeeds")
     }
 
-    /// The ID of the `production` environment of the application `saved`.
-    pub(crate) async fn saved_production(&self, saved: &SavedApplication) -> EnvironmentId {
-        let application = saved.application_id.clone();
-        self.production(&application).await
-    }
-
     /// Opens a store in a new temporary directory, which must outlive it.
     pub(super) async fn temporary() -> (tempfile::TempDir, Self) {
         let directory = tempfile::tempdir().expect("tempdir succeeds");
@@ -187,6 +197,24 @@ impl Store {
             .accept(Actor::Daemon, mutation, None, true, None)
             .await?;
         Ok(response)
+    }
+
+    /// Adds the environment `name`, never deployed, to `application`, as
+    /// the daemon.
+    pub(super) async fn add_environment(
+        &self,
+        application: &ApplicationId,
+        name: &str,
+    ) -> EnvironmentId {
+        let create = Mutation::CreateEnvironment {
+            application: application.clone(),
+            name: piqueld_core::EnvironmentName::parse(name).expect("the environment name parses"),
+            source: None,
+        };
+        let Ok(MutationResponse::Environment(created)) = self.force(create).await else {
+            panic!("{name} is created")
+        };
+        created.id
     }
 
     /// Creates the application `template` as the daemon, deploying it when
