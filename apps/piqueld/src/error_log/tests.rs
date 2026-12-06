@@ -71,3 +71,24 @@ fn tailscale_stderr_stays_apart() {
     });
     assert_eq!(FreeText::of(&error).stderr, Some("denied\nerror=forged"));
 }
+
+/// An error event logs the error's causes, on one line.
+#[test]
+fn an_error_is_logged_with_its_causes_on_one_line() {
+    #[derive(Debug, thiserror::Error)]
+    #[error("image cleanup failed")]
+    struct Failed(#[source] std::io::Error);
+    let logs = piqueld_core::testing::Logs::default();
+    {
+        let _capture = logs.capture();
+        log_error!(
+            WARN,
+            Failed(std::io::Error::other("registry answered:\nbad gateway")),
+            "image cleanup failed"
+        );
+    }
+    assert_eq!(
+        logs.text(),
+        "image cleanup failed error=image cleanup failed: registry answered:\\nbad gateway\n"
+    );
+}

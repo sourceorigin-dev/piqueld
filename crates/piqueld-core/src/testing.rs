@@ -6,6 +6,7 @@ pub struct Logs(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
 
 impl Logs {
     /// Captures this thread's log events until the returned guard drops.
+    #[must_use]
     pub fn capture(&self) -> tracing::subscriber::DefaultGuard {
         let logs = self.clone();
         tracing::subscriber::set_default(

@@ -234,9 +234,12 @@ impl<D: DockerApi> Controller<D> {
         let pushed = match pushed {
             Ok(pushed) => pushed,
             Err(error) => {
-                let reason = error.chain();
-                tracing::info!(error = %reason, "skipping registry cleanup while the registry is unavailable");
-                pass.failure = Some(reason);
+                log_error!(
+                    INFO,
+                    error,
+                    "skipping registry cleanup while the registry is unavailable"
+                );
+                pass.failure = Some(error.chain());
                 return Ok(pass);
             }
         };
