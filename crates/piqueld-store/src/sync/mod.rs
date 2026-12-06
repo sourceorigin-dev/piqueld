@@ -3,7 +3,7 @@
 //! listing, and webhook secrets.
 use super::acceptance::Accepted;
 use super::{Author, Store, StoreError, StoredEnvironment, now_ms};
-use crate::secrets::{Envelope, Generate, SecretCipher, SecretOwner};
+use crate::secrets::{Envelope, Generate, SecretOwner};
 use crate::{ListedHead, MutationResponse, SyncOutcome, decode_json};
 use piqueld_core::EventKind;
 use piqueld_core::{
@@ -484,20 +484,12 @@ impl Store {
         else {
             return Ok(None);
         };
-        SecretCipher::load(&self.secret_key_path, true)
-            .and_then(|cipher| {
-                cipher.decrypt(
-                    SecretOwner::Webhook(application),
-                    "webhook",
-                    1,
-                    &Envelope {
-                        nonce: row.nonce,
-                        ciphertext: row.ciphertext,
-                    },
-                )
-            })
+        let envelope = Envelope {
+            nonce: row.nonce,
+            ciphertext: row.ciphertext,
+        };
+        self.decrypt(SecretOwner::Webhook(application), "webhook", 1, &envelope)
             .map(Some)
-            .map_err(StoreError::secret)
     }
 }
 

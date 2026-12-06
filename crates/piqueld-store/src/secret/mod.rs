@@ -616,17 +616,28 @@ impl Store {
             SecretOwner::Environment(environment),
             SecretOwner::Application,
         );
-        let cipher = SecretCipher::load(&self.secret_key_path, true).map_err(StoreError::secret)?;
-        cipher
-            .decrypt(
-                owner,
-                &row.name,
-                row.generation,
-                &Envelope {
-                    nonce: row.nonce,
-                    ciphertext: row.ciphertext,
-                },
-            )
+        let envelope = Envelope {
+            nonce: row.nonce,
+            ciphertext: row.ciphertext,
+        };
+        self.decrypt(owner, &row.name, row.generation, &envelope)
+    }
+
+    /// Loads the master key and decrypts `envelope`, which holds `generation`
+    /// of `owner`'s secret `name`. The plaintext is zeroed when dropped.
+    ///
+    /// # Errors
+    /// Returns a secret error when the key doesn't load or the envelope
+    /// doesn't decrypt.
+    pub(crate) fn decrypt(
+        &self,
+        owner: SecretOwner<'_>,
+        name: &str,
+        generation: i64,
+        envelope: &Envelope,
+    ) -> Result<Zeroizing<Vec<u8>>, StoreError> {
+        SecretCipher::load(&self.secret_key_path, true)
+            .and_then(|cipher| cipher.decrypt(owner, name, generation, envelope))
             .map_err(StoreError::secret)
     }
     /// Swarm secret names of every version the environment created, generated
