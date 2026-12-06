@@ -479,18 +479,18 @@ impl Store {
             .await.map_err(StoreError::database)?.rows_affected())
     }
 
-    /// Starts a new operation for environment `app` within `tx` (see
+    /// Starts a new operation for `environment` within `tx` (see
     /// `start_operation`) and, unless it deletes, snapshots the manifest its
     /// source deploys into deployment history (see `capture_deployment`).
     pub(super) async fn insert_operation(
         tx: &mut SqliteConnection,
-        app: &EnvironmentId,
+        environment: &EnvironmentId,
         kind: OperationKind,
         now: i64,
     ) -> Result<Operation, StoreError> {
-        let operation = Self::start_operation(tx, app, kind, now).await?;
+        let operation = Self::start_operation(tx, environment, kind, now).await?;
         if kind != OperationKind::Delete {
-            Self::capture_deployment(tx, &operation.id, app).await?;
+            Self::capture_deployment(tx, &operation.id, environment).await?;
         }
         Ok(operation)
     }
@@ -509,7 +509,7 @@ impl Store {
         Ok(operation)
     }
 
-    /// Starts a new operation for environment `app` within `tx`:
+    /// Starts a new operation for `environment` within `tx`:
     /// 1. supersedes any requested or running operation, recording events and attempt snapshots;
     /// 2. inserts a `requested` operation at its application's current generation;
     /// 3. records the kind's request event;
@@ -522,21 +522,21 @@ impl Store {
     /// deployment.
     pub(super) async fn start_operation(
         tx: &mut SqliteConnection,
-        app: &EnvironmentId,
+        environment: &EnvironmentId,
         kind: OperationKind,
         now: i64,
     ) -> Result<Operation, StoreError> {
-        let app_id = app.as_str();
+        let environment_id = environment.as_str();
         let event_kind = EventKind::OperationSuperseded.as_str();
-        sqlx::query!("INSERT INTO events(application_id,environment_id,operation_id,generation,attempt,kind,message,error_code,phase,resource,created_at_ms) SELECT (SELECT application_id FROM environments WHERE id=?2),o.environment_id,o.id,o.generation,o.attempt,?3,'superseded by newer intent',o.error_code,p.phase,p.resource,?1 FROM operations o JOIN operation_progress p ON p.operation_id=o.id WHERE o.environment_id=?2 AND o.state IN ('requested','running')",now,app_id,event_kind).execute(&mut *tx).await.map_err(StoreError::database)?;
-        let superseded=sqlx::query_scalar!(r#"UPDATE operations SET state='superseded',error_code=NULL,error_message=NULL,finished_at_ms=?1,updated_at_ms=?1 WHERE environment_id=?2 AND state IN ('requested','running') RETURNING id AS "id!""#,now,app_id)
+        sqlx::query!("INSERT INTO events(application_id,environment_id,operation_id,generation,attempt,kind,message,error_code,phase,resource,created_at_ms) SELECT (SELECT application_id FROM environments WHERE id=?2),o.environment_id,o.id,o.generation,o.attempt,?3,'superseded by newer intent',o.error_code,p.phase,p.resource,?1 FROM operations o JOIN operation_progress p ON p.operation_id=o.id WHERE o.environment_id=?2 AND o.state IN ('requested','running')",now,environment_id,event_kind).execute(&mut *tx).await.map_err(StoreError::database)?;
+        let superseded=sqlx::query_scalar!(r#"UPDATE operations SET state='superseded',error_code=NULL,error_message=NULL,finished_at_ms=?1,updated_at_ms=?1 WHERE environment_id=?2 AND state IN ('requested','running') RETURNING id AS "id!""#,now,environment_id)
             .fetch_all(&mut *tx).await.map_err(StoreError::database)?;
         for previous in superseded {
             Self::record_deployment_attempt(tx, &previous).await?;
         }
         let id = new_id("operation");
         let name = kind.as_str();
-        sqlx::query!("INSERT INTO operations(id,environment_id,generation,kind,state,created_at_ms,updated_at_ms) SELECT ?1,e.id,a.generation,?3,'requested',MAX(?4,(SELECT COALESCE(MAX(o.created_at_ms)+1,?4) FROM operations o WHERE o.environment_id=e.id)),?4 FROM environments e JOIN applications a ON a.id=e.application_id WHERE e.id=?2",id,app_id,name,now)
+        sqlx::query!("INSERT INTO operations(id,environment_id,generation,kind,state,created_at_ms,updated_at_ms) SELECT ?1,e.id,a.generation,?3,'requested',MAX(?4,(SELECT COALESCE(MAX(o.created_at_ms)+1,?4) FROM operations o WHERE o.environment_id=e.id)),?4 FROM environments e JOIN applications a ON a.id=e.application_id WHERE e.id=?2",id,environment_id,name,now)
             .execute(&mut *tx).await.map_err(StoreError::database)?;
         let event = match kind {
             OperationKind::Apply => EventKind::ApplicationApplied,
@@ -545,7 +545,7 @@ impl Store {
         };
         Self::operation_event(tx, &id, event, None, now).await?;
         if kind != OperationKind::Delete {
-            Self::mark_stopped_on(tx, app_id, false, now).await?;
+            Self::mark_stopped_on(tx, environment_id, false, now).await?;
         }
         Self::operation_on(tx, &id).await
     }

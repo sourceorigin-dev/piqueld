@@ -749,12 +749,12 @@ async fn open_incidents_survive_retention_until_recovery_is_delivered() {
         store.assume_settings(|settings| settings.retention.daemon_event_days = 1);
         notify(&store).await;
         let op = application(&store).await;
-        let application = (!daemon).then_some(op.environment_id.as_str());
-        let key = application.unwrap_or("docker_unavailable");
+        let environment = (!daemon).then_some(op.environment_id.as_str());
+        let key = environment.unwrap_or("docker_unavailable");
         let started = now_ms() - 2 * 86_400_000;
         let cutoff = now_ms() - 86_400_000;
         store
-            .observe_condition(key, application, true, started, 45_000)
+            .observe_condition(key, environment, true, started, 45_000)
             .await
             .expect("the store can observe condition");
         store
@@ -767,7 +767,7 @@ async fn open_incidents_survive_retention_until_recovery_is_delivered() {
             .expect("the store can prune daemon events");
         for elapsed in [30_000, 60_000, 90_000, 120_000] {
             store
-                .observe_condition(key, application, true, started + elapsed, 45_000)
+                .observe_condition(key, environment, true, started + elapsed, 45_000)
                 .await
                 .expect("the store can observe condition");
         }
@@ -801,7 +801,7 @@ async fn open_incidents_survive_retention_until_recovery_is_delivered() {
             .await
             .expect("the store can restart failure windows");
         store
-            .observe_condition(key, application, false, started + 150_000, 45_000)
+            .observe_condition(key, environment, false, started + 150_000, 45_000)
             .await
             .expect("the store can observe condition");
         store

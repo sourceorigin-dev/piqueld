@@ -439,21 +439,21 @@ impl Store {
     /// Returns storage, decoding, absence, or invalid cursor errors.
     pub async fn deployments(
         &self,
-        app: &EnvironmentId,
+        environment: &EnvironmentId,
         cursor: Option<&str>,
         limit: usize,
     ) -> Result<Page<DeploymentView>, StoreError> {
-        self.get(app).await?;
+        self.get(environment).await?;
         let paging = Paging::new(limit)?;
         let before = CreationCursor::read::<String>(cursor)?;
-        let app_id = app.as_str();
+        let id = environment.as_str();
         let mut tx = self.snapshot().await?;
         let mut rows = sqlx::query_as!(
             DeploymentRow,
             r#"SELECT d.id AS "id!",d.manifest_json,d.template_json,d.variables_json,d.warnings_json,d.succeeded_at_ms,d.release_id,d.origin_json,o.created_at_ms
              FROM operations o JOIN deployments d ON d.id=o.id
              WHERE o.environment_id=?1 AND (o.created_at_ms,o.id)<(?2,?3) ORDER BY o.created_at_ms DESC,o.id DESC LIMIT ?4"#,
-            app_id,
+            id,
             before.created_at_ms,
             before.id,
             paging.fetch
@@ -463,7 +463,7 @@ impl Store {
         .map_err(StoreError::database)?;
         let next_cursor =
             paging.next_creation_cursor(&mut rows, |row| (row.created_at_ms, row.id.as_str()));
-        let flags = Flags::read_on(&mut tx, app).await?;
+        let flags = Flags::read_on(&mut tx, environment).await?;
         let mut items = Vec::with_capacity(rows.len());
         for row in rows {
             items.push(row.view_on(&mut tx, &flags).await?);
@@ -472,29 +472,29 @@ impl Store {
         Ok(Page { items, next_cursor })
     }
 
-    /// Reads deployment `id` of environment `app`.
+    /// Reads deployment `id` of `environment`.
     /// # Errors
-    /// Returns storage or decoding errors, and `NotFound` when `app` has no
+    /// Returns storage or decoding errors, and `NotFound` when `environment` has no
     /// such deployment.
     pub async fn deployment(
         &self,
-        app: &EnvironmentId,
+        environment: &EnvironmentId,
         id: &str,
     ) -> Result<DeploymentView, StoreError> {
-        let app_id = app.as_str();
+        let environment_id = environment.as_str();
         let mut tx = self.snapshot().await?;
         let row = sqlx::query_as!(
             DeploymentRow,
             r#"SELECT id AS "id!",manifest_json,template_json,variables_json,warnings_json,succeeded_at_ms,release_id,origin_json,created_at_ms FROM deployments
              WHERE environment_id=?1 AND id=?2"#,
-            app_id,
+            environment_id,
             id
         )
         .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::database)?
         .ok_or(StoreError::NotFound)?;
-        let flags = Flags::read_on(&mut tx, app).await?;
+        let flags = Flags::read_on(&mut tx, environment).await?;
         let view = row.view_on(&mut tx, &flags).await?;
         tx.commit().await.map_err(StoreError::database)?;
         Ok(view)
@@ -506,14 +506,14 @@ impl Store {
     /// Returns storage, decoding, absence, or invalid cursor errors.
     pub async fn deployment_summaries(
         &self,
-        app: &EnvironmentId,
+        environment: &EnvironmentId,
         cursor: Option<&str>,
         limit: usize,
     ) -> Result<Page<DeploymentSummary>, StoreError> {
-        self.get(app).await?;
+        self.get(environment).await?;
         let paging = Paging::new(limit)?;
         let before = CreationCursor::read::<String>(cursor)?;
-        let app_id = app.as_str();
+        let id = environment.as_str();
         let mut tx = self.snapshot().await?;
         let mut rows = sqlx::query_as!(
             SummaryRow,
@@ -523,7 +523,7 @@ impl Store {
              o.created_at_ms
              FROM operations o JOIN deployments d ON d.id=o.id
              WHERE o.environment_id=?1 AND (o.created_at_ms,o.id)<(?2,?3) ORDER BY o.created_at_ms DESC,o.id DESC LIMIT ?4"#,
-            app_id,
+            id,
             before.created_at_ms,
             before.id,
             paging.fetch
@@ -533,7 +533,7 @@ impl Store {
         .map_err(StoreError::database)?;
         let next_cursor =
             paging.next_creation_cursor(&mut rows, |row| (row.created_at_ms, row.id.as_str()));
-        let flags = Flags::read_on(&mut tx, app).await?;
+        let flags = Flags::read_on(&mut tx, environment).await?;
         let mut items = Vec::with_capacity(rows.len());
         for row in rows {
             items.push(row.summary_on(&mut tx, &flags).await?);
