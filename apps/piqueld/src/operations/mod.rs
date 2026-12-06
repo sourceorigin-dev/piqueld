@@ -302,8 +302,8 @@ impl OperationError {
         }
     }
 
-    /// A repository manifest that could not be read because of `source`,
-    /// reported as invalid whatever caused it.
+    /// Repository input that could not be read or validated because of
+    /// `source`, reported as invalid even when a missing file caused it.
     pub(crate) fn manifest_invalid_input(source: impl Into<ManifestInputError>) -> Self {
         Self::ManifestInput {
             not_found: false,
