@@ -1,11 +1,11 @@
 use super::*;
 use crate::Actor::Daemon;
 use crate::SecretFailure;
-use crate::{Mutation, MutationResponse, Restore};
 use crate::{
-    OperationState,
+    ApplicationState, OperationState,
     testing::{prebuilt, template},
 };
+use crate::{Mutation, MutationResponse, Restore};
 use piqueld_core::{
     NormalizedApplication, ResolutionSet, ResolvedSource, ServiceName,
     api::{EnvironmentAccess, SecretAccess},
