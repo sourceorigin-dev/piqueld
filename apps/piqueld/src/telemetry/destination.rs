@@ -272,8 +272,9 @@ impl Destination {
             })
     }
 
-    /// Current state for the status API. Headers appear only as their file;
-    /// a receiver's names are left for the caller to fill in.
+    /// Current state for the status API. Headers appear only as their source
+    /// (`from <file>` or `inline`); a receiver's names are left for the
+    /// caller to fill in.
     pub(super) fn status(&self) -> piqueld_core::api::TelemetryDestinationStatus {
         let health = &self.health;
         let last_success_ms = health.last_success_ms.load(Ordering::Relaxed);
