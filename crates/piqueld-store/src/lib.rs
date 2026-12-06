@@ -79,7 +79,10 @@ use sqlx::{
     Connection as _, Sqlite, SqliteConnection, SqlitePool, Transaction,
     pool::PoolConnection,
     query::Query,
-    sqlite::{SqliteArguments, SqliteConnectOptions, SqlitePoolOptions, SqliteQueryResult},
+    sqlite::{
+        SqliteArguments, SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions,
+        SqliteQueryResult,
+    },
 };
 use std::{
     fs,
@@ -457,9 +460,9 @@ pub const MAX_PAGE_SIZE: usize = piqueld_core::api::MAX_PAGE_SIZE as usize;
 /// error.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// How long [`Store::open`] waits for a new database's switch to WAL, which
-/// syncs the disk several times, before failing: long enough for a loaded
-/// disk, short enough that a stuck one fails the daemon's start.
+/// How long [`Store::open`] waits to connect and switch the database to WAL
+/// before failing. A switch that runs out of time carries on, on `SQLx`'s
+/// worker thread, until the process exits.
 const WAL_SWITCH_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Last observed environment status.
@@ -581,16 +584,19 @@ impl Store {
     ///
     /// # Errors
     /// Returns [`StoreError::DatabaseSource`] when the connection or switch
-    /// fails, or takes longer than [`WAL_SWITCH_TIMEOUT`].
+    /// fails, leaves the database in another journal mode, or takes longer
+    /// than [`WAL_SWITCH_TIMEOUT`].
     async fn switch_to_wal(options: &SqliteConnectOptions) -> Result<(), StoreError> {
         let switch = async {
             let mut connection = SqliteConnection::connect_with(options).await?;
-            sqlx::query("PRAGMA journal_mode = WAL")
-                .execute(&mut connection)
-                .await?;
-            connection.close().await
+            let mode = sqlx::query_scalar::<_, String>("PRAGMA journal_mode = WAL")
+                .fetch_one(&mut connection)
+                .await?
+                .parse::<SqliteJournalMode>()?;
+            connection.close().await?;
+            Ok::<_, sqlx::Error>(mode)
         };
-        tokio::time::timeout(WAL_SWITCH_TIMEOUT, switch)
+        let mode = tokio::time::timeout(WAL_SWITCH_TIMEOUT, switch)
             .await
             .map_err(|elapsed| {
                 StoreError::database(sqlx::Error::Io(std::io::Error::new(
@@ -600,7 +606,16 @@ impl Store {
                     ),
                 )))
             })?
-            .map_err(StoreError::database)
+            .map_err(StoreError::database)?;
+        if mode == SqliteJournalMode::Wal {
+            Ok(())
+        } else {
+            Err(StoreError::database(sqlx::Error::Io(
+                std::io::Error::other(format!(
+                    "switching the database to WAL left it in {mode:?} journal mode"
+                )),
+            )))
+        }
     }
 
     /// Opens the database at `path` like [`Store::open`], but never waits
