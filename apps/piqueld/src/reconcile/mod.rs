@@ -246,7 +246,8 @@ impl<D: DockerApi> Controller<D> {
     }
 
     /// A runtime boundary sharing the controller's Docker client, sources,
-    /// limits and locks, which notifies `wake` when it changes state.
+    /// limits and locks, which notifies `wake` to ask the reconciler for a
+    /// scan.
     fn application_runtime(
         &self,
         wake: Arc<Notify>,
