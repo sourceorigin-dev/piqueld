@@ -291,6 +291,19 @@ impl TestServer {
 /// fails the test instead of blocking `finish()`.
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// Checks the result of applying [`READ_TIMEOUT`] to an accepted
+/// connection. macOS refuses it with `InvalidInput` once the peer closed,
+/// which leaves nothing to stall on, so that connection is served as is.
+fn bound_reads(applied: std::io::Result<()>) {
+    if let Err(error) = applied {
+        assert_eq!(
+            error.kind(),
+            std::io::ErrorKind::InvalidInput,
+            "read timeout applies: {error}"
+        );
+    }
+}
+
 /// Serves connections over a Unix socket or TCP until
 /// [`TestServer::finish`], each with one request answered by `handler`.
 /// A request beyond the first `expected_requests`, or a panic while serving
@@ -337,9 +350,7 @@ where
         let listener = UnixListener::bind(&path).expect("Unix listener");
         let accept = move || {
             let (stream, _) = listener.accept()?;
-            stream
-                .set_read_timeout(Some(READ_TIMEOUT))
-                .expect("read timeout applies");
+            bound_reads(stream.set_read_timeout(Some(READ_TIMEOUT)));
             Ok(Box::new(stream) as Box<dyn Stream>)
         };
         (Endpoint::Unix(path), Box::new(accept))
@@ -348,9 +359,7 @@ where
         let address = listener.local_addr().expect("TCP address");
         let accept = move || {
             let (stream, _) = listener.accept()?;
-            stream
-                .set_read_timeout(Some(READ_TIMEOUT))
-                .expect("read timeout applies");
+            bound_reads(stream.set_read_timeout(Some(READ_TIMEOUT)));
             Ok(Box::new(stream) as Box<dyn Stream>)
         };
         (Endpoint::Tcp(address), Box::new(accept))
