@@ -314,4 +314,5 @@ pub use images::ImagesInUse;
 mod jobs;
 mod links;
 mod rollback;
+pub(crate) use rollback::RollbackError;
 mod volumes;

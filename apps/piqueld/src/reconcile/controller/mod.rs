@@ -42,7 +42,12 @@ impl<D: DockerApi> Controller<D> {
         match &result {
             Ok(outcome) => tracing::info!(outcome, duration_ms, "operation execution completed"),
             Err(error) => {
-                log_error!(ERROR, error, duration_ms, "operation journal update failed");
+                log_error!(
+                    ERROR,
+                    *error,
+                    duration_ms,
+                    "operation journal update failed"
+                );
             }
         }
         result.map(|_| ())

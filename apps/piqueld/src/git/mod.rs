@@ -589,7 +589,7 @@ impl Checkouts {
     async fn measured(directory: &Path) -> Option<u64> {
         Self::disk_usage(directory)
             .await
-            .inspect_err(|error| log_error!(WARN, error, "measuring a Git download failed"))
+            .inspect_err(|error| log_error!(WARN, *error, "measuring a Git download failed"))
             .ok()
     }
 

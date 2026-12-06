@@ -124,7 +124,7 @@ impl ProxyListener {
         Self::client(stream)
             .await
             .inspect_err(|error| {
-                tracing::debug!(%local, %error, "dropping forwarded tailnet connection");
+                log_error!(DEBUG, *error, %local, "dropping forwarded tailnet connection");
             })
             .ok()
     }

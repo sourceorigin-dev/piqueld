@@ -3,11 +3,12 @@
 use crate::{
     api::{ApplicationError, WebhookError},
     application::BoundaryError,
+    reconcile::RollbackError,
 };
 use piqueld_core::{ValidationError, ValidationErrors};
 use piqueld_docker::{
     BuildError, RegisterError,
-    command::{CommandError, Streams},
+    command::{CommandError, CommandFailure, Streams},
 };
 use piqueld_store::StoreError;
 use std::error::Error;
@@ -21,14 +22,14 @@ type Find = fn(&Link) -> Option<&dyn Carrier>;
 
 /// Logs `error` at a [`tracing::Level`] (`WARN`, `ERROR`, …), then the event's
 /// own fields and message: `log_error!(WARN, error, certificate = %name,
-/// "message")`.
+/// "message")`. `error` is the error itself, so a reference to one is passed
+/// as `*error`.
 /// The event records the error's [`chain_line`](piqueld_core::ErrorChain::chain_line)
 /// as `error`, and its [`FreeText`] as `output` and `validation_errors`.
 macro_rules! log_error {
     ($level:ident, $error:expr, $($event:tt)+) => {{
-        use $crate::error_log::LoggedError as _;
         let error = &$error;
-        let free_text = (*error).free_text();
+        let free_text = $crate::error_log::FreeText::of(error);
         ::tracing::event!(
             ::tracing::Level::$level,
             error = %piqueld_core::ErrorChain::chain_line(error),
@@ -51,8 +52,14 @@ pub(crate) struct FreeText<'a> {
 }
 
 impl<'a> FreeText<'a> {
+    /// No free text.
+    const NONE: Self = Self {
+        output: None,
+        validation_errors: None,
+    };
+
     /// Each type that holds free text, found in a chain link.
-    const CARRIERS: [Find; 8] = [
+    const CARRIERS: [Find; 9] = [
         CommandError::found_in,
         BuildError::found_in,
         RegisterError::found_in,
@@ -61,47 +68,33 @@ impl<'a> FreeText<'a> {
         BoundaryError::found_in,
         ApplicationError::found_in,
         WebhookError::found_in,
+        RollbackError::found_in,
     ];
 
     /// The free text of `error` and its causes: the first of each value.
-    fn of(error: &'a Link) -> Self {
-        let carriers = || {
-            std::iter::successors(Some(error), |link| (*link).source())
-                .flat_map(|link| Self::CARRIERS.iter().filter_map(move |found| found(link)))
-        };
+    pub(crate) fn of(error: &'a Link) -> Self {
+        std::iter::successors(Some(error), |link| (*link).source())
+            .filter_map(|link| Self::CARRIERS.iter().find_map(|found| found(link)))
+            .map(Carrier::free_text)
+            .fold(Self::NONE, Self::or)
+    }
+
+    /// Each value of `self`, or else of `other`.
+    fn or(self, other: Self) -> Self {
         Self {
-            output: carriers()
-                .find_map(Carrier::output)
-                .map(tracing::field::debug),
-            validation_errors: carriers()
-                .find_map(Carrier::validation_errors)
-                .map(tracing::field::debug),
+            output: self.output.or(other.output),
+            validation_errors: self.validation_errors.or(other.validation_errors),
         }
     }
 }
 
-/// An error a [`log_error!`] event logs.
-pub(crate) trait LoggedError: Error + Sized + 'static {
-    /// The free text of this error and its causes.
-    fn free_text(&self) -> FreeText<'_> {
-        FreeText::of(self)
-    }
-}
-
-impl<E: Error + 'static> LoggedError for E {}
-
 /// A type that holds free text in a chain link: its own, or that of an error
 /// it forwards with `#[error(transparent)]`, which the chain doesn't list.
+/// An enum matches each of its variants, so a new variant says what it
+/// forwards; a new type that forwards a carrier joins [`FreeText::CARRIERS`].
 trait Carrier: Error + 'static {
-    /// The output streams of the failed command it holds.
-    fn output(&self) -> Option<Streams<'_>> {
-        None
-    }
-
-    /// The validation errors it holds.
-    fn validation_errors(&self) -> Option<&[ValidationError]> {
-        None
-    }
+    /// The free text it holds or forwards.
+    fn free_text(&self) -> FreeText<'_>;
 
     /// `link` as this type, if it is one, or a `Box` of one, as a boxed
     /// `#[source]` is.
@@ -116,72 +109,139 @@ trait Carrier: Error + 'static {
 }
 
 impl Carrier for CommandError {
-    fn output(&self) -> Option<Streams<'_>> {
-        self.failure()
-            .map(piqueld_docker::command::CommandFailure::streams)
-    }
-}
-
-impl Carrier for BuildError {
-    fn output(&self) -> Option<Streams<'_>> {
-        if let Self::Command(command) = self {
-            return command.output();
+    fn free_text(&self) -> FreeText<'_> {
+        FreeText {
+            output: self
+                .failure()
+                .map(CommandFailure::streams)
+                .map(tracing::field::debug),
+            ..FreeText::NONE
         }
-        None
-    }
-}
-
-impl Carrier for RegisterError {
-    fn output(&self) -> Option<Streams<'_>> {
-        if let Self::Buildx(command) = self {
-            return command.output();
-        }
-        None
     }
 }
 
 impl Carrier for ValidationErrors {
-    fn validation_errors(&self) -> Option<&[ValidationError]> {
-        Some(&self.0)
+    fn free_text(&self) -> FreeText<'_> {
+        FreeText {
+            validation_errors: Some(tracing::field::debug(&self.0)),
+            ..FreeText::NONE
+        }
+    }
+}
+
+impl Carrier for BuildError {
+    fn free_text(&self) -> FreeText<'_> {
+        match self {
+            Self::Command(command) => command.free_text(),
+            Self::Inputs
+            | Self::Directory(_)
+            | Self::Builder(_)
+            | Self::Platform(_)
+            | Self::ReadMetadata(_)
+            | Self::DecodeMetadata(_)
+            | Self::Digest(_)
+            | Self::Tag(_)
+            | Self::Pull(_)
+            | Self::Log(_) => FreeText::NONE,
+        }
+    }
+}
+
+impl Carrier for RegisterError {
+    fn free_text(&self) -> FreeText<'_> {
+        match self {
+            Self::Buildx(command) => command.free_text(),
+            Self::Registry(_) | Self::CertificateAuthorities | Self::Remove(_) => FreeText::NONE,
+        }
     }
 }
 
 impl Carrier for StoreError {
-    fn validation_errors(&self) -> Option<&[ValidationError]> {
-        if let Self::Validation(errors) = self {
-            return errors.validation_errors();
+    fn free_text(&self) -> FreeText<'_> {
+        match self {
+            Self::Validation(errors) => errors.free_text(),
+            Self::Edit(_)
+            | Self::Secret(_)
+            | Self::Hostname(_)
+            | Self::Environment(_)
+            | Self::Database
+            | Self::DatabaseSource(_)
+            | Self::SchemaMismatch
+            | Self::SchemaMismatchSource(_)
+            | Self::PathSource(_)
+            | Self::NotFound
+            | Self::GenerationConflict { .. }
+            | Self::IdentityConflict
+            | Self::ReplayConflict
+            | Self::Busy
+            | Self::RepositoryManaged
+            | Self::Promotion(_)
+            | Self::Destination(_)
+            | Self::Setting(_)
+            | Self::Retry(_)
+            | Self::Restore(_)
+            | Self::Volume(_)
+            | Self::AlreadyExists
+            | Self::Lockout(_)
+            | Self::Denied(_)
+            | Self::CredentialRevoked
+            | Self::Corrupt
+            | Self::CorruptSource(_)
+            | Self::IllegalTransition
+            | Self::InvalidInput
+            | Self::HistoryExpired
+            | Self::InvalidInputSource(_) => FreeText::NONE,
         }
-        None
     }
 }
 
 impl Carrier for BoundaryError {
-    fn validation_errors(&self) -> Option<&[ValidationError]> {
-        if let Self::Store(store) = self {
-            return store.validation_errors();
+    fn free_text(&self) -> FreeText<'_> {
+        match self {
+            Self::Store(store) => store.free_text(),
+            Self::Runtime(_)
+            | Self::GitBuild(_)
+            | Self::Compilation(_)
+            | Self::ImageUnavailable(_) => FreeText::NONE,
         }
-        None
     }
 }
 
 impl Carrier for ApplicationError {
-    fn validation_errors(&self) -> Option<&[ValidationError]> {
-        if let Self::Store(store) = self {
-            return store.validation_errors();
+    fn free_text(&self) -> FreeText<'_> {
+        match self {
+            Self::Store(store) => store.free_text(),
+            Self::Runtime(boundary) => boundary.free_text(),
+            Self::PreconditionRequired
+            | Self::InvalidPagination
+            | Self::InvalidLogQuery
+            | Self::InvalidTrafficQuery
+            | Self::ServiceNotRunning
+            | Self::ConfigurationUnavailable
+            | Self::ManifestSerialization(_)
+            | Self::PlanBlocked(_)
+            | Self::RepositoryUnavailable { .. }
+            | Self::Snapshot(_)
+            | Self::Busy(_) => FreeText::NONE,
         }
-        if let Self::Runtime(boundary) = self {
-            return boundary.validation_errors();
-        }
-        None
     }
 }
 
 impl Carrier for WebhookError {
-    fn validation_errors(&self) -> Option<&[ValidationError]> {
-        if let Self::Unavailable(application) = self {
-            return application.validation_errors();
+    fn free_text(&self) -> FreeText<'_> {
+        match self {
+            Self::Unavailable(application) => application.free_text(),
+            Self::Unauthorized => FreeText::NONE,
         }
-        None
+    }
+}
+
+impl Carrier for RollbackError {
+    fn free_text(&self) -> FreeText<'_> {
+        match self {
+            Self::Store(store) => store.free_text(),
+            Self::NothingToRestore | Self::Images(_) => FreeText::NONE,
+        }
     }
 }
 

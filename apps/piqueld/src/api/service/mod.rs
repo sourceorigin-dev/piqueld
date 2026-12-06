@@ -592,7 +592,7 @@ impl ApplicationService {
         }
         if receivers {
             if let Err(error) = self.receive_telemetry().await {
-                tracing::warn!(error = %error, "updating telemetry receivers failed");
+                log_error!(WARN, error, "updating telemetry receivers failed");
             }
             self.runtime.trigger_full_scan();
         }

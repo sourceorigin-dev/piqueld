@@ -318,7 +318,7 @@ fn selection(request: &PromoteRequest) -> Result<PromotionSelection, ApiError> {
         }),
         (None, Some(release)) => Ok(PromotionSelection::Release {
             release: ReleaseId::parse(release.clone()).map_err(|error| {
-                tracing::debug!(%error, "promotion release ID is invalid");
+                log_error!(DEBUG, error, "promotion release ID is invalid");
                 ApiError::new(
                     StatusCode::BAD_REQUEST,
                     ApiErrorCode::ReleaseInvalid,

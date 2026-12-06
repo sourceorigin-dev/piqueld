@@ -189,7 +189,7 @@ impl ApplicationService {
             .inspect_err(|error| {
                 log_error!(
                     ERROR,
-                    error,
+                    *error,
                     "container log cursors are unreadable; exporting from the present",
                 );
             })

@@ -311,7 +311,7 @@ impl<D: DockerApi> Controller<D> {
             }
             last = Some(tokio::time::Instant::now());
             if let Err(error) = self.clean_images().await {
-                tracing::warn!(%error, "image cleanup failed");
+                log_error!(WARN, error, "image cleanup failed");
                 self.store
                     .report_diagnostic(&error.diagnostic(), None)
                     .await;
