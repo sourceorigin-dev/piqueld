@@ -439,7 +439,11 @@ async fn a_name_claimed_at_the_same_time_is_left_to_the_other_installation() {
         .await
         .expect("the events load")
         .items;
-    assert!(events.iter().all(|event| event.kind != "action_failed"));
+    assert!(
+        events
+            .iter()
+            .all(|event| event.kind != piqueld_core::EventKind::ActionFailed)
+    );
 }
 
 /// A claim that lost a race but could not be deleted then is deleted by a

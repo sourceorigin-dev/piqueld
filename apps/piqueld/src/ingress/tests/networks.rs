@@ -166,7 +166,7 @@ async fn networks_exposing_the_private_listener_are_detached_before_caddy_reload
     let control = engine.directory.path().join("ingress/control");
     std::fs::create_dir_all(&control).expect("the directory is created");
     let admin =
-        tokio::net::UnixListener::bind(control.join("admin.sock")).expect("the listener binds");
+        tokio::net::UnixListener::bind(control.join(ADMIN_SOCKET)).expect("the listener binds");
     let caddy = Arc::clone(&requests);
     let admin_api = axum::Router::new().fallback(move |request: axum::extract::Request| {
         caddy.lock().push(format!(
