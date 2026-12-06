@@ -1712,7 +1712,8 @@ impl Store {
     /// such as with [`Store::hold_writer`].
     ///
     /// # Panics
-    /// Never: the store owns the sender, so the wait ends only with a writer.
+    /// If the store's writer queue closed, which cannot happen while the store
+    /// lives.
     pub async fn writer_waiting(&self) {
         self.writers
             .waiting
