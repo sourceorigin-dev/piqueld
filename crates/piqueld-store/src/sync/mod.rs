@@ -441,7 +441,7 @@ impl Store {
         .map_err(StoreError::database)?;
         let change = "webhook secret generated";
         author
-            .commit_recorded(tx, 200, Some(change), (Some(id), None))
+            .commit_recorded(tx, Some(change), (Some(id), None))
             .await?;
         Ok((secret, now))
     }

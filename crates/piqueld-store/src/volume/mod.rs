@@ -214,12 +214,7 @@ impl Store {
         let change = format!("volume {volume} attached as {name}");
         let application = target.environment.application_id.as_str();
         author
-            .commit_recorded(
-                tx,
-                200,
-                Some(&change),
-                (Some(application), Some(environment_id)),
-            )
+            .commit_recorded(tx, Some(&change), (Some(application), Some(environment_id)))
             .await?;
         self.volume(volume).await
     }
@@ -258,7 +253,7 @@ impl Store {
             .map_err(StoreError::database)?;
         let change = format!("volume {id} ({}) deleted", row.docker_name);
         author
-            .commit_recorded(tx, 200, Some(&change), (None, None))
+            .commit_recorded(tx, Some(&change), (None, None))
             .await?;
         Ok(DockerVolume {
             id: id.clone(),

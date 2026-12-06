@@ -487,10 +487,7 @@ impl Store {
         change: Option<&str>,
     ) -> Result<(), StoreError> {
         let target = (None, None);
-        author
-            .into()
-            .commit_recorded(tx, 200, change, target)
-            .await?;
+        author.into().commit_recorded(tx, change, target).await?;
         self.access_changes.send_replace(());
         Ok(())
     }
