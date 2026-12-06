@@ -232,10 +232,9 @@ impl std::str::FromStr for TestTimeout {
             _ => 0,
         };
         let number: u64 = number.parse().unwrap_or(0);
-        if scale > 0 && number > 0 {
-            Ok(Self(Duration::from_secs(number * scale)))
-        } else {
-            Err(())
+        match number.checked_mul(scale) {
+            Some(seconds) if seconds > 0 => Ok(Self(Duration::from_secs(seconds))),
+            _ => Err(()),
         }
     }
 }
@@ -263,6 +262,7 @@ mod tests {
             (" 90s", None),
             ("5é", None),
             ("18446744073709551616s", None),
+            ("18446744073709551615h", None),
         ];
         for (text, seconds) in cases {
             assert_eq!(
