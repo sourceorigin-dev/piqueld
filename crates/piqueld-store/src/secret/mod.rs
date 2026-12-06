@@ -640,6 +640,7 @@ impl Store {
             .and_then(|cipher| cipher.decrypt(owner, name, generation, envelope))
             .map_err(StoreError::secret)
     }
+
     /// Swarm secret names of every version the environment created, generated
     /// or stored, used to clean up after environment deletion.
     ///
