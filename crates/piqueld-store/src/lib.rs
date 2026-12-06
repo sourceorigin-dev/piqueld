@@ -79,10 +79,7 @@ use sqlx::{
     Connection as _, Sqlite, SqliteConnection, SqlitePool, Transaction,
     pool::PoolConnection,
     query::Query,
-    sqlite::{
-        SqliteArguments, SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions,
-        SqliteQueryResult,
-    },
+    sqlite::{SqliteArguments, SqliteConnectOptions, SqlitePoolOptions, SqliteQueryResult},
 };
 use std::{
     fs,
@@ -460,6 +457,11 @@ pub const MAX_PAGE_SIZE: usize = piqueld_core::api::MAX_PAGE_SIZE as usize;
 /// error.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// How long [`Store::open`] waits for a new database's switch to WAL, which
+/// syncs the disk several times, before failing: long enough for a loaded
+/// disk, short enough that a stuck one fails the daemon's start.
+const WAL_SWITCH_TIMEOUT: Duration = Duration::from_secs(60);
+
 /// Last observed environment status.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct EnvironmentStatus {
@@ -556,11 +558,9 @@ impl Store {
         Ok(())
     }
 
-    /// How every connection opens the database at `path` in WAL mode,
-    /// creating it if missing, with `durability`.
-    ///
-    /// An unsynced connection sets `main.journal_mode` as a custom pragma,
-    /// which `SQLx` runs after `synchronous`.
+    /// How every connection opens the database at `path`, creating it if
+    /// missing, with `durability`. The database's journal mode is left as
+    /// it is: [`Store::switch_to_wal`] sets it once, and it persists.
     fn connect_options(path: &Path, durability: Durability) -> SqliteConnectOptions {
         let options = SqliteConnectOptions::new()
             .filename(path)
@@ -568,12 +568,39 @@ impl Store {
             .foreign_keys(true)
             .busy_timeout(BUSY_TIMEOUT);
         match durability {
-            Durability::Synced => options.journal_mode(SqliteJournalMode::Wal),
+            Durability::Synced => options,
             #[cfg(any(test, feature = "testing"))]
-            Durability::Unsynced => options
-                .synchronous(sqlx::sqlite::SqliteSynchronous::Off)
-                .pragma("main.journal_mode", "WAL"),
+            Durability::Unsynced => options.synchronous(sqlx::sqlite::SqliteSynchronous::Off),
         }
+    }
+
+    /// Switches the database `options` opens to WAL mode, which persists in
+    /// the file, on one connection outside the pool, after that connection's
+    /// own pragmas, `synchronous` included. A database already in WAL mode
+    /// stays as it is.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::DatabaseSource`] when the connection or switch
+    /// fails, or takes longer than [`WAL_SWITCH_TIMEOUT`].
+    async fn switch_to_wal(options: &SqliteConnectOptions) -> Result<(), StoreError> {
+        let switch = async {
+            let mut connection = SqliteConnection::connect_with(options).await?;
+            sqlx::query("PRAGMA journal_mode = WAL")
+                .execute(&mut connection)
+                .await?;
+            connection.close().await
+        };
+        tokio::time::timeout(WAL_SWITCH_TIMEOUT, switch)
+            .await
+            .map_err(|elapsed| {
+                StoreError::database(sqlx::Error::Io(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    format!(
+                        "switching the database to WAL: {elapsed} after {WAL_SWITCH_TIMEOUT:?}"
+                    ),
+                )))
+            })?
+            .map_err(StoreError::database)
     }
 
     /// Opens the database at `path` like [`Store::open`], but never waits
@@ -592,11 +619,12 @@ impl Store {
     /// Opens a local `SQLite` database, applies forward migrations, and creates or loads its instance ID.
     ///
     /// 1. Refuses symlinks and non-regular files at `path`.
-    /// 2. Reads `PRAGMA user_version` and rejects databases newer than this binary
+    /// 2. Switches the database to WAL mode (see `switch_to_wal`).
+    /// 3. Reads `PRAGMA user_version` and rejects databases newer than this binary
     ///    or whose `instance_metadata` disagrees with it.
-    /// 3. Applies each pending migration in its own `BEGIN IMMEDIATE` transaction
+    /// 4. Applies each pending migration in its own `BEGIN IMMEDIATE` transaction
     ///    (see `apply_migration`), so every committed version is reopenable.
-    /// 4. Re-reads and validates the instance ID and recorded schema version.
+    /// 5. Re-reads and validates the instance ID and recorded schema version.
     ///
     /// # Errors
     /// Returns a sanitized storage or schema compatibility error.
@@ -607,6 +635,8 @@ impl Store {
     /// [`Store::open`] with `durability`.
     async fn open_with(path: &Path, durability: Durability) -> Result<Self, StoreError> {
         ensure_database_target(path)?;
+        let options = Self::connect_options(path, durability);
+        Self::switch_to_wal(&options).await?;
         let pool = SqlitePoolOptions::new()
             .max_connections(8)
             .acquire_timeout(durability.acquire_timeout())
@@ -616,7 +646,7 @@ impl Store {
                     Ok(!connection.is_in_transaction())
                 })
             })
-            .connect_with(Self::connect_options(path, durability))
+            .connect_with(options)
             .await
             .map_err(StoreError::database)?;
 
