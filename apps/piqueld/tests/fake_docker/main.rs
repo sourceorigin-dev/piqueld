@@ -430,6 +430,14 @@ impl ControllerHarness {
         sqlite::connect(&self.database_path).await
     }
 
+    /// The number of journal actions still open.
+    async fn open_actions(&self) -> i64 {
+        sqlx::query_scalar("SELECT COUNT(*) FROM active_actions")
+            .fetch_one(&mut self.database().await)
+            .await
+            .expect("the row exists")
+    }
+
     /// Marks `operation_id` running, as a daemon interrupted mid-operation
     /// leaves it.
     async fn interrupt(&self, operation_id: &str) {

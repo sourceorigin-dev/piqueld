@@ -78,7 +78,10 @@ impl ApplicationService {
         {
             Ok(journal) => journal,
             Err(error) => {
-                return Ok(self.record_removal(&volume, Err(error.into())).await?);
+                return self
+                    .record_removal(&volume, Err(error.into()))
+                    .await
+                    .map_err(Into::into);
             }
         };
         let removed = match self.store.action_request(&journal, 1).await {
