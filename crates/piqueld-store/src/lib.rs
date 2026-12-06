@@ -559,10 +559,8 @@ impl Store {
     /// How every connection opens the database at `path` in WAL mode,
     /// creating it if missing, with `durability`.
     ///
-    /// An unsynced connection turns syncs off before it switches the
-    /// database to WAL, so creating one never waits on the disk: it sets
-    /// `main.journal_mode` as a custom pragma, which `SQLx` runs after its
-    /// own, `synchronous` included.
+    /// An unsynced connection sets `main.journal_mode` as a custom pragma,
+    /// which `SQLx` runs after `synchronous`.
     fn connect_options(path: &Path, durability: Durability) -> SqliteConnectOptions {
         let options = SqliteConnectOptions::new()
             .filename(path)
