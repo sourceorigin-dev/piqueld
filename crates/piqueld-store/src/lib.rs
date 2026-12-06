@@ -556,19 +556,25 @@ impl Store {
         Ok(())
     }
 
-    /// How every connection opens the database at `path`, creating it if
-    /// missing, with `durability`.
+    /// How every connection opens the database at `path` in WAL mode,
+    /// creating it if missing, with `durability`.
+    ///
+    /// An unsynced connection turns syncs off before it switches the
+    /// database to WAL, so creating one never waits on the disk: it sets
+    /// `main.journal_mode` as a custom pragma, which `SQLx` runs after its
+    /// own, `synchronous` included.
     fn connect_options(path: &Path, durability: Durability) -> SqliteConnectOptions {
         let options = SqliteConnectOptions::new()
             .filename(path)
             .create_if_missing(true)
             .foreign_keys(true)
-            .journal_mode(SqliteJournalMode::Wal)
             .busy_timeout(BUSY_TIMEOUT);
         match durability {
-            Durability::Synced => options,
+            Durability::Synced => options.journal_mode(SqliteJournalMode::Wal),
             #[cfg(any(test, feature = "testing"))]
-            Durability::Unsynced => options.synchronous(sqlx::sqlite::SqliteSynchronous::Off),
+            Durability::Unsynced => options
+                .synchronous(sqlx::sqlite::SqliteSynchronous::Off)
+                .pragma("main.journal_mode", "WAL"),
         }
     }
 
@@ -1502,6 +1508,22 @@ mod tests {
             .await
             .expect("begin immediate succeeds");
         tx.commit().await.expect("commit succeeds");
+    }
+
+    /// An unsynced store's connections write ahead to a log and never sync.
+    #[tokio::test]
+    async fn unsynced_stores_use_wal_without_syncs() {
+        let (_directory, store) = Store::temporary().await;
+        let mut connection = store.pool.acquire().await.expect("acquire succeeds");
+        let journal_mode: String = sqlx::query_scalar("PRAGMA journal_mode")
+            .fetch_one(&mut *connection)
+            .await
+            .expect("journal mode reads");
+        let synchronous: i64 = sqlx::query_scalar("PRAGMA synchronous")
+            .fetch_one(&mut *connection)
+            .await
+            .expect("synchronous reads");
+        assert_eq!((journal_mode.as_str(), synchronous), ("wal", 0));
     }
 
     #[tokio::test]
