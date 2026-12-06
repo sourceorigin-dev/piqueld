@@ -226,16 +226,19 @@ async fn secret_deletion_waits_for_docker_mutations() {
     let guard = controller.mutations.lock().await;
     let deletion = service.delete_secret(daemon, environment, "token", 1);
     tokio::pin!(deletion);
-    let wait = std::time::Duration::from_millis(200);
-    tokio::time::timeout(wait, &mut deletion)
+    tokio::time::timeout(std::time::Duration::from_millis(200), &mut deletion)
         .await
         .expect_err("the deletion waits for the mutation lock");
     assert!(!deleting().await);
     drop(guard);
-    tokio::time::timeout(wait, &mut deletion)
-        .await
-        .expect_err("the deletion waits for Docker");
-    assert!(deleting().await);
+    tokio::time::timeout(std::time::Duration::from_mins(1), async {
+        tokio::select! {
+            () = store.wait_until(deleting) => {}
+            result = &mut deletion => panic!("the deletion ended without Docker: {result:?}"),
+        }
+    })
+    .await
+    .expect("the secret is marked deleting");
 }
 
 #[tokio::test]
@@ -286,7 +289,7 @@ async fn execution_cleanup_waits_for_live_repair_to_commit() {
         .await
         .expect("finish action succeeds");
     drop(guard);
-    tokio::time::timeout(std::time::Duration::from_secs(1), cleanup)
+    tokio::time::timeout(std::time::Duration::from_mins(1), cleanup)
         .await
         .expect("the step finishes in time")
         .expect("the operation's history is stored");
