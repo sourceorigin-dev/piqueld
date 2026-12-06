@@ -139,10 +139,11 @@ impl Store {
             .await
             .map_err(StoreError::database)?;
         tx.commit().await.map_err(StoreError::database)?;
+        let installation = InstallationHostnames(hostnames.to_vec());
         let mut conflicts = Vec::new();
         for hostname in routed {
             let hostname = RouteHostname::parse(hostname).map_err(StoreError::corrupt)?;
-            if hostnames.iter().any(|domain| hostname.is_within(domain)) {
+            if installation.reserves(&hostname) {
                 conflicts.push(hostname);
             }
         }
