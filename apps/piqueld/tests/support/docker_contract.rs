@@ -629,19 +629,30 @@ impl<D: DockerApi> Contract<D> {
 
     /// An observation lists each kind of resource in name order, whatever
     /// order they were created and Docker lists them in, so observing an
-    /// unchanged environment twice gives equal observations.
+    /// unchanged environment twice gives equal observations. Other
+    /// environments' volumes are among them, in name order too.
     pub(crate) async fn observations_list_resources_in_name_order(&self) {
         let other = Environment::new(&self.docker).await;
+        let mut networks = [
+            self.environment.network(),
+            DesiredNetwork {
+                name: piqueld_core::DockerNetworkName::for_ingress(&self.environment.app),
+                ..self.environment.network()
+            },
+        ];
         let mut volumes = ["alpha", "data", "zeta"].map(|name| self.environment.named_volume(name));
         let mut other_volumes = ["alpha", "data", "zeta"].map(|name| other.named_volume(name));
         let mut services = ["alpha", "zeta"].map(|name| self.environment.service(name));
+        networks.sort_by(|a, b| b.name.cmp(&a.name));
         volumes.sort_by(|a, b| b.name.cmp(&a.name));
         other_volumes.sort_by(|a, b| b.name.cmp(&a.name));
         services.sort_by(|a, b| b.name.cmp(&a.name));
-        self.docker
-            .ensure_network(&self.environment.network())
-            .await
-            .expect("ensure network succeeds");
+        for network in &networks {
+            self.docker
+                .ensure_network(network)
+                .await
+                .expect("ensure network succeeds");
+        }
         for volume in volumes.iter().chain(&other_volumes) {
             self.docker
                 .ensure_volume(volume)
@@ -661,9 +672,28 @@ impl<D: DockerApi> Contract<D> {
                 .iter()
                 .rev()
                 .map(|service| service.name.to_string())
-                .chain([self.environment.network().name.to_string()])
+                .chain(
+                    networks
+                        .iter()
+                        .rev()
+                        .map(|network| network.name.to_string())
+                )
                 .chain(volumes.iter().rev().map(|volume| volume.name.to_string()))
                 .collect::<Vec<_>>()
+        );
+        let other_names = other_volumes
+            .iter()
+            .rev()
+            .map(|volume| volume.name.to_string())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            observed
+                .other_volumes
+                .iter()
+                .map(|volume| volume.name.clone())
+                .filter(|name| other_names.contains(name))
+                .collect::<Vec<_>>(),
+            other_names
         );
         assert!(
             observed
