@@ -260,7 +260,7 @@ fn waits_ride_out_an_unavailable_daemon_and_retried_failures() {
             (read, path) => panic!("unexpected read {read} of {path}"),
         }
     });
-    let output = run_with_timeout(&server, &["operation", "operation-01"], "100ms");
+    let output = run(&server, &["operation", "operation-01"]);
     let value = assert_json_success(&output);
     assert_eq!(value["state"], "succeeded");
     let _ = server.finish();

@@ -293,7 +293,7 @@ fn blocked_plan_emits_json_then_fails_and_quiet_keeps_the_reason() {
                 "--file",
                 manifest.to_str().expect("the path is utf-8"),
             ],
-            "2s",
+            TIMEOUT,
             json,
         );
         assert_eq!(
