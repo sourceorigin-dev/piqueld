@@ -44,7 +44,8 @@ fn manifests_with_web_stopping_job() -> [ApplicationManifest; 2] {
 
 #[tokio::test]
 async fn job_dependencies_converge_before_migration_and_other_services() {
-    let harness = ControllerHarness::new().await;
+    let mut harness = ControllerHarness::new().await;
+    harness.set_convergence_timeout(EVENTUALLY);
     harness
         .docker
         .slow_services
@@ -453,7 +454,7 @@ async fn resumed_job_keeps_the_deadline_of_its_start() {
         run.deadline = std::time::SystemTime::now() - Duration::from_secs(1);
     }
     harness.reopen().await;
-    let result = tokio::time::timeout(Duration::from_secs(30), harness.scan_result(&operation))
+    let result = tokio::time::timeout(EVENTUALLY, harness.scan_result(&operation))
         .await
         .expect("the resumed run times out at its original deadline");
     assert_eq!(result, (OperationState::Failed, Some("job_timeout".into())));
@@ -621,14 +622,11 @@ async fn waiting_for_job_runs_to_stop_leaves_docker_mutations_free() {
     tokio::pin!(scan);
     tokio::select! {
         result = &mut scan => panic!("scan finished while job runs were stopping: {result:?}"),
-        waiting = tokio::time::timeout(
-            Duration::from_secs(10),
-            harness.docker.job_stop_waits.above(0),
-        ) => waiting.expect("the deployment waits for earlier job runs to stop"),
+        waiting = tokio::time::timeout(EVENTUALLY, harness.docker.job_stop_waits.above(0)) => waiting.expect("the deployment waits for earlier job runs to stop"),
     }
     let runtime = harness.controller.runtime(Arc::default());
     drop(
-        tokio::time::timeout(Duration::from_secs(5), runtime.lock_mutations())
+        tokio::time::timeout(EVENTUALLY, runtime.lock_mutations())
             .await
             .expect("the mutation lock is free while job runs stop"),
     );
@@ -682,10 +680,7 @@ async fn a_failed_job_keeps_its_failure_when_its_deployment_is_dropped() {
         result = harness.controller.scan(&shutdown) => {
             panic!("scan finished while the output read was held: {result:?}");
         }
-        reading = tokio::time::timeout(
-            Duration::from_secs(10),
-            harness.docker.job_output_reads.above(0),
-        ) => reading.expect("the failed run's output is read"),
+        reading = tokio::time::timeout(EVENTUALLY, harness.docker.job_output_reads.above(0)) => reading.expect("the failed run's output is read"),
     }
     drop(held);
     harness.reopen().await;
@@ -940,7 +935,7 @@ async fn recorded_success_survives_a_crash_before_cleanup() {
     let operation = harness.apply(migration(), None).await;
     let held = harness.docker.hold_job_cleanup.lock().await;
     let succeeded = tokio::time::timeout(
-        Duration::from_secs(10),
+        EVENTUALLY,
         harness.store.wait_until(async || {
             harness
                 .builds(&operation.environment_id)

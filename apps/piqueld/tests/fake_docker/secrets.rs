@@ -235,11 +235,12 @@ impl ControllerHarness {
     }
 
     /// Runs the controller, whose first pass prunes history, until `done`.
+    /// Only that pass runs: the next would come after the wait gives up.
     async fn run_until(&self, done: impl AsyncFn() -> bool) {
         let wake = Arc::new(tokio::sync::Notify::new());
         let run = self.controller.run(
             wake,
-            Some(Duration::from_secs(60)),
+            Some(EVENTUALLY.saturating_mul(2)),
             CancellationToken::new(),
         );
         tokio::select! {

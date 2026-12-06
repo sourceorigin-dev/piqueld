@@ -715,7 +715,7 @@ async fn a_service_removed_while_waiting_for_it_fails_the_attempt() {
                 .map(piqueld_core::Phase::as_str)
                 == Some("wait_for_service")
         });
-        tokio::time::timeout(Duration::from_secs(10), waiting)
+        tokio::time::timeout(EVENTUALLY, waiting)
             .await
             .expect("the deployment waits for its service");
         harness.docker.observed.lock().await.services.clear();
