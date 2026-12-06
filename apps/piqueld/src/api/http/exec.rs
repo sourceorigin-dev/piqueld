@@ -50,7 +50,7 @@ impl<S: Send + Sync> FromRequestParts<S> for ExecUpgrade {
             .await
             .map(Self)
             .map_err(|error| {
-                tracing::debug!(%error, "exec request is not a WebSocket upgrade");
+                log_error!(DEBUG, error, "exec request is not a WebSocket upgrade");
                 ApiError::new(
                     StatusCode::UPGRADE_REQUIRED,
                     ApiErrorCode::UpgradeRequired,
@@ -285,7 +285,7 @@ async fn read_input(reader: &mut SplitStream<WebSocket>, input: mpsc::Sender<Exe
                 }
             }
             Err(error) => {
-                tracing::warn!(%error, "rejected exec input");
+                log_error!(WARN, error, "rejected exec input");
                 return true;
             }
         }

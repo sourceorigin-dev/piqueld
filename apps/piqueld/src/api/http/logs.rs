@@ -208,7 +208,7 @@ impl Follow for FollowLogs {
                         live::json(message, StreamMessage::Log, record)
                     }
                     Err(error) => {
-                        tracing::warn!(%error, environment = %self.environment, "live log stream ended");
+                        log_error!(WARN, error, environment = %self.environment, "live log stream ended");
                         self.done = true;
                         live::named(StreamMessage::StreamError)
                             .data("Docker output could no longer be followed")

@@ -94,7 +94,7 @@ impl ApiError {
                 | StoreError::Corrupt
                 | StoreError::CorruptSource(_)
         ) {
-            log_error!(ERROR, error, "storage request failed");
+            log_error!(ERROR, *error, "storage request failed");
         }
     }
 }

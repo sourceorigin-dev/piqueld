@@ -148,7 +148,7 @@ pub(super) async fn stream(
         .map(|v| v.to_str().map(str::to_owned))
         .transpose()
         .map_err(|error| {
-            tracing::debug!(%error, "Last-Event-ID is not visible ASCII");
+            log_error!(DEBUG, error, "Last-Event-ID is not visible ASCII");
             ApiError::new(
                 StatusCode::BAD_REQUEST,
                 ApiErrorCode::InvalidRequest,

@@ -339,7 +339,7 @@ impl ManifestUpload {
                 if value.eq_ignore_ascii_case(TOML) || value.eq_ignore_ascii_case("text/toml") =>
             {
                 let text = std::str::from_utf8(body).map_err(|error| {
-                    tracing::debug!(%error, "request TOML is not UTF-8");
+                    log_error!(DEBUG, error, "request TOML is not UTF-8");
                     ApiError::new(
                         StatusCode::BAD_REQUEST,
                         ApiErrorCode::TomlMalformed,
@@ -452,7 +452,7 @@ pub(super) fn decode_json<T: DeserializeOwned>(body: &[u8]) -> Result<T, ApiErro
         malformed()
     })?;
     deserializer.end().map_err(|error| {
-        tracing::debug!(%error, "request JSON has trailing content");
+        log_error!(DEBUG, error, "request JSON has trailing content");
         malformed()
     })?;
     Ok(value)
@@ -473,7 +473,7 @@ pub(super) fn optional_header(headers: &HeaderMap, name: &str) -> Result<Option<
     })?
     .map(|value| {
         value.to_str().map(str::to_owned).map_err(|error| {
-            tracing::debug!(%error, "mutation header is not visible ASCII");
+            log_error!(DEBUG, error, "mutation header is not visible ASCII");
             invalid("invalid mutation header")
         })
     })

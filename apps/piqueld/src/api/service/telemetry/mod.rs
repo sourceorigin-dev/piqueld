@@ -255,7 +255,7 @@ impl ApplicationService {
             .store
             .daemon_stats()
             .await
-            .inspect_err(|error| log_error!(WARN, error, "daemon statistics are unavailable"))
+            .inspect_err(|error| log_error!(WARN, *error, "daemon statistics are unavailable"))
             .ok();
         self.telemetry.sample(|snapshot| snapshot.stats = stats);
         Ok(())

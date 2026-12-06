@@ -21,7 +21,7 @@ impl<D: DockerApi> Controller<D> {
                 surveyed = self.survey_volumes(true) => surveyed,
             };
             if let Err(error) = surveyed {
-                tracing::warn!(%error, "volume survey failed");
+                log_error!(WARN, error, "volume survey failed");
                 self.store
                     .report_diagnostic(&error.diagnostic(), None)
                     .await;
@@ -45,7 +45,7 @@ impl<D: DockerApi> Controller<D> {
         if measure {
             match self.docker.volume_sizes().await {
                 Ok(sizes) => self.store.record_volume_sizes(&sizes).await?,
-                Err(error) => tracing::warn!(%error, "measuring volumes failed; sizes kept"),
+                Err(error) => log_error!(WARN, error, "measuring volumes failed; sizes kept"),
             }
         }
         Ok(())

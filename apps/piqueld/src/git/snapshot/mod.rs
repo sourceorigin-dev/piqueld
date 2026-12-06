@@ -389,10 +389,11 @@ impl Staged {
             self.git("fetch snapshot prerequisites", &arguments),
         )
         .await;
-        if matches!(fetched, Ok(Ok(_))) {
-            return Ok(());
+        match fetched {
+            Ok(Ok(_)) => return Ok(()),
+            Ok(Err(error)) => log_error!(WARN, error, "snapshot prerequisite fetch failed"),
+            Err(elapsed) => log_error!(WARN, elapsed, "snapshot prerequisite fetch timed out"),
         }
-        tracing::warn!(?fetched, "snapshot prerequisite fetch failed");
         Err(SnapshotError::BaseUnavailable {
             prerequisites: prerequisites.to_vec(),
         })
@@ -447,9 +448,11 @@ impl Staged {
     /// is an ancestor of, which the snapshot commit descends from. `None`
     /// for a complete bundle.
     async fn base(&self, header: &BundleHeader) -> Result<Option<String>, SnapshotError> {
-        let invalid = |error: &dyn std::fmt::Debug| {
-            tracing::warn!(?error, "snapshot prerequisites refused");
-            SnapshotError::Invalid("its prerequisites are not the history of one base")
+        let refused =
+            || SnapshotError::Invalid("its prerequisites are not the history of one base");
+        let invalid = |error: CommandError| {
+            log_error!(WARN, error, "snapshot prerequisites refused");
+            refused()
         };
         if header.prerequisites.is_empty() {
             return Ok(None);
@@ -459,17 +462,18 @@ impl Staged {
         let bases = self
             .git("find snapshot base", &independent)
             .await
-            .map_err(|error| invalid(&error))?;
+            .map_err(invalid)?;
         let bases = String::from_utf8_lossy(&bases);
         let [base] = bases.split_whitespace().collect::<Vec<_>>()[..] else {
-            return Err(invalid(&"several independent prerequisites"));
+            tracing::warn!("snapshot prerequisites refused: several are independent");
+            return Err(refused());
         };
         self.git(
             "check snapshot base",
             &["merge-base", "--is-ancestor", base, &header.commit],
         )
         .await
-        .map_err(|error| invalid(&error))?;
+        .map_err(invalid)?;
         Ok(Some(base.to_owned()))
     }
 }

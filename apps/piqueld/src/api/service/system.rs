@@ -22,7 +22,7 @@ impl ApplicationService {
             .store
             .preview_usage(readable)
             .await
-            .inspect_err(|error| log_error!(WARN, error, "could not count previews"))
+            .inspect_err(|error| log_error!(WARN, *error, "could not count previews"))
             .ok();
         SystemStatus {
             status: "running".into(),

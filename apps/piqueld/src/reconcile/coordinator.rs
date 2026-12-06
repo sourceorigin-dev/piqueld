@@ -184,7 +184,7 @@ impl<D: DockerApi> Controller<D> {
                     "health diagnostic could not be persisted",
                 );
             }
-            tracing::warn!(environment_id = %id, operation_id = %operation_id, generation, %error, "health reporting failed");
+            log_error!(WARN, error, environment_id = %id, operation_id = %operation_id, generation, "health reporting failed");
         }
         id
     }
@@ -513,7 +513,7 @@ impl<D: DockerApi> Controller<D> {
             }
             self.record_scan_diagnostic(application.id(), &error.diagnostic(), failures)
                 .await?;
-            tracing::warn!(%error, "active target repair failed");
+            log_error!(WARN, error, "active target repair failed");
         }
         Ok(())
     }

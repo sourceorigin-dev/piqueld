@@ -32,10 +32,15 @@ rule says. Don't drop a source with `map_err(|_| ...)` unless it could hold a
 secret, and say so in the reason of its
 `#[expect(clippy::map_err_ignore, reason = "...")]`.
 Log an error with its causes on one line, as `error = %error.chain_line()`
-(`piqueld_core::ErrorChain`). The daemon logs one with
+(`piqueld_core::ErrorChain`). The daemon logs every error with
 `log_error!(WARN, error, …)`, which also records the free text the chain
 joins in its text apart, as `output` (a failed command's streams) and
-`validation_errors`.
+`validation_errors`. It finds them through the `Carrier` types in
+`apps/piqueld/src/error_log`: the errors that hold them, and those that
+forward one with `#[error(transparent)]`, which hides it from `source()`.
+Each carrier enum matches every variant, so a new variant fails to compile
+until it says what it forwards; a new type that forwards a carrier
+transparently joins `FreeText::CARRIERS`.
 
 Every machine-readable code the API returns is a variant of
 `piqueld_core::ApiErrorCode`: the `code` of an error response, and those of

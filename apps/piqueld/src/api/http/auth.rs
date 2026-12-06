@@ -193,7 +193,7 @@ impl From<AuthError> for ApiError {
     fn from(error: AuthError) -> Self {
         match error {
             AuthError::Webauthn(ref source) => {
-                tracing::warn!(error = %source, "passkey verification failed");
+                log_error!(WARN, *source, "passkey verification failed");
                 Self::from(AuthError::Unauthorized)
             }
             AuthError::Unauthorized => Self::new(

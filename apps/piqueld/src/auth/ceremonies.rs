@@ -435,7 +435,7 @@ impl Auth {
             Ok(true) => {}
             Ok(false) => return Err(AuthError::Invalid(NOT_CONFIRMED)),
             Err(AuthError::Webauthn(source)) => {
-                tracing::warn!(error = %source, "passkey confirmation failed");
+                log_error!(WARN, source, "passkey confirmation failed");
                 return Err(AuthError::Invalid(NOT_CONFIRMED));
             }
             Err(error) => return Err(error),

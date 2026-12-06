@@ -136,7 +136,7 @@ impl ApplicationService {
             match self.runtime.observe(&stored).await {
                 Ok(observed) => (observed, None),
                 Err(error) => {
-                    tracing::warn!(%error, "environment detail observation failed");
+                    log_error!(WARN, error, "environment detail observation failed");
                     let diagnostic = DiagnosticView::new(
                         piqueld_core::ApiErrorCode::RuntimeUnavailable,
                         "Runtime observation is unavailable. Saved configuration and deployment history are still available.",

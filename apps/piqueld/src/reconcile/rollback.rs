@@ -9,7 +9,7 @@ use piqueld_core::{api::DeploymentOrigin, manifest::Rollback, observability::Dep
 
 /// Why a failed rollout was not rolled back.
 #[derive(Debug, thiserror::Error)]
-enum RollbackError {
+pub(crate) enum RollbackError {
     /// No other deployment of the environment ever succeeded.
     #[error("no earlier deployment of the environment succeeded")]
     NothingToRestore,
@@ -46,7 +46,11 @@ impl<D: DockerApi> Controller<D> {
             }
             Err(unavailable) => unavailable,
         };
-        tracing::error!(error = %unavailable, "rollout failed; automatic rollback unavailable");
+        log_error!(
+            ERROR,
+            unavailable,
+            "rollout failed; automatic rollback unavailable"
+        );
         self.fail_operation(operation, error).await?;
         self.store
             .rollback_unavailable(

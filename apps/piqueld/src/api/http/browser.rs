@@ -50,7 +50,7 @@ impl BrowserPolicy {
             return Err(denied());
         }
         let authority: Authority = host.ok_or_else(denied)?.parse().map_err(|error| {
-            tracing::debug!(%error, "request authority is not valid");
+            log_error!(DEBUG, error, "request authority is not valid");
             denied()
         })?;
         let host = authority.host();

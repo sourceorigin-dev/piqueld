@@ -703,7 +703,7 @@ impl Ingress {
             }
             Ok(()) => "Ingress is disabled in daemon TOML; its listeners are stopped".into(),
             Err(error) => {
-                log_error!(ERROR, error, "managed ingress is unhealthy");
+                log_error!(ERROR, *error, "managed ingress is unhealthy");
                 let cause = error
                     .unmet()
                     .map_or_default(|unmet| format!(": {unmet}"));
