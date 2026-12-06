@@ -29,10 +29,10 @@ The other files:
   their sizes divided by three: change them when a picture changes size.
   `just docs-screenshots` generates them with the documentation's
   screenshots, and CI fails when one shows an older version of that list;
-  see [screenshots](../../docs/dev/documentation.md#screenshots). It doesn't
-  change the page, so after it saves a picture of a new size, xtask's tests
-  (`just test --package xtask`) fail, naming the `width` and `height` to
-  give it.
+  see [screenshots](../../docs/dev/documentation.md#screenshots).
+  `just docs-screenshots` doesn't change the page, so after it saves a
+  picture of a new size, xtask's tests (`just test --package xtask`) fail,
+  naming the `width` and `height` to give it.
 - `favicon.svg` and `favicon.png`, piqueld's logo, link to the dashboard's in
   `apps/piqueld-ui/assets`, and the image copies them from there.
 - `fonts/jetbrains-mono.woff2` is the Latin subset of JetBrains Mono, an
