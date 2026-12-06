@@ -2,10 +2,9 @@
 //! revision checks.
 use super::{
     ApplicationId, ApplicationRow, ApplicationState, EnvironmentRow, Operation, OperationKind,
-    Paging, ResolvedApplication, Store, StoreError, StoredApplication, now_ms,
+    Paging, ResolvedApplication, Store, StoreError, StoredApplication, decode_json, now_ms,
 };
 use crate::EnvironmentError;
-use crate::decode_json;
 use piqueld_core::manifest::ApplicationTemplate;
 use piqueld_core::{
     EnvironmentId, EnvironmentName, EnvironmentSource, GitCommit,

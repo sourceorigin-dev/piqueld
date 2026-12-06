@@ -1,8 +1,7 @@
 //! Immutable releases, recorded when a tracking environment's preparation
 //! succeeds. They belong to the application, so they outlive the environment
 //! and deployments that recorded them.
-use super::{CreationCursor, Paging, Store, StoreError, new_id};
-use crate::decode_json;
+use super::{CreationCursor, Paging, Store, StoreError, decode_json, new_id};
 use piqueld_core::{
     ApplicationId, EnvironmentId, Release, ReleaseId,
     api::{Page, ReleasePromotion, ReleaseView},

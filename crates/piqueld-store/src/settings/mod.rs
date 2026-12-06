@@ -1,8 +1,7 @@
 //! Daemon settings: the values set through the API, kept in
 //! `daemon_settings`, and the effective settings every part of the daemon
 //! reads while it runs (see `piqueld_core::settings`).
-use crate::decode_json;
-use crate::{Author, Store, StoreError};
+use crate::{Author, Store, StoreError, decode_json};
 use piqueld_core::access::{GlobalPermission, Permission};
 use piqueld_core::api::Setting;
 use piqueld_core::settings::{

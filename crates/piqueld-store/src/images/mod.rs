@@ -1,6 +1,5 @@
 //! Deployments whose images cleanup keeps, by retention root.
-use super::{Store, StoreError};
-use crate::decode_json;
+use super::{Store, StoreError, decode_json};
 use piqueld_core::{ImmutableImage, RetentionRoot, resource::ResolvedApplication};
 use sqlx::SqliteConnection;
 use std::collections::BTreeSet;

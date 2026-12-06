@@ -6,8 +6,7 @@
 //! manifest only after source preparation succeeds. The input also captures
 //! the manifest the application last read from its repository and records
 //! the one it fetched.
-use super::{Operation, Store, StoreError, now_ms};
-use crate::{decode_json, decode_optional_json};
+use super::{Operation, Store, StoreError, decode_json, decode_optional_json, now_ms};
 use piqueld_core::EventKind;
 use piqueld_core::{
     EnvironmentKind,

@@ -1,6 +1,5 @@
 //! Private links between environments, resolved from their active targets.
-use super::{Store, StoreError, application::Kind};
-use crate::decode_optional_json;
+use super::{Store, StoreError, application::Kind, decode_optional_json};
 use piqueld_core::access::Scope;
 use piqueld_core::links::{Bindings, Link, LinkParty, LinkReport};
 use piqueld_core::manifest::{ValidatedExport, ValidatedImport};

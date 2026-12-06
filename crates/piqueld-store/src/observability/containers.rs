@@ -1,6 +1,5 @@
 //! Where container log export stopped reading, kept across restarts.
-use crate::decode_optional_json;
-use crate::{Store, StoreError};
+use crate::{Store, StoreError, decode_optional_json};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 

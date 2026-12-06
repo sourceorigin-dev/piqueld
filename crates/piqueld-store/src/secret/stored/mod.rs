@@ -6,8 +6,7 @@ use super::{
     deletion::SecretDeletion, now_ms,
 };
 use crate::SecretFailure;
-use crate::decode_json;
-use crate::{Actor, Author};
+use crate::{Actor, Author, decode_json};
 use piqueld_core::EventKind;
 use piqueld_core::{
     ApiErrorCode, ApplicationId, EnvironmentId, ValidationError, ValidationErrors,

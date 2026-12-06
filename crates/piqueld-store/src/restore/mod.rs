@@ -11,8 +11,7 @@ use super::{
     ApplicationState, EnvironmentId, Operation, OperationKind, OperationState, Store, StoreError,
     StoredEnvironment, acceptance::Accepted, now_ms,
 };
-use crate::decode_json;
-use crate::{OperationFailure, Restore};
+use crate::{OperationFailure, Restore, decode_json};
 use piqueld_core::EventKind;
 use piqueld_core::{
     NormalizedApplication, api::DeploymentOrigin, manifest::ApplicationTemplate,
