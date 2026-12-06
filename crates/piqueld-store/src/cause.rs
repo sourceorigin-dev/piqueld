@@ -6,22 +6,22 @@
 /// ```text
 /// causes! {
 ///     /// What a value failed to parse into.
-///     ParseCause {}
+///     pub enum ParseCause {}
 ///     from { ParseInt(std::num::ParseIntError) }
 /// }
 /// ```
 macro_rules! causes {
     (
         $(#[$meta:meta])*
-        $name:ident { $($own:tt)* }
+        $vis:vis enum $name:ident { $($own:tt)* }
         from { $($variant:ident($source:ty)),* $(,)? }
     ) => {
         $(#[$meta])*
         #[derive(Debug, thiserror::Error)]
-        pub enum $name {
+        $vis enum $name {
             $($own)*
             $(
-                #[doc = concat!("The value failed as a `", stringify!($source), "`.")]
+                #[doc = concat!("The value failed as a [`", stringify!($source), "`].")]
                 #[error("{0}")]
                 $variant(#[from] $source),
             )*
@@ -31,7 +31,7 @@ macro_rules! causes {
 
 causes! {
     /// What a stored value failed to decode into.
-    CorruptCause {
+    pub enum CorruptCause {
         /// A value that failed a check, described in words.
         #[error("{0}")]
         Described(String),
@@ -68,7 +68,7 @@ causes! {
 
 causes! {
     /// What schema metadata failed to read or convert into.
-    SchemaCause {}
+    pub enum SchemaCause {}
     from {
         Int(std::num::TryFromIntError),
     }
@@ -76,7 +76,7 @@ causes! {
 
 causes! {
     /// What a caller-supplied value failed to convert or parse into.
-    InputCause {}
+    pub enum InputCause {}
     from {
         Int(std::num::TryFromIntError),
         ParseInt(std::num::ParseIntError),
