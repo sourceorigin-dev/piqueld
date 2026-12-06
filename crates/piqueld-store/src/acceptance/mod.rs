@@ -10,7 +10,7 @@ use piqueld_core::access::{AppPermission, Grants, Target};
 use piqueld_core::api::{
     AcceptedOperation, CreatedPreview, DeletedApplication, EnvironmentView, SavedApplication,
 };
-use piqueld_core::{ApplicationId, EnvironmentId, EnvironmentName, EventDetail};
+use piqueld_core::{ApplicationId, ApplicationName, EnvironmentId, EnvironmentName, EventDetail};
 use sha2::{Digest, Sha256};
 use sqlx::SqliteConnection;
 
@@ -459,7 +459,7 @@ impl Store {
                     delete_environments,
                 )
                 .await?;
-                Self::deploy_saved(tx, application.id(), saved, deploy, true).await
+                Self::accept_saved(tx, application.id(), (saved, true), deploy).await
             }
             Mutation::Edit { id, edit, deploy } => {
                 let current = Self::checked_application_on(tx, &id, expected).await?;
@@ -887,7 +887,7 @@ impl Store {
             | ApplicationEdit::EnvironmentVisibility { .. }
             | ApplicationEdit::EnvironmentRollback { .. } => None,
         };
-        let (saved, changed) = if let ApplicationEdit::Name(_) = edit {
+        let saved = if let ApplicationEdit::Name(_) = edit {
             let name = application.metadata().name.clone();
             Self::rename_on(tx, current, name, now).await?
         } else {
@@ -903,23 +903,22 @@ impl Store {
             sqlx::query!("INSERT INTO events(application_id,generation,kind,message,detail_json,resource,created_at_ms) VALUES(?1,?2,?6,'Saved application configuration',?3,?4,?5)",app_id,generation,detail,resource,now,event_kind).execute(&mut *tx).await.map_err(StoreError::database)?;
             (saved, true)
         };
-        Self::deploy_saved(tx, &id, saved, deploy, changed).await
+        Self::accept_saved(tx, &id, saved, deploy).await
     }
 
-    /// The response to a save of `id`'s configuration, a change when
-    /// `changed` or `deploy` is set. When `deploy` is set, it first starts a
-    /// deployment of the just-saved
+    /// The response to `saved`, a save of `id`'s configuration paired with
+    /// whether it changed anything, a change too when `deploy` is set. When
+    /// `deploy` is set, it first starts a deployment of the just-saved
     /// configuration, from its branch when repository-backed, to the
     /// application's only environment or, when its manifest declares
     /// environments, to every declared one that builds: promoted ones wait
     /// for a promotion. It records the operation IDs on `saved`, and wakes
     /// the reconciler when it deploys or `saved` deletes environments.
-    async fn deploy_saved(
+    async fn accept_saved(
         tx: &mut SqliteConnection,
         id: &ApplicationId,
-        mut saved: SavedApplication,
+        (mut saved, changed): (SavedApplication, bool),
         deploy: bool,
-        changed: bool,
     ) -> Result<Accepted, StoreError> {
         if deploy {
             let application = Self::existing_application_on(tx, id).await?;
@@ -997,7 +996,7 @@ impl Store {
     async fn rename_on(
         tx: &mut SqliteConnection,
         current: StoredApplication,
-        name: piqueld_core::ApplicationName,
+        name: ApplicationName,
         now: i64,
     ) -> Result<(SavedApplication, bool), StoreError> {
         if current.application.spec().manifest.is_some() {
