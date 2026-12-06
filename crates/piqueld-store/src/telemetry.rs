@@ -140,15 +140,62 @@ impl Store {
         ));
         let json = serde_json::to_string(&warning).map_err(StoreError::corrupt)?;
         let code = warning.code.as_str();
-        sqlx::query!(
+        self.write(sqlx::query!(
             "UPDATE deployments SET warnings_json=json_insert(warnings_json,'$[#]',json(?1)) WHERE id=?2 AND NOT EXISTS (SELECT 1 FROM json_each(warnings_json) WHERE json_extract(value,'$.code')=?3)",
             json,
             operation_id,
             code
-        )
-        .execute(&self.pool)
+        ))
         .await
         .map_err(StoreError::database)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::Store;
+    use crate::testing::{prebuilt, pulled, target};
+    use piqueld_core::manifest::ApplicationTemplate;
+
+    #[tokio::test]
+    async fn the_ungranted_receiver_warning_wakes_written() {
+        let (_temp, store) = Store::temporary().await;
+        let application = prebuilt("app-notes-test");
+        let template = ApplicationTemplate::from(&application)
+            .to_manifest()
+            .validate_template()
+            .expect("validate template succeeds");
+        let saved = store.save_template(template, false).await;
+        let environment = store.production(&saved.application_id).await;
+        let operation = store
+            .request_deploy(&environment, None)
+            .await
+            .expect("request deploy succeeds");
+        let mut receiving = target(
+            &application,
+            &environment,
+            store.instance_id().as_str(),
+            pulled('a'),
+        );
+        receiving.services[0].receives_telemetry = true;
+        let written = store.written();
+        store
+            .warn_ungranted_receiver(&operation.id, &receiving)
+            .await
+            .expect("warn ungranted receiver succeeds");
+        assert!(written.has_changed().expect("the store is alive"));
+        let warnings = store
+            .deployment(&environment, &operation.id)
+            .await
+            .expect("deployment succeeds")
+            .warnings;
+        assert_eq!(
+            warnings
+                .iter()
+                .map(|warning| warning.code.as_str())
+                .collect::<Vec<_>>(),
+            ["telemetry_not_granted"]
+        );
     }
 }
