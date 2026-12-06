@@ -703,16 +703,13 @@ impl From<ApplicationError> for ApiError {
                 "runtime plan contains blocking conflicts",
             )
             .details(json!({"diagnostics":diagnostics})),
-            ApplicationError::RepositoryUnavailable { reason } => {
-                tracing::warn!(error = %reason, "manifest repository unavailable");
-                Self::new(
-                    StatusCode::BAD_GATEWAY,
-                    ApiErrorCode::RepositoryUnavailable,
-                    format!(
-                        "The manifest repository could not be read ({reason}); no preview was deleted"
-                    ),
-                )
-            }
+            ApplicationError::RepositoryUnavailable { reason } => Self::new(
+                StatusCode::BAD_GATEWAY,
+                ApiErrorCode::RepositoryUnavailable,
+                format!(
+                    "The manifest repository could not be read ({reason}); no preview was deleted"
+                ),
+            ),
             ApplicationError::Snapshot(error) => error.into(),
             ApplicationError::Busy(_) => Self::new(
                 StatusCode::SERVICE_UNAVAILABLE,

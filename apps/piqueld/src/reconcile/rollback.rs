@@ -5,7 +5,9 @@
 //! deployment, and Swarm's own service rollback, which would disagree with
 //! it, is never used. A rollback is never rolled back itself.
 use super::{Controller, DockerApi, DockerError, Operation, OperationError, StoreError};
-use piqueld_core::{api::DeploymentOrigin, manifest::Rollback, observability::DeploymentFailure};
+use piqueld_core::{
+    ErrorChain as _, api::DeploymentOrigin, manifest::Rollback, observability::DeploymentFailure,
+};
 
 /// Why a failed rollout was not rolled back.
 #[derive(Debug, thiserror::Error)]
@@ -55,7 +57,7 @@ impl<D: DockerApi> Controller<D> {
         self.store
             .rollback_unavailable(
                 operation,
-                &format!("not rolled back automatically: {unavailable}"),
+                &format!("not rolled back automatically: {}", unavailable.chain()),
             )
             .await
     }

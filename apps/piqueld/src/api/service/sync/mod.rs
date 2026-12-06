@@ -206,13 +206,13 @@ impl ApplicationService {
             for application in &applications {
                 let result = match &heads {
                     Ok(heads) => self.sync_application(application, heads, trigger).await,
-                    Err(error) => Err(error.chain()),
+                    Err(error) => {
+                        log_error!(WARN, *error, application = %application.id, "sync failed");
+                        Err(error.chain())
+                    }
                 };
                 let error = result.map(|retry| busy |= retry).err();
-                if let Some(error) = &error {
-                    tracing::warn!(application = %application.id, %error, "sync failed");
-                    failed = true;
-                }
+                failed |= error.is_some();
                 if let Err(error) = self
                     .store
                     .record_sync_check(&application.id, error.as_deref())
@@ -275,8 +275,9 @@ impl ApplicationService {
                 }
                 Ok(_) => {}
                 Err(error) => {
+                    log_error!(WARN, error, environment = %following.id, "sync failed");
                     failure.get_or_insert_with(|| {
-                        format!("could not deploy {}: {error}", following.name)
+                        format!("could not deploy {}: {}", following.name, error.chain())
                     });
                 }
             }
