@@ -3,6 +3,15 @@ use crate::ingress::IngressError;
 use piqueld_store::Store;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 
+/// Creates the private directory `path` and its missing parents.
+fn private_dirs(path: &Path) {
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .recursive(true)
+        .create(path)
+        .expect("the private directory is created");
+}
+
 /// A data directory whose database an older daemon left at the schema
 /// before this binary's, with a stored secret, so its key is bound to it,
 /// and ingress and tailnet state. Returns its instance ID.
@@ -283,11 +292,7 @@ async fn a_backup_restores_into_an_empty_data_directory() {
         .await
         .expect("the backup checks out");
     assert!(!data_dir.exists(), "checking touches nothing");
-    fs::DirBuilder::new()
-        .mode(0o700)
-        .recursive(true)
-        .create(data_dir.join("rolled-back-1"))
-        .expect("a rolled-back directory is created");
+    private_dirs(&data_dir.join("rolled-back-1"));
 
     let manifest = backups
         .restore(&backup, false)
@@ -690,11 +695,7 @@ async fn a_copy_left_while_verifying_is_removed() {
     let (_source, backup, _) = backed_up().await;
     let target = tempfile::tempdir().expect("a directory is created");
     let data_dir = target.path().join("data");
-    fs::DirBuilder::new()
-        .mode(0o700)
-        .recursive(true)
-        .create(data_dir.join(".staged-1"))
-        .expect("a stale copy is left");
+    private_dirs(&data_dir.join(".staged-1"));
 
     Backups::new(&data_dir)
         .restore(&backup, false)
@@ -880,11 +881,7 @@ async fn restore_names_an_unfinished_restore() {
     let (_source, backup, _) = backed_up().await;
     let target = tempfile::tempdir().expect("a directory is created");
     let data_dir = target.path().join("data");
-    fs::DirBuilder::new()
-        .mode(0o700)
-        .recursive(true)
-        .create(data_dir.join(".publish-1"))
-        .expect("an unfinished restore is left");
+    private_dirs(&data_dir.join(".publish-1"));
 
     let error = Backups::new(&data_dir)
         .restore(&backup, false)
