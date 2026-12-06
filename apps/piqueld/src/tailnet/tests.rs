@@ -32,21 +32,12 @@ async fn noninteractive_commands_time_out_but_login_can_wait() {
 #[tokio::test]
 async fn certificate_expiry_is_read_from_the_local_api() {
     let certificate = {
-        use openssl::{asn1::Asn1Time, hash::MessageDigest, pkey::PKey, rsa::Rsa, x509};
-        let key = PKey::from_rsa(Rsa::generate(2048).expect("generate succeeds"))
-            .expect("from rsa succeeds");
-        let mut builder = x509::X509Builder::new().expect("the value is valid");
-        builder.set_pubkey(&key).expect("set pubkey succeeds");
-        builder
-            .set_not_before(&Asn1Time::from_unix(1_700_000_000).expect("from unix succeeds"))
-            .expect("set not before succeeds");
-        builder
-            .set_not_after(&Asn1Time::from_unix(1_800_000_000).expect("from unix succeeds"))
-            .expect("set not after succeeds");
-        builder
-            .sign(&key, MessageDigest::sha256())
-            .expect("sign succeeds");
-        String::from_utf8(builder.build().to_pem().expect("to pem succeeds"))
+        use openssl::asn1::Asn1Time;
+        let signed = crate::certificate::SelfSigned::new(
+            &Asn1Time::from_unix(1_700_000_000).expect("from unix succeeds"),
+            &Asn1Time::from_unix(1_800_000_000).expect("from unix succeeds"),
+        );
+        String::from_utf8(signed.certificate.to_pem().expect("to pem succeeds"))
             .expect("from utf8 succeeds")
     };
     let fake = FakeLocalApi::serve(&[

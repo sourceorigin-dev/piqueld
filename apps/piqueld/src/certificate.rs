@@ -48,3 +48,41 @@ impl Validity {
         })
     }
 }
+
+/// A self-signed X.509 v3 test certificate and its RSA key.
+#[cfg(test)]
+pub(crate) struct SelfSigned {
+    /// The certificate's private key.
+    pub(crate) key: openssl::pkey::PKey<openssl::pkey::Private>,
+    /// The certificate, signed by [`Self::key`].
+    pub(crate) certificate: openssl::x509::X509,
+}
+
+#[cfg(test)]
+impl SelfSigned {
+    /// A certificate valid from `not_before` to `not_after`.
+    pub(crate) fn new(
+        not_before: &openssl::asn1::Asn1TimeRef,
+        not_after: &openssl::asn1::Asn1TimeRef,
+    ) -> Self {
+        use openssl::{hash::MessageDigest, pkey::PKey, rsa::Rsa, x509::X509Builder};
+        let key = PKey::from_rsa(Rsa::generate(2048).expect("the RSA key is generated"))
+            .expect("the RSA key is a private key");
+        let mut certificate = X509Builder::new().expect("the builder is created");
+        certificate.set_version(2).expect("set version succeeds");
+        certificate.set_pubkey(&key).expect("set pubkey succeeds");
+        certificate
+            .set_not_before(not_before)
+            .expect("set not before succeeds");
+        certificate
+            .set_not_after(not_after)
+            .expect("set not after succeeds");
+        certificate
+            .sign(&key, MessageDigest::sha256())
+            .expect("sign succeeds");
+        Self {
+            key,
+            certificate: certificate.build(),
+        }
+    }
+}
