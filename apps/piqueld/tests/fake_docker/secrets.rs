@@ -244,7 +244,7 @@ impl ControllerHarness {
         );
         tokio::select! {
             result = run => panic!("the controller stopped: {result:?}"),
-            found = tokio::time::timeout(Duration::from_secs(3), self.store.wait_until(done)) => {
+            found = tokio::time::timeout(EVENTUALLY, self.store.wait_until(done)) => {
                 found.expect("the history pass finishes");
             }
         }

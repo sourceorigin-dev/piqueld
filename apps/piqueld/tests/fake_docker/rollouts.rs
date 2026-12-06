@@ -34,7 +34,7 @@ async fn assert_active_repair(docker: &FakeDocker, id: &EnvironmentId) {
     let repaired = docker.mutations.until(async || {
         docker.observe(id).await.expect("observe succeeds").services[0].replicas == 1
     });
-    tokio::time::timeout(Duration::from_secs(3), repaired)
+    tokio::time::timeout(EVENTUALLY, repaired)
         .await
         .expect("active target is repaired while candidate image pull is blocked");
 }
@@ -412,7 +412,7 @@ async fn pending_pulls_do_not_block_other_apps_and_superseded_preparation_is_dis
             .run(wake, Some(Duration::from_millis(50)), token)
             .await
     });
-    tokio::time::timeout(Duration::from_secs(3), gate.entered.notified())
+    tokio::time::timeout(EVENTUALLY, gate.entered.notified())
         .await
         .expect("pull started");
     assert_active_repair(&docker, &accepted.environment_id).await;
@@ -427,7 +427,7 @@ async fn pending_pulls_do_not_block_other_apps_and_superseded_preparation_is_dis
             .state
             == OperationState::Succeeded
     });
-    tokio::time::timeout(Duration::from_secs(3), succeeded)
+    tokio::time::timeout(EVENTUALLY, succeeded)
         .await
         .expect("unrelated application completes while slow pull is pending");
     let pending = store
@@ -456,7 +456,7 @@ async fn pending_pulls_do_not_block_other_apps_and_superseded_preparation_is_dis
             Err(piqueld_store::StoreError::NotFound)
         )
     });
-    tokio::time::timeout(Duration::from_secs(3), superseded)
+    tokio::time::timeout(EVENTUALLY, superseded)
         .await
         .expect("delete supersedes pending preparation without waiting for its pull");
     assert_eq!(docker.images.maximum.load(Ordering::SeqCst), 2);

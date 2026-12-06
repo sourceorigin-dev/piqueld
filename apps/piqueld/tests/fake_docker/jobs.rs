@@ -44,8 +44,7 @@ fn manifests_with_web_stopping_job() -> [ApplicationManifest; 2] {
 
 #[tokio::test]
 async fn job_dependencies_converge_before_migration_and_other_services() {
-    let mut harness = ControllerHarness::new().await;
-    harness.set_convergence_timeout(Duration::from_secs(3));
+    let harness = ControllerHarness::new().await;
     harness
         .docker
         .slow_services

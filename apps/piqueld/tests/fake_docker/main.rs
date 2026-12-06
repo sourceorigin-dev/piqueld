@@ -50,6 +50,11 @@ use std::{
 };
 use tokio_util::sync::CancellationToken;
 
+/// The longest a scenario waits for something that must happen, but at no
+/// particular time, such as an unrelated deployment finishing while another
+/// is blocked. A test about a deadline sets its own.
+const EVENTUALLY: Duration = Duration::from_secs(30);
+
 /// Labels of the same application that another installation owns.
 fn foreign_labels(application_id: &EnvironmentId) -> BTreeMap<String, String> {
     BTreeMap::from([
