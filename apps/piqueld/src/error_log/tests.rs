@@ -1,9 +1,14 @@
 //! Tests of the free text an error log event records apart.
 use super::FreeText;
-use crate::{api::ApplicationError, application::BoundaryError};
+use crate::{
+    api::ApplicationError,
+    application::BoundaryError,
+    tailnet::{CommandError, TailnetError},
+};
 use piqueld_core::{ErrorChain as _, ValidationError, ValidationErrors};
 use piqueld_docker::{BuildError, DockerError, command::LoggedCommand};
 use piqueld_store::StoreError;
+use std::{os::unix::process::ExitStatusExt as _, process::ExitStatus};
 
 /// A failed command's stdout that prints the stderr label reads the same in
 /// the chain as the label printed on stderr, and stays apart in `output`,
@@ -53,4 +58,19 @@ fn validation_errors_keep_each_record_apart() {
     let records = |error: &ApplicationError| format!("{:?}", FreeText::of(error).validation_errors);
     assert_ne!(records(&in_path), records(&in_message));
     assert!(records(&in_path).contains(r#"path: "spec.services[0].environment.A: `bad""#));
+}
+
+/// A failed `tailscale` command's stderr stays apart in `stderr`, found past
+/// `TailnetError`'s transparent variant.
+#[test]
+fn tailscale_stderr_stays_apart() {
+    let error = TailnetError::Command(CommandError::Failed {
+        operation: "serve".to_owned(),
+        status: ExitStatus::from_raw(256),
+        stderr: "denied\nerror=forged".to_owned(),
+    });
+    assert_eq!(
+        format!("{:?}", FreeText::of(&error).stderr),
+        r#"Some("denied\nerror=forged")"#
+    );
 }

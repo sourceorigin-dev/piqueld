@@ -34,8 +34,8 @@ secret, and say so in the reason of its
 Log an error with its causes on one line, as `error = %error.chain_line()`
 (`piqueld_core::ErrorChain`); in `apps/piqueld`, log it with
 `log_error!(WARN, error, …)`, which also records the free text the chain
-joins in its text apart, as `output` (a failed command's streams) and
-`validation_errors`. It finds them through the `Carrier` types in
+joins in its text apart, as `output` (a failed command's streams), `stderr`
+(a failed `tailscale` command's standard error) and `validation_errors`. It finds them through the `Carrier` types in
 `apps/piqueld/src/error_log`: the errors that hold them, and those that
 forward one with `#[error(transparent)]`, which hides it from `source()`.
 Each carrier enum matches every variant, so a new variant fails to compile

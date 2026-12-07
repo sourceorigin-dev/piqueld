@@ -4,6 +4,7 @@ use crate::{
     api::{ApplicationError, WebhookError},
     application::BoundaryError,
     reconcile::RollbackError,
+    tailnet::{self, TailnetError},
 };
 use piqueld_core::{ValidationError, ValidationErrors};
 use piqueld_docker::{
@@ -25,7 +26,8 @@ type Find = fn(&Link) -> Option<&dyn Carrier>;
 /// "message")`. `error` is the error itself, so a reference to one is passed
 /// as `*error`.
 /// The event records the error's [`chain_line`](piqueld_core::ErrorChain::chain_line)
-/// as `error`, and its [`FreeText`] as `output` and `validation_errors`.
+/// as `error`, and its [`FreeText`] as `output`, `stderr` and
+/// `validation_errors`.
 macro_rules! log_error {
     ($level:ident, $error:expr, $($event:tt)+) => {{
         let error = &$error;
@@ -34,6 +36,7 @@ macro_rules! log_error {
             ::tracing::Level::$level,
             error = %piqueld_core::ErrorChain::chain_line(error),
             output = free_text.output,
+            stderr = free_text.stderr,
             validation_errors = free_text.validation_errors,
             $($event)+
         )
@@ -41,12 +44,15 @@ macro_rules! log_error {
 }
 
 /// The free-text values an error's chain joins in its text, apart: a failed
-/// command's two output streams, and validation errors' records. Logged
+/// command's two output streams, or its standard error alone, and validation
+/// errors' records. Logged
 /// beside the chain, crafted text in one value can't read as another. A value
 /// the chain doesn't hold is `None`, which records no field.
 pub(crate) struct FreeText<'a> {
     /// The output streams of the chain's failed command.
     pub(crate) output: Option<DebugValue<Streams<'a>>>,
+    /// The standard error of the chain's failed command that keeps no stdout.
+    pub(crate) stderr: Option<DebugValue<&'a str>>,
     /// The records of the chain's validation errors.
     pub(crate) validation_errors: Option<DebugValue<&'a [ValidationError]>>,
 }
@@ -55,11 +61,12 @@ impl<'a> FreeText<'a> {
     /// No free text.
     const NONE: Self = Self {
         output: None,
+        stderr: None,
         validation_errors: None,
     };
 
     /// Each type that holds free text, found in a chain link.
-    const CARRIERS: [Find; 9] = [
+    const CARRIERS: [Find; 11] = [
         CommandError::found_in,
         BuildError::found_in,
         RegisterError::found_in,
@@ -69,6 +76,8 @@ impl<'a> FreeText<'a> {
         ApplicationError::found_in,
         WebhookError::found_in,
         RollbackError::found_in,
+        tailnet::CommandError::found_in,
+        TailnetError::found_in,
     ];
 
     /// The free text of `error` and its causes: the first of each value.
@@ -83,6 +92,7 @@ impl<'a> FreeText<'a> {
     fn or(self, other: Self) -> Self {
         Self {
             output: self.output.or(other.output),
+            stderr: self.stderr.or(other.stderr),
             validation_errors: self.validation_errors.or(other.validation_errors),
         }
     }
@@ -241,6 +251,54 @@ impl Carrier for RollbackError {
         match self {
             Self::Store(store) => store.free_text(),
             Self::NothingToRestore | Self::Images(_) => FreeText::NONE,
+        }
+    }
+}
+
+impl Carrier for tailnet::CommandError {
+    fn free_text(&self) -> FreeText<'_> {
+        match self {
+            Self::Failed { stderr, .. } => FreeText {
+                stderr: Some(tracing::field::debug(stderr.as_str())),
+                ..FreeText::NONE
+            },
+            Self::TimedOut { .. }
+            | Self::Spawn(_)
+            | Self::CaptureStdout
+            | Self::CaptureStderr
+            | Self::ReadOutput { .. }
+            | Self::Wait(_) => FreeText::NONE,
+        }
+    }
+}
+
+impl Carrier for TailnetError {
+    fn free_text(&self) -> FreeText<'_> {
+        match self {
+            Self::Command(command) => command.free_text(),
+            Self::LocalApi(_)
+            | Self::NotRunning { .. }
+            | Self::NoDnsName
+            | Self::Certificate(_)
+            | Self::InvalidCertificate(_)
+            | Self::BindForwarder(_)
+            | Self::ForwarderAddress(_)
+            | Self::ForwardAccepting { .. }
+            | Self::ForwardUnreachable { .. }
+            | Self::ForwardTimedOut { .. }
+            | Self::PortServed { .. }
+            | Self::Forward(_)
+            | Self::PortTakenOver { .. }
+            | Self::PrepareState { .. }
+            | Self::Login(_)
+            | Self::ExitedDuringLogin(_)
+            | Self::RemoveStaleSocket(_)
+            | Self::Start(_)
+            | Self::CaptureLogs
+            | Self::ExitedDuringStartup(_)
+            | Self::StartupTimedOut { .. }
+            | Self::Process(_)
+            | Self::Exited(_) => FreeText::NONE,
         }
     }
 }
