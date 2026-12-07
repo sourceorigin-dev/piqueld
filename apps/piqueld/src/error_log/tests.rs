@@ -69,8 +69,5 @@ fn tailscale_stderr_stays_apart() {
         status: ExitStatus::from_raw(256),
         stderr: "denied\nerror=forged".to_owned(),
     });
-    assert_eq!(
-        format!("{:?}", FreeText::of(&error).stderr),
-        r#"Some("denied\nerror=forged")"#
-    );
+    assert_eq!(FreeText::of(&error).stderr, Some("denied\nerror=forged"));
 }
