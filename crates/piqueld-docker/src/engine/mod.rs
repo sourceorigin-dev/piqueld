@@ -1,8 +1,8 @@
 //! Raw Docker Engine API requests over the engine's Unix socket, for what Bollard
 //! cannot express, and the errors they return.
 use super::{
-    Arc, BollardDocker, BollardResult, Docker, DockerError, ListNodesOptions, Path, ResourceKind,
-    ServiceSpec,
+    Arc, BollardDocker, BollardResult, Docker, DockerError, DockerTimeout, ListNodesOptions, Path,
+    ResourceKind, ServiceSpec,
 };
 use futures_util::TryStreamExt as _;
 use http_body_util::{BodyExt, Full, Limited};
@@ -19,7 +19,7 @@ const MAX_SERVICE_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 /// Pause before resubmitting a service update Docker answered out of sequence.
 const SERVICE_UPDATE_RETRY_DELAY: Duration = Duration::from_millis(250);
 /// Complete budget for one raw Engine request, from connect to last byte.
-const SERVICE_REQUEST_TIMEOUT: Duration = super::DockerTimeout::Request.duration();
+const SERVICE_REQUEST_TIMEOUT: Duration = DockerTimeout::Request.duration();
 
 /// Bollard's per-request timeout, in seconds. Bollard only bounds a request up
 /// to the response headers, which is why adapter calls additionally run under
@@ -184,7 +184,8 @@ impl BollardDocker {
             ))
     }
 
-    /// The typed Bollard client, created on first use. Bollard refuses a
+    /// The typed Bollard client, created on first use. Its requests name no
+    /// API version, so the Engine answers at its own. Bollard refuses a
     /// socket that does not exist, so until Docker creates it, every call
     /// fails as unavailable and the next one tries again.
     ///
@@ -198,22 +199,16 @@ impl BollardDocker {
             .socket
             .to_str()
             .ok_or(DockerError::Unavailable("connect to Docker Engine"))?;
-        let docker = Docker::connect_with_unix(
-            socket,
-            BOLLARD_HEADER_TIMEOUT_SECS,
-            bollard::API_DEFAULT_VERSION,
-        )
-        .map_err(|error| DockerError::unavailable("connect to Docker Engine", error))?;
+        let docker = Docker::connect_with_host(&format!("unix://{socket}"))
+            .map_err(|error| DockerError::unavailable("connect to Docker Engine", error))?
+            .with_timeout(Duration::from_secs(BOLLARD_HEADER_TIMEOUT_SECS));
         Ok(self.docker.get_or_init(|| docker))
     }
 
-    /// Performs one raw service request through Docker's Unix socket.
-    ///
-    /// Bollard's service model uses a different health-check key spelling than
-    /// the Swarm API. Keeping the request and response bytes here lets the
-    /// adapter translate that key and inspect Docker's exact update error:
-    /// `spec` (if any) is serialized with `HealthCheck` renamed to `Healthcheck`,
-    /// then sent by [`Self::engine_request`].
+    /// Performs one raw service request through Docker's Unix socket, keeping
+    /// the response bytes so the adapter can inspect Docker's exact update
+    /// error: `spec` (if any) is serialized as the body and sent by
+    /// [`Self::engine_request`].
     async fn service_request(
         &self,
         method: Method,
@@ -221,14 +216,9 @@ impl BollardDocker {
         spec: Option<&ServiceSpec>,
     ) -> Result<Vec<u8>, WireError> {
         let body = match spec {
-            Some(spec) => serde_json::to_value(spec)
-                .and_then(|mut value| {
-                    Self::rename_swarm_healthcheck(&mut value, "HealthCheck", "Healthcheck");
-                    serde_json::to_vec(&value)
-                })
-                .map_err(|source| {
-                    DockerError::request("serialize service specification", source)
-                })?,
+            Some(spec) => serde_json::to_vec(spec).map_err(|source| {
+                DockerError::request("serialize service specification", source)
+            })?,
             None => Vec::new(),
         };
         self.engine_request(method, path, body).await
@@ -243,6 +233,7 @@ impl BollardDocker {
         body: Vec<u8>,
     ) -> Result<Vec<u8>, WireError> {
         self.engine_exchange(
+            DockerTimeout::Request,
             method,
             path,
             body,
@@ -251,19 +242,24 @@ impl BollardDocker {
         .await
     }
 
-    /// Lists `T`s with a raw `GET` of `path`, decoding the JSON array as it
-    /// arrives. Fields `T` leaves out, such as config payloads or service
-    /// environments, are skipped rather than held, so a listing needs no
-    /// size bound: memory follows the largest `T`, not the whole response.
-    pub(super) async fn engine_list<T: serde::de::DeserializeOwned + Send + 'static>(
+    /// Reads a `T` with a raw `GET` of `path` within `budget`, decoding the
+    /// JSON as it arrives. Fields `T` leaves out, such as config payloads or
+    /// service environments, are skipped rather than held, so the response
+    /// needs no size bound: memory follows what `T` keeps, not the whole
+    /// response.
+    pub(super) async fn engine_decode<T>(
         &self,
+        budget: DockerTimeout,
         path: &str,
-    ) -> Result<Vec<T>, WireError> {
-        self.engine_exchange(Method::GET, path, Vec::new(), async |response| {
+    ) -> Result<T, WireError>
+    where
+        T: serde::de::DeserializeOwned + Default + Send + 'static,
+    {
+        self.engine_exchange(budget, Method::GET, path, Vec::new(), async |response| {
             if !response.status().is_success() {
                 return Self::read_response::<MAX_SERVICE_RESPONSE_BYTES>(response)
                     .await
-                    .map(|_| Vec::new());
+                    .map(|_| T::default());
             }
             let data = http_body_util::BodyStream::new(response.into_body())
                 .try_filter_map(|frame| std::future::ready(Ok(frame.into_data().ok())))
@@ -275,8 +271,8 @@ impl BollardDocker {
                 serde_json::from_reader(std::io::BufReader::new(reader))
             })
             .await
-            .map_err(|source| DockerError::request("decode Docker listing", source))?;
-            Ok(decoded.map_err(|source| DockerError::request("decode Docker listing", source))?)
+            .map_err(|source| DockerError::request("decode Docker response", source))?;
+            Ok(decoded.map_err(|source| DockerError::request("decode Docker response", source))?)
         })
         .await
     }
@@ -289,16 +285,17 @@ impl BollardDocker {
     /// 2. Send one `Connection: close` request and pass the response to
     ///    `read`.
     ///
-    /// All steps share one [`SERVICE_REQUEST_TIMEOUT`] deadline; elapsed
-    /// deadlines surface as unavailability.
+    /// All steps share one `budget` deadline; elapsed deadlines surface as
+    /// unavailability.
     pub(super) async fn engine_exchange<T>(
         &self,
+        budget: DockerTimeout,
         method: Method,
         path: &str,
         body: Vec<u8>,
         read: impl AsyncFnOnce(hyper::Response<hyper::body::Incoming>) -> Result<T, WireError>,
     ) -> Result<T, WireError> {
-        let deadline = tokio::time::Instant::now() + SERVICE_REQUEST_TIMEOUT;
+        let deadline = tokio::time::Instant::now() + budget.duration();
         let connect = "connect to Docker Engine";
         let stream = tokio::time::timeout_at(deadline, UnixStream::connect(self.socket.as_ref()))
             .await
@@ -379,8 +376,7 @@ impl BollardDocker {
         }
     }
 
-    /// Inspects the complete service representation, restoring Bollard's
-    /// typed health-check field after Docker's `Healthcheck` response key.
+    /// Inspects the complete service representation.
     ///
     /// Returns `None` when the service no longer exists.
     pub(super) async fn inspect_service_wire(
@@ -395,10 +391,7 @@ impl BollardDocker {
             Err(error) if error.is_not_found() => return Ok(None),
             Err(error) => return Err(error.sanitized("inspect service")),
         };
-        let mut value: serde_json::Value = serde_json::from_slice(&bytes)
-            .map_err(|source| DockerError::request("decode service response", source))?;
-        Self::rename_swarm_healthcheck(&mut value, "Healthcheck", "HealthCheck");
-        serde_json::from_value(value)
+        serde_json::from_slice(&bytes)
             .map(Some)
             .map_err(|source| DockerError::request("decode service response", source))
     }
@@ -509,33 +502,6 @@ impl BollardDocker {
                 .is_some_and(|message| {
                     message == "rpc error: code = Unknown desc = update out of sequence"
                 })
-    }
-
-    /// Renames the health-check key in either a service spec or a service response.
-    ///
-    /// Accepts a bare spec or a service object with a `Spec` field; values
-    /// without a container spec are left untouched.
-    ///
-    /// ```text
-    /// {"TaskTemplate":{"ContainerSpec":{"HealthCheck":…}}}
-    ///   → {"TaskTemplate":{"ContainerSpec":{"Healthcheck":…}}}
-    /// ```
-    fn rename_swarm_healthcheck(value: &mut serde_json::Value, from: &str, to: &str) {
-        let spec = if let Some(spec) = value.get_mut("Spec") {
-            spec
-        } else {
-            value
-        };
-        let Some(container) = spec
-            .get_mut("TaskTemplate")
-            .and_then(|task| task.get_mut("ContainerSpec"))
-            .and_then(serde_json::Value::as_object_mut)
-        else {
-            return;
-        };
-        if let Some(healthcheck) = container.remove(from) {
-            container.insert(to.to_owned(), healthcheck);
-        }
     }
 
     /// Fetches the local nodes and rejects anything other than one ready,

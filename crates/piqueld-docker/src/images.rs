@@ -49,7 +49,10 @@ impl BollardDocker {
     ) -> Result<(), DockerError> {
         let Some(image) = self
             .client()?
-            .inspect_image(id.as_str())
+            .inspect_image(
+                id.as_str(),
+                None::<bollard::query_parameters::InspectImageOptions>,
+            )
             .await
             .found()
             .or_request("inspect image")?

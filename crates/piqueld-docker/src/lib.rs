@@ -8,12 +8,11 @@ use async_trait::async_trait;
 use bollard::{
     Docker,
     models::{
-        HealthConfig, Ipam, Limit, Mount, MountTypeEnum, NetworkAttachmentConfig,
-        NetworkCreateRequest, ServiceSpec, ServiceSpecMode, ServiceSpecModeReplicated,
-        ServiceSpecUpdateConfig, ServiceSpecUpdateConfigFailureActionEnum,
-        ServiceSpecUpdateConfigOrderEnum, SwarmInitRequest, TaskSpec, TaskSpecContainerSpec,
-        TaskSpecResources, TaskSpecRestartPolicy, TaskSpecRestartPolicyConditionEnum,
-        VolumeCreateOptions,
+        HealthConfig, Ipam, Limit, Mount, MountType, NetworkAttachmentConfig, NetworkCreateRequest,
+        ServiceSpec, ServiceSpecMode, ServiceSpecModeReplicated, ServiceSpecUpdateConfig,
+        ServiceSpecUpdateConfigFailureActionEnum, ServiceSpecUpdateConfigOrderEnum,
+        SwarmInitRequest, TaskSpec, TaskSpecContainerSpec, TaskSpecResources,
+        TaskSpecRestartPolicy, TaskSpecRestartPolicyConditionEnum, VolumeCreateRequest,
     },
     query_parameters::{
         CreateImageOptionsBuilder, InspectContainerOptionsBuilder, InspectNetworkOptions,
