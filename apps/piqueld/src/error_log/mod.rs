@@ -45,14 +45,14 @@ macro_rules! log_error {
 
 /// The free-text values an error's chain joins in its text, apart: a failed
 /// command's two output streams, or its standard error alone, and validation
-/// errors' records. Logged
-/// beside the chain, crafted text in one value can't read as another. A value
-/// the chain doesn't hold is `None`, which records no field.
+/// errors' records. Logged beside the chain, crafted text in one value can't
+/// read as another. A value the chain doesn't hold is `None`, which records
+/// no field.
 pub(crate) struct FreeText<'a> {
     /// The output streams of the chain's failed command.
     pub(crate) output: Option<DebugValue<Streams<'a>>>,
     /// The standard error of the chain's failed command that keeps no stdout.
-    pub(crate) stderr: Option<DebugValue<&'a str>>,
+    pub(crate) stderr: Option<&'a str>,
     /// The records of the chain's validation errors.
     pub(crate) validation_errors: Option<DebugValue<&'a [ValidationError]>>,
 }
@@ -259,7 +259,7 @@ impl Carrier for tailnet::CommandError {
     fn free_text(&self) -> FreeText<'_> {
         match self {
             Self::Failed { stderr, .. } => FreeText {
-                stderr: Some(tracing::field::debug(stderr.as_str())),
+                stderr: Some(stderr),
                 ..FreeText::NONE
             },
             Self::TimedOut { .. }
