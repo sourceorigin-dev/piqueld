@@ -142,10 +142,9 @@ publish *ARGS:
 dist:
     @cargo xtask dist
 
-# Releases the workspace version from the latest main: publishes the crates,
-# tags the commit, from which CI creates its GitHub release, and closes its
-# milestone; see docs/dev/releasing.md. `--dry-run` runs the checks and
-# `cargo publish --dry-run`, and only prints the other steps.
+# Releases a version from the latest main, by default the next minor one, such
+# as `just release 0.2.1`, from its version pull request to its tag; see
+# docs/dev/releasing.md. `--dry-run` packages the crates and prints the rest.
 [positional-arguments]
 release *ARGS:
     @cargo xtask release "$@"
