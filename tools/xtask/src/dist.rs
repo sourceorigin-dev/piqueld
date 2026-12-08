@@ -198,15 +198,8 @@ impl Workspace {
     fn release_version(&self, channel: Option<Channel>, committed_at: &str) -> Result<String> {
         let version = self.version()?;
         if channel != Some(Channel::Nightly) {
-            return Ok(version);
+            return Ok(version.to_string());
         }
-        let mut parts = version.splitn(3, '.');
-        let (Some(major), Some(minor)) = (parts.next(), parts.next()) else {
-            anyhow::bail!("the workspace version {version} isn't major.minor.patch");
-        };
-        let minor: u64 = minor
-            .parse()
-            .with_context(|| format!("parse the minor version of {version}"))?;
         let output = Command::new("date")
             .args([
                 "--utc",
@@ -216,6 +209,6 @@ impl Workspace {
             .output()
             .context("run date")?;
         let time = checked_stdout("date", output)?;
-        Ok(format!("{major}.{}.0-nightly.{time}", minor + 1))
+        Ok(format!("{}-nightly.{time}", version.next_minor()))
     }
 }

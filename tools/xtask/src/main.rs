@@ -21,6 +21,7 @@ mod metadata;
 mod playwright;
 mod process;
 mod publish;
+mod release;
 mod standard;
 
 use std::path::{Path, PathBuf};
@@ -106,11 +107,15 @@ enum Task {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
-    /// Release the workspace version from the latest main: publish the
-    /// crates, tag the commit, whose release workflow creates its GitHub
-    /// release, and close its milestone.
+    /// Release a version from the latest main: set it through a pull request
+    /// the merge queue merges, unless main has it, run the release checks on
+    /// the merge commit, then publish the crates, tag the commit, whose
+    /// release workflow creates its GitHub release, and close its milestone.
     Release {
-        /// Run the checks and `cargo publish --dry-run`, and only print the
+        /// The version to release, such as `0.2.1`; by default, the workspace
+        /// version if it isn't released yet, else the next minor version.
+        version: Option<release::ReleaseVersion>,
+        /// Package the crates without uploading them, and only print the
         /// other steps.
         #[arg(long)]
         dry_run: bool,
@@ -138,7 +143,7 @@ async fn main() -> Result<ExitCode> {
         Task::Coverage { args } => workspace.coverage(&args),
         Task::Dist => workspace.dist(),
         Task::Publish { args } => workspace.publish(&args),
-        Task::Release { dry_run } => workspace.release(dry_run),
+        Task::Release { version, dry_run } => workspace.release(version, dry_run).await,
     }
 }
 
@@ -221,13 +226,13 @@ impl Workspace {
     }
 
     /// The workspace version, which every crate shares, such as `0.1.0`.
-    fn version(&self) -> Result<String> {
+    fn version(&self) -> Result<release::ReleaseVersion> {
         let package_id = self.daemon_package_id()?;
-        Ok(package_id
+        package_id
             .rsplit(['#', '@'])
             .next()
             .with_context(|| format!("no version in the package ID {package_id}"))?
-            .to_owned())
+            .parse()
     }
 
     /// Every checkout of the repository, the main one first.

@@ -4,7 +4,7 @@ A release publishes the daemon, `piquelctl` and `piqueld-client` to
 [crates.io](https://crates.io/crates/piqueld), with the workspace crates they
 depend on, then tags the commit. CI then creates the GitHub release, with the static
 binaries the [install script](../user/getting-started/install.md#install-with-the-script)
-installs. A maintainer runs it with `just release`.
+installs. A maintainer runs it with one command, `just release`.
 
 ## Versions
 
@@ -199,62 +199,50 @@ and the [GitHub CLI](https://cli.github.com) signed in to the repository.
 
 ## Release a version
 
-1. Open a pull request that sets the new version in the root `Cargo.toml`:
-   `version` under `[workspace.package]`, and the `version` of each internal
-   dependency under `[workspace.dependencies]`. Then run
-   `cargo update --workspace` to update `Cargo.lock`. The Nix packages read the
-   version from `Cargo.toml`. Set the same version, and the month you
-   release it in, in the footer of
+From `main`, with a clean working tree:
+
+```console
+git switch main && git pull
+just release
+```
+
+That releases the next minor version, such as 0.3.0 after 0.2.x, the version
+the nightlies already name. Name another version, such as a patch release,
+with `just release 0.2.1`. When `main` already has a version that isn't
+released, a bare `just release` releases that one. To see what it would do
+first, run `just release --dry-run`, which packages and builds each crate
+without uploading it, and prints the other steps.
+
+It runs every step, skipping each it finds done, so after a failure before
+publishing, fix the cause and run the same command again (see
+[Troubleshooting](#troubleshooting) for later ones):
+
+1. Unless `main` has the version, it opens a pull request from
+   `release/v<version>` that sets it: `version` under `[workspace.package]` and
+   under each internal dependency in the root `Cargo.toml`, `Cargo.lock`, and
+   the footer of
    [`apps/site/index.html`](https://github.com/sourceorigin-dev/piqueld/blob/main/apps/site/index.html),
-   which <https://piqueld.dev> shows.
-2. Merge it, and check out the merge commit:
+   which <https://piqueld.dev> shows, with the month. The Nix packages read the
+   version from `Cargo.toml`. It adds the pull request to the merge queue,
+   waits for it to merge, and pulls the merge commit.
+2. It waits for the [release checks](validation.md#release-checks) on that
+   commit to pass: the run that pushing the version started, or one it starts
+   when there is none, unless one passed there already. If `main` moves on
+   before they pass, which cancels them, it stops: pull and run it again to
+   release `main`'s latest commit.
+3. It publishes the crates in dependency order, which takes several minutes,
+   tags the commit `v<version>`, and pushes the tag. Last, it closes the
+   GitHub milestone of the minor version, such as `v0.2` for 0.2.0. A patch
+   release finds it already closed.
 
-   ```console
-   git switch main && git pull
-   ```
-
-   Run the [release checks](validation.md#release-checks) on it, and wait for
-   them to pass. `gh run watch` asks which run to watch; give the new run a few
-   seconds to appear, then pick it:
-
-   ```console
-   gh workflow run release-checks.yml --ref main
-   gh run watch --exit-status
-   ```
-
-   They check the commit at the tip of `main`, which `just release` tags. If
-   another pull request merges before you release, pull and run them again.
-
-3. Check the release without changing anything:
-
-   ```console
-   just release --dry-run
-   ```
-
-   It runs every check below, and packages and builds each crate without
-   uploading it, then prints the commands the other steps would run.
-4. Release it:
-
-   ```console
-   just release
-   ```
-
-   It checks that piqueld.dev's footer names the version, that you are on the
-   latest `main` with a clean working tree, and that the version isn't
-   released yet. It then publishes the crates in
-   dependency order, which takes several minutes, tags the commit
-   `v<version>`, and pushes the tag. Last, it closes the GitHub milestone of
-   the minor version, such as `v0.2` for 0.2.0. A patch release finds it
-   already closed.
-
-5. Wait for the tag's
-   [release workflow](https://github.com/sourceorigin-dev/piqueld/actions/workflows/release.yml)
-   to build the release binaries and create the GitHub release, which takes
-   about as long as the `install` job of the release checks. It then makes the
-   version the stable [channel's](#channels) newest build. If that last step
-   fails, rerun the workflow: it keeps the published release and only moves
-   the channel's pointers. For a release that breaks existing setups, then
-   edit the release on GitHub to say how to upgrade.
+The tag starts the
+[release workflow](https://github.com/sourceorigin-dev/piqueld/actions/workflows/release.yml),
+which builds the release binaries and creates the GitHub release, in about as
+long as the `install` job of the release checks. It then makes the version the
+stable [channel's](#channels) newest build. If that last step fails, rerun the
+workflow: it keeps the published release and only moves the channel's
+pointers. For a release that breaks existing setups, then edit the release on
+GitHub to say how to upgrade.
 
 ## Check that it works
 
