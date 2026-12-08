@@ -145,7 +145,7 @@ impl Workspace {
         let root = self.root();
         let commit = Self::git(root, &["rev-parse", "HEAD"])?;
         let committed_at = Self::git(root, &["log", "-1", "--format=%ct", "HEAD"])?;
-        let number = self.version()?;
+        let number = self.release_version(channel, &committed_at)?;
         let mut cargo = self.cargo();
         cargo.env_remove("PIQUELD_BUILD_CHANNEL");
         if let Some(channel) = channel {
@@ -179,5 +179,35 @@ impl Workspace {
             archive.write_feed(channel, version, sha256)?;
         }
         Ok(ExitCode::SUCCESS)
+    }
+
+    /// The version a build on `channel` from a commit made at `committed_at`,
+    /// in Unix seconds, gets: the workspace version, or for a nightly, the
+    /// next minor version with the commit's UTC time, such as
+    /// `0.3.0-nightly.20261125T143012` after 0.2.x. That sorts after every 0.2
+    /// release and before 0.3.0, and names one commit, so a day can have
+    /// several nightlies.
+    fn release_version(&self, channel: Option<Channel>, committed_at: &str) -> Result<String> {
+        let version = self.version()?;
+        if channel != Some(Channel::Nightly) {
+            return Ok(version);
+        }
+        let mut parts = version.splitn(3, '.');
+        let (Some(major), Some(minor)) = (parts.next(), parts.next()) else {
+            anyhow::bail!("the workspace version {version} isn't major.minor.patch");
+        };
+        let minor: u64 = minor
+            .parse()
+            .with_context(|| format!("parse the minor version of {version}"))?;
+        let output = Command::new("date")
+            .args([
+                "--utc",
+                &format!("--date=@{committed_at}"),
+                "+%Y%m%dT%H%M%S",
+            ])
+            .output()
+            .context("run date")?;
+        let time = checked_stdout("date", output)?;
+        Ok(format!("{major}.{}.0-nightly.{time}", minor + 1))
     }
 }

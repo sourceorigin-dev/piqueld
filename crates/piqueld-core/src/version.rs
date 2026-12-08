@@ -28,7 +28,7 @@ string_enum! {
 /// build stamped it.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct Version {
-    /// Its version, such as `0.3.0`, or `0.4.0-nightly.20261125` for a
+    /// Its version, such as `0.3.0`, or `0.4.0-nightly.20261125T143012` for a
     /// nightly.
     pub number: String,
     /// The Git commit it was built from; absent from builds that weren't

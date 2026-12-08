@@ -150,6 +150,9 @@ dist:
 release *ARGS:
     @cargo xtask release "$@"
 
+nightly:
+    @gh workflow run release-checks.yml --ref main -f nightly=true
+
 # Type-checks the dashboard and client for wasm32.
 ui-check:
     @cargo check --locked --target wasm32-unknown-unknown --package piqueld-client --package piqueld-ui

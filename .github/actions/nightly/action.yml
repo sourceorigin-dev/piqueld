@@ -1,0 +1,90 @@
+# Publishes the nightly in target/dist, which `cargo xtask dist` built with
+# PIQUELD_BUILD_CHANNEL=nightly at `commit`, unless the channel already has
+# that commit or a newer one: attests it, creates its GitHub prerelease, makes
+# it the channel's newest (.github/actions/channel), and deletes nightlies
+# older than two weeks but the newest. Needs `contents: write`, `id-token:
+# write` and `attestations: write`. See docs/dev/releasing.md#channels.
+
+name: Publish a nightly
+description: Publishes the nightly build in target/dist on the nightly channel.
+
+inputs:
+  commit:
+    description: The commit the build in target/dist was made from.
+    required: true
+  token:
+    description: A token that can write the repository's releases, tags and branches.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # Reads the feed through the API, which raw.githubusercontent.com caches.
+    - id: feed
+      shell: bash
+      env:
+        COMMIT: ${{ inputs.commit }}
+        GH_TOKEN: ${{ inputs.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        set -euo pipefail
+        if gh api --header 'Accept: application/vnd.github.raw+json' \
+          "repos/$GH_REPO/contents/nightly.json?ref=channels" >feed.json 2>feed.err; then
+          at=$(jq -er .version.committed_at_ms feed.json) current="v$(jq -er .version.number feed.json)"
+        elif grep -q 'HTTP 404' feed.err; then
+          at=0 current=''
+        else
+          echo "::error::reading the nightly feed failed: $(cat feed.err)"
+          exit 1
+        fi
+        if [ "$at" -ge "$(jq -r .version.committed_at_ms target/dist/nightly.json)" ]; then
+          echo "The nightly channel already has $(jq -r .version.commit feed.json), no older than $COMMIT."
+          echo "skip=true" >>"$GITHUB_OUTPUT"
+        else
+          current="v$(jq -r .version.number target/dist/nightly.json)"
+        fi
+        echo "current=$current" >>"$GITHUB_OUTPUT"
+    - if: steps.feed.outputs.skip != 'true'
+      uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      with:
+        subject-path: target/dist/*
+    # A draft a failed run left is replaced; a published release is kept, as
+    # its files can't change, and the channel action reads its checksums.
+    - if: steps.feed.outputs.skip != 'true'
+      shell: bash
+      env:
+        COMMIT: ${{ inputs.commit }}
+        GH_TOKEN: ${{ inputs.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        set -euo pipefail
+        tag="v$(jq -r .version.number target/dist/nightly.json)"
+        if [ "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then
+          gh release delete "$tag" --yes --cleanup-tag
+        fi
+        if gh release view "$tag" >/dev/null 2>&1; then
+          echo "$tag is already published"
+        else
+          gh release create "$tag" --target "$COMMIT" --prerelease --latest=false \
+            --title "piqueld ${tag#v}" --generate-notes \
+            target/dist/*.tar.gz target/dist/SHA256SUMS
+        fi
+    - if: steps.feed.outputs.skip != 'true'
+      uses: ./.github/actions/channel
+      with:
+        channel: nightly
+        token: ${{ inputs.token }}
+    - shell: bash
+      env:
+        CURRENT: ${{ steps.feed.outputs.current }}
+        GH_TOKEN: ${{ inputs.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        set -euo pipefail
+        cutoff=$(date --utc --date '14 days ago' +%Y-%m-%dT%H:%M:%SZ)
+        gh release list --limit 200 --json tagName,isPrerelease,publishedAt \
+          --jq ".[] | select(.isPrerelease and (.tagName | contains(\"-nightly.\"))
+            and .tagName != \"$CURRENT\" and .publishedAt < \"$cutoff\") | .tagName" |
+          while read -r tag; do
+            gh release delete "$tag" --yes --cleanup-tag || echo "::warning::couldn't delete $tag"
+          done

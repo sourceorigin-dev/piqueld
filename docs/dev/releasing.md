@@ -90,8 +90,8 @@ that commit was made, which `piquelctl status` shows. The dashboard shows the
 version and the commit.
 `piqueld_core::version` reads them at compile time from `PIQUELD_BUILD_*`
 variables: `cargo xtask dist` and the Nix packages set the commit, and
-`cargo xtask dist` passes on `PIQUELD_BUILD_CHANNEL`, the channel. A build
-without them, such as
+`cargo xtask dist` passes on `PIQUELD_BUILD_CHANNEL`, the channel, and sets a
+nightly's version. A build without them, such as
 `cargo install` or a development build, knows only its version.
 
 `just dist`, which runs `cargo xtask dist`, builds them into `target/dist`. It
@@ -113,7 +113,7 @@ reads the archive from `PIQUELD_RELEASE_URL` there, instead of the release.
 
 The release workflow,
 [`.github/workflows/release.yml`](https://github.com/sourceorigin-dev/piqueld/blob/main/.github/workflows/release.yml),
-runs on each `v<version>` tag. It builds the archive with `cargo xtask dist`,
+runs on each `v<version>` tag but a nightly's. It builds the archive with `cargo xtask dist`,
 with `PIQUELD_BUILD_CHANNEL=stable`, and creates the GitHub release with it,
 with notes listing the pull requests merged since the previous stable
 release. The release is published only once its files are uploaded,
@@ -122,22 +122,45 @@ published release afterwards, so the repository can make releases immutable.
 
 ## Channels
 
-An installation follows a release channel, whose newest build it checks for:
-**stable**, the versions a maintainer releases, as below.
+An installation follows one of two release channels:
+
+- **Stable**: the versions a maintainer releases, as below.
+- **Nightly**: `main`, built every night, and whenever a maintainer asks. Its
+  version is the next minor version's, with the commit's UTC time, such as
+  `0.3.0-nightly.20261125T143012` after 0.2.x, which sorts after every 0.2
+  release and before 0.3.0. Nightlies aren't published to crates.io.
+
+The nightly run of the [release checks](validation.md#release-checks), at
+midnight UTC, publishes the nightly once its checks pass: its `install` job
+builds the archive with `cargo xtask dist`, with
+`PIQUELD_BUILD_CHANNEL=nightly`, and installs it, then its `nightly` job
+publishes that archive as a GitHub prerelease tagged `v<version>`, through
+[`.github/actions/nightly`](https://github.com/sourceorigin-dev/piqueld/blob/main/.github/actions/nightly/action.yml).
+It skips a commit no newer than the one the channel has, and deletes nightlies
+older than two weeks but the newest. Each commit has its own version, so a
+day can have several nightlies. A run that failed after publishing its
+release keeps it, as published releases don't change, and a later run of the
+same commit only moves the channel's pointers. To publish main's latest commit
+now, such as after fixing a failed night:
+
+```console
+just nightly
+```
 
 Each channel has two pointers to its newest build, which the workflow that
 publishes a build moves, through
 [`.github/actions/channel`](https://github.com/sourceorigin-dev/piqueld/blob/main/.github/actions/channel/action.yml):
 
-- Its **tag**, `stable`, which [NixOS
+- Its **tag**, `stable` or `nightly`, which [NixOS
   flakes](../user/reference/nixos.md#follow-a-channel) follow. Tags, not
   branches: GitHub refuses the workflow's token a branch update whose commits
   change workflows. The token can't move a tag across such commits either,
   so the action deletes the tag and creates it again: if creating it fails,
   the channel has no tag until a run succeeds. They move, so fetch them with
   `git fetch --tags --force`.
-- Its **feed**, `stable.json` on the orphan `channels` branch, at
-  `https://raw.githubusercontent.com/sourceorigin-dev/piqueld/channels/stable.json`
+- Its **feed**, `stable.json` or `nightly.json` on the orphan `channels`
+  branch, such as
+  `https://raw.githubusercontent.com/sourceorigin-dev/piqueld/channels/nightly.json`
   (`piqueld_core::version::FEEDS_URL`). `cargo xtask dist` writes it for the
   channel `PIQUELD_BUILD_CHANNEL` names: the build's version, commit, commit
   time and channel, its release page, and its archive's URL. The action adds
@@ -147,8 +170,10 @@ publishes a build moves, through
   as of an old release's workflow, moves neither pointer. Feeds live on a branch, not on a release, as a
   release's files can't change once releases are immutable.
 
-A channel has neither pointer until its first build is published: the first
-release after 0.1.0.
+The nightlies are prereleases, so the latest release, which the install script
+installs, is always a stable one. A channel has neither pointer until its
+first build is published: the first nightly after this was set up, and the
+first release after 0.1.0.
 
 ## Set up publishing
 
