@@ -34,7 +34,7 @@ macro_rules! log_error {
         let free_text = $crate::error_log::FreeText::of(error);
         ::tracing::event!(
             ::tracing::Level::$level,
-            error = %piqueld_core::ErrorChain::chain_line(error),
+            error = %piqueld_core::ErrorChain::chain_line(&error),
             output = free_text.output,
             stderr = free_text.stderr,
             validation_errors = free_text.validation_errors,

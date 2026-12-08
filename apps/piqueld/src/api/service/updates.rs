@@ -74,7 +74,7 @@ impl Updates {
     }
 
     /// How this binary was installed, from where it runs: the Nix store, a
-    /// build directory of the install script's, `/usr/local/lib/piqueld`, a
+    /// build directory of the install script's (`crate::updater::Layout`), a
     /// binary an older script copied to `/usr/local/bin`, or elsewhere.
     fn install_method() -> InstallMethod {
         match std::env::current_exe() {

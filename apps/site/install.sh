@@ -11,8 +11,8 @@
 # /etc/piqueld/config.toml unless it exists, installs and (re)starts the
 # piqueld systemd service, and offers to add you to the piqueld group, so that
 # you run piquelctl without sudo. The steps that need root run with sudo, and
-# print their command first. Running it again updates piqueld, keeping its
-# configuration and data. See
+# print their command first. Afterwards, `sudo piqueld update` updates piqueld;
+# running the script again works too, keeping its configuration and data. See
 # https://docs.piqueld.dev/user/getting-started/install.html.
 #
 # Options:
@@ -40,7 +40,8 @@ export PATH
 repository=https://github.com/sourceorigin-dev/piqueld
 prefix=/usr/local/bin
 man=/usr/local/share/man
-# Each build's directory, and the `current` and `previous` links to them.
+# Each build's directory, and the `current` and `previous` links to them,
+# which `piqueld update` maintains.
 builds=/usr/local/lib/piqueld
 config=/etc/piqueld/config.toml
 unit=/etc/systemd/system/piqueld.service
@@ -276,9 +277,9 @@ main() {
     if [ -e "$files/piqueld.8" ]; then
         as_root install -m 0644 "$files/piqueld.8" "$files/piquelctl.1" "$builds/$version/"
     fi
-    # The build this replaces, kept as `previous`: the current one, or the
-    # binaries older versions of this script copied to $prefix, kept as a
-    # build of their version.
+    # The build this replaces, which `piqueld update rollback` returns to:
+    # the current one, or the binaries older versions of this script copied
+    # to $prefix, kept as a build of their version.
     current=$(readlink "$builds/current" 2>/dev/null || true)
     if [ -z "$current" ] && [ -f "$prefix/piqueld" ] && [ ! -L "$prefix/piqueld" ]; then
         current=$("$prefix/piqueld" --version | sed -n 's/^piqueld //p')

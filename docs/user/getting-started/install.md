@@ -96,16 +96,21 @@ Then keep the dashboard on localhost, or
 
 ### Update piqueld
 
-piqueld tells you when an update is out; see
-[updating piqueld](../operations/updates.md). Run the script again: it shows
-the version you have and the one it installs, then installs the latest
-release, or `PIQUELD_VERSION`, as a new build, and restarts the daemon on it.
-It keeps the build it replaces, your configuration and the data in
-`/var/lib/piqueld`. On the nightly channel, pass `--channel nightly` again:
-without it, the script installs the latest stable release, which is older
-than your nightly and can't read its database.
+piqueld tells you when an update is out. Install it on the host, which
+restarts the daemon on it, and `sudo piqueld update rollback` goes back; see
+[updating piqueld](../operations/updates.md):
 
-The script replaces the service's unit, so keep your changes to the service in
+```console
+sudo piqueld update
+```
+
+Running the script again also updates piqueld, to the latest release, or
+`PIQUELD_VERSION`. On the nightly channel, pass `--channel nightly` again:
+without it, the script installs the latest stable release, which is older
+than your nightly and can't read its database. Both keep the build they
+replace, your configuration and the data in `/var/lib/piqueld`.
+
+Both replace the service's unit, so keep your changes to the service in
 a drop-in, as [passing files to the daemon](#pass-files-to-the-daemon) does.
 Before 1.0, a minor release such as 0.2.0 may need changes to your
 configuration: read its release notes before you update.
