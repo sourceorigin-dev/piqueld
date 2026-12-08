@@ -20,8 +20,9 @@ An installation follows one of two release channels:
 
 A new installation follows the channel its build was published on, or
 stable. The channel is the [daemon setting](settings.md)
-[`updates.channel`](../reference/daemon-settings.md). Change it on the
-dashboard's **Settings** page, or with `piquelctl`:
+[`updates.channel`](../reference/daemon-settings.md). On the dashboard, open
+**Daemon status**, then choose the channel in the **Updates** panel, or change
+it on **Settings**. With `piquelctl`:
 
 ```console
 piquelctl settings set updates.channel nightly
@@ -53,14 +54,16 @@ tag with the piqueld input, and pin the same channel in the module:
 
 ## See whether an update is out
 
-piqueld checks its channel every six hours. When a newer build is out,
+piqueld checks its channel every six hours. When a newer build is out, the
+dashboard's sidebar shows **Update available** and its version, and
 destinations receiving the **Updates** [notification category](notifications.md)
 get one notification for it, and a reminder if it is still the newest once
 piqueld's [history](history.md) no longer holds the first.
 
-`piquelctl update check` checks at once, and shows the version you run, the
+The **Updates** panel on **Daemon status** shows the version you run, the
 newest build on your channel with its release notes, when piqueld last
-checked, and how to install the update:
+checked, and how to install the update. Select **Check now** to check at
+once. With `piquelctl`:
 
 ```console
 piquelctl update check
@@ -82,7 +85,7 @@ they are [`GET /api/v1/system/updates`](../reference/api.md) and `POST
 
 Read the release notes first: before 1.0, a minor version such as 0.3.0 may
 need changes to your configuration. Then install it the way you installed
-piqueld:
+piqueld, as the panel and `piquelctl` say:
 
 - With the install script, run it for the build piqueld names, with
   `PIQUELD_VERSION`. Without it, the script installs the newest stable
@@ -101,12 +104,13 @@ Before a new version updates the database, the daemon backs up its data; see
 
 ## Troubleshooting
 
-- **The last check failed.** `piquelctl update status` says why, and
-  `piquelctl update check` exits with an error. piqueld tries again ten
-  minutes later, then less often while it keeps failing. piqueld reads the channel's feed from GitHub, at
+- **The last check failed.** The panel and `piquelctl update status` say why,
+  and `piquelctl update check` exits with an error. piqueld tries again ten
+  minutes later, then less often while it keeps failing. piqueld reads the
+  channel's feed from GitHub, at
   [`updates.feed_url`](../reference/configuration-settings.md); allow the host
   to reach `raw.githubusercontent.com` over HTTPS, or point it at a mirror.
 - **You want no checks**, such as on a host without internet access. Turn off
   the daemon setting `updates.check`, on **Settings** or with
-  `piquelctl settings set updates.check false`. `piquelctl update check` still
-  checks on request.
+  `piquelctl settings set updates.check false`. **Check now** and
+  `piquelctl update check` still check on request.
