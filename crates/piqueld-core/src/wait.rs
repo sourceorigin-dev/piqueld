@@ -1,11 +1,12 @@
 //! The only place piqueld waits: every delay, backoff and poll goes through
-//! [`pause`] or [`poll_until`], and clippy's `disallowed-methods` bans the raw
-//! sleeps everywhere else.
+//! [`pause`] or [`poll_until`], and every repeated tick through [`ticks`].
+//! Clippy's `disallowed-methods` bans tokio's raw sleeps and intervals
+//! everywhere else.
 
 use std::future::Future;
 use std::time::Duration;
 
-use tokio::time::{Instant, Sleep};
+use tokio::time::{Instant, Interval, MissedTickBehavior, Sleep};
 
 /// When a [`pause`] ends: a [`Duration`] from now, or an [`Instant`].
 pub trait Until {
@@ -38,6 +39,21 @@ impl Until for Instant {
 /// [`Sleep`], so it can be pinned, reset or raced.
 pub fn pause(until: impl Until) -> Sleep {
     until.timer()
+}
+
+/// Ticks every `period`, skipping the ticks missed while work ran unless the
+/// caller sets another [`MissedTickBehavior`]: a background loop's pace, or a
+/// keepalive's. The first tick completes at once; [`reset`](Interval::reset)
+/// it to come a period from now.
+#[must_use]
+pub fn ticks(period: Duration) -> Interval {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "`ticks` is the one place allowed to start an interval."
+    )]
+    let mut interval = tokio::time::interval(period);
+    interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    interval
 }
 
 /// Calls `check` every `interval` until it returns `Some`, and returns that

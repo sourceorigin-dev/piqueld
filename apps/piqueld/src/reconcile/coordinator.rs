@@ -9,6 +9,7 @@ use futures_util::{FutureExt, StreamExt, future::BoxFuture, stream::FuturesUnord
 use piqueld_core::{
     EnvironmentId,
     observability::{DeploymentFailure, DiagnosticCode},
+    wait,
 };
 use std::collections::{HashMap, HashSet};
 use tracing::Instrument;
@@ -48,8 +49,7 @@ impl<D: DockerApi> Controller<D> {
         let mut health_active = HashSet::new();
         let mut health_jobs = FuturesUnordered::new();
         let mut discovery: Option<BoxFuture<'_, Option<Discovered>>> = None;
-        let mut tick = tokio::time::interval(MAX_TICK.min(interval()));
-        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let mut tick = wait::ticks(MAX_TICK.min(interval()));
         let mut last_scan: Option<tokio::time::Instant> = None;
         let mut recovered = false;
         let mut requested = true;

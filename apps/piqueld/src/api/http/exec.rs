@@ -29,10 +29,11 @@ use piqueld_core::ApiErrorCode;
 use piqueld_core::{
     EnvironmentId,
     exec::{ExecFrame, ExecInput, ExecOutput, ExecRequest, MAX_MESSAGE_BYTES},
+    wait,
 };
 use piqueld_docker::ExecIo;
 use std::time::Duration;
-use tokio::{sync::mpsc, time::Instant};
+use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 /// How long a client may take to send its `ExecRequest` once connected, so
@@ -213,7 +214,8 @@ impl ExecSession {
             }
         });
         let writing = async {
-            let mut ping = tokio::time::interval_at(Instant::now() + timing.ping, timing.ping);
+            let mut ping = wait::ticks(timing.ping);
+            ping.reset();
             loop {
                 let message = tokio::select! {
                     frame = output.recv() => match frame {

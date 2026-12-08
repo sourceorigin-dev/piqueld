@@ -373,10 +373,8 @@ impl Monitor {
 
     /// Refreshes the status every refresh interval, forever.
     async fn refresh_loop(&mut self) {
-        let mut ticker = tokio::time::interval_at(
-            tokio::time::Instant::now() + REFRESH_INTERVAL,
-            REFRESH_INTERVAL,
-        );
+        let mut ticker = wait::ticks(REFRESH_INTERVAL);
+        ticker.reset();
         loop {
             ticker.tick().await;
             self.refresh().await;
