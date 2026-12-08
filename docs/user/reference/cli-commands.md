@@ -81,6 +81,7 @@ Commands:
 - [`piquelctl doctor`](#piquelctl-doctor): Check this CLI's connection and the installation's health.
 - [`piquelctl dns`](#piquelctl-dns): Inspect the daemon's DNS providers.
 - [`piquelctl builder`](#piquelctl-builder): Inspect the build machine images build on.
+- [`piquelctl update`](#piquelctl-update): Check for newer piqueld builds on the daemon's release channel.
 - [`piquelctl app`](#piquelctl-app): Create, inspect, edit and deploy applications.
 - [`piquelctl env`](#piquelctl-env): Create, inspect, deploy and delete an application's environments.
 - [`piquelctl preview`](#piquelctl-preview): Create, inspect, deploy and delete previews: disposable deployments of a branch.
@@ -930,6 +931,41 @@ The daemon otherwise checks it before each build, and `piquelctl status` shows t
 
 ```text
 piquelctl builder check [OPTIONS]
+```
+
+## `piquelctl update`
+
+Check for newer piqueld builds on the daemon's release channel.
+
+piqueld only checks: install a newer build the way you installed it. Choose the channel with `piquelctl settings set updates.channel`.
+
+```text
+piquelctl update [OPTIONS] <COMMAND>
+```
+
+Commands:
+
+- [`piquelctl update status`](#piquelctl-update-status): Show the release channel the daemon follows, and whether it has a newer build, as of the daemon's last check.
+- [`piquelctl update check`](#piquelctl-update-check): Check the release channel for a newer build now.
+
+## `piquelctl update status`
+
+Show the release channel the daemon follows, and whether it has a newer build, as of the daemon's last check.
+
+While the daemon setting `updates.check` is on, the daemon checks every six hours, and at once after `piquelctl settings set updates.channel nightly` follows another channel. Needs `system:read`.
+
+```text
+piquelctl update status [OPTIONS]
+```
+
+## `piquelctl update check`
+
+Check the release channel for a newer build now.
+
+Exits 6 when the check couldn't read the channel's feed. Needs `system:operate`.
+
+```text
+piquelctl update check [OPTIONS]
 ```
 
 ## `piquelctl app`

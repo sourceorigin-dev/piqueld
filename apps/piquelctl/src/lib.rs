@@ -105,6 +105,7 @@ pub async fn run() -> ExitCode {
             | cli::Command::Settings { .. }
             | cli::Command::Dns { .. }
             | cli::Command::Builder { .. }
+            | cli::Command::Update { .. }
             | cli::Command::App { .. }
             | cli::Command::Env { .. }
             | cli::Command::Preview { .. }
