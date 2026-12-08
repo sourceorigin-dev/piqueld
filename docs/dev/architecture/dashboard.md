@@ -51,7 +51,10 @@ The release dashboard ships inside the daemon binary itself, and Cargo builds
 it. With the `embedded-ui` feature, the daemon build script:
 
 1. compiles `piqueld-ui` for `wasm32-unknown-unknown` with the size-optimized
-   `dashboard` profile, using a nested Cargo with its own target directory;
+   `dashboard` profile, using a nested Cargo with its own target directory and
+   without the host's `CARGO_PROFILE_*` overrides, so the profile alone
+   applies. It halves the gzipped module compared with release settings plus
+   `wasm-opt -Oz`, so no separate wasm optimizer runs;
 2. generates the JavaScript bindings in-process with `wasm-bindgen-cli-support`,
    pinned to the exact `wasm-bindgen` version;
 3. concatenates `styles/` in cascade order, and writes a small loader module;
@@ -66,6 +69,11 @@ and embeds that module instead, and the build warns that changes under
 do the CI jobs that embed the dashboard, through
 [`.github/actions/dashboard`](https://github.com/sourceorigin-dev/piqueld/tree/main/.github/actions/dashboard),
 which builds the module once per version of its sources and caches it.
+
+`js-sys`, `wasm-bindgen`, `web-sys` and their companions are exact pins,
+bumped together. `web-sys` patch releases regenerate their bindings, which
+move in lockstep with `js-sys` and `wasm-bindgen`, so one tested combination
+stays until a deliberate bump.
 
 No Trunk, wasm-bindgen CLI, binaryen, Tailwind, or Node is involved. The shell
 has no inline scripts, so the Content-Security-Policy is a constant. See

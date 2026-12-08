@@ -33,7 +33,10 @@ cancels pending ceremonies without invalidating durable credentials. All
 registration/login challenges are browser-bound and single-use. Registration
 requires resident credentials and verified users; assertions are checked against
 the exact configured origin, RP ID, credential, and immutable user handle.
-The pinned `webauthn-rs-core` integration requires OpenSSL and pkg-config for native
+piqueld verifies passkeys with the low-level `webauthn-rs-core` directly,
+without the checks `webauthn-rs` adds on top, so the workspace pins its exact
+version: a change to how passkeys are verified arrives only through a
+deliberate, reviewed bump. It requires OpenSSL and pkg-config for native
 builds; the Nix packages and development shell provide them.
 
 ## Origin and passkeys

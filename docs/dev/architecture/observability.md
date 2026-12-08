@@ -517,6 +517,11 @@ export for a minute raises one `telemetry_export_failed` daemon diagnostic
 lasted the two-minute failure threshold, and a recovery event once exports succeed
 again. Telemetry still queued at shutdown gets five seconds to be sent.
 
+The daemon queues records per destination itself, so it exports through
+`opentelemetry-proto`'s generated gRPC clients rather than
+`opentelemetry-otlp`'s exporters. Their Tonic channels serve TCP, TLS and
+Unix-socket endpoints alike.
+
 `piquelctl status` and the Daemon status page show each destination: its
 endpoint, the file its headers came from, the last successful export, how many
 records were dropped since the daemon started, and whether it is connected or

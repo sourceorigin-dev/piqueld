@@ -126,4 +126,5 @@ database, or browser framework, nor on the daemon or its store;
 `piqueld-store` on no server, Docker, or browser framework, nor on the daemon
 or its configuration, even in its tests; and `piqueld-docker` on no server,
 database, or browser framework, nor on the daemon, its configuration, or its
-store.
+store. A new dependency between the crates changes this page and
+`BOUNDARIES` in `tools/xtask/src/boundary.rs` together.

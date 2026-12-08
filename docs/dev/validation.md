@@ -134,6 +134,8 @@ measures the tests without checking a minimum; see
   Its arguments go on to nextest in place of `--workspace`.
 - `doc` documents private items, since most of the code is internal and its
   docs link to it, and denies rustdoc warnings such as broken intra-doc links.
+  It allows links from public items to private ones
+  (`rustdoc::private_intra_doc_links`), for the same reason.
 - `ui-check` and the embedded builds need only the `wasm32-unknown-unknown`
   target from `rust-toolchain.toml`: the daemon build script compiles and binds
   the dashboard itself, as the all-feature Clippy of `lint` and the Playwright
