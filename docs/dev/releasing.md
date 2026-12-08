@@ -119,16 +119,20 @@ with notes listing the pull requests merged since the previous stable
 release. The release is published only once its files are uploaded,
 so the script always finds the latest release's archive. Nothing edits a
 published release afterwards, so the repository can make releases immutable.
+Once the release is published, the workflow also builds a nightly from the
+same commit and publishes it, so installations on the nightly channel get the
+release too, unless that channel already has that commit or a newer one.
 
 ## Channels
 
 An installation follows one of two release channels:
 
 - **Stable**: the versions a maintainer releases, as below.
-- **Nightly**: `main`, built every night, and whenever a maintainer asks. Its
-  version is the next minor version's, with the commit's UTC time, such as
-  `0.3.0-nightly.20261125T143012` after 0.2.x, which sorts after every 0.2
-  release and before 0.3.0. Nightlies aren't published to crates.io.
+- **Nightly**: `main`, built every night, whenever a maintainer asks, and from
+  each release's commit. Its version is the next minor version's, with the
+  commit's UTC time, such as `0.3.0-nightly.20261125T143012` after 0.2.x, which
+  sorts after every 0.2 release and before 0.3.0. Nightlies aren't published
+  to crates.io.
 
 The nightly run of the [release checks](validation.md#release-checks), at
 midnight UTC, publishes the nightly once its checks pass: its `install` job
