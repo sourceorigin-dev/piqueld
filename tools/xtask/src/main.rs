@@ -1,9 +1,9 @@
 //! Development tasks for the piqueld workspace, run with `cargo xtask`: this
 //! worktree's development instance (`just dev`, see docs/dev/development.md), the
 //! isolated Docker integration tests, the Playwright browser suite, the
-//! crates' dependency boundaries, CI's quick checks for what changed, the
-//! engineering standard's rules, test coverage, the release binaries, and
-//! releases.
+//! crates' dependency boundaries, the stable strings written as literals,
+//! CI's quick checks for what changed, the engineering standard's rules, test
+//! coverage, the release binaries, and releases.
 #![expect(
     clippy::print_stdout,
     clippy::print_stderr,
@@ -17,6 +17,7 @@ mod dev;
 mod dist;
 mod docker;
 mod docker_test;
+mod literals;
 mod metadata;
 mod playwright;
 mod process;
@@ -75,6 +76,10 @@ enum Task {
     /// server, Docker, or browser framework, and the daemon's crates don't
     /// depend on the ones they build alongside.
     Boundary,
+    /// Check that code outside tests names each API error code, diagnostic
+    /// code, event kind, stream message and device login status by its
+    /// `piqueld-core` variant, never as a string literal, nor quoted in SQL.
+    Literals,
     /// Run CI's quick checks for only what changed since the merge base with
     /// `base`, counting uncommitted and untracked files, and name the slow
     /// ones the change needs.
@@ -138,6 +143,7 @@ async fn main() -> Result<ExitCode> {
         }
         Task::Playwright { args } => workspace.playwright(&args).await,
         Task::Boundary => workspace.check_boundaries(),
+        Task::Literals => workspace.check_literals(),
         Task::CheckChanged { base } => workspace.check_changed(&base),
         Task::Standard(standard) => standard.run(&workspace),
         Task::Coverage { args } => workspace.coverage(&args),

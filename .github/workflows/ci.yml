@@ -122,6 +122,7 @@ jobs:
               just doc
               just openapi-check
               just boundary
+              just literals
           - name: test
             run: |
               just test

@@ -17,9 +17,12 @@ globset.workspace = true
 piqueld-client.workspace = true
 # `wait::pause`, the only way to sleep.
 piqueld-core.workspace = true
+# `just literals`: Rust sources as tokens, with their lines.
+proc-macro2.workspace = true
 rustix = { workspace = true, features = ["fs", "process"] }
 serde.workspace = true
 serde_json.workspace = true
+syn = { workspace = true, features = ["visit"] }
 sourceorigin-standard.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["io-util"] }

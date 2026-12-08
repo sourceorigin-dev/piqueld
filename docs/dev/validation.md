@@ -36,6 +36,7 @@ by version.
 | Documentation tests | `doc-test` | `rust (test)` |
 | Generated API specification, client, JSON Schemas, command and settings references, and manual pages freshness | `openapi-check` | `rust (lint)` |
 | Crate dependency boundaries | `boundary` | `rust (lint)` |
+| API error codes, diagnostic codes, event kinds, stream messages and device login statuses named by their variants outside tests, in SQL too | `literals` | `rust (lint)` |
 | Published crates on the minimum supported Rust, `rust-version` | `cargo +<rust-version> check` | `msrv` |
 | Browser compilation | `ui-check`, `check-wasm` | `wasm-ui` |
 | Real browser transport tests | `test-wasm` | `wasm-ui` |

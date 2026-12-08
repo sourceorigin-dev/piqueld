@@ -6,8 +6,8 @@ use crate::ticker::Ticker;
 use piqueld_core::{
     Event,
     observability::{
-        DeliveryState, DestinationKind, DestinationName, DestinationTest, EventScope,
-        NotificationSubject,
+        DeliveryState, DestinationKind, DestinationName, DestinationTest, DiagnosticCode,
+        EventScope, NotificationSubject,
     },
 };
 use piqueld_store::{StoreError, now_ms};
@@ -124,7 +124,7 @@ impl ApplicationService {
                 let docker_ready = ready(readiness.docker);
                 self.store
                     .observe_condition(
-                        "docker_unavailable",
+                        DiagnosticCode::DockerUnavailable.as_str(),
                         None,
                         !docker_ready,
                         now,
@@ -135,7 +135,7 @@ impl ApplicationService {
                     let failed = !ready(readiness.swarm);
                     self.store
                         .observe_condition(
-                            "swarm_manager_unavailable",
+                            DiagnosticCode::SwarmManagerUnavailable.as_str(),
                             None,
                             failed,
                             now,
@@ -350,7 +350,7 @@ mod tests {
             .record_diagnostic(
                 &piqueld_core::observability::Diagnostic::new(
                     "diagnostic-test".into(),
-                    piqueld_core::observability::DiagnosticCode::InternalError,
+                    DiagnosticCode::InternalError,
                     "Test failure".into(),
                 ),
                 None,

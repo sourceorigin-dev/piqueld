@@ -2,7 +2,7 @@
 default: check-changed
 
 # Every local check CI runs, without modifying files.
-validate: fmt-check lint-ci standard lint check test doc doc-test audit unused openapi-check boundary check-wasm test-playwright docs
+validate: fmt-check lint-ci standard lint check test doc doc-test audit unused openapi-check boundary literals check-wasm test-playwright docs
 
 build:
     @cargo build --workspace --locked
@@ -119,6 +119,10 @@ openapi-check:
 
 boundary:
     @cargo xtask boundary
+
+# API error codes, event kinds and other stable strings named by their variants.
+literals:
+    @cargo xtask literals
 
 # The engineering standard's rules; `cargo xtask standard rules` lists them.
 standard:

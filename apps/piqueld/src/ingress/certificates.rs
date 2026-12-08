@@ -564,7 +564,7 @@ impl Ingress {
         if let Err(error) = self
             .store
             .observe_condition(
-                "certificate_renewal_failed",
+                DiagnosticCode::CertificateRenewalFailed.as_str(),
                 None,
                 expiring,
                 now_ms,

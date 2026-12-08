@@ -390,11 +390,9 @@ impl Store {
             }
             _ => return Ok(()),
         };
+        let internal = DiagnosticCode::InternalError.as_str();
         let key = if event.scope == EventScope::Daemon {
-            format!(
-                "daemon:{}",
-                event.error_code.as_deref().unwrap_or("internal_error")
-            )
+            format!("daemon:{}", event.error_code.as_deref().unwrap_or(internal))
         } else {
             format!("{}:{category}", app.as_deref().unwrap_or("daemon"))
         };
