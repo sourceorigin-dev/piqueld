@@ -562,32 +562,74 @@ impl Updater {
         .is_some()
     }
 
-    /// Goes back from `failed`, which didn't start, to `previous`, unless
-    /// `failed` updated the database, then fails either way. When it did, it
-    /// links `previous`, so `rollback` returns to it once the backup is
-    /// restored.
+    /// Goes back from `failed`, which didn't start, to `previous`, then
+    /// fails either way. When `failed` updated the database since `since_ms`,
+    /// it first stops the service and restores the backup taken before, with
+    /// [`Self::restore_compatible`], which keeps the state it replaces. If
+    /// that fails, it links `previous`, so `rollback` returns to it once the
+    /// backup is restored by hand.
     async fn recover(&self, failed: &str, previous: &str, since_ms: i64) -> Result<()> {
-        if let Some(backup) = self.migrated_since(since_ms)? {
-            if let Err(error) = self.layout.link("previous", previous) {
-                tracing::warn!(
-                    error = format!("{error:#}"),
-                    "couldn't link piqueld {previous} as the previous build"
-                );
-            }
-            bail!(
-                "piqueld {failed} didn't start after updating the database, so piqueld {previous} can't run on it; see: journalctl -u piqueld. To go back, restore {}: https://docs.piqueld.dev/user/operations/backups.html#roll-back",
+        let restored = self.migrated_since(since_ms)?;
+        if let Some(backup) = &restored {
+            tracing::warn!(
+                "piqueld {failed} didn't start after updating the database; restoring {} for piqueld {previous}",
                 backup.display()
             );
+            if let Err(error) = self.restore_compatible(previous) {
+                if let Err(error) = self.layout.link("previous", previous) {
+                    log_error!(
+                        WARN,
+                        *error,
+                        "couldn't link piqueld {previous} as the previous build"
+                    );
+                }
+                bail!(
+                    "piqueld {failed} didn't start after updating the database, and restoring the backup taken before failed: {error:#}. See: journalctl -u piqueld. To go back, restore {}: https://docs.piqueld.dev/user/operations/backups.html#roll-back",
+                    backup.display()
+                );
+            }
+        } else {
+            tracing::warn!("piqueld {failed} didn't start; going back to piqueld {previous}");
         }
-        tracing::warn!("piqueld {failed} didn't start; going back to piqueld {previous}");
         let started = self.switch(previous).await;
         ensure!(
             started.healthy,
             "neither piqueld {failed} nor piqueld {previous} started; see: journalctl -u piqueld"
         );
-        bail!(
-            "piqueld {failed} didn't start, so piqueld {previous} runs again; see: journalctl -u piqueld"
-        )
+        match restored {
+            Some(backup) => bail!(
+                "piqueld {failed} didn't start after updating the database, so piqueld {previous} runs again on the backup taken before, {}; the state it replaced is in a rolled-back-<time> directory in the data directory. See: journalctl -u piqueld",
+                backup.display()
+            ),
+            None => bail!(
+                "piqueld {failed} didn't start, so piqueld {previous} runs again; see: journalctl -u piqueld"
+            ),
+        }
+    }
+
+    /// Stops the service, then runs the build `version`'s `piqueld
+    /// restore-compatible` as the data directory's owner, the daemon's user:
+    /// it restores the newest backup that build can open, and moves the state
+    /// it replaces into a `rolled-back-<time>` directory.
+    ///
+    /// # Errors
+    /// Fails when the service doesn't stop, or the restore fails.
+    fn restore_compatible(&self, version: &str) -> Result<()> {
+        use std::os::unix::fs::MetadataExt;
+        systemctl(&["stop", SERVICE])?;
+        let data_dir = &self.config.server.data_dir;
+        let owner =
+            fs::metadata(data_dir).with_context(|| format!("read {}", data_dir.display()))?;
+        run(Command::new("setpriv")
+            .arg(format!("--reuid={}", owner.uid()))
+            .arg(format!("--regid={}", owner.gid()))
+            .arg("--init-groups")
+            .arg("--")
+            .arg(self.layout.build(version).join("piqueld"))
+            .arg("--config")
+            .arg(&self.config_path)
+            .arg("restore-compatible"))
+        .with_context(|| format!("restore the database for piqueld {version}"))
     }
 
     /// The backup the daemon took before updating the database, if it did

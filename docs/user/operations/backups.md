@@ -167,9 +167,8 @@ before it updated the database.
 
    On NixOS, skip this step if the generation you went back to sets
    [`restoreCompatible`](#roll-back-on-every-start): the daemon does it as it
-   starts. Otherwise, [roll back by hand](#roll-back-by-hand): the command
-   reads the configuration's credential files, which on NixOS only the unit
-   receives.
+   starts. Otherwise, [roll back by hand](#roll-back-by-hand): the module
+   keeps the configuration in the Nix store, not at that path.
 
    It prints where the state it replaced went:
 
