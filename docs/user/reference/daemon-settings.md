@@ -195,3 +195,19 @@ Uploads of local worktrees by `piquelctl preview deploy --local`.
 Type: integer of at least 1. Default: `268435456` (256 MiB).
 
 The largest Git bundle one upload may carry, in bytes. Larger uploads fail with `snapshot_too_large`.
+
+## `updates` section
+
+Checks for newer piqueld builds, on the release channel's feed under `updates.feed_url` in the configuration file.
+
+### `updates.channel`
+
+Type: `"stable"` or `"nightly"`. Default: `"stable"`.
+
+The release channel to follow: `stable`, the versions maintainers release, or `nightly`, a build of `main` every night. It starts as the channel this build was published on, else `stable`.
+
+### `updates.check`
+
+Type: boolean. Default: `true`.
+
+Check the release channel for a newer build every six hours, and at once when this setting or the channel changes. The first check to find one notifies the `update_available` category.

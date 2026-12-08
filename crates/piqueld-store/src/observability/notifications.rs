@@ -181,7 +181,8 @@ impl Store {
             NotificationCategory::Security
             | NotificationCategory::DaemonStarted
             | NotificationCategory::DaemonRolledBack
-            | NotificationCategory::DeploymentSucceeded => {}
+            | NotificationCategory::DeploymentSucceeded
+            | NotificationCategory::UpdateAvailable => {}
             NotificationCategory::BuildFailures
             | NotificationCategory::DeploymentFailures
             | NotificationCategory::ServiceDegradation
@@ -280,6 +281,22 @@ impl Store {
         }
         tx.commit().await.map_err(StoreError::database)
     }
+    /// The event kinds that notify each event on their own, with no
+    /// condition to open, and their categories.
+    const OCCURRENCES: [(EventKind, NotificationCategory); 3] = [
+        (
+            EventKind::DaemonStarted,
+            NotificationCategory::DaemonStarted,
+        ),
+        (
+            EventKind::DaemonRolledBack,
+            NotificationCategory::DaemonRolledBack,
+        ),
+        (
+            EventKind::UpdateAvailable,
+            NotificationCategory::UpdateAvailable,
+        ),
+    ];
     /// Applies one event to notification state. A successful operation closes the
     /// application's build and deployment failure conditions (queueing
     /// recoveries), and notifies unless it was a deletion. Failed operations and daemon diagnostics open a condition and
@@ -327,13 +344,11 @@ impl Store {
             let security = NotificationCategory::Security;
             return Self::enqueue(tx, event.id, security).await;
         }
-        if known == Some(EventKind::DaemonStarted) {
-            let started = NotificationCategory::DaemonStarted;
-            return Self::enqueue(tx, event.id, started).await;
-        }
-        if known == Some(EventKind::DaemonRolledBack) {
-            let rolled_back = NotificationCategory::DaemonRolledBack;
-            return Self::enqueue(tx, event.id, rolled_back).await;
+        if let Some(&(_, category)) = Self::OCCURRENCES
+            .iter()
+            .find(|(kind, _)| known == Some(*kind))
+        {
+            return Self::enqueue(tx, event.id, category).await;
         }
         let code = event.error_code.as_deref().map(DiagnosticCode::parse);
         let category = match (known, event.scope, code) {

@@ -55,6 +55,7 @@ impl DaemonConfig {
             ("Private ingress".into(), self.private_ingress_view()),
             ("Cloudflare Tunnel".into(), self.tunnel_view()),
             ("Observability".into(), self.observability_view()),
+            ("Updates".into(), self.updates_view()),
         ]);
         groups.extend(self.dns_view().map(|view| ("DNS providers".into(), view)));
         HostConfiguration {
@@ -98,6 +99,11 @@ impl DaemonConfig {
         };
         view.insert("Parallel builds".into(), self.build.parallel.to_string());
         view
+    }
+
+    /// Builds the `Updates` group.
+    fn updates_view(&self) -> Group {
+        group([("Feeds", self.updates.feed_url.clone())])
     }
 
     /// Builds the `Tailscale` group. The auth key appears only as its file.
