@@ -149,8 +149,9 @@ The workspace's `Cargo.toml` pins these for reasons it cannot enforce:
 Tests prove one behaviour each, named for it, and assert the outcome;
 [automated validation](validation.md) lists the suites and what each covers.
 
-Every item has a doc comment, which says what goes in and what comes out or
-happens. Public items' `///` comments on the manifest, configuration and CLI
+Every public item has a doc comment, which says what goes in and what comes
+out or happens; a private item has one when its name and type don't already
+say it. Public items' `///` comments on the manifest, configuration and CLI
 types are also the generated references, so keep them about what the reader
 can see and do ([changing the documentation](documentation.md)). The only `//`
 comments are the markers the standard's
