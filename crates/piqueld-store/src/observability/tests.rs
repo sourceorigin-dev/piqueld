@@ -2,13 +2,13 @@
 use crate::testing::{credential, template, user};
 use crate::*;
 use crate::{Mutation, MutationResponse};
-use piqueld_core::Phase;
 use piqueld_core::auth::CredentialKind;
 use piqueld_core::observability::{
     ApplicationSelection, DeliveryState, DestinationKind, DestinationName, DestinationRequest,
     DestinationSettings, Diagnostic, DiagnosticCode, EventFilter, EventScope, NotificationCategory,
 };
 use piqueld_core::wait;
+use piqueld_core::{EventKind, Phase};
 
 async fn application(store: &Store) -> Operation {
     named_application(store, "observable").await
@@ -2126,7 +2126,8 @@ async fn requested_notification_changes_commit_with_their_audit_record() {
         .expect("the destination is deleted");
     let route = "POST /api/v1/notifications";
     let receives = "categories build_failures,deployment_failures,service_degradation,\
-        daemon_failures,recovery,daemon_started,daemon_rolled_back,update_available; applications";
+        daemon_failures,recovery,daemon_started,daemon_rolled_back,update_available,\
+        update_succeeded,update_failed; applications";
     let actions = store.audit_actions().await;
     assert_eq!(
         actions,
@@ -2236,4 +2237,37 @@ async fn a_retried_operation_waits_from_its_retry() {
             .is_some_and(|age| (0..60_000).contains(&age)),
         "{stats:?}"
     );
+}
+
+/// Once retention removes a daemon event, one about something that happened
+/// before it records no more, and one without a time records again, as a
+/// reminder.
+#[tokio::test]
+async fn retention_reminds_only_of_events_without_a_time() {
+    let temp = tempfile::tempdir().expect("the temp dir is created");
+    let store = Store::open_unsynced(&temp.path().join("db"))
+        .await
+        .expect("the store opens");
+    store.assume_settings(|settings| settings.retention.daemon_event_days = 1);
+    for happened in [Some(1_000), None] {
+        let record =
+            || store.record_daemon_event_once(EventKind::UpdateFailed, "run", "failed", happened);
+        assert!(
+            record().await.expect("the event is recorded"),
+            "{happened:?}"
+        );
+        sqlx::query("UPDATE events SET created_at_ms=1000 WHERE resource='run'")
+            .execute(&store.pool)
+            .await
+            .expect("the event is backdated");
+        store
+            .prune_daemon_events()
+            .await
+            .expect("the store prunes daemon events");
+        assert_eq!(
+            record().await.expect("the store answers"),
+            happened.is_none(),
+            "{happened:?}"
+        );
+    }
 }

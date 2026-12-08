@@ -131,6 +131,8 @@ impl Journal {
             | EventKind::DaemonStarted
             | EventKind::DaemonRolledBack
             | EventKind::UpdateAvailable
+            | EventKind::UpdateSucceeded
+            | EventKind::UpdateFailed
             | EventKind::AdminGranted
             | EventKind::PrivilegedTokenCreated
             | EventKind::AccessDenialBurst

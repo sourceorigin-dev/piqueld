@@ -182,7 +182,9 @@ impl Store {
             | NotificationCategory::DaemonStarted
             | NotificationCategory::DaemonRolledBack
             | NotificationCategory::DeploymentSucceeded
-            | NotificationCategory::UpdateAvailable => {}
+            | NotificationCategory::UpdateAvailable
+            | NotificationCategory::UpdateSucceeded
+            | NotificationCategory::UpdateFailed => {}
             NotificationCategory::BuildFailures
             | NotificationCategory::DeploymentFailures
             | NotificationCategory::ServiceDegradation
@@ -283,7 +285,7 @@ impl Store {
     }
     /// The event kinds that notify each event on their own, with no
     /// condition to open, and their categories.
-    const OCCURRENCES: [(EventKind, NotificationCategory); 3] = [
+    const OCCURRENCES: [(EventKind, NotificationCategory); 5] = [
         (
             EventKind::DaemonStarted,
             NotificationCategory::DaemonStarted,
@@ -296,6 +298,11 @@ impl Store {
             EventKind::UpdateAvailable,
             NotificationCategory::UpdateAvailable,
         ),
+        (
+            EventKind::UpdateSucceeded,
+            NotificationCategory::UpdateSucceeded,
+        ),
+        (EventKind::UpdateFailed, NotificationCategory::UpdateFailed),
     ];
     /// Applies one event to notification state. A successful operation closes the
     /// application's build and deployment failure conditions (queueing

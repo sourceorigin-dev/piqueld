@@ -190,6 +190,14 @@ string_enum! {
         /// A newer build appeared on the daemon's release channel; the
         /// resource is its version.
         UpdateAvailable => "update_available",
+        /// An update or rollback of piqueld finished, and piqueld runs on the
+        /// build it went to; the resource is when the run started, in Unix
+        /// milliseconds.
+        UpdateSucceeded => "update_succeeded",
+        /// An update or rollback of piqueld failed; the resource is when the
+        /// run started, in Unix milliseconds, and the message says why and
+        /// what runs instead.
+        UpdateFailed => "update_failed",
 
         /// An account received `admin` on every application.
         AdminGranted => "admin_granted",
