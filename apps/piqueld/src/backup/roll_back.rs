@@ -192,19 +192,20 @@ impl Backups {
         RollBackReport::remove(&self.data_dir).await
     }
 
-    /// Finishes an unfinished restore, if any. Otherwise, once a newer piqueld
-    /// migrated the database, rolls it back to the newest pre-migration
-    /// backup this binary opens: verifies it as [`Self::restore`] does, calls
-    /// `stop_ingress` with the instance, makes room among the [`RolledBack`]
-    /// directories, and [finishes](Self::finish) it. Does nothing when this
-    /// binary opens the database, or there is none.
+    /// Finishes an unfinished restore, if any, and stops there unless
+    /// `chosen` names another backup than the one it restores. Then, for a `chosen` backup whatever the database, or once
+    /// a newer piqueld migrated it, rolls back to it, else the newest this
+    /// binary opens: verifies
+    /// it as [`Self::restore`] does, calls `stop_ingress` with the instance,
+    /// prunes the [`RolledBack`] directories and [finishes](Self::finish) it.
     ///
     /// # Errors
-    /// [`Refusal::NoBackup`] when no backup fits, before anything changes, or
-    /// the failed step. Once state has started moving, a failure leaves the
-    /// restore unfinished, for the next run to finish.
+    /// A [`Refusal`] when no backup fits or `chosen` names none, before
+    /// anything changes, or the failed step; once state moved, a failure
+    /// leaves the restore unfinished, for the next run to finish.
     pub async fn restore_compatible(
         &self,
+        chosen: Option<&str>,
         stop_ingress: impl AsyncFnOnce(&InstanceId) -> std::result::Result<(), IngressError>,
     ) -> Result<CompatibleRestore> {
         let data_dir = &self.data_dir;
@@ -216,25 +217,35 @@ impl Backups {
         }
         let _lock = self.lock().await?;
         if let Some(staging) = self.unfinished()? {
+            let restoring = match chosen {
+                Some(_) => RollBackReport::read(data_dir).await.ok().flatten(),
+                None => None,
+            }
+            .map(|report| report.backup);
             self.finish(staging)?;
-            return Ok(CompatibleRestore::Finished);
+            if chosen.is_none() || chosen == restoring.as_deref() {
+                return Ok(CompatibleRestore::Finished);
+            }
         }
-        let Some(live) = self
-            .identity()
-            .await?
-            .filter(|identity| identity.schema_version > SCHEMA_VERSION)
-        else {
-            return Ok(CompatibleRestore::Unneeded);
+        let live = match (chosen, self.identity().await?) {
+            (Some(_), Some(live)) => live,
+            (None, Some(live)) if live.schema_version > SCHEMA_VERSION => live,
+            (None, _) => return Ok(CompatibleRestore::Unneeded),
+            (Some(_), None) => return Err(Refusal::NoDatabase(data_dir.clone()).into()),
         };
 
         let directory = self.directory();
-        let Some(newest) = PreMigration::list(&directory)?
-            .into_iter()
-            .find(|backup| backup.schema_version <= SCHEMA_VERSION)
-        else {
-            return Err(Refusal::NoBackup {
-                schema: live.schema_version,
-                directory,
+        let mut backups = PreMigration::list(&directory)?.into_iter();
+        let Some(newest) = (match chosen {
+            Some(name) => backups.find(|backup| backup.name() == name),
+            None => backups.find(|backup| backup.schema_version <= SCHEMA_VERSION),
+        }) else {
+            return Err(match chosen {
+                Some(name) => Refusal::UnknownBackup(name.to_owned()),
+                None => Refusal::NoBackup {
+                    schema: live.schema_version,
+                    directory,
+                },
             }
             .into());
         };

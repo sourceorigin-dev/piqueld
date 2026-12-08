@@ -2433,6 +2433,37 @@
         ],
         "type": "object"
       },
+      "DatabaseBackup": {
+        "description": "A backup the daemon took of its data directory before a newer build\nupdated its database.",
+        "properties": {
+          "created_at_ms": {
+            "description": "When it was taken, in Unix milliseconds: restoring it discards every\nchange since.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "Its name, such as `pre-41-1796300897000`, which a restore names.",
+            "type": "string"
+          },
+          "schema_version": {
+            "description": "The schema version of its database.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "taken_by": {
+            "description": "The version of piqueld that took it, before updating the database.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "created_at_ms",
+          "schema_version",
+          "taken_by"
+        ],
+        "type": "object"
+      },
       "DeclaredSource": {
         "description": "Where a declared environment deploys from, naming other environments by\nname, as the manifest does.",
         "oneOf": [
@@ -7198,6 +7229,13 @@
                 "description": "Whether `latest` is newer than the running daemon.",
                 "type": "boolean"
               },
+              "backups": {
+                "description": "The database's pre-migration backups, newest first, which a restore\nreturns to.",
+                "items": {
+                  "$ref": "#/components/schemas/DatabaseBackup"
+                },
+                "type": "array"
+              },
               "channel": {
                 "description": "The [`Channel`](crate::version::Channel) it follows: the daemon\nsetting `updates.channel`.",
                 "type": "string"
@@ -7249,6 +7287,11 @@
                 "nullable": true,
                 "type": "string"
               },
+              "rollback_restores": {
+                "description": "The backup a rollback to `previous` restores, as the running build\ntook it before updating the database, which `previous` can't read;\nabsent when a rollback needs none.",
+                "nullable": true,
+                "type": "string"
+              },
               "run": {
                 "oneOf": [
                   {
@@ -7257,7 +7300,7 @@
                         "$ref": "#/components/schemas/UpdateRun"
                       }
                     ],
-                    "description": "The latest update or rollback on this host, as the updater records\nit; absent before one."
+                    "description": "The latest update, rollback or restore on this host, as the updater\nrecords it; absent before one."
                   },
                   {
                     "enum": [
@@ -12223,6 +12266,19 @@
         ],
         "type": "object"
       },
+      "RestoreBackupRequest": {
+        "description": "Restores a pre-migration backup of the database.",
+        "properties": {
+          "backup": {
+            "description": "The [`DatabaseBackup`]'s name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "backup"
+        ],
+        "type": "object"
+      },
       "RestoreRequest": {
         "additionalProperties": false,
         "description": "Restores an earlier deployment of an environment or preview exactly. No\napplication revision is needed: the deployment pins everything deployed.",
@@ -14755,10 +14811,15 @@
         ]
       },
       "UpdateRun": {
-        "description": "One run of the updater: an update or a rollback.",
+        "description": "One run of the updater: an update, a rollback or a restore.",
         "properties": {
           "action": {
             "description": "The [`UpdateAction`].",
+            "type": "string"
+          },
+          "backup": {
+            "description": "The [`DatabaseBackup`] a restore returns to; absent for updates and\nrollbacks.",
+            "nullable": true,
             "type": "string"
           },
           "finished_at_ms": {
@@ -14800,6 +14861,13 @@
           "available": {
             "description": "Whether `latest` is newer than the running daemon.",
             "type": "boolean"
+          },
+          "backups": {
+            "description": "The database's pre-migration backups, newest first, which a restore\nreturns to.",
+            "items": {
+              "$ref": "#/components/schemas/DatabaseBackup"
+            },
+            "type": "array"
           },
           "channel": {
             "description": "The [`Channel`](crate::version::Channel) it follows: the daemon\nsetting `updates.channel`.",
@@ -14852,6 +14920,11 @@
             "nullable": true,
             "type": "string"
           },
+          "rollback_restores": {
+            "description": "The backup a rollback to `previous` restores, as the running build\ntook it before updating the database, which `previous` can't read;\nabsent when a rollback needs none.",
+            "nullable": true,
+            "type": "string"
+          },
           "run": {
             "oneOf": [
               {
@@ -14860,7 +14933,7 @@
                     "$ref": "#/components/schemas/UpdateRun"
                   }
                 ],
-                "description": "The latest update or rollback on this host, as the updater records\nit; absent before one."
+                "description": "The latest update, rollback or restore on this host, as the updater\nrecords it; absent before one."
               },
               {
                 "enum": [
@@ -35729,6 +35802,86 @@
           }
         },
         "summary": "Check for updates now",
+        "x-piqueld-access": "system:operate"
+      }
+    },
+    "/api/v1/system/updates/restore": {
+      "post": {
+        "description": "Only where the install script set piqueld up, or with NixOS's managed\nupdates; 409 `update_unavailable` elsewhere, or for a backup the status\ndoesn't list, and `update_running` while a run hasn't finished. The\nstatus's `run` follows it.",
+        "operationId": "restoreBackup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreBackupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_UpdateStatus"
+                }
+              }
+            },
+            "description": "Requested"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Restore a database backup",
         "x-piqueld-access": "system:operate"
       }
     },

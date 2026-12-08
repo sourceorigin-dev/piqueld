@@ -126,7 +126,7 @@ Options:
   - `events:read`: Read history, diagnostics and analytics.
   - `apps:create`: Create applications.
   - `system:read`: Read daemon configuration, resources, volumes, history and notifications.
-  - `system:operate`: Recover the secret key, retry notifications, manage detached volumes, and update piqueld.
+  - `system:operate`: Recover the secret key, retry notifications, manage detached volumes, update piqueld, and restore its database backups.
   - `accounts:manage`: Manage accounts with equal or less access, and invitations.
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.
@@ -220,7 +220,7 @@ Options:
   - `events:read`: Read history, diagnostics and analytics.
   - `apps:create`: Create applications.
   - `system:read`: Read daemon configuration, resources, volumes, history and notifications.
-  - `system:operate`: Recover the secret key, retry notifications, manage detached volumes, and update piqueld.
+  - `system:operate`: Recover the secret key, retry notifications, manage detached volumes, update piqueld, and restore its database backups.
   - `accounts:manage`: Manage accounts with equal or less access, and invitations.
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.
@@ -264,7 +264,7 @@ Options:
   - `events:read`: Read history, diagnostics and analytics.
   - `apps:create`: Create applications.
   - `system:read`: Read daemon configuration, resources, volumes, history and notifications.
-  - `system:operate`: Recover the secret key, retry notifications, manage detached volumes, and update piqueld.
+  - `system:operate`: Recover the secret key, retry notifications, manage detached volumes, update piqueld, and restore its database backups.
   - `accounts:manage`: Manage accounts with equal or less access, and invitations.
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.
@@ -482,7 +482,7 @@ Options:
   - `events:read`: Read history, diagnostics and analytics.
   - `apps:create`: Create applications.
   - `system:read`: Read daemon configuration, resources, volumes, history and notifications.
-  - `system:operate`: Recover the secret key, retry notifications, manage detached volumes, and update piqueld.
+  - `system:operate`: Recover the secret key, retry notifications, manage detached volumes, update piqueld, and restore its database backups.
   - `accounts:manage`: Manage accounts with equal or less access, and invitations.
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.

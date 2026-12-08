@@ -59,6 +59,12 @@ pub enum Refusal {
         /// The directory of pre-migration backups.
         directory: PathBuf,
     },
+    /// No pre-migration backup has the name a roll-back chose.
+    #[error("there is no backup named {0} among the pre-migration backups")]
+    UnknownBackup(String),
+    /// A roll-back to a chosen backup found no database to replace.
+    #[error("{} holds no database to roll back; restore the backup with piqueld restore", .0.display())]
+    NoDatabase(PathBuf),
     /// A roll-back's backup belongs to another instance than the database.
     #[error("the newest backup belongs to instance {0}, not the database's")]
     OtherInstance(String),

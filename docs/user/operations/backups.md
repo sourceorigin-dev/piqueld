@@ -145,7 +145,11 @@ replace your own backup.
 
 To go back to the previous version after an upgrade, go back to its binary,
 then let `piqueld restore-compatible` put back the backup the daemon took
-before it updated the database.
+before it updated the database. With the install script or NixOS's managed
+updates, `sudo piqueld update restore <backup>` does all of it; see
+[restore a backup](updates.md#restore-a-backup). To restore a pre-migration
+backup other than the newest one this version opens, pass its name with
+`--backup`.
 
 > **Warning:** restoring a backup also undoes every change made since it was
 > taken: application edits, accounts and deployment history.

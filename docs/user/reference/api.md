@@ -128,6 +128,7 @@ when the complete normalized manifest is needed.
 | POST | `/api/v1/system/updates/check` | Check the release channel now (`system:operate`); a feed it can't read is the status's `error` |
 | POST | `/api/v1/system/updates/apply` | Install the channel's newer build through the host's updater, which restarts the daemon (`system:operate`); the status's `run` follows it. 409 `update_unavailable` where the install script didn't set piqueld up or without a newer build, `update_running` while a run hasn't finished |
 | POST | `/api/v1/system/updates/rollback` | Return to the previous build the same way (`system:operate`); 409 `update_unavailable` without one |
+| POST | `/api/v1/system/updates/restore` | Restore a pre-migration backup the status lists, `{"backup":"pre-41-1796300897000"}`, the same way, discarding every change since (`system:operate`); 409 `update_unavailable` for one it doesn't list |
 | POST | `/api/v1/system/builder/check` | Check that the [build machine](configuration.md#build-machine)'s BuildKit daemon and its registry answer now (`system:operate`); returns that `BuilderCheck`, which names no address and becomes the status's latest check, or 404 `builder_not_configured` without a build machine |
 | GET | `/api/v1/openapi.json` | Generated API schema |
 | GET | `/api/v1/applications?name=…` | Paginated application summaries (up to 100 per page), each environment with its `status` and `latest_operation`; `name` returns only the application with exactly that name |
