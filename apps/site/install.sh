@@ -150,8 +150,8 @@ plan() {
         say "  - Write the configuration to $config, which serves"
         say "    the dashboard at http://localhost:7845 of this host."
     fi
-    say "  - Install the piqueld service as $unit,"
-    say "    then enable and (re)start it."
+    say "  - Install the piqueld service as $unit, and the units that"
+    say "    apply the updates you ask for, then enable and (re)start them."
     [ -z "$sudo" ] || say "Each step that needs root runs with sudo, and prints its command first."
     say
     if ! confirm "Continue?"; then
@@ -273,6 +273,11 @@ main() {
     as_root install -d -m 0755 "$builds" "$builds/$version"
     as_root install -m 0755 "$files/piqueld" "$files/piquelctl" "$builds/$version/"
     as_root install -m 0644 "$files/piqueld.service" "$files/LICENSE" "$builds/$version/"
+    # Older releases have no update units.
+    if [ -e "$files/piqueld-update.path" ]; then
+        as_root install -m 0644 "$files/piqueld-update.path" "$files/piqueld-update.service" \
+            "$builds/$version/"
+    fi
     # Releases up to 0.1.0 have no manual pages.
     if [ -e "$files/piqueld.8" ]; then
         as_root install -m 0644 "$files/piqueld.8" "$files/piquelctl.1" "$builds/$version/"
@@ -314,8 +319,19 @@ main() {
         as_root install -D -m 0640 -g piqueld "$work/config.toml" "$config"
     fi
     as_root install -m 0644 "$builds/current/piqueld.service" "$unit"
+    # Runs the updates the daemon asks for; a build too old to have them
+    # can't run them, so it loses them.
+    if [ -e "$builds/current/piqueld-update.path" ]; then
+        as_root install -m 0644 "$builds/current/piqueld-update.path" \
+            "$builds/current/piqueld-update.service" "${unit%/*}/"
+    elif [ -e "${unit%/*}/piqueld-update.path" ]; then
+        as_root systemctl disable --quiet --now piqueld-update.path
+        as_root rm -f "${unit%/*}/piqueld-update.path" "${unit%/*}/piqueld-update.service"
+    fi
     as_root systemctl daemon-reload
     as_root systemctl enable --quiet piqueld
+    [ ! -e "${unit%/*}/piqueld-update.path" ] ||
+        as_root systemctl enable --quiet --now piqueld-update.path
     as_root systemctl restart piqueld
     [ "$join" = 0 ] || as_root usermod --append --groups piqueld "$user"
     wait_for_daemon

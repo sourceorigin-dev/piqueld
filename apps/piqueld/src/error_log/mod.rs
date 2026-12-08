@@ -232,7 +232,10 @@ impl Carrier for ApplicationError {
             | Self::PlanBlocked(_)
             | Self::RepositoryUnavailable { .. }
             | Self::Snapshot(_)
-            | Self::Busy(_) => FreeText::NONE,
+            | Self::Busy(_)
+            | Self::UpdateUnavailable(_)
+            | Self::UpdateRunning
+            | Self::UpdateFile { .. } => FreeText::NONE,
         }
     }
 }

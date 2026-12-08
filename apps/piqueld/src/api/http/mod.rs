@@ -313,6 +313,8 @@ pub(crate) fn documented_router() -> OpenApiRouter<ApiState> {
         .routes(granted!(Global(SystemOperate) => system::check_builder))
         .routes(granted!(Global(SystemRead) => system::updates))
         .routes(granted!(Global(SystemOperate) => system::check_for_updates))
+        .routes(granted!(Global(SystemOperate) => system::apply_update))
+        .routes(granted!(Global(SystemOperate) => system::rollback_update))
         .routes(authenticated!(openapi::openapi))
         .routes(authenticated!(applications::list))
         .routes(authenticated!(applications::apply))

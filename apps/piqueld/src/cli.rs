@@ -113,6 +113,10 @@ pub enum Command {
         /// access.
         #[arg(long, value_name = "DIR")]
         from: Option<PathBuf>,
+        /// Run the update or rollback the daemon asked for in this request
+        /// file, as the `piqueld-update` service does.
+        #[arg(long, value_name = "PATH", hide = true, conflicts_with_all = ["version", "from"])]
+        request: Option<PathBuf>,
     },
 }
 
@@ -129,9 +133,11 @@ pub enum UpdateAction {
 }
 
 impl Args {
-    /// Runs `piqueld update`, reporting each step on stdout: `action`, or
-    /// else installs `version`, read from `from` when given, or the newest
-    /// build of the daemon's channel.
+    /// Runs `piqueld update`, reporting each step on stdout: the update or
+    /// rollback `request` asks for, `action`, or else installs `version`,
+    /// read from `from` when given, or the newest build of the daemon's
+    /// channel. It takes the request first, so a failure after doesn't leave
+    /// it for the path unit to start the updater again.
     ///
     /// # Errors
     /// When tracing can't start, or the update or rollback fails.
@@ -140,6 +146,7 @@ impl Args {
         action: Option<&UpdateAction>,
         version: Option<&str>,
         from: Option<&std::path::Path>,
+        request: Option<&std::path::Path>,
     ) -> Result<()> {
         tracing_subscriber::fmt()
             .without_time()
@@ -152,12 +159,19 @@ impl Args {
             .config
             .clone()
             .unwrap_or_else(|| PathBuf::from(DEFAULT_CONFIG_PATH));
+        let request = request.map(Updater::take_request).transpose()?;
         let updater = Updater::new(Layout::script(), config)?;
-        match action {
-            Some(UpdateAction::Rollback) => updater.rollback().await,
-            None => {
-                let build = updater.target(version, from).await?;
-                updater.update(&build).await
+        match (action, request) {
+            (_, Some(request)) => updater.requested(request).await,
+            (Some(UpdateAction::Rollback), None) => {
+                updater
+                    .run(piqueld_core::api::UpdateAction::Rollback, None, None)
+                    .await
+            }
+            (None, None) => {
+                updater
+                    .run(piqueld_core::api::UpdateAction::Update, version, from)
+                    .await
             }
         }
     }
