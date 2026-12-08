@@ -1,0 +1,79 @@
+# Makes the build in target/dist its channel's newest: re-creates the
+# channel's tag, `stable` or `nightly`, at the built commit, then commits the
+# channel's feed, target/dist/<channel>.json, to the orphan `channels` branch,
+# with the SHA-256 its published release lists. Run it once that release is
+# published, with `contents: write`. Why the tag is re-created and the feed
+# goes last: docs/dev/releasing.md#channels.
+
+name: Publish a channel's build
+description: Points a release channel's tag and feed at the build in target/dist.
+
+inputs:
+  channel:
+    description: The channel, `stable` or `nightly`.
+    required: true
+  token:
+    description: A token that can write the repository's tags and branches.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        CHANNEL: ${{ inputs.channel }}
+        GH_TOKEN: ${{ inputs.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        set -euo pipefail
+        feed="$PWD/target/dist/$CHANNEL.json"
+        commit=$(jq -r .version.commit "$feed")
+        tag="v$(jq -r .version.number "$feed")"
+        archive=$(basename "$(jq -r .archive_url "$feed")")
+        # The published archive, which a rerun's rebuild may not match.
+        sha256=$(gh release download "$tag" --pattern SHA256SUMS --output - |
+          awk -v file="$archive" '$2 == file { print $1 }')
+        [ -n "$sha256" ] || { echo "::error::$tag's SHA256SUMS lists no $archive"; exit 1; }
+        jq --arg sha256 "$sha256" '.archive_sha256 = $sha256' "$feed" >"$feed.new"
+        mv "$feed.new" "$feed"
+        branch=$(mktemp -d)
+        cd "$branch"
+        git init --quiet
+        auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 --wrap=0)
+        git config http.extraheader "AUTHORIZATION: basic $auth"
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git remote add origin "https://github.com/$GH_REPO.git"
+        # Checks out the channels branch, or a new one before the first feed.
+        checkout() {
+          if git fetch --quiet --depth 1 origin channels; then
+            git checkout --quiet --force -B channels FETCH_HEAD
+          else
+            git checkout --quiet --orphan channels
+          fi
+        }
+        checkout
+        # A rerun of an older build, such as an old release's, moves nothing.
+        if [ -f "$CHANNEL.json" ] && [ "$(jq -r .version.committed_at_ms "$CHANNEL.json")" \
+          -gt "$(jq -r .version.committed_at_ms "$feed")" ]; then
+          echo "$CHANNEL.json already names a newer build, $(jq -r .version.number "$CHANNEL.json")"
+          exit 0
+        fi
+        gh api --method DELETE "repos/$GH_REPO/git/refs/tags/$CHANNEL" >/dev/null 2>&1 || true
+        gh api --method POST "repos/$GH_REPO/git/refs" \
+          -f ref="refs/tags/$CHANNEL" -f sha="$commit" >/dev/null
+        # Another channel's publish may push first: start again from it.
+        for attempt in 1 2 3; do
+          cp "$feed" "$CHANNEL.json"
+          git add "$CHANNEL.json"
+          if git diff --cached --quiet; then
+            echo "$CHANNEL.json already names $tag"
+            exit 0
+          fi
+          git commit --quiet --message "$CHANNEL: $tag"
+          git push --quiet origin channels && exit 0
+          sleep $((attempt * 5))
+          checkout
+        done
+        echo "::error::couldn't push $CHANNEL.json to the channels branch"
+        exit 1

@@ -3,11 +3,11 @@
 //!
 //! Release builds stamp these at compile time through environment
 //! variables: `cargo xtask dist` and the Nix packages set
-//! `PIQUELD_BUILD_COMMIT` and `PIQUELD_BUILD_COMMIT_TIME`, the release
-//! workflow sets `PIQUELD_BUILD_CHANNEL`, and `PIQUELD_BUILD_VERSION`
-//! replaces the crate version. Other builds, such as `cargo install` and
+//! `PIQUELD_BUILD_COMMIT` and `PIQUELD_BUILD_COMMIT_TIME`, `cargo xtask dist`
+//! sets `PIQUELD_BUILD_VERSION`, which replaces the crate version, and passes
+//! on `PIQUELD_BUILD_CHANNEL`. Other builds, such as `cargo install` and
 //! development builds, know only their crate version. A commit time or
-//! channel that doesn't parse fails the build.
+//! channel that doesn't parse fails the build; an empty channel is unset.
 
 use crate::names::{compared_as_string, string_enum};
 use serde::{Deserialize, Serialize};
@@ -47,6 +47,37 @@ pub struct Version {
 
 compared_as_string!(Channel);
 
+/// The repository whose GitHub releases hold every published build.
+pub const REPOSITORY_URL: &str = "https://github.com/sourceorigin-dev/piqueld";
+
+/// Where each channel's [`Feed`] is published, as `<channel>.json`: the
+/// repository's orphan `channels` branch, outside any release, so releases
+/// stay immutable.
+pub const FEEDS_URL: &str = "https://raw.githubusercontent.com/sourceorigin-dev/piqueld/channels";
+
+impl Channel {
+    /// The file its feed is published as, such as `nightly.json`.
+    #[must_use]
+    pub fn feed_file(self) -> String {
+        format!("{self}.json")
+    }
+}
+
+/// The newest build on a channel. The workflow that publishes a build on a
+/// channel also replaces its feed, so installations can tell whether their
+/// channel has a newer build than theirs.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct Feed {
+    /// The build: its version, commit and channel.
+    pub version: Version,
+    /// Its release page, with its notes.
+    pub notes_url: String,
+    /// Its `x86_64` Linux release archive, which install.sh installs.
+    pub archive_url: String,
+    /// The archive's SHA-256, in lowercase hex.
+    pub archive_sha256: String,
+}
+
 /// This binary's version number, for `--version`.
 pub const NUMBER: &str = match option_env!("PIQUELD_BUILD_VERSION") {
     Some(number) => number,
@@ -61,9 +92,10 @@ const COMMITTED_AT_MS: Option<i64> = match option_env!("PIQUELD_BUILD_COMMIT_TIM
     None => None,
 };
 /// The channel a release build stamped, `PIQUELD_BUILD_CHANNEL`; a name
-/// that isn't a [`Channel`]'s fails the build.
+/// that isn't a [`Channel`]'s fails the build, and an empty one is unset, as
+/// the release checks set it outside nightlies.
 const CHANNEL: Option<Channel> = match option_env!("PIQUELD_BUILD_CHANNEL") {
-    Some(text) => {
+    Some(text) if !text.is_empty() => {
         let channel = parse_channel(text);
         assert!(
             channel.is_some(),
@@ -71,7 +103,7 @@ const CHANNEL: Option<Channel> = match option_env!("PIQUELD_BUILD_CHANNEL") {
         );
         channel
     }
-    None => None,
+    _ => None,
 };
 
 impl Version {
