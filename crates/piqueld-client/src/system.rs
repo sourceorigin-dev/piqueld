@@ -2,11 +2,11 @@
 pub use piqueld_core::api::{
     BuilderCheck, BuilderStatus, BuiltOn, CertificateStatus, CheckStatus, DependencyStatus,
     DnsProviderStatus, DnsRecordState, DnsRecords, DnsStatus, HostConfiguration, ImageStatus,
-    IngressStatus, InstallMethod, PrivateIngressStatus, Pruning, PublicIngressStatus,
-    ReadinessStatus, RegistryImageStatus, RouteState, RouteStatus, Setting, SettingChange,
-    SettingKind, SettingSource, SnapshotLimits, SystemCheck, SystemCheckId, SystemChecks,
-    SystemStatus, TailnetStatus, TelemetryDestinationStatus, TelemetryReceiver, TelemetryStatus,
-    UpdateAction, UpdateRun, UpdateRunState, UpdateStatus,
+    IngressStatus, InstallMethod, InstalledBuild, PrivateIngressStatus, Pruning,
+    PublicIngressStatus, ReadinessStatus, RegistryImageStatus, RouteState, RouteStatus, Setting,
+    SettingChange, SettingKind, SettingSource, SnapshotLimits, SystemCheck, SystemCheckId,
+    SystemChecks, SystemStatus, TailnetStatus, TelemetryDestinationStatus, TelemetryReceiver,
+    TelemetryStatus, UpdateAction, UpdateRun, UpdateRunState, UpdateStatus,
 };
 
 use crate::{Client, ClientError, client::EnvelopedCall};

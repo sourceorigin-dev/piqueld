@@ -1,6 +1,7 @@
 //! `piqueld update`: installs a published build on a host the install script
-//! set up, and rolls it back, as root. It reports each step as a `tracing`
-//! event, and records each run in [`RUN_FILE`], which the daemon reports.
+//! set up, or with NixOS's managed updates ([`Layout::managed`]), and rolls
+//! it back, as root. It reports each step as a `tracing` event, and records
+//! each run in [`RUN_FILE`], which the daemon reports.
 //!
 //! Each build lives in its own directory, such as
 //! `/usr/local/lib/piqueld/0.3.0`. The `current` link names the one that
@@ -11,8 +12,8 @@
 use crate::backup::Backups;
 use anyhow::{Context, Result, bail, ensure};
 use piqueld_config::DaemonConfig;
-use piqueld_core::api::{UpdateAction, UpdateRequest, UpdateRun, UpdateRunState};
-use piqueld_core::version::REPOSITORY_URL;
+use piqueld_core::api::{InstalledBuild, UpdateAction, UpdateRequest, UpdateRun, UpdateRunState};
+use piqueld_core::version::{REPOSITORY_URL, Version};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -45,11 +46,40 @@ const DAEMON_TIMEOUT: Duration = Duration::from_mins(1);
 /// Time a download may take.
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_mins(10);
 
-/// Where builds, the links to them and the service's unit are.
+/// The variable that names the builds directory of NixOS's managed mode
+/// (`services.piqueld.managedUpdates`), which the module's launcher sets
+/// for the build it runs, or for its package before the first update.
+pub const MANAGED_BUILDS: &str = "PIQUELD_MANAGED_BUILDS";
+/// The variable that names the managed mode module's package's `piqueld`,
+/// which the module's launcher sets too.
+pub const MANAGED_PACKAGE: &str = "PIQUELD_MANAGED_PACKAGE";
+
+/// Where builds, the links to them and the service's units are.
 #[derive(Clone, Debug)]
 pub struct Layout {
     /// The directory holding each build, `current` and `previous`.
     builds: PathBuf,
+    /// What the install script's layout adds; absent in NixOS's managed
+    /// mode, whose module owns the units and binaries in the `PATH`.
+    host: Option<HostFiles>,
+    /// The managed mode module's package's `piqueld`, for
+    /// [`InstalledBuild::Package`].
+    package: Option<PathBuf>,
+}
+
+/// The build the managed mode's launcher runs, from [`Layout::launched`].
+#[derive(Debug)]
+pub struct Launch {
+    /// The directory of its `piqueld` and `piquelctl`.
+    pub directory: PathBuf,
+    /// Why the current build doesn't run, when the package runs instead.
+    pub skipped: Option<anyhow::Error>,
+}
+
+/// The binaries and units of a host the install script set up, which the
+/// updater keeps pointing at the current build.
+#[derive(Clone, Debug)]
+struct HostFiles {
     /// The directory linking `piqueld` and `piquelctl` to the current build.
     bin: PathBuf,
     /// The directory of systemd units, whose [`UNITS`] each build replaces.
@@ -63,14 +93,65 @@ impl Layout {
     pub fn script() -> Self {
         Self {
             builds: PathBuf::from("/usr/local/lib/piqueld"),
-            bin: PathBuf::from("/usr/local/bin"),
-            units: PathBuf::from("/etc/systemd/system"),
+            host: Some(HostFiles {
+                bin: PathBuf::from("/usr/local/bin"),
+                units: PathBuf::from("/etc/systemd/system"),
+            }),
+            package: None,
         }
+    }
+
+    /// NixOS's managed mode's: builds in `builds`, the module's directory.
+    /// The module owns the units and binaries, and its package, whose
+    /// `piqueld` is `package` when known, runs before the first update.
+    #[must_use]
+    pub fn managed(builds: PathBuf, package: Option<PathBuf>) -> Self {
+        Self {
+            builds,
+            host: None,
+            package,
+        }
+    }
+
+    /// This process's: the managed mode's when the module's launcher started
+    /// it and named its builds in [`MANAGED_BUILDS`], and its package in
+    /// [`MANAGED_PACKAGE`], else the install script's.
+    #[must_use]
+    pub fn detect() -> Self {
+        match std::env::var_os(MANAGED_BUILDS) {
+            Some(builds) => Self::managed(
+                PathBuf::from(builds),
+                std::env::var_os(MANAGED_PACKAGE).map(PathBuf::from),
+            ),
+            None => Self::script(),
+        }
+    }
+
+    /// Whether the module of NixOS's managed mode owns this host's units and
+    /// binaries.
+    #[must_use]
+    pub fn is_managed(&self) -> bool {
+        self.host.is_none()
     }
 
     /// The directory of the build `version`.
     fn build(&self, version: &str) -> PathBuf {
         self.builds.join(version)
+    }
+
+    /// The `piqueld` of the build named `build`, a version or the managed
+    /// mode module's package.
+    ///
+    /// # Errors
+    /// Fails for the package when the launcher named none.
+    fn daemon(&self, build: &str) -> Result<PathBuf> {
+        match InstalledBuild::from(build) {
+            InstalledBuild::Package => self
+                .package
+                .clone()
+                .with_context(|| format!("{MANAGED_PACKAGE} names no package")),
+            InstalledBuild::Release(version) => Ok(self.build(version).join("piqueld")),
+        }
     }
 
     /// The build a link of [`Self::builds`], `current` or `previous`, names.
@@ -80,10 +161,10 @@ impl Layout {
             .and_then(|target| target.file_name()?.to_str().map(str::to_owned))
     }
 
-    /// The version the build `version`'s daemon reports, which names the
+    /// The version the build `build`'s daemon reports, which names the
     /// backups it takes.
-    fn reported_version(&self, version: &str) -> Result<String> {
-        let daemon = self.build(version).join("piqueld");
+    fn reported_version(&self, build: &str) -> Result<String> {
+        let daemon = self.daemon(build)?;
         let output = Command::new(&daemon)
             .arg("--version")
             .output()
@@ -103,6 +184,106 @@ impl Layout {
             .to_owned())
     }
 
+    /// Runs the build `build`'s `piqueld check-config` on the daemon's
+    /// configuration, `config`.
+    fn check_config(&self, build: &str, config: &Path) -> Result<()> {
+        let daemon = self.daemon(build)?;
+        run(Command::new(&daemon)
+            .arg("check-config")
+            .arg("--config")
+            .arg(config))
+        .with_context(|| format!("piqueld {build} rejects {}", config.display()))
+    }
+
+    /// Ensures the service would run the build `build`: the module's package
+    /// doesn't run instead ([`Self::ensure_current`]), and it accepts the
+    /// daemon's configuration, `config`.
+    ///
+    /// # Errors
+    /// Says why the build wouldn't run.
+    fn ensure_runs(&self, build: &str, config: &Path) -> Result<()> {
+        self.ensure_current(build)?;
+        self.check_config(build, config)
+    }
+
+    /// Ensures the managed mode's module package doesn't run instead of the
+    /// build `build`, as it does when it is newer by version number.
+    ///
+    /// # Errors
+    /// Says that the package is newer, or why its version is unknown.
+    fn ensure_current(&self, build: &str) -> Result<()> {
+        let InstalledBuild::Release(version) = InstalledBuild::from(build) else {
+            return Ok(());
+        };
+        if !self.is_managed() {
+            return Ok(());
+        }
+        let package = self.reported_version(InstalledBuild::Package.name())?;
+        ensure!(
+            !Version::numbered(&package).is_newer_than(&Version::numbered(version)),
+            "the NixOS module's package, piqueld {package}, is newer than piqueld {version}, which the service wouldn't run"
+        );
+        Ok(())
+    }
+
+    /// The build the managed mode's launcher runs: `current`, unless it
+    /// wouldn't run ([`Self::ensure_runs`]), or the module's package before
+    /// the first update.
+    ///
+    /// # Errors
+    /// Fails outside the managed mode, or when the launcher named no
+    /// package.
+    pub fn launched(&self, config: &Path) -> Result<Launch> {
+        ensure!(
+            self.is_managed(),
+            "only NixOS's managed updates launch piqueld through its updater"
+        );
+        let package = self
+            .package
+            .as_deref()
+            .and_then(Path::parent)
+            .with_context(|| format!("{MANAGED_PACKAGE} names no package"))?;
+        let Some(current) = self.linked("current") else {
+            return Ok(Launch {
+                directory: package.to_owned(),
+                skipped: None,
+            });
+        };
+        Ok(match self.ensure_runs(&current, config) {
+            Ok(()) => Launch {
+                directory: self.build(&current),
+                skipped: None,
+            },
+            Err(error) => Launch {
+                directory: package.to_owned(),
+                skipped: Some(error),
+            },
+        })
+    }
+
+    /// The build that runs: `current`, or `None` for the managed mode's
+    /// module package, which runs before the first update and when the
+    /// launcher runs it instead ([`Self::launched`]). The daemon and the
+    /// updater both start through the launcher, so in the managed mode it is
+    /// the build of this process's binary.
+    pub(crate) fn running(&self) -> Option<String> {
+        let current = self.linked("current")?;
+        if !self.is_managed() {
+            return Some(current);
+        }
+        let binary = std::env::current_exe().ok()?.canonicalize().ok()?;
+        let build = self.build(&current).canonicalize().ok()?;
+        binary.starts_with(build).then_some(current)
+    }
+
+    /// The build a rollback returns to: `previous`, while the current build
+    /// runs ([`Self::running`]); when the module's package runs instead,
+    /// rolling the system back returns to an older one.
+    pub(crate) fn previous(&self) -> Option<String> {
+        self.running()?;
+        self.linked("previous")
+    }
+
     /// Points the link `link` at the build `version`, atomically.
     fn link(&self, link: &str, version: &str) -> Result<()> {
         let path = self.builds.join(link);
@@ -114,11 +295,15 @@ impl Layout {
     }
 
     /// Links `piqueld` and `piquelctl` to the current build, replacing the
-    /// files an older install script copied there.
+    /// files an older install script copied there; the managed mode's
+    /// module provides its own.
     fn link_binaries(&self) -> Result<()> {
+        let Some(host) = &self.host else {
+            return Ok(());
+        };
         for binary in ["piqueld", "piquelctl"] {
-            let path = self.bin.join(binary);
-            let staged = self.bin.join(format!(".{binary}.new"));
+            let path = host.bin.join(binary);
+            let staged = host.bin.join(format!(".{binary}.new"));
             remove(&staged)?;
             std::os::unix::fs::symlink(self.builds.join("current").join(binary), &staged)
                 .with_context(|| format!("link {}", staged.display()))?;
@@ -131,9 +316,14 @@ impl Layout {
     /// it readable by the service's user whatever root's umask.
     fn lock(&self) -> Result<fs::File> {
         use std::os::unix::fs::PermissionsExt;
+        let remedy = if self.is_managed() {
+            "enable services.piqueld.managedUpdates and rebuild"
+        } else {
+            "piqueld update updates hosts the install script set up: run the script instead"
+        };
         ensure!(
             self.builds.is_dir(),
-            "piqueld update updates hosts the install script set up, and {} doesn't exist; run the script instead",
+            "{} doesn't exist; {remedy}",
             self.builds.display()
         );
         fs::set_permissions(&self.builds, fs::Permissions::from_mode(0o755))
@@ -146,17 +336,21 @@ impl Layout {
     }
 
     /// Installs the build `version`'s units that differ, reloads systemd if
-    /// one did, and enables the updater's path unit when the build has it.
-    /// A build too old to have it can't run what it starts, so it loses the
-    /// updater's units, as with the install script.
+    /// one did, and enables the updater's path unit when the build has it;
+    /// the managed mode's module defines its own. A build too old to have it
+    /// can't run what it starts, so it loses the updater's units, as with the
+    /// install script.
     fn install_units(&self, version: &str) -> Result<()> {
+        let Some(host) = &self.host else {
+            return Ok(());
+        };
         let mut changed = false;
         for name in UNITS {
             let unit = self.build(version).join(name);
             let Ok(wanted) = fs::read(&unit) else {
                 continue;
             };
-            let installed = self.units.join(name);
+            let installed = host.units.join(name);
             if fs::read(&installed).ok().as_deref() != Some(wanted.as_slice()) {
                 fs::write(&installed, wanted)
                     .with_context(|| format!("write {}", installed.display()))?;
@@ -164,10 +358,10 @@ impl Layout {
             }
         }
         let updates = self.build(version).join("piqueld-update.path").exists();
-        if !updates && self.units.join("piqueld-update.path").exists() {
+        if !updates && host.units.join("piqueld-update.path").exists() {
             systemctl(&["disable", "--now", "piqueld-update.path"])?;
             for name in ["piqueld-update.path", "piqueld-update.service"] {
-                remove(&self.units.join(name))?;
+                remove(&host.units.join(name))?;
             }
             changed = true;
         }
@@ -396,7 +590,7 @@ impl Updater {
                 Err(error) => Err(error),
             },
             UpdateAction::Rollback => {
-                run.version = self.layout.linked("previous");
+                run.version = self.layout.previous();
                 self.record(&run)?;
                 self.rollback().await
             }
@@ -482,13 +676,9 @@ impl Updater {
     /// Fails unless `version` is newer, by its number, than the build that
     /// runs.
     fn check_newer(&self, version: &str) -> Result<()> {
-        let Some(current) = self.layout.linked("current") else {
-            return Ok(());
-        };
-        let running = self.layout.reported_version(&current)?;
+        let running = self.running_version()?;
         ensure!(
-            piqueld_core::version::Version::numbered(version)
-                .is_newer_than(&piqueld_core::version::Version::numbered(&running)),
+            Version::numbered(version).is_newer_than(&Version::numbered(&running)),
             "the daemon asked for piqueld {version}, which isn't newer than piqueld {running}; install it on the host with sudo piqueld update --version {version}"
         );
         Ok(())
@@ -568,34 +758,48 @@ impl Updater {
     }
 
     /// Installs `build`, then restarts the daemon on it, going back to the
-    /// previous build if it doesn't start.
+    /// build that ran if it doesn't start, which then becomes `previous`. In
+    /// the managed mode, the module's package runs before the first update,
+    /// and while the launcher runs it instead of `current` ([`Layout::running`]).
     ///
     /// # Errors
     /// Fails, changing nothing, when the build can't be fetched or rejects
     /// the configuration, and when the daemon doesn't start on it.
     async fn update(&self, build: &Build) -> Result<()> {
         let layout = &self.layout;
-        let Some(current) = layout.linked("current") else {
+        let ran = layout.running();
+        if ran.is_none() && layout.host.is_some() {
             bail!(
                 "piqueld update updates hosts the install script set up, and {} names no build; run the script instead",
                 layout.builds.join("current").display()
             );
-        };
+        }
         ensure!(
-            current != build.version,
+            ran.as_deref() != Some(build.version.as_str()),
             "piqueld {} is already installed",
             build.version
         );
+        layout.ensure_current(&build.version)?;
         self.unpack(build).await?;
-        self.check_config(&build.version)?;
+        layout.check_config(&build.version, &self.config_path)?;
         tracing::info!("Starting piqueld {}", build.version);
         let started = self.switch(&build.version).await;
         if !started.healthy {
-            return self
-                .recover(&build.version, &current, started.since_ms)
-                .await;
+            return match &ran {
+                Some(current) => {
+                    self.recover(&build.version, current, started.since_ms)
+                        .await
+                }
+                None => {
+                    self.back_to_package(&build.version, Some(started.since_ms))
+                        .await
+                }
+            };
         }
-        layout.link("previous", &current)?;
+        layout.link(
+            "previous",
+            ran.as_deref().unwrap_or(InstalledBuild::Package.name()),
+        )?;
         layout.prune()?;
         tracing::info!("piqueld {} is running", build.version);
         Ok(())
@@ -604,40 +808,29 @@ impl Updater {
     /// Goes back to the previous build, unless the current one updated the
     /// database since it was installed: it did if it took the newest
     /// pre-migration backup, and an older previous build can't read that
-    /// database. A newer one, after a rollback, can.
+    /// database; a newer one, after a rollback, can. After the managed mode's
+    /// first update, the previous build is the module's package
+    /// ([`InstalledBuild::Package`]).
     ///
     /// # Errors
     /// Fails when there is no previous build, when the database was
     /// updated, and when the previous build doesn't start.
     async fn rollback(&self) -> Result<()> {
         let layout = &self.layout;
-        let (Some(current), Some(previous)) = (layout.linked("current"), layout.linked("previous"))
-        else {
+        let (Some(current), Some(previous)) = (layout.running(), layout.previous()) else {
             bail!("there is no previous build to roll back to");
         };
+        if InstalledBuild::from(previous.as_str()) == InstalledBuild::Package {
+            self.refuse_migrated(&current, &previous)?;
+            tracing::info!("Starting the module's package");
+            return self.back_to_package(&current, None).await;
+        }
         ensure!(
             current != previous,
             "piqueld {current} is both the current and the previous build: there is nothing to roll back to"
         );
-        let running = layout.reported_version(&current)?;
-        let numbered = |number: &str| piqueld_core::version::Version {
-            number: number.to_owned(),
-            commit: None,
-            committed_at_ms: None,
-            channel: None,
-        };
-        let older = |build: &str| numbered(&running).is_newer_than(&numbered(build));
-        if let Some((backup, migrated_by)) =
-            Backups::new(&self.config.server.data_dir).latest_migration()?
-            && migrated_by == running
-            && older(&previous)
-        {
-            bail!(
-                "rollback only returns to builds older than piqueld {current}, which updated the database: to go to a newer build, run piqueld update --version <version>; to go back to piqueld {previous}, restore {}, which discards every change since, see https://docs.piqueld.dev/user/operations/backups.html#roll-back",
-                backup.display()
-            );
-        }
-        self.check_config(&previous)?;
+        self.refuse_migrated(&current, &previous)?;
+        layout.ensure_runs(&previous, &self.config_path)?;
         tracing::info!("Starting piqueld {previous}");
         let started = self.switch(&previous).await;
         if !started.healthy {
@@ -646,6 +839,114 @@ impl Updater {
         layout.link("previous", &current)?;
         tracing::info!("piqueld {previous} is running");
         Ok(())
+    }
+
+    /// The version of the daemon that runs. In the managed mode, the
+    /// module's launcher starts the updater as it starts the daemon, from the
+    /// current build or the package, so it is this binary's.
+    fn running_version(&self) -> Result<String> {
+        match self.layout.linked("current") {
+            Some(current) if !self.layout.is_managed() => self.layout.reported_version(&current),
+            _ => Ok(piqueld_core::version::NUMBER.to_owned()),
+        }
+    }
+
+    /// Refuses a rollback from `current` to the build named `previous`, when the daemon that runs took the newest
+    /// pre-migration backup and `previous` is older: it updated the database,
+    /// which older builds can't read. A newer previous build, after a
+    /// rollback, reads it.
+    fn refuse_migrated(&self, current: &str, previous: &str) -> Result<()> {
+        let running = self.running_version()?;
+        let previous = InstalledBuild::from(previous);
+        let older = match previous {
+            InstalledBuild::Package => true,
+            InstalledBuild::Release(version) => {
+                Version::numbered(&running).is_newer_than(&Version::numbered(version))
+            }
+        };
+        if older
+            && let Some((backup, migrated_by)) =
+                Backups::new(&self.config.server.data_dir).latest_migration()?
+            && migrated_by == running
+        {
+            let target = previous.describe();
+            bail!(
+                "rollback only returns to builds older than piqueld {current}, which updated the database: to go to a newer build, run piqueld update --version <version>; to go back to {target}, restore {}, which discards every change since, see https://docs.piqueld.dev/user/operations/backups.html#roll-back",
+                backup.display()
+            );
+        }
+        Ok(())
+    }
+
+    /// Goes back from `from` to the managed mode module's package, by
+    /// removing `current`: a rollback, or after an update that didn't start
+    /// since `failed_since_ms`, which fails either way. An update that changed
+    /// the database first has the package restore the backup taken before
+    /// ([`Self::restore_compatible`]); if that fails, it links the package as
+    /// `previous` and stops, for the backup to be restored by hand. A
+    /// rollback whose package doesn't start goes back to `from`, restoring
+    /// the backup the package took if it changed the database. Nothing comes
+    /// before the package, so a rollback to it removes `previous`.
+    async fn back_to_package(&self, from: &str, failed_since_ms: Option<i64>) -> Result<()> {
+        let restored = match failed_since_ms {
+            Some(since_ms) => self.migrated_since(since_ms)?,
+            None => None,
+        };
+        if let Some(backup) = &restored
+            && let Err(error) = self.restore_compatible(InstalledBuild::Package.name())
+        {
+            if let Err(error) = self.layout.link("previous", InstalledBuild::Package.name()) {
+                log_error!(
+                    WARN,
+                    *error,
+                    "couldn't link the module's package as the previous build"
+                );
+            }
+            bail!(
+                "piqueld {from} didn't start after updating the database, and restoring the backup taken before failed: {error:#}. See: journalctl -u piqueld. To go back, restore {}: https://docs.piqueld.dev/user/operations/backups.html#roll-back",
+                backup.display()
+            );
+        }
+        let current = self.layout.builds.join("current");
+        remove(&current)?;
+        let started_ms = piqueld_store::now_ms();
+        let healthy = systemctl(&["restart", SERVICE]).is_ok() && self.answers().await;
+        if !healthy {
+            ensure!(
+                failed_since_ms.is_none(),
+                "neither piqueld {from} nor the module's package started; see: journalctl -u piqueld"
+            );
+            if let Some(backup) = self.migrated_since(started_ms)? {
+                self.restore_compatible(from).with_context(|| {
+                    format!(
+                        "the module's package didn't start after updating the database; to go back to piqueld {from}, restore {}: https://docs.piqueld.dev/user/operations/backups.html#roll-back",
+                        backup.display()
+                    )
+                })?;
+            }
+            ensure!(
+                self.switch(from).await.healthy,
+                "neither the module's package nor piqueld {from} started; see: journalctl -u piqueld"
+            );
+            bail!(
+                "the module's package didn't start, so piqueld {from} runs again; see: journalctl -u piqueld"
+            );
+        }
+        if failed_since_ms.is_none() {
+            let previous = self.layout.builds.join("previous");
+            fs::remove_file(&previous).with_context(|| format!("delete {}", previous.display()))?;
+            tracing::info!("The module's package is running");
+            return Ok(());
+        }
+        match restored {
+            Some(backup) => bail!(
+                "piqueld {from} didn't start after updating the database, so the module's package runs again on the backup taken before, {}; the state it replaced is in a rolled-back-<time> directory in the data directory. See: journalctl -u piqueld",
+                backup.display()
+            ),
+            None => bail!(
+                "piqueld {from} didn't start, so the module's package runs again; see: journalctl -u piqueld"
+            ),
+        }
     }
 
     /// Downloads, checks and unpacks `build` into its directory, unless it
@@ -714,17 +1015,6 @@ impl Updater {
         fs::rename(&files, &directory)
             .with_context(|| format!("move the build to {}", directory.display()))?;
         fs::remove_dir_all(&staging).with_context(|| format!("delete {}", staging.display()))
-    }
-
-    /// Runs the build `version`'s `piqueld check-config` on the daemon's
-    /// configuration.
-    fn check_config(&self, version: &str) -> Result<()> {
-        let daemon = self.layout.build(version).join("piqueld");
-        run(Command::new(&daemon)
-            .arg("check-config")
-            .arg("--config")
-            .arg(&self.config_path))
-        .with_context(|| format!("piqueld {version} rejects {}", self.config_path.display()))
     }
 
     /// Points `current` at `version`, then restarts the service on it and
@@ -823,7 +1113,7 @@ impl Updater {
             .arg(format!("--regid={}", owner.gid()))
             .arg("--init-groups")
             .arg("--")
-            .arg(self.layout.build(version).join("piqueld"))
+            .arg(self.layout.daemon(version)?)
             .arg("--config")
             .arg(&self.config_path)
             .arg("restore-compatible"))

@@ -102,6 +102,9 @@ async fn main() -> Result<()> {
             }
             Ok(())
         }
+        Some(Command::ManagedBuild) => args
+            .managed_build()
+            .map(|directory| println!("{}", directory.display())),
         Some(Command::Update {
             action,
             version,

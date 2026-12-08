@@ -151,9 +151,10 @@ pub(super) async fn check_for_updates(State(state): State<ApiState>) -> Result<R
 /// Installs the channel's newer build on this host, through the updater,
 /// which restarts piqueld on it.
 ///
-/// Only where the install script set piqueld up; 409 `update_unavailable`
-/// elsewhere, or without a newer build, and `update_running` while an update
-/// or rollback runs. The status's `run` follows it.
+/// Only where the install script set piqueld up, or with NixOS's managed
+/// updates; 409 `update_unavailable` elsewhere, or without a newer build, and
+/// `update_running` while an update or rollback runs. The status's `run`
+/// follows it.
 #[utoipa::path(
     post,
     path = "/api/v1/system/updates/apply",
@@ -171,9 +172,10 @@ pub(super) async fn apply_update(State(state): State<ApiState>) -> Result<Respon
 /// Returns to the build the last update replaced, through the updater,
 /// which restarts piqueld on it.
 ///
-/// Only where the install script set piqueld up; 409 `update_unavailable`
-/// elsewhere, or without a previous build, and `update_running` while an
-/// update or rollback runs. The status's `run` follows it.
+/// Only where the install script set piqueld up, or with NixOS's managed
+/// updates; 409 `update_unavailable` elsewhere, or without a previous build,
+/// and `update_running` while an update or rollback runs. The status's `run`
+/// follows it.
 #[utoipa::path(
     post,
     path = "/api/v1/system/updates/rollback",
