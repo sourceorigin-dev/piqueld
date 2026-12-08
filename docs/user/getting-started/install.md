@@ -56,8 +56,8 @@ starts it:
   [localhost](#localhost).
 - It installs the `piqueld` systemd service, starts it, and waits until it
   answers. It also installs `piqueld-update.path` and
-  `piqueld-update.service`, which apply the updates you ask the daemon for,
-  as root.
+  `piqueld-update.service`, which apply the updates you ask for with
+  `piquelctl`, as root.
 
 The steps that need root run with `sudo`, which asks for your password, and
 the script prints each of their commands before it runs it.

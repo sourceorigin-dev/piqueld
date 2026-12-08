@@ -81,7 +81,7 @@ Commands:
 - [`piquelctl doctor`](#piquelctl-doctor): Check this CLI's connection and the installation's health.
 - [`piquelctl dns`](#piquelctl-dns): Inspect the daemon's DNS providers.
 - [`piquelctl builder`](#piquelctl-builder): Inspect the build machine images build on.
-- [`piquelctl update`](#piquelctl-update): Check for newer piqueld builds on the daemon's release channel.
+- [`piquelctl update`](#piquelctl-update): Check for, install and roll back piqueld updates.
 - [`piquelctl app`](#piquelctl-app): Create, inspect, edit and deploy applications.
 - [`piquelctl env`](#piquelctl-env): Create, inspect, deploy and delete an application's environments.
 - [`piquelctl preview`](#piquelctl-preview): Create, inspect, deploy and delete previews: disposable deployments of a branch.
@@ -935,9 +935,9 @@ piquelctl builder check [OPTIONS]
 
 ## `piquelctl update`
 
-Check for newer piqueld builds on the daemon's release channel.
+Check for, install and roll back piqueld updates.
 
-piqueld only checks: install a newer build the way you installed it. Choose the channel with `piquelctl settings set updates.channel`.
+piqueld never updates on its own. Choose the channel with `piquelctl settings set updates.channel`.
 
 ```text
 piquelctl update [OPTIONS] <COMMAND>
@@ -947,6 +947,8 @@ Commands:
 
 - [`piquelctl update status`](#piquelctl-update-status): Show the release channel the daemon follows, and whether it has a newer build, as of the daemon's last check.
 - [`piquelctl update check`](#piquelctl-update-check): Check the release channel for a newer build now.
+- [`piquelctl update apply`](#piquelctl-update-apply): Install the channel's newer build on the daemon's host, then wait while piqueld restarts on it.
+- [`piquelctl update rollback`](#piquelctl-update-rollback): Return to the build the last update replaced, then wait while piqueld restarts on it.
 
 ## `piquelctl update status`
 
@@ -966,6 +968,26 @@ Exits 6 when the check couldn't read the channel's feed. Needs `system:operate`.
 
 ```text
 piquelctl update check [OPTIONS]
+```
+
+## `piquelctl update apply`
+
+Install the channel's newer build on the daemon's host, then wait while piqueld restarts on it.
+
+Only where the install script set piqueld up; elsewhere, update it the way you installed it. If the daemon doesn't start on the build, the host goes back to the one it ran. Exits 6 when the update fails. Needs `system:operate`, and following it `system:read`.
+
+```text
+piquelctl update apply [OPTIONS]
+```
+
+## `piquelctl update rollback`
+
+Return to the build the last update replaced, then wait while piqueld restarts on it.
+
+Refused when the build you run updated the database; see `piqueld update rollback`. Exits 6 when the rollback fails. Needs `system:operate`.
+
+```text
+piquelctl update rollback [OPTIONS]
 ```
 
 ## `piquelctl app`
