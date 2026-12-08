@@ -162,7 +162,7 @@ impl UpdateStatus {
                 "Install it on the host, which restarts piqueld: sudo piqueld update --version {number}"
             ),
             InstallMethod::Script => {
-                "Install it with piquelctl update apply, or on the host: sudo piqueld update"
+                "Install it with piquelctl update apply or the dashboard, or on the host: sudo piqueld update"
                     .to_owned()
             }
             InstallMethod::Other => {
