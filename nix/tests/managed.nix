@@ -49,7 +49,7 @@ in
         machine.succeed("piquelctl update status | grep 'Previous build: package'")
         machine.succeed("piquelctl update rollback")
         machine.succeed(f"{exe} | grep -q '^/nix/store/'")
-        machine.succeed("piquelctl update status | grep 'rollback to package: succeeded'")
+        machine.succeed("piquelctl update status | grep 'rollback to the NixOS module.s package: succeeded'")
         machine.fail("piquelctl update status | grep 'Previous build'")
 
     with subtest("The package runs instead of an older build, which updates refuse"):

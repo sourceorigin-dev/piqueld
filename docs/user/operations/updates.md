@@ -147,9 +147,10 @@ piquelctl update rollback
 On the host, `sudo piqueld update rollback` does the same.
 
 It refuses when the version you run took the newest backup before updating
-the database, which older versions can't read. Then go forward instead with
-`piqueld update --version`, or restore that backup, which goes back to the
-previous version too; see [restore a backup](#restore-a-backup). With NixOS's
+the database, which older versions can't read, and `piquelctl` names that
+backup. Then go forward instead with `piqueld update --version`, or restore
+that backup, which goes back to the previous version too; see
+[restore a backup](#restore-a-backup). With NixOS's
 managed updates, a rollback from the first update returns to the module's
 package, which the panel shows as **the NixOS module's package** and
 `piquelctl update status` as `package`, and it refuses to go back to a build
@@ -162,25 +163,25 @@ back the system: `sudo nixos-rebuild switch --rollback`.
 
 Before a new version updates the database, the daemon backs up its data
 directory, and keeps the newest three such
-[pre-migration backups](backups.md#upgrade). The update status lists them,
-newest first, each with when it was taken and the version that took it.
+[pre-migration backups](backups.md#upgrade). `piquelctl update status` lists
+them, newest first, each with when it was taken and the version that took it.
 Restoring one returns the database to that moment, and **discards every
 change since**: the state it replaces is kept in a `rolled-back-<time>`
 directory of the data directory, not deleted. That includes the
 [audit trail](audit.md) since the backup, with the record of the restore
 itself, so `piquelctl audit` no longer shows them.
 
-With the install script or NixOS's managed updates, restore one on the host:
+With the install script or NixOS's managed updates, restore one:
 
 ```console
-sudo piqueld update restore pre-41-1796300897000
+piquelctl update restore pre-41-1796300897000
 ```
 
-[`POST /api/v1/system/updates/restore`](../reference/api.md) asks the host's
-updater to do the same. When the backup is the newest, which the version you
-run took, and the previous version is older, the previous version starts on
-it, as a rollback would; otherwise the version you run starts on it, and
-updates the database again.
+On the host, `sudo piqueld update restore pre-41-1796300897000` does the
+same. When the backup is the newest, which the version you run took, and the
+previous version is older, the previous version starts on it, as a rollback
+would; otherwise the version you run starts on it, and updates the database
+again.
 
 The first update of an installation from before piqueld updated itself keeps
 the old binaries as `previous`. They have no `piqueld update`, so after going
