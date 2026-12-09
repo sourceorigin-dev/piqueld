@@ -117,7 +117,7 @@ async fn missing_stored_secrets_fail_deployment_with_their_names() {
         result
             .error_message
             .as_deref()
-            .expect("the value is present")
+            .expect("the operation records an error message")
             .contains("token")
     );
 }
@@ -153,7 +153,7 @@ async fn secret_key_recovery_leaves_running_services_and_blocks_discarded_rollou
         result
             .error_message
             .as_deref()
-            .expect("the value is present")
+            .expect("the operation records an error message")
             .contains("token")
     );
     assert_eq!(harness.target(id).await, target);
@@ -208,7 +208,11 @@ async fn missing_secret_key_fails_rollout_before_docker_mutation() {
         Some("secret_storage_unavailable")
     );
     assert_eq!(
-        failed.diagnostic.as_ref().expect("as ref succeeds").causes,
+        failed
+            .diagnostic
+            .as_ref()
+            .expect("the failure has a diagnostic")
+            .causes,
         ["Secret master key: missing"]
     );
     assert!(

@@ -357,7 +357,7 @@ async fn previews_compare_with_the_selected_environment() {
     let foreign = foreign
         .iter()
         .find(|application| application.name == "other")
-        .expect("the item exists")
+        .expect("the other application is listed")
         .environments[0]
         .environment
         .id

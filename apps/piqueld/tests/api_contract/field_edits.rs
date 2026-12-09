@@ -180,7 +180,7 @@ async fn job_field_edit_replaces_jobs_in_order_and_validates_atomically() {
         .items
         .iter()
         .find(|event| event.kind == "application_edited")
-        .expect("the item exists");
+        .expect("the edit is recorded");
     assert_eq!(
         recorded.detail,
         Some(piqueld_core::EventDetail::Edited {
@@ -792,7 +792,7 @@ async fn typed_edits_record_safe_field_history() {
         .items
         .iter()
         .find(|e| e.kind == "application_edited")
-        .expect("the item exists");
+        .expect("the edit is recorded");
     assert_eq!(
         recorded.detail,
         Some(piqueld_core::EventDetail::Edited {

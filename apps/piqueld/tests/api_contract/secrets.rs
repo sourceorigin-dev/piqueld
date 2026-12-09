@@ -395,7 +395,7 @@ async fn secret_cleanup_releases_writers_and_remains_reserved_after_runtime_fail
     )
     .await
     .expect("the call finishes in time")
-    .expect("the nested value is present");
+    .expect("the secret is stored");
     let edit = Mutation::Edit {
         id: app.id().clone(),
         edit: Box::new(ApplicationEdit::Service {
@@ -445,7 +445,7 @@ async fn secret_cleanup_releases_writers_and_remains_reserved_after_runtime_fail
             .expect("the secrets list")
             .iter()
             .find(|s| s.name == "token")
-            .expect("the item exists")
+            .expect("the token secret is listed")
             .deleting
     );
     runtime.set_unavailable(false);
