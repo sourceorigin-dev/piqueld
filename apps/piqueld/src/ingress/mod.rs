@@ -30,6 +30,7 @@ use piqueld_core::{
         RouteState, RouteStatus,
     },
     manifest::{Hostname, RouteHostname, ValidatedRoute, Visibility},
+    observability::DiagnosticCode,
     resource::{INGRESS_LABEL, INSTANCE_LABEL},
 };
 use piqueld_store::{Store, ingress::RoutingTable, now_ms};
@@ -736,7 +737,7 @@ impl Ingress {
         if let Err(error) = self
             .store
             .observe_condition(
-                "ingress_unavailable",
+                DiagnosticCode::IngressUnavailable.as_str(),
                 None,
                 failed,
                 observed_ms,

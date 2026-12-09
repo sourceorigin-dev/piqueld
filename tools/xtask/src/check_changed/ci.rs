@@ -14,7 +14,8 @@ pub(super) enum Job {
     Checks,
     /// The `standard` job: the engineering standard's rules.
     Standard,
-    /// The `rust (lint)` job: clippy, rustdoc, the generated-file check and the boundaries.
+    /// The `rust (lint)` job: clippy, rustdoc, the generated-file check, the
+    /// boundaries and the stable strings.
     RustLint,
     /// The `rust (test)` job: unit and doc tests.
     RustTest,
@@ -91,6 +92,7 @@ impl Job {
                 Recipe::Doc,
                 Recipe::OpenapiCheck,
                 Recipe::Boundary,
+                Recipe::Literals,
             ],
             Self::RustTest => &[Recipe::Test, Recipe::DocTest],
             Self::Msrv => &[Recipe::Msrv],
@@ -155,6 +157,8 @@ pub(super) enum Recipe {
     OpenapiCheck,
     /// `just boundary`: the crates' dependency boundaries.
     Boundary,
+    /// `just literals`: stable strings named by their variants.
+    Literals,
     /// `just test`: the native tests.
     Test,
     /// `just doc-test`: the doc tests.
@@ -192,6 +196,7 @@ impl Recipe {
             Self::Doc => &["just", "doc"],
             Self::OpenapiCheck => &["just", "openapi-check"],
             Self::Boundary => &["just", "boundary"],
+            Self::Literals => &["just", "literals"],
             Self::Test => &["just", "test"],
             Self::DocTest => &["just", "doc-test"],
             Self::Msrv => &[
@@ -233,6 +238,7 @@ impl Recipe {
             | Self::Unused
             | Self::Standard
             | Self::Boundary
+            | Self::Literals
             | Self::Msrv
             | Self::UiCheck
             | Self::CheckWasm
@@ -264,6 +270,7 @@ impl Recipe {
             | Self::Doc
             | Self::OpenapiCheck
             | Self::Boundary
+            | Self::Literals
             | Self::Test
             | Self::DocTest
             | Self::UiCheck
