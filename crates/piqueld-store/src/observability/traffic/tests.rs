@@ -14,7 +14,7 @@ fn route(id: &EnvironmentId, hostname: &str) -> TrafficRoute {
 async fn environment() -> (tempfile::TempDir, Store, EnvironmentId) {
     let (directory, store) = Store::temporary().await;
     let saved = store.save_template(template("site", "[spec]"), false).await;
-    let id = store.saved_production(&saved).await;
+    let id = store.production(&saved.application_id).await;
     (directory, store, id)
 }
 

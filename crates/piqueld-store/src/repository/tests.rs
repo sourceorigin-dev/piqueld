@@ -382,15 +382,7 @@ async fn fetches_are_saved_across_environment_changes() {
     let application = saved_connection(&store).await;
     let production = store.production(&application).await;
     let (op, target) = fetched(&store, &production, &token_spec(false)).await;
-    store
-        .force(Mutation::CreateEnvironment {
-            application,
-            name: piqueld_core::EnvironmentName::parse("staging")
-                .expect("the environment name parses"),
-            source: None,
-        })
-        .await
-        .expect("force succeeds");
+    store.add_environment(&application, "staging").await;
     store
         .save_prepared(&op, &target)
         .await
@@ -413,20 +405,9 @@ async fn unchanged_fetches_keep_newer_edits() {
     let application = saved_connection(&store).await;
     let production = store.production(&application).await;
     fetch(&store, &production, &token_spec(false)).await;
-    let MutationResponse::Environment(staging) = store
-        .force(Mutation::CreateEnvironment {
-            application: application.clone(),
-            name: piqueld_core::EnvironmentName::parse("staging")
-                .expect("the environment name parses"),
-            source: None,
-        })
-        .await
-        .expect("force succeeds")
-    else {
-        panic!("environment")
-    };
+    let staging = store.add_environment(&application, "staging").await;
     let MutationResponse::Operation(delayed) = store
-        .force(Mutation::deploy(staging.id.clone()))
+        .force(Mutation::deploy(staging.clone()))
         .await
         .expect("force succeeds")
     else {
@@ -449,13 +430,7 @@ async fn unchanged_fetches_keep_newer_edits() {
         })
         .await
         .expect("force succeeds");
-    let (op, target) = prepared(
-        &store,
-        &staging.id,
-        &delayed.operation_id,
-        &token_spec(false),
-    )
-    .await;
+    let (op, target) = prepared(&store, &staging, &delayed.operation_id, &token_spec(false)).await;
     store
         .save_prepared(&op, &target)
         .await

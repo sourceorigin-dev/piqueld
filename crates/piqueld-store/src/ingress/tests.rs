@@ -59,7 +59,7 @@ async fn installation_hostnames_and_subdomains_are_never_routed() {
     let saved = save(&store, early.clone(), true)
         .await
         .expect("save succeeds");
-    let id = store.saved_production(&saved).await;
+    let id = store.production(&saved.application_id).await;
     store
         .stage_routes(&id, &early.spec().routes, true, None)
         .await
@@ -239,7 +239,7 @@ async fn hostname_conflict_rolls_back_deployment_and_replay_receipt() {
     let saved = save(&store, app("two", None), false)
         .await
         .expect("save succeeds");
-    let id = store.saved_production(&saved).await;
+    let id = store.production(&saved.application_id).await;
     let result = store
         .accept(
             crate::Actor::Daemon,
@@ -336,7 +336,7 @@ async fn stopped_environments_keep_their_routes_unserved() {
     let saved = save(&store, input.clone(), true)
         .await
         .expect("save succeeds");
-    let id = store.saved_production(&saved).await;
+    let id = store.production(&saved.application_id).await;
     let routes = &input.spec().routes;
     store
         .stage_routes(&id, routes, true, None)
@@ -380,7 +380,7 @@ async fn one_hostnames_routes_match_the_tables() {
     let saved = save(&store, input.clone(), false)
         .await
         .expect("save succeeds");
-    let id = store.saved_production(&saved).await;
+    let id = store.production(&saved.application_id).await;
     let hostname = RouteHostname::parse("site.example.com").expect("the route hostname parses");
     assert_eq!(
         store
@@ -446,7 +446,7 @@ async fn only_changed_routes_are_acknowledged() {
     let saved = save(&store, input.clone(), false)
         .await
         .expect("save succeeds");
-    let id = store.saved_production(&saved).await;
+    let id = store.production(&saved.application_id).await;
     store
         .stage_routes(&id, &input.spec().routes, true, None)
         .await
@@ -497,7 +497,7 @@ async fn concurrent_acknowledgements_end_with_the_later_table() {
         let saved = save(&store, input.clone(), false)
             .await
             .expect("save succeeds");
-        let id = store.saved_production(&saved).await;
+        let id = store.production(&saved.application_id).await;
         store
             .stage_routes(&id, &[], true, None)
             .await
@@ -535,7 +535,7 @@ async fn deployed_names_survive_disabled_ingress_and_failed_gateway_withdrawal()
     let saved = save(&store, input.clone(), false)
         .await
         .expect("save succeeds");
-    let id = store.saved_production(&saved).await;
+    let id = store.production(&saved.application_id).await;
     store
         .stage_routes(&id, &input.spec().routes, true, None)
         .await
@@ -616,7 +616,7 @@ async fn superseded_operations_cannot_publish_routes() {
     let saved = save(&store, input.clone(), true)
         .await
         .expect("save succeeds");
-    let id = store.saved_production(&saved).await;
+    let id = store.production(&saved.application_id).await;
     let operation = saved.operation_id.expect("operation id is present");
     store.mark_running(&operation).await;
     save(&store, app("one", Some("new.example.com")), true)
@@ -644,7 +644,7 @@ async fn withdrawals_precede_cutover_and_repointing_waits_for_readiness() {
     let saved = save(&store, input.clone(), false)
         .await
         .expect("save succeeds");
-    let id = store.saved_production(&saved).await;
+    let id = store.production(&saved.application_id).await;
     store
         .stage_routes(&id, &input.spec().routes, true, None)
         .await
@@ -689,7 +689,7 @@ async fn changing_visibility_withdraws_the_route_until_backends_are_ready() {
     let saved = save(&store, input.clone(), false)
         .await
         .expect("save succeeds");
-    let id = store.saved_production(&saved).await;
+    let id = store.production(&saved.application_id).await;
     let mut public = input.spec().routes.clone();
     public[0].visibility = piqueld_core::manifest::Visibility::Public;
     store

@@ -1,6 +1,6 @@
 use super::*;
+use crate::Actor;
 use crate::testing::{prebuilt, pulled, target};
-use crate::{Actor, Mutation, MutationResponse};
 use piqueld_core::manifest::ApplicationTemplate;
 
 /// Saves `notes`, whose `web` service mounts the volume `data`, with a
@@ -26,20 +26,10 @@ async fn notes(store: &Store) -> (EnvironmentId, EnvironmentId) {
 
 /// Adds the environment `name`, never deployed, to `sibling`'s application.
 async fn create(store: &Store, sibling: &EnvironmentId, name: &str) -> EnvironmentId {
-    let create = Mutation::CreateEnvironment {
-        application: store
-            .get(sibling)
-            .await
-            .expect("get succeeds")
-            .environment
-            .application_id,
-        name: EnvironmentName::parse(name).expect("the value parses"),
-        source: None,
-    };
-    let Ok(MutationResponse::Environment(created)) = store.force(create).await else {
-        panic!("{name} created")
-    };
-    created.id
+    let sibling = store.get(sibling).await.expect("get succeeds");
+    store
+        .add_environment(&sibling.environment.application_id, name)
+        .await
 }
 
 /// Deploys `environment` and saves its prepared target, returning the

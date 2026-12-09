@@ -642,3 +642,27 @@ async fn issuing_links_records_them_without_their_secret() {
         ]
     );
 }
+
+/// A security event raised by a system actor is attributed to it, not to the
+/// daemon.
+#[tokio::test]
+async fn security_events_record_their_system_actor() {
+    let (_temp, store) = Store::temporary().await;
+    let system = piqueld_core::sync::SystemActor::SyncPoll;
+    let mut db = store
+        .pool
+        .acquire()
+        .await
+        .expect("a connection is acquired");
+    let by = Actor::System(system).attribution();
+    Store::security_event_on(&mut db, SecurityEvent::AdminGranted, None, "granted", by)
+        .await
+        .expect("the store can security event on");
+    let id = sqlx::query_scalar("SELECT last_insert_rowid()")
+        .fetch_one(&mut *db)
+        .await
+        .expect("the row is present");
+    let event = store.event(id).await.expect("the store can event");
+    let actor = piqueld_core::event::EventActor::System { actor: system };
+    assert_eq!(event.actor, Some(actor));
+}
