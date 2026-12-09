@@ -59,8 +59,9 @@ application's own connection; it is what
 application views show and what environments deploy after disconnecting.
 A sibling hostname conflict returns `hostname_conflict` with the hostname and
 reserving environment name in `details.hostname` and `details.environment`;
-when the manifest no longer declares that environment, the message suggests
-deleting it with `piquelctl env delete`.
+when the manifest no longer declares that environment, the message says to
+confirm its deletion in a save, or to delete it with `piquelctl env delete`
+once the manifest is saved.
 
 A [preview](manifest.md#previews) is an environment whose `kind`
 is `{ "type": "preview", "branch": "feat/login", "slot": "agent-2", "slug":
@@ -521,7 +522,8 @@ sends `--request-id`, and reuses it for transport retries. The daemon atomically
 stores the accepted response and a fingerprint of the normalized request for
 24 hours. The fingerprint leaves out the preconditions a caller
 inspects beforehand, `X-Expected-Generation` and the expected application ID,
-so a rerun that inspected the application again still matches. A matching
+and what it derives from them, apply's `delete_environments`, so a rerun that
+inspected the application again still matches. A matching
 request returns the original response before checking the current generation,
 even after restart, failure, or supersession. It never restarts the operation. Different input,
 or another account, under the same key returns 409 `request_id_conflict`. Expired keys are treated as

@@ -28,9 +28,6 @@ struct SaveIdentity<'a> {
     expected_application_id: Option<ApplicationId>,
     /// Whether the save also deploys.
     deploy: bool,
-    /// Environments the save deletes.
-    #[serde(skip_serializing_if = "<[_]>::is_empty")]
-    delete_environments: &'a [EnvironmentName],
 }
 
 /// An authorized request: a replay, or one to execute.
@@ -354,8 +351,9 @@ impl Store {
 
     /// Hashes the request so a reused request ID can be told apart from a
     /// rerun of the same command. It covers the mutation and `force`, but
-    /// not the preconditions the caller inspected beforehand, the expected
-    /// generation and application ID: a rerun inspects them again after the
+    /// not what the caller derived from the application it inspected
+    /// beforehand: the expected generation and application ID, and the
+    /// environments a save deletes. A rerun inspects them again after the
     /// first run changed them, and must still replay.
     fn mutation_fingerprint(mutation: &Mutation, force: bool) -> Result<String, StoreError> {
         match mutation {
@@ -363,13 +361,12 @@ impl Store {
                 application,
                 expected_application_id: Some(_),
                 deploy,
-                delete_environments,
+                delete_environments: _,
             } => Self::fingerprint(
                 &SaveIdentity {
                     application: application.as_ref(),
                     expected_application_id: None,
                     deploy: *deploy,
-                    delete_environments,
                 },
                 force,
             ),

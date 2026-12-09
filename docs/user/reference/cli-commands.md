@@ -3113,7 +3113,7 @@ Save a TOML manifest, creating or replacing the application it names.
 
 Without `--deploy`, it only saves the manifest. With it, it also deploys every environment that builds, and waits for each deployment.
 
-Saving deletes the environments whose `[spec.environments.<name>]` block the saved manifest has and the file removes, such as one whose block was renamed, after confirmation: their services, secrets, including generated ones, and deployment history are deleted, and their volumes are detached and kept. Deleting them needs `apps:delete`. Environments the saved manifest doesn't declare keep running.
+Once confirmed, saving deletes the environments whose `[spec.environments.<name>]` block the file removes, such as a renamed one, with their secrets and history, detaching their volumes; this needs `apps:delete`. A file with no blocks left deletes none, and environments the saved manifest doesn't declare keep running.
 
 ```text
 piquelctl app apply [OPTIONS] --file <PATH>

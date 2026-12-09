@@ -31,11 +31,11 @@ pub enum HostnameConflict {
         /// Sibling environment holding the reservation.
         environment: piqueld_core::EnvironmentName,
     },
-    /// Another environment of the same application, which its saved manifest
+    /// Another environment of the same application, which its manifest
     /// declares environments without declaring, still reserves the hostname,
-    /// such as the old environment of a block renamed in the repository.
+    /// such as the old environment of a renamed block.
     #[error(
-        "hostname {hostname} is reserved by environment {environment} of this application, which the manifest no longer declares; delete it with `piquelctl env delete`, then deploy again"
+        "hostname {hostname} is reserved by environment {environment} of this application, which the manifest no longer declares; save the manifest again confirming the deletion of {environment}, or, once the manifest is saved, delete it with `piquelctl env delete` and deploy again"
     )]
     UndeclaredSibling {
         /// Conflicting canonical public hostname.
@@ -345,20 +345,20 @@ impl Store {
         Ok(())
     }
 
-    /// Settles which of two environments of one application, one of them
-    /// being deleted, reserves a name in `names`, the ones the environment
-    /// `environment_id` could serve. An environment being deleted drops from
-    /// `names` the ones a live sibling reserves. A live one takes the names
-    /// a sibling being deleted reserves: the sibling loses the reservation
-    /// and its desired routes for them, so the gateway stops serving them as
-    /// the reservation moves.
+    /// Settles which of two environments of one application, at least one of
+    /// them being deleted, reserves a name in `names`, the ones the
+    /// environment `environment_id` could serve. An environment being deleted
+    /// drops from `names` the ones any sibling reserves. A live one takes the
+    /// names a sibling being deleted reserves: the sibling loses the
+    /// reservation and its desired routes for them, so the gateway stops
+    /// serving them as the reservation moves.
     async fn hand_over_hostnames_on(
         connection: &mut SqliteConnection,
         environment_id: &str,
         names: &mut BTreeSet<String>,
     ) -> Result<(), StoreError> {
         let siblings = sqlx::query!(
-            r#"SELECT r.hostname AS "hostname!", owner.id AS "owner!", owner.delete_intent=1 AS "deleting!: bool" FROM hostname_reservations r JOIN environments owner ON owner.id=r.environment_id JOIN environments me ON me.id=?1 WHERE owner.application_id=me.application_id AND owner.id<>me.id AND owner.delete_intent<>me.delete_intent"#,
+            r#"SELECT r.hostname AS "hostname!", owner.id AS "owner!", me.delete_intent=1 AS "yielding!: bool" FROM hostname_reservations r JOIN environments owner ON owner.id=r.environment_id JOIN environments me ON me.id=?1 WHERE owner.application_id=me.application_id AND owner.id<>me.id AND (owner.delete_intent=1 OR me.delete_intent=1)"#,
             environment_id
         )
         .fetch_all(&mut *connection)
@@ -368,7 +368,7 @@ impl Store {
             if !names.contains(&sibling.hostname) {
                 continue;
             }
-            if !sibling.deleting {
+            if sibling.yielding {
                 names.remove(&sibling.hostname);
                 continue;
             }

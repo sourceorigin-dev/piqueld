@@ -501,7 +501,8 @@ receives what staging ran once you promote it.
 
 A declared environment's existence belongs to its block, so `piquelctl env
 create` and `env delete` refuse it with `environment_declared`: remove the
-block, and confirm saving the manifest, to delete it. `env rename` (to or from
+block, and confirm saving the manifest, to delete it. Removing the last
+block deletes nothing: save the manifest, then run `piquelctl env delete`. `env rename` (to or from
 a declared name) refuses it with `environment_configured` or
 `environment_declared`, and renaming the block deletes the old environment and
 creates the new one; see

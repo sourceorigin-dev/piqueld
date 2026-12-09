@@ -336,6 +336,49 @@ async fn saves_delete_only_the_environments_whose_block_they_remove() {
     assert!(!delete_intent(&adhoc).await);
 }
 
+/// Rerunning a save that deleted an environment under its request ID
+/// replays it, though the rerun no longer names the environment, whose block
+/// the saved manifest no longer has. Another manifest under that ID conflicts.
+#[tokio::test]
+async fn reruns_of_a_save_that_deleted_an_environment_replay_it() {
+    let (_directory, store) = Store::temporary().await;
+    let (application, [qa]) = environments(
+        &store,
+        "[spec.environments.staging]\n[spec.environments.qa]\n",
+        ["qa"],
+    )
+    .await;
+    let accept = async |spec: &str, names: &[&str]| {
+        let mutation = Mutation::save_deleting(
+            template("notes", spec),
+            Some(application.clone()),
+            false,
+            names
+                .iter()
+                .map(|name| EnvironmentName::parse(*name).expect("the environment name parses"))
+                .collect(),
+        );
+        store
+            .accept(Actor::Daemon, mutation, None, false, Some("save-qa"))
+            .await
+            .map(|(response, _)| response)
+    };
+    let kept = "[spec.environments.staging]\n";
+    for names in [&["qa"][..], &[]] {
+        let Ok(MutationResponse::Saved(saved)) = accept(kept, names).await else {
+            panic!("saved response")
+        };
+        let [deletion] = saved.deletions.as_slice() else {
+            panic!("one deletion expected")
+        };
+        assert_eq!(deletion.environment_id, qa);
+    }
+    assert!(matches!(
+        accept("[spec.environments.qa]\n", &[]).await,
+        Err(StoreError::ReplayConflict)
+    ));
+}
+
 /// Blocks that set no source, as every block did before blocks declared
 /// sources, keep the source an environment was given with `env source`
 /// across saves, and still allow changing it that way.

@@ -127,7 +127,8 @@ When a push renames a block, the old environment keeps its route hostnames
 until it is deleted. If both render the same hostname, delete the old
 environment before you deploy the new one: deploying it first fails with
 `hostname_conflict`, which names the old environment and suggests `env
-delete`.
+delete`. Saving a manifest that renames such a block fails the same way unless
+the save confirms the old environment's deletion.
 
 A block also sets where its environment deploys from:
 

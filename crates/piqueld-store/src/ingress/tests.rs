@@ -770,6 +770,7 @@ async fn route_statuses_are_limited_to_readable_applications() {
 /// fails, naming the old environment to delete, unless the save confirms its
 /// deletion: then the hostname passes to the new environment, and the old
 /// one's route leaves what the gateway serves in the same transaction.
+/// Deleting the application before the old one is deleted succeeds.
 #[tokio::test]
 async fn a_confirmed_deletion_hands_its_hostnames_to_the_new_environment() {
     let (_directory, store) = Store::temporary().await;
@@ -833,4 +834,14 @@ async fn a_confirmed_deletion_hands_its_hostnames_to_the_new_environment() {
         .acknowledge_routes(&served)
         .await
         .expect("the old environment's withdrawal is acknowledged");
+    let delete = Mutation::DeleteApplication {
+        id: saved.application_id.clone(),
+        environments: ["live", "production"]
+            .map(|name| piqueld_core::EnvironmentName::parse(name).expect("the name parses"))
+            .to_vec(),
+    };
+    store
+        .force(delete)
+        .await
+        .expect("deleting the application while the old environment is deleting succeeds");
 }
