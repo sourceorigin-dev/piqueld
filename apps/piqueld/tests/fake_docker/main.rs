@@ -215,16 +215,7 @@ impl ControllerHarness {
 
     /// Saves and deploys `manifest`, expecting generation `expected`.
     async fn apply(&self, manifest: ApplicationManifest, expected: Option<u64>) -> Operation {
-        Box::pin(
-            self.applications().apply(
-                manifest
-                    .validate_template()
-                    .expect("the template validates"),
-                expected,
-            ),
-        )
-        .await
-        .expect("pin succeeds")
+        self.applications().applied(manifest, expected).await
     }
 
     /// Saves `manifest` without deploying, expecting generation `expected`.
@@ -362,20 +353,38 @@ impl ControllerHarness {
             .expect("the nested value is present")
     }
 
+    /// Environment `environment`'s latest 50 deployments.
+    async fn deployments(
+        &self,
+        environment: &EnvironmentId,
+    ) -> Vec<piqueld_core::api::DeploymentView> {
+        self.store
+            .deployments(environment, None, 50)
+            .await
+            .expect("the deployments list")
+            .items
+    }
+
     /// Environment `environment`'s deployment by operation `id`.
     async fn deployment(
         &self,
         environment: &EnvironmentId,
         id: &str,
     ) -> piqueld_core::api::DeploymentView {
-        self.store
-            .deployments(environment, None, 50)
+        self.deployments(environment)
             .await
-            .expect("the deployments list")
-            .items
             .into_iter()
             .find(|deployment| deployment.operation.id == id)
             .expect("the item exists")
+    }
+
+    /// Environment `environment`'s latest 100 events.
+    async fn events(&self, environment: &EnvironmentId) -> Vec<Event> {
+        self.store
+            .events(Some(environment), None, 100)
+            .await
+            .expect("the events list")
+            .items
     }
 
     /// Environment `environment`'s builds, newest first.
@@ -480,11 +489,7 @@ impl ControllerHarness {
         assert_eq!(status.state, piqueld_store::ApplicationState::Ready);
         let operation = self.operation(operation_id).await;
         assert_eq!(operation.state, OperationState::Succeeded);
-        let observed = self
-            .docker
-            .observe(&self.environment().await)
-            .await
-            .expect("fake observation");
+        let observed = self.observe(&self.environment().await).await;
         assert_eq!(observed.volumes.len(), 1);
         assert_eq!(observed.services.len(), 1);
     }
@@ -507,6 +512,14 @@ impl ControllerHarness {
             .expect("application replacement is durable")
     }
 
+    /// What the fake Docker runs for environment `id`.
+    async fn observe(&self, id: &EnvironmentId) -> ObservedApplication {
+        self.docker
+            .observe(id)
+            .await
+            .expect("the fake observes the environment")
+    }
+
     /// The replicas Docker runs of the first service.
     async fn replicas(&self) -> u16 {
         self.replicas_of(&self.environment().await).await
@@ -514,12 +527,7 @@ impl ControllerHarness {
 
     /// The replicas Docker runs of environment `id`'s first service.
     async fn replicas_of(&self, id: &EnvironmentId) -> u16 {
-        self.docker
-            .observe(id)
-            .await
-            .expect("observe succeeds")
-            .services[0]
-            .replicas
+        self.observe(id).await.services[0].replicas
     }
 
     async fn repair_drift(&self) {
@@ -546,11 +554,7 @@ impl ControllerHarness {
             self.store.get(&deletion.environment_id).await,
             Err(piqueld_store::StoreError::NotFound)
         ));
-        let observed = self
-            .docker
-            .observe(&deletion.environment_id)
-            .await
-            .expect("final observation");
+        let observed = self.observe(&deletion.environment_id).await;
         assert_eq!(observed.services, [] as [ObservedService; 0]);
         assert_eq!(observed.networks, [] as [ObservedNetwork; 0]);
         assert_eq!(observed.volumes.len(), 1);
@@ -574,11 +578,7 @@ impl ControllerHarness {
             .ensure_service(&resolved.services[0])
             .await
             .expect("service is seeded");
-        let observed = self
-            .docker
-            .observe(&resolved.id)
-            .await
-            .expect("matching observation");
+        let observed = self.observe(&resolved.id).await;
         let plan = Plan::from_request(&PlanRequest::Reconcile { desired: resolved }, &observed);
         assert_eq!(plan.actions, [] as [piqueld_core::PlanAction; 0]);
         created

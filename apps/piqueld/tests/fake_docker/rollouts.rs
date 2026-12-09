@@ -147,12 +147,7 @@ async fn save_and_deploy_are_durable_before_resolution_and_reconcile_reuses_imag
             .generation,
         2
     );
-    let events = harness
-        .store
-        .events(Some(&accepted.environment_id), None, 100)
-        .await
-        .expect("the events list")
-        .items;
+    let events = harness.events(&accepted.environment_id).await;
     assert!(
         events
             .iter()
@@ -288,11 +283,7 @@ async fn periodic_recovery_reuses_failed_prepared_target_and_records_health_chan
     assert_eq!(harness.pulls().await, 0);
     let completed = harness.operation(&operation.id).await;
     assert_eq!(completed.attempt, 2);
-    let observed = harness
-        .docker
-        .observe(&operation.environment_id)
-        .await
-        .expect("observe succeeds");
+    let observed = harness.observe(&operation.environment_id).await;
     harness
         .store
         .record_health(&operation.id, &observed)
@@ -332,11 +323,7 @@ async fn unchanged_health_within_a_scan_interval_writes_nothing() {
     let harness = ControllerHarness::new().await;
     let operation = harness.create().await;
     harness.finish(&operation).await;
-    let observed = harness
-        .docker
-        .observe(&operation.environment_id)
-        .await
-        .expect("observe succeeds");
+    let observed = harness.observe(&operation.environment_id).await;
     let store = &harness.store;
     store
         .record_health(&operation.id, &observed)
@@ -368,11 +355,7 @@ async fn health_is_degraded_while_an_expected_service_is_missing() {
     let harness = ControllerHarness::new().await;
     let operation = harness.create().await;
     harness.finish(&operation).await;
-    let mut observed = harness
-        .docker
-        .observe(&operation.environment_id)
-        .await
-        .expect("observe succeeds");
+    let mut observed = harness.observe(&operation.environment_id).await;
     observed.services[0].name = "unexpected".into();
 
     harness
@@ -391,10 +374,6 @@ async fn health_is_degraded_while_an_expected_service_is_missing() {
 }
 
 #[tokio::test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "A long end-to-end scenario; rustfmt wraps its expect messages."
-)]
 async fn pending_pulls_do_not_block_other_apps_and_superseded_preparation_is_discarded() {
     let gate = Arc::new(Gate::default());
     let harness = ControllerHarness::with_docker(FakeDocker {
@@ -411,15 +390,7 @@ async fn pending_pulls_do_not_block_other_apps_and_superseded_preparation_is_dis
     );
     let mut slow = manifest();
     slow.metadata.name = "slow".into();
-    let original = applications
-        .apply(
-            slow.clone()
-                .validate_template()
-                .expect("the template validates"),
-            None,
-        )
-        .await
-        .expect("apply succeeds");
+    let original = applications.applied(slow.clone(), None).await;
     controller
         .scan(&CancellationToken::new())
         .await
@@ -433,13 +404,7 @@ async fn pending_pulls_do_not_block_other_apps_and_superseded_preparation_is_dis
     slow.spec.services[0].source = piqueld_core::Source::Image {
         image: "ghcr.io/example/slow:1".into(),
     };
-    let accepted = applications
-        .apply(
-            slow.validate_template().expect("the template validates"),
-            None,
-        )
-        .await
-        .expect("apply succeeds");
+    let accepted = applications.applied(slow, None).await;
     let cancellation = CancellationToken::new();
     let token = cancellation.clone();
     let controller_task = tokio::spawn(async move {
@@ -453,13 +418,7 @@ async fn pending_pulls_do_not_block_other_apps_and_superseded_preparation_is_dis
     assert_active_repair(&docker, &accepted.environment_id).await;
     let mut fast = manifest();
     fast.metadata.name = "fast".into();
-    let fast = applications
-        .apply(
-            fast.validate_template().expect("the template validates"),
-            None,
-        )
-        .await
-        .expect("apply succeeds");
+    let fast = applications.applied(fast, None).await;
     let succeeded = store.wait_until(async || {
         store
             .operation(&fast.id)

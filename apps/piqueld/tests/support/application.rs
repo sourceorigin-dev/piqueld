@@ -4,7 +4,7 @@ use piqueld::api::{ApplicationError, ApplicationService, Mutation, MutationRespo
 use piqueld::application::RuntimeBoundary;
 use piqueld::git::Sources;
 use piqueld_core::api::SavedApplication;
-use piqueld_core::manifest::ValidatedTemplate;
+use piqueld_core::manifest::{ApplicationManifest, ValidatedTemplate};
 use piqueld_core::{EnvironmentId, Operation};
 use piqueld_store::{Store, StoreError};
 use std::sync::Arc;
@@ -47,6 +47,20 @@ impl TestApplications {
             .await?;
         let operation_id = saved.operation_id.ok_or(StoreError::Corrupt)?;
         self.service.operation(&operation_id).await
+    }
+
+    /// [`Self::apply`] for `manifest`, which must validate and be accepted.
+    pub(crate) async fn applied(
+        &self,
+        manifest: ApplicationManifest,
+        expected_generation: Option<u64>,
+    ) -> Operation {
+        let template = manifest
+            .validate_template()
+            .expect("the template validates");
+        Box::pin(self.apply(template, expected_generation))
+            .await
+            .expect("the application applies")
     }
 
     pub(crate) async fn save(
