@@ -43,8 +43,8 @@ use serde::Deserialize;
     ApiErrors<400, 404, 409, 415, 422, 500, 503>))]
 pub(super) async fn create(
     mutator: Mutator,
-    ApiQuery(query): ApiQuery<ForceQuery>,
     ApiPath(application): ApiPath<ApplicationId>,
+    ApiQuery(query): ApiQuery<ForceQuery>,
     ApiJson(request): ApiJson<CreateEnvironmentRequest>,
 ) -> Result<Response, ApiError> {
     let source = match (request.branch, request.commit, request.promote_from) {
@@ -153,8 +153,8 @@ pub(super) async fn status(
     ApiErrors<400, 404, 409, 415, 500, 503>))]
 pub(super) async fn rename(
     mutator: Mutator,
-    ApiQuery(query): ApiQuery<ForceQuery>,
     ApiPath(id): ApiPath<EnvironmentId>,
+    ApiQuery(query): ApiQuery<ForceQuery>,
     ApiJson(request): ApiJson<EnvironmentRequest>,
 ) -> Result<Response, ApiError> {
     mutator
@@ -186,8 +186,8 @@ pub(super) async fn rename(
     ApiErrors<400, 404, 409, 415, 422, 500, 503>))]
 pub(super) async fn branch(
     mutator: Mutator,
-    ApiQuery(query): ApiQuery<ForceQuery>,
     ApiPath(id): ApiPath<EnvironmentId>,
+    ApiQuery(query): ApiQuery<ForceQuery>,
     ApiJson(request): ApiJson<EnvironmentBranchRequest>,
 ) -> Result<Response, ApiError> {
     mutator
@@ -270,8 +270,8 @@ pub(super) async fn telemetry(
     ApiErrors<400, 404, 409, 415, 422, 500, 503>))]
 pub(super) async fn source(
     mutator: Mutator,
-    ApiQuery(query): ApiQuery<ForceQuery>,
     ApiPath(id): ApiPath<EnvironmentId>,
+    ApiQuery(query): ApiQuery<ForceQuery>,
     ApiJson(request): ApiJson<EnvironmentSourceRequest>,
 ) -> Result<Response, ApiError> {
     mutator
@@ -346,8 +346,8 @@ fn selection(request: &PromoteRequest) -> Result<PromotionSelection, ApiError> {
     ApiErrors<400, 404, 409, 415, 422, 500, 502, 503>))]
 pub(super) async fn promote(
     mutator: Mutator,
-    ApiQuery(query): ApiQuery<ForceQuery>,
     ApiPath(id): ApiPath<EnvironmentId>,
+    ApiQuery(query): ApiQuery<ForceQuery>,
     ApiJson(request): ApiJson<PromoteRequest>,
 ) -> Result<Response, ApiError> {
     mutator

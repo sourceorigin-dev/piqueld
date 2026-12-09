@@ -750,6 +750,11 @@ async fn request_faults_are_refused_credentials_then_path_then_body() {
             "environment_id_invalid",
         ),
         (
+            restore(Some(&token), "UPPERCASE", "application/json"),
+            StatusCode::BAD_REQUEST,
+            "environment_id_invalid",
+        ),
+        (
             restore(Some(&token), "env-00000001", "text/plain"),
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             "content_type_unsupported",
