@@ -294,6 +294,54 @@ async fn confirming_a_login_keeps_its_latest_proof() {
     assert_eq!(owner.proof.authenticated_at, Some(now - 10));
 }
 
+/// A caller that may not change other accounts gets the same refusal for
+/// another account's credential, passkey or invitation as for an unknown ID,
+/// so it can't tell which IDs exist.
+#[tokio::test]
+async fn refusals_do_not_reveal_whether_an_id_exists() {
+    let (_dir, store) = Store::temporary().await;
+    let alice = store.admin_with_passkey("alice").await;
+    let invitation = NewInvitation {
+        id: "invitation".into(),
+        secret_hash: "invitation".into(),
+        expires_at: 42,
+    };
+    let grants = Grants::default();
+    let invited = store.create_invitation(alice, &invitation, &grants);
+    invited.await.expect("alice invites an account");
+    let bob = store.seed_caller("bob", &Grants::default()).await;
+    let refused = Denied::Missing(Permission::Global(GlobalPermission::AccountsManage));
+    for id in ["alice", "alice-key", "invitation", "unknown"] {
+        let answers = [
+            store.revoke_credential(bob, id, Cascade::No).await,
+            store.remove_passkey(bob, id, Cascade::No).await,
+            store.rename_passkey(bob, id, "renamed").await,
+            store.revoke_invitation(bob, id).await,
+        ];
+        for answer in answers {
+            assert!(
+                matches!(&answer, Err(StoreError::Denied(denied)) if *denied == refused),
+                "bob is refused {id:?} without learning whether it exists: {answer:?}"
+            );
+        }
+    }
+}
+
+/// Revoking your own credential once it is gone, such as when two tabs
+/// sign out at once, is `NotFound`, which logging out counts as signed out.
+#[tokio::test]
+async fn revoking_your_own_credential_twice_is_not_found() {
+    let (_dir, store) = Store::temporary().await;
+    let bob = store.seed_caller("bob", &Grants::default()).await;
+    let first = store.revoke_credential(bob, "bob", Cascade::No).await;
+    first.expect("bob signs out");
+    let second = store.revoke_credential(bob, "bob", Cascade::No).await;
+    assert!(
+        matches!(second, Err(StoreError::NotFound)),
+        "bob's second sign-out finds nothing to revoke: {second:?}"
+    );
+}
+
 /// Account changes record their safe resulting values in their own
 /// transaction, never a secret or its hash. One that changes nothing records
 /// nothing, and a record that can't be written rolls its change back.

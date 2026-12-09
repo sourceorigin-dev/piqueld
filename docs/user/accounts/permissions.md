@@ -219,7 +219,9 @@ enrollment links, and deleting it. You also only hand out grants you hold,
 whether to an account or an invitation. So a team lead with `developer`
 access and `accounts:manage` can manage developers but not administrators,
 and administrators can manage each other. Anything beyond your own access is
-refused with 403 `permission_exceeded`.
+refused with 403 `permission_exceeded`. Without `accounts:manage`, changing a
+passkey, session, token or link that isn't yours is refused with 403
+`permission_denied` whether or not it exists, so you can't tell which exist.
 
 Invitation and enrollment links act with their issuer's authority, checked
 again when someone uses them. A link stops working if its issuer couldn't

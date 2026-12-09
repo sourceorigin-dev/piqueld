@@ -1128,8 +1128,10 @@ impl Store {
     /// Deletes one credential if `actor` may change its owner, with what it
     /// issued as `cascade` says, or one host operator session, which issues
     /// nothing, if `actor` could manage an administrator, as that session
-    /// acts with `admin`. A credential may always revoke itself, even a
-    /// scoped one. Unknown IDs are `NotFound`.
+    /// acts with `admin`. A credential or session may always revoke itself,
+    /// even a scoped one, and is `NotFound` once it is gone. Any other
+    /// unknown ID is refused like another account's to a caller that may not
+    /// change other accounts, and otherwise `NotFound`.
     ///
     /// # Errors
     /// Returns a storage error.
@@ -1141,13 +1143,14 @@ impl Store {
     ) -> Result<(), StoreError> {
         let author = author.into();
         let actor = author.actor;
+        let own = matches!(actor, Actor::Account(caller) if caller.credential_id == id)
+            || matches!(actor, Actor::Operator { session: Some(session), .. } if session == id);
         let mut tx = self.begin_immediate().await?;
         let owner = sqlx::query_scalar!("SELECT user_id FROM auth_credentials WHERE id=?1", id)
             .fetch_optional(&mut *tx)
             .await
             .map_err(StoreError::database)?;
         let change = if let Some(owner) = owner {
-            let own = matches!(actor, Actor::Account(caller) if caller.credential_id == id);
             if !own {
                 Self::check_account_on(&mut tx, actor, &owner).await?;
             }
@@ -1165,8 +1168,10 @@ impl Store {
                 .await
                 .map_err(StoreError::database)?;
             format!("host operator session {id:?} ended")
-        } else {
+        } else if own {
             return Err(StoreError::NotFound);
+        } else {
+            return Self::unknown_on(&mut tx, actor).await;
         };
         self.commit_access_change(tx, author, Some(&change)).await
     }
@@ -1370,7 +1375,8 @@ impl Store {
     }
 
     /// Checks that `actor` may change the account owning a passkey, and
-    /// returns that account's ID. Unknown passkeys are `NotFound`.
+    /// returns that account's ID. Unknown passkeys are answered as
+    /// [`Self::unknown_on`] says.
     async fn check_passkey_owner_on(
         db: &mut SqliteConnection,
         actor: Actor<'_>,
@@ -1379,8 +1385,10 @@ impl Store {
         let owner = sqlx::query_scalar!("SELECT user_id FROM auth_passkeys WHERE id=?1", id)
             .fetch_optional(&mut *db)
             .await
-            .map_err(StoreError::database)?
-            .ok_or(StoreError::NotFound)?;
+            .map_err(StoreError::database)?;
+        let Some(owner) = owner else {
+            return Self::unknown_on(db, actor).await;
+        };
         Self::check_account_on(db, actor, &owner).await?;
         Ok(owner)
     }
@@ -1530,7 +1538,8 @@ impl Store {
 
     /// Deletes an unused invitation if `actor` could have created it: it may
     /// change the enrollment target, or hand out the invitation's grants.
-    /// Unknown IDs are `NotFound`.
+    /// An unknown ID is refused like another account's to a caller that may
+    /// not change other accounts, and otherwise `NotFound`.
     ///
     /// # Errors
     /// Returns a storage error.
@@ -1547,7 +1556,7 @@ impl Store {
             .await
             .map_err(StoreError::database)?;
         let change = match target {
-            None => return Err(StoreError::NotFound),
+            None => return Self::unknown_on(&mut tx, actor).await,
             Some(Some(user_id)) => {
                 Self::check_account_on(&mut tx, actor, &user_id).await?;
                 format!("enrollment {id:?} for account {user_id:?} revoked")
