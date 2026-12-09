@@ -19,6 +19,7 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
+use zeroize::Zeroizing;
 
 /// Upper bound for one device login, regardless of the daemon's `expires_in`.
 const MAX_DEVICE_LOGIN_SECS: u64 = 15 * 60;
@@ -50,8 +51,8 @@ struct Endpoint {
 struct Account {
     /// The account's username, for display.
     username: String,
-    /// The account's bearer token.
-    token: String,
+    /// The account's bearer token, wiped from memory when dropped.
+    token: Zeroizing<String>,
 }
 impl Credentials {
     /// Credentials file location: `PIQUELD_CREDENTIALS_FILE`, else
@@ -75,9 +76,12 @@ impl Credentials {
     /// Reads credentials from `path`; a missing file is an empty store. So
     /// tokens are never silently exposed or taken from someone else, refuses
     /// a symbolic link, anything but a regular file, a file another user
-    /// owns, and one with any group or other permission bits.
+    /// owns, and one with any group or other permission bits. The file is
+    /// read into one buffer sized to it, wiped when dropped, so reading
+    /// leaves no unwiped copy of its tokens.
     fn read_at(path: &Path) -> Result<Self> {
         use rustix::fs::OFlags;
+        use std::io::Read;
         use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
         let refuse = |problem: &str| {
             CliError::new(
@@ -89,7 +93,7 @@ impl Credentials {
             .read(true)
             .custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits().cast_signed())
             .open(path);
-        let file = match opened {
+        let mut file = match opened {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 return Ok(Self::default());
@@ -109,7 +113,11 @@ impl Credentials {
         if metadata.permissions().mode() & 0o077 != 0 {
             return Err(refuse("must be readable only by its owner (chmod 600)"));
         }
-        serde_json::from_reader(file)
+        let size = usize::try_from(metadata.len()).unwrap_or_default();
+        let mut contents = Zeroizing::new(Vec::with_capacity(size.saturating_add(1)));
+        file.read_to_end(&mut contents)
+            .map_err(|e| Self::io_error(path, &e))?;
+        serde_json::from_slice(&contents)
             .map_err(|e| CliError::new(ErrorKind::Input, format!("read credentials file: {e}")))
     }
     /// Reports a credential-file I/O failure with the file's path, so it is not
@@ -201,7 +209,7 @@ impl Credentials {
             if endpoint
                 .accounts
                 .get(id)
-                .is_some_and(|account| account.token == token)
+                .is_some_and(|account| *account.token == token)
             {
                 endpoint.accounts.remove(id);
             }
@@ -281,10 +289,11 @@ impl Credentials {
             None => Ok(client),
         }
     }
-    /// The bearer token requests send, and where it comes from.
-    pub(crate) fn token(cli: &Cli) -> Result<(Option<String>, TokenSource)> {
+    /// The bearer token requests send, wiped from memory when dropped, and
+    /// where it comes from.
+    pub(crate) fn token(cli: &Cli) -> Result<(Option<Zeroizing<String>>, TokenSource)> {
         match std::env::var("PIQUELD_TOKEN") {
-            Ok(token) => Ok((Some(token), TokenSource::Environment)),
+            Ok(token) => Ok((Some(Zeroizing::new(token)), TokenSource::Environment)),
             Err(std::env::VarError::NotPresent) => {
                 let path = Self::path()?;
                 Ok(match Self::read_at(&path)?.selected(cli)? {
@@ -460,6 +469,7 @@ impl Cli {
             .ok_or_else(|| CliError::new(ErrorKind::General, "device login omitted account"))?;
         let token = result
             .token
+            .map(Zeroizing::new)
             .ok_or_else(|| CliError::new(ErrorKind::General, "device login omitted credential"))?;
         Credentials::update_at(&Credentials::path()?, |credentials| {
             let endpoint = credentials
@@ -716,7 +726,7 @@ mod tests {
                 id.into(),
                 Account {
                     username: username.into(),
-                    token: id.into(),
+                    token: Zeroizing::new(id.into()),
                 },
             );
         }
@@ -753,7 +763,7 @@ mod tests {
                             id.clone(),
                             Account {
                                 username: id,
-                                token: "secret".into(),
+                                token: Zeroizing::new("secret".into()),
                             },
                         );
                         Ok(())
@@ -781,12 +791,14 @@ mod tests {
             "alice".into(),
             Account {
                 username: "alice".into(),
-                token: "new".into(),
+                token: Zeroizing::new("new".into()),
             },
         );
         credentials.remove("daemon", "alice", "old");
         assert_eq!(
-            credentials.endpoints["daemon"].accounts["alice"].token,
+            credentials.endpoints["daemon"].accounts["alice"]
+                .token
+                .as_str(),
             "new"
         );
         credentials.remove("daemon", "alice", "new");
