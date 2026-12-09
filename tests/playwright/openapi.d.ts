@@ -2984,6 +2984,115 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get update status */
+        get: operations["updateStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/updates/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Install the newer build
+         * @description Only where the install script set piqueld up, or with NixOS's managed
+         *     updates; 409 `update_unavailable` elsewhere, or without a newer build, and
+         *     `update_running` while an update or rollback runs. The status's `run`
+         *     follows it.
+         */
+        post: operations["applyUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/updates/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check for updates now
+         * @description The first time it finds one, it notifies `update_available`. A feed it
+         *     can't read is the status's `error`, not a failed request. It installs
+         *     nothing: `POST /api/v1/system/updates/apply` does. Returns 503 when the
+         *     check can't be recorded.
+         */
+        post: operations["checkForUpdates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/updates/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a database backup
+         * @description Only where the install script set piqueld up, or with NixOS's managed
+         *     updates; 409 `update_unavailable` elsewhere, or for a backup the status
+         *     doesn't list, and `update_running` while a run hasn't finished. The
+         *     status's `run` follows it.
+         */
+        post: operations["restoreBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/updates/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Return to the previous build
+         * @description Only where the install script set piqueld up, or with NixOS's managed
+         *     updates; 409 `update_unavailable` elsewhere, or without a previous build,
+         *     and `update_running` while an update or rollback runs. The status's `run`
+         *     follows it.
+         */
+        post: operations["rollbackUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/volumes": {
         parameters: {
             query?: never;
@@ -3164,7 +3273,7 @@ export interface components {
          *     new ones are added, so a client should expect codes it doesn't know.
          * @enum {string}
          */
-        ApiErrorCode: "invalid_request" | "path_invalid" | "query_invalid" | "pagination_invalid" | "build_query_invalid" | "force_invalid" | "logs_query_invalid" | "traffic_query_invalid" | "header_invalid" | "generation_invalid" | "content_type_unsupported" | "json_malformed" | "toml_malformed" | "request_body_too_large" | "request_body_unreadable" | "request_body_timeout" | "endpoint_not_found" | "method_not_allowed" | "not_found" | "request_id_conflict" | "upgrade_required" | "exec_request_missing" | "exec_request_timeout" | "application_id_invalid" | "environment_id_invalid" | "volume_id_invalid" | "preview_slot_invalid" | "destination_name_invalid" | "revision_invalid" | "source_invalid" | "release_invalid" | "promotion_invalid" | "authentication_required" | "authentication_invalid" | "authentication_busy" | "authentication_failed" | "setup_completed" | "setup_pending" | "account_conflict" | "account_lockout" | "origin_mismatch" | "browser_access_denied" | "untrusted_client" | "tailnet_unavailable" | "tailnet_binding_mismatch" | "permission_denied" | "permission_exceeded" | "credential_scoped" | "reauthentication_required" | "precondition_required" | "generation_conflict" | "identity_conflict" | "repository_managed" | "application_busy" | "application_name_collision" | "application_state_conflict" | "history_expired" | "environment_required" | "environment_confirmation_required" | "environment_configured" | "environment_promoted" | "environment_not_promoted" | "promotion_source_in_use" | "promotion_source_not_ready" | "promotion_source_changed" | "secrets_unavailable" | "deployment_not_restorable" | "restore_secrets_unavailable" | "volume_name_bound" | "volume_attached" | "volume_preview" | "volume_name_undeclared" | "hostname_conflict" | "field_resource_not_found" | "field_resource_exists" | "field_incompatible" | "manifest_validation_failed" | "manifest_serialization_failed" | "plan_blocked" | "repository_unavailable" | "service_not_running" | "snapshot_unavailable" | "secret_generation_conflict" | "secret_unavailable" | "secret_missing" | "secret_key_usable" | "secret_storage_unavailable" | "secret_deleting" | "secret_access_conflict" | "secret_quota_exceeded" | "secret_referenced" | "secret_access_denied" | "secret_generation_required" | "secret_content_type" | "secret_body_invalid" | "secret_value_invalid" | "destination_url_required" | "destination_url_invalid" | "destination_application_unknown" | "delivery_not_retryable" | "configuration_unavailable" | "server_busy" | "builder_not_configured" | "docker_unavailable" | "runtime_request_failed" | "git_build_failed" | "application_compilation_failed" | "storage_unavailable" | "schema_mismatch" | "stored_state_corrupt" | "invalid_error_response" | "service_missing" | "service_not_converged" | "task_failed" | "task_rejected" | "application_status" | "manifest_connection_ignored" | "manifest_decode_failed" | "api_version_unsupported" | "kind_unsupported" | "name_invalid" | "service_required" | "service_name_duplicate" | "volume_name_duplicate" | "service_dependency_missing" | "service_dependency_duplicate" | "service_dependency_count_excessive" | "service_dependency_cycle" | "rollout_monitor_invalid" | "rollout_start_first_writable_volume" | "rollback_without_health_check" | "replicas_out_of_range" | "image_invalid" | "git_credentials_inline" | "git_repository_invalid" | "git_transport_not_allowed" | "git_branch_invalid" | "git_commit_invalid" | "repository_path_invalid" | "sync_interval_invalid" | "environment_name_invalid" | "environment_value_invalid" | "environment_count_excessive" | "environment_value_excessive" | "build_arg_name_invalid" | "build_arg_value_invalid" | "build_arg_count_excessive" | "build_arg_value_excessive" | "build_arg_total_excessive" | "build_target_invalid" | "mount_volume_missing" | "mount_target_unsafe" | "mount_target_duplicate" | "mount_count_excessive" | "resource_limits_empty" | "cpu_limit_invalid" | "cpu_limit_excessive" | "memory_limit_invalid" | "port_invalid" | "healthcheck_path_invalid" | "healthcheck_command_invalid" | "healthcheck_interval_invalid" | "healthcheck_interval_excessive" | "healthcheck_timeout_invalid" | "healthcheck_start_period_excessive" | "healthcheck_retries_invalid" | "process_command_invalid" | "process_command_excessive" | "process_arguments_excessive" | "process_argument_invalid" | "service_count_excessive" | "volume_count_excessive" | "job_count_excessive" | "runtime_unavailable" | "routes_limit" | "route_name_duplicate" | "route_hostname_invalid" | "route_hostname_duplicate" | "route_target_invalid" | "route_service_missing" | "route_port_invalid" | "route_redirect_invalid" | "route_redirect_status_invalid" | "route_redirect_loop" | "secrets_excessive" | "secret_target_invalid" | "secret_name_duplicate" | "secret_generator_invalid" | "job_name_duplicate" | "job_service_missing" | "job_dependency_order_invalid" | "job_timeout_invalid" | "job_volume_access_invalid" | "job_setting_conflict" | "job_stops_services" | "template_invalid" | "variable_reserved" | "variable_namespace_unknown" | "variable_unknown" | "variable_undeclared" | "variable_not_allowed" | "variable_unavailable" | "variable_value_missing" | "variable_type_invalid" | "variable_name_invalid" | "variable_count_excessive" | "variable_value_excessive" | "preview_requires_repository" | "preview_limit_reached" | "setting_unknown" | "setting_unavailable" | "setting_configured" | "setting_invalid" | "preview_limits_defaulted" | "preview_replicas_capped" | "snapshot_too_large" | "snapshot_invalid" | "snapshot_base_unavailable" | "snapshot_timed_out" | "manifest_repository_required" | "environment_source_conflict" | "environment_sync_pinned" | "promotion_source_invalid" | "promotion_cycle" | "environment_declared" | "environment_unknown" | "variable_unresolved" | "secret_name_conflict" | "file_target_invalid" | "file_requires_repository" | "file_empty" | "file_too_large" | "file_count_excessive" | "file_total_excessive" | "source_unresolved" | "secret_unresolved" | "source_resolution_mismatch" | "file_unresolved" | "link_count_excessive" | "export_service_missing" | "export_duplicate" | "export_applications_empty" | "import_duplicate" | "import_unconnected" | "telemetry_receiver_duplicate" | "telemetry_receiver_replicas" | "telemetry_receiver_user" | "read_only_root_tmp_mount" | "telemetry_not_granted" | "release_incompatible" | "unowned_name_collision" | "immutable_configuration_drift" | "foreign_resource_ignored" | "service_update_failed" | "cleanup_deferred" | "image_unavailable";
+        ApiErrorCode: "invalid_request" | "path_invalid" | "query_invalid" | "pagination_invalid" | "build_query_invalid" | "force_invalid" | "logs_query_invalid" | "traffic_query_invalid" | "header_invalid" | "generation_invalid" | "content_type_unsupported" | "json_malformed" | "toml_malformed" | "request_body_too_large" | "request_body_unreadable" | "request_body_timeout" | "endpoint_not_found" | "method_not_allowed" | "not_found" | "request_id_conflict" | "upgrade_required" | "exec_request_missing" | "exec_request_timeout" | "application_id_invalid" | "environment_id_invalid" | "volume_id_invalid" | "preview_slot_invalid" | "destination_name_invalid" | "revision_invalid" | "source_invalid" | "release_invalid" | "promotion_invalid" | "authentication_required" | "authentication_invalid" | "authentication_busy" | "authentication_failed" | "setup_completed" | "setup_pending" | "account_conflict" | "account_lockout" | "origin_mismatch" | "browser_access_denied" | "untrusted_client" | "tailnet_unavailable" | "tailnet_binding_mismatch" | "permission_denied" | "permission_exceeded" | "credential_scoped" | "reauthentication_required" | "precondition_required" | "generation_conflict" | "identity_conflict" | "repository_managed" | "application_busy" | "update_unavailable" | "update_running" | "update_request_failed" | "application_name_collision" | "application_state_conflict" | "history_expired" | "environment_required" | "environment_confirmation_required" | "environment_configured" | "environment_promoted" | "environment_not_promoted" | "promotion_source_in_use" | "promotion_source_not_ready" | "promotion_source_changed" | "secrets_unavailable" | "deployment_not_restorable" | "restore_secrets_unavailable" | "volume_name_bound" | "volume_attached" | "volume_preview" | "volume_name_undeclared" | "hostname_conflict" | "field_resource_not_found" | "field_resource_exists" | "field_incompatible" | "manifest_validation_failed" | "manifest_serialization_failed" | "plan_blocked" | "repository_unavailable" | "service_not_running" | "snapshot_unavailable" | "secret_generation_conflict" | "secret_unavailable" | "secret_missing" | "secret_key_usable" | "secret_storage_unavailable" | "secret_deleting" | "secret_access_conflict" | "secret_quota_exceeded" | "secret_referenced" | "secret_access_denied" | "secret_generation_required" | "secret_content_type" | "secret_body_invalid" | "secret_value_invalid" | "destination_url_required" | "destination_url_invalid" | "destination_application_unknown" | "delivery_not_retryable" | "configuration_unavailable" | "server_busy" | "builder_not_configured" | "docker_unavailable" | "runtime_request_failed" | "git_build_failed" | "application_compilation_failed" | "storage_unavailable" | "schema_mismatch" | "stored_state_corrupt" | "invalid_error_response" | "service_missing" | "service_not_converged" | "task_failed" | "task_rejected" | "application_status" | "manifest_connection_ignored" | "manifest_decode_failed" | "api_version_unsupported" | "kind_unsupported" | "name_invalid" | "service_required" | "service_name_duplicate" | "volume_name_duplicate" | "service_dependency_missing" | "service_dependency_duplicate" | "service_dependency_count_excessive" | "service_dependency_cycle" | "rollout_monitor_invalid" | "rollout_start_first_writable_volume" | "rollback_without_health_check" | "replicas_out_of_range" | "image_invalid" | "git_credentials_inline" | "git_repository_invalid" | "git_transport_not_allowed" | "git_branch_invalid" | "git_commit_invalid" | "repository_path_invalid" | "sync_interval_invalid" | "environment_name_invalid" | "environment_value_invalid" | "environment_count_excessive" | "environment_value_excessive" | "build_arg_name_invalid" | "build_arg_value_invalid" | "build_arg_count_excessive" | "build_arg_value_excessive" | "build_arg_total_excessive" | "build_target_invalid" | "mount_volume_missing" | "mount_target_unsafe" | "mount_target_duplicate" | "mount_count_excessive" | "resource_limits_empty" | "cpu_limit_invalid" | "cpu_limit_excessive" | "memory_limit_invalid" | "port_invalid" | "healthcheck_path_invalid" | "healthcheck_command_invalid" | "healthcheck_interval_invalid" | "healthcheck_interval_excessive" | "healthcheck_timeout_invalid" | "healthcheck_start_period_excessive" | "healthcheck_retries_invalid" | "process_command_invalid" | "process_command_excessive" | "process_arguments_excessive" | "process_argument_invalid" | "service_count_excessive" | "volume_count_excessive" | "job_count_excessive" | "runtime_unavailable" | "routes_limit" | "route_name_duplicate" | "route_hostname_invalid" | "route_hostname_duplicate" | "route_target_invalid" | "route_service_missing" | "route_port_invalid" | "route_redirect_invalid" | "route_redirect_status_invalid" | "route_redirect_loop" | "secrets_excessive" | "secret_target_invalid" | "secret_name_duplicate" | "secret_generator_invalid" | "job_name_duplicate" | "job_service_missing" | "job_dependency_order_invalid" | "job_timeout_invalid" | "job_volume_access_invalid" | "job_setting_conflict" | "job_stops_services" | "template_invalid" | "variable_reserved" | "variable_namespace_unknown" | "variable_unknown" | "variable_undeclared" | "variable_not_allowed" | "variable_unavailable" | "variable_value_missing" | "variable_type_invalid" | "variable_name_invalid" | "variable_count_excessive" | "variable_value_excessive" | "preview_requires_repository" | "preview_limit_reached" | "setting_unknown" | "setting_unavailable" | "setting_configured" | "setting_invalid" | "preview_limits_defaulted" | "preview_replicas_capped" | "snapshot_too_large" | "snapshot_invalid" | "snapshot_base_unavailable" | "snapshot_timed_out" | "manifest_repository_required" | "environment_source_conflict" | "environment_sync_pinned" | "promotion_source_invalid" | "promotion_cycle" | "environment_declared" | "environment_unknown" | "variable_unresolved" | "secret_name_conflict" | "file_target_invalid" | "file_requires_repository" | "file_empty" | "file_too_large" | "file_count_excessive" | "file_total_excessive" | "source_unresolved" | "secret_unresolved" | "source_resolution_mismatch" | "file_unresolved" | "link_count_excessive" | "export_service_missing" | "export_duplicate" | "export_applications_empty" | "import_duplicate" | "import_unconnected" | "telemetry_receiver_duplicate" | "telemetry_receiver_replicas" | "telemetry_receiver_user" | "read_only_root_tmp_mount" | "telemetry_not_granted" | "release_incompatible" | "unowned_name_collision" | "immutable_configuration_drift" | "foreign_resource_ignored" | "service_update_failed" | "cleanup_deferred" | "image_unavailable";
         /**
          * @description Stable internal application identity. It is assigned by persistence and is not
          *     derived from editable application metadata. An application owns the shared
@@ -3977,6 +4086,27 @@ export interface components {
              *     started.
              */
             write_waits?: number;
+        };
+        /**
+         * @description A backup the daemon took of its data directory before a newer build
+         *     updated its database.
+         */
+        DatabaseBackup: {
+            /**
+             * Format: int64
+             * @description When it was taken, in Unix milliseconds: restoring it discards every
+             *     change since.
+             */
+            created_at_ms: number;
+            /** @description Its name, such as `pre-41-1796300897000`, which a restore names. */
+            name: string;
+            /**
+             * Format: int64
+             * @description The schema version of its database.
+             */
+            schema_version: number;
+            /** @description The version of piqueld that took it, before updating the database. */
+            taken_by: string;
         };
         /**
          * @description Where a declared environment deploys from, naming other environments by
@@ -5889,7 +6019,10 @@ export interface components {
                 /** @description Version of the exposed API. */
                 api_version: string;
                 builder?: components["schemas"]["BuilderStatus"] | (null);
-                /** @description Version of the running daemon binary. */
+                /**
+                 * @description Version of the running daemon binary; [`Self::version`] also says
+                 *     what it was built from.
+                 */
                 daemon_version: string;
                 /** @description DNS providers and the certificates issued through them with DNS-01. */
                 dns?: components["schemas"]["DnsStatus"];
@@ -5905,6 +6038,7 @@ export interface components {
                 tailscale?: components["schemas"]["TailnetStatus"];
                 /** @description Export of the daemon's own telemetry over OTLP. */
                 telemetry?: components["schemas"]["TelemetryStatus"];
+                version?: components["schemas"]["Version"] | (null);
             };
         };
         /** @description Successful API response envelope. */
@@ -5978,6 +6112,60 @@ export interface components {
                  *     requested end falls in, since counts are hourly.
                  */
                 until_ms: number;
+            };
+        };
+        /** @description Successful API response envelope. */
+        Envelope_UpdateStatus: {
+            /**
+             * @description The channel an installation follows, and whether it has a newer build
+             *     than the running daemon. piqueld never updates on its own: updating is the
+             *     operator's choice, by [`InstallMethod`].
+             */
+            data: {
+                /** @description Whether `latest` is newer than the running daemon. */
+                available: boolean;
+                /**
+                 * @description The database's pre-migration backups, newest first, which a restore
+                 *     returns to.
+                 */
+                backups?: components["schemas"]["DatabaseBackup"][];
+                /**
+                 * @description The [`Channel`](crate::version::Channel) it follows: the daemon
+                 *     setting `updates.channel`.
+                 */
+                channel: string;
+                /**
+                 * Format: int64
+                 * @description When the channel was last checked, in Unix milliseconds; absent before
+                 *     the first check.
+                 */
+                checked_at_ms?: number | null;
+                /**
+                 * @description Whether it checks its channel for newer builds: the daemon setting
+                 *     `updates.check`.
+                 */
+                checks: boolean;
+                /** @description The running daemon's version. */
+                current: components["schemas"]["Version"];
+                /** @description Why the last check failed; absent when it succeeded. */
+                error?: string | null;
+                /** @description The [`InstallMethod`], which decides how to update. */
+                install: string;
+                latest?: components["schemas"]["Feed"] | (null);
+                /**
+                 * @description The build `piqueld update rollback` returns to, on a host the install
+                 *     script set up or with NixOS's managed updates, where it is `package`,
+                 *     the module's package, after the first update; absent elsewhere, and
+                 *     before an update.
+                 */
+                previous?: string | null;
+                /**
+                 * @description The backup a rollback to `previous` restores, as the running build
+                 *     took it before updating the database, which `previous` can't read;
+                 *     absent when a rollback needs none.
+                 */
+                rollback_restores?: string | null;
+                run?: components["schemas"]["UpdateRun"] | (null);
             };
         };
         /** @description Successful API response envelope. */
@@ -6660,6 +6848,21 @@ export interface components {
             count: number;
         };
         /**
+         * @description The newest build on a channel. The workflow that publishes a build on a
+         *     channel also replaces its feed, so installations can tell whether their
+         *     channel has a newer build than theirs.
+         */
+        Feed: {
+            /** @description The archive's SHA-256, in lowercase hex. */
+            archive_sha256: string;
+            /** @description Its `x86_64` Linux release archive, which install.sh installs. */
+            archive_url: string;
+            /** @description Its release page, with its notes. */
+            notes_url: string;
+            /** @description The build: its version, commit and channel. */
+            version: components["schemas"]["Version"];
+        };
+        /**
          * @description Octal file permissions from `0000` to `0777`, written as text such as
          *     `"0444"` or `"644"`.
          * @example 0444
@@ -7238,7 +7441,7 @@ export interface components {
          * @description What a notification reports. Each destination chooses the categories it receives.
          * @enum {string}
          */
-        NotificationCategory: "build_failures" | "deployment_failures" | "service_degradation" | "daemon_failures" | "recovery" | "security" | "daemon_started" | "daemon_rolled_back" | "deployment_succeeded";
+        NotificationCategory: "build_failures" | "deployment_failures" | "service_degradation" | "daemon_failures" | "recovery" | "security" | "daemon_started" | "daemon_rolled_back" | "deployment_succeeded" | "update_available" | "update_succeeded" | "update_failed";
         /** @description A retained notification delivery; credentials and receiver response bodies are excluded. */
         NotificationDelivery: {
             /**
@@ -8098,6 +8301,11 @@ export interface components {
         ResourcesValue: {
             value: components["schemas"]["ResourceLimits"] | (null);
         };
+        /** @description Restores a pre-migration backup of the database. */
+        RestoreBackupRequest: {
+            /** @description The [`DatabaseBackup`]'s name. */
+            backup: string;
+        };
         /**
          * @description Restores an earlier deployment of an environment or preview exactly. No
          *     application revision is needed: the deployment pins everything deployed.
@@ -8904,7 +9112,10 @@ export interface components {
             /** @description Version of the exposed API. */
             api_version: string;
             builder?: components["schemas"]["BuilderStatus"] | (null);
-            /** @description Version of the running daemon binary. */
+            /**
+             * @description Version of the running daemon binary; [`Self::version`] also says
+             *     what it was built from.
+             */
             daemon_version: string;
             /** @description DNS providers and the certificates issued through them with DNS-01. */
             dns?: components["schemas"]["DnsStatus"];
@@ -8920,6 +9131,7 @@ export interface components {
             tailscale?: components["schemas"]["TailnetStatus"];
             /** @description Export of the daemon's own telemetry over OTLP. */
             telemetry?: components["schemas"]["TelemetryStatus"];
+            version?: components["schemas"]["Version"] | (null);
         };
         /**
          * @description The tailnet user or tag an API token is bound to: a login name such as
@@ -9253,6 +9465,86 @@ export interface components {
          *     type: strings are never parsed into numbers.
          */
         Typed_u64: number | components["schemas"]["TypedTemplate"];
+        /** @description One run of the updater: an update, a rollback or a restore. */
+        UpdateRun: {
+            /** @description The [`UpdateAction`]. */
+            action: string;
+            /**
+             * @description The [`DatabaseBackup`] a restore returns to; absent for updates and
+             *     rollbacks.
+             */
+            backup?: string | null;
+            /**
+             * Format: int64
+             * @description When it finished, in Unix milliseconds; absent while it runs.
+             */
+            finished_at_ms?: number | null;
+            /** @description What happened, such as why it failed. */
+            message?: string | null;
+            /**
+             * Format: int64
+             * @description When it was requested or started, in Unix milliseconds.
+             */
+            started_at_ms: number;
+            /** @description The [`UpdateRunState`]. */
+            state: string;
+            /**
+             * @description The build it installs, or returns to; absent while the updater
+             *     resolves it.
+             */
+            version?: string | null;
+        };
+        /**
+         * @description The channel an installation follows, and whether it has a newer build
+         *     than the running daemon. piqueld never updates on its own: updating is the
+         *     operator's choice, by [`InstallMethod`].
+         */
+        UpdateStatus: {
+            /** @description Whether `latest` is newer than the running daemon. */
+            available: boolean;
+            /**
+             * @description The database's pre-migration backups, newest first, which a restore
+             *     returns to.
+             */
+            backups?: components["schemas"]["DatabaseBackup"][];
+            /**
+             * @description The [`Channel`](crate::version::Channel) it follows: the daemon
+             *     setting `updates.channel`.
+             */
+            channel: string;
+            /**
+             * Format: int64
+             * @description When the channel was last checked, in Unix milliseconds; absent before
+             *     the first check.
+             */
+            checked_at_ms?: number | null;
+            /**
+             * @description Whether it checks its channel for newer builds: the daemon setting
+             *     `updates.check`.
+             */
+            checks: boolean;
+            /** @description The running daemon's version. */
+            current: components["schemas"]["Version"];
+            /** @description Why the last check failed; absent when it succeeded. */
+            error?: string | null;
+            /** @description The [`InstallMethod`], which decides how to update. */
+            install: string;
+            latest?: components["schemas"]["Feed"] | (null);
+            /**
+             * @description The build `piqueld update rollback` returns to, on a host the install
+             *     script set up or with NixOS's managed updates, where it is `package`,
+             *     the module's package, after the first update; absent elsewhere, and
+             *     before an update.
+             */
+            previous?: string | null;
+            /**
+             * @description The backup a rollback to `previous` restores, as the running build
+             *     took it before updating the database, which `previous` can't read;
+             *     absent when a rollback needs none.
+             */
+            rollback_restores?: string | null;
+            run?: components["schemas"]["UpdateRun"] | (null);
+        };
         /** @description A condition that keeps a URL pending. */
         UrlCondition: {
             /** @enum {string} */
@@ -9601,6 +9893,33 @@ export interface components {
         VariablesValue: {
             /** @description New value; null explicitly clears an optional setting. */
             value: components["schemas"]["Variables"];
+        };
+        /**
+         * @description A piqueld binary's version, and what it was built from when a release
+         *     build stamped it.
+         */
+        Version: {
+            /**
+             * @description The channel it was published on, `stable` or `nightly`; absent from
+             *     builds that weren't published on one, such as Nix packages. A string,
+             *     not a [`Channel`], so a client still reads one a newer daemon adds.
+             */
+            channel?: string | null;
+            /**
+             * @description The Git commit it was built from; absent from builds that weren't
+             *     stamped.
+             */
+            commit?: string | null;
+            /**
+             * Format: int64
+             * @description When that commit was made, in Unix milliseconds.
+             */
+            committed_at_ms?: number | null;
+            /**
+             * @description Its version, such as `0.3.0`, or `0.4.0-nightly.20261125T143012` for a
+             *     nightly.
+             */
+            number: string;
         };
         /**
          * @description Who may connect to a route: everyone, or only tailnet devices.
@@ -24205,6 +24524,218 @@ export interface operations {
             };
             /** @description TCP authority or browser origin is not trusted */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_UpdateStatus"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    applyUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Requested */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_UpdateStatus"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    checkForUpdates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_UpdateStatus"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    restoreBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreBackupRequest"];
+            };
+        };
+        responses: {
+            /** @description Requested */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_UpdateStatus"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The request body stopped arriving */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    rollbackUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Requested */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_UpdateStatus"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
