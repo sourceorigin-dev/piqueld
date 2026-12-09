@@ -145,7 +145,7 @@ impl BollardDocker {
     /// # Errors
     /// Returns a sanitized unavailable error for a non-UTF-8 socket path.
     pub fn connect(socket: &Path) -> Result<Self, DockerError> {
-        socket
+        let socket = socket
             .to_str()
             .ok_or(DockerError::Unavailable("connect to Docker Engine"))?;
         Ok(Self {
@@ -193,11 +193,7 @@ impl BollardDocker {
         if let Some(docker) = self.docker.get() {
             return Ok(docker);
         }
-        let socket = self
-            .socket
-            .to_str()
-            .ok_or(DockerError::Unavailable("connect to Docker Engine"))?;
-        let docker = Docker::connect_with_host(&format!("unix://{socket}"))
+        let docker = Docker::connect_with_host(&format!("unix://{}", self.socket))
             .map_err(|error| DockerError::unavailable("connect to Docker Engine", error))?
             .with_timeout(Duration::from_secs(BOLLARD_HEADER_TIMEOUT_SECS));
         Ok(self.docker.get_or_init(|| docker))
@@ -295,7 +291,7 @@ impl BollardDocker {
     ) -> Result<T, WireError> {
         let deadline = tokio::time::Instant::now() + budget.duration();
         let connect = "connect to Docker Engine";
-        let stream = tokio::time::timeout_at(deadline, UnixStream::connect(self.socket.as_ref()))
+        let stream = tokio::time::timeout_at(deadline, UnixStream::connect(&*self.socket))
             .await
             .map_err(|source| DockerError::unavailable(connect, source))?
             .map_err(|source| DockerError::unavailable(connect, source))?;

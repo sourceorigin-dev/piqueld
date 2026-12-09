@@ -250,12 +250,10 @@ impl BollardDocker {
             .client()?
             .list_services(Some(
                 ListServicesOptionsBuilder::default()
-                    .filters(&Self::label_filter(
-                        Ownership::scope(instance, application)
-                            .into_iter()
-                            .map(|(label, value)| format!("{label}={value}"))
-                            .collect(),
-                    ))
+                    .filters(&Self::label_filter(Self::label_pairs(Ownership::scope(
+                        instance,
+                        application,
+                    ))))
                     .build(),
             ))
             .await

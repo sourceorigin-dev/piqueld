@@ -181,8 +181,7 @@ impl BollardDocker {
             }
         }
         let label = |key: &str| labels.get(key).map(String::as_str);
-        if !label_flag_set(label(MANAGED_LABEL))
-            || label(INSTANCE_LABEL) != Some(&instance.to_string())
+        if !label_flag_set(label(MANAGED_LABEL)) || label(INSTANCE_LABEL) != Some(instance.as_str())
         {
             return None;
         }

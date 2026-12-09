@@ -709,7 +709,7 @@ impl DockerApi for BollardDocker {
                 let mut command = tokio::process::Command::new("docker");
                 command
                     .arg("--host")
-                    .arg(format!("unix://{}", self.socket.display()))
+                    .arg(format!("unix://{}", self.socket))
                     .args(["buildx", "build", "--builder=default"]);
                 command
             };

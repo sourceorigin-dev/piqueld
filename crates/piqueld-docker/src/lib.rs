@@ -80,7 +80,7 @@ pub struct BollardDocker {
     /// `client` once the socket exists.
     docker: Arc<std::sync::OnceLock<Docker>>,
     /// Engine socket path, reused for raw service requests and `docker buildx build`.
-    socket: Arc<Path>,
+    socket: Arc<str>,
     /// The build machine images build on; the engine builds them without one.
     builder: Option<Arc<RemoteBuilder>>,
 }

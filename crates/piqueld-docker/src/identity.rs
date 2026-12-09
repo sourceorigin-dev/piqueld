@@ -25,6 +25,17 @@ impl BollardDocker {
         HashMap::from([("label".to_owned(), labels)])
     }
 
+    /// The `key=value` label filters of `labels`, for [`Self::label_filter`]
+    /// or [`Self::label_query`].
+    pub(super) fn label_pairs(
+        labels: impl IntoIterator<Item = (impl std::fmt::Display, impl std::fmt::Display)>,
+    ) -> Vec<String> {
+        labels
+            .into_iter()
+            .map(|(key, value)| format!("{key}={value}"))
+            .collect()
+    }
+
     /// `path` with the `filters` query selecting resources that carry every
     /// one of `labels`, for a raw Engine request.
     ///
