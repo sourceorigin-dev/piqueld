@@ -1092,15 +1092,21 @@ pub(super) fn EnvironmentSettings() -> impl IntoView {
                         class="btn"
                         disabled={move || renaming_blocked() || !draft.changed()}
                         title={move || {
-                            context
-                                .renamed_in_repository(&current())
-                                .then(|| {
+                            let name = current();
+                            if context.renamed_in_repository(&name) {
+                                Some(
                                     format!(
-                                        "The repository's manifest declares [spec.environments.{}]. Rename that block there, then confirm deleting {} when you save it.",
-                                        current(),
-                                        current(),
-                                    )
-                                })
+                                        "The repository's manifest declares [spec.environments.{name}]. Rename that block there, then delete {name}.",
+                                    ),
+                                )
+                            } else if !context.can(AppPermission::Delete) {
+                                Some(
+                                    "Renaming deletes this environment, which needs the apps:delete permission."
+                                        .to_owned(),
+                                )
+                            } else {
+                                None
+                            }
                         }}
                     >
                         "Rename environment"

@@ -179,12 +179,12 @@ impl Store {
     }
 
     /// Requests an environment's deletion and creates one named `name` in its
-    /// place, not deployed, advancing the application revision. It fails with
-    /// `PromotionError::InUse` while environments promote from it. An
-    /// undeclared environment's replacement keeps its source and sync; a
-    /// declared one's block moves to `name` in the saved manifest. Renaming to
-    /// a declared name, or a repository-backed application's declared
-    /// environment, fails with `EnvironmentError::Declared`. Returns the
+    /// place, not deployed, with its source and sync, advancing the
+    /// application revision. A declared environment's block moves to `name`
+    /// in the saved manifest, and sets the source when it has one. Fails with
+    /// `PromotionError::InUse` while environments promote from it, and with
+    /// `EnvironmentError::Declared` for a declared `name`, or a declared
+    /// environment of a repository-backed application. Returns the
     /// replacement's ID, or `None` when the environment already has `name`.
     pub(super) async fn rename_environment_on(
         tx: &mut SqliteConnection,
@@ -201,51 +201,31 @@ impl Store {
         }
         let application = &environment.application.application;
         Self::check_undeclared(application, name)?;
-        let id = if application.spec().environments.contains_key(old.as_str()) {
-            if application.spec().manifest.is_some() {
-                return Err(StoreError::Environment(EnvironmentError::Declared {
-                    environment: old.clone(),
-                }));
-            }
-            let mut manifest = application.to_manifest();
-            if let Some(block) = manifest.spec.environments.remove(old.as_str()) {
-                manifest.spec.environments.insert(name.to_string(), block);
-            }
-            let renamed = manifest
-                .validate_template()?
-                .normalize(application.id().clone());
-            let expected = Some(environment.application.generation);
-            Self::save_configuration_on(tx, &renamed, expected).await?;
-            Self::delete_undeclared_on(tx, &renamed, vec![old.clone()]).await?;
-            Self::environments_on(tx, application.id().as_str())
-                .await?
-                .into_iter()
-                .find(|created| created.name == *name && !created.delete_intent)
-                .ok_or(StoreError::NotFound)?
-                .id
+        let declared = application.spec().environments.contains_key(old.as_str());
+        if declared && application.spec().manifest.is_some() {
+            return Err(StoreError::Environment(EnvironmentError::Declared {
+                environment: old.clone(),
+            }));
+        }
+        Self::check_promotion_dependents_on(tx, environment.id()).await?;
+        let id = EnvironmentId::parse(super::new_id("env")).map_err(StoreError::corrupt)?;
+        let current = &environment.environment;
+        Self::insert_environment_on(
+            tx,
+            application.id(),
+            (&id, name),
+            &current.source,
+            current.sync,
+            now,
+        )
+        .await?;
+        let generation = environment.application.generation;
+        if declared {
+            Self::move_block_on(tx, application, generation, old, name).await?;
         } else {
-            Self::check_promotion_dependents_on(tx, environment.id()).await?;
             Self::request_delete_on(tx, environment.id()).await?;
-            let id = EnvironmentId::parse(super::new_id("env")).map_err(StoreError::corrupt)?;
-            let current = &environment.environment;
-            Self::insert_environment_on(
-                tx,
-                application.id(),
-                (&id, name),
-                &current.source,
-                current.sync,
-                now,
-            )
-            .await?;
-            Self::bump_generation_on(
-                tx,
-                &current.application_id,
-                environment.application.generation,
-                None,
-            )
-            .await?;
-            id
-        };
+            Self::bump_generation_on(tx, &current.application_id, generation, None).await?;
+        }
         let message = format!("renamed environment {old} to {name}, deleting {old}");
         Self::environment_event_on(
             tx,
@@ -256,6 +236,28 @@ impl Store {
         )
         .await?;
         Ok(Some(id))
+    }
+
+    /// Saves `application`, at revision `generation`, with the block of
+    /// environment `old` moved to `name`, deleting `old`, and converging the
+    /// environment named `name` to the moved block.
+    async fn move_block_on(
+        tx: &mut SqliteConnection,
+        application: &piqueld_core::manifest::ApplicationTemplate,
+        generation: u64,
+        old: &EnvironmentName,
+        name: &EnvironmentName,
+    ) -> Result<(), StoreError> {
+        let mut manifest = application.to_manifest();
+        if let Some(block) = manifest.spec.environments.remove(old.as_str()) {
+            manifest.spec.environments.insert(name.to_string(), block);
+        }
+        let renamed = manifest
+            .validate_template()?
+            .normalize(application.id().clone());
+        Self::save_configuration_on(tx, &renamed, Some(generation)).await?;
+        Self::delete_removed_on(tx, Some(application), &renamed, vec![old.clone()]).await?;
+        Ok(())
     }
 
     /// Points an environment of a repository-backed application at `branch`

@@ -544,11 +544,12 @@ Environment creation and rename return 200 with `EnvironmentView`. Names follow
 the logical-name rules and are unique within the application (409
 `application_name_collision`). A new environment starts `not_deployed`.
 Renaming deletes the environment, as `DELETE` does, and returns the
-`not_deployed` environment it creates under the new name; it needs
-`apps:delete` as well as `apps:write`, and fails with 409
-`promotion_source_in_use` while another environment promotes from the old one.
-Renaming a declared environment moves its `[spec.environments.<name>]` block in
-the saved manifest. Every environment reserves the hostnames the manifest
+`not_deployed` environment it creates under the new name, with the old one's
+source and sync, and its route hostnames; it needs `apps:delete` as well as
+`apps:write`, and fails with 409 `promotion_source_in_use` while another
+environment promotes from the old one. Renaming a declared environment moves
+its `[spec.environments.<name>]` block in the saved manifest, which sets the
+new environment's source when the block has one. Every environment reserves the hostnames the manifest
 it deploys renders for it, so environments of one application may use different
 hostnames through variables; two that render the same hostname fail with 409
 `hostname_conflict`. Creating, deleting, or renaming to a name the saved manifest

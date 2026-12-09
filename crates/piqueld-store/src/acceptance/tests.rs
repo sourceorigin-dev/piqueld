@@ -45,6 +45,30 @@ async fn environments<const N: usize>(
     )
 }
 
+/// Renaming a promotion source, declared or not, is refused while an
+/// environment promotes from it, before a declared one's block moves.
+#[tokio::test]
+async fn renames_keep_promotion_sources() {
+    let (_directory, store) = Store::temporary().await;
+    let (_, [staging, qa, adhoc]) = environments(
+        &store,
+        "[spec.environments.staging]\n[spec.environments.production]\npromote_from='staging'\n",
+        ["staging", "qa", "adhoc"],
+    )
+    .await;
+    let promote = Mutation::Promotion(PromotionMutation::SetSource {
+        id: adhoc,
+        promote_from: Some(qa.clone()),
+    });
+    store.force(promote).await.expect("force succeeds");
+    for source in [staging, qa] {
+        assert!(matches!(
+            store.force(rename(&source, "renamed")).await,
+            Err(StoreError::Promotion(crate::PromotionError::InUse { .. }))
+        ));
+    }
+}
+
 fn rename(id: &EnvironmentId, name: &str) -> Mutation {
     Mutation::RenameEnvironment {
         id: id.clone(),
@@ -53,7 +77,7 @@ fn rename(id: &EnvironmentId, name: &str) -> Mutation {
 }
 
 /// A rename deletes the environment and creates one under the new name in
-/// its place: an undeclared one keeps its source, and a declared one's block
+/// its place, with its source: a declared one's block, which sets none, also
 /// moves to the new name. Renaming to a declared name is refused.
 #[tokio::test]
 async fn renames_delete_the_environment_and_create_it_again() {
@@ -85,7 +109,13 @@ async fn renames_delete_the_environment_and_create_it_again() {
                 .contains_key(old.environment.name.as_str()),
         )
     };
-    assert!(!renamed(&qa, "testing").await.1);
+    let (testing, declared, _) = renamed(&qa, "testing").await;
+    assert!(!declared);
+    let promote = Mutation::Promotion(PromotionMutation::SetSource {
+        id: staging.clone(),
+        promote_from: Some(testing.id),
+    });
+    store.force(promote).await.expect("force succeeds");
     let (created, declared, old_declared) = renamed(&staging, "debugging").await;
     assert!(declared && !old_declared);
     assert!(matches!(

@@ -404,9 +404,9 @@ impl Mutation {
                     &[Write, Delete]
                 }
             }
+            Self::RenameEnvironment { .. } => &[Write, Delete],
             Self::Save { deploy: true, .. } | Self::Edit { deploy: true, .. } => &[Write, Deploy],
             _ if self.deploys_on_push(connection) => &[Write, Deploy],
-            Self::RenameEnvironment { .. } => &[Write, Delete],
             Self::Save { .. }
             | Self::Edit { .. }
             | Self::CreateEnvironment { .. }

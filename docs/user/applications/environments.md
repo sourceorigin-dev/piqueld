@@ -531,11 +531,17 @@ deployment history are deleted, and you can't get them back. Its volumes are
 [detached](volumes-and-files.md#what-happens-to-volume-data), with their data.
 
 The new environment deploys from the same source, and follows pushes when the
-old one did, but it starts without a deployment: deploy it next. It has none
-of the old one's releases, nor its [telemetry](../operations/telemetry.md)
-grant, and stored secrets that list environments don't list it. To keep the
-old one's data, [attach its volumes](volumes-and-files.md#attach-a-detached-volume)
-to the new environment before you deploy it.
+old one did, unless its block sets another source. It starts without a
+deployment: deploy it next. It takes over the old one's route hostnames, which
+the old one stops serving. It has none of the old one's releases, nor its
+[telemetry](../operations/telemetry.md) grant, and stored secrets that list
+environments don't list it.
+
+To keep the old one's data,
+[attach its volumes](volumes-and-files.md#attach-a-detached-volume) to the new
+environment before you deploy it. The volumes are detached once the old
+environment's deletion finishes; until then, attaching one fails with
+`volume_attached`.
 
 - **In the dashboard**, open the environment's **Settings** tab. In its
   **Environment** card, change **Environment name**, select **Rename
@@ -566,9 +572,10 @@ as [removing a block](#declare-environments-in-the-manifest) does.
 When the application reads its manifest from a repository, rename the block
 there. The dashboard and `env rename` refuse to rename a declared environment
 of such an application with `environment_declared`, since the next push would
-declare the old name again. A push never deletes the old environment: confirm
-its deletion with `piquelctl app apply`, `app repository reset` or the
-dashboard's **Reset to repository**, or delete it.
+declare the old name again. A push never deletes the old environment: once
+the push creates the new one, delete the old one with
+[`piquelctl env delete`](#delete-an-environment) or the dashboard's **Delete
+environment**.
 
 ## Stop an environment
 
