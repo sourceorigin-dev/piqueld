@@ -154,38 +154,3 @@ fn copy_dir(from: &Path, to: &Path) -> Result<()> {
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use std::path::PathBuf;
-
-    use super::Release;
-    use crate::Workspace;
-
-    #[test]
-    fn a_milestone_is_named_after_the_minor_version() {
-        let workspace = Workspace {
-            root: PathBuf::from("/w"),
-        };
-        let cases = [
-            ("0.2.0", Some("v0.2")),
-            ("1.10.3", Some("v1.10")),
-            ("0.2.0-rc.1", Some("v0.2")),
-            ("1.2", Some("v1.2")),
-            ("1", None),
-            ("", None),
-        ];
-        for (version, milestone) in cases {
-            let release = Release {
-                workspace: &workspace,
-                version: version.to_owned(),
-                dry_run: true,
-            };
-            assert_eq!(
-                release.milestone_title().ok().as_deref(),
-                milestone,
-                "{version:?}"
-            );
-        }
-    }
-}

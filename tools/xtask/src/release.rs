@@ -643,6 +643,8 @@ mod tests {
     fn versions_parse_and_order() {
         let version: ReleaseVersion = "0.2.1".parse().expect("0.2.1 is a version");
         assert_eq!(version.next_minor().to_string(), "0.3.0");
+        assert_eq!(version.milestone(), "v0.2");
+        assert_eq!(version.tag(), "v0.2.1");
         assert!(version.next_minor() > version);
         "0.2"
             .parse::<ReleaseVersion>()
