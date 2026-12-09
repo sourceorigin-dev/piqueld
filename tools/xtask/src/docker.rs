@@ -279,22 +279,24 @@ impl Engine {
         interval: Duration,
         mut ready: impl FnMut() -> F,
     ) -> Result<()> {
-        let poll = async {
-            loop {
-                if !self.running(container).await? {
-                    return Ok::<_, anyhow::Error>(false);
+        let outcome = wait::poll_until(READY_TIMEOUT, interval, || {
+            let ready = ready();
+            async move {
+                match self.running(container).await {
+                    Ok(true) => ready.await.then_some(Ok(Readiness::Ready)),
+                    Ok(false) => Some(Ok(Readiness::Exited)),
+                    Err(error) => Some(Err(error)),
                 }
-                if ready().await {
-                    return Ok(true);
-                }
-                wait::pause(interval).await;
             }
-        };
-        let failure = match tokio::time::timeout(READY_TIMEOUT, poll).await {
-            Ok(Ok(true)) => return Ok(()),
-            Ok(Ok(false)) => format!("container {container} exited before {what} was ready"),
-            Ok(Err(error)) => return Err(error),
-            Err(_) => format!("{what} in container {container} was not ready within 60 seconds"),
+        })
+        .await;
+        let failure = match outcome {
+            Some(Ok(Readiness::Ready)) => return Ok(()),
+            Some(Ok(Readiness::Exited)) => {
+                format!("container {container} exited before {what} was ready")
+            }
+            Some(Err(error)) => return Err(error),
+            None => format!("{what} in container {container} was not ready within 60 seconds"),
         };
         if tokio::time::timeout(LOGS_TIMEOUT, self.print_logs(container))
             .await
@@ -304,6 +306,15 @@ impl Engine {
         }
         bail!("{failure}")
     }
+}
+
+/// How [`Engine::wait_until`]'s wait for a container ended before its time
+/// limit.
+enum Readiness {
+    /// What it waited for is ready.
+    Ready,
+    /// The container exited first.
+    Exited,
 }
 
 /// A `unix://` Docker endpoint, reduced to its socket path.
