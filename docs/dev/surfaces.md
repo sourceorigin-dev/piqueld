@@ -13,7 +13,8 @@ walk this list and say which entries applied:
   `nix/module.nix` (`nix/cli-module.nix` for `piquelctl` profiles).
 - **Documentation**: each surface in the user guide, and its screenshots.
 
-`just generate` writes the OpenAPI document, the client, the JSON Schemas, the
+`just generate` writes the OpenAPI document, the client, the Playwright tests'
+API types, the JSON Schemas, the
 manifest, configuration and command references and the manual pages in `man/`,
 and `just openapi-check` fails while one is stale.
 

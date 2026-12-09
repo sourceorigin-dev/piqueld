@@ -12,6 +12,7 @@
     "@axe-core/playwright": "4.14.0",
     "@playwright/test": "1.63.0",
     "@types/node": "24.10.1",
+    "openapi-typescript": "7.13.0",
     "typescript": "5.9.3"
   }
 }

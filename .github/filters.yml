@@ -43,6 +43,7 @@ rust:
   - docs/user/reference/configuration-settings.md
   - docs/user/reference/manifest-settings.md
   - man/**
+  - tests/playwright/openapi.d.ts
 deny:
   - *workspace
   - deny.toml

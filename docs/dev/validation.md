@@ -34,7 +34,7 @@ by version.
 | Rust documentation, private items included, with warnings denied | `doc` | `rust (lint)` |
 | Native workspace tests, against the real embedded dashboard | `test` | `rust (test)` |
 | Documentation tests | `doc-test` | `rust (test)` |
-| Generated API specification, client, JSON Schemas, command and settings references, and manual pages freshness | `openapi-check` | `rust (lint)` |
+| Generated API specification, client, Playwright API types, JSON Schemas, command and settings references, and manual pages freshness | `openapi-check` | `rust (lint)` |
 | Crate dependency boundaries | `boundary` | `rust (lint)` |
 | Published crates on the minimum supported Rust, `rust-version` | `cargo +<rust-version> check` | `msrv` |
 | Browser compilation | `ui-check`, `check-wasm` | `wasm-ui` |
@@ -101,7 +101,8 @@ file. Both local
 validation and CI compare the committed artifacts without rewriting them. CI
 skips `check` and `build`: the stronger all-target Clippy and the test builds
 cover them. `fmt` and `generate` are editing commands whose results are
-checked above. `setup-playwright` installs the browser test dependencies, and
+checked above. `generate` and `openapi-check` need Node.js and pnpm for the
+Playwright tests' API types. `setup-playwright` installs the browser test dependencies, and
 `setup-worktree` [prepares a new worktree](development.md#worktree-setup).
 `run`, `ctl`, `daemon`, `daemon-embedded`, `dev`, and `docs-serve` launch
 interactive processes and are not finite validation commands. `publish` and

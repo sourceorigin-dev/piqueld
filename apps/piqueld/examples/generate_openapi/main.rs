@@ -1,7 +1,8 @@
 //! Generates or checks the `OpenAPI` specification, its Rust client bindings
-//! and operation paths, the standalone application manifest and daemon
-//! configuration JSON Schemas, the documentation's settings references
-//! rendered from those schemas, and the daemon's manual page. `piquelctl`'s
+//! and operation paths, the Playwright tests' TypeScript types, the
+//! standalone application manifest and daemon configuration JSON Schemas, the
+//! documentation's settings references rendered from those schemas, and the
+//! daemon's manual page. `piquelctl`'s
 //! `cli_reference` example renders the command reference and its manual page;
 //! it depends on the client this generates, so it runs as a separate step.
 #![expect(
@@ -99,6 +100,7 @@ impl Generator {
         let operation_paths = Self::generate_paths(paths)?;
         let client = self.generate_client(document.clone(), &config)?;
         let document = format!("{}\n", serde_json::to_string_pretty(&document)?);
+        let playwright_types = self.openapi_typescript(&document)?;
         let manifest_schema = ApplicationManifest::json_schema();
         let manifest_settings = SettingsPage::MANIFEST.render(&manifest_schema)?;
         let manifest_schema = format!("{}\n", serde_json::to_string_pretty(&manifest_schema)?);
@@ -115,6 +117,7 @@ impl Generator {
             ("docs/application-manifest.schema.json", manifest_schema),
             ("docs/piqueld-config.schema.json", config_schema),
             ("crates/piqueld-client/src/generated.rs", client),
+            ("tests/playwright/openapi.d.ts", playwright_types),
             (
                 "crates/piqueld-client/src/paths.rs",
                 self.rustfmt(&operation_paths)?,
@@ -274,27 +277,57 @@ impl Generator {
 
     /// Formats Rust source through `rustfmt` over stdin and stdout.
     fn rustfmt(&self, source: &str) -> Result<String> {
-        let mut child = Command::new("rustfmt")
-            .args(["--edition", "2024", "--emit", "stdout", "--config-path"])
-            .arg(self.artifacts.root())
+        Self::filter(
+            Command::new("rustfmt")
+                .args(["--edition", "2024", "--emit", "stdout", "--config-path"])
+                .arg(self.artifacts.root()),
+            source,
+        )
+        .context("format generated Rust with rustfmt")
+    }
+
+    /// The Playwright tests' TypeScript types for the `OpenAPI` `document`,
+    /// from the `openapi-typescript` their package pins, through pnpm, which
+    /// installs the locked packages first when they are missing.
+    fn openapi_typescript(&self, document: &str) -> Result<String> {
+        Self::filter(
+            Command::new("pnpm")
+                .arg("--dir")
+                .arg(self.artifacts.root().join("tests/playwright"))
+                .args(["--silent", "exec", "openapi-typescript"]),
+            document,
+        )
+        .context("generate the Playwright tests' API types with openapi-typescript, which needs Node.js and pnpm")
+    }
+
+    /// Runs `command` with `input` on its stdin, returning its stdout.
+    ///
+    /// # Errors
+    /// If it cannot start, fails, or writes non-UTF-8 output.
+    fn filter(command: &mut Command, input: &str) -> Result<String> {
+        let program = command.get_program().to_string_lossy().into_owned();
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .context("start rustfmt for generated client")?;
+            .with_context(|| format!("start {command:?}"))?;
         child
             .stdin
             .take()
-            .context("open rustfmt stdin")?
-            .write_all(source.as_bytes())
-            .context("write generated client to rustfmt")?;
-        let output = child.wait_with_output().context("wait for rustfmt")?;
+            .with_context(|| format!("open {program}'s stdin"))?
+            .write_all(input.as_bytes())
+            .with_context(|| format!("write to {program}"))?;
+        let output = child
+            .wait_with_output()
+            .with_context(|| format!("wait for {program}"))?;
         ensure!(
             output.status.success(),
-            "rustfmt failed: {}",
+            "{program} failed: {}",
             String::from_utf8_lossy(&output.stderr)
         );
-        String::from_utf8(output.stdout).context("rustfmt returned non-UTF-8 output")
+        String::from_utf8(output.stdout)
+            .with_context(|| format!("{program} wrote non-UTF-8 output"))
     }
 
     /// Simplifies the document into the subset Progenitor handles well.
