@@ -161,6 +161,27 @@ fn lock_holder_process() {
         .expect("read line succeeds");
 }
 
+/// Prepares the data directory the daemon configuration at `config` names,
+/// holding a migrated database as an earlier start leaves it, so the daemon
+/// starts without syncing a new database to disk.
+fn migrate_state(config: &std::path::Path) {
+    let server = piqueld_config::DaemonConfig::load(config)
+        .expect("the configuration loads")
+        .server;
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("the runtime builds")
+        .block_on(async {
+            piqueld_config::directories::prepare_data_dir(&server.data_dir)
+                .await
+                .expect("the data directory is prepared");
+            piqueld_store::Store::open_unsynced(server.database_path())
+                .await
+                .expect("the database opens");
+        });
+}
+
 /// Waits for `daemon`'s log to say its API listens on its Unix socket, then
 /// drains the rest of its output on a thread, so logging never blocks it.
 fn await_listening(daemon: &mut Child) {
@@ -215,6 +236,7 @@ fn the_api_serves_without_docker_and_stops_on_sigterm() {
         ),
     )
     .expect("write succeeds");
+    migrate_state(&config);
     let mut daemon = Command::new(env!("CARGO_BIN_EXE_piqueld"))
         .arg("--config")
         .arg(&config)
