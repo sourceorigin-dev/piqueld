@@ -783,7 +783,7 @@ async fn a_confirmed_deletion_hands_its_hostnames_to_the_new_environment() {
         )
     };
     let saved = store.save_template(declared("production"), false).await;
-    let production = store.saved_production(&saved).await;
+    let production = store.production(&saved.application_id).await;
     let routed = app("shop", Some("shop.example.com"));
     store
         .stage_routes(&production, &routed.spec().routes, true, None)
