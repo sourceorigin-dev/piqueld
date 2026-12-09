@@ -253,12 +253,8 @@ impl BollardDocker {
         labels: &[String],
         keep: impl Fn(&ListedConfig) -> bool,
     ) -> Result<(), DockerError> {
-        let filters = serde_json::to_string(&Self::label_filter(labels.to_vec()))
+        let path = Self::label_query("/configs", labels.to_vec())
             .map_err(|source| DockerError::request(kind.list(), source))?;
-        let path = format!(
-            "/configs?filters={}",
-            url::form_urlencoded::byte_serialize(filters.as_bytes()).collect::<String>()
-        );
         let mut configs = self
             .engine_decode::<Vec<ListedConfig>>(DockerTimeout::Request, &path)
             .await
