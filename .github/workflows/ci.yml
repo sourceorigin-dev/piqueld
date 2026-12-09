@@ -149,6 +149,9 @@ jobs:
           cache-directories: target-ui
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: ./.github/actions/dashboard
+      # `just openapi-check` generates the Playwright tests' API types.
+      - if: matrix.name == 'lint'
+        uses: ./.github/actions/playwright-packages
       - run: ${{ matrix.run }}
       - name: Preserve test report
         if: failure() && matrix.name == 'test'
@@ -272,13 +275,7 @@ jobs:
           cache-directories: target-ui
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: ./.github/actions/dashboard
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '24'
-      - name: Install pinned pnpm locally
-        run: |
-          npm install --prefix "$RUNNER_TEMP/piqueld-playwright-tools" pnpm@12.3.4
-          echo "$RUNNER_TEMP/piqueld-playwright-tools/node_modules/.bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/playwright-packages
       - run: just setup-playwright
       - run: pnpm --dir tests/playwright audit --audit-level=moderate
       - run: just test-playwright

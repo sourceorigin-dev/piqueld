@@ -323,6 +323,10 @@
                 # `just lint-ci`.
                 actionlint
                 shellcheck
+                # `just generate` and `just openapi-check`: the Playwright
+                # tests' API types.
+                nodejs
+                pnpm
                 pkg-config
                 openssl
               ]

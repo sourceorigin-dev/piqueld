@@ -16,8 +16,15 @@ Run `just generate` after changing API metadata, shared wire contracts, or the
 manifest. Run `just openapi-check` to compare all the artifacts without
 modifying them. The generator is an example, and its dependencies are
 development dependencies, so daemon builds do not compile it and the published
-crate does not depend on it. Generation needs only the Rust toolchain; it does
-not download a separate executable or require Java.
+crate does not depend on it. The client needs only the Rust toolchain, not a
+separate executable or Java.
+
+From the complete document it also writes the Playwright tests' API types,
+`tests/playwright/openapi.d.ts`, through the `openapi-typescript` package that
+`tests/playwright/package.json` pins, so `just generate` and
+`just openapi-check` need Node.js, pnpm and the tests' locked packages
+(`pnpm --dir tests/playwright install --frozen-lockfile --ignore-scripts`).
+They refuse, rather than install them, when the packages are missing.
 
 `config.json` replaces endpoint request and response schemas with their existing
 `piqueld-core` types. Add a mapping when an endpoint introduces a new top-level

@@ -1,6 +1,6 @@
 import {
   test, expect, apply, auth, call, card, cancelDialog, confirmDialog, confirmNext, deploymentRows, deploymentTab, head, openDeployment, proof, webManifest,
-  applicationTab, environmentTab, serviceTab, title, type Ceremony, type Managed,
+  applicationTab, environmentTab, serviceTab, title, invite, type Ceremony,
 } from '../fixtures.js';
 import type { Page } from '@playwright/test';
 
@@ -583,7 +583,7 @@ test('signing in as another account after the session expired drops the previous
   await createApplication(page);
   await page.getByRole('button', { name: 'Rename application', exact: true }).click();
   await page.getByLabel('Application name', { exact: true }).fill('alice-draft');
-  const link = (await auth<Managed>(page, 'manage', { action: 'create_invitation', grants: [{ permission: 'admin' }] })).invitation_url;
+  const link = await invite(page, [{ permission: 'admin' }]);
   // Keep the invitation alice's session issued.
   await auth(page, 'manage', { action: 'revoke_all', user_id: account.id, cascade: false });
   await page.clock.runFor(16_000);

@@ -1,21 +1,20 @@
 import {
-  test, expect, auth, confirmDialog, deployed, deploymentRows, deploymentTab, environmentTab, openDeployment, register, rewrite,
+  test, expect, confirmDialog, deployed, deploymentRows, deploymentTab, environmentTab, invite, openDeployment, register, rewrite,
   serveDeployments,
-  type Managed,
 } from '../fixtures.js';
 import type { Route } from '@playwright/test';
 
 test('an earlier deployment is restored from the deployment history', async ({ page, account }) => {
   void account;
   const { app, env, deployment } = await deployed(page);
-  const earlier = deployment.operation.id as string;
+  const earlier = deployment.operation.id;
   // The fixture never deploys: show that deployment as succeeded, and a
   // restore of it as the current one.
   const succeeded = { ...deployment, succeeded_at_ms: Date.now(), current_target: false, last_successful: true };
   const restore = {
     ...deployment,
     operation: { ...deployment.operation, id: 'operation-0123456789abcdf0' },
-    origin: { type: 'restore', deployment: earlier },
+    origin: { type: 'restore' as const, deployment: earlier },
     succeeded_at_ms: Date.now(),
     current_target: true,
   };
@@ -53,9 +52,9 @@ test('an earlier deployment is restored from the deployment history', async ({ p
   expect(restored).toEqual({ deployment: earlier });
 
   // Restoring needs apps:deploy: an account that only reads isn't offered it.
-  const link = (await auth<Managed>(page, 'manage', { action: 'create_invitation', grants: [
+  const link = await invite(page, [
     { permission: 'apps:read', applications: [app] },
-  ] })).invitation_url;
+  ]);
   await register(page, link, 'bob');
   await page.goto(`/dashboard/applications/${app}/environments/${env}/deployments/${earlier}`);
   await deploymentTab(page, 'Details').click();
@@ -73,7 +72,7 @@ test('the current deployment is offered for restore after a newer one failed', a
   const current = { ...deployment, succeeded_at_ms: Date.now(), current_target: true, last_successful: true };
   const failed = {
     ...deployment,
-    operation: { ...deployment.operation, id: 'operation-0123456789abcdf0', state: 'failed' },
+    operation: { ...deployment.operation, id: 'operation-0123456789abcdf0', state: 'failed' as const },
     succeeded_at_ms: null,
     current_target: false,
     last_successful: false,

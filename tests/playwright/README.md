@@ -47,6 +47,10 @@ Temporary state and Unix sockets are removed after each test. `CARGO_TARGET_DIR`
 is supported; `PIQUELD_PLAYWRIGHT_BIN_DIR` can override the directory containing the built
 `piquelctl` and `examples/browser_fixture` executables.
 
+The tests type API responses with `openapi.d.ts`, which `just generate` writes
+from the daemon's OpenAPI document with the `openapi-typescript` package pinned
+here; `fixtures.ts` names the schemas the tests use. Never edit it by hand.
+
 ## Coverage and diagnostics
 
 - Initial setup, anonymous API rejection, discoverable passkey login, and logout.

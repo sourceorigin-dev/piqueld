@@ -1,4 +1,4 @@
-import { test, expect, auth, confirmDialog, register, type Managed } from '../fixtures.js';
+import { test, expect, confirmDialog, invite, register } from '../fixtures.js';
 import type { Route } from '@playwright/test';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -93,7 +93,7 @@ test('failed deliveries offer a retry to accounts that operate the daemon', asyn
 
   // Reading the daemon shows a failure, without the retry.
   retriedState = 'failed';
-  const link = (await auth<Managed>(page, 'manage', { action: 'create_invitation', grants: [{ permission: 'system:read' }] })).invitation_url;
+  const link = await invite(page, [{ permission: 'system:read' }]);
   await register(page, link, 'bob');
   await page.goto('/dashboard/notifications');
   await expect(deliveries.getByRole('row', { name: /HTTP 500/ })).toBeVisible();

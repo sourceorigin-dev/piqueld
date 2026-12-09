@@ -43,6 +43,9 @@ rust:
   - docs/user/reference/configuration-settings.md
   - docs/user/reference/manifest-settings.md
   - man/**
+  - tests/playwright/openapi.d.ts
+  - tests/playwright/package.json
+  - tests/playwright/pnpm-lock.yaml
 deny:
   - *workspace
   - deny.toml
