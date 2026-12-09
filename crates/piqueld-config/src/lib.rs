@@ -638,9 +638,10 @@ pub struct DnsConfig {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct CheckoutsConfig {
-    /// The most bytes all checkouts, history and working tree, may take at
-    /// once. A checkout waits until it fits beside the others, and one larger
-    /// than this, or a local snapshot that would be, is refused.
+    /// The most bytes the checkouts held at once may take, history and working
+    /// tree. Clones still downloading aren't counted, so checkouts can take up
+    /// to twice this. A checkout waits until it fits beside the others, and one
+    /// larger than this, or a local snapshot that would be, is refused.
     #[schema(value_type = u64, minimum = 1)]
     pub max_bytes: std::num::NonZeroU64,
 }

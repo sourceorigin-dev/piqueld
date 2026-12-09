@@ -248,7 +248,6 @@ impl Store {
         tx.commit().await.map_err(StoreError::database)
     }
     /// Records a retryable failure and the backoff before the next attempt.
-    /// The delay is written onto the event just inserted via `last_insert_rowid()`.
     ///
     /// # Errors
     /// Returns a storage error.

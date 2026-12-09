@@ -711,14 +711,13 @@ pub(crate) enum AppCommand {
     Plan(ManifestArgs),
     /// Save a TOML manifest, creating or replacing the application it names.
     ///
-    /// Without `--deploy`, it only saves the manifest. With it, it also deploys
-    /// every environment that builds, and waits for each deployment.
+    /// With `--deploy`, it also deploys each declared environment not promoted
+    /// from another (or the only environment when none is declared) and waits.
     ///
     /// Once confirmed, saving deletes the environments whose
-    /// `[spec.environments.<name>]` block the file removes, such as a renamed
-    /// one, with their secrets and history, detaching their volumes; this
-    /// needs `apps:delete`. A file with no blocks left deletes none, and
-    /// environments the saved manifest doesn't declare keep running.
+    /// `[spec.environments.<name>]` block the file removes, with their secrets
+    /// and history, detaching their volumes; this needs `apps:delete`. A file
+    /// with no blocks left deletes none, and undeclared environments keep running.
     Apply(ApplyArgs),
     /// Delete an application with all its environments and previews.
     ///
@@ -874,8 +873,9 @@ pub(crate) struct ApplyArgs {
 /// Whether a change also deploys, and whether to wait for the result.
 #[derive(Debug, Args)]
 pub(crate) struct DeploymentArgs {
-    /// Also deploy the saved configuration to each declared environment that
-    /// isn't promoted from another.
+    /// Also deploy the saved configuration: to each environment the manifest
+    /// declares that isn't promoted from another or, when it declares none, to
+    /// the application's only environment.
     #[arg(long)]
     pub(crate) deploy: bool,
     /// Return once the change is saved, or its deployments accepted, without

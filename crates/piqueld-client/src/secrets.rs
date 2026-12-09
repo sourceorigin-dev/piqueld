@@ -5,7 +5,9 @@ use crate::{
     client::{EnvelopedCall, GeneratedCall},
 };
 impl Client {
-    /// Recovers from a lost master key by discarding every stored and generated value.
+    /// Recovers from a lost master key: discards every stored and generated
+    /// secret value and the repository webhook secrets, and deletes the
+    /// notification destinations.
     /// # Errors
     /// Returns an API error if the current key still works, or transport errors.
     pub async fn recover_secret_key(&self) -> Result<crate::SecretKeyRecovery, ClientError> {

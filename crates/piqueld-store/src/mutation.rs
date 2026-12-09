@@ -18,7 +18,9 @@ pub enum Mutation {
         application: Box<ApplicationTemplate>,
         /// Inspected application identity.
         expected_application_id: Option<ApplicationId>,
-        /// Whether to create a deployment of the only environment after saving.
+        /// Whether to deploy after saving: each environment the manifest
+        /// declares that isn't promoted, or the only environment when it
+        /// declares none.
         deploy: bool,
         /// Environments whose block the saved manifest has and `application`
         /// removes, whose deletion the caller confirmed.
@@ -31,7 +33,7 @@ pub enum Mutation {
         id: ApplicationId,
         /// Typed field or resource change.
         edit: Box<piqueld_core::edit::ApplicationEdit>,
-        /// Capture a deployment of the only environment after saving.
+        /// Whether to deploy after saving, as for [`Mutation::Save`].
         deploy: bool,
     },
     /// Delete an application with all its environments.

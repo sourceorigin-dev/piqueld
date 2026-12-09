@@ -57,8 +57,9 @@ impl Client {
     }
 
     /// Asks the updater to install the channel's newer build, which restarts
-    /// the daemon. Fails with `update_unavailable` where the install script
-    /// didn't set piqueld up, or without a newer build.
+    /// the daemon. Fails with `update_unavailable` unless the install script
+    /// set piqueld up or NixOS's managed updates run it, or without a newer
+    /// build.
     ///
     /// # Errors
     /// Returns [`ClientError`] when transport, decoding, or API response handling fails.

@@ -27,7 +27,8 @@ pub struct ValidatedSpec {
     pub services: Vec<ValidatedService>,
     /// Declared named volumes.
     pub volumes: Vec<ValidatedVolume>,
-    /// Exact public HTTP routes.
+    /// HTTP routes, each from an exact or wildcard hostname, public or private,
+    /// to a service's port or a redirect.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub routes: Vec<super::ValidatedRoute>,
     /// Secrets whose values piqueld generates once.

@@ -275,7 +275,8 @@ impl Store {
     /// ```
     ///
     /// # Errors
-    /// Returns a storage error.
+    /// Returns [`StoreError::InvalidInput`] unless the cursor is `v1:` followed
+    /// by a non-negative event ID.
     pub fn event_cursor(cursor: &str) -> Result<i64, StoreError> {
         Paging::cursor(Some(cursor))?
             .and_then(|id| id.parse::<i64>().ok())

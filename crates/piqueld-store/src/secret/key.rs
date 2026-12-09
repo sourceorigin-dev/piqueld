@@ -270,8 +270,9 @@ impl Store {
         Ok(probed)
     }
 
-    /// Recovers from a lost master key by discarding every stored value, then
-    /// moving the old key aside; the next value write generates a new key. The key
+    /// Recovers from a lost master key by discarding every stored secret value
+    /// and webhook secret, deleting the notification destinations and
+    /// cancelling their pending deliveries, then moving the old key aside; the next value write generates a new key. The key
     /// is lost when it is missing or has the wrong length (see
     /// [`KeyFailure::lost`]) while something is encrypted, or decrypts nothing
     /// stored. A usable key is [`SecretFailure::KeyUsable`]; one decrypting a
@@ -279,7 +280,9 @@ impl Store {
     /// actor needs `system:operate` and a recent passkey sign-in (see
     /// [`crate::Actor::require_fresh`]), checked in the transaction.
     /// # Errors
-    /// Returns [`SecretFailure::KeyUsable`] for a usable key or persistence errors.
+    /// Returns [`SecretFailure::KeyUsable`] for a usable key,
+    /// [`KeyFailure::VerifierCorrupt`], a permission or freshness refusal, or
+    /// persistence errors.
     pub async fn recover_secret_key(
         &self,
         author: impl Into<crate::Author<'_>>,
