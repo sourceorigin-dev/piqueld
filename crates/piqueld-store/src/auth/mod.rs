@@ -1710,17 +1710,17 @@ impl Store {
 
     /// Waits until another writer queues behind the turn the caller holds,
     /// such as with [`Store::hold_writer`].
+    ///
+    /// # Panics
+    /// If the store's writer queue closed, which cannot happen while the store
+    /// lives.
     pub async fn writer_waiting(&self) {
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "the store owns the sender, so the wait ends only with a writer"
-        )]
-        let _ = self
-            .writers
+        self.writers
             .waiting
             .subscribe()
             .wait_for(|waiting| *waiting > 0)
-            .await;
+            .await
+            .expect("the store owns the sender");
     }
 
     /// Makes every credential look unused since `secs` ago.
