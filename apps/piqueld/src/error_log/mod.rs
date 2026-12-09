@@ -1,4 +1,10 @@
 //! Error log events: an error's chain, and the free text it holds apart.
+//!
+//! The daemon logs an error with `log_error!`, never with its fields alone,
+//! so the free text its chain joins in its text, such as a failed command's
+//! output, is also recorded apart. An error type that holds free text, or
+//! forwards an error that does with `#[error(transparent)]`, implements
+//! [`Carrier`] and is listed in [`FreeText::CARRIERS`].
 
 use crate::{
     api::{ApplicationError, WebhookError},

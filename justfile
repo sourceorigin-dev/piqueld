@@ -108,7 +108,7 @@ audit:
 unused:
     @cargo machete
 
-# Rustdoc, private items included; ARGS replace `--workspace`.
+# Rustdoc, private items included, which public ones may link to; ARGS replace `--workspace`.
 doc *ARGS='--workspace':
     @RUSTDOCFLAGS='-D warnings -A rustdoc::private_intra_doc_links' cargo doc --locked --no-deps --all-features --document-private-items {{ARGS}}
 

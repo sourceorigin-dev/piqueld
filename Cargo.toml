@@ -34,7 +34,7 @@ keywords = ["docker", "swarm", "deployment", "paas", "self-hosted"]
 [workspace.dependencies]
 chacha20poly1305 = "0.10.1"
 zeroize = "1.8"
-# Internal; see docs/dev/rust-conventions.md#dependency-pins.
+# Internal, at the version each publishes with: see docs/dev/releasing.md.
 piqueld-build     = { version = "0.1.0", path = "crates/piqueld-build"  }
 piqueld-client    = { version = "0.1.0", path = "crates/piqueld-client" }
 piqueld-config    = { version = "0.1.0", path = "crates/piqueld-config" }
@@ -61,14 +61,16 @@ instant-acme = { version = "0.8.5", default-features = false, features = ["aws-l
 openssl = "0.10.81"
 openssl-probe = "0.2.1"
 parking_lot = "0.12.5"
-# Telemetry export over OTLP/gRPC, through opentelemetry-proto's clients.
+# Telemetry export over OTLP/gRPC, through opentelemetry-proto's clients rather
+# than opentelemetry-otlp's exporters: the daemon queues records itself.
 opentelemetry = { version = "0.33.1", default-features = false, features = ["trace", "metrics", "logs"] }
 opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace", "metrics", "logs"] }
 opentelemetry-proto = { version = "0.33.1", default-features = false, features = ["gen-tonic", "trace", "metrics", "logs"] }
 opentelemetry-appender-tracing = { version = "0.33.1", default-features = false }
 tracing-opentelemetry = { version = "0.34.0", default-features = false }
 tonic = { version = "0.14.6", default-features = false, features = ["channel", "tls-aws-lc", "tls-webpki-roots"] }
-# Exact, so passkey verification changes only through a reviewed bump.
+# Exact, so passkey verification changes only through a reviewed bump: piqueld
+# uses this low-level crate without the checks webauthn-rs adds on top.
 webauthn-rs-core = "=0.5.5"
 bytes = "1.10.1"
 bollard = "0.22.0"
@@ -118,7 +120,8 @@ uuid = { version = "1.17.0", features = ["v7"] }
 gloo-timers = "0.3.0"
 leptos = { version = "0.8.21", default-features = false }
 leptos_router = { version = "0.8.16", default-features = false }
-# Exact pins, bumped together: they move in lockstep.
+# Exact pins, bumped together: web-sys patch releases regenerate its bindings,
+# which move in lockstep with js-sys and wasm-bindgen.
 js-sys               = "=0.3.103"
 wasm-bindgen          = "=0.2.126"
 # Binds the dashboard in the build script: matches `wasm-bindgen` exactly.

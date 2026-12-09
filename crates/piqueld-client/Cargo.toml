@@ -34,6 +34,8 @@ web-sys = { workspace = true, features = ["BinaryType", "CloseEvent", "Event", "
 workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# HTTPS through rustls, verifying certificates against the operating system's
+# roots with rustls-platform-verifier.
 reqwest = { workspace = true, features = ["rustls"] }
 rustls.workspace = true
 # Exec WebSockets over connections upgraded by reqwest.
