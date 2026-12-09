@@ -4,16 +4,20 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { components } from './openapi.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const bin = process.env.PIQUELD_PLAYWRIGHT_BIN_DIR ?? resolve(root, process.env.CARGO_TARGET_DIR ?? 'target', 'debug');
-export type User = { id: string; username: string };
-export type Grant = { permission: string; applications?: string[] };
-export type Session = { user: User; grants: Grant[]; scoped: boolean };
-export type Account = { user: User; grants: Grant[] };
-export type Ceremony = { id: string; options: { publicKey: unknown } };
-export type Directory = { users: Account[] };
-export type Managed = { invitation_url: string; token: string };
+/** The API's schemas, generated from its OpenAPI document. */
+export type Schemas = components['schemas'];
+export type User = Schemas['User'];
+export type Session = Schemas['Session'];
+export type Account = Schemas['Account'];
+/** A `WebAuthn` ceremony, whose options the API leaves untyped. */
+export type Ceremony = Schemas['Ceremony'] & { options: { publicKey: Record<string, unknown> } };
+type Grant = Schemas['Grant'];
+export type Directory = Schemas['Directory'];
+type Managed = Schemas['Managed'];
 export type Daemon = { origin: string; setup: string; socket: string; directory: string };
 
 /** One owned child process, with bounded shutdown and output kept for diagnostics. */
@@ -144,7 +148,22 @@ export async function auth<T = Record<string, unknown>>(page: Page, path: string
 }
 /** A new, never-expiring API token named `name`, with the admin grant, of the signed-in account. */
 export async function adminToken(page: Page, name: string): Promise<string> {
-  return (await auth<Managed>(page, 'manage', { action: 'create_token', grants: [{ permission: 'admin' }], name, days: null })).token;
+  return disclosed((await auth<Managed>(page, 'manage', { action: 'create_token', grants: [{ permission: 'admin' }], name, days: null })).token);
+}
+/** A new invitation link of the signed-in account, granting `grants`. */
+export async function invite(page: Page, grants: Grant[]): Promise<string> {
+  return disclosed((await auth<Managed>(page, 'manage', { action: 'create_invitation', grants })).invitation_url);
+}
+/** The secret a management command disclosed; throws if it disclosed none. */
+function disclosed(secret: string | null | undefined): string {
+  if (!secret) throw new Error('the management command disclosed no secret');
+  return secret;
+}
+/** The account signed in on `page`; throws for the host operator. */
+export async function me(page: Page): Promise<User> {
+  const session = await auth<Session>(page, 'me');
+  if (!('user' in session)) throw new Error('signed in as the host operator, not an account');
+  return session.user;
 }
 /** Opens invitation `link` and fills in its account form, the display and
  * passkey names only when given. */
@@ -159,7 +178,7 @@ export async function submitRegistration(page: Page): Promise<User> {
   await page.getByRole('button', { name: 'Create account with a passkey', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard\/$/);
   await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
-  return (await auth<Session>(page, 'me')).user;
+  return me(page);
 }
 export async function register(page: Page, link: string, username: string): Promise<User> {
   await fillRegistration(page, link, username);
@@ -210,7 +229,7 @@ export async function apply(page: Page, manifest: Record<string, unknown>): Prom
 }
 
 /** A deployment as the daemon lists it. */
-export type Deployment = { operation: Record<string, unknown> } & Record<string, unknown>;
+export type Deployment = Schemas['DeploymentView'];
 
 /** `notes`, deployed once, and that deployment as the daemon lists it. The
  * fixture never deploys, so tests derive the deployments they list from it. */

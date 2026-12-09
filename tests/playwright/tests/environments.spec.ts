@@ -1,6 +1,6 @@
 import {
   test, expect, apply, call, card, cancelDialog, confirmDialog, head, repositoryManifest, resolveEnvironment, webManifest,
-  applicationTab, environmentTab, serviceTab, title,
+  applicationTab, environmentTab, serviceTab, title, type Schemas,
 } from '../fixtures.js';
 import type { Page, Request } from '@playwright/test';
 
@@ -99,9 +99,7 @@ test('the dashboard creates, renames and deletes only the chosen environment', a
   const retried = page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes(`/environments/${qa}/reconcile?`));
   await page.getByRole('button', { name: 'Retry deletion', exact: true }).click();
   expect((await retried).status()).toBe(202);
-  const { environments } = await call(page, 'GET', `applications/${app}`) as {
-    environments: { id: string; name: string; delete_intent: boolean }[];
-  };
+  const { environments } = await call(page, 'GET', `applications/${app}`) as Schemas['ApplicationView'];
   expect(environments.find(environment => environment.id === qa)).toMatchObject({ name: 'preview', delete_intent: true });
   expect(environments.find(environment => environment.id === env)).toMatchObject({ name: 'production', delete_intent: false });
 });

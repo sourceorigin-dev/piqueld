@@ -1,7 +1,7 @@
 import {
-  test, expect, auth, deployed, deploymentRows, deploymentTab, environmentTab, openDeployment, register, rewrite,
+  test, expect, deployed, deploymentRows, deploymentTab, environmentTab, invite, openDeployment, register, rewrite,
   serveDeployments,
-  type Managed,
+  type Deployment,
 } from '../fixtures.js';
 import type { Route } from '@playwright/test';
 
@@ -42,8 +42,8 @@ test('older deployments load once, and stay listed as the newest page is polled'
 test('a deployment\'s page opens by its address, with its attempts, the running one first, and older ones on request', async ({ page, account }) => {
   void account;
   const { app, env, deployment } = await deployed(page);
-  const id = deployment.operation.id as string;
-  const running = { ...deployment, operation: { ...deployment.operation, attempt: 3, state: 'running' }, succeeded_at_ms: null };
+  const id = deployment.operation.id;
+  const running = { ...deployment, operation: { ...deployment.operation, attempt: 3, state: 'running' as const }, succeeded_at_ms: null };
   await serveDeployments(page, env, () => ({ items: [running], next_cursor: null }));
   // The page follows the running operation as its timeline has it.
   await page.route(url => url.pathname === `/api/v1/operations/${id}/timeline/stream`, (route: Route) =>
@@ -76,7 +76,7 @@ test('a deployment\'s page opens by its address, with its attempts, the running 
 test('a deployment\'s timeline lays its steps out by stage, and shows the one picked', async ({ page, account }) => {
   void account;
   const { app, env, deployment } = await deployed(page);
-  const operation = { ...deployment.operation, state: 'succeeded', started_at_ms: 0, finished_at_ms: 40_000 };
+  const operation = { ...deployment.operation, state: 'succeeded' as const, started_at_ms: 0, finished_at_ms: 40_000 };
   const step = (phase: string, resource: string, start: number, end: number, expected: number) => ({
     phase, resource, state: 'succeeded', action_id: `${phase}-${resource}`, attempt: 1,
     started_at_ms: start, finished_at_ms: end, retries: 0, expected_ms: expected,
@@ -100,7 +100,7 @@ test('a deployment\'s timeline lays its steps out by stage, and shows the one pi
     cursor: 42,
   };
   await serveDeployments(page, env, () => ({ items: [{ ...deployment, operation }], next_cursor: null }));
-  const id = deployment.operation.id as string;
+  const id = deployment.operation.id;
   await page.route(url => url.pathname === `/api/v1/operations/${id}/timeline/stream`, (route: Route) =>
     route.fulfill({ contentType: 'text/event-stream', body: `event: timeline\ndata: ${JSON.stringify(timeline)}\n\n` }));
 
@@ -143,8 +143,8 @@ test('a deployment\'s timeline lays its steps out by stage, and shows the one pi
 test('a job step shows the output of its own run, whose build starts just before it', async ({ page, account }) => {
   void account;
   const { app, env, deployment } = await deployed(page);
-  const id = deployment.operation.id as string;
-  const operation = { ...deployment.operation, state: 'succeeded', started_at_ms: 0, finished_at_ms: 20_000 };
+  const id = deployment.operation.id;
+  const operation = { ...deployment.operation, state: 'succeeded' as const, started_at_ms: 0, finished_at_ms: 20_000 };
   const timeline = {
     operation,
     steps: [{
@@ -179,11 +179,11 @@ test('a job step shows the output of its own run, whose build starts just before
 test('a deployment\'s page reads it again once it ran again under its ID', async ({ page, account }) => {
   void account;
   const { app, env, deployment } = await deployed(page);
-  const id = deployment.operation.id as string;
-  const failed = { ...deployment.operation, state: 'failed', attempt: 1, started_at_ms: 0, finished_at_ms: 5_000 };
+  const id = deployment.operation.id;
+  const failed = { ...deployment.operation, state: 'failed' as const, attempt: 1, started_at_ms: 0, finished_at_ms: 5_000 };
   // Started again, it ran and succeeded between two polls of the page.
-  const rerun = { ...failed, state: 'succeeded', attempt: 2, finished_at_ms: 9_000 };
-  let latest: Record<string, unknown> = failed;
+  const rerun = { ...failed, state: 'succeeded' as const, attempt: 2, finished_at_ms: 9_000 };
+  let latest: Deployment['operation'] = failed;
   let reads = 0;
   await serveDeployments(page, env, () => ({ items: [{ ...deployment, operation: latest }], next_cursor: null }));
   page.on('request', request => {
@@ -207,9 +207,9 @@ test('a deployment\'s page reads it again once it ran again under its ID', async
 test('a running deployment\'s progress shows on the Overview and Deployments tabs, from one stream', async ({ page, account }) => {
   void account;
   const { app, env, deployment } = await deployed(page);
-  const id = deployment.operation.id as string;
+  const id = deployment.operation.id;
   const now = Date.now();
-  const operation = { ...deployment.operation, state: 'running', started_at_ms: now - 10_000, finished_at_ms: null };
+  const operation = { ...deployment.operation, state: 'running' as const, started_at_ms: now - 10_000, finished_at_ms: null };
   const timeline = {
     operation,
     steps: [
@@ -262,9 +262,9 @@ test('an overview says why its latest deployment failed, and offers the logs to 
   await expect(environmentTab(page, 'Logs')).toHaveAttribute('aria-selected', 'true');
 
   // An account without logs:read has no Logs tab to open.
-  const link = (await auth<Managed>(page, 'manage', { action: 'create_invitation', grants: [
+  const link = await invite(page, [
     { permission: 'apps:read', applications: [app] },
-  ] })).invitation_url;
+  ]);
   await register(page, link, 'bob');
   await page.goto(overview);
   await expect(failure.getByRole('link', { name: 'Open deployment', exact: true })).toBeVisible();

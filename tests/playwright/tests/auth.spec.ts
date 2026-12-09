@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import {
   test, expect, api, auth, adminToken, apply, card, register, proof, resolveEnvironment, webManifest, applicationTab, environmentTab, title, head,
-  accountRows, openAccount, done, signUp, confirmPasskey, Passkeys, type Account, type Session, type Directory, type Managed, type Ceremony,
+  accountRows, openAccount, done, signUp, confirmPasskey, Passkeys, invite, me, type Account, type Session, type Directory, type Ceremony, type Schemas,
 } from '../fixtures.js';
 
 test('setup gates anonymous access, closes permanently, and supports username-less login', async ({ page, daemon, passkeys }) => {
@@ -37,7 +37,7 @@ test('rejects assertion replay, substituted user handles, and downgraded user ve
   wrong.credential.response.userHandle = Buffer.from('not-an-account').toString('base64url');
   expect((await api(page, 'login/finish', wrong)).status).toBe(401);
   const challenge = await auth<Ceremony>(page, 'login/start', {});
-  (challenge.options.publicKey as Record<string, unknown>).userVerification = 'discouraged';
+  challenge.options.publicKey.userVerification = 'discouraged';
   await passkeys.verified(false);
   const downgraded = await proof(page, challenge);
   await passkeys.verified(true);
@@ -69,7 +69,7 @@ test('invitations carry grants and limit what the new account may see and change
   await page.goto('/dashboard/accounts');
   await expect(accountRows(page)).toHaveCount(1);
   await expect(accountRows(page).getByRole('link', { name: 'bob', exact: true })).toBeVisible();
-  const denied = await api<{ code: string }>(page, 'manage', {
+  const denied = await api<Schemas['ErrorBody']>(page, 'manage', {
     action: 'update_user', user_id: account.id, username: 'taken-over', display_name: '',
   });
   expect(denied.status).toBe(403);
@@ -80,10 +80,10 @@ test('invitations carry grants and limit what the new account may see and change
 test('an application shows only the controls the account may use on it', async ({ page, account }) => {
   void account;
   const { app, env, generation } = await apply(page, webManifest('limited'));
-  const link = (await auth<Managed>(page, 'manage', { action: 'create_invitation', grants: [
+  const link = await invite(page, [
     { permission: 'apps:read', applications: [app] },
     { permission: 'secrets:write', applications: [app] },
-  ] })).invitation_url;
+  ]);
   await register(page, link, 'bob');
 
   // Bob may read the application, but not rename, deploy, or delete it.
@@ -124,7 +124,7 @@ test('an application shows only the controls the account may use on it', async (
 test('a confirmation pending when the session ends is cancelled, never retried as someone else', async ({ page, account, passkeys }) => {
   void account;
   await confirmPasskey(page);
-  const link = (await auth<Managed>(page, 'manage', { action: 'create_invitation', grants: [] })).invitation_url;
+  const link = await invite(page, []);
   // Each account signs in with its own passkey: the authenticator holds only
   // the one whose turn it is.
   const alices = await passkeys.credentials();
@@ -247,7 +247,7 @@ test('copy buttons are hidden without a clipboard API, as on plain HTTP origins'
 
 test('enrollment links add a passkey only to their account', async ({ page, account, browser }) => {
   void account;
-  const invitation = (await auth<Managed>(page, 'manage', { action: 'create_invitation', grants: [] })).invitation_url;
+  const invitation = await invite(page, []);
   const context = await browser.newContext();
   try {
     const recipient = await context.newPage();
@@ -271,7 +271,7 @@ test('enrollment links add a passkey only to their account', async ({ page, acco
       await expect(recipient.getByRole('heading', { name: 'Add a passkey', exact: true })).toBeVisible();
       await recipient.getByRole('button', { name: 'Register passkey', exact: true }).click();
       await expect(recipient).toHaveURL(/\/dashboard\/$/);
-      expect((await auth<Session>(recipient, 'me')).user.id).toBe(bob.id);
+      expect((await me(recipient)).id).toBe(bob.id);
       expect((await api(recipient, 'register/start', {
         invitation: link.split('#enroll=')[1], user_id: null, username: '', display_name: '', passkey_name: 'Again',
       })).status).toBe(400);
@@ -281,7 +281,7 @@ test('enrollment links add a passkey only to their account', async ({ page, acco
 
 test('a transferable invitation can be redeemed successfully only once under a race', async ({ page, account, browser, daemon }) => {
   void account;
-  const link = (await auth<Managed>(page, 'manage', { action: 'create_invitation', grants: [] })).invitation_url;
+  const link = await invite(page, []);
   const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
   try {
     const recipients = await Promise.all(contexts.map(context => context.newPage()));
@@ -367,14 +367,13 @@ test('a CLI login confirms itself with a passkey on the device page, without sig
   const polled = await page.request.post('/api/v1/auth/device/poll', { headers: bearer, data: { device_code: start.device_code } });
   expect(await polled.json()).toMatchObject({ status: 'complete', token: null, user: { id: account.id } });
   // It confirmed the saved login rather than issuing another.
-  const { credentials } = await auth<{ credentials: { kind: string }[] }>(page, 'directory');
+  const { credentials } = await auth<Directory>(page, 'directory');
   const logins = credentials.filter(credential => credential.kind === 'cli');
   expect(logins).toHaveLength(1);
 });
 
 test('the CLI edits and deletes accounts and manages their passkeys, links and credentials', async ({ page, account, browser, cli }) => {
   // Tokens can't create invitations, so the browser does.
-  const invite = async () => (await auth<Managed>(page, 'manage', { action: 'create_invitation', grants: [] })).invitation_url;
   const token = await adminToken(page, 'cli');
   const ctl = async (...args: string[]) => {
     const result = await cli.run(['--json', ...args], token);
@@ -386,7 +385,7 @@ test('the CLI edits and deletes accounts and manages their passkeys, links and c
     const recipient = await context.newPage();
     const device = await Passkeys.create(recipient);
     try {
-      const bob = await register(recipient, await invite(), 'bob');
+      const bob = await register(recipient, await invite(page, []), 'bob');
       const updated = await ctl('account', 'update', 'bob', '--username', 'robert', '--display-name', 'Robert');
       expect(updated.accounts[0].user).toMatchObject({ id: bob.id, username: 'robert', display_name: 'Robert' });
 
@@ -401,7 +400,7 @@ test('the CLI edits and deletes accounts and manages their passkeys, links and c
       expect(await ctl('token', 'list', '--user', 'robert')).toHaveLength(0);
       expect((await api(recipient, 'me')).status).toBe(401);
 
-      await invite();
+      await invite(page, []);
       const [pending] = await ctl('account', 'invitation', 'list');
       await ctl('account', 'invitation', 'revoke', pending.id);
       expect(await ctl('account', 'invitation', 'list')).toHaveLength(0);
@@ -415,7 +414,7 @@ test('the CLI edits and deletes accounts and manages their passkeys, links and c
 });
 
 test('account deletion can be cancelled, cascades by default, and the last administrator is protected', async ({ page, account }) => {
-  const link = (await auth<Managed>(page, 'manage', { action: 'create_invitation', grants: [{ permission: 'admin' }] })).invitation_url;
+  const link = await invite(page, [{ permission: 'admin' }]);
   const bob = await register(page, link, 'bob');
   const alice = await openAccount(page, 'alice');
   const deleting = page.getByRole('dialog', { name: 'Delete account' });
@@ -546,9 +545,9 @@ test.describe('as the host operator', () => {
 test('the dashboard creates an API token within its form and its account\'s limits, and revokes it', async ({ page, account, cli }) => {
   void account;
   const { app: blog } = await apply(page, webManifest('blog'));
-  const link = (await auth<Managed>(page, 'manage', { action: 'create_invitation', grants: [
+  const link = await invite(page, [
     { permission: 'apps:read', applications: [blog] }, { permission: 'apps:deploy', applications: [blog] },
-  ] })).invitation_url;
+  ]);
   await register(page, link, 'bob');
   const bob = await openAccount(page, 'bob', 'Access');
   await bob.getByRole('button', { name: 'New token', exact: true }).click();
@@ -594,9 +593,9 @@ test('editing grants that mix scopes warns, then applies the chosen applications
   void account;
   const { app: blog } = await apply(page, webManifest('blog'));
   const { app: shop } = await apply(page, webManifest('shop'));
-  const link = (await auth<Managed>(page, 'manage', { action: 'create_invitation', grants: [
+  const link = await invite(page, [
     { permission: 'apps:read' }, { permission: 'apps:deploy', applications: [blog] },
-  ] })).invitation_url;
+  ]);
   await signUp(browser, link, 'bob');
   const bob = await openAccount(page, 'bob');
   const original = ['apps:read on every application', 'apps:deploy on blog'];
@@ -626,7 +625,7 @@ test('editing grants that mix scopes warns, then applies the chosen applications
 
 test('saving an account\'s profile keeps its grants edit open', async ({ page, account, browser }) => {
   void account;
-  const link = (await auth<Managed>(page, 'manage', { action: 'create_invitation', grants: [{ permission: 'apps:read' }] })).invitation_url;
+  const link = await invite(page, [{ permission: 'apps:read' }]);
   await signUp(browser, link, 'bob');
   const bob = await openAccount(page, 'bob');
   await bob.getByRole('button', { name: 'Edit grants', exact: true }).click();
