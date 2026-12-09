@@ -5887,6 +5887,11 @@ export interface components {
                 /** @description Stable application identity. */
                 application_id: components["schemas"]["ApplicationId"];
                 /**
+                 * @description Deletion of each environment the save confirmed deleting, whose block
+                 *     its manifest removes.
+                 */
+                deletions?: components["schemas"]["AcceptedOperation"][];
+                /**
                  * Format: int64
                  * @description Saved configuration revision.
                  */
@@ -6421,6 +6426,11 @@ export interface components {
         } | {
             /** @enum {string} */
             change: "undeclared";
+            /** @description The environment. */
+            environment: components["schemas"]["EnvironmentName"];
+        } | {
+            /** @enum {string} */
+            change: "delete";
             /** @description The environment. */
             environment: components["schemas"]["EnvironmentName"];
         };
@@ -8480,6 +8490,11 @@ export interface components {
             /** @description Stable application identity. */
             application_id: components["schemas"]["ApplicationId"];
             /**
+             * @description Deletion of each environment the save confirmed deleting, whose block
+             *     its manifest removes.
+             */
+            deletions?: components["schemas"]["AcceptedOperation"][];
+            /**
              * Format: int64
              * @description Saved configuration revision.
              */
@@ -10293,6 +10308,12 @@ export interface operations {
                  *     from another; omission saves only.
                  */
                 deploy?: boolean;
+                /**
+                 * @description Comma-separated names of environments whose block the saved manifest
+                 *     has and this one removes, to delete with their secrets and deployment
+                 *     history, detaching their volumes; omission keeps them running.
+                 */
+                delete_environments?: string;
             };
             header?: {
                 /** @description TOML only: required unless forced; zero requires absence. JSON uses `expected_generation` in the request body. */
