@@ -138,8 +138,8 @@ and the queue reruns CI on top of the latest main. Never merge with `--admin`.
 
 ## Surfaces
 
-A feature reaches every surface it applies to (manifest, HTTP API, CLI,
-dashboard, daemon configuration, documentation). Before handing it back, walk
+A feature reaches every surface it applies to (dashboard, CLI, manifest,
+HTTP API, daemon configuration, documentation). Before handing it back, walk
 `docs/dev/surfaces.md` and say which entries applied. A way in needs a way out
 and a way to see it; a refactor changes none of the surfaces.
 

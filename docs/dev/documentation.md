@@ -53,95 +53,27 @@ Images go in `docs/images/`; see [screenshots](#screenshots).
 
 ## Writing
 
-- Update the documentation in the same pull request as the change it
-  describes.
-- Describe a feature through each of its surfaces: the dashboard,
-  `piquelctl`, and the manifest. When a task can be done on more than one,
-  show each way, in that order, and never present one as the only way. Keep
-  each short: a subsection, or a sentence for a small change. If a surface
-  can't do it, say so.
-- Keep a page to one task or topic, and link to the reference rather than
-  repeating it.
-- Describe how piqueld works now, not how it changed. Database migrations
-  explain themselves in their SQL comments, and commit history records the
-  rest.
-- Write placeholders in prose as `` `<name>` `` or `\<name>`. A bare `<name>`
-  is an HTML tag: it hides the text, and `just docs` fails.
+The `docs` skill,
+[`.agents/skills/docs/SKILL.md`](https://github.com/sourceorigin-dev/piqueld/blob/main/.agents/skills/docs/SKILL.md),
+holds the writing rules: what each kind of documentation holds, the style,
+the feature guides' outline, images and links. Read it before you write. It
+is synced from the standard, so change it there, not here. This page adds
+what is specific to piqueld:
 
-## Style
-
-Write so that someone new to piqueld can follow the page from top to bottom.
-
-- **Start with the reader's goal.** Open each page with one or two sentences
-  saying what it helps them do.
-- **Keep sentences short, one idea per paragraph.** A sentence that needs a
-  parenthesis and a semicolon is two sentences.
-- **Show, then explain.** Put the command or manifest first, then say what it
-  does and what the reader should see.
-- **Number the steps of a procedure.** Give each step one action.
-- **Say where each command runs**, on the host or on the reader's machine,
-  and keep the connection the same across a page's examples.
-- **Warn before a command that deletes data** or can't be undone, not after
-  it.
-- **Cover the main path first.** Limits, edge cases and failure modes go at
-  the end of the page, under *Troubleshooting*, or in the reference.
-- **Leave internals out of the user guide.** Explain what the reader can see
-  and do; how the daemon does it belongs in the developer guide.
-- Address the reader as "you", use the present tense, and write the labels of
-  dashboard buttons and fields in **bold**, exactly as they appear.
-- Link a concept where it is first mentioned instead of explaining it again.
-
-For example, rather than:
-
-> `app apply` saves configuration; `app apply --deploy` also creates a
-> deployment and waits for its operation. Add `--no-wait` to return after
-> acceptance.
-
-write:
-
-> Save the manifest and deploy it:
->
-> ```console
-> piquelctl app apply --file notes.toml --deploy
-> ```
->
-> The command waits until the deployment finishes. Without `--deploy`, it only
-> saves the manifest.
-
-The user guide's feature guides share one outline:
-
-```markdown
-# <Feature>
-
-What it does and when to use it, in a sentence or two.
-
-## Before you start
-
-What the reader needs first: permissions, other features, external accounts.
-
-## <Task>
-
-Numbered steps, through the dashboard, `piquelctl`, and the manifest. Give
-each task its own section, named after what the reader does, such as
-"Deploy every push".
-
-## Check that it works
-
-## Troubleshooting
-```
-
-Reference pages list every setting instead, each with what it does and its
-default. The generated ones leave examples to the guides and the pages they
-link to, such as `examples/piqueld.toml`.
+- Describe a feature through the dashboard, `piquelctl`, then the manifest,
+  in that order, each under its own heading: *In the dashboard*,
+  *With piquelctl* and *In the manifest*. Keep each short: a subsection, or a
+  sentence for a small change.
+- Say whether a command runs on the host or on the reader's machine, and keep
+  the connection the same across a page's examples.
+- The generated reference pages leave examples to the guides and the pages
+  they link to, such as `examples/piqueld.toml`.
+- `just docs` fails on a bare `<name>` placeholder, which the book would
+  render as an HTML tag.
 
 ## Screenshots
 
-Show the dashboard where it helps the reader find their way, such as the first
-time a guide uses a page, and each meaningful step of a procedure done in the
-dashboard.
-
-Screenshots are generated, never taken by hand, so they always match the
-dashboard. Regenerate them all after changing a page they show:
+Regenerate the screenshots after changing a dashboard page they show:
 
 ```console
 just setup-playwright   # once
@@ -203,28 +135,12 @@ await overview(page);
 await shoot(page, 'getting-started/overview', page.getByRole('region', { name: 'Recent deployments' }));
 ```
 
-Link each image with a relative path, and give it alt text that says what it
-shows, for readers who can't see it:
-
-```markdown
-![The dashboard's Overview: one healthy application and its succeeded deployment](../../images/getting-started/overview.png)
-```
-
 ## Links
 
-- Link to another page with its path relative to the current page. From a
-  page in `docs/user/operations/`, for example, the manifest's routes are
-  `[routes](../reference/manifest.md#routes)`. These links work both on GitHub
-  and in the book.
-- Link to a repository file outside `docs/` with its GitHub URL on `main`, such
-  as `https://github.com/sourceorigin-dev/piqueld/blob/main/examples/piqueld.toml`
-  (`tree` instead of `blob` for a directory). A relative path would break in
-  the book. The link check resolves these URLs against your checkout, so the
-  file must exist on your branch, and fails links to any other branch or
-  commit.
-- A heading's anchor is its text in lower case, with spaces replaced by hyphens
-  and punctuation removed. Renaming a heading breaks the links to it; the link
-  check finds them.
+The link check in `just docs` resolves a link to a repository file on `main`
+against your checkout, so the file must exist on your branch, and it fails
+links to any other branch or commit. It also finds the links a renamed heading
+breaks.
 
 ## Building and checking
 
