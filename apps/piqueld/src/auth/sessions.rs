@@ -552,7 +552,7 @@ impl Auth {
         if devices.len() >= MAX_PENDING {
             return Err(AuthError::Busy);
         }
-        let device_code = String::from(Secret::generate()?);
+        let device_code = Secret::generate()?.as_str().to_owned();
         let user_code = loop {
             let bytes = Self::random::<8>()?;
             let alphabet = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -824,7 +824,7 @@ impl Auth {
         let (token, credential) =
             Self::new_credential(CredentialKind::Cli, CLI_SESSION, Some(expires_at), None)?;
         Ok(Prepared {
-            token: token.into(),
+            token: token.as_str().to_owned(),
             id: credential.id,
             expires_at,
         })

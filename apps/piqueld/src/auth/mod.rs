@@ -290,7 +290,7 @@ impl Auth {
         };
         let secret = match preserved {
             Some(secret) => secret.to_owned(),
-            None => Secret::generate()?.into(),
+            None => Secret::generate()?.as_str().to_owned(),
         };
         let link = self.link("invite", &secret);
         piqueld_config::directories::PrivateFile::at(path)
@@ -329,10 +329,11 @@ impl Auth {
             .await
             .admit(peer, std::time::Instant::now())
     }
-    /// Reads `N` bytes of operating-system entropy.
-    fn random<const N: usize>() -> Result<[u8; N]> {
-        let mut bytes = [0_u8; N];
-        getrandom::fill(&mut bytes).map_err(AuthError::Random)?;
+    /// Reads `N` bytes of operating-system entropy into a buffer wiped from
+    /// memory when dropped.
+    fn random<const N: usize>() -> Result<zeroize::Zeroizing<[u8; N]>> {
+        let mut bytes = zeroize::Zeroizing::new([0_u8; N]);
+        getrandom::fill(bytes.as_mut_slice()).map_err(AuthError::Random)?;
         Ok(bytes)
     }
     /// Hashes a secret with SHA-256 for storage and lookup; raw secrets are never

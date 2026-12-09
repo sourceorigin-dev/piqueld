@@ -135,7 +135,7 @@ impl Auth {
                 store
                     .create_token(caller()?, &credential, tailnet.as_ref())
                     .await?;
-                result.token = Some(token.into());
+                result.token = Some(token.as_str().to_owned());
             }
         }
         tracing::info!(
