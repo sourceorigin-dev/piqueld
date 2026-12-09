@@ -330,10 +330,14 @@ impl ApiError {
                 "Hostname is reserved by another environment, another application's wildcard, or this installation",
             )
             .details(json!({"hostname": hostname})),
-            ref error @ HostnameConflict::Sibling {
+            ref error @ (HostnameConflict::Sibling {
                 ref hostname,
                 ref environment,
-            } => Self::new(StatusCode::CONFLICT, ApiErrorCode::HostnameConflict, error.to_string())
+            }
+            | HostnameConflict::UndeclaredSibling {
+                ref hostname,
+                ref environment,
+            }) => Self::new(StatusCode::CONFLICT, ApiErrorCode::HostnameConflict, error.to_string())
                 .details(json!({"hostname": hostname, "environment": environment})),
         }
     }

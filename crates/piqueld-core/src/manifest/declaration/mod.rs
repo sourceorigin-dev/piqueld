@@ -97,13 +97,18 @@ impl ApplicationSpec {
 
     /// The live `environments` (never previews) whose block `saved` has and
     /// this manifest removes, in name order: the ones saving this manifest
-    /// over `saved` deletes, once the save confirms it.
+    /// over `saved` deletes, once the save confirms it. None when this
+    /// manifest has no blocks, since it then only stops declaring
+    /// environments.
     #[must_use]
     pub fn removed_environments(
         &self,
         saved: &Self,
         environments: &[EnvironmentView],
     ) -> Vec<EnvironmentName> {
+        if self.environments.is_empty() {
+            return Vec::new();
+        }
         let mut removed = environments
             .iter()
             .filter(|environment| !environment.delete_intent && environment.preview().is_none())

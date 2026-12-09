@@ -76,10 +76,12 @@ pub enum EnvironmentError {
         /// The name no environment has.
         environment: String,
     },
-    /// A save named an environment to delete whose block the saved manifest
-    /// doesn't have, so the save doesn't remove it.
+    /// A save named an environment to delete that it doesn't remove: one
+    /// that doesn't exist or is already being deleted, one whose block the
+    /// saved manifest doesn't have, or any when the saved manifest keeps no
+    /// blocks.
     #[error(
-        "the saved manifest has no [spec.environments.{environment}] block, so saving can't delete {environment}; delete it with `piquelctl env delete`"
+        "saving this manifest can't delete {environment}: a save deletes only existing environments whose [spec.environments.<name>] block it removes while keeping other blocks; delete other environments with `piquelctl env delete`"
     )]
     NotRemoved {
         /// The environment.

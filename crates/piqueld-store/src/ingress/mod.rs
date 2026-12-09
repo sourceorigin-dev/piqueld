@@ -31,6 +31,18 @@ pub enum HostnameConflict {
         /// Sibling environment holding the reservation.
         environment: piqueld_core::EnvironmentName,
     },
+    /// Another environment of the same application, which its saved manifest
+    /// declares environments without declaring, still reserves the hostname,
+    /// such as the old environment of a block renamed in the repository.
+    #[error(
+        "hostname {hostname} is reserved by environment {environment} of this application, which the manifest no longer declares; delete it with `piquelctl env delete`, then deploy again"
+    )]
+    UndeclaredSibling {
+        /// Conflicting canonical public hostname.
+        hostname: String,
+        /// Sibling environment holding the reservation.
+        environment: piqueld_core::EnvironmentName,
+    },
 }
 
 /// Routes the gateway serves, keyed by owning environment in a stable order.
@@ -244,7 +256,8 @@ impl Store {
         "#, environment_id).fetch_all(&mut *connection).await.map_err(StoreError::database)?
             .into_iter()
             .collect::<BTreeSet<_>>();
-        if let Some(environment) = Self::environment_on(&mut *connection, environment_id).await?
+        let environment = Self::environment_on(&mut *connection, environment_id).await?;
+        if let Some(environment) = &environment
             && let Some(manifest) = environment.manifest()
         {
             names.extend(
@@ -302,14 +315,31 @@ impl Store {
                     hostname,
                     environment_id
                 ).fetch_optional(&mut *connection).await.map_err(StoreError::database)?;
-                return Err(match sibling {
-                    Some(name) => StoreError::Hostname(HostnameConflict::Sibling {
+                let Some(name) = sibling else {
+                    return Err(StoreError::Hostname(HostnameConflict::Reserved {
                         hostname,
-                        environment: piqueld_core::EnvironmentName::parse(name)
-                            .map_err(StoreError::corrupt)?,
-                    }),
-                    None => StoreError::Hostname(HostnameConflict::Reserved { hostname }),
-                });
+                    }));
+                };
+                let declared = environment
+                    .as_ref()
+                    .map(|environment| &environment.application.application.spec().environments);
+                let environment =
+                    piqueld_core::EnvironmentName::parse(name).map_err(StoreError::corrupt)?;
+                return Err(StoreError::Hostname(
+                    if declared.is_some_and(|declared| {
+                        !declared.is_empty() && !declared.contains_key(environment.as_str())
+                    }) {
+                        HostnameConflict::UndeclaredSibling {
+                            hostname,
+                            environment,
+                        }
+                    } else {
+                        HostnameConflict::Sibling {
+                            hostname,
+                            environment,
+                        }
+                    },
+                ));
             }
         }
         Ok(())

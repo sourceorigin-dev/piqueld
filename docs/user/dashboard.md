@@ -459,7 +459,7 @@ declare (*Not declared*), which keep running until **Delete environment**
 deletes them. **Reset to repository** names the environments whose block the
 repository's manifest removes in its confirmation, and deletes them once you
 confirm when your account has `apps:delete`; without it, they keep running,
-no longer declared. **New environment**
+no longer declared. A repository manifest with no blocks deletes none. **New environment**
 then says that environments it creates aren't declared.
 
 A deployment's Snapshot shows the manifest path and revision it was fetched

@@ -242,8 +242,9 @@ async fn declared_environments_are_managed_by_the_manifest() {
 }
 
 /// A save deletes only the environments it names whose block the saved
-/// manifest has and it removes, and only for a caller who may delete them.
-/// One it keeps stays running, undeclared, and no later save deletes it.
+/// manifest has and it removes while keeping other blocks, and only for a
+/// caller who may delete them. One it keeps stays running, undeclared, and
+/// no later save deletes it.
 #[tokio::test]
 async fn saves_delete_only_the_environments_whose_block_they_remove() {
     let (_directory, store) = Store::temporary().await;
@@ -273,7 +274,7 @@ async fn saves_delete_only_the_environments_whose_block_they_remove() {
     ));
     assert!(matches!(
         refused(&["absent"]).await,
-        Some(StoreError::Environment(EnvironmentError::Unknown { .. }))
+        Some(StoreError::Environment(EnvironmentError::NotRemoved { .. }))
     ));
     assert!(matches!(
         refused(&["adhoc"]).await,
@@ -316,8 +317,12 @@ async fn saves_delete_only_the_environments_whose_block_they_remove() {
         .force(save(declared, &[]))
         .await
         .expect("declaring qa again succeeds");
+    assert!(matches!(
+        store.force(save("[spec]", &["qa"])).await.err(),
+        Some(StoreError::Environment(EnvironmentError::NotRemoved { .. }))
+    ));
     let MutationResponse::Saved(saved) = store
-        .force(save("[spec]", &["qa"]))
+        .force(save("[spec.environments.staging]\n", &["qa"]))
         .await
         .expect("force succeeds")
     else {

@@ -152,11 +152,12 @@ impl Store {
     }
 
     /// Requests the deletion of each environment in `confirmed`, whose block
-    /// `saved` has and `application`, which replaces it, removes: a name
-    /// `application` declares fails with `EnvironmentError::Declared`, one no
-    /// live environment has with `EnvironmentError::Unknown`, and any other
-    /// with `EnvironmentError::NotRemoved`. Refused while a remaining
-    /// environment promotes from one. The caller advances the revision.
+    /// `saved` has and `application`, which replaces it, removes (see
+    /// [`piqueld_core::manifest::ApplicationSpec::removed_environments`]): a
+    /// name `application` declares fails with `EnvironmentError::Declared`,
+    /// and any other with `EnvironmentError::NotRemoved`. Refused while a
+    /// remaining environment promotes from one. The caller advances the
+    /// revision.
     ///
     /// # Errors
     /// Returns a storage error.
@@ -182,21 +183,10 @@ impl Store {
             Self::check_undeclared(application, &name)?;
             let environment = environments
                 .iter()
-                .find(|environment| {
-                    environment.name == name
-                        && !environment.delete_intent
-                        && environment.preview().is_none()
-                })
-                .ok_or_else(|| {
-                    StoreError::Environment(EnvironmentError::Unknown {
-                        environment: name.to_string(),
-                    })
-                })?;
-            if !removed.contains(&name) {
-                return Err(StoreError::Environment(EnvironmentError::NotRemoved {
+                .find(|environment| environment.name == name && removed.contains(&name))
+                .ok_or(StoreError::Environment(EnvironmentError::NotRemoved {
                     environment: name,
-                }));
-            }
+                }))?;
             deleted.push(Self::request_delete_on(tx, &environment.id).await?);
         }
         for operation in &deleted {

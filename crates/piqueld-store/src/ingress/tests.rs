@@ -766,10 +766,10 @@ async fn route_statuses_are_limited_to_readable_applications() {
     assert_eq!(hostnames(none.expect("none is present")), [] as [String; 0]);
 }
 
-/// Saving a manifest that renames a block whose route has a fixed hostname,
-/// confirming the old environment's deletion, hands the hostname to the new
-/// environment: the old one's route leaves what the gateway serves in the
-/// same transaction.
+/// Saving a manifest that renames a block whose route has a fixed hostname
+/// fails, naming the old environment to delete, unless the save confirms its
+/// deletion: then the hostname passes to the new environment, and the old
+/// one's route leaves what the gateway serves in the same transaction.
 #[tokio::test]
 async fn a_confirmed_deletion_hands_its_hostnames_to_the_new_environment() {
     let (_directory, store) = Store::temporary().await;
@@ -794,13 +794,25 @@ async fn a_confirmed_deletion_hands_its_hostnames_to_the_new_environment() {
         .await
         .expect("acknowledge routes succeeds");
 
-    let rename = Mutation::save_deleting(
-        declared("live"),
-        Some(saved.application_id.clone()),
-        false,
-        vec![piqueld_core::EnvironmentName::parse("production").expect("the name parses")],
-    );
-    store.force(rename).await.expect("force succeeds");
+    let rename = |delete_environments| {
+        Mutation::save_deleting(
+            declared("live"),
+            Some(saved.application_id.clone()),
+            false,
+            delete_environments,
+        )
+    };
+    assert!(matches!(
+        store.force(rename(Vec::new())).await,
+        Err(StoreError::Hostname(HostnameConflict::UndeclaredSibling { environment, .. }))
+            if environment.as_str() == "production"
+    ));
+    let production_name =
+        piqueld_core::EnvironmentName::parse("production").expect("the name parses");
+    store
+        .force(rename(vec![production_name]))
+        .await
+        .expect("force succeeds");
     let live = store
         .environments(&saved.application_id)
         .await

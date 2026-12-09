@@ -58,7 +58,9 @@ fetched from the branch `spec.manifest` names, by any environment, with the
 application's own connection; it is what
 application views show and what environments deploy after disconnecting.
 A sibling hostname conflict returns `hostname_conflict` with the hostname and
-reserving environment name in `details.hostname` and `details.environment`.
+reserving environment name in `details.hostname` and `details.environment`;
+when the manifest no longer declares that environment, the message suggests
+deleting it with `piquelctl env delete`.
 
 A [preview](manifest.md#previews) is an environment whose `kind`
 is `{ "type": "preview", "branch": "feat/login", "slot": "agent-2", "slug":
@@ -348,12 +350,13 @@ deploys, returning 202 with one ID per deployed environment in `operation_ids`
 (`operation_id` is the first). Saving during deletion is rejected.
 `?delete_environments=a,b` confirms deleting those environments, whose
 `[spec.environments.<name>]` block the saved manifest must have and the new
-one remove: apply then requests their deletion in the same transaction, needs
+one remove while keeping at least one block: apply then requests their deletion in the same transaction, needs
 `apps:delete` too, and lists each deletion in `deletions` as an
 `AcceptedOperation`. A name the new manifest declares fails with 409
 `environment_declared`, and any other name whose block it doesn't remove,
-including environments the saved manifest doesn't declare, with 422
-`environment_unknown`. Environments whose block it removes that the request
+including environments that don't exist, are already being deleted or the
+saved manifest doesn't declare, and every name when the new manifest has no
+blocks, with 422 `environment_unknown`. Environments whose block it removes that the request
 doesn't name keep running, no longer declared. A deleted environment's route
 hostnames pass to the environment of the same application that now renders
 them, and its routes leave what the gateway serves in the same transaction.

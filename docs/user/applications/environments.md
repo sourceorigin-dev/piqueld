@@ -89,9 +89,10 @@ save a manifest file.
 A declared environment can't be created, renamed or deleted with `piquelctl
 env` or the dashboard: change the manifest instead.
 
-Removing a block, or every block, deletes its environment when you save the
-manifest, after you confirm. Deleting it removes its services, secrets, including generated
-ones, and deployment history. Its volumes are
+Removing a block deletes its environment when you save the manifest, after
+you confirm, as long as the manifest keeps at least one block. Deleting it
+removes its services, secrets, including generated ones, and deployment
+history. Its volumes are
 [detached](volumes-and-files.md#what-happens-to-volume-data), with their data.
 
 1. Remove the environment's block from the manifest.
@@ -114,12 +115,19 @@ ones, and deployment history. Its volumes are
 Deleting environments this way needs `apps:delete`. A save only deletes an
 environment whose block the saved manifest has. An environment it doesn't
 declare, such as one created with `env create`, keeps running, and `app plan`
-marks it with a `!`.
+marks it with a `!`. A manifest with no blocks left only stops declaring
+environments: saving it deletes none of them.
 
 A push to the manifest's branch never deletes an environment: one whose block
 it removes keeps running, and `piquelctl app show` and the application's
 **Overview** tab list it as no longer declared. Delete it with
 [`piquelctl env delete`](#delete-an-environment) or the dashboard.
+
+When a push renames a block, the old environment keeps its route hostnames
+until it is deleted. If both render the same hostname, delete the old
+environment before you deploy the new one: deploying it first fails with
+`hostname_conflict`, which names the old environment and suggests `env
+delete`.
 
 A block also sets where its environment deploys from:
 
@@ -640,4 +648,7 @@ environment runs, its variables and its URLs.
 - **Deleting fails with `promotion_source_in_use`.** Other environments
   promote from it. Point them at another source first.
 - **Deploying fails with `hostname_conflict`.** Two environments render the
-  same route hostname. Give each its own value, through a variable.
+  same route hostname. Give each its own value, through a variable. When the
+  other environment is one the manifest no longer declares, such as the old
+  name of a block a push renamed, delete it with `piquelctl env delete`, then
+  deploy again.
