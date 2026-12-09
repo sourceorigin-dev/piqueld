@@ -13,9 +13,9 @@ use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use bollard::models::{ContainerCreateBody, HostConfig};
 use bollard::query_parameters::{
     InspectContainerOptions, ListContainersOptionsBuilder, RemoveVolumeOptions,
@@ -577,36 +577,42 @@ auto_initialize_swarm = true
     /// Prints the URL once the daemon serves the current sources. Fails with
     /// the relevant output when the build or startup fails.
     async fn wait(&self, timeout: u64) -> Result<()> {
-        let deadline = Instant::now() + Duration::from_secs(timeout);
-        while Instant::now() < deadline {
-            if self.supervisor().running().is_none() {
-                self.print_tail("dev.log", 40);
-                bail!("the instance is not running; start it with `just dev start`");
-            }
-            if let Some(state) = self.state()
-                && !self.sources_changed_since(state.build_started)
-            {
-                match state.phase {
-                    Phase::Building => {}
-                    Phase::Failed => {
-                        self.print_tail("output.log", 60);
-                        bail!("the build failed; fix it and save to rebuild");
-                    }
-                    Phase::Exited => {
-                        self.print_tail("output.log", 60);
-                        bail!("the daemon exited; fix it and save to rebuild");
-                    }
-                    Phase::Running => {
-                        if let Some(url) = self.public_url().await {
-                            println!("ready: {url}/dashboard/");
-                            return Ok(());
-                        }
-                    }
-                }
-            }
-            wait::pause(WAIT_POLL).await;
+        let url = wait::poll_until(Duration::from_secs(timeout), WAIT_POLL, || self.ready())
+            .await
+            .with_context(|| {
+                format!("not ready after {timeout} seconds; see `just dev status`")
+            })??;
+        println!("ready: {url}/dashboard/");
+        Ok(())
+    }
+
+    /// The daemon's public URL once it serves the current sources, `None`
+    /// while it builds or starts, or an error, after printing the relevant
+    /// output, when the instance isn't running or the build or daemon failed.
+    async fn ready(&self) -> Option<Result<String>> {
+        if self.supervisor().running().is_none() {
+            self.print_tail("dev.log", 40);
+            return Some(Err(anyhow!(
+                "the instance is not running; start it with `just dev start`"
+            )));
         }
-        bail!("not ready after {timeout} seconds; see `just dev status`")
+        let state = self
+            .state()
+            .filter(|state| !self.sources_changed_since(state.build_started))?;
+        match state.phase {
+            Phase::Building => None,
+            Phase::Failed => {
+                self.print_tail("output.log", 60);
+                Some(Err(anyhow!("the build failed; fix it and save to rebuild")))
+            }
+            Phase::Exited => {
+                self.print_tail("output.log", 60);
+                Some(Err(anyhow!(
+                    "the daemon exited; fix it and save to rebuild"
+                )))
+            }
+            Phase::Running => self.public_url().await.map(Ok),
+        }
     }
 
     /// Prints the last `count` lines of the runtime file `name` to stderr, if it exists.
