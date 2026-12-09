@@ -59,6 +59,7 @@ async fn stored_token() -> (tempfile::TempDir, Store, NormalizedApplication, Ope
 /// `expected`, without deploying it.
 async fn save(store: &Store, app: &NormalizedApplication, expected: u64) -> Result<(), StoreError> {
     let save = crate::Mutation::Save {
+        delete_environments: Vec::new(),
         application: Box::new(ApplicationTemplate::from(app)),
         expected_application_id: Some(app.id().clone()),
         deploy: false,

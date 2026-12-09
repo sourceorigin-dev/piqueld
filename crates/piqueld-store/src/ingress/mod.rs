@@ -31,6 +31,18 @@ pub enum HostnameConflict {
         /// Sibling environment holding the reservation.
         environment: piqueld_core::EnvironmentName,
     },
+    /// Another environment of the same application, which its manifest
+    /// declares environments without declaring, still reserves the hostname,
+    /// such as the old environment of a renamed block.
+    #[error(
+        "hostname {hostname} is reserved by environment {environment} of this application, which the manifest no longer declares; save the manifest again confirming the deletion of {environment}, or, once the manifest is saved, delete it with `piquelctl env delete` and deploy again"
+    )]
+    UndeclaredSibling {
+        /// Conflicting canonical public hostname.
+        hostname: String,
+        /// Sibling environment holding the reservation.
+        environment: piqueld_core::EnvironmentName,
+    },
 }
 
 /// Routes the gateway serves, keyed by owning environment in a stable order.
@@ -227,7 +239,8 @@ impl Store {
     /// `hostname_reservations` rows. Names reserved before the installation
     /// claimed them stay reserved, though never routed. A unique violation means
     /// another environment owns the name; sibling conflicts identify that
-    /// environment of the same application.
+    /// environment of the same application, unless [`Self::hand_over_hostnames_on`]
+    /// settles it.
     async fn reserve_hostnames_on(
         connection: &mut SqliteConnection,
         environment_id: &str,
@@ -243,7 +256,8 @@ impl Store {
         "#, environment_id).fetch_all(&mut *connection).await.map_err(StoreError::database)?
             .into_iter()
             .collect::<BTreeSet<_>>();
-        if let Some(environment) = Self::environment_on(&mut *connection, environment_id).await?
+        let environment = Self::environment_on(&mut *connection, environment_id).await?;
+        if let Some(environment) = &environment
             && let Some(manifest) = environment.manifest()
         {
             names.extend(
@@ -253,6 +267,7 @@ impl Store {
                     .map(String::from),
             );
         }
+        Self::hand_over_hostnames_on(&mut *connection, environment_id, &mut names).await?;
         let installation = Self::installation_hostnames(&mut *connection).await?;
         let reserved: BTreeSet<String> = sqlx::query_scalar!(
             "SELECT hostname FROM hostname_reservations WHERE environment_id=?1",
@@ -300,15 +315,78 @@ impl Store {
                     hostname,
                     environment_id
                 ).fetch_optional(&mut *connection).await.map_err(StoreError::database)?;
-                return Err(match sibling {
-                    Some(name) => StoreError::Hostname(HostnameConflict::Sibling {
+                let Some(name) = sibling else {
+                    return Err(StoreError::Hostname(HostnameConflict::Reserved {
                         hostname,
-                        environment: piqueld_core::EnvironmentName::parse(name)
-                            .map_err(StoreError::corrupt)?,
-                    }),
-                    None => StoreError::Hostname(HostnameConflict::Reserved { hostname }),
-                });
+                    }));
+                };
+                let declared = environment
+                    .as_ref()
+                    .map(|environment| &environment.application.application.spec().environments);
+                let environment =
+                    piqueld_core::EnvironmentName::parse(name).map_err(StoreError::corrupt)?;
+                return Err(StoreError::Hostname(
+                    if declared.is_some_and(|declared| {
+                        !declared.is_empty() && !declared.contains_key(environment.as_str())
+                    }) {
+                        HostnameConflict::UndeclaredSibling {
+                            hostname,
+                            environment,
+                        }
+                    } else {
+                        HostnameConflict::Sibling {
+                            hostname,
+                            environment,
+                        }
+                    },
+                ));
             }
+        }
+        Ok(())
+    }
+
+    /// Settles which of two environments of one application, at least one of
+    /// them being deleted, reserves a name in `names`, the ones the
+    /// environment `environment_id` could serve. An environment being deleted
+    /// drops from `names` the ones any sibling reserves. A live one takes the
+    /// names a sibling being deleted reserves: the sibling loses the
+    /// reservation and its desired routes for them, so the gateway stops
+    /// serving them as the reservation moves.
+    async fn hand_over_hostnames_on(
+        connection: &mut SqliteConnection,
+        environment_id: &str,
+        names: &mut BTreeSet<String>,
+    ) -> Result<(), StoreError> {
+        let siblings = sqlx::query!(
+            r#"SELECT r.hostname AS "hostname!", owner.id AS "owner!", me.delete_intent=1 AS "yielding!: bool" FROM hostname_reservations r JOIN environments owner ON owner.id=r.environment_id JOIN environments me ON me.id=?1 WHERE owner.application_id=me.application_id AND owner.id<>me.id AND (owner.delete_intent=1 OR me.delete_intent=1)"#,
+            environment_id
+        )
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(StoreError::database)?;
+        for sibling in siblings {
+            if !names.contains(&sibling.hostname) {
+                continue;
+            }
+            if sibling.yielding {
+                names.remove(&sibling.hostname);
+                continue;
+            }
+            sqlx::query!(
+                "DELETE FROM hostname_reservations WHERE hostname=?1",
+                sibling.hostname
+            )
+            .execute(&mut *connection)
+            .await
+            .map_err(StoreError::database)?;
+            sqlx::query!(
+                "UPDATE environment_routes SET desired_json=(SELECT json_group_array(json(r.value)) FROM json_each(desired_json) r WHERE json_extract(r.value,'$.hostname')<>?1) WHERE environment_id=?2",
+                sibling.hostname,
+                sibling.owner
+            )
+            .execute(&mut *connection)
+            .await
+            .map_err(StoreError::database)?;
         }
         Ok(())
     }

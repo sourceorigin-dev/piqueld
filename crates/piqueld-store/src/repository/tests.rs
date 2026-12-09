@@ -62,6 +62,7 @@ async fn fetched_snapshot_preserves_intervening_saved_configuration() {
         .accept(
             Daemon,
             Mutation::Save {
+                delete_environments: Vec::new(),
                 application: Box::new(edited.clone()),
                 expected_application_id: Some(captured.id().clone()),
                 deploy: false,

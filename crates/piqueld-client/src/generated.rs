@@ -332,6 +332,9 @@ impl Client {
     Sends a `POST` request to `/api/v1/applications/apply`
 
     Arguments:
+    - `delete_environments`: Comma-separated names of environments whose block the saved manifest
+    has and this one removes, to delete with their secrets and deployment
+    history, detaching their volumes; omission keeps them running.
     - `deploy`: Deploy the saved configuration to the application's only environment or,
     when its manifest declares environments, every declared one not promoted
     from another; omission saves only.
@@ -343,6 +346,7 @@ impl Client {
     */
     pub async fn apply_application<'a>(
         &'a self,
+        delete_environments: Option<&'a str>,
         deploy: Option<bool>,
         force: Option<bool>,
         idempotency_key: Option<&'a str>,
@@ -377,6 +381,10 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
+            .query(&progenitor_client::QueryParam::new(
+                "delete_environments",
+                &delete_environments,
+            ))
             .query(&progenitor_client::QueryParam::new("deploy", &deploy))
             .query(&progenitor_client::QueryParam::new("force", &force))
             .headers(header_map)

@@ -240,7 +240,8 @@ fn human_plan_lists_environment_changes() {
             {"change": "create", "environment": "staging", "source": {"type": "branch", "branch": "main"}, "sync": true},
             {"change": "source", "environment": "production",
              "from": {"type": "branch", "branch": "main"}, "to": {"type": "promoted", "from": "staging"}},
-            {"change": "undeclared", "environment": "qa"},
+            {"change": "delete", "environment": "qa"},
+            {"change": "undeclared", "environment": "adhoc"},
         ]);
         Reply::json(preview)
     });
@@ -261,7 +262,9 @@ fn human_plan_lists_environment_changes() {
         "created, deploys from branch main, follows pushes",
         "~ production",
         "deploys from releases promoted from staging instead of branch main",
-        "! qa",
+        "- qa",
+        "block removed; deleted once the save confirms it",
+        "! adhoc",
         "no longer declared; kept until deleted with `piquelctl env delete`",
     ] {
         assert!(stdout.contains(line), "{line:?} missing from {stdout}");
@@ -522,10 +525,11 @@ fn names_are_looked_up_by_the_daemon_and_checked() {
 fn apply_defaults_to_saving_without_preview_or_operation_polling() {
     let directory = tempdir().expect("the temp dir is created");
     let manifest = write_manifest(&directory);
-    let server = start_server(false, 2, |request| match request.path.as_str() {
+    let server = start_server(false, 3, |request| match request.path.as_str() {
         "/api/v1/applications?name=notes" => {
             Reply::json(json!({"items":[app_summary("app-notes-01","notes")],"next_cursor":null}))
         }
+        "/api/v1/applications/app-notes-01" => Reply::json(app_view("app-notes-01", "notes")),
         "/api/v1/applications/apply?deploy=false" => {
             assert_eq!(
                 request
@@ -551,7 +555,59 @@ fn apply_defaults_to_saving_without_preview_or_operation_polling() {
     let saved = assert_json_success(&output);
     assert_eq!(saved["generation"], 2);
     assert!(saved["operation_id"].is_null());
-    assert_eq!(server.finish().len(), 2);
+    assert_eq!(server.finish().len(), 3);
+}
+
+/// Saving a manifest that removes an environment's block, such as by
+/// renaming it, confirms and requests its deletion by name, and reports the
+/// deletion it accepted.
+#[test]
+fn apply_deletes_the_environments_whose_block_the_manifest_removes() {
+    let directory = tempdir().expect("the temp dir is created");
+    let manifest = directory.path().join("application.toml");
+    fs::write(
+        &manifest,
+        format!("{MANIFEST}\n[spec.environments.staging]\n"),
+    )
+    .expect("the manifest is written");
+    let server = start_server(false, 3, |request| match request.path.as_str() {
+        "/api/v1/applications?name=notes" => {
+            Reply::json(json!({"items":[app_summary("app-notes-01","notes")],"next_cursor":null}))
+        }
+        "/api/v1/applications/app-notes-01" => {
+            let mut view = app_view("app-notes-01", "notes");
+            view["application"]["spec"]["environments"] = json!({"production": {}});
+            Reply::json(view)
+        }
+        "/api/v1/applications/apply?deploy=false&delete_environments=production" => {
+            let mut saved = saved();
+            saved["deletions"] = json!([accepted("app-notes-01")]);
+            Reply::json(saved)
+        }
+        _ => panic!("unexpected request {}", request.path),
+    });
+    let output = run_human(
+        &server,
+        &[
+            "app",
+            "apply",
+            "--file",
+            manifest.to_str().expect("the path is utf-8"),
+            "--yes",
+        ],
+    );
+    assert!(output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("the manifest removes the blocks of production"),
+        "{stderr}"
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("Accepted deletion operation-01 of environment app-notes-01"),
+        "{stdout}"
+    );
+    assert_eq!(server.finish().len(), 3);
 }
 
 #[test]
@@ -563,6 +619,9 @@ fn apply_protects_the_inspected_identity_and_revision_with_confirmation_skipped(
             let mut app = app_summary("app-notes-01", "notes");
             app["generation"] = json!(7);
             return Reply::json(json!({"items":[app],"next_cursor":null}));
+        }
+        if request.path == "/api/v1/applications/app-notes-01" {
+            return Reply::json(app_view("app-notes-01", "notes"));
         }
         assert_eq!(
             request
@@ -603,7 +662,7 @@ fn apply_protects_the_inspected_identity_and_revision_with_confirmation_skipped(
     );
     assert_eq!(
         server.finish().len(),
-        2,
+        3,
         "generation conflicts must not retry"
     );
 }

@@ -37,6 +37,7 @@ async fn save(
         .accept(
             crate::Actor::Daemon,
             Mutation::Save {
+                delete_environments: Vec::new(),
                 application: Box::new(ApplicationTemplate::from(&application)),
                 expected_application_id: None,
                 deploy,
@@ -244,6 +245,7 @@ async fn hostname_conflict_rolls_back_deployment_and_replay_receipt() {
         .accept(
             crate::Actor::Daemon,
             Mutation::Save {
+                delete_environments: Vec::new(),
                 application: Box::new(ApplicationTemplate::from(&app(
                     "two",
                     Some("taken.example.com"),
@@ -282,6 +284,7 @@ async fn hostname_conflict_rolls_back_deployment_and_replay_receipt() {
         .accept(
             crate::Actor::Daemon,
             Mutation::Save {
+                delete_environments: Vec::new(),
                 application: Box::new(ApplicationTemplate::from(&app(
                     "two",
                     Some("free.example.com"),
@@ -761,4 +764,84 @@ async fn route_statuses_are_limited_to_readable_applications() {
     );
     let none = store.readable_routes(&Scope::NONE, statuses).await;
     assert_eq!(hostnames(none.expect("none is present")), [] as [String; 0]);
+}
+
+/// Saving a manifest that renames a block whose route has a fixed hostname
+/// fails, naming the old environment to delete, unless the save confirms its
+/// deletion: then the hostname passes to the new environment, and the old
+/// one's route leaves what the gateway serves in the same transaction.
+/// Deleting the application before the old one is deleted succeeds.
+#[tokio::test]
+async fn a_confirmed_deletion_hands_its_hostnames_to_the_new_environment() {
+    let (_directory, store) = Store::temporary().await;
+    let declared = |environment: &str| {
+        template(
+            "shop",
+            &format!(
+                "[spec.environments.{environment}]\n[[spec.services]]\nname='web'\n[spec.services.source]\ntype='image'\nimage='nginx:alpine'\n[[spec.routes]]\nhostname='shop.example.com'\nservice='web'\nport=80"
+            ),
+        )
+    };
+    let saved = store.save_template(declared("production"), false).await;
+    let production = store.production(&saved.application_id).await;
+    let routed = app("shop", Some("shop.example.com"));
+    store
+        .stage_routes(&production, &routed.spec().routes, true, None)
+        .await
+        .expect("stage routes succeeds");
+    let served = store.served_table().await.expect("served table succeeds");
+    store
+        .acknowledge_routes(&served)
+        .await
+        .expect("acknowledge routes succeeds");
+
+    let rename = |delete_environments| {
+        Mutation::save_deleting(
+            declared("live"),
+            Some(saved.application_id.clone()),
+            false,
+            delete_environments,
+        )
+    };
+    assert!(matches!(
+        store.force(rename(Vec::new())).await,
+        Err(StoreError::Hostname(HostnameConflict::UndeclaredSibling { environment, .. }))
+            if environment.as_str() == "production"
+    ));
+    let production_name =
+        piqueld_core::EnvironmentName::parse("production").expect("the name parses");
+    store
+        .force(rename(vec![production_name]))
+        .await
+        .expect("force succeeds");
+    let live = store
+        .environments(&saved.application_id)
+        .await
+        .expect("environments succeeds")
+        .into_iter()
+        .find(|environment| environment.name.as_str() == "live")
+        .expect("the renamed environment exists");
+    let owner = sqlx::query_scalar!(
+        "SELECT environment_id FROM hostname_reservations WHERE hostname='shop.example.com'"
+    )
+    .fetch_one(&store.pool)
+    .await
+    .expect("the hostname is reserved");
+    assert_eq!(owner, live.id.as_str());
+    let served = store.served_table().await.expect("served table succeeds");
+    assert_eq!(served[&production], []);
+    store
+        .acknowledge_routes(&served)
+        .await
+        .expect("the old environment's withdrawal is acknowledged");
+    let delete = Mutation::DeleteApplication {
+        id: saved.application_id.clone(),
+        environments: ["live", "production"]
+            .map(|name| piqueld_core::EnvironmentName::parse(name).expect("the name parses"))
+            .to_vec(),
+    };
+    store
+        .force(delete)
+        .await
+        .expect("deleting the application while the old environment is deleting succeeds");
 }

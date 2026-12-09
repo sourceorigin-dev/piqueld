@@ -104,15 +104,27 @@ pub(super) async fn apply(
 ) -> Result<Response, ApiError> {
     mutator
         .accept(
-            Mutation::save(
+            Mutation::save_deleting(
                 upload.manifest,
                 upload.expected_application_id,
                 query.deploy,
+                environment_names(query.delete_environments.as_deref())?,
             ),
             upload.expected_generation,
             query.force,
         )
         .await
+}
+
+/// The environment names in a comma-separated query value, if any.
+fn environment_names(names: Option<&str>) -> Result<Vec<EnvironmentName>, ApiError> {
+    names
+        .into_iter()
+        .flat_map(|names| names.split(','))
+        .filter(|name| !name.is_empty())
+        .map(EnvironmentName::parse)
+        .collect::<Result<_, _>>()
+        .map_err(ApiError::from)
 }
 
 /// Query parameters of applying a manifest.
@@ -126,11 +138,16 @@ pub(super) struct ApplyQuery {
     /// when its manifest declares environments, every declared one not promoted
     /// from another; omission saves only.
     deploy: bool,
+    /// Comma-separated names of environments whose block the saved manifest
+    /// has and this one removes, to delete with their secrets and deployment
+    /// history, detaching their volumes; omission keeps them running.
+    delete_environments: Option<String>,
 }
 
 impl QueryParams for ApplyQuery {
     const INVALID_CODE: ApiErrorCode = ApiErrorCode::QueryInvalid;
-    const INVALID_MESSAGE: &'static str = "force and deploy must be true or false";
+    const INVALID_MESSAGE: &'static str =
+        "force and deploy must be true or false, and delete_environments must appear at most once";
 }
 
 /// Application deletion preconditions and confirmation.
@@ -168,13 +185,7 @@ pub(super) async fn delete(
     ApiPath(id): ApiPath<String>,
     ApiQuery(query): ApiQuery<DeleteApplicationQuery>,
 ) -> Result<Response, ApiError> {
-    let environments = query
-        .environments
-        .iter()
-        .flat_map(|names| names.split(','))
-        .filter(|name| !name.is_empty())
-        .map(EnvironmentName::parse)
-        .collect::<Result<_, _>>()?;
+    let environments = environment_names(query.environments.as_deref())?;
     mutator
         .accept(
             Mutation::DeleteApplication {

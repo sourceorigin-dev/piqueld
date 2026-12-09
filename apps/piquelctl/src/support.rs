@@ -6,7 +6,7 @@ use crate::{
 };
 use parking_lot::Mutex;
 use piqueld_client::ClientError;
-use piqueld_core::wait;
+use piqueld_core::{manifest::ValidatedTemplate, wait};
 use rustix::termios::{LocalModes, OptionalActions, Termios, tcgetattr, tcsetattr};
 use serde_json::json;
 use std::{
@@ -292,10 +292,15 @@ pub(crate) async fn read_text(path: &Path, what: &'static str, limit: u64) -> Re
     })?
 }
 
-/// Extracts the application name from manifest TOML. Validation failures are
-/// an input error against `path`, listing them in structured details.
+/// Extracts the application name from manifest TOML (see [`parse_manifest`]).
 pub(crate) fn manifest_name(manifest: &str, path: &Path) -> Result<String> {
-    piqueld_client::application_name_from_toml(manifest).map_err(|errors| {
+    parse_manifest(manifest, path).map(|template| template.name().to_string())
+}
+
+/// Validates manifest TOML. Validation failures are an input error against
+/// `path`, listing them in structured details.
+pub(crate) fn parse_manifest(manifest: &str, path: &Path) -> Result<ValidatedTemplate> {
+    piqueld_core::manifest::parse_template_toml(manifest).map_err(|errors| {
         CliError::new(
             ErrorKind::Input,
             format!(

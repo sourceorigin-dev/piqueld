@@ -454,8 +454,12 @@ when an environment's `[spec.environments.<name>]` block sets its source, its
 source and deploy on push: its **Source** card then names that block and is
 read-only, and so is **Deploy on push**. A
 **Differs from the manifest** card above the Environments list shows changes
-waiting for the manifest's next save or fetch, and environments it no longer
-declares (*Not declared*), which keep running until deleted. **New environment**
+waiting for the manifest's next save or fetch, and environments it doesn't
+declare (*Not declared*), which keep running until **Delete environment**
+deletes them. **Reset to repository** names the environments whose block the
+repository's manifest removes in its confirmation, and deletes them once you
+confirm when your account has `apps:delete`; without it, they keep running,
+no longer declared. A repository manifest with no blocks deletes none. **New environment**
 then says that environments it creates aren't declared.
 
 A deployment's Snapshot shows the manifest path and revision it was fetched

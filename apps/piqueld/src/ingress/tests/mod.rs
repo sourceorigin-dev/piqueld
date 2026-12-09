@@ -160,6 +160,7 @@ pub(super) async fn save(
         .accept(
             actor,
             Mutation::Save {
+                delete_environments: Vec::new(),
                 application: Box::new(ApplicationTemplate::from(app)),
                 expected_application_id: None,
                 deploy,

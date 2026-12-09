@@ -88,6 +88,14 @@ impl ApplicationView {
             })
     }
 
+    /// The environments saving `manifest` deletes once the save confirms it:
+    /// the live ones whose block the saved manifest has and `manifest`
+    /// removes (see [`crate::manifest::ApplicationSpec::removed_environments`]).
+    #[must_use]
+    pub fn removed_by(&self, manifest: &crate::manifest::ApplicationSpec) -> Vec<EnvironmentName> {
+        manifest.removed_environments(self.application.spec(), &self.environments)
+    }
+
     /// Selects the environment runtime commands use when none is named: the
     /// application's only environment.
     ///
@@ -318,6 +326,10 @@ pub struct SavedApplication {
     /// application's only one, or each declared environment that builds.
     #[serde(default)]
     pub operation_ids: Vec<String>,
+    /// Deletion of each environment the save confirmed deleting, whose block
+    /// its manifest removes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deletions: Vec<AcceptedOperation>,
 }
 
 impl SavedApplication {

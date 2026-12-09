@@ -214,7 +214,7 @@ fn Drift() -> impl IntoView {
                         <div>
                             <h3>"Differs from the manifest"</h3>
                             <p>
-                                "The manifest declares this application's environments. These differences apply at its next save or fetch, except environments it no longer declares, which keep running until you delete them."
+                                "The manifest declares this application's environments. These differences apply at its next save or fetch, except environments it doesn't declare, which keep running until you delete them."
                             </p>
                         </div>
                     </header>
@@ -223,7 +223,8 @@ fn Drift() -> impl IntoView {
                             .into_iter()
                             .map(|change| {
                                 let (tone, label) = match change {
-                                    EnvironmentChange::Undeclared { .. } => {
+                                    EnvironmentChange::Undeclared { .. }
+                                    | EnvironmentChange::Delete { .. } => {
                                         (Tone::Warn, "Not declared")
                                     }
                                     EnvironmentChange::Create { .. }

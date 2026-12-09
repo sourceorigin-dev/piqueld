@@ -1,6 +1,7 @@
 use super::super::testing::template;
 use super::*;
 use crate::EnvironmentError;
+use piqueld_core::access::{AppPermission, Grants, Permission, Scope};
 
 /// Saves a manifest declaring `staging` and `preview`, then creates the
 /// environment `qa`.
@@ -238,6 +239,144 @@ async fn declared_environments_are_managed_by_the_manifest() {
         .force(Mutation::Delete { id: staging.id })
         .await
         .expect("force succeeds");
+}
+
+/// A save deletes only the environments it names whose block the saved
+/// manifest has and it removes while keeping other blocks, and only for a
+/// caller who may delete them. One it keeps stays running, undeclared, and
+/// no later save deletes it.
+#[tokio::test]
+async fn saves_delete_only_the_environments_whose_block_they_remove() {
+    let (_directory, store) = Store::temporary().await;
+    let (application, [qa, adhoc]) = environments(
+        &store,
+        "[spec.environments.staging]\n[spec.environments.qa]\n",
+        ["qa", "adhoc"],
+    )
+    .await;
+    let save = |spec: &str, names: &[&str]| {
+        Mutation::save_deleting(
+            template("notes", spec),
+            Some(application.clone()),
+            false,
+            names
+                .iter()
+                .map(|name| EnvironmentName::parse(*name).expect("the environment name parses"))
+                .collect(),
+        )
+    };
+    let declared = "[spec.environments.staging]\n[spec.environments.qa]\n";
+    let renamed = "[spec.environments.staging]\n[spec.environments.test]\n";
+    let refused = async |names: &[&str]| store.force(save(renamed, names)).await.err();
+    assert!(matches!(
+        refused(&["staging"]).await,
+        Some(StoreError::Environment(EnvironmentError::Declared { .. }))
+    ));
+    assert!(matches!(
+        refused(&["absent"]).await,
+        Some(StoreError::Environment(EnvironmentError::NotRemoved { .. }))
+    ));
+    assert!(matches!(
+        refused(&["adhoc"]).await,
+        Some(StoreError::Environment(EnvironmentError::NotRemoved { .. }))
+    ));
+    let mut grants = Grants::default();
+    grants
+        .grant(
+            Permission::App(AppPermission::Write),
+            &Scope::one(application.clone()),
+        )
+        .expect("grant succeeds");
+    let writer = store.seed_caller("writer", &grants).await;
+    let denied = store.accept(writer, save(renamed, &["qa"]), None, true, None);
+    assert!(matches!(denied.await, Err(StoreError::Denied(_))));
+
+    let delete_intent = async |id: &EnvironmentId| {
+        store
+            .get(id)
+            .await
+            .expect("the environment exists")
+            .environment
+            .delete_intent
+    };
+    let MutationResponse::Saved(kept) = store
+        .force(save(renamed, &[]))
+        .await
+        .expect("force succeeds")
+    else {
+        panic!("saved response")
+    };
+    assert!(kept.deletions.is_empty());
+    assert!(!delete_intent(&qa).await);
+    assert!(matches!(
+        refused(&["qa"]).await,
+        Some(StoreError::Environment(EnvironmentError::NotRemoved { .. }))
+    ));
+
+    store
+        .force(save(declared, &[]))
+        .await
+        .expect("declaring qa again succeeds");
+    assert!(matches!(
+        store.force(save("[spec]", &["qa"])).await.err(),
+        Some(StoreError::Environment(EnvironmentError::NotRemoved { .. }))
+    ));
+    let MutationResponse::Saved(saved) = store
+        .force(save("[spec.environments.staging]\n", &["qa"]))
+        .await
+        .expect("force succeeds")
+    else {
+        panic!("saved response")
+    };
+    let [deletion] = saved.deletions.as_slice() else {
+        panic!("one deletion expected")
+    };
+    assert_eq!(deletion.environment_id, qa);
+    assert!(delete_intent(&qa).await);
+    assert!(!delete_intent(&adhoc).await);
+}
+
+/// Rerunning a save that deleted an environment under its request ID
+/// replays it, though the rerun no longer names the environment, whose block
+/// the saved manifest no longer has. Another manifest under that ID conflicts.
+#[tokio::test]
+async fn reruns_of_a_save_that_deleted_an_environment_replay_it() {
+    let (_directory, store) = Store::temporary().await;
+    let (application, [qa]) = environments(
+        &store,
+        "[spec.environments.staging]\n[spec.environments.qa]\n",
+        ["qa"],
+    )
+    .await;
+    let accept = async |spec: &str, names: &[&str]| {
+        let mutation = Mutation::save_deleting(
+            template("notes", spec),
+            Some(application.clone()),
+            false,
+            names
+                .iter()
+                .map(|name| EnvironmentName::parse(*name).expect("the environment name parses"))
+                .collect(),
+        );
+        store
+            .accept(Actor::Daemon, mutation, None, false, Some("save-qa"))
+            .await
+            .map(|(response, _)| response)
+    };
+    let kept = "[spec.environments.staging]\n";
+    for names in [&["qa"][..], &[]] {
+        let Ok(MutationResponse::Saved(saved)) = accept(kept, names).await else {
+            panic!("saved response")
+        };
+        let [deletion] = saved.deletions.as_slice() else {
+            panic!("one deletion expected")
+        };
+        assert_eq!(deletion.environment_id, qa);
+    }
+    assert!(matches!(
+        accept("[spec.environments.qa]\n", &[]).await,
+        Err(StoreError::ReplayConflict)
+    ));
 }
 
 /// Blocks that set no source, as every block did before blocks declared

@@ -103,12 +103,20 @@ acting on a renamed or deleted environment.
 Declared environments exist as long as their `[spec.environments.<name>]`
 block does: `env create`, `env rename` (to or from a declared name) and
 `env delete` refuse them with `environment_declared`, naming the environment
-(remove the block before deleting one, rename the block to rename one). When the block sets `branch`, `commit`, `promote_from` or
+(remove the block and confirm the save to delete one; renaming the block
+deletes the old environment and creates the new one). A save that leaves no
+blocks deletes none: it only stops declaring them, and `env delete` deletes
+them. When the block sets `branch`, `commit`, `promote_from` or
 `sync`, `env source`, `env branch` and `env sync` refuse it too; change the
 manifest instead. `app plan` lists, under `Environments:`, what saving a manifest would
-create (`+`), change (`~`), or no longer declare (`!`); `app show` lists how the
-environments differ from the saved manifest, including environments it no
-longer declares, which keep running until `env delete`. `app apply --deploy`
+create (`+`), change (`~`), or delete because it removes their block (`-`),
+and environments the saved manifest doesn't declare (`!`), which no save
+deletes. `app apply` and `app repository reset` name the environments they
+delete in their confirmation, and `--yes` confirms deleting them: their
+services, secrets and deployment history go, and their volumes are detached.
+Both report each deletion they started. `app show` lists how the
+environments differ from the saved manifest, including environments it
+doesn't declare, which keep running until `env delete`. `app apply --deploy`
 deploys every declared environment that builds and waits for each; promoted
 ones wait for `env promote`.
 
@@ -1083,7 +1091,8 @@ account. So when a command loses its connection, run it again with the same
 `--request-id`: it returns the earlier result and never repeats the change,
 even though the rerun inspects the application again and finds it changed.
 The same ID with a different change, or with `--force` added, fails with
-`request_id_conflict`. Replays do not restart failed or superseded work, and a
+`request_id_conflict`. The environments `app apply` deletes don't count: a
+rerun finds none left to delete and still replays. Replays do not restart failed or superseded work, and a
 command run without the same ID gets a new one. This includes forced requests:
 a retry cannot overwrite changes accepted after the original command.
 

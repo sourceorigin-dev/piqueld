@@ -279,6 +279,7 @@ impl Store {
             generation: u64::try_from(generation).map_err(StoreError::corrupt)?,
             operation_id: None,
             operation_ids: Vec::new(),
+            deletions: Vec::new(),
         })
     }
 

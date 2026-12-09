@@ -15,7 +15,7 @@ use crate::{
     },
     support::{
         MAX_POLL_INTERVAL, PAGE_SIZE, POLL_INTERVAL, SETTLE_INTERVAL, Waiting, join_or,
-        looks_like_application_id, manifest_name, read_manifest, retry_transport,
+        looks_like_application_id, manifest_name, parse_manifest, read_manifest, retry_transport,
     },
 };
 use http::StatusCode;
@@ -27,7 +27,7 @@ use piqueld_client::{
     system::{UpdateRunState, UpdateStatus},
     timeline::Timeline,
 };
-use piqueld_core::wait;
+use piqueld_core::{EnvironmentName, wait};
 use serde_json::json;
 use std::{cell::Cell, collections::BTreeSet, path::Path, time::Duration};
 use tokio::time;
@@ -528,27 +528,42 @@ impl ManifestArgs {
 impl ApplyArgs {
     /// Saves a TOML manifest, optionally deploying it:
     /// 1. Reads the manifest and finds any existing application with the same name.
-    /// 2. Confirms, then saves with preconditions: the expected generation (defaulting to
-    ///    the current one, or `0` for a new application) and the existing ID, unless `--force`.
+    /// 2. Confirms, naming the environments whose block the manifest removes,
+    ///    which the save deletes, then saves with preconditions: the expected
+    ///    generation (defaulting to the current one, or `0` for a new
+    ///    application) and the existing ID, unless `--force`.
     /// 3. Unless `--no-wait`, waits for every accepted deployment to finish: one
     ///    per declared environment that builds, or the only environment.
     async fn run(&self, client: &Client, console: &mut Console) -> Result<()> {
         let manifest = read_manifest(&self.file).await?;
-        let name = manifest_name(&manifest, &self.file)?;
+        let template = parse_manifest(&manifest, &self.file)?;
+        let name = template.name().to_string();
         let current = find_by_name(client, &name).await?;
         let generation = current.as_ref().map_or(0, |app| app.generation);
         let id = current.as_ref().map(|app| app.id.as_str());
+        let delete_environments = match &current {
+            Some(app) => client
+                .application(app.id.as_str())
+                .await?
+                .removed_by(template.spec()),
+            None => Vec::new(),
+        };
         let action = if self.deployment.deploy {
             "Save and deploy"
         } else {
             "Save"
         };
+        let deleting = console.deleting_removed(&delete_environments)?;
         console
-            .confirm(self.yes, &format!("{action} application {name:?}?"))
+            .confirm(
+                self.yes,
+                &format!("{action} application {name:?}?{deleting}"),
+            )
             .await?;
         let options = ApplyOptions {
             force: self.force,
             deploy: self.deployment.deploy,
+            delete_environments,
         };
         let saved = retry_transport(|| {
             client.apply_application_toml_with_preconditions(
@@ -560,6 +575,22 @@ impl ApplyArgs {
         })
         .await?;
         self.deployment.finish(client, console, &saved).await
+    }
+}
+
+impl Console {
+    /// Warns that a save deletes `environments`, whose block its manifest
+    /// removes, and what goes with them, and returns the sentence its
+    /// confirmation adds, empty without any.
+    pub(crate) fn deleting_removed(&mut self, environments: &[EnvironmentName]) -> Result<String> {
+        if environments.is_empty() {
+            return Ok(String::new());
+        }
+        let names = join_or(environments, "");
+        self.info(format_args!(
+            "the manifest removes the blocks of {names}: saving it deletes them with their services, secrets, including generated ones, and deployment history; their volumes are detached and kept"
+        ))?;
+        Ok(format!(" It deletes environments {names}."))
     }
 }
 

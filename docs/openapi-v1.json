@@ -6719,6 +6719,13 @@
                 "$ref": "#/components/schemas/ApplicationId",
                 "description": "Stable application identity."
               },
+              "deletions": {
+                "description": "Deletion of each environment the save confirmed deleting, whose block\nits manifest removes.",
+                "items": {
+                  "$ref": "#/components/schemas/AcceptedOperation"
+                },
+                "type": "array"
+              },
               "generation": {
                 "description": "Saved configuration revision.",
                 "format": "int64",
@@ -7961,11 +7968,31 @@
             "type": "object"
           },
           {
-            "description": "The manifest no longer declares the environment. It keeps running,\nwith its volumes and secrets, until deleted explicitly.",
+            "description": "The manifest doesn't declare the environment. It keeps running, with\nits volumes and secrets, until deleted explicitly.",
             "properties": {
               "change": {
                 "enum": [
                   "undeclared"
+                ],
+                "type": "string"
+              },
+              "environment": {
+                "$ref": "#/components/schemas/EnvironmentName",
+                "description": "The environment."
+              }
+            },
+            "required": [
+              "environment",
+              "change"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The manifest removes the environment's block from the saved manifest.\nA save that confirms it deletes the environment; otherwise it keeps\nrunning, no longer declared.",
+            "properties": {
+              "change": {
+                "enum": [
+                  "delete"
                 ],
                 "type": "string"
               },
@@ -12736,6 +12763,13 @@
             "$ref": "#/components/schemas/ApplicationId",
             "description": "Stable application identity."
           },
+          "deletions": {
+            "description": "Deletion of each environment the save confirmed deleting, whose block\nits manifest removes.",
+            "items": {
+              "$ref": "#/components/schemas/AcceptedOperation"
+            },
+            "type": "array"
+          },
           "generation": {
             "description": "Saved configuration revision.",
             "format": "int64",
@@ -16507,6 +16541,15 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Comma-separated names of environments whose block the saved manifest\nhas and this one removes, to delete with their secrets and deployment\nhistory, detaching their volumes; omission keeps them running.",
+            "in": "query",
+            "name": "delete_environments",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {

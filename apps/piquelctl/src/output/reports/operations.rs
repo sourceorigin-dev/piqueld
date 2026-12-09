@@ -173,13 +173,14 @@ report!(SavedApplication, self, out, {
         out.line(format_args!(
             "Accepted deployment {id} for application {}",
             self.application_id
-        ))
+        ))?;
     } else {
         out.line(format_args!(
             "Saved application {} (configuration revision {}). Not deployed.",
             self.application_id, self.generation
-        ))
+        ))?;
     }
+    out.deletions(&self.deletions)
 });
 
 report!(AcceptedOperation, self, out, {
@@ -208,7 +209,7 @@ report!(SavedDeploymentReport<'_>, self, out, {
         }
         operation.render_human(out)?;
     }
-    Ok(())
+    out.deletions(&self.saved.deletions)
 });
 
 /// Accepted reconcile/deploy followed by its awaited outcome and the
