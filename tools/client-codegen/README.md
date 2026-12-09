@@ -22,8 +22,9 @@ separate executable or Java.
 From the complete document it also writes the Playwright tests' API types,
 `tests/playwright/openapi.d.ts`, through the `openapi-typescript` package that
 `tests/playwright/package.json` pins, so `just generate` and
-`just openapi-check` need Node.js and pnpm too. pnpm installs the locked
-packages first when they are missing.
+`just openapi-check` need Node.js, pnpm and the tests' locked packages
+(`pnpm --dir tests/playwright install --frozen-lockfile --ignore-scripts`).
+They refuse, rather than install them, when the packages are missing.
 
 `config.json` replaces endpoint request and response schemas with their existing
 `piqueld-core` types. Add a mapping when an endpoint introduces a new top-level

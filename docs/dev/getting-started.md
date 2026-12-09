@@ -5,7 +5,10 @@ Use the Rust toolchain pinned in `rust-toolchain.toml`, with its
 builds with `embedded-ui` embed a dashboard built for the first, and every
 daemon build embeds a
 [health probe](architecture/docker-reconciliation.md#http-health-probe) built for the
-second. Nix is optional; `nix develop`
+second. Generating the checked-in files, and checking they are fresh, also
+needs Node.js and pnpm with the Playwright tests' packages installed
+(`pnpm --dir tests/playwright install --frozen-lockfile --ignore-scripts`).
+Nix is optional; `nix develop`
 provides a reproducible development shell and the flake contains deployable
 packages. macOS supports the CLI on Apple Silicon: use
 `just validate-cli` for CLI development and `nix build .#cli` for the Apple

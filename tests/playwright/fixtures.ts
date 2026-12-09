@@ -216,16 +216,18 @@ export async function call(page: Page, method: string, path: string, body?: unkn
 
 /** The ID of application `app`'s environment `name`. */
 export async function environmentId(page: Page, app: string, name = 'production'): Promise<string> {
-  const { environments } = await call(page, 'GET', `applications/${app}`);
-  return environments.find((environment: { name: string }) => environment.name === name).id;
+  const { environments } = await call(page, 'GET', `applications/${app}`) as Schemas['ApplicationView'];
+  const environment = environments.find(environment => environment.name === name);
+  if (!environment) throw new Error(`application ${app} has no environment ${name}`);
+  return environment.id;
 }
 
 /** Saves `manifest` as a new application, returning its ID, its
  * `production` environment's, and its generation. */
 export async function apply(page: Page, manifest: Record<string, unknown>): Promise<{ app: string; env: string; generation: number }> {
-  const saved = await call(page, 'POST', 'applications/apply', { manifest, expected_generation: 0 });
-  const app = saved.application_id as string;
-  return { app, env: await environmentId(page, app), generation: saved.generation as number };
+  const saved = await call(page, 'POST', 'applications/apply', { manifest, expected_generation: 0 }) as Schemas['SavedApplication'];
+  const app = saved.application_id;
+  return { app, env: await environmentId(page, app), generation: saved.generation };
 }
 
 /** A deployment as the daemon lists it. */

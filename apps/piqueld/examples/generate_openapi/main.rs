@@ -287,17 +287,29 @@ impl Generator {
     }
 
     /// The Playwright tests' TypeScript types for the `OpenAPI` `document`,
-    /// from the `openapi-typescript` their package pins, through pnpm, which
-    /// installs the locked packages first when they are missing.
+    /// from the `openapi-typescript` their package pins, through pnpm.
+    ///
+    /// # Errors
+    /// If the tests' locked packages aren't installed as `pnpm-lock.yaml`
+    /// says: pnpm refuses rather than installing them, so generating never
+    /// rewrites the lockfile.
     fn openapi_typescript(&self, document: &str) -> Result<String> {
         Self::filter(
             Command::new("pnpm")
                 .arg("--dir")
                 .arg(self.artifacts.root().join("tests/playwright"))
-                .args(["--silent", "exec", "openapi-typescript"]),
+                .args([
+                    "--silent",
+                    "--config.verify-deps-before-run=error",
+                    "exec",
+                    "openapi-typescript",
+                ]),
             document,
         )
-        .context("generate the Playwright tests' API types with openapi-typescript, which needs Node.js and pnpm")
+        .context(
+            "generate the Playwright tests' API types with openapi-typescript, which needs Node.js, pnpm and the \
+             tests' packages: run `pnpm --dir tests/playwright install --frozen-lockfile --ignore-scripts`",
+        )
     }
 
     /// Runs `command` with `input` on its stdin, returning its stdout.
