@@ -55,6 +55,7 @@ terminal or the systemd journal, JSON elsewhere.
 `RUST_LOG` filters the daemon's logs, such as `RUST_LOG=piqueld=debug`.
 Unset or empty, the daemon logs at `info`. A filter that doesn't parse stops
 the daemon from starting, and the error says which value and why.
+`piqueld check-config` doesn't check it.
 
 The daemon serves its API and dashboard even while Docker is down, not yet
 started (its socket missing), or not a Swarm manager. Reconciliation, image

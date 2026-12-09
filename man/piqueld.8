@@ -147,7 +147,7 @@ The command line is invalid.
 .SH ENVIRONMENT
 .TP
 \fBRUST_LOG\fR
-Which logs the daemon writes, as a filter such as \fBdebug\fR or \fBpiqueld=debug,info\fR. Defaults to \fBinfo\fR.
+Which logs the daemon writes, as a filter such as \fBdebug\fR or \fBpiqueld=debug,info\fR. Unset or empty, the daemon logs at \fBinfo\fR; a filter that doesn\*(Aqt parse stops it from starting.
 .TP
 \fBCREDENTIALS_DIRECTORY\fR
 The directory that relative \fB_file\fR settings are read from, which systemd\*(Aqs \fBLoadCredential=\fR sets.
