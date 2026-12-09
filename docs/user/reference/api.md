@@ -547,7 +547,12 @@ Renaming deletes the environment, as `DELETE` does, and returns the
 `not_deployed` environment it creates under the new name, with the old one's
 source and sync, and its route hostnames; it needs `apps:delete` as well as
 `apps:write`, and fails with 409 `promotion_source_in_use` while another
-environment promotes from the old one. Renaming a declared environment moves
+environment promotes from the old one, and with 409
+`application_name_collision`, naming it in `details.environment`, while an
+environment with the new name is still being deleted. A repository-backed
+application's declared environment fails with 409 `environment_declared`,
+naming it in `details.environment` and the new name in `details.name`: rename
+its block in the repository, then delete the old environment. Renaming a declared environment moves
 its `[spec.environments.<name>]` block in the saved manifest, which sets the
 new environment's source when the block has one. Every environment reserves the hostnames the manifest
 it deploys renders for it, so environments of one application may use different

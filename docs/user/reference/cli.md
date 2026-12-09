@@ -107,7 +107,8 @@ the save to delete one; a save that leaves no blocks deletes none, and `env
 delete` deletes them then). `env rename` renames one by moving its block, and refuses a
 repository-backed application's declared environment, and a new name the
 manifest declares, with `environment_declared` (rename the block in the
-repository instead). When the block sets `branch`, `commit`, `promote_from` or
+repository instead, then `env delete` the old environment before deploying
+the new one). When the block sets `branch`, `commit`, `promote_from` or
 `sync`, `env source`, `env branch` and `env sync` refuse it too; change the
 manifest instead. `app plan` lists, under `Environments:`, what saving a manifest would
 create (`+`), change (`~`), or delete because it removes their block (`-`),

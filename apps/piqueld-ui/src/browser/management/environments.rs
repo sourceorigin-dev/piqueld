@@ -1096,7 +1096,7 @@ pub(super) fn EnvironmentSettings() -> impl IntoView {
                             if context.renamed_in_repository(&name) {
                                 Some(
                                     format!(
-                                        "The repository's manifest declares [spec.environments.{name}]. Rename that block there, then delete {name}.",
+                                        "The repository's manifest declares [spec.environments.{name}]. Rename that block there, then delete {name} before you deploy the new environment.",
                                     ),
                                 )
                             } else if !context.can(AppPermission::Delete) {

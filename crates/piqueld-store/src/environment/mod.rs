@@ -56,6 +56,25 @@ pub enum EnvironmentError {
         /// The declared environment.
         environment: EnvironmentName,
     },
+    /// A rename of an environment the repository's manifest declares, which
+    /// renaming its block there and deleting the old environment does instead.
+    #[error(
+        "the repository's manifest declares [spec.environments.{environment}]; rename that block to [spec.environments.{name}] there and push it, then delete {environment} with `piquelctl env delete` before deploying {name}"
+    )]
+    DeclaredInRepository {
+        /// The declared environment.
+        environment: EnvironmentName,
+        /// The name it would take.
+        name: EnvironmentName,
+    },
+    /// A rename to the name of an environment still being deleted.
+    #[error(
+        "environment {environment} is still being deleted; rename to {environment} once its deletion finishes"
+    )]
+    Deleting {
+        /// The environment being deleted.
+        environment: EnvironmentName,
+    },
     /// An edit would add a block, declaring an environment, for a name no
     /// environment has.
     #[error(
@@ -203,8 +222,20 @@ impl Store {
         Self::check_undeclared(application, name)?;
         let declared = application.spec().environments.contains_key(old.as_str());
         if declared && application.spec().manifest.is_some() {
-            return Err(StoreError::Environment(EnvironmentError::Declared {
-                environment: old.clone(),
+            return Err(StoreError::Environment(
+                EnvironmentError::DeclaredInRepository {
+                    environment: old.clone(),
+                    name: name.clone(),
+                },
+            ));
+        }
+        if Self::environments_on(tx, application.id().as_str())
+            .await?
+            .iter()
+            .any(|environment| environment.name == *name && environment.delete_intent)
+        {
+            return Err(StoreError::Environment(EnvironmentError::Deleting {
+                environment: name.clone(),
             }));
         }
         Self::check_promotion_dependents_on(tx, environment.id()).await?;

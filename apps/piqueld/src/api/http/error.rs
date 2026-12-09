@@ -193,6 +193,21 @@ impl ApiError {
                 error.to_string(),
             )
             .details(json!({"environment": environment})),
+            ref error @ EnvironmentError::DeclaredInRepository {
+                ref environment,
+                ref name,
+            } => Self::new(
+                StatusCode::CONFLICT,
+                ApiErrorCode::EnvironmentDeclared,
+                error.to_string(),
+            )
+            .details(json!({"environment": environment, "name": name})),
+            ref error @ EnvironmentError::Deleting { ref environment } => Self::new(
+                StatusCode::CONFLICT,
+                ApiErrorCode::ApplicationNameCollision,
+                error.to_string(),
+            )
+            .details(json!({"environment": environment})),
             ref error @ EnvironmentError::Unknown { ref environment } => Self::new(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 ApiErrorCode::EnvironmentUnknown,

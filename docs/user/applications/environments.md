@@ -556,8 +556,9 @@ environment's deletion finishes; until then, attaching one fails with
 
 Renaming needs `apps:write` and `apps:delete`. It fails with
 `promotion_source_in_use` while another environment promotes from the
-environment, and with `environment_declared` when the manifest declares the
-new name.
+environment, with `environment_declared` when the manifest declares the new
+name, and with `application_name_collision` while an environment with the new
+name is still being deleted.
 
 ### Rename a declared environment
 
@@ -572,10 +573,18 @@ as [removing a block](#declare-environments-in-the-manifest) does.
 When the application reads its manifest from a repository, rename the block
 there. The dashboard and `env rename` refuse to rename a declared environment
 of such an application with `environment_declared`, since the next push would
-declare the old name again. A push never deletes the old environment: once
-the push creates the new one, delete the old one with
-[`piquelctl env delete`](#delete-an-environment) or the dashboard's **Delete
-environment**.
+declare the old name again. A push never deletes the old environment:
+
+1. Rename the block in the repository's manifest, and push it. The push
+   creates the new environment.
+2. Delete the old environment with
+   [`piquelctl env delete`](#delete-an-environment) or the dashboard's
+   **Delete environment**.
+3. Deploy the new environment.
+
+Delete the old environment before you deploy the new one. Until it is
+deleted, it keeps its route hostnames, and deploying the new one fails with
+`hostname_conflict` when both render the same hostname.
 
 ## Stop an environment
 

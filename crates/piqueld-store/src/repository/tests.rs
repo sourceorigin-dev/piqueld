@@ -870,7 +870,8 @@ async fn declared_environments_keep_their_names() {
     };
     assert!(matches!(
         store.force(rename).await,
-        Err(StoreError::Environment(EnvironmentError::Declared { environment })) if environment.as_str() == "staging"
+        Err(StoreError::Environment(EnvironmentError::DeclaredInRepository { environment, name }))
+            if environment.as_str() == "staging" && name.as_str() == "qa"
     ));
 }
 

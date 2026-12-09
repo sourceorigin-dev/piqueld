@@ -78,7 +78,8 @@ fn rename(id: &EnvironmentId, name: &str) -> Mutation {
 
 /// A rename deletes the environment and creates one under the new name in
 /// its place, with its source: a declared one's block, which sets none, also
-/// moves to the new name. Renaming to a declared name is refused.
+/// moves to the new name. Renaming to a declared name, or to the name of an
+/// environment still being deleted, is refused.
 #[tokio::test]
 async fn renames_delete_the_environment_and_create_it_again() {
     let (_directory, store) = Store::temporary().await;
@@ -122,6 +123,11 @@ async fn renames_delete_the_environment_and_create_it_again() {
         store.force(rename(&created.id, "preview")).await,
         Err(StoreError::Environment(EnvironmentError::Declared { environment }))
             if environment.as_str() == "preview"
+    ));
+    assert!(matches!(
+        store.force(rename(&created.id, "staging")).await,
+        Err(StoreError::Environment(EnvironmentError::Deleting { environment }))
+            if environment.as_str() == "staging"
     ));
 }
 
