@@ -2,10 +2,7 @@ use super::*;
 use crate::Actor::Daemon;
 use crate::Mutation;
 use crate::SecretFailure;
-use piqueld_core::{
-    EnvironmentName,
-    manifest::{ApplicationTemplate, SecretMount, Variable},
-};
+use piqueld_core::manifest::{ApplicationTemplate, SecretMount, Variable};
 
 /// An application whose `web` service mounts the stored secret its
 /// environment's `stripe_key` names (`stripe-dev` unless overridden), and the
