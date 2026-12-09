@@ -81,12 +81,14 @@ recognise a case the list doesn't name.
 Follow [sourceorigin-standard](https://crates.io/crates/sourceorigin-standard)
 and `docs/dev/rust-conventions.md`, which applies it. `just standard` checks its
 rules (the `standard` skill says what to do on a failure), `just lint` its
-Clippy and Dylint lints, and `just boundary` the crate boundaries.
+Clippy and Dylint lints, and `just boundary` the crate boundaries. Nobody
+edits the `standard`, `cleanup` and `docs` skills here: they sync from it.
 
 Read a dependency's real source in `~/.cargo/registry/src`, at the version in
 `Cargo.lock`, rather than trusting memory of a fast-moving crate's API, such as
-Leptos, axum or Progenitor. If a rule in this file fights the task, say so plainly and get the owner's
-sign-off before breaking it.
+Leptos, axum or Progenitor. If a rule here fights the task, say so. Breaking a
+hazard, or a rule beyond your branch (merging, CI, issues), needs the owner's
+sign-off; for any other, name the rule and why when you hand back.
 
 ## Validation
 
@@ -103,8 +105,6 @@ flake: rerun one once before calling it a failure. `just coverage` measures the
 native tests' coverage. T3 Code prepares a new worktree with
 `just setup-worktree`; run it yourself if the worktree has no
 `piqueld.local.toml` or build yet.
-
-## Testing
 
 The `piqueld-dev` skill in `.agents/skills` (linked from `.claude/skills`)
 runs this worktree's isolated development instance (`just dev`, `docs/dev/development.md`) on its own
