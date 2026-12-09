@@ -22,8 +22,7 @@ async fn environments<const N: usize>(
     names: [&str; N],
 ) -> (ApplicationId, [EnvironmentId; N]) {
     let saved = store.save_template(template("notes", spec), false).await;
-    let application =
-        ApplicationId::parse(saved.application_id).expect("the application id parses");
+    let application = saved.application_id;
     let declared = store
         .environments(&application)
         .await
