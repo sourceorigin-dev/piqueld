@@ -857,7 +857,7 @@ async fn renames_hand_their_hostnames_to_the_replacement() {
         let saved = store
             .save_template(template(application, &spec), false)
             .await;
-        let production = store.saved_production(&saved).await;
+        let production = store.production(&saved.application_id).await;
         let rename = Mutation::RenameEnvironment {
             id: production,
             name: piqueld_core::EnvironmentName::parse("live").expect("the name parses"),
