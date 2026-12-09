@@ -61,7 +61,7 @@ is synced from the standard, so change it there, not here. This page adds
 what is specific to piqueld:
 
 - Describe a feature through the dashboard, `piquelctl`, then the manifest,
-  in that order, each under its own heading: *In the dashboard*,
+  in that order, each under its own heading, such as *In the dashboard*,
   *With piquelctl* and *In the manifest*. Keep each short: a subsection, or a
   sentence for a small change.
 - Say whether a command runs on the host or on the reader's machine, and keep
