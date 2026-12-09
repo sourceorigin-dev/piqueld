@@ -7,9 +7,11 @@ allow-dbg-in-tests = true
 allow-print-in-tests = true
 
 # Every wait goes through `piqueld_core::wait`, whose `pause` is the one place
-# allowed to sleep.
+# allowed to sleep and `ticks` the one allowed to start an interval.
 disallowed-methods = [
   { path = "std::thread::sleep", reason = "wait with `piqueld_core::wait::pause` or `poll_until`" },
   { path = "tokio::time::sleep", reason = "wait with `piqueld_core::wait::pause` or `poll_until`" },
   { path = "tokio::time::sleep_until", reason = "wait with `piqueld_core::wait::pause` or `poll_until`" },
+  { path = "tokio::time::interval", reason = "tick with `piqueld_core::wait::ticks`" },
+  { path = "tokio::time::interval_at", reason = "tick with `piqueld_core::wait::ticks`, then `reset` it to start a period from now" },
 ]
