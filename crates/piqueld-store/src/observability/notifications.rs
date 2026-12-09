@@ -1,11 +1,11 @@
 //! Durable notification conditions and delivery outbox, driven by committed events.
 use super::DestinationRow;
-use crate::{Paging, Store, StoreError, new_id, now_ms, seconds_ms};
+use crate::{Paging, Store, StoreError, Visibility, new_id, now_ms, seconds_ms};
 use piqueld_core::{
     Event, EventKind, OperationKind, RuntimeHealth,
     api::Page,
     observability::{
-        DeliveryState, Diagnostic, DiagnosticCode, EventScope, NotificationCategory,
+        DeliveryState, Diagnostic, DiagnosticCode, EventFilter, EventScope, NotificationCategory,
         NotificationDelivery, NotificationSubject,
     },
 };
@@ -247,7 +247,12 @@ impl Store {
                 .await
                 .map_err(StoreError::database)?;
         let events = self
-            .events(None, Some(&format!("v1:{cursor}")), crate::MAX_PAGE_SIZE)
+            .events_from(
+                &EventFilter::default(),
+                &Visibility::ALL,
+                cursor,
+                Paging::new(crate::MAX_PAGE_SIZE)?,
+            )
             .await?;
         if events.items.is_empty() {
             return Ok(());

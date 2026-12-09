@@ -172,13 +172,13 @@ impl Store {
     /// Counts each deployment once by its latest attempt finished in the window,
     /// and marks the result `incomplete` when the window reaches before recorded
     /// or pruned history. Reads run in one transaction for a consistent snapshot,
-    /// and only cover the history `visible` allows.
+    /// and only cover `environment`, when given, and the history `visible` allows.
     ///
     /// # Errors
     /// Returns invalid time intervals or storage errors.
     pub async fn deployment_analytics(
         &self,
-        application: Option<&str>,
+        environment: Option<&str>,
         visible: &super::Visibility,
         since: i64,
         until: i64,
@@ -203,7 +203,7 @@ impl Store {
             WHERE (?1 IS NULL OR d.environment_id=?1) AND json_extract(a.outcome_json,'$.finished_at_ms') BETWEEN ?2 AND ?3
             AND (?4 IS NULL OR d.environment_id IN (SELECT e.id FROM environments e JOIN json_each(?4) v ON v.value=e.application_id))
             ORDER BY a.deployment_id,a.attempt"#,
-            application,
+            environment,
             since,
             until,
             applications,
@@ -256,7 +256,7 @@ impl Store {
             );
         }
         let visible = (applications.as_deref(), visible.daemon);
-        Self::action_analytics(&mut tx, application, visible, &mut result).await?;
+        Self::action_analytics(&mut tx, environment, visible, &mut result).await?;
         tx.commit().await.map_err(StoreError::database)?;
         Ok(result)
     }
@@ -266,7 +266,7 @@ impl Store {
     /// diagnostic, so one diagnostic repeated across events counts once.
     async fn action_analytics(
         tx: &mut SqliteConnection,
-        application: Option<&str>,
+        environment: Option<&str>,
         (applications, daemon): (Option<&str>, bool),
         result: &mut DeploymentAnalytics,
     ) -> Result<(), StoreError> {
@@ -277,7 +277,7 @@ impl Store {
             "SELECT COUNT(*)
             FROM events
             WHERE kind=?6 AND (?1 IS NULL OR environment_id=?1) AND created_at_ms BETWEEN ?2 AND ?3 AND ((scope='application' AND (?4 IS NULL OR application_id IN (SELECT value FROM json_each(?4)))) OR (scope='daemon' AND ?5))",
-            application,
+            environment,
             since,
             until,
             applications,
@@ -292,7 +292,7 @@ impl Store {
             FROM events
             WHERE duration_ms IS NOT NULL AND phase IS NOT NULL AND (?1 IS NULL OR environment_id=?1) AND created_at_ms BETWEEN ?2 AND ?3 AND ((scope='application' AND (?4 IS NULL OR application_id IN (SELECT value FROM json_each(?4)))) OR (scope='daemon' AND ?5)) GROUP BY phase
             ORDER BY phase",
-            application,
+            environment,
             since,
             until,
             applications,
@@ -315,7 +315,7 @@ impl Store {
             FROM events
             WHERE error_code IS NOT NULL AND (?1 IS NULL OR environment_id=?1) AND created_at_ms BETWEEN ?2 AND ?3 AND ((scope='application' AND (?4 IS NULL OR application_id IN (SELECT value FROM json_each(?4)))) OR (scope='daemon' AND ?5)) GROUP BY error_code
             ORDER BY 2 DESC,error_code LIMIT 20",
-            application,
+            environment,
             since,
             until,
             applications,
