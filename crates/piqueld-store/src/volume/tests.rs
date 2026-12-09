@@ -320,10 +320,12 @@ async fn a_volume_being_removed_is_hidden_until_docker_removed_it() {
         Err(StoreError::NotFound)
     ));
 
-    store
-        .finish_volume_removal(&volume.id, false)
-        .await
-        .expect("finish volume removal succeeds");
+    assert!(matches!(
+        store
+            .finish_volume_removal(&volume.id, Err::<(), _>(StoreError::IllegalTransition))
+            .await,
+        Err(StoreError::IllegalTransition)
+    ));
     assert_eq!(
         store.volume(&volume.id).await.expect("volume succeeds").id,
         volume.id
@@ -333,7 +335,7 @@ async fn a_volume_being_removed_is_hidden_until_docker_removed_it() {
         .await
         .expect("delete volume succeeds");
     store
-        .finish_volume_removal(&volume.id, true)
+        .finish_volume_removal(&volume.id, Ok::<(), StoreError>(()))
         .await
         .expect("finish volume removal succeeds");
     assert!(matches!(

@@ -4,7 +4,6 @@ use super::{ApplicationError, ApplicationService, Author};
 use crate::application::BoundaryError;
 use piqueld_core::api::VolumeView;
 use piqueld_core::{EnvironmentId, Phase, VolumeId, VolumeName};
-use piqueld_store::DockerVolume;
 
 impl ApplicationService {
     /// Every volume, or only detached ones.
@@ -79,7 +78,8 @@ impl ApplicationService {
             Ok(journal) => journal,
             Err(error) => {
                 return self
-                    .record_removal(&volume, Err(error.into()))
+                    .store
+                    .finish_volume_removal(&volume.id, Err::<(), BoundaryError>(error.into()))
                     .await
                     .map_err(Into::into);
             }
@@ -88,44 +88,10 @@ impl ApplicationService {
             Ok(()) => self.runtime.remove_volume(&volume).await,
             Err(error) => Err(error.into()),
         };
-        let result = self.record_removal(&volume, removed).await;
-        self.store
-            .finish_action(
-                &journal,
-                result.as_ref().err().map(BoundaryError::diagnostic),
-            )
-            .await?;
-        Ok(result?)
-    }
-
-    /// Forgets `volume` if `removed` succeeded, or else keeps it (see
-    /// `Store::finish_volume_removal`).
-    ///
-    /// # Errors
-    /// Returns `removed`'s error, or the storage error recording a
-    /// successful removal. Failing to keep the volume after `removed` failed
-    /// is logged.
-    async fn record_removal(
-        &self,
-        volume: &DockerVolume,
-        removed: Result<(), BoundaryError>,
-    ) -> Result<(), BoundaryError> {
-        let recorded = self
+        let result = self.store.finish_volume_removal(&volume.id, removed).await;
+        Ok(self
             .store
-            .finish_volume_removal(&volume.id, removed.is_ok())
-            .await;
-        match (removed, recorded) {
-            (Ok(()), recorded) => Ok(recorded?),
-            (Err(error), Ok(())) => Err(error),
-            (Err(error), Err(unrecorded)) => {
-                log_error!(
-                    WARN,
-                    unrecorded,
-                    volume = %volume.id,
-                    "could not keep a volume whose removal failed"
-                );
-                Err(error)
-            }
-        }
+            .end_action(&journal, result, BoundaryError::diagnostic)
+            .await?)
     }
 }
