@@ -17,7 +17,7 @@ use std::{
     net::{Ipv4Addr, SocketAddr},
     path::Path,
     process::Stdio,
-    time::{Duration, Instant},
+    time::Duration,
 };
 use tokio::{
     io::{AsyncBufReadExt, BufReader},
@@ -219,19 +219,25 @@ impl Node {
                 tracing::debug!("tailscaled: {line}");
             }
         });
-        let started = Instant::now();
-        while !socket.exists() {
-            if let Some(exit) = daemon.try_wait().map_err(TailnetError::Process)? {
-                return Err(TailnetError::ExitedDuringStartup(exit));
-            }
-            if started.elapsed() >= STARTUP_TIMEOUT {
-                return Err(TailnetError::StartupTimedOut {
-                    socket: socket.to_owned(),
-                    timeout: STARTUP_TIMEOUT,
-                });
-            }
-            wait::pause(STARTUP_POLL).await;
-        }
+        wait::poll_until(STARTUP_TIMEOUT, STARTUP_POLL, || {
+            let started = if socket.exists() {
+                Some(Ok(()))
+            } else {
+                match daemon.try_wait() {
+                    Ok(None) => None,
+                    Ok(Some(exit)) => Some(Err(TailnetError::ExitedDuringStartup(exit))),
+                    Err(error) => Some(Err(TailnetError::Process(error))),
+                }
+            };
+            async move { started }
+        })
+        .await
+        .unwrap_or_else(|| {
+            Err(TailnetError::StartupTimedOut {
+                socket: socket.to_owned(),
+                timeout: STARTUP_TIMEOUT,
+            })
+        })?;
         Ok(daemon)
     }
 
