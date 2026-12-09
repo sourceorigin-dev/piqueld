@@ -1,7 +1,7 @@
 //! Authentication HTTP boundary shared by both daemon transports.
 use super::access::Audited;
 use super::{ApiError, ApiJson, ApiState, openapi::ApiErrors};
-use crate::auth::{Auth, AuthCookie, AuthError, Identity};
+use crate::auth::{Auth, AuthCookie, AuthError, Identity, Secret};
 use crate::tailnet::{LookupTimedOut, TailnetLookup};
 use axum::{
     Extension, Json, Router,
@@ -510,7 +510,7 @@ impl Auth {
 impl Auth {
     /// Returns the user as JSON, setting a seven-day session cookie when a new
     /// session `token` was issued.
-    fn session_response(&self, user: User, token: Option<String>) -> Response {
+    fn session_response(&self, user: User, token: Option<Secret>) -> Response {
         let who = Principal::User(user.clone());
         let session = token.map(|token| (token, crate::auth::BROWSER_SESSION_LIFETIME));
         self.signed_in(who, user, session)
@@ -525,31 +525,37 @@ impl Auth {
         &self,
         who: Principal,
         body: impl serde::Serialize,
-        session: Option<(String, i64)>,
+        session: Option<(Secret, i64)>,
     ) -> Response {
         let mut response = Json(body).into_response();
         if let Some((token, age)) = session {
             response
                 .extensions_mut()
                 .insert(super::access::SignedIn(who));
-            set_cookie(&mut response, self, AuthCookie::Session, &token, age);
+            set_cookie(&mut response, self, AuthCookie::Session, Some(&token), age);
         }
         response
     }
 }
 
-/// Adds a `Set-Cookie` header setting `auth`'s `cookie` to `value` for `age`
-/// seconds.
+/// Adds a `Set-Cookie` header that sets `auth`'s `cookie` to `value` for
+/// `age` seconds, or clears it for `None`.
 #[expect(
     clippy::expect_used,
-    reason = "Cookie names and attributes are ASCII and values are base64url tokens, so the header always parses."
+    reason = "Cookie names and attributes are ASCII and a `Secret` is base64url, so the header always parses."
 )]
-fn set_cookie(response: &mut Response, auth: &Auth, cookie: AuthCookie, value: &str, age: i64) {
+fn set_cookie(
+    response: &mut Response,
+    auth: &Auth,
+    cookie: AuthCookie,
+    value: Option<&Secret>,
+    age: i64,
+) {
     response.headers_mut().append(
         header::SET_COOKIE,
-        auth.cookie(cookie, value, age).parse().expect(
-            "cookie names and attributes are ASCII; values are generated base64url tokens or empty",
-        ),
+        auth.cookie(cookie, value, age)
+            .parse()
+            .expect("cookie names and attributes are ASCII and a `Secret` is base64url"),
     );
 }
 /// The host operator making a Unix socket request without any credential
@@ -592,10 +598,16 @@ impl Auth {
 }
 impl Auth {
     /// Returns a passkey challenge and sets its five-minute ceremony binding cookie.
-    fn challenge_response(&self, ceremony: Ceremony, binding: &str) -> Response {
+    fn challenge_response(&self, ceremony: Ceremony, binding: &Secret) -> Response {
         let mut response = Json(ceremony).into_response();
         let age = crate::auth::CEREMONY_LIFETIME;
-        set_cookie(&mut response, self, AuthCookie::Ceremony, binding, age);
+        set_cookie(
+            &mut response,
+            self,
+            AuthCookie::Ceremony,
+            Some(binding),
+            age,
+        );
         response
     }
 }
@@ -691,11 +703,11 @@ pub(super) async fn register_start(
     identity: Option<Extension<Identity>>,
     ApiJson(input): ApiJson<RegistrationStart>,
 ) -> Result<Response, ApiError> {
-    let binding = Auth::secret()?;
+    let binding = Secret::generate()?;
     let ceremony = auth
         .registration_start(
             input,
-            &binding,
+            binding.as_str(),
             identity.as_ref().map(|Extension(identity)| identity),
         )
         .await?;
@@ -730,8 +742,8 @@ pub(super) async fn register_finish(
 /// Rate limited per client address (429 with `Retry-After`).
 #[utoipa::path(post,path="/api/v1/auth/login/start",operation_id="authLoginStart",responses((status=200,body=Ceremony)))]
 pub(super) async fn login_start(Extension(auth): Extension<Auth>) -> Result<Response, ApiError> {
-    let binding = Auth::secret()?;
-    let ceremony = auth.login_start(&binding).await?;
+    let binding = Secret::generate()?;
+    let ceremony = auth.login_start(binding.as_str()).await?;
     Ok(auth.challenge_response(ceremony, &binding))
 }
 /// Finishes a passkey sign-in.
@@ -763,8 +775,10 @@ pub(super) async fn reauthenticate_start(
     Extension(auth): Extension<Auth>,
     Extension(identity): Extension<Identity>,
 ) -> Result<Response, ApiError> {
-    let binding = Auth::secret()?;
-    let ceremony = auth.reauthenticate_start(&identity, &binding).await?;
+    let binding = Secret::generate()?;
+    let ceremony = auth
+        .reauthenticate_start(&identity, binding.as_str())
+        .await?;
     Ok(auth.challenge_response(ceremony, &binding))
 }
 /// Finishes confirming the browser session with a passkey.
@@ -796,7 +810,7 @@ pub(super) async fn logout(
 ) -> Result<Response, ApiError> {
     auth.logout(&identity, audited.request()).await?;
     let mut response = Json(Managed::default()).into_response();
-    set_cookie(&mut response, &auth, AuthCookie::Session, "", 0);
+    set_cookie(&mut response, &auth, AuthCookie::Session, None, 0);
     Ok(response)
 }
 /// Lists accounts, passkeys, credentials, and open invitations.

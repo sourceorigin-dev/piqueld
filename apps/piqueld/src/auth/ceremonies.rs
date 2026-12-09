@@ -2,7 +2,7 @@
 //! exact origin/RP binding, and server-side single-use ceremony state.
 use super::{
     Auth, AuthError, BROWSER_SESSION_LIFETIME, CEREMONY_LIFETIME, CredentialKind, Identity,
-    MAX_PENDING, Result, now_secs, sessions,
+    MAX_PENDING, Result, Secret, now_secs, sessions,
 };
 use base64::Engine;
 use piqueld_core::access::{Denied, Reauthenticate};
@@ -72,7 +72,7 @@ impl Auth {
         if pending.len() >= MAX_PENDING {
             return Err(AuthError::Busy);
         }
-        let id = Self::secret()?;
+        let id = String::from(Secret::generate()?);
         pending.insert(
             id.clone(),
             Pending {
@@ -205,7 +205,7 @@ impl Auth {
         binding: &str,
         caller: Option<&Identity>,
         request: Option<&AuditRequest>,
-    ) -> Result<(User, Option<String>)> {
+    ) -> Result<(User, Option<Secret>)> {
         let Kind::Register {
             state,
             user,
@@ -263,7 +263,7 @@ impl Auth {
     /// present, if one did.
     pub(super) fn browser_session(
         authenticated_at: Option<i64>,
-    ) -> Result<(String, piqueld_store::NewCredential<'static>)> {
+    ) -> Result<(Secret, piqueld_store::NewCredential<'static>)> {
         let (token, mut session) = Self::new_credential(
             CredentialKind::Browser,
             "Browser",
@@ -295,7 +295,7 @@ impl Auth {
         input: CeremonyFinish,
         binding: &str,
         request: Option<&AuditRequest>,
-    ) -> Result<(User, String)> {
+    ) -> Result<(User, Secret)> {
         let Kind::Login(mut state) = self.consume(&input.id, binding).await? else {
             return Err(AuthError::stale_ceremony());
         };
