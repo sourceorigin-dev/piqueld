@@ -38,6 +38,8 @@ tokio = { workspace = true, features = ["io-std"] }
 uuid.workspace = true
 # Display widths of human table cells.
 unicode-width.workspace = true
+# Wipes saved login tokens from memory, and reads and writes them as JSON.
+zeroize = { workspace = true, features = ["serde"] }
 
 [lints]
 workspace = true
