@@ -142,7 +142,8 @@ In the dashboard or with `piquelctl`, when the manifest doesn't declare
 environments yet, setting a value for one environment adds a block for every
 existing environment, which
 [declares](#declare-environments-in-the-manifest) them all. From then on,
-deleting or renaming them fails with `environment_declared`.
+deleting them fails with `environment_declared`, and they can't be
+[renamed in place](#rename-a-declared-environment).
 
 ### From the manifest
 
@@ -483,20 +484,41 @@ piquelctl env source blog production --promote-from staging
 piquelctl env source blog production --tracking
 ```
 
-## Check that it works
+## Rename an environment
 
-The application's **Overview** tab lists each environment with its state
-and source. With `piquelctl`:
+Renaming changes only the name: nothing is redeployed. When the manifest
+renders the environment's name, such as through `${{ env.name }}`, the
+environment no longer reports the saved configuration as resolved: deploy it
+to apply the new name.
 
-```console
-$ piquelctl env list blog
-NAME        STATE  SOURCE                 RESOLVED  ID
-production  ready  promoted from staging  1         env-01a16d95dab27100a7df0f7acf4d907c
-staging     ready  main                   1         env-01a16d95dac072e2beee6b3df0553b0c
-```
+- **In the dashboard**, open the environment's **Settings** tab. In its
+  **Environment** card, change **Environment name**, then select **Rename
+  environment**.
+- **With `piquelctl`**, use
+  [`env rename`](../reference/cli-commands.md#piquelctl-env-rename):
 
-`piquelctl env show blog production` also prints the release the
-environment runs, its variables and its URLs.
+  ```console
+  piquelctl env rename hello staging qa
+  ```
+
+### Rename a declared environment
+
+A declared environment can't be renamed in place. `piquelctl env rename` and
+the dashboard refuse it: with `environment_configured` while the manifest the
+environment deploys has a block for its old or its new name, and otherwise
+with `environment_declared`.
+
+Renaming its block in the manifest declares a new environment under the new
+name, and leaves the old one running, no longer declared. The new environment
+starts empty: it has none of the old one's volumes, deployments, releases or
+generated secret values, nor its [telemetry](../operations/telemetry.md)
+grant, and stored secrets that list environments don't list it.
+
+Once the saved manifest no longer declares the old environment, and no
+environment promotes from it, you can [delete it](#delete-an-environment).
+Its volumes are then detached, with their data, and you can
+[attach them](volumes-and-files.md#attach-a-detached-volume) to the new
+environment.
 
 ## Stop an environment
 
@@ -540,6 +562,21 @@ environment's **Settings** tab. With `piquelctl`:
 ```console
 piquelctl env delete hello staging
 ```
+
+## Check that it works
+
+The application's **Overview** tab lists each environment with its state
+and source. With `piquelctl`:
+
+```console
+$ piquelctl env list blog
+NAME        STATE  SOURCE                 RESOLVED  ID
+production  ready  promoted from staging  1         env-01a16d95dab27100a7df0f7acf4d907c
+staging     ready  main                   1         env-01a16d95dac072e2beee6b3df0553b0c
+```
+
+`piquelctl env show blog production` also prints the release the
+environment runs, its variables and its URLs.
 
 ## Troubleshooting
 

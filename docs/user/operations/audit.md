@@ -100,7 +100,7 @@ With `piquelctl`:
 
 ```console
 $ piquelctl audit --limit 3
-2026-10-23 23:24:53Z  allowed  200 GET /api/v1/environments/{id}/logs on environment env-01a16b1282cf755287920502b5793cd2  host operator (uid 1000)  unix socket
+2026-10-23 23:24:53Z  allowed  200 GET /api/v1/environments/{id}/logs on environment env-01a16b1282cf755287920502b5793cd2 of app-01a16b1282cf755287920502b5793cd1  host operator (uid 1000)  unix socket
 2026-10-23 23:23:24Z  allowed  200 POST /api/v1/auth/login/operator  host operator (uid 1000)  ::1
 2026-10-23 23:22:55Z  denied  401 GET /api/v1/auth/me  anonymous  ::1
 Next cursor: v1:5

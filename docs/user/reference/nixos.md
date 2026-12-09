@@ -106,7 +106,7 @@ Connection profiles use the same typed-settings style as the daemon:
 Each profile must set exactly one of `socket` or `url`; `timeout` is optional.
 `settings.default`, also optional, names the profile `piquelctl` uses when
 neither `--profile` nor `PIQUELD_PROFILE` selects one.
-The module writes `/etc/piqueld/profiles.toml` and installs the unwrapped CLI.
+The module writes `/etc/piqueld/profiles.toml` and installs `piquelctl`.
 Every user and every CLI build, including `cargo run -p piquelctl`, discovers
 these profiles without environment setup. User profiles can add or replace named
 system profiles; `--profiles-file` and `PIQUELD_PROFILES_FILE` bypass discovery.
@@ -115,13 +115,7 @@ Run `piquelctl profiles` to see the effective names and endpoints.
 For nix-darwin, import `inputs.piqueld.darwinModules.piquelctl` and use the same
 `programs.piquelctl` options. The shared CLI module does not require the daemon.
 
-When migrating from the wrapper-based module, rebuild the machine configuration
-and remove old `PIQUELD_PROFILES_FILE` exports or custom wrappers unless you
-intentionally want an exclusive file override. Remove duplicate TOML generation
-and per-user profile symlinks/activation scripts used to expose system profiles;
-the generated system file now serves all users. Keep intentional user overrides
-in the user configuration file. Profile settings remain in the public Nix store
-and must not contain credentials.
+Profile settings enter the public Nix store and must not contain credentials.
 
 The module runs [`piqueld check-config`](configuration.md) on the generated
 file while building the system, so an invalid setting fails `nixos-rebuild
@@ -171,8 +165,9 @@ replace the socket. Root (`sudo piquelctl …`) and the `piqueld` user act as th
 [host operator](../accounts/recovery.md#the-host-operator) without logging in.
 Only the existing `piqueld.service` is needed; no proxy or socket unit is required.
 
-Custom `runtimeDir` values must be dedicated directories below `/run`, and
-rule out managed updates. Configure
+Custom `dataDir` values must be dedicated directories below `/var/lib`, without
+`:` or `,`. Custom `runtimeDir` values must be dedicated directories below
+`/run`, and rule out managed updates. Configure
 CLI profiles or `--socket` explicitly when overriding this default.
 The module enables Docker and grants the service user Docker access, which is
 host-administrative authority. To run Docker some other way, set
@@ -237,8 +232,7 @@ rejected; [daemon settings](daemon-settings.md) go in `daemonSettings`, as
 above.
 
 [Notification destinations](../operations/notifications.md) are managed with
-`piquelctl notification` or the dashboard, not the module; the former
-`settings.notifications` options are removed.
+`piquelctl notification` or the dashboard, not the module.
 
 [Telemetry export](../operations/telemetry.md) pushes traces, metrics
 and logs to an OTLP/gRPC collector, along with the
@@ -286,8 +280,7 @@ private copy, so the secret can stay root-only. Restart piqueld after a secret
 changes.
 
 The module always supplies
-`server.data_dir` from `dataDir` and `server.runtime_dir` from `runtimeDir`. It does not configure a registry, Traefik,
-TLS termination or an external UI directory. Git, SSH, and Docker executables
+`server.data_dir` from `dataDir` and `server.runtime_dir` from `runtimeDir`. Git, SSH, and Docker executables
 are present on the service PATH. Configure SSH credentials and known hosts for
 the service user, not the interactive operator; host home directories are protected.
 

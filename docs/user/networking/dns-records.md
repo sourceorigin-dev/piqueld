@@ -121,7 +121,7 @@ it. A route's URL stays pending while its DNS state is `pending` or
 `dns_conflict`.
 
 To see which providers manage records, open **System status** in the
-dashboard: each provider's **DNS provider** card says **Manages route DNS
+dashboard: each provider's **DNS provider** row says **Manages route DNS
 records**, or **Route DNS records are manual**. On the host, `piquelctl
 status` says the same:
 
