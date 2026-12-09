@@ -509,13 +509,13 @@ impl HumanWriter<'_> {
     }
 
     /// Renders how the manifest's declarations change environments, one per
-    /// line: `+` creates one, `!` reports one it no longer declares, and `~`
-    /// changes one.
+    /// line: `+` creates one, `-` one it no longer declares, which a confirmed
+    /// save deletes, and `~` changes one.
     fn environment_changes(&mut self, changes: &[EnvironmentChange]) -> io::Result<()> {
         for change in changes {
             let marker = match change {
                 EnvironmentChange::Create { .. } => '+',
-                EnvironmentChange::Undeclared { .. } => '!',
+                EnvironmentChange::Undeclared { .. } => '-',
                 EnvironmentChange::Source { .. } | EnvironmentChange::Sync { .. } => '~',
             };
             self.change(marker, change.environment().as_str(), &change.summary())?;

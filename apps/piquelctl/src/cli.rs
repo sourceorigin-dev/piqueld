@@ -713,6 +713,12 @@ pub(crate) enum AppCommand {
     ///
     /// Without `--deploy`, it only saves the manifest. With it, it also deploys
     /// every environment that builds, and waits for each deployment.
+    ///
+    /// When the manifest declares environments, saving it deletes the ones it
+    /// no longer declares, such as one whose block was renamed, after
+    /// confirmation: their services, secrets, including generated ones, and
+    /// deployment history are deleted, and their volumes are detached and
+    /// kept. Deleting them needs `apps:delete`.
     Apply(ApplyArgs),
     /// Delete an application with all its environments and previews.
     ///
@@ -852,7 +858,8 @@ pub(crate) struct ApplyArgs {
     #[arg(long, value_name = "GENERATION")]
     pub(crate) expected_generation: Option<u64>,
 
-    /// Skip the confirmation prompt.
+    /// Skip the confirmation prompt, confirming the deletion of the
+    /// environments the manifest no longer declares too.
     #[arg(long, short)]
     pub(crate) yes: bool,
 

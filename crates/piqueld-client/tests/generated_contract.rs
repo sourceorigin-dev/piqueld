@@ -137,6 +137,7 @@ async fn toml_adapter_preserves_headers_and_unsigned_revisions() {
             &ApplyOptions {
                 force: false,
                 deploy: true,
+                ..ApplyOptions::default()
             },
         )
         .await

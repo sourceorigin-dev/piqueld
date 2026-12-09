@@ -16,6 +16,7 @@ async fn save(store: &Store, app: ApplicationTemplate, generation: u64) -> Saved
         .accept(
             Daemon,
             Mutation::Save {
+                delete_environments: Vec::new(),
                 application: Box::new(app),
                 expected_application_id: None,
                 deploy: false,
@@ -71,6 +72,7 @@ async fn save_and_deploy_accepts_saved_only_configuration_but_cannot_reverse_del
         .accept(
             Daemon,
             Mutation::Save {
+                delete_environments: Vec::new(),
                 application: Box::new(application.clone()),
                 expected_application_id: Some(saved.application_id.clone()),
                 deploy: true,
@@ -116,6 +118,7 @@ async fn save_and_deploy_accepts_saved_only_configuration_but_cannot_reverse_del
                 .accept(
                     Daemon,
                     Mutation::Save {
+                        delete_environments: Vec::new(),
                         application: Box::new(application.clone()),
                         expected_application_id: Some(saved.application_id.clone()),
                         deploy,

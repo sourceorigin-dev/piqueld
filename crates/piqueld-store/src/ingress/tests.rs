@@ -37,6 +37,7 @@ async fn save(
         .accept(
             crate::Actor::Daemon,
             Mutation::Save {
+                delete_environments: Vec::new(),
                 application: Box::new(ApplicationTemplate::from(&application)),
                 expected_application_id: None,
                 deploy,
@@ -244,6 +245,7 @@ async fn hostname_conflict_rolls_back_deployment_and_replay_receipt() {
         .accept(
             crate::Actor::Daemon,
             Mutation::Save {
+                delete_environments: Vec::new(),
                 application: Box::new(ApplicationTemplate::from(&app(
                     "two",
                     Some("taken.example.com"),
@@ -282,6 +284,7 @@ async fn hostname_conflict_rolls_back_deployment_and_replay_receipt() {
         .accept(
             crate::Actor::Daemon,
             Mutation::Save {
+                delete_environments: Vec::new(),
                 application: Box::new(ApplicationTemplate::from(&app(
                     "two",
                     Some("free.example.com"),

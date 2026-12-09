@@ -455,7 +455,10 @@ source and deploy on push: its **Source** card then names that block and is
 read-only, and so is **Deploy on push**. A
 **Differs from the manifest** card above the Environments list shows changes
 waiting for the manifest's next save or fetch, and environments it no longer
-declares (*Not declared*), which keep running until deleted. **New environment**
+declares (*Not declared*), which keep running until a confirmed save of the
+manifest or **Delete environment** deletes them. **Reset to repository** names
+the environments the repository's manifest no longer declares in its
+confirmation, and deletes them once you confirm. **New environment**
 then says that environments it creates aren't declared.
 
 A deployment's Snapshot shows the manifest path and revision it was fetched

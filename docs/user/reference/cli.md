@@ -103,12 +103,16 @@ acting on a renamed or deleted environment.
 Declared environments exist as long as their `[spec.environments.<name>]`
 block does: `env create`, `env rename` (to or from a declared name) and
 `env delete` refuse them with `environment_declared`, naming the environment
-(remove the block before deleting one, rename the block to rename one). When the block sets `branch`, `commit`, `promote_from` or
+(remove the block to delete one, rename the block to rename one). When the block sets `branch`, `commit`, `promote_from` or
 `sync`, `env source`, `env branch` and `env sync` refuse it too; change the
 manifest instead. `app plan` lists, under `Environments:`, what saving a manifest would
-create (`+`), change (`~`), or no longer declare (`!`); `app show` lists how the
-environments differ from the saved manifest, including environments it no
-longer declares, which keep running until `env delete`. `app apply --deploy`
+create (`+`), change (`~`), or delete because it no longer declares them
+(`-`). `app apply` and `app repository reset` name the environments they
+delete in their confirmation, and `--yes` confirms deleting them: their
+services, secrets and deployment history go, and their volumes are detached.
+`app show` lists how the environments differ from the saved manifest,
+including environments it no longer declares, which keep running until a
+confirmed save or `env delete`. `app apply --deploy`
 deploys every declared environment that builds and waits for each; promoted
 ones wait for `env promote`.
 

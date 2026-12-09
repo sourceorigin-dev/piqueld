@@ -3113,6 +3113,8 @@ Save a TOML manifest, creating or replacing the application it names.
 
 Without `--deploy`, it only saves the manifest. With it, it also deploys every environment that builds, and waits for each deployment.
 
+When the manifest declares environments, saving it deletes the ones it no longer declares, such as one whose block was renamed, after confirmation: their services, secrets, including generated ones, and deployment history are deleted, and their volumes are detached and kept. Deleting them needs `apps:delete`.
+
 ```text
 piquelctl app apply [OPTIONS] --file <PATH>
 ```
@@ -3125,7 +3127,7 @@ Options:
 - `--expected-generation <GENERATION>`: Fail unless the application is at this generation; `0` requires that it doesn't exist.
 
   Defaults to the generation it inspects, or `0` when no application has the manifest's name.
-- `-y, --yes`: Skip the confirmation prompt.
+- `-y, --yes`: Skip the confirmation prompt, confirming the deletion of the environments the manifest no longer declares too.
 - `--force`: Replace whichever application has the manifest's name now, or create it.
 
   It skips the generation and identity checks, but still asks for confirmation.

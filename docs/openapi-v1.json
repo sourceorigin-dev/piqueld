@@ -1067,7 +1067,7 @@
             "type": "boolean"
           },
           "drift": {
-            "description": "How the environments differ from the ones the saved manifest\ndeclares: changes waiting for its next save or fetch, and\nenvironments it no longer declares, kept until deleted explicitly.",
+            "description": "How the environments differ from the ones the saved manifest\ndeclares: changes waiting for its next save or fetch, and\nenvironments it no longer declares, kept until a confirmed save or\n`env delete` deletes them.",
             "items": {
               "$ref": "#/components/schemas/EnvironmentChange"
             },
@@ -4092,7 +4092,7 @@
                 "type": "boolean"
               },
               "drift": {
-                "description": "How the environments differ from the ones the saved manifest\ndeclares: changes waiting for its next save or fetch, and\nenvironments it no longer declares, kept until deleted explicitly.",
+                "description": "How the environments differ from the ones the saved manifest\ndeclares: changes waiting for its next save or fetch, and\nenvironments it no longer declares, kept until a confirmed save or\n`env delete` deletes them.",
                 "items": {
                   "$ref": "#/components/schemas/EnvironmentChange"
                 },
@@ -6719,6 +6719,13 @@
                 "$ref": "#/components/schemas/ApplicationId",
                 "description": "Stable application identity."
               },
+              "deletions": {
+                "description": "Deletion of each environment the save confirmed deleting, which its\nmanifest no longer declares.",
+                "items": {
+                  "$ref": "#/components/schemas/AcceptedOperation"
+                },
+                "type": "array"
+              },
               "generation": {
                 "description": "Saved configuration revision.",
                 "format": "int64",
@@ -7961,7 +7968,7 @@
             "type": "object"
           },
           {
-            "description": "The manifest no longer declares the environment. It keeps running,\nwith its volumes and secrets, until deleted explicitly.",
+            "description": "The manifest no longer declares the environment. It keeps running\nuntil a save that names it confirms its deletion, or until deleted\nexplicitly; fetching the manifest never deletes it.",
             "properties": {
               "change": {
                 "enum": [
@@ -12736,6 +12743,13 @@
             "$ref": "#/components/schemas/ApplicationId",
             "description": "Stable application identity."
           },
+          "deletions": {
+            "description": "Deletion of each environment the save confirmed deleting, which its\nmanifest no longer declares.",
+            "items": {
+              "$ref": "#/components/schemas/AcceptedOperation"
+            },
+            "type": "array"
+          },
           "generation": {
             "description": "Saved configuration revision.",
             "format": "int64",
@@ -16507,6 +16521,15 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Comma-separated names of environments the manifest no longer declares,\nto delete with their secrets and deployment history, detaching their\nvolumes; omission keeps them running.",
+            "in": "query",
+            "name": "delete_environments",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {

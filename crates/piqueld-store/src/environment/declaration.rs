@@ -9,7 +9,7 @@ use piqueld_core::manifest::{
 };
 use piqueld_core::{
     ApplicationId, EnvironmentId, EnvironmentName, EnvironmentSource, PromotedFrom,
-    api::EnvironmentView,
+    api::{AcceptedOperation, EnvironmentView},
 };
 use sqlx::SqliteConnection;
 use std::collections::BTreeMap;
@@ -149,6 +149,49 @@ impl Store {
             }
         }
         Ok(deploying)
+    }
+
+    /// Requests the deletion of each environment in `confirmed`, which
+    /// `application`'s saved manifest must leave undeclared (see
+    /// [`EnvironmentChange::undeclared`]): a name it declares fails with
+    /// `EnvironmentError::Declared`, and any other name with
+    /// `EnvironmentError::Unknown`. Refused while a remaining environment
+    /// promotes from one. The caller advances the application revision.
+    ///
+    /// # Errors
+    /// Returns a storage error.
+    pub(crate) async fn delete_undeclared_on(
+        tx: &mut SqliteConnection,
+        application: &ApplicationTemplate,
+        mut confirmed: Vec<EnvironmentName>,
+    ) -> Result<Vec<AcceptedOperation>, StoreError> {
+        if confirmed.is_empty() {
+            return Ok(Vec::new());
+        }
+        confirmed.sort();
+        confirmed.dedup();
+        let environments = Self::environments_on(tx, application.id().as_str()).await?;
+        let undeclared = EnvironmentChange::undeclared(
+            &application.spec().declared_environments()?,
+            &environments,
+        );
+        let mut deleted = Vec::with_capacity(confirmed.len());
+        for name in confirmed {
+            Self::check_undeclared(application, &name)?;
+            let environment = environments
+                .iter()
+                .find(|environment| environment.name == name && undeclared.contains(&name))
+                .ok_or_else(|| {
+                    StoreError::Environment(EnvironmentError::Unknown {
+                        environment: name.to_string(),
+                    })
+                })?;
+            deleted.push(Self::request_delete_on(tx, &environment.id).await?);
+        }
+        for operation in &deleted {
+            Self::check_promotion_dependents_on(tx, &operation.environment_id).await?;
+        }
+        Ok(deleted.iter().map(AcceptedOperation::from).collect())
     }
 
     /// The source `declared` names, with its promotion source among `live`,

@@ -1107,6 +1107,7 @@ impl DeployFixture for Client {
                 &ApplyOptions {
                     force,
                     deploy: true,
+                    ..ApplyOptions::default()
                 },
             )
             .await?;

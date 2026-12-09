@@ -5,6 +5,8 @@ pub use piqueld_core::api::{
     ObservedServiceView, PlanView, ReleaseView, RuntimeCoverage, SavedApplication,
 };
 
+use piqueld_core::EnvironmentName;
+
 use crate::{
     Client, ClientError, Page,
     client::{EnvelopedCall, GeneratedCall, check_page_limit, collect_byte_stream},
@@ -22,13 +24,31 @@ pub struct ListApplicationsOptions {
     pub limit: Option<u16>,
 }
 
-/// Deployment policy and precondition override for applying an application.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+/// Deployment policy, precondition override and confirmed deletions for
+/// applying an application.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ApplyOptions {
     /// Explicitly bypass the identity and revision preconditions.
     pub force: bool,
     /// Create a deployment in the same transaction; otherwise save only.
     pub deploy: bool,
+    /// Environments the manifest no longer declares, to delete: see
+    /// [`ApplicationView::undeclared_by`]. Others it no longer declares keep
+    /// running.
+    pub delete_environments: Vec<EnvironmentName>,
+}
+
+impl ApplyOptions {
+    /// `delete_environments` as the comma-separated query value, if any.
+    fn deletions(&self) -> Option<String> {
+        (!self.delete_environments.is_empty()).then(|| {
+            self.delete_environments
+                .iter()
+                .map(EnvironmentName::as_str)
+                .collect::<Vec<_>>()
+                .join(",")
+        })
+    }
 }
 
 impl Client {
@@ -94,6 +114,7 @@ impl Client {
     ) -> Result<SavedApplication, ClientError> {
         self.generated
             .apply_application(
+                options.deletions().as_deref(),
                 Some(options.deploy),
                 options.force.then_some(true),
                 None,
@@ -195,6 +216,9 @@ impl Client {
             query.push(("force", true.to_string()));
         }
         query.push(("deploy", options.deploy.to_string()));
+        if let Some(deletions) = options.deletions() {
+            query.push(("delete_environments", deletions));
+        }
         let mut headers = Vec::new();
         if let Some(expected) = expected {
             headers.push(("X-Expected-Generation", expected.to_string()));

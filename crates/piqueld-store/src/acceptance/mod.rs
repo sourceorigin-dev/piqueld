@@ -28,6 +28,9 @@ struct SaveIdentity<'a> {
     expected_application_id: Option<ApplicationId>,
     /// Whether the save also deploys.
     deploy: bool,
+    /// Environments the save deletes.
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    delete_environments: &'a [EnvironmentName],
 }
 
 /// An authorized request: a replay, or one to execute.
@@ -360,11 +363,13 @@ impl Store {
                 application,
                 expected_application_id: Some(_),
                 deploy,
+                delete_environments,
             } => Self::fingerprint(
                 &SaveIdentity {
                     application: application.as_ref(),
                     expected_application_id: None,
                     deploy: *deploy,
+                    delete_environments,
                 },
                 force,
             ),
@@ -440,6 +445,7 @@ impl Store {
                 application,
                 expected_application_id,
                 deploy,
+                delete_environments,
             } => {
                 let current =
                     Self::find_by_name_on(tx, application.metadata().name.as_str()).await?;
@@ -449,12 +455,14 @@ impl Store {
                     expected_application_id.as_ref(),
                 )?);
                 let mut saved = Self::save_configuration_on(tx, &application, expected).await?;
+                saved.deletions =
+                    Self::delete_undeclared_on(tx, &application, delete_environments).await?;
                 Self::deploy_saved(tx, application.id(), &mut saved, deploy).await?;
                 Ok(Accepted {
                     changed: true,
                     environments: Self::environment_ids_on(tx, application.id()).await?,
+                    wake: deploy || !saved.deletions.is_empty(),
                     response: MutationResponse::Saved(saved),
-                    wake: deploy,
                 })
             }
             Mutation::Edit { id, edit, deploy } => {
@@ -1009,6 +1017,7 @@ impl Store {
             generation,
             operation_id: None,
             operation_ids: Vec::new(),
+            deletions: Vec::new(),
         };
         let old_name = current.application.metadata().name.clone();
         if old_name.as_str() == name {

@@ -261,8 +261,8 @@ fn human_plan_lists_environment_changes() {
         "created, deploys from branch main, follows pushes",
         "~ production",
         "deploys from releases promoted from staging instead of branch main",
-        "! qa",
-        "no longer declared; kept until deleted with `piquelctl env delete`",
+        "- qa",
+        "no longer declared; deleted when a save of the manifest confirms it",
     ] {
         assert!(stdout.contains(line), "{line:?} missing from {stdout}");
     }
@@ -552,6 +552,46 @@ fn apply_defaults_to_saving_without_preview_or_operation_polling() {
     assert_eq!(saved["generation"], 2);
     assert!(saved["operation_id"].is_null());
     assert_eq!(server.finish().len(), 2);
+}
+
+/// Saving a manifest that no longer declares an environment, such as one
+/// whose block was renamed, confirms and requests its deletion by name.
+#[test]
+fn apply_deletes_the_environments_the_manifest_no_longer_declares() {
+    let directory = tempdir().expect("the temp dir is created");
+    let manifest = directory.path().join("application.toml");
+    fs::write(
+        &manifest,
+        format!("{MANIFEST}\n[spec.environments.staging]\n"),
+    )
+    .expect("the manifest is written");
+    let server = start_server(false, 3, |request| match request.path.as_str() {
+        "/api/v1/applications?name=notes" => {
+            Reply::json(json!({"items":[app_summary("app-notes-01","notes")],"next_cursor":null}))
+        }
+        "/api/v1/applications/app-notes-01" => Reply::json(app_view("app-notes-01", "notes")),
+        "/api/v1/applications/apply?deploy=false&delete_environments=production" => {
+            Reply::json(saved())
+        }
+        _ => panic!("unexpected request {}", request.path),
+    });
+    let output = run(
+        &server,
+        &[
+            "app",
+            "apply",
+            "--file",
+            manifest.to_str().expect("the path is utf-8"),
+            "--yes",
+        ],
+    );
+    assert_json_success(&output);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("the manifest no longer declares production"),
+        "{stderr}"
+    );
+    assert_eq!(server.finish().len(), 3);
 }
 
 #[test]

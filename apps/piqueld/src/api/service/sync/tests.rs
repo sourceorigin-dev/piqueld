@@ -46,6 +46,7 @@ impl Fixture {
         .expect("parse template toml succeeds")
         .normalize(ApplicationId::parse("app-pending-01").expect("the application id parses"));
         let save = Mutation::Save {
+            delete_environments: Vec::new(),
             application: Box::new(template),
             expected_application_id: None,
             deploy: false,

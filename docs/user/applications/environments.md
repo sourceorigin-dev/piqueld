@@ -87,10 +87,35 @@ exist yet, without deploying them. `piquelctl app plan` lists them before you
 save a manifest file.
 
 A declared environment can't be created, renamed or deleted with `piquelctl
-env` or the dashboard: change the manifest instead. Removing a block doesn't
-delete its environment, since it holds volumes and secrets. It keeps running,
-and `piquelctl app show` lists it as no longer declared until you delete it
-with `piquelctl env delete`.
+env` or the dashboard: change the manifest instead.
+
+Removing a block deletes its environment when you save the manifest, after
+you confirm. Deleting it removes its services, secrets, including generated
+ones, and deployment history. Its volumes are
+[detached](volumes-and-files.md#what-happens-to-volume-data), with their data.
+
+1. Remove the environment's block from the manifest.
+2. Check what saving it changes. `app plan` lists the environment the save
+   deletes with a `-`:
+
+   ```console
+   $ piquelctl app plan --file blog.toml
+   Environments:
+     - qa   no longer declared; deleted when a save of the manifest confirms it
+   ```
+
+3. Save the manifest. `app apply` names the environments it deletes and asks
+   you to confirm; `--yes` confirms without asking:
+
+   ```console
+   piquelctl app apply --file blog.toml
+   ```
+
+Deleting environments this way needs `apps:delete`. A push to the manifest's
+branch never deletes an environment: one it no longer declares keeps running,
+and `piquelctl app show` and the application's **Overview** tab list it as
+no longer declared, until a confirmed save or `piquelctl env delete` deletes
+it.
 
 A block also sets where its environment deploys from:
 
@@ -508,17 +533,18 @@ the dashboard refuse it: with `environment_configured` while the manifest the
 environment deploys has a block for its old or its new name, and otherwise
 with `environment_declared`.
 
-Renaming its block in the manifest declares a new environment under the new
-name, and leaves the old one running, no longer declared. The new environment
-starts empty: it has none of the old one's volumes, deployments, releases or
-generated secret values, nor its [telemetry](../operations/telemetry.md)
-grant, and stored secrets that list environments don't list it.
+Rename its block in the manifest instead. Saving the manifest creates the
+new environment and, once you confirm, deletes the old one, as
+[removing a block](#declare-environments-in-the-manifest) does. Saving fails
+with `promotion_source_in_use` while another environment promotes from the old
+one.
 
-Once the saved manifest no longer declares the old environment, and no
-environment promotes from it, you can [delete it](#delete-an-environment).
-Its volumes are then detached, with their data, and you can
-[attach them](volumes-and-files.md#attach-a-detached-volume) to the new
-environment.
+The new environment starts empty: it has none of the old one's deployments,
+releases or generated secret values, nor its
+[telemetry](../operations/telemetry.md) grant, and stored secrets that list
+environments don't list it. The old one's volumes are detached, with their
+data: [attach them](volumes-and-files.md#attach-a-detached-volume) to the new
+environment to keep using it.
 
 ## Stop an environment
 
@@ -553,8 +579,8 @@ stopped: [delete them](previews.md#delete-a-preview) instead.
 
 Deleting an environment removes its services, secrets and deployment
 history. Its volumes are [detached](volumes-and-files.md#what-happens-to-volume-data),
-with their data. If the manifest
-declares the environment, remove its block and save the manifest first.
+with their data. If the manifest declares the environment, remove its block
+and [save the manifest](#declare-environments-in-the-manifest) instead.
 
 In the dashboard, select **Delete environment**, at the bottom of the
 environment's **Settings** tab. With `piquelctl`:

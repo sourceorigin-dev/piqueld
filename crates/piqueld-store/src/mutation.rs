@@ -20,6 +20,10 @@ pub enum Mutation {
         expected_application_id: Option<ApplicationId>,
         /// Whether to create a deployment of the only environment after saving.
         deploy: bool,
+        /// Environments the saved manifest no longer declares, whose deletion
+        /// the caller confirmed.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        delete_environments: Vec<EnvironmentName>,
     },
     /// Edit saved configuration under the same revision check and transaction.
     Edit {
@@ -375,7 +379,8 @@ impl Mutation {
     /// environment's, for environment changes), whose repository connection
     /// is currently `connection`: `Write`, and `Deploy` too for saves and
     /// edits that deploy, and for changes sync then deploys (see
-    /// [`Self::deploys_on_push`]). Previews need `previews:deploy` to create,
+    /// [`Self::deploys_on_push`]), and `Delete` too for saves that delete
+    /// environments. Previews need `previews:deploy` to create,
     /// deploy and restore, and `previews:delete` to delete, which `Deploy` and
     /// `Delete` include.
     #[must_use]
@@ -387,6 +392,17 @@ impl Mutation {
             Delete, Deploy, PreviewsDelete, PreviewsDeploy, Read, Write,
         };
         match self {
+            Self::Save {
+                deploy,
+                delete_environments,
+                ..
+            } if !delete_environments.is_empty() => {
+                if *deploy || self.deploys_on_push(connection) {
+                    &[Write, Deploy, Delete]
+                } else {
+                    &[Write, Delete]
+                }
+            }
             Self::Save { deploy: true, .. } | Self::Edit { deploy: true, .. } => &[Write, Deploy],
             _ if self.deploys_on_push(connection) => &[Write, Deploy],
             Self::Save { .. }
@@ -449,13 +465,27 @@ impl Mutation {
     /// environments. Started ones receive it again at the next refresh.
     #[must_use]
     pub const fn changes_receivers(&self) -> bool {
-        matches!(
-            self,
+        match self {
+            Self::Save {
+                delete_environments,
+                ..
+            } => !delete_environments.is_empty(),
             Self::SetTelemetry { .. }
-                | Self::Stop { .. }
-                | Self::Delete { .. }
-                | Self::DeleteApplication { .. }
-        )
+            | Self::Stop { .. }
+            | Self::Delete { .. }
+            | Self::DeleteApplication { .. } => true,
+            Self::Edit { .. }
+            | Self::CreateEnvironment { .. }
+            | Self::SetBranch { .. }
+            | Self::Promotion(_)
+            | Self::RenameEnvironment { .. }
+            | Self::Deploy { .. }
+            | Self::Reconcile { .. }
+            | Self::Restore(_)
+            | Self::SetSync { .. }
+            | Self::Sync(_)
+            | Self::Preview(_) => false,
+        }
     }
 
     /// Whether this change lets sync deploy what no deployment chose, given
@@ -544,10 +574,25 @@ impl Mutation {
         expected_application_id: Option<ApplicationId>,
         deploy: bool,
     ) -> Self {
+        Self::save_deleting(manifest, expected_application_id, deploy, Vec::new())
+    }
+
+    /// [`Self::save`], also deleting `delete_environments`, which the
+    /// manifest must no longer declare.
+    /// # Panics
+    /// Panics if the built-in placeholder ID is invalid.
+    #[must_use]
+    pub fn save_deleting(
+        manifest: ValidatedTemplate,
+        expected_application_id: Option<ApplicationId>,
+        deploy: bool,
+        delete_environments: Vec<EnvironmentName>,
+    ) -> Self {
         Self::Save {
             application: Box::new(Self::pending_application(manifest)),
             expected_application_id,
             deploy,
+            delete_environments,
         }
     }
 

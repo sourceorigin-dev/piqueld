@@ -201,7 +201,8 @@ fn EnvironmentRow(
 
 /// How the environments differ from the ones the saved manifest declares:
 /// changes waiting for its next save or fetch, and environments it no longer
-/// declares, which stay until deleted. Hidden when they match.
+/// declares, which stay until a confirmed save or a deletion removes them.
+/// Hidden when they match.
 #[component]
 fn Drift() -> impl IntoView {
     let context = editor();
@@ -214,7 +215,7 @@ fn Drift() -> impl IntoView {
                         <div>
                             <h3>"Differs from the manifest"</h3>
                             <p>
-                                "The manifest declares this application's environments. These differences apply at its next save or fetch, except environments it no longer declares, which keep running until you delete them."
+                                "The manifest declares this application's environments. These differences apply at its next save or fetch. Environments it no longer declares keep running until you delete them, or until saving the manifest with piquelctl app apply deletes them once you confirm."
                             </p>
                         </div>
                     </header>

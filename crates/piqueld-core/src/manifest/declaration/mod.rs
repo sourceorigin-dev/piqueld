@@ -358,8 +358,9 @@ pub enum EnvironmentChange {
         /// Whether pushes deploy it.
         sync: bool,
     },
-    /// The manifest no longer declares the environment. It keeps running,
-    /// with its volumes and secrets, until deleted explicitly.
+    /// The manifest no longer declares the environment. It keeps running
+    /// until a save that names it confirms its deletion, or until deleted
+    /// explicitly; fetching the manifest never deletes it.
     Undeclared {
         /// The environment.
         environment: EnvironmentName,
@@ -426,6 +427,22 @@ impl EnvironmentChange {
         changes
     }
 
+    /// The names of the `environments` that `declarations` leaves
+    /// undeclared (see [`Self::between`]).
+    #[must_use]
+    pub fn undeclared(
+        declarations: &[Declaration],
+        environments: &[EnvironmentView],
+    ) -> Vec<EnvironmentName> {
+        Self::between(declarations, environments)
+            .into_iter()
+            .filter_map(|change| match change {
+                Self::Undeclared { environment } => Some(environment),
+                Self::Create { .. } | Self::Source { .. } | Self::Sync { .. } => None,
+            })
+            .collect()
+    }
+
     /// `source`, naming its promotion source among `environments`, which
     /// always has it: sources are environments of the same application, and
     /// can't be deleted while environments promote from them.
@@ -462,7 +479,7 @@ impl EnvironmentChange {
     /// ```text
     /// created, deploys from branch main, follows pushes
     /// deploys from releases promoted from staging instead of branch main
-    /// no longer declared; kept until deleted with `piquelctl env delete`
+    /// no longer declared; deleted when a save of the manifest confirms it
     /// ```
     #[must_use]
     pub fn summary(&self) -> String {
@@ -479,7 +496,7 @@ impl EnvironmentChange {
             Self::Sync { sync: true, .. } => "follows pushes".into(),
             Self::Sync { sync: false, .. } => "no longer follows pushes".into(),
             Self::Undeclared { .. } => {
-                "no longer declared; kept until deleted with `piquelctl env delete`".into()
+                "no longer declared; deleted when a save of the manifest confirms it".into()
             }
         }
     }

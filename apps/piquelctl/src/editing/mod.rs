@@ -438,11 +438,13 @@ impl EditFlags {
                 "application {name:?} has no edits; it matches its repository manifest"
             ));
         }
+        let delete_environments = current.undeclared_by(repository.spec()).unwrap_or_default();
+        let deleting = console.deleting_undeclared(&delete_environments)?;
         console
             .confirm(
                 self.yes,
                 &format!(
-                    "Discard the edits to application {name:?} since its manifest was last read from the repository{}?",
+                    "Discard the edits to application {name:?} since its manifest was last read from the repository{}?{deleting}",
                     if self.deployment.deploy {
                         " and deploy"
                     } else {
@@ -463,6 +465,7 @@ impl EditFlags {
         let options = ApplyOptions {
             force: self.force,
             deploy: self.deployment.deploy,
+            delete_environments,
         };
         let saved =
             retry_transport(|| client.apply_application_with_options(&request, &options)).await?;

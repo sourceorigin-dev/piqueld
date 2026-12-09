@@ -240,6 +240,69 @@ async fn declared_environments_are_managed_by_the_manifest() {
         .expect("force succeeds");
 }
 
+/// Renaming a block creates the new environment and keeps the old one
+/// running until a save names it for deletion; a save can only delete
+/// environments its manifest no longer declares.
+#[tokio::test]
+async fn saves_delete_only_the_undeclared_environments_they_name() {
+    let (_directory, store) = Store::temporary().await;
+    let (application, [qa]) = environments(
+        &store,
+        "[spec.environments.staging]\n[spec.environments.qa]\n",
+        ["qa"],
+    )
+    .await;
+    let renamed = "[spec.environments.staging]\n[spec.environments.test]\n";
+    let save = |names: &[&str]| {
+        Mutation::save_deleting(
+            template("notes", renamed),
+            Some(application.clone()),
+            false,
+            names
+                .iter()
+                .map(|name| EnvironmentName::parse(*name).expect("the environment name parses"))
+                .collect(),
+        )
+    };
+    let MutationResponse::Saved(kept) = store.force(save(&[])).await.expect("force succeeds")
+    else {
+        panic!("saved response")
+    };
+    assert!(kept.deletions.is_empty());
+    let undeclared = store
+        .get(&qa)
+        .await
+        .expect("the environment exists")
+        .environment;
+    assert!(!undeclared.delete_intent);
+
+    assert!(matches!(
+        store.force(save(&["staging"])).await,
+        Err(StoreError::Environment(EnvironmentError::Declared { .. }))
+    ));
+    assert!(matches!(
+        store.force(save(&["absent"])).await,
+        Err(StoreError::Environment(EnvironmentError::Unknown { .. }))
+    ));
+
+    let MutationResponse::Saved(saved) = store.force(save(&["qa"])).await.expect("force succeeds")
+    else {
+        panic!("saved response")
+    };
+    let [deletion] = saved.deletions.as_slice() else {
+        panic!("one deletion expected")
+    };
+    assert_eq!(deletion.environment_id, qa);
+    assert!(
+        store
+            .get(&qa)
+            .await
+            .expect("the environment exists")
+            .environment
+            .delete_intent
+    );
+}
+
 /// Blocks that set no source, as every block did before blocks declared
 /// sources, keep the source an environment was given with `env source`
 /// across saves, and still allow changing it that way.
