@@ -37,10 +37,9 @@ impl QueryParams for TrafficParams {
  ApiErrors<400, 404, 503>))]
 pub(super) async fn get(
     State(state): State<ApiState>,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
     ApiQuery(params): ApiQuery<TrafficParams>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let id = EnvironmentId::parse(id)?;
     let until_ms = params.until_ms.unwrap_or_else(piqueld_store::now_ms);
     let query = TrafficQuery {
         since_ms: params

@@ -19,7 +19,8 @@ use axum::{
 use piqueld_core::ApiErrorCode;
 use piqueld_core::api::{ApplyApplicationRequest, PromotionSelection};
 use piqueld_core::manifest::ValidatedTemplate;
-use piqueld_core::{ApplicationId, EnvironmentId, GitBranch, PreviewSlot};
+use piqueld_core::observability::DestinationName;
+use piqueld_core::{ApplicationId, EnvironmentId, GitBranch, PreviewSlot, VolumeId, VolumeName};
 use piqueld_store::Author;
 use serde::de::DeserializeOwned;
 use utoipa::openapi::path::{Parameter, ParameterBuilder, ParameterIn};
@@ -136,15 +137,9 @@ impl Mutator {
         })
     }
 
-    /// Restores an earlier deployment of the environment or preview `id`, as
-    /// `restore` names it, answering 202 with the restore's operation.
-    pub(super) async fn restore(
-        &self,
-        id: String,
-        restore: impl FnOnce(EnvironmentId) -> Restore,
-    ) -> Result<Response, ApiError> {
+    /// Submits `restore`, answering 202 with the restore's operation.
+    pub(super) async fn restore(&self, restore: Restore) -> Result<Response, ApiError> {
         let request_id = self.idempotency_key()?;
-        let restore = restore(EnvironmentId::parse(id)?);
         Ok(accepted(
             self.state
                 .restore(self.author(), restore, request_id.as_deref())
@@ -156,7 +151,7 @@ impl Mutator {
     /// answering 202 with the pinned promotion.
     pub(super) async fn promote(
         &self,
-        id: String,
+        id: &EnvironmentId,
         selection: impl FnOnce() -> Result<PromotionSelection, ApiError>,
         expected_generation: Option<u64>,
         force: bool,
@@ -166,7 +161,7 @@ impl Mutator {
             self.state
                 .promote(
                     self.author(),
-                    &EnvironmentId::parse(id)?,
+                    id,
                     selection()?,
                     expected_generation,
                     force,
@@ -221,10 +216,12 @@ fn reply<T: serde::Serialize>(started: bool, data: T) -> Response {
     if started { accepted(data) } else { ok(data) }
 }
 
-/// Path extractor rejecting undecodable parameters with 400 `path_invalid`.
+/// Path extractor for a [`PathParam`]: a parameter that doesn't decode is
+/// refused with 400 `path_invalid`, and one that decodes but doesn't parse
+/// with its type's own 400, such as `environment_id_invalid`.
 pub(super) struct ApiPath<T>(pub(super) T);
 
-impl<S: Send + Sync, T: DeserializeOwned + Send> FromRequestParts<S> for ApiPath<T> {
+impl<S: Send + Sync, T: PathParam> FromRequestParts<S> for ApiPath<T> {
     type Rejection = ApiError;
 
     #[expect(
@@ -232,18 +229,77 @@ impl<S: Send + Sync, T: DeserializeOwned + Send> FromRequestParts<S> for ApiPath
         reason = "the rejection quotes the request's own values, which stay out of logs and responses"
     )]
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, ApiError> {
-        Path::<T>::from_request_parts(parts, state)
+        let Path(raw) = Path::<T::Raw>::from_request_parts(parts, state)
             .await
-            .map(|Path(value)| Self(value))
             .map_err(|_| {
                 ApiError::new(
                     StatusCode::BAD_REQUEST,
                     ApiErrorCode::PathInvalid,
                     "invalid URL path parameter",
                 )
-            })
+            })?;
+        T::from_path(raw).map(Self)
     }
 }
+
+/// What [`ApiPath`] extracts: one URL path parameter, or a tuple of them in
+/// the route's order.
+pub(super) trait PathParam: Sized {
+    /// The parameter as the path carries it, decoded by Axum.
+    type Raw: DeserializeOwned + Send;
+
+    /// Parses the decoded parameter, refusing it with its type's own error.
+    fn from_path(raw: Self::Raw) -> Result<Self, ApiError>;
+}
+
+/// Implements [`PathParam`] for types the path carries as they are.
+macro_rules! path_values {
+    ($($value:ty),*) => {$(
+        impl PathParam for $value {
+            type Raw = Self;
+
+            fn from_path(raw: Self) -> Result<Self, ApiError> {
+                Ok(raw)
+            }
+        }
+    )*};
+}
+path_values!(String, i64);
+
+/// Implements [`PathParam`] for validated strings, refused with their parse
+/// error's `ApiError`.
+macro_rules! path_strings {
+    ($($validated:ty),*) => {$(
+        impl PathParam for $validated {
+            type Raw = String;
+
+            fn from_path(raw: String) -> Result<Self, ApiError> {
+                Ok(<$validated>::parse(raw)?)
+            }
+        }
+    )*};
+}
+path_strings!(
+    ApplicationId,
+    EnvironmentId,
+    VolumeId,
+    VolumeName,
+    DestinationName
+);
+
+/// Implements [`PathParam`] for tuples of parameters, parsed in order.
+macro_rules! path_tuples {
+    ($(($($param:ident $raw:ident),+)),*) => {$(
+        impl<$($param: PathParam),+> PathParam for ($($param,)+) {
+            type Raw = ($($param::Raw,)+);
+
+            fn from_path(($($raw,)+): Self::Raw) -> Result<Self, ApiError> {
+                Ok(($($param::from_path($raw)?,)+))
+            }
+        }
+    )*};
+}
+path_tuples!((A a), (A a, B b), (A a, B b, C c));
 
 /// Query string parameters, decoded by [`ApiQuery`].
 pub(super) trait QueryParams: DeserializeOwned {

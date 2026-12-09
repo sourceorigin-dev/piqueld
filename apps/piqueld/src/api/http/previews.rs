@@ -35,11 +35,11 @@ use piqueld_core::{ApplicationId, EnvironmentId, GitBranch, PreviewSlot};
     ApiErrors<400, 404, 409, 415, 500, 503>))]
 pub(super) async fn create(
     mutator: Mutator,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(application): ApiPath<ApplicationId>,
     ApiJson(request): ApiJson<CreatePreviewRequest>,
 ) -> Result<Response, ApiError> {
     let mutation = Mutation::Preview(PreviewMutation::Create {
-        application: ApplicationId::parse(id)?,
+        application,
         branch: GitBranch::parse(request.branch)?,
         slot: request.slot.map(PreviewSlot::parse).transpose()?,
     });
@@ -84,7 +84,7 @@ pub(super) struct GitBundle(std::marker::PhantomData<()>);
     ApiErrors<400, 404, 408, 409, 413, 415, 422, 500, 503>))]
 pub(super) async fn deploy_local(
     mutator: Mutator,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<ApplicationId>,
     ApiQuery(query): ApiQuery<LocalPreviewQuery>,
     body: Body,
 ) -> Result<Response, ApiError> {
@@ -96,7 +96,7 @@ pub(super) async fn deploy_local(
         ));
     }
     let preview = (
-        ApplicationId::parse(id)?,
+        id,
         GitBranch::parse(query.branch)?,
         query.slot.map(PreviewSlot::parse).transpose()?,
     );
@@ -122,9 +122,9 @@ pub(super) async fn deploy_local(
     ApiErrors<400, 404, 500, 503>))]
 pub(super) async fn list(
     State(state): State<ApiState>,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<ApplicationId>,
 ) -> Result<impl IntoResponse, ApiError> {
-    Ok(ok(state.previews(&ApplicationId::parse(id)?).await?))
+    Ok(ok(state.previews(&id).await?))
 }
 
 /// Gets a preview with its branch state.
@@ -134,9 +134,9 @@ pub(super) async fn list(
     ApiErrors<400, 404, 500, 503>))]
 pub(super) async fn get(
     State(state): State<ApiState>,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
 ) -> Result<impl IntoResponse, ApiError> {
-    Ok(ok(state.preview(&EnvironmentId::parse(id)?).await?))
+    Ok(ok(state.preview(&id).await?))
 }
 
 /// Deploys the head of a preview's branch.
@@ -146,11 +146,9 @@ pub(super) async fn get(
     ApiErrors<400, 404, 409, 500, 503>))]
 pub(super) async fn deploy(
     mutator: Mutator,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
 ) -> Result<Response, ApiError> {
-    let mutation = Mutation::Preview(PreviewMutation::Deploy {
-        id: EnvironmentId::parse(id)?,
-    });
+    let mutation = Mutation::Preview(PreviewMutation::Deploy { id });
     mutator.accept(mutation, None, false).await
 }
 
@@ -169,11 +167,11 @@ pub(super) async fn deploy(
     ApiErrors<400, 404, 409, 415, 500, 502, 503>))]
 pub(super) async fn restore(
     mutator: Mutator,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
     ApiJson(request): ApiJson<RestoreRequest>,
 ) -> Result<Response, ApiError> {
     mutator
-        .restore(id, |id| Restore::Preview {
+        .restore(Restore::Preview {
             id,
             deployment: request.deployment,
         })
@@ -188,11 +186,9 @@ pub(super) async fn restore(
     ApiErrors<400, 404, 409, 500, 503>))]
 pub(super) async fn delete(
     mutator: Mutator,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
 ) -> Result<Response, ApiError> {
-    let mutation = Mutation::Preview(PreviewMutation::Delete {
-        id: EnvironmentId::parse(id)?,
-    });
+    let mutation = Mutation::Preview(PreviewMutation::Delete { id });
     mutator.accept(mutation, None, false).await
 }
 
@@ -208,10 +204,9 @@ pub(super) async fn delete(
     ApiErrors<400, 404, 409, 415, 500, 502, 503>))]
 pub(super) async fn prune(
     mutator: Mutator,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(application): ApiPath<ApplicationId>,
     ApiJson(request): ApiJson<PrunePreviewsRequest>,
 ) -> Result<Response, ApiError> {
-    let application = ApplicationId::parse(id)?;
     mutator
         .answering(StatusCode::OK)
         .prune_previews(&application, &request.previews)

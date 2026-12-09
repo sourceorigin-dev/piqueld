@@ -36,12 +36,12 @@ impl QueryParams for EditOptions {
 /// deployment.
 async fn submit(
     mutator: &Mutator,
-    id: String,
+    id: ApplicationId,
     edit: ApplicationEdit,
     options: EditOptions,
 ) -> Result<Response, ApiError> {
     let mutation = Mutation::Edit {
-        id: ApplicationId::parse(id)?,
+        id,
         edit: Box::new(edit),
         deploy: options.deploy,
     };
@@ -68,7 +68,7 @@ macro_rules! edit_endpoints {
             responses((status = 200, description = "Configuration saved", body = Envelope<SavedApplication>),
                 (status = 202, description = "Deployment accepted", body = Envelope<SavedApplication>),
                 ApiErrors<400, 404, 409, 422, 500, 503>))]
-        async fn $name(mutator: Mutator, ApiPath((id, $($param,)*)): ApiPath<(String, $($param_ty,)*)>, ApiQuery(options): ApiQuery<EditOptions>) -> Result<Response, ApiError> {
+        async fn $name(mutator: Mutator, ApiPath((id, $($param,)*)): ApiPath<(ApplicationId, $($param_ty,)*)>, ApiQuery(options): ApiQuery<EditOptions>) -> Result<Response, ApiError> {
             submit(&mutator, id, $($edit)*, options).await
         }
     };
@@ -86,7 +86,7 @@ macro_rules! edit_endpoints {
             responses((status = 200, description = "Configuration saved", body = Envelope<SavedApplication>),
                 (status = 202, description = "Configuration saved and deployment accepted", body = Envelope<SavedApplication>),
                 ApiErrors<400, 404, 409, 413, 415, 422, 500, 503>))]
-        async fn $name(mutator: Mutator, ApiPath((id, $($param,)*)): ApiPath<(String, $($param_ty,)*)>, ApiQuery(options): ApiQuery<EditOptions>, ApiJson($($bind)*): ApiJson<$body>) -> Result<Response, ApiError> {
+        async fn $name(mutator: Mutator, ApiPath((id, $($param,)*)): ApiPath<(ApplicationId, $($param_ty,)*)>, ApiQuery(options): ApiQuery<EditOptions>, ApiJson($($bind)*): ApiJson<$body>) -> Result<Response, ApiError> {
             submit(&mutator, id, $($edit)*, options).await
         }
     };

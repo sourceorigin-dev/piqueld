@@ -52,9 +52,9 @@ pub(super) async fn list(
     responses((status=200,description="Success",body=Envelope<VolumeView>),ApiErrors<400, 403, 404, 500, 503>))]
 pub(super) async fn get(
     State(state): State<ApiState>,
-    ApiPath(volume): ApiPath<String>,
+    ApiPath(volume): ApiPath<VolumeId>,
 ) -> Result<impl IntoResponse, ApiError> {
-    Ok(ok(state.volume(&VolumeId::parse(volume)?).await?))
+    Ok(ok(state.volume(&volume).await?))
 }
 
 /// Deletes a detached volume and its data.
@@ -68,10 +68,10 @@ pub(super) async fn delete(
     State(state): State<ApiState>,
     Extension(identity): Extension<Identity>,
     audited: Audited,
-    ApiPath(volume): ApiPath<String>,
+    ApiPath(volume): ApiPath<VolumeId>,
 ) -> Result<impl IntoResponse, ApiError> {
     state
-        .delete_volume(audited.author(&identity), &VolumeId::parse(volume)?)
+        .delete_volume(audited.author(&identity), &volume)
         .await?;
     Ok(ok(true))
 }
@@ -82,11 +82,9 @@ pub(super) async fn delete(
     responses((status=200,description="Success",body=Envelope<Vec<VolumeView>>),ApiErrors<400, 404, 500, 503>))]
 pub(super) async fn environment(
     State(state): State<ApiState>,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
 ) -> Result<impl IntoResponse, ApiError> {
-    Ok(ok(state
-        .environment_volumes(&EnvironmentId::parse(id)?)
-        .await?))
+    Ok(ok(state.environment_volumes(&id).await?))
 }
 
 /// Attaches a detached volume to an environment under a volume name.
@@ -106,15 +104,10 @@ pub(super) async fn attach(
     State(state): State<ApiState>,
     Extension(identity): Extension<Identity>,
     audited: Audited,
-    ApiPath((id, name)): ApiPath<(String, String)>,
+    ApiPath((id, name)): ApiPath<(EnvironmentId, VolumeName)>,
     ApiJson(request): ApiJson<AttachVolumeRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
     Ok(ok(state
-        .attach_volume(
-            audited.author(&identity),
-            &EnvironmentId::parse(id)?,
-            &VolumeName::parse(name)?,
-            &request.volume,
-        )
+        .attach_volume(audited.author(&identity), &id, &name, &request.volume)
         .await?))
 }

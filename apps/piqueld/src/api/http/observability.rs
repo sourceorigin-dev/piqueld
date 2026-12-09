@@ -158,15 +158,11 @@ pub(super) async fn put_destination(
     State(state): State<ApiState>,
     Extension(identity): Extension<Identity>,
     audited: Audited,
-    ApiPath(name): ApiPath<String>,
+    ApiPath(name): ApiPath<DestinationName>,
     ApiJson(request): ApiJson<DestinationRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
     Ok(ok(state
-        .put_notification_destination(
-            audited.author(&identity),
-            &DestinationName::parse(name)?,
-            request,
-        )
+        .put_notification_destination(audited.author(&identity), &name, request)
         .await?))
 }
 /// Deletes a notification destination.
@@ -177,10 +173,10 @@ pub(super) async fn delete_destination(
     State(state): State<ApiState>,
     Extension(identity): Extension<Identity>,
     audited: Audited,
-    ApiPath(name): ApiPath<String>,
+    ApiPath(name): ApiPath<DestinationName>,
 ) -> Result<impl IntoResponse, ApiError> {
     state
-        .delete_notification_destination(audited.author(&identity), &DestinationName::parse(name)?)
+        .delete_notification_destination(audited.author(&identity), &name)
         .await?;
     Ok(ok(true))
 }
@@ -191,11 +187,9 @@ pub(super) async fn delete_destination(
 #[utoipa::path(post,path="/api/v1/notifications/destinations/{name}/test",operation_id="testNotificationDestination",params(("name"=String,Path)),responses((status=200,body=Envelope<DestinationTest>),ApiErrors<400, 404, 503>))]
 pub(super) async fn test_destination(
     State(state): State<ApiState>,
-    ApiPath(name): ApiPath<String>,
+    ApiPath(name): ApiPath<DestinationName>,
 ) -> Result<impl IntoResponse, ApiError> {
-    Ok(ok(state
-        .test_notification_destination(&DestinationName::parse(name)?)
-        .await?))
+    Ok(ok(state.test_notification_destination(&name).await?))
 }
 /// Query parameters of listing the audit trail.
 #[derive(Default, serde::Deserialize, utoipa::IntoParams)]

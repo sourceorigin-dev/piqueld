@@ -44,7 +44,7 @@ use serde::Deserialize;
 pub(super) async fn create(
     mutator: Mutator,
     ApiQuery(query): ApiQuery<ForceQuery>,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(application): ApiPath<ApplicationId>,
     ApiJson(request): ApiJson<CreateEnvironmentRequest>,
 ) -> Result<Response, ApiError> {
     let source = match (request.branch, request.commit, request.promote_from) {
@@ -71,7 +71,7 @@ pub(super) async fn create(
     mutator
         .accept(
             Mutation::CreateEnvironment {
-                application: ApplicationId::parse(id)?,
+                application,
                 name: EnvironmentName::parse(request.name)?,
                 source,
             },
@@ -95,9 +95,9 @@ pub(super) async fn create(
 )]
 pub(super) async fn get(
     State(state): State<ApiState>,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
 ) -> Result<impl IntoResponse, ApiError> {
-    Ok(ok(state.environment(&EnvironmentId::parse(id)?).await?))
+    Ok(ok(state.environment(&id).await?))
 }
 
 /// Returns an environment's desired and observed state.
@@ -115,13 +115,10 @@ pub(super) async fn get(
 pub(super) async fn detail(
     State(state): State<ApiState>,
     Extension(identity): Extension<Identity>,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
 ) -> Result<impl IntoResponse, ApiError> {
     Ok(ok(state
-        .environment_detail(
-            &EnvironmentId::parse(id)?,
-            &identity.grants.app_scope(AppPermission::Read),
-        )
+        .environment_detail(&id, &identity.grants.app_scope(AppPermission::Read))
         .await?))
 }
 
@@ -139,11 +136,9 @@ pub(super) async fn detail(
 )]
 pub(super) async fn status(
     State(state): State<ApiState>,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
 ) -> Result<impl IntoResponse, ApiError> {
-    Ok(ok(state
-        .environment_status(&EnvironmentId::parse(id)?)
-        .await?))
+    Ok(ok(state.environment_status(&id).await?))
 }
 
 /// Renames an environment.
@@ -159,13 +154,13 @@ pub(super) async fn status(
 pub(super) async fn rename(
     mutator: Mutator,
     ApiQuery(query): ApiQuery<ForceQuery>,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
     ApiJson(request): ApiJson<EnvironmentRequest>,
 ) -> Result<Response, ApiError> {
     mutator
         .accept(
             Mutation::RenameEnvironment {
-                id: EnvironmentId::parse(id)?,
+                id,
                 name: EnvironmentName::parse(request.name)?,
             },
             request.expected_generation,
@@ -192,13 +187,13 @@ pub(super) async fn rename(
 pub(super) async fn branch(
     mutator: Mutator,
     ApiQuery(query): ApiQuery<ForceQuery>,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
     ApiJson(request): ApiJson<EnvironmentBranchRequest>,
 ) -> Result<Response, ApiError> {
     mutator
         .accept(
             Mutation::SetBranch {
-                id: EnvironmentId::parse(id)?,
+                id,
                 branch: tracked_branch(request.branch, request.commit)?,
             },
             request.expected_generation,
@@ -222,11 +217,11 @@ pub(super) async fn branch(
     ApiErrors<400, 404, 409, 415, 500, 503>))]
 pub(super) async fn sync(
     mutator: Mutator,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
     ApiJson(request): ApiJson<EnvironmentSyncRequest>,
 ) -> Result<Response, ApiError> {
     let mutation = Mutation::SetSync {
-        id: EnvironmentId::parse(id)?,
+        id,
         enabled: request.enabled,
     };
     mutator.accept(mutation, None, false).await
@@ -248,11 +243,11 @@ pub(super) async fn sync(
     ApiErrors<400, 403, 404, 409, 415, 500, 503>))]
 pub(super) async fn telemetry(
     mutator: Mutator,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
     ApiJson(request): ApiJson<EnvironmentTelemetryRequest>,
 ) -> Result<Response, ApiError> {
     let mutation = Mutation::SetTelemetry {
-        id: EnvironmentId::parse(id)?,
+        id,
         granted: request.granted,
     };
     mutator.accept(mutation, None, false).await
@@ -276,13 +271,13 @@ pub(super) async fn telemetry(
 pub(super) async fn source(
     mutator: Mutator,
     ApiQuery(query): ApiQuery<ForceQuery>,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
     ApiJson(request): ApiJson<EnvironmentSourceRequest>,
 ) -> Result<Response, ApiError> {
     mutator
         .accept(
             Mutation::Promotion(PromotionMutation::SetSource {
-                id: EnvironmentId::parse(id)?,
+                id,
                 promote_from: request.promote_from.map(EnvironmentId::parse).transpose()?,
             }),
             request.expected_generation,
@@ -352,12 +347,12 @@ fn selection(request: &PromoteRequest) -> Result<PromotionSelection, ApiError> {
 pub(super) async fn promote(
     mutator: Mutator,
     ApiQuery(query): ApiQuery<ForceQuery>,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
     ApiJson(request): ApiJson<PromoteRequest>,
 ) -> Result<Response, ApiError> {
     mutator
         .promote(
-            id,
+            &id,
             || selection(&request),
             request.expected_generation,
             query.force,
@@ -381,12 +376,10 @@ pub(super) async fn promote(
     ApiErrors<400, 404, 409, 415, 422, 500, 502, 503>))]
 pub(super) async fn plan_promotion(
     State(state): State<ApiState>,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
     ApiJson(request): ApiJson<PromoteRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
-    Ok(ok(state
-        .plan_release(&EnvironmentId::parse(id)?, &selection(&request)?)
-        .await?))
+    Ok(ok(state.plan_release(&id, &selection(&request)?).await?))
 }
 
 /// Deletes an environment's services and networks, retaining its volumes.
@@ -400,14 +393,12 @@ pub(super) async fn plan_promotion(
 )]
 pub(super) async fn delete(
     mutator: Mutator,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
     ApiQuery(query): ApiQuery<GenerationQuery>,
 ) -> Result<Response, ApiError> {
     mutator
         .accept(
-            Mutation::Delete {
-                id: EnvironmentId::parse(id)?,
-            },
+            Mutation::Delete { id },
             query.expected_generation,
             query.force,
         )
@@ -427,14 +418,12 @@ pub(super) async fn delete(
     ApiErrors<400, 404, 409, 500, 503>))]
 pub(super) async fn reconcile(
     mutator: Mutator,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
     ApiQuery(query): ApiQuery<GenerationQuery>,
 ) -> Result<Response, ApiError> {
     mutator
         .accept(
-            Mutation::Reconcile {
-                id: EnvironmentId::parse(id)?,
-            },
+            Mutation::Reconcile { id },
             query.expected_generation,
             query.force,
         )
@@ -457,14 +446,12 @@ pub(super) async fn reconcile(
     ApiErrors<400, 404, 409, 500, 503>))]
 pub(super) async fn stop(
     mutator: Mutator,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
     ApiQuery(query): ApiQuery<GenerationQuery>,
 ) -> Result<Response, ApiError> {
     mutator
         .accept(
-            Mutation::Stop {
-                id: EnvironmentId::parse(id)?,
-            },
+            Mutation::Stop { id },
             query.expected_generation,
             query.force,
         )
@@ -484,7 +471,7 @@ pub(super) async fn stop(
     ApiErrors<400, 404, 409, 500, 503>))]
 pub(super) async fn start(
     mutator: Mutator,
-    id: ApiPath<String>,
+    id: ApiPath<EnvironmentId>,
     query: ApiQuery<GenerationQuery>,
 ) -> Result<Response, ApiError> {
     reconcile(mutator, id, query).await
@@ -506,11 +493,11 @@ pub(super) async fn start(
     ApiErrors<400, 404, 409, 415, 500, 502, 503>))]
 pub(super) async fn restore(
     mutator: Mutator,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
     ApiJson(request): ApiJson<RestoreRequest>,
 ) -> Result<Response, ApiError> {
     mutator
-        .restore(id, |id| Restore::Environment {
+        .restore(Restore::Environment {
             id,
             deployment: request.deployment,
         })

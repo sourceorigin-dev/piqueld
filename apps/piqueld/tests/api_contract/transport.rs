@@ -714,3 +714,52 @@ async fn invalid_path_parameters_return_correlated_json_errors() {
         );
     }
 }
+
+/// A request with several faults is refused for the first of: its
+/// credentials, its path (an ID of the wrong form), its body, then its
+/// `Idempotency-Key`.
+#[tokio::test]
+async fn request_faults_are_refused_credentials_then_path_then_body() {
+    let temp = tempfile::tempdir().expect("the temporary directory is created");
+    let router = state(&temp).await.api_router(auth(&temp).await);
+    let restore = |token: Option<&str>, id: &str, content_type: &str| {
+        let mut request = Request::builder()
+            .method(Method::POST)
+            .uri(format!("/api/v1/environments/{id}/restore"))
+            .header("host", "localhost")
+            .header("content-type", content_type)
+            .header("idempotency-key", "first")
+            .header("idempotency-key", "second");
+        if let Some(token) = token {
+            request = request.header("authorization", format!("Bearer {token}"));
+        }
+        request
+            .body(Body::from(r#"{"deployment":"dep-00000001"}"#))
+            .expect("the request builds")
+    };
+    let token = admin_token();
+    for (request, status, code) in [
+        (
+            restore(None, "UPPERCASE", "text/plain"),
+            StatusCode::UNAUTHORIZED,
+            "authentication_required",
+        ),
+        (
+            restore(Some(&token), "UPPERCASE", "text/plain"),
+            StatusCode::BAD_REQUEST,
+            "environment_id_invalid",
+        ),
+        (
+            restore(Some(&token), "env-00000001", "text/plain"),
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "content_type_unsupported",
+        ),
+        (
+            restore(Some(&token), "env-00000001", "application/json"),
+            StatusCode::BAD_REQUEST,
+            "header_invalid",
+        ),
+    ] {
+        router.send(request).await.assert_error(status, code);
+    }
+}
