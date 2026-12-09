@@ -4,9 +4,12 @@ use std::collections::BTreeMap;
 
 use piqueld_core::planner::PlanRequest;
 use piqueld_core::resource::{ObservedApplication, ResolutionSet, ResolvedApplication};
-use piqueld_core::{ApiErrorCode, ApplicationId, Plan, parse_toml};
+use piqueld_core::{ApiErrorCode, Plan, parse_toml};
 
-use super::{environment, instance, observed, resolutions, resolve_all};
+use super::{
+    application_id, compile, environment, instance, observed, reconcile_plan, resolutions,
+    resolve_all,
+};
 
 #[test]
 fn jobs_reuse_their_service_container_under_a_distinct_identity() {
@@ -17,10 +20,8 @@ fn jobs_reuse_their_service_container_under_a_distinct_identity() {
         include_str!("../fixtures/manifests/prebuilt.toml")
     ))
     .expect("the toml parses")
-    .normalize(ApplicationId::parse("app-notes-01").expect("the application id is valid"));
-    let desired = app
-        .compile_application(&environment(), instance(), &resolutions())
-        .expect("the application compiles");
+    .normalize(application_id());
+    let desired = compile(&app);
     let (service, job) = (&desired.services[0], &desired.jobs[0]);
     assert!(job.has_valid_identity());
     assert_ne!(job.container.name, service.name);
@@ -84,7 +85,7 @@ fn jobs_add_their_environment_and_secrets_to_their_container_only() {
         include_str!("../fixtures/manifests/prebuilt.toml")
     ))
     .expect("the toml parses")
-    .normalize(ApplicationId::parse("app-notes-01").expect("the application id is valid"));
+    .normalize(application_id());
     let errors = app
         .compile_application(&environment(), instance(), &resolutions())
         .expect_err("the application is rejected");
@@ -130,7 +131,7 @@ fn jobs_add_their_environment_and_secrets_to_their_container_only() {
 fn migration(
     configure: impl FnOnce(&mut piqueld_core::manifest::Job),
 ) -> piqueld_core::NormalizedApplication {
-    let id = ApplicationId::parse("app-notes-01").expect("the application id is valid");
+    let id = application_id();
     let mut manifest = parse_toml(&format!(
         "{}[[spec.services]]\nname = \"db\"\n[spec.services.source]\n\
          type = \"image\"\nimage = \"ghcr.io/example/notes:1.4.0\"\n\
@@ -193,14 +194,7 @@ fn jobs_stop_their_own_service_after_dependencies_and_repair_keeps_it_stopped() 
 fn assert_job_stops_web(desired: &ResolvedApplication) {
     let job = &desired.jobs[0];
     let web = web(desired);
-    let plan_for = |observed: &ObservedApplication| {
-        Plan::from_request(
-            &PlanRequest::Reconcile {
-                desired: desired.clone(),
-            },
-            observed,
-        )
-    };
+    let plan_for = |observed: &ObservedApplication| reconcile_plan(desired, observed);
     let next = |observed: &ObservedApplication| {
         plan_for(observed)
             .next_job_preparation(desired, job, observed)

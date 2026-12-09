@@ -21,10 +21,14 @@ mod ownership;
 mod planning;
 mod resolution;
 
+fn application_id() -> ApplicationId {
+    ApplicationId::parse("app-notes-01").expect("the application id is valid")
+}
+
 fn application() -> piqueld_core::NormalizedApplication {
     parse_toml(include_str!("../fixtures/manifests/prebuilt.toml"))
         .expect("the toml parses")
-        .normalize(ApplicationId::parse("app-notes-01").expect("the application id is valid"))
+        .normalize(application_id())
 }
 
 fn environment() -> EnvironmentId {
@@ -129,6 +133,12 @@ fn labels_for(instance: &InstanceId, application: &EnvironmentId) -> BTreeMap<St
         ("io.piqueld.application".into(), application.to_string()),
         ("io.piqueld.spec-hash".into(), digest()),
     ])
+}
+
+/// Compiles `app` for the fixture environment with the fixture's resolutions.
+fn compile(app: &piqueld_core::NormalizedApplication) -> ResolvedApplication {
+    app.compile_application(&environment(), instance(), &resolutions())
+        .expect("the application compiles")
 }
 
 fn reconcile_plan(desired: &ResolvedApplication, observed: &ObservedApplication) -> Plan {
