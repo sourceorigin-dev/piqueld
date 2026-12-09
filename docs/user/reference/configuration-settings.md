@@ -132,7 +132,7 @@ The Git checkouts deployments read manifests from and build sources in, under `<
 
 Type: integer of at least 1. Default: `4294967296` (4 GiB).
 
-The most bytes all checkouts, history and working tree, may take at once. A checkout waits until it fits beside the others, and one larger than this, or a local snapshot that would be, is refused.
+The most bytes the checkouts held at once may take, history and working tree. Clones still downloading aren't counted, so checkouts can take up to twice this. A checkout waits until it fits beside the others, and one larger than this, or a local snapshot that would be, is refused.
 
 ## `[dns]` table
 
@@ -558,13 +558,13 @@ Days events not tied to an application, such as those about shared infrastructur
 
 Type: integer. Default: `90`.
 
-Days each environment's deployment history is kept; `0` keeps it forever. A deployment is removed once it is older than this and beyond the newest `deployments_per_environment`, never while its environment still needs it.
+Days each environment's deployment history is kept; `0` keeps it forever. A deployment is removed once it is older than this and beyond the newest `deployments_per_environment`, never while its environment still needs it. A preview keeps only its current, latest and latest successful deployments, and drops the others an hour after they finish.
 
 ### `settings.retention.deployments_per_environment`
 
 Type: integer. Default: `50`.
 
-Deployments each environment keeps however old they are; `0` keeps every deployment, release and build record, as for `deployment_days`.
+Deployments each environment keeps however old they are, previews excepted; `0` keeps every deployment, release and build record, as for `deployment_days`.
 
 ### `settings.retention.event_days`
 

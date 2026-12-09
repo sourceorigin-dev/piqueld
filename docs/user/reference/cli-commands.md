@@ -1063,7 +1063,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `-y, --yes`: Skip the confirmation prompt.
 
@@ -1113,7 +1113,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1143,7 +1143,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1167,7 +1167,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1189,7 +1189,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1231,7 +1231,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1255,7 +1255,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1283,7 +1283,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1305,7 +1305,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1327,7 +1327,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1350,7 +1350,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1372,7 +1372,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1408,7 +1408,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1432,7 +1432,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1456,7 +1456,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1480,7 +1480,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1504,7 +1504,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1527,7 +1527,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1553,7 +1553,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1576,7 +1576,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1616,7 +1616,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1639,7 +1639,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1693,7 +1693,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1717,7 +1717,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1764,7 +1764,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1793,7 +1793,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1818,7 +1818,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1840,7 +1840,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1862,7 +1862,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1884,7 +1884,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1906,7 +1906,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1928,7 +1928,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1950,7 +1950,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1972,7 +1972,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -1994,7 +1994,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2017,7 +2017,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2069,7 +2069,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2095,7 +2095,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2131,7 +2131,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2154,7 +2154,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2208,7 +2208,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2232,7 +2232,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2260,7 +2260,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2284,7 +2284,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2305,7 +2305,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2344,7 +2344,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2375,7 +2375,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2396,7 +2396,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2445,7 +2445,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2468,7 +2468,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2520,7 +2520,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2543,7 +2543,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2582,7 +2582,7 @@ Options:
 
 - `--env <ENV>`: Change the variable's value in this environment instead of its default. The environment must exist.
 - `--previews`: Change the variable's value in every preview, `[spec.previews.variables]`, instead of its default.
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2608,7 +2608,7 @@ Options:
 
 - `--env <ENV>`: Change the variable's value in this environment instead of its default. The environment must exist.
 - `--previews`: Change the variable's value in every preview, `[spec.previews.variables]`, instead of its default.
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2650,7 +2650,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2679,7 +2679,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2700,7 +2700,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2721,7 +2721,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2747,7 +2747,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2770,7 +2770,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2937,7 +2937,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -2967,7 +2967,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -3111,7 +3111,7 @@ Options:
 
 Save a TOML manifest, creating or replacing the application it names.
 
-Without `--deploy`, it only saves the manifest. With it, it also deploys every environment that builds, and waits for each deployment.
+Without `--deploy`, it only saves the manifest. With it, it also deploys each environment the manifest declares that isn't promoted from another, or the application's only environment when it declares none, and waits for each deployment.
 
 Once confirmed, saving deletes the environments whose `[spec.environments.<name>]` block the file removes, such as a renamed one, with their secrets and history, detaching their volumes; this needs `apps:delete`. A file with no blocks left deletes none, and environments the saved manifest doesn't declare keep running.
 
@@ -3121,7 +3121,7 @@ piquelctl app apply [OPTIONS] --file <PATH>
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--file <PATH>`: Manifest file: UTF-8 TOML of at most 2 MiB. Required.
 - `--expected-generation <GENERATION>`: Fail unless the application is at this generation; `0` requires that it doesn't exist.
@@ -3272,7 +3272,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -3519,7 +3519,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
@@ -3546,7 +3546,7 @@ Arguments:
 
 Options:
 
-- `--deploy`: Also deploy the saved configuration to each declared environment that isn't promoted from another.
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
