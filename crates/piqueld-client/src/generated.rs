@@ -332,9 +332,9 @@ impl Client {
     Sends a `POST` request to `/api/v1/applications/apply`
 
     Arguments:
-    - `delete_environments`: Comma-separated names of environments the manifest no longer declares,
-    to delete with their secrets and deployment history, detaching their
-    volumes; omission keeps them running.
+    - `delete_environments`: Comma-separated names of environments whose block the saved manifest
+    has and this one removes, to delete with their secrets and deployment
+    history, detaching their volumes; omission keeps them running.
     - `deploy`: Deploy the saved configuration to the application's only environment or,
     when its manifest declares environments, every declared one not promoted
     from another; omission saves only.

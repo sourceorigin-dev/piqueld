@@ -438,8 +438,8 @@ impl EditFlags {
                 "application {name:?} has no edits; it matches its repository manifest"
             ));
         }
-        let delete_environments = current.undeclared_by(repository.spec()).unwrap_or_default();
-        let deleting = console.deleting_undeclared(&delete_environments)?;
+        let delete_environments = current.removed_by(repository.spec());
+        let deleting = console.deleting_removed(&delete_environments)?;
         console
             .confirm(
                 self.yes,

@@ -20,8 +20,8 @@ pub enum Mutation {
         expected_application_id: Option<ApplicationId>,
         /// Whether to create a deployment of the only environment after saving.
         deploy: bool,
-        /// Environments the saved manifest no longer declares, whose deletion
-        /// the caller confirmed.
+        /// Environments whose block the saved manifest has and `application`
+        /// removes, whose deletion the caller confirmed.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         delete_environments: Vec<EnvironmentName>,
     },
@@ -577,8 +577,8 @@ impl Mutation {
         Self::save_deleting(manifest, expected_application_id, deploy, Vec::new())
     }
 
-    /// [`Self::save`], also deleting `delete_environments`, which the
-    /// manifest must no longer declare.
+    /// [`Self::save`], also deleting `delete_environments`, whose block the
+    /// saved manifest must have and `manifest` remove.
     /// # Panics
     /// Panics if the built-in placeholder ID is invalid.
     #[must_use]

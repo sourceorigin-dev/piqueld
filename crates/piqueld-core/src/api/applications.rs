@@ -52,8 +52,7 @@ pub struct ApplicationView {
     pub previews: Vec<EnvironmentView>,
     /// How the environments differ from the ones the saved manifest
     /// declares: changes waiting for its next save or fetch, and
-    /// environments it no longer declares, kept until a confirmed save or
-    /// `env delete` deletes them.
+    /// environments it no longer declares, kept until deleted explicitly.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub drift: Vec<crate::manifest::EnvironmentChange>,
     /// The last time sync listed its repository's branches; absent until it
@@ -89,21 +88,12 @@ impl ApplicationView {
             })
     }
 
-    /// The environments saving `manifest` would leave undeclared, which the
-    /// save deletes only when it names them.
-    ///
-    /// # Errors
-    ///
-    /// Returns the errors of [`crate::manifest::ApplicationSpec::declared_environments_since`].
-    pub fn undeclared_by(
-        &self,
-        manifest: &crate::manifest::ApplicationSpec,
-    ) -> Result<Vec<EnvironmentName>, crate::manifest::ValidationErrors> {
-        let declarations = manifest.declared_environments_since(Some(self.application.spec()))?;
-        Ok(crate::manifest::EnvironmentChange::undeclared(
-            &declarations,
-            &self.environments,
-        ))
+    /// The environments saving `manifest` deletes once the save confirms it:
+    /// the live ones whose block the saved manifest has and `manifest`
+    /// removes (see [`crate::manifest::ApplicationSpec::removed_environments`]).
+    #[must_use]
+    pub fn removed_by(&self, manifest: &crate::manifest::ApplicationSpec) -> Vec<EnvironmentName> {
+        manifest.removed_environments(self.application.spec(), &self.environments)
     }
 
     /// Selects the environment runtime commands use when none is named: the
@@ -336,8 +326,8 @@ pub struct SavedApplication {
     /// application's only one, or each declared environment that builds.
     #[serde(default)]
     pub operation_ids: Vec<String>,
-    /// Deletion of each environment the save confirmed deleting, which its
-    /// manifest no longer declares.
+    /// Deletion of each environment the save confirmed deleting, whose block
+    /// its manifest removes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deletions: Vec<AcceptedOperation>,
 }

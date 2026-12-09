@@ -334,7 +334,7 @@ fn changes_create_resource_and_report_what_the_manifest_dropped() {
             "staging: follows pushes",
             "production: deploys from releases promoted from staging instead of branch main",
             "qa: created, deploys from branch main",
-            "old: no longer declared; deleted when a save of the manifest confirms it",
+            "old: no longer declared; kept until deleted with `piquelctl env delete`",
         ]
     );
     assert_eq!(

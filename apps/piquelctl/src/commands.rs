@@ -528,7 +528,7 @@ impl ManifestArgs {
 impl ApplyArgs {
     /// Saves a TOML manifest, optionally deploying it:
     /// 1. Reads the manifest and finds any existing application with the same name.
-    /// 2. Confirms, naming the environments the manifest no longer declares,
+    /// 2. Confirms, naming the environments whose block the manifest removes,
     ///    which the save deletes, then saves with preconditions: the expected
     ///    generation (defaulting to the current one, or `0` for a new
     ///    application) and the existing ID, unless `--force`.
@@ -542,19 +542,18 @@ impl ApplyArgs {
         let generation = current.as_ref().map_or(0, |app| app.generation);
         let id = current.as_ref().map(|app| app.id.as_str());
         let delete_environments = match &current {
-            Some(app) if !template.spec().environments.is_empty() => client
+            Some(app) => client
                 .application(app.id.as_str())
                 .await?
-                .undeclared_by(template.spec())
-                .unwrap_or_default(),
-            _ => Vec::new(),
+                .removed_by(template.spec()),
+            None => Vec::new(),
         };
         let action = if self.deployment.deploy {
             "Save and deploy"
         } else {
             "Save"
         };
-        let deleting = console.deleting_undeclared(&delete_environments)?;
+        let deleting = console.deleting_removed(&delete_environments)?;
         console
             .confirm(
                 self.yes,
@@ -580,19 +579,16 @@ impl ApplyArgs {
 }
 
 impl Console {
-    /// Warns that a save deletes `environments`, which its manifest no longer
-    /// declares, and what goes with them, and returns the sentence its
+    /// Warns that a save deletes `environments`, whose block its manifest
+    /// removes, and what goes with them, and returns the sentence its
     /// confirmation adds, empty without any.
-    pub(crate) fn deleting_undeclared(
-        &mut self,
-        environments: &[EnvironmentName],
-    ) -> Result<String> {
+    pub(crate) fn deleting_removed(&mut self, environments: &[EnvironmentName]) -> Result<String> {
         if environments.is_empty() {
             return Ok(String::new());
         }
         let names = join_or(environments, "");
         self.info(format_args!(
-            "the manifest no longer declares {names}: saving it deletes them with their services, secrets, including generated ones, and deployment history; their volumes are detached and kept"
+            "the manifest removes the blocks of {names}: saving it deletes them with their services, secrets, including generated ones, and deployment history; their volumes are detached and kept"
         ))?;
         Ok(format!(" It deletes environments {names}."))
     }

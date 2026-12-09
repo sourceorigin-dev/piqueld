@@ -455,8 +455,13 @@ impl Store {
                     expected_application_id.as_ref(),
                 )?);
                 let mut saved = Self::save_configuration_on(tx, &application, expected).await?;
-                saved.deletions =
-                    Self::delete_undeclared_on(tx, &application, delete_environments).await?;
+                saved.deletions = Self::delete_removed_on(
+                    tx,
+                    current.as_ref().map(|current| &current.application),
+                    &application,
+                    delete_environments,
+                )
+                .await?;
                 Self::deploy_saved(tx, application.id(), &mut saved, deploy).await?;
                 Ok(Accepted {
                     changed: true,

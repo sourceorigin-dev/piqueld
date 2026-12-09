@@ -2,8 +2,8 @@
 use super::{Escaped, HumanWriter};
 use crate::support::join_or;
 use piqueld_client::{
-    ActionReason, ActionRisk, ApplicationView, DeploymentOrigin, EnvironmentChange,
-    EnvironmentSource, EnvironmentView, LocalSnapshot, ManifestChange, PlanView,
+    AcceptedOperation, ActionReason, ActionRisk, ApplicationView, DeploymentOrigin,
+    EnvironmentChange, EnvironmentSource, EnvironmentView, LocalSnapshot, ManifestChange, PlanView,
     ReleaseAvailability, ReleasePlan, ReleaseView, ResolvedSource, RouteUrl, SecretProblem,
     ServiceImage, UrlState, VariableValue,
     observability::Timestamp,
@@ -509,16 +509,29 @@ impl HumanWriter<'_> {
     }
 
     /// Renders how the manifest's declarations change environments, one per
-    /// line: `+` creates one, `-` one it no longer declares, which a confirmed
-    /// save deletes, and `~` changes one.
+    /// line: `+` creates one, `-` deletes one whose block it removes once the
+    /// save confirms it, `!` reports one it doesn't declare, and `~` changes
+    /// one.
     fn environment_changes(&mut self, changes: &[EnvironmentChange]) -> io::Result<()> {
         for change in changes {
             let marker = match change {
                 EnvironmentChange::Create { .. } => '+',
-                EnvironmentChange::Undeclared { .. } => '-',
+                EnvironmentChange::Delete { .. } => '-',
+                EnvironmentChange::Undeclared { .. } => '!',
                 EnvironmentChange::Source { .. } | EnvironmentChange::Sync { .. } => '~',
             };
             self.change(marker, change.environment().as_str(), &change.summary())?;
+        }
+        Ok(())
+    }
+
+    /// Lists the environment deletions a save accepted, one per line.
+    fn deletions(&mut self, deletions: &[AcceptedOperation]) -> io::Result<()> {
+        for deletion in deletions {
+            self.line(format_args!(
+                "Accepted deletion {} of environment {}",
+                deletion.operation_id, deletion.environment_id
+            ))?;
         }
         Ok(())
     }

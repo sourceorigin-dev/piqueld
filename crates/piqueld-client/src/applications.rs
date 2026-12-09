@@ -32,9 +32,9 @@ pub struct ApplyOptions {
     pub force: bool,
     /// Create a deployment in the same transaction; otherwise save only.
     pub deploy: bool,
-    /// Environments the manifest no longer declares, to delete: see
-    /// [`ApplicationView::undeclared_by`]. Others it no longer declares keep
-    /// running.
+    /// Environments whose block the manifest removes, to delete: see
+    /// [`ApplicationView::removed_by`]. Others whose block it removes keep
+    /// running, no longer declared.
     pub delete_environments: Vec<EnvironmentName>,
 }
 

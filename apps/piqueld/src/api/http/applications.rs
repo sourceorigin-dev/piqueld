@@ -138,9 +138,9 @@ pub(super) struct ApplyQuery {
     /// when its manifest declares environments, every declared one not promoted
     /// from another; omission saves only.
     deploy: bool,
-    /// Comma-separated names of environments the manifest no longer declares,
-    /// to delete with their secrets and deployment history, detaching their
-    /// volumes; omission keeps them running.
+    /// Comma-separated names of environments whose block the saved manifest
+    /// has and this one removes, to delete with their secrets and deployment
+    /// history, detaching their volumes; omission keeps them running.
     delete_environments: Option<String>,
 }
 

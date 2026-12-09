@@ -120,7 +120,7 @@ when the complete normalized manifest is needed.
 | GET | `/api/v1/applications?name=…` | Paginated application summaries (up to 100 per page), each environment with its `status` and `latest_operation`; `name` returns only the application with exactly that name |
 | GET | `/api/v1/applications/{id}` | Full latest accepted application intent and its environments, with `drift`: how they differ from the environments the saved manifest [declares](manifest.md#declared-environments) |
 | POST | `/api/v1/applications/plan` | Plan a manifest without pulling images; `environment=ID` selects the environment to compare with |
-| POST | `/api/v1/applications/apply` | Save configuration by name, converging the environments it [declares](manifest.md#declared-environments); `?deploy=true` also deploys its only environment, or every declared one that builds (`operation_ids`); `?delete_environments=a,b` deletes those it no longer declares (`deletions`) |
+| POST | `/api/v1/applications/apply` | Save configuration by name, converging the environments it [declares](manifest.md#declared-environments); `?deploy=true` also deploys its only environment, or every declared one that builds (`operation_ids`); `?delete_environments=a,b` deletes those whose block it removes (`deletions`) |
 | DELETE | `/api/v1/applications/{id}` | Request deletion of every environment and preview; no body. `environments=a,b` must name every environment when there are several |
 | POST | `/api/v1/applications/{id}/environments` | Add an environment: `{ "name": "staging", "branch": "main", "commit": null, "expected_generation": 3 }`; `branch` defaults to the one `spec.manifest` names and requires a repository-backed application. `"promote_from": "env-..."` instead creates a promoted environment; it excludes `branch` and `commit` (400 `source_invalid`). A `commit` without `branch` is 400 `revision_invalid`. 409 `environment_declared` for a name the saved manifest declares |
 | PUT | `/api/v1/environments/{id}/branch` | Follow another branch, or pin or unpin a commit, without redeploying: `{ "branch": "release", "commit": null, "expected_generation": 3 }`; 409 `environment_promoted` for a promoted environment |
@@ -346,13 +346,17 @@ current unless the environment's configuration renders the changed name
 and empty `operation_ids`). With `?deploy=true`, apply atomically saves and
 deploys, returning 202 with one ID per deployed environment in `operation_ids`
 (`operation_id` is the first). Saving during deletion is rejected.
-`?delete_environments=a,b` confirms deleting those environments, which the
-saved manifest must no longer declare: apply then requests their deletion in
-the same transaction, needs `apps:delete` too, and lists each deletion in
-`deletions` as an `AcceptedOperation`. A name the manifest declares fails with
-409 `environment_declared`, and a name that isn't an environment it no longer
-declares with `environment_unknown`. Environments it no longer declares that
-the request doesn't name keep running.
+`?delete_environments=a,b` confirms deleting those environments, whose
+`[spec.environments.<name>]` block the saved manifest must have and the new
+one remove: apply then requests their deletion in the same transaction, needs
+`apps:delete` too, and lists each deletion in `deletions` as an
+`AcceptedOperation`. A name the new manifest declares fails with 409
+`environment_declared`, and any other name whose block it doesn't remove,
+including environments the saved manifest doesn't declare, with 422
+`environment_unknown`. Environments whose block it removes that the request
+doesn't name keep running, no longer declared. A deleted environment's route
+hostnames pass to the environment of the same application that now renders
+them, and its routes leave what the gateway serves in the same transaction.
 
 Deploy captures exactly the inspected saved revision, returning 202 with
 `AcceptedOperation`. The saved manifest is rendered for the environment when
@@ -586,8 +590,10 @@ plan, each service's effective rollout order (`derived` or `explicit`) and
 monitor window, and `variables`: the value of every reference in scope for the
 selected environment. The manifest is rendered for that environment; a missing
 value fails with 422. `environments` lists how saving the manifest would change
-the application's environments: `create`, `source` and `sync` changes, and
-`undeclared` environments it no longer declares (see
+the application's environments: `create`, `source` and `sync` changes,
+`delete` for environments whose block it removes, which a save deletes once
+`?delete_environments` names them, and `undeclared` environments it doesn't
+declare (see
 [declared environments](manifest.md#declared-environments)). A `start-first` order set on a service with a writable volume adds
 a non-blocking `rollout_start_first_writable_volume` warning to the plan. Each job
 appears as a `run_job` action where the deployment runs it, and a job that

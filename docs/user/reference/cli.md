@@ -106,13 +106,14 @@ block does: `env create`, `env rename` (to or from a declared name) and
 (remove the block to delete one, rename the block to rename one). When the block sets `branch`, `commit`, `promote_from` or
 `sync`, `env source`, `env branch` and `env sync` refuse it too; change the
 manifest instead. `app plan` lists, under `Environments:`, what saving a manifest would
-create (`+`), change (`~`), or delete because it no longer declares them
-(`-`). `app apply` and `app repository reset` name the environments they
+create (`+`), change (`~`), or delete because it removes their block (`-`),
+and environments the saved manifest doesn't declare (`!`), which no save
+deletes. `app apply` and `app repository reset` name the environments they
 delete in their confirmation, and `--yes` confirms deleting them: their
 services, secrets and deployment history go, and their volumes are detached.
-`app show` lists how the environments differ from the saved manifest,
-including environments it no longer declares, which keep running until a
-confirmed save or `env delete`. `app apply --deploy`
+Both report each deletion they started. `app show` lists how the
+environments differ from the saved manifest, including environments it
+doesn't declare, which keep running until `env delete`. `app apply --deploy`
 deploys every declared environment that builds and waits for each; promoted
 ones wait for `env promote`.
 

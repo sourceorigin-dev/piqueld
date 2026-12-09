@@ -76,6 +76,15 @@ pub enum EnvironmentError {
         /// The name no environment has.
         environment: String,
     },
+    /// A save named an environment to delete whose block the saved manifest
+    /// doesn't have, so the save doesn't remove it.
+    #[error(
+        "the saved manifest has no [spec.environments.{environment}] block, so saving can't delete {environment}; delete it with `piquelctl env delete`"
+    )]
+    NotRemoved {
+        /// The environment.
+        environment: EnvironmentName,
+    },
 }
 
 /// What [`Store::write_source_on`] did to an environment's source.

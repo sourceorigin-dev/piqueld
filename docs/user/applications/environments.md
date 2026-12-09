@@ -89,8 +89,8 @@ save a manifest file.
 A declared environment can't be created, renamed or deleted with `piquelctl
 env` or the dashboard: change the manifest instead.
 
-Removing a block deletes its environment when you save the manifest, after
-you confirm. Deleting it removes its services, secrets, including generated
+Removing a block, or every block, deletes its environment when you save the
+manifest, after you confirm. Deleting it removes its services, secrets, including generated
 ones, and deployment history. Its volumes are
 [detached](volumes-and-files.md#what-happens-to-volume-data), with their data.
 
@@ -101,7 +101,7 @@ ones, and deployment history. Its volumes are
    ```console
    $ piquelctl app plan --file blog.toml
    Environments:
-     - qa   no longer declared; deleted when a save of the manifest confirms it
+     - qa   block removed; deleted once the save confirms it
    ```
 
 3. Save the manifest. `app apply` names the environments it deletes and asks
@@ -111,11 +111,15 @@ ones, and deployment history. Its volumes are
    piquelctl app apply --file blog.toml
    ```
 
-Deleting environments this way needs `apps:delete`. A push to the manifest's
-branch never deletes an environment: one it no longer declares keeps running,
-and `piquelctl app show` and the application's **Overview** tab list it as
-no longer declared, until a confirmed save or `piquelctl env delete` deletes
-it.
+Deleting environments this way needs `apps:delete`. A save only deletes an
+environment whose block the saved manifest has. An environment it doesn't
+declare, such as one created with `env create`, keeps running, and `app plan`
+marks it with a `!`.
+
+A push to the manifest's branch never deletes an environment: one whose block
+it removes keeps running, and `piquelctl app show` and the application's
+**Overview** tab list it as no longer declared. Delete it with
+[`piquelctl env delete`](#delete-an-environment) or the dashboard.
 
 A block also sets where its environment deploys from:
 

@@ -765,3 +765,60 @@ async fn route_statuses_are_limited_to_readable_applications() {
     let none = store.readable_routes(&Scope::NONE, statuses).await;
     assert_eq!(hostnames(none.expect("none is present")), [] as [String; 0]);
 }
+
+/// Saving a manifest that renames a block whose route has a fixed hostname,
+/// confirming the old environment's deletion, hands the hostname to the new
+/// environment: the old one's route leaves what the gateway serves in the
+/// same transaction.
+#[tokio::test]
+async fn a_confirmed_deletion_hands_its_hostnames_to_the_new_environment() {
+    let (_directory, store) = Store::temporary().await;
+    let declared = |environment: &str| {
+        template(
+            "shop",
+            &format!(
+                "[spec.environments.{environment}]\n[[spec.services]]\nname='web'\n[spec.services.source]\ntype='image'\nimage='nginx:alpine'\n[[spec.routes]]\nhostname='shop.example.com'\nservice='web'\nport=80"
+            ),
+        )
+    };
+    let saved = store.save_template(declared("production"), false).await;
+    let production = store.saved_production(&saved).await;
+    let routed = app("shop", Some("shop.example.com"));
+    store
+        .stage_routes(&production, &routed.spec().routes, true, None)
+        .await
+        .expect("stage routes succeeds");
+    let served = store.served_table().await.expect("served table succeeds");
+    store
+        .acknowledge_routes(&served)
+        .await
+        .expect("acknowledge routes succeeds");
+
+    let rename = Mutation::save_deleting(
+        declared("live"),
+        Some(saved.application_id.clone()),
+        false,
+        vec![piqueld_core::EnvironmentName::parse("production").expect("the name parses")],
+    );
+    store.force(rename).await.expect("force succeeds");
+    let live = store
+        .environments(&saved.application_id)
+        .await
+        .expect("environments succeeds")
+        .into_iter()
+        .find(|environment| environment.name.as_str() == "live")
+        .expect("the renamed environment exists");
+    let owner = sqlx::query_scalar!(
+        "SELECT environment_id FROM hostname_reservations WHERE hostname='shop.example.com'"
+    )
+    .fetch_one(&store.pool)
+    .await
+    .expect("the hostname is reserved");
+    assert_eq!(owner, live.id.as_str());
+    let served = store.served_table().await.expect("served table succeeds");
+    assert_eq!(served[&production], []);
+    store
+        .acknowledge_routes(&served)
+        .await
+        .expect("the old environment's withdrawal is acknowledged");
+}

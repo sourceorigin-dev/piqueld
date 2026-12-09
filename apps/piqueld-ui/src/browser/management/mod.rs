@@ -552,8 +552,9 @@ impl EditorContext {
     }
 
     /// Saves the manifest last read from the repository again, after
-    /// confirmation, discarding the edits made since and deleting the
-    /// environments it no longer declares; deploying stays explicit.
+    /// confirmation, discarding the edits made since and, for an account that
+    /// may delete them, deleting the environments whose block it removes;
+    /// deploying stays explicit.
     fn reset_edits(self) {
         let saved = self.saved.get_untracked();
         let Some(repository) = saved.repository.clone() else {
@@ -567,20 +568,25 @@ impl EditorContext {
             expected_generation: Some(saved.generation),
             expected_application_id: Some(saved.application.id().clone()),
         };
-        let options = ApplyOptions {
-            delete_environments: saved.undeclared_by(repository.spec()).unwrap_or_default(),
-            ..ApplyOptions::default()
-        };
-        let deleting = match options.delete_environments.as_slice() {
-            [] => String::new(),
-            names => format!(
-                " The repository's manifest no longer declares {}, so saving it deletes them with their services, secrets, including generated ones, and deployment history. Their volumes are detached and kept with their data.",
-                names
-                    .iter()
-                    .map(EnvironmentName::as_str)
-                    .collect::<Vec<_>>()
-                    .join(", ")
+        let removed = saved.removed_by(repository.spec());
+        let names = removed
+            .iter()
+            .map(EnvironmentName::as_str)
+            .collect::<Vec<_>>()
+            .join(", ");
+        let deletes = self.can(AppPermission::Delete);
+        let deleting = match (removed.is_empty(), deletes) {
+            (true, _) => String::new(),
+            (false, true) => format!(
+                " The repository's manifest removes the blocks of {names}, so saving it deletes them with their services, secrets, including generated ones, and deployment history. Their volumes are detached and kept with their data."
             ),
+            (false, false) => format!(
+                " The repository's manifest removes the blocks of {names}. Deleting them needs the apps:delete permission, so they keep running, no longer declared."
+            ),
+        };
+        let options = ApplyOptions {
+            delete_environments: if deletes { removed } else { Vec::new() },
+            ..ApplyOptions::default()
         };
         super::confirm(
             "Reset to repository",

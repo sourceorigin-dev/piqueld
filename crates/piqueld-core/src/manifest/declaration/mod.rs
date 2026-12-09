@@ -5,10 +5,9 @@
 //! and where it deploys from. A manifest that declares environments is the
 //! source of truth for which environments exist and how each is sourced:
 //! saving it, or fetching it from the branch `spec.manifest` names, creates the
-//! missing ones and changes the sources of the others. Nothing is deployed, and
-//! nothing is ever deleted: environments it no longer declares are reported
-//! until deleted explicitly. A manifest that declares none leaves environments
-//! to `piquelctl env`, as before.
+//! missing ones and changes the sources of the others. Nothing is deployed; a
+//! save deletes an environment whose block it removes only once confirmed, and
+//! others it doesn't declare are reported until deleted explicitly.
 
 use super::{ApplicationSpec, EnvironmentConfig, ValidationError, ValidationErrors};
 use crate::api::EnvironmentView;
@@ -94,6 +93,28 @@ impl ApplicationSpec {
     /// itself.
     pub fn declared_environments(&self) -> Result<Vec<Declaration>, ValidationErrors> {
         self.declared_environments_since(None)
+    }
+
+    /// The live `environments` (never previews) whose block `saved` has and
+    /// this manifest removes, in name order: the ones saving this manifest
+    /// over `saved` deletes, once the save confirms it.
+    #[must_use]
+    pub fn removed_environments(
+        &self,
+        saved: &Self,
+        environments: &[EnvironmentView],
+    ) -> Vec<EnvironmentName> {
+        let mut removed = environments
+            .iter()
+            .filter(|environment| !environment.delete_intent && environment.preview().is_none())
+            .map(|environment| environment.name.clone())
+            .filter(|name| {
+                saved.environments.contains_key(name.as_str())
+                    && !self.environments.contains_key(name.as_str())
+            })
+            .collect::<Vec<_>>();
+        removed.sort();
+        removed
     }
 
     /// [`Self::declared_environments`] when this manifest replaces `previous`:
@@ -297,9 +318,11 @@ impl ApplicationSpec {
         })
     }
 
-    /// What saving this manifest, which declares `declarations`, changes in
-    /// an application's `environments`, or creates for a new application
-    /// (`None`): one that declares none gets `production`.
+    /// What saving this manifest, which declares `declarations`, over an
+    /// application's `saved` manifest changes in its `environments`, or
+    /// creates for a new application (no `saved` manifest): one that declares
+    /// none gets `production`. Environments whose block it removes are reported as
+    /// [`EnvironmentChange::Delete`].
     ///
     /// # Errors
     ///
@@ -307,10 +330,23 @@ impl ApplicationSpec {
     pub fn environment_changes(
         &self,
         declarations: &[Declaration],
-        environments: Option<&[EnvironmentView]>,
+        saved: Option<&Self>,
+        environments: &[EnvironmentView],
     ) -> Result<Vec<EnvironmentChange>, ValidationErrors> {
-        Ok(match environments {
-            Some(environments) => EnvironmentChange::between(declarations, environments),
+        Ok(match saved {
+            Some(saved) => {
+                let removed = self.removed_environments(saved, environments);
+                let mut changes = EnvironmentChange::between(declarations, environments);
+                changes.retain(|change| {
+                    !matches!(change, EnvironmentChange::Undeclared { environment } if removed.contains(environment))
+                });
+                changes.extend(
+                    removed
+                        .into_iter()
+                        .map(|environment| EnvironmentChange::Delete { environment }),
+                );
+                changes
+            }
             None if declarations.is_empty() => vec![EnvironmentChange::Create {
                 environment: EnvironmentName::default_name(),
                 source: match &self.manifest {
@@ -321,7 +357,7 @@ impl ApplicationSpec {
                 },
                 sync: false,
             }],
-            None => EnvironmentChange::between(declarations, &[]),
+            None => EnvironmentChange::between(declarations, environments),
         })
     }
 }
@@ -358,10 +394,16 @@ pub enum EnvironmentChange {
         /// Whether pushes deploy it.
         sync: bool,
     },
-    /// The manifest no longer declares the environment. It keeps running
-    /// until a save that names it confirms its deletion, or until deleted
-    /// explicitly; fetching the manifest never deletes it.
+    /// The manifest doesn't declare the environment. It keeps running, with
+    /// its volumes and secrets, until deleted explicitly.
     Undeclared {
+        /// The environment.
+        environment: EnvironmentName,
+    },
+    /// The manifest removes the environment's block from the saved manifest.
+    /// A save that confirms it deletes the environment; otherwise it keeps
+    /// running, no longer declared.
+    Delete {
         /// The environment.
         environment: EnvironmentName,
     },
@@ -427,22 +469,6 @@ impl EnvironmentChange {
         changes
     }
 
-    /// The names of the `environments` that `declarations` leaves
-    /// undeclared (see [`Self::between`]).
-    #[must_use]
-    pub fn undeclared(
-        declarations: &[Declaration],
-        environments: &[EnvironmentView],
-    ) -> Vec<EnvironmentName> {
-        Self::between(declarations, environments)
-            .into_iter()
-            .filter_map(|change| match change {
-                Self::Undeclared { environment } => Some(environment),
-                Self::Create { .. } | Self::Source { .. } | Self::Sync { .. } => None,
-            })
-            .collect()
-    }
-
     /// `source`, naming its promotion source among `environments`, which
     /// always has it: sources are environments of the same application, and
     /// can't be deleted while environments promote from them.
@@ -470,7 +496,8 @@ impl EnvironmentChange {
             Self::Create { environment, .. }
             | Self::Source { environment, .. }
             | Self::Sync { environment, .. }
-            | Self::Undeclared { environment } => environment,
+            | Self::Undeclared { environment }
+            | Self::Delete { environment } => environment,
         }
     }
 
@@ -479,7 +506,8 @@ impl EnvironmentChange {
     /// ```text
     /// created, deploys from branch main, follows pushes
     /// deploys from releases promoted from staging instead of branch main
-    /// no longer declared; deleted when a save of the manifest confirms it
+    /// no longer declared; kept until deleted with `piquelctl env delete`
+    /// block removed; deleted once the save confirms it
     /// ```
     #[must_use]
     pub fn summary(&self) -> String {
@@ -496,8 +524,9 @@ impl EnvironmentChange {
             Self::Sync { sync: true, .. } => "follows pushes".into(),
             Self::Sync { sync: false, .. } => "no longer follows pushes".into(),
             Self::Undeclared { .. } => {
-                "no longer declared; deleted when a save of the manifest confirms it".into()
+                "no longer declared; kept until deleted with `piquelctl env delete`".into()
             }
+            Self::Delete { .. } => "block removed; deleted once the save confirms it".into(),
         }
     }
 }

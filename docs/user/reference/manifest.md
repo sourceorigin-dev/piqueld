@@ -459,17 +459,20 @@ the ones it declares:
   that becomes promoted while a deployment of it is in progress keeps its
   source until the next save or fetch, unless that deployment is the fetch
   itself.
-- An environment the manifest no longer declares, such as one whose block was
-  removed or renamed, is deleted only when the save confirms it: `app apply`
-  and the dashboard's **Reset to repository** ask first, and `--yes`
-  confirms. Deleting it removes its services, secrets, including generated
-  ones, and deployment history, and detaches its volumes with their data.
-  Until then it keeps running, and `app show`, `app plan` and the dashboard
-  report it. `piquelctl env delete` deletes it too.
+- An environment whose block the saved manifest has and the new one
+  removes, such as a block removed or renamed, or every block, is deleted
+  only when the save confirms it: `app apply` and the dashboard's **Reset to
+  repository** ask first, and `--yes` confirms. Deleting it removes its
+  services, secrets, including generated ones, and deployment history, and
+  detaches its volumes with their data. It needs `apps:delete`. A save that
+  doesn't confirm it leaves it running, no longer declared.
+- An environment the saved manifest doesn't declare, such as one created
+  with `env create`, keeps running: no save deletes it. `app show`, `app
+  plan` and the dashboard report it, and `piquelctl env delete` deletes it.
 
 Deployments on push of that branch count too, but never delete an
-environment: one a push no longer declares keeps running until a confirmed
-save or `env delete`. Manifests fetched from other
+environment: one whose block a push removes keeps running, no longer
+declared, until `env delete` deletes it. Manifests fetched from other
 branches, one-off `--branch`/`--commit` deployments and previews never create or
 change environments. Disconnecting the repository drops every declaration's
 `branch`, `commit` and `sync`, returning declared environments to the saved
@@ -481,7 +484,8 @@ manifest.
 Environments:
   + staging   created, deploys from branch main, follows pushes
   ~ production   deploys from releases promoted from staging instead of branch main
-  - qa   no longer declared; deleted when a save of the manifest confirms it
+  - qa   block removed; deleted once the save confirms it
+  ! adhoc   no longer declared; kept until deleted with `piquelctl env delete`
 ```
 
 and `app show` and the application's Overview tab list how the
@@ -617,7 +621,7 @@ application's settings tabs list the edited fields, from the repository's
 value to the edited one. **Reset to repository** on the application page, or
 `piquelctl app repository reset NAME`, discards them, saving the manifest last
 read again, after a confirmation naming the environments it deletes because it
-no longer declares them; deploying stays explicit, or pass `--deploy`. Disconnecting keeps
+removes their block; deploying stays explicit, or pass `--deploy`. Disconnecting keeps
 the saved manifest, edits included.
 
 ### Deploying on push

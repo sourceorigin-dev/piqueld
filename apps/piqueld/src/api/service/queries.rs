@@ -284,13 +284,11 @@ impl ApplicationService {
             |app| app.application.id().clone(),
         );
         let template = manifest.normalize(id.clone());
-        let environments = match &current {
-            Some(_) => self.store.environments(&id).await?,
-            None => Vec::new(),
-        };
+        let environments = self.store.environments(&id).await?;
+        let saved = current.as_ref().map(|current| current.application.spec());
         let declarations = template
             .spec()
-            .declared_environments_since(current.as_ref().map(|current| current.application.spec()))
+            .declared_environments_since(saved)
             .map_err(StoreError::from)?;
         let environment = self
             .plan_environment(environment, current.is_some(), &id, &environments)
@@ -347,7 +345,7 @@ impl ApplicationService {
         };
         let environments = template
             .spec()
-            .environment_changes(&declarations, current.is_some().then_some(&environments))
+            .environment_changes(&declarations, saved, &environments)
             .map_err(StoreError::from)?;
         let runtime_coverage = RuntimeCoverage::of(plan.as_ref());
         let mut plan = plan.unwrap_or_default();

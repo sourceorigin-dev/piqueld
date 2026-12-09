@@ -1,6 +1,7 @@
 use super::super::testing::template;
 use super::*;
 use crate::EnvironmentError;
+use piqueld_core::access::{AppPermission, Grants, Permission, Scope};
 
 /// Saves a manifest declaring `staging` and `preview`, then creates the
 /// environment `qa`.
@@ -240,22 +241,21 @@ async fn declared_environments_are_managed_by_the_manifest() {
         .expect("force succeeds");
 }
 
-/// Renaming a block creates the new environment and keeps the old one
-/// running until a save names it for deletion; a save can only delete
-/// environments its manifest no longer declares.
+/// A save deletes only the environments it names whose block the saved
+/// manifest has and it removes, and only for a caller who may delete them.
+/// One it keeps stays running, undeclared, and no later save deletes it.
 #[tokio::test]
-async fn saves_delete_only_the_undeclared_environments_they_name() {
+async fn saves_delete_only_the_environments_whose_block_they_remove() {
     let (_directory, store) = Store::temporary().await;
-    let (application, [qa]) = environments(
+    let (application, [qa, adhoc]) = environments(
         &store,
         "[spec.environments.staging]\n[spec.environments.qa]\n",
-        ["qa"],
+        ["qa", "adhoc"],
     )
     .await;
-    let renamed = "[spec.environments.staging]\n[spec.environments.test]\n";
-    let save = |names: &[&str]| {
+    let save = |spec: &str, names: &[&str]| {
         Mutation::save_deleting(
-            template("notes", renamed),
+            template("notes", spec),
             Some(application.clone()),
             false,
             names
@@ -264,28 +264,62 @@ async fn saves_delete_only_the_undeclared_environments_they_name() {
                 .collect(),
         )
     };
-    let MutationResponse::Saved(kept) = store.force(save(&[])).await.expect("force succeeds")
+    let declared = "[spec.environments.staging]\n[spec.environments.qa]\n";
+    let renamed = "[spec.environments.staging]\n[spec.environments.test]\n";
+    let refused = async |names: &[&str]| store.force(save(renamed, names)).await.err();
+    assert!(matches!(
+        refused(&["staging"]).await,
+        Some(StoreError::Environment(EnvironmentError::Declared { .. }))
+    ));
+    assert!(matches!(
+        refused(&["absent"]).await,
+        Some(StoreError::Environment(EnvironmentError::Unknown { .. }))
+    ));
+    assert!(matches!(
+        refused(&["adhoc"]).await,
+        Some(StoreError::Environment(EnvironmentError::NotRemoved { .. }))
+    ));
+    let mut grants = Grants::default();
+    grants
+        .grant(
+            Permission::App(AppPermission::Write),
+            &Scope::one(application.clone()),
+        )
+        .expect("grant succeeds");
+    let writer = store.seed_caller("writer", &grants).await;
+    let denied = store.accept(writer, save(renamed, &["qa"]), None, true, None);
+    assert!(matches!(denied.await, Err(StoreError::Denied(_))));
+
+    let delete_intent = async |id: &EnvironmentId| {
+        store
+            .get(id)
+            .await
+            .expect("the environment exists")
+            .environment
+            .delete_intent
+    };
+    let MutationResponse::Saved(kept) = store
+        .force(save(renamed, &[]))
+        .await
+        .expect("force succeeds")
     else {
         panic!("saved response")
     };
     assert!(kept.deletions.is_empty());
-    let undeclared = store
-        .get(&qa)
+    assert!(!delete_intent(&qa).await);
+    assert!(matches!(
+        refused(&["qa"]).await,
+        Some(StoreError::Environment(EnvironmentError::NotRemoved { .. }))
+    ));
+
+    store
+        .force(save(declared, &[]))
         .await
-        .expect("the environment exists")
-        .environment;
-    assert!(!undeclared.delete_intent);
-
-    assert!(matches!(
-        store.force(save(&["staging"])).await,
-        Err(StoreError::Environment(EnvironmentError::Declared { .. }))
-    ));
-    assert!(matches!(
-        store.force(save(&["absent"])).await,
-        Err(StoreError::Environment(EnvironmentError::Unknown { .. }))
-    ));
-
-    let MutationResponse::Saved(saved) = store.force(save(&["qa"])).await.expect("force succeeds")
+        .expect("declaring qa again succeeds");
+    let MutationResponse::Saved(saved) = store
+        .force(save("[spec]", &["qa"]))
+        .await
+        .expect("force succeeds")
     else {
         panic!("saved response")
     };
@@ -293,14 +327,8 @@ async fn saves_delete_only_the_undeclared_environments_they_name() {
         panic!("one deletion expected")
     };
     assert_eq!(deletion.environment_id, qa);
-    assert!(
-        store
-            .get(&qa)
-            .await
-            .expect("the environment exists")
-            .environment
-            .delete_intent
-    );
+    assert!(delete_intent(&qa).await);
+    assert!(!delete_intent(&adhoc).await);
 }
 
 /// Blocks that set no source, as every block did before blocks declared
