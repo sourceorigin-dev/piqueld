@@ -20,7 +20,7 @@ mod sockets;
 
 pub(crate) use containers::{ContainerExport, ContainerSample};
 use destination::{Destination, LogItem};
-pub use error::TelemetryError;
+pub use error::{TelemetryError, TracingError};
 pub(crate) use journal::{EventContext, Journal};
 pub use metrics::{ServiceSample, Snapshot};
 pub use sockets::Sockets;
@@ -217,23 +217,24 @@ impl Telemetry {
         }))))
     }
 
-    /// Installs tracing filtered by `RUST_LOG` when present, falling back to
-    /// `info`. With telemetry enabled, API request spans and log events are also
-    /// exported over OTLP.
+    /// Installs tracing filtered by `RUST_LOG`, or at `info` when it is unset
+    /// or empty. With telemetry enabled, API request spans and log events are
+    /// also exported over OTLP.
     ///
     /// Interactive terminals and the systemd journal receive plain text, the
     /// journal without colors or timestamps. Other pipes receive structured
     /// JSON, and a `log_file` additionally receives JSON.
     ///
     /// # Errors
-    /// Returns an error from subscriber initialization, such as when another
-    /// global subscriber is already installed.
-    pub fn init_tracing(
-        &self,
-        log_file: Option<std::fs::File>,
-    ) -> Result<(), tracing_subscriber::util::TryInitError> {
+    /// Returns [`TracingError::Filter`] when `RUST_LOG` is not a valid filter,
+    /// and [`TracingError::Install`] when another global subscriber is already
+    /// installed.
+    pub fn init_tracing(&self, log_file: Option<std::fs::File>) -> Result<(), TracingError> {
         use std::io::IsTerminal as _;
-        use tracing_subscriber::{EnvFilter, layer::SubscriberExt, util::SubscriberInitExt};
+        use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+        let filter = Self::log_filter(
+            &std::env::var(tracing_subscriber::EnvFilter::DEFAULT_ENV).unwrap_or_default(),
+        )?;
         let layer = if std::io::stdout().is_terminal() {
             tracing_subscriber::fmt::layer().compact().boxed()
         } else if std::env::var_os("JOURNAL_STREAM").is_some() {
@@ -246,7 +247,7 @@ impl Telemetry {
             tracing_subscriber::fmt::layer().json().boxed()
         };
         tracing_subscriber::registry()
-            .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
+            .with(filter)
             .with(layer)
             .with(log_file.map(|file| {
                 tracing_subscriber::fmt::layer()
@@ -255,6 +256,23 @@ impl Telemetry {
             }))
             .with(self.layer())
             .try_init()
+            .map_err(TracingError::Install)
+    }
+
+    /// The log filter `value`, a `RUST_LOG` directive list, selects: `info`
+    /// when it is empty.
+    ///
+    /// # Errors
+    /// Returns [`TracingError::Filter`], with the value and why it doesn't
+    /// parse, when a directive is invalid.
+    fn log_filter(value: &str) -> Result<tracing_subscriber::EnvFilter, TracingError> {
+        tracing_subscriber::EnvFilter::builder()
+            .with_default_directive(tracing::level_filters::LevelFilter::INFO.into())
+            .parse(value)
+            .map_err(|source| TracingError::Filter {
+                value: value.to_owned(),
+                source,
+            })
     }
 
     /// The `tracing` layers exporting API request spans and the daemon's own
@@ -545,6 +563,24 @@ impl Telemetry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_invalid_log_filter_is_refused_with_its_value() {
+        let error = Telemetry::log_filter("piqueld=loud").expect_err("`loud` is not a level");
+        assert!(
+            matches!(&error, TracingError::Filter { value, .. } if value == "piqueld=loud"),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn an_empty_log_filter_logs_at_info() {
+        let filter = Telemetry::log_filter("").expect("an empty filter is valid");
+        assert_eq!(
+            filter.max_level_hint(),
+            Some(tracing::level_filters::LevelFilter::INFO)
+        );
+    }
 
     /// Granted receivers export to their socket from the moment they are
     /// listed; one no longer listed, or renamed, is dropped at once, its

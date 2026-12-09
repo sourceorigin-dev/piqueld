@@ -1,4 +1,4 @@
-//! Why telemetry export could not be prepared.
+//! Why telemetry export or tracing could not be prepared.
 
 use piqueld_config::HeadersError;
 use thiserror::Error;
@@ -15,4 +15,21 @@ pub enum TelemetryError {
     /// The headers file does not parse.
     #[error(transparent)]
     Headers(#[from] HeadersError),
+}
+
+/// Why tracing could not be installed.
+#[derive(Debug, Error)]
+pub enum TracingError {
+    /// `RUST_LOG` holds a directive that doesn't parse.
+    #[error("RUST_LOG={value:?} is not a valid log filter")]
+    Filter {
+        /// The variable's value.
+        value: String,
+        /// Why a directive doesn't parse.
+        #[source]
+        source: tracing_subscriber::filter::ParseError,
+    },
+    /// Another global subscriber is already installed.
+    #[error("could not install the tracing subscriber")]
+    Install(#[source] tracing_subscriber::util::TryInitError),
 }
