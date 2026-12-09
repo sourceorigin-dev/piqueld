@@ -4,6 +4,7 @@ use super::{ApplicationError, ApplicationService, Author};
 use crate::application::BoundaryError;
 use piqueld_core::api::VolumeView;
 use piqueld_core::{EnvironmentId, Phase, VolumeId, VolumeName};
+use piqueld_store::DockerVolume;
 
 impl ApplicationService {
     /// Every volume, or only detached ones.
@@ -77,17 +78,17 @@ impl ApplicationService {
         {
             Ok(journal) => journal,
             Err(error) => {
-                self.store.finish_volume_removal(&volume.id, false).await?;
-                return Err(error.into());
+                return self
+                    .record_removal(&volume, Err(error.into()))
+                    .await
+                    .map_err(Into::into);
             }
         };
-        let result = match self.store.action_request(&journal, 1).await {
+        let removed = match self.store.action_request(&journal, 1).await {
             Ok(()) => self.runtime.remove_volume(&volume).await,
             Err(error) => Err(error.into()),
         };
-        self.store
-            .finish_volume_removal(&volume.id, result.is_ok())
-            .await?;
+        let result = self.record_removal(&volume, removed).await;
         self.store
             .finish_action(
                 &journal,
@@ -95,5 +96,36 @@ impl ApplicationService {
             )
             .await?;
         Ok(result?)
+    }
+
+    /// Forgets `volume` if `removed` succeeded, or else keeps it (see
+    /// `Store::finish_volume_removal`).
+    ///
+    /// # Errors
+    /// Returns `removed`'s error, or the storage error recording a
+    /// successful removal. Failing to keep the volume after `removed` failed
+    /// is logged.
+    async fn record_removal(
+        &self,
+        volume: &DockerVolume,
+        removed: Result<(), BoundaryError>,
+    ) -> Result<(), BoundaryError> {
+        let recorded = self
+            .store
+            .finish_volume_removal(&volume.id, removed.is_ok())
+            .await;
+        match (removed, recorded) {
+            (Ok(()), recorded) => Ok(recorded?),
+            (Err(error), Ok(())) => Err(error),
+            (Err(error), Err(unrecorded)) => {
+                log_error!(
+                    WARN,
+                    unrecorded,
+                    volume = %volume.id,
+                    "could not keep a volume whose removal failed"
+                );
+                Err(error)
+            }
+        }
     }
 }

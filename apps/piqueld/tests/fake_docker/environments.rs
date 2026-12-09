@@ -648,3 +648,49 @@ async fn a_deleted_environments_volume_attached_elsewhere_mounts_with_its_labels
         Some(0)
     );
 }
+
+/// Removing a detached volume from Docker and then failing to forget it
+/// still closes the `remove_volumes` action, as failed.
+#[tokio::test]
+async fn a_volume_removal_that_cannot_be_recorded_closes_its_action() {
+    use piqueld::api::ApplicationError;
+    use piqueld::application::BoundaryError;
+    let fixture = Box::pin(EnvironmentHarness::new()).await;
+    let harness = &fixture.harness;
+    let [volume] = harness
+        .store
+        .environment_volumes(&fixture.staging)
+        .await
+        .expect("environment volumes succeeds")
+        .try_into()
+        .expect("exactly one volume");
+    fixture.delete_staging().await;
+    let mut connection = harness.database().await;
+    sqlx::query("CREATE TRIGGER reject_volume_removal BEFORE DELETE ON volumes BEGIN SELECT RAISE(FAIL,'volumes unavailable'); END")
+        .execute(&mut connection)
+        .await
+        .expect("the statement executes");
+    assert!(matches!(
+        fixture.applications.delete_volume(Daemon, &volume.id).await,
+        Err(ApplicationError::Runtime(BoundaryError::Store(_)))
+    ));
+    assert!(
+        !harness
+            .docker
+            .observed
+            .lock()
+            .await
+            .volumes
+            .iter()
+            .any(|observed| observed.name == volume.docker_name.as_str()),
+        "Docker removed the volume"
+    );
+    assert_eq!(harness.open_actions().await, 0);
+    let failed: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM events WHERE kind='action_failed' AND phase='remove_volumes'",
+    )
+    .fetch_one(&mut connection)
+    .await
+    .expect("the row exists");
+    assert_eq!(failed, 1);
+}

@@ -225,11 +225,7 @@ async fn unavailable_action_journal_prevents_runtime_mutations() {
             .is_err()
     );
     assert_eq!(harness.docker.mutations.maximum.load(Ordering::SeqCst), 0);
-    let open_actions: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM active_actions")
-        .fetch_one(&mut connection)
-        .await
-        .expect("the row exists");
-    assert_eq!(open_actions, 0);
+    assert_eq!(harness.open_actions().await, 0);
     let failed_actions: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM events WHERE kind='action_failed' AND error_code='journal_unavailable'",
     )
