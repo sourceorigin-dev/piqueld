@@ -6,7 +6,7 @@
 //! manifest only after source preparation succeeds. The input also captures
 //! the manifest the application last read from its repository and records
 //! the one it fetched.
-use super::{Operation, Store, StoreError, now_ms};
+use super::{Operation, Store, StoreError, decode_json, decode_optional_json, now_ms};
 use piqueld_core::EventKind;
 use piqueld_core::{
     EnvironmentKind,
@@ -87,18 +87,12 @@ impl Store {
         .map_err(StoreError::database)?
         .map(|row| {
             Ok(DeploymentInput {
-                template: serde_json::from_str(&row.application_json)
-                    .map_err(StoreError::corrupt)?,
+                template: decode_json(&row.application_json)?,
                 fetched: row.fetched != 0,
                 commit: row.repository_commit,
                 tracked_branch: row.tracked_branch,
-                origin: serde_json::from_str(&row.origin_json).map_err(StoreError::corrupt)?,
-                repository: row
-                    .repository_json
-                    .as_deref()
-                    .map(serde_json::from_str)
-                    .transpose()
-                    .map_err(StoreError::corrupt)?,
+                origin: decode_json(&row.origin_json)?,
+                repository: decode_optional_json(row.repository_json.as_deref())?,
             })
         })
         .transpose()
@@ -192,8 +186,7 @@ impl Store {
         let Some(row) = row else {
             return Ok(());
         };
-        let deployed: ApplicationTemplate =
-            serde_json::from_str(&row.application_json).map_err(StoreError::corrupt)?;
+        let deployed: ApplicationTemplate = decode_json(&row.application_json)?;
         let stored = Self::application_on(tx, deployed.id().as_str())
             .await?
             .ok_or(StoreError::NotFound)?;
@@ -225,9 +218,8 @@ impl Store {
         {
             let hash = |json: Option<&str>| {
                 json.map(|json| {
-                    serde_json::from_str::<ApplicationTemplate>(json)
+                    decode_json::<ApplicationTemplate>(json)
                         .map(|manifest| manifest.without_files().spec_hash())
-                        .map_err(StoreError::corrupt)
                 })
                 .transpose()
             };

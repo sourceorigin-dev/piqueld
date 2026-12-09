@@ -5,7 +5,7 @@
 //! `previews` counts checked in the creating transaction.
 use super::{
     ApplicationState, Operation, ResolvedApplication, Store, StoreError, StoredApplication,
-    StoredEnvironment,
+    StoredEnvironment, decode_json, decode_optional_json,
 };
 use crate::EnvironmentError;
 use piqueld_core::EventKind;
@@ -274,8 +274,7 @@ impl Store {
         connection: &mut SqliteConnection,
         json: Option<String>,
     ) -> Result<Option<DeploymentOrigin>, StoreError> {
-        let decode = |json: &str| serde_json::from_str(json).map_err(StoreError::corrupt);
-        let Some(mut origin) = json.as_deref().map(decode).transpose()? else {
+        let Some(mut origin) = decode_optional_json(json.as_deref())? else {
             return Ok(None);
         };
         while let DeploymentOrigin::Restore { deployment, .. } = &origin {
@@ -287,7 +286,7 @@ impl Store {
             .await
             .map_err(StoreError::database)?
             .ok_or(StoreError::Corrupt)?;
-            origin = decode(&json)?;
+            origin = decode_json(&json)?;
         }
         Ok(Some(origin))
     }
@@ -309,9 +308,9 @@ impl Store {
         .fetch_optional(&self.pool)
         .await
         .map_err(StoreError::database)?
-        .map(|json| serde_json::from_str::<Vec<DiagnosticView>>(&json))
-        .transpose()
-        .map_err(StoreError::corrupt)?
+        .as_deref()
+        .map(decode_json::<Vec<DiagnosticView>>)
+        .transpose()?
         .unwrap_or_default();
         Ok(warnings
             .into_iter()
@@ -358,12 +357,8 @@ impl Store {
                     }),
                 }
             }
-            let target: Option<ResolvedApplication> = row
-                .resolved_json
-                .as_deref()
-                .map(serde_json::from_str)
-                .transpose()
-                .map_err(StoreError::corrupt)?;
+            let target: Option<ResolvedApplication> =
+                decode_optional_json(row.resolved_json.as_deref())?;
             for service in target.iter().flat_map(|target| &target.services) {
                 let replicas = u64::from(service.replicas);
                 let limits = service.resources.as_ref();

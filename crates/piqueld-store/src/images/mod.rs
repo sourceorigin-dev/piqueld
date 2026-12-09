@@ -1,5 +1,5 @@
 //! Deployments whose images cleanup keeps, by retention root.
-use super::{Store, StoreError};
+use super::{Store, StoreError, decode_json};
 use piqueld_core::{ImmutableImage, RetentionRoot, resource::ResolvedApplication};
 use sqlx::SqliteConnection;
 use std::collections::BTreeSet;
@@ -55,10 +55,7 @@ impl Store {
             .await,
         }
         .map_err(StoreError::database)?;
-        targets
-            .iter()
-            .map(|json| serde_json::from_str(json).map_err(StoreError::corrupt))
-            .collect()
+        targets.iter().map(|json| decode_json(json)).collect()
     }
 }
 

@@ -4,7 +4,7 @@
 use super::acceptance::Accepted;
 use super::{Author, Store, StoreError, StoredEnvironment, now_ms};
 use crate::secrets::{Envelope, Generate, SecretCipher, SecretOwner};
-use crate::{ListedHead, MutationResponse, SyncOutcome};
+use crate::{ListedHead, MutationResponse, SyncOutcome, decode_json};
 use piqueld_core::EventKind;
 use piqueld_core::{
     ApplicationId, EnvironmentId,
@@ -58,8 +58,7 @@ impl Store {
         .map_err(StoreError::database)?;
         let mut applications = Vec::new();
         for row in rows {
-            let template: ApplicationTemplate =
-                serde_json::from_str(&row.desired_json).map_err(StoreError::corrupt)?;
+            let template: ApplicationTemplate = decode_json(&row.desired_json)?;
             let Some(connection_settings) = template.spec().manifest.clone() else {
                 continue;
             };

@@ -1036,6 +1036,17 @@ fn decode_name<T: DeserializeOwned>(name: &str) -> Result<T, StoreError> {
         .map_err(StoreError::corrupt)
 }
 
+/// Decodes a value stored as JSON, reporting JSON that doesn't decode as a
+/// `T` as corruption.
+fn decode_json<T: DeserializeOwned>(json: &str) -> Result<T, StoreError> {
+    serde_json::from_str(json).map_err(StoreError::corrupt)
+}
+
+/// [`decode_json`] for a nullable column: `None` stays `None`.
+fn decode_optional_json<T: DeserializeOwned>(json: Option<&str>) -> Result<Option<T>, StoreError> {
+    json.map(decode_json).transpose()
+}
+
 /// One keyset page of at most `limit` rows. Queries fetch one more row than
 /// the page holds to tell whether more follow; cursors are opaque
 /// `v1:<key>` strings naming the last row already returned.
@@ -1201,8 +1212,7 @@ impl ApplicationRow {
     /// Deserializes the stored manifest, rejecting rows whose manifest ID
     /// disagrees with the row ID.
     fn decode(self) -> Result<StoredApplication, StoreError> {
-        let application: ApplicationTemplate =
-            serde_json::from_str(&self.desired_json).map_err(StoreError::corrupt)?;
+        let application: ApplicationTemplate = decode_json(&self.desired_json)?;
         if application.id().as_str() != self.id {
             return Err(StoreError::Corrupt);
         }
@@ -1400,23 +1410,13 @@ impl StoredEnvironmentRow {
             updated_at_ms: self.updated_at_ms,
         }
         .decode()?;
-        let own = self
-            .manifest_json
-            .as_deref()
-            .map(serde_json::from_str::<ApplicationTemplate>)
-            .transpose()
-            .map_err(StoreError::corrupt)?
+        let own = decode_optional_json::<ApplicationTemplate>(self.manifest_json.as_deref())?
             .map(|own| own.with_name(application.application.metadata().name.clone()));
         Ok(StoredEnvironment {
             environment,
             application,
             own,
-            resolved: self
-                .resolved_json
-                .as_deref()
-                .map(serde_json::from_str)
-                .transpose()
-                .map_err(StoreError::corrupt)?,
+            resolved: decode_optional_json(self.resolved_json.as_deref())?,
         })
     }
 }

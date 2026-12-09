@@ -7,7 +7,7 @@ mod declaration;
 use super::{
     ApplicationId, ApplicationState, EnvironmentId, EnvironmentOwner, EnvironmentPage,
     EnvironmentStatus, Operation, OperationKind, Paging, ResolvedApplication, Store, StoreError,
-    StoredEnvironment, StoredEnvironmentRow, now_ms,
+    StoredEnvironment, StoredEnvironmentRow, decode_optional_json, now_ms,
 };
 use crate::SourceChoice;
 use piqueld_core::EventKind;
@@ -536,10 +536,7 @@ impl Store {
             .await
             .map_err(StoreError::database)?
             .ok_or(StoreError::NotFound)?;
-        json.as_deref()
-            .map(serde_json::from_str)
-            .transpose()
-            .map_err(StoreError::corrupt)
+        decode_optional_json(json.as_deref())
     }
 
     /// Publishes a completely resolved target only while its operation is current.

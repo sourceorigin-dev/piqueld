@@ -4,7 +4,7 @@
 //! own images, so the prepared target is saved in the accepting transaction.
 use super::{
     ApplicationState, EnvironmentId, Operation, OperationKind, Store, StoreError,
-    StoredEnvironment, now_ms,
+    StoredEnvironment, decode_json, now_ms,
 };
 use piqueld_core::EventKind;
 use piqueld_core::{
@@ -307,7 +307,7 @@ impl Store {
         .await
         .map_err(StoreError::database)?
         .ok_or(StoreError::NotFound)?;
-        serde_json::from_str(&json).map_err(StoreError::corrupt)
+        decode_json(&json)
     }
 
     /// Every secret `app`, rendered for `environment`, mounts that it can't

@@ -1,7 +1,9 @@
 //! Build records outlive their output, until deployment history prunes their
 //! operation; output is chunked and bounded.
 use super::auth::access::scope_json;
-use super::{Paging, Store, StoreError, days_ago_ms, decode_name, now_ms};
+use super::{
+    Paging, Store, StoreError, days_ago_ms, decode_json, decode_name, decode_optional_json, now_ms,
+};
 use piqueld_core::access::Scope;
 use piqueld_core::{
     ApplicationId, BuildInputs, BuiltImage, EnvironmentId, GitCommit,
@@ -144,12 +146,7 @@ impl BuildRow {
                         .map(BuilderEndpoint::try_from)
                         .transpose()
                         .map_err(StoreError::corrupt)?,
-                    base_images: self
-                        .base_images_json
-                        .as_deref()
-                        .map(serde_json::from_str)
-                        .transpose()
-                        .map_err(StoreError::corrupt)?
+                    base_images: decode_optional_json(self.base_images_json.as_deref())?
                         .unwrap_or_default(),
                 })
             })
@@ -161,7 +158,7 @@ impl BuildRow {
             operation_id: self.operation_id,
             service: self.service,
             job: self.job,
-            source: serde_json::from_str(&self.source_json).map_err(StoreError::corrupt)?,
+            source: decode_json(&self.source_json)?,
             state: decode_name(&self.state)?,
             started_at_ms: self.started_at_ms,
             finished_at_ms: self.finished_at_ms,
@@ -413,8 +410,7 @@ impl Store {
         .map_err(StoreError::database)?
         .into_iter()
         .filter_map(|row| {
-            let decoded = serde_json::from_str::<Source>(&row.source_json)
-                .map_err(StoreError::corrupt)
+            let decoded = decode_json::<Source>(&row.source_json)
                 .and_then(|source| {
                     Ok((source, BuiltImage::parse(row.image_id).map_err(StoreError::corrupt)?))
                 });

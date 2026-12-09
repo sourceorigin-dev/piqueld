@@ -1,5 +1,5 @@
 //! Private links between environments, resolved from their active targets.
-use super::{Store, StoreError, application::Kind};
+use super::{Store, StoreError, application::Kind, decode_optional_json};
 use piqueld_core::access::Scope;
 use piqueld_core::links::{Bindings, Link, LinkParty, LinkReport};
 use piqueld_core::manifest::{ValidatedExport, ValidatedImport};
@@ -9,11 +9,8 @@ use piqueld_core::{
 use sqlx::SqliteConnection;
 
 /// Decodes a JSON value read from a target, absent when the target has none.
-fn decode<T: serde::de::DeserializeOwned + Default>(json: Option<String>) -> Result<T, StoreError> {
-    json.map_or_else(
-        || Ok(T::default()),
-        |json| serde_json::from_str(&json).map_err(StoreError::corrupt),
-    )
+fn decode<T: serde::de::DeserializeOwned + Default>(json: Option<&str>) -> Result<T, StoreError> {
+    decode_optional_json(json).map(Option::unwrap_or_default)
 }
 
 impl Store {
@@ -40,9 +37,9 @@ impl Store {
                         .map_err(StoreError::corrupt)?,
                     name: row.name,
                     preview: row.kind == Kind::Preview.as_str(),
-                    exports: decode(row.exports)?,
-                    imports: decode(row.imports)?,
-                    bindings: decode(row.bindings)?,
+                    exports: decode(row.exports.as_deref())?,
+                    imports: decode(row.imports.as_deref())?,
+                    bindings: decode(row.bindings.as_deref())?,
                 })
             })
             .collect()
@@ -86,7 +83,7 @@ impl Store {
         .await
         .map_err(StoreError::database)?
         .flatten();
-        Self::bind_links_from_on(connection, target, &decode(previous)?).await
+        Self::bind_links_from_on(connection, target, &decode(previous.as_deref())?).await
     }
 
     /// Binds the applications `target`'s exports and imports name, keeping

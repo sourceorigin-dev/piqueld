@@ -1,8 +1,8 @@
 //! Immutable diagnostic history, independent of operation retention.
 use crate::auth::access::{Visibility, scope_json};
 use crate::{
-    ApplicationId, EnvironmentId, Paging, Store, StoreError, days_ago_ms, decode_name, new_id,
-    now_ms,
+    ApplicationId, EnvironmentId, Paging, Store, StoreError, days_ago_ms, decode_json, decode_name,
+    decode_optional_json, new_id, now_ms,
 };
 use piqueld_core::{
     ErrorChain as _, Event, EventActor, EventDetail, EventKind, Operation,
@@ -46,7 +46,7 @@ impl Store {
             .await
             .map_err(StoreError::database)?.flatten();
             Some(match prior {
-                Some(json) => serde_json::from_str(&json).map_err(StoreError::corrupt)?,
+                Some(json) => decode_json(&json)?,
                 None => Diagnostic::from_recorded_code(
                     new_id("diagnostic"),
                     code,
@@ -856,16 +856,8 @@ impl EventRow {
                 self.actor_operator_uid,
                 self.actor_system,
             )?,
-            diagnostic: self
-                .diagnostic_json
-                .map(|json| serde_json::from_str(&json))
-                .transpose()
-                .map_err(StoreError::corrupt)?,
-            detail: self
-                .detail_json
-                .map(|json| serde_json::from_str(&json))
-                .transpose()
-                .map_err(StoreError::corrupt)?,
+            diagnostic: decode_optional_json(self.diagnostic_json.as_deref())?,
+            detail: decode_optional_json(self.detail_json.as_deref())?,
         })
     }
 }

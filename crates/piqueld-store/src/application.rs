@@ -2,7 +2,7 @@
 //! revision checks.
 use super::{
     ApplicationId, ApplicationRow, ApplicationState, EnvironmentRow, Operation, OperationKind,
-    Paging, ResolvedApplication, Store, StoreError, StoredApplication, now_ms,
+    Paging, ResolvedApplication, Store, StoreError, StoredApplication, decode_json, now_ms,
 };
 use crate::EnvironmentError;
 use piqueld_core::manifest::ApplicationTemplate;
@@ -174,8 +174,7 @@ impl Store {
             return Ok(None);
         };
         json.map(|json| {
-            let repository: ApplicationTemplate =
-                serde_json::from_str(&json).map_err(StoreError::corrupt)?;
+            let repository: ApplicationTemplate = decode_json(&json)?;
             Ok(repository
                 .with_name(application.application.metadata().name.clone())
                 .with_manifest(Some(connection)))

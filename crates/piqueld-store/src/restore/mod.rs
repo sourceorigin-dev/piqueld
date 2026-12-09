@@ -11,7 +11,7 @@ use super::{
     ApplicationState, EnvironmentId, Operation, OperationKind, OperationState, Store, StoreError,
     StoredEnvironment, acceptance::Accepted, now_ms,
 };
-use crate::{OperationFailure, Restore};
+use crate::{OperationFailure, Restore, decode_json};
 use piqueld_core::EventKind;
 use piqueld_core::{
     NormalizedApplication, api::DeploymentOrigin, manifest::ApplicationTemplate,
@@ -205,7 +205,7 @@ impl Store {
         let target = row
             .target_json
             .ok_or_else(|| not_restorable("it recorded no prepared target"))?;
-        serde_json::from_str(&target).map_err(StoreError::corrupt)
+        decode_json(&target)
     }
 
     /// Accepts restoring `deployment` into `environment` in `tx`, where nothing
@@ -244,8 +244,7 @@ impl Store {
         .fetch_one(&mut *tx)
         .await
         .map_err(StoreError::database)?;
-        let rendered: NormalizedApplication =
-            serde_json::from_str(&row.manifest_json).map_err(StoreError::corrupt)?;
+        let rendered: NormalizedApplication = decode_json(&row.manifest_json)?;
         Self::check_secret_access_on(tx, &environment.environment, &rendered).await?;
         Self::restore_secret_pins_on(tx, &operation, deployment, &target.secret_names).await?;
         let name = environment.application.application.metadata().name.clone();
@@ -271,8 +270,7 @@ impl Store {
         .execute(&mut *tx)
         .await
         .map_err(StoreError::database)?;
-        let template = serde_json::from_str::<ApplicationTemplate>(&row.template_json)
-            .map_err(StoreError::corrupt)?
+        let template = decode_json::<ApplicationTemplate>(&row.template_json)?
             .with_name(name)
             .without_files()
             .canonical_json()

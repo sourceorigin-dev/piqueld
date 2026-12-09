@@ -6,7 +6,7 @@ use super::{
     deletion::SecretDeletion, now_ms,
 };
 use crate::SecretFailure;
-use crate::{Actor, Author};
+use crate::{Actor, Author, decode_json};
 use piqueld_core::EventKind;
 use piqueld_core::{
     ApiErrorCode, ApplicationId, EnvironmentId, ValidationError, ValidationErrors,
@@ -159,8 +159,7 @@ impl Store {
         .await
         .map_err(StoreError::database)?;
         for manifest in fetched {
-            let manifest: ApplicationTemplate =
-                serde_json::from_str(&manifest).map_err(StoreError::corrupt)?;
+            let manifest: ApplicationTemplate = decode_json(&manifest)?;
             Self::check_declared_names(&manifest.spec().secrets, [name])?;
         }
         let existing = sqlx::query!(

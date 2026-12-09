@@ -1,7 +1,7 @@
 //! Saved configuration and immutable deployment inputs. Saving never creates work.
 use super::{
     CreationCursor, EnvironmentId, NormalizedApplication, Operation, Paging, Store, StoreError,
-    now_ms,
+    decode_json, now_ms,
 };
 use piqueld_core::{
     api::{
@@ -63,7 +63,7 @@ impl SummaryRow {
     ) -> Result<DeploymentSummary, StoreError> {
         Ok(DeploymentSummary {
             operation: Store::operation_on(tx, &self.id).await?,
-            origin: serde_json::from_str(&self.origin_json).map_err(StoreError::corrupt)?,
+            origin: decode_json(&self.origin_json)?,
             release: self
                 .release_id
                 .map(piqueld_core::ReleaseId::parse)
@@ -117,17 +117,15 @@ pub struct Snapshot {
 impl DeploymentRow {
     /// Decodes the captured columns.
     fn snapshot(&self) -> Result<Snapshot, StoreError> {
-        let application: Option<NormalizedApplication> =
-            serde_json::from_str(&self.manifest_json).map_err(StoreError::corrupt)?;
-        let values: BTreeMap<String, VariableValue> =
-            serde_json::from_str(&self.variables_json).map_err(StoreError::corrupt)?;
+        let application: Option<NormalizedApplication> = decode_json(&self.manifest_json)?;
+        let values: BTreeMap<String, VariableValue> = decode_json(&self.variables_json)?;
         Ok(Snapshot {
-            template: serde_json::from_str(&self.template_json).map_err(StoreError::corrupt)?,
+            template: decode_json(&self.template_json)?,
             rendering: application.map(|application| Rendering {
                 application,
                 values,
             }),
-            warnings: serde_json::from_str(&self.warnings_json).map_err(StoreError::corrupt)?,
+            warnings: decode_json(&self.warnings_json)?,
         })
     }
 }
@@ -341,7 +339,7 @@ impl Store {
             .await
             .map_err(StoreError::database)?
             .ok_or(StoreError::NotFound)?;
-        serde_json::from_str(&origin).map_err(StoreError::corrupt)
+        decode_json(&origin)
     }
 
     /// Makes deployment `id` build every Git source, even one whose image
@@ -570,7 +568,7 @@ impl Store {
         let next_cursor = paging.next_cursor(&mut rows, |row| row.attempt);
         let items = rows
             .into_iter()
-            .map(|row| serde_json::from_str(&row.outcome_json).map_err(StoreError::corrupt))
+            .map(|row| decode_json(&row.outcome_json))
             .collect::<Result<_, _>>()?;
         Ok(Page { items, next_cursor })
     }
