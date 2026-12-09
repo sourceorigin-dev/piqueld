@@ -1,5 +1,6 @@
 //! The Docker boundary's errors, and the diagnostic codes they report.
 use crate::cause::{RequestCause, UnavailableCause};
+use crate::wire::Refusal;
 use piqueld_core::observability::DiagnosticCode;
 
 #[derive(Debug, thiserror::Error)]
@@ -181,46 +182,25 @@ impl DockerError {
     /// Swarm refuses to delete one a task still uses with a 400 "network … is
     /// in use by task …", and fails deleting one it is still removing with a
     /// 500 "network … not found".
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            string_literal_logic,
-            reason = "Swarm reports these refusals only as message text, with no typed kind"
-        )
-    )]
     pub(super) fn delete_network(source: bollard::errors::Error) -> Self {
-        match &source {
-            bollard::errors::Error::DockerResponseServerError {
-                status_code: 400,
-                message,
-            } if message.contains("is in use by task") => Self::NetworkInUse(source),
-            bollard::errors::Error::DockerResponseServerError {
-                status_code: 500,
-                message,
-            } if message.starts_with("network ") && message.ends_with(" not found") => {
-                Self::NetworkRemoving(source)
+        match Refusal::from(&source) {
+            Refusal::InUseByTask => Self::NetworkInUse(source),
+            Refusal::NetworkNotFound => Self::NetworkRemoving(source),
+            Refusal::InUse | Refusal::OutOfSequence | Refusal::Other => {
+                Self::request("delete network", source)
             }
-            _ => Self::request("delete network", source),
         }
     }
 
     /// Classifies a failed deletion of a secret: Swarm refuses to delete one a
     /// service still mounts with a 400 "secret … is in use by the following
     /// service: …".
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            string_literal_logic,
-            reason = "Swarm reports this refusal only as message text, with no typed kind"
-        )
-    )]
     pub(super) fn delete_secret(source: bollard::errors::Error) -> Self {
-        match &source {
-            bollard::errors::Error::DockerResponseServerError {
-                status_code: 400,
-                message,
-            } if message.contains("is in use by") => Self::SecretInUse(source),
-            _ => Self::request("delete secret", source),
+        match Refusal::from(&source) {
+            Refusal::InUseByTask | Refusal::InUse => Self::SecretInUse(source),
+            Refusal::NetworkNotFound | Refusal::OutOfSequence | Refusal::Other => {
+                Self::request("delete secret", source)
+            }
         }
     }
 
