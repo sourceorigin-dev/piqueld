@@ -197,7 +197,7 @@ impl Ingress {
         if !pems.is_empty() {
             configuration["apps"]["tls"]["certificates"]["load_pem"] = pems
                 .into_iter()
-                .map(|(certificate, key)| json!({"certificate":certificate,"key":key}))
+                .map(|(certificate, key)| json!({"certificate":certificate,"key":key.as_str()}))
                 .collect();
         }
         configuration["apps"]["tls"]["automation"] =
