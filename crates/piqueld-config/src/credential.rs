@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::cell::Cell;
 use std::path::{Component, Path, PathBuf};
 use thiserror::Error;
+use zeroize::Zeroizing;
 
 /// How credential files are treated while configuration deserializes on the
 /// current thread.
@@ -47,11 +48,12 @@ impl Resolution {
     }
 }
 
-/// A resolved secret. Formatting shows where it came from, never the value.
+/// A resolved secret, wiped from memory when dropped. Formatting shows where
+/// it came from, never the value.
 #[derive(Clone, Eq, PartialEq)]
 pub struct Credential {
     /// `None` only for a file left unread by a [`Resolution::Structural`] check.
-    value: Option<String>,
+    value: Option<Zeroizing<String>>,
     /// The file the value is read from, if it comes from one.
     file: Option<CredentialFile>,
 }
@@ -104,21 +106,27 @@ impl CredentialFile {
     /// blocks, so a FIFO is refused instead of stalling startup. Symlinks are
     /// followed: secret managers such as sops-nix and agenix link their files
     /// into place, and systemd's credentials directory is not writable by
-    /// the service.
-    fn read(&self) -> std::io::Result<String> {
+    /// the service. The contents are read into one buffer sized to the file,
+    /// wiped when dropped.
+    fn read(&self) -> std::io::Result<Zeroizing<String>> {
         use rustix::fs::{Mode, OFlags};
-        let file = std::fs::File::from(rustix::fs::open(
+        use std::io::Read;
+        let mut file = std::fs::File::from(rustix::fs::open(
             &self.0,
             OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC,
             Mode::empty(),
         )?);
-        if !file.metadata()?.is_file() {
+        let metadata = file.metadata()?;
+        if !metadata.is_file() {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
                 "not a regular file",
             ));
         }
-        std::io::read_to_string(file)
+        let size = usize::try_from(metadata.len()).unwrap_or_default();
+        let mut contents = Zeroizing::new(String::with_capacity(size.saturating_add(1)));
+        file.read_to_string(&mut contents)?;
+        Ok(contents)
     }
 }
 
@@ -153,15 +161,12 @@ impl Credential {
                 file: Some(file),
             });
         }
-        let value = file
-            .read()
-            .map_err(|error| CredentialError::Read {
-                key,
-                path: file.0.clone(),
-                error,
-            })?
-            .trim()
-            .to_owned();
+        let contents = file.read().map_err(|error| CredentialError::Read {
+            key,
+            path: file.0.clone(),
+            error,
+        })?;
+        let value = Zeroizing::new(contents.trim().to_owned());
         if value.is_empty() {
             return Err(CredentialError::Empty { key, path: file.0 });
         }
@@ -175,20 +180,20 @@ impl Credential {
     /// unread by a structural check, whose configuration is never used.
     #[must_use]
     pub fn expose(&self) -> &str {
-        self.value.as_deref().unwrap_or_default()
+        self.value().unwrap_or_default()
     }
 
     /// The secret, or `None` when a structural check left its file unread.
     /// Validation of secret contents uses this to skip unread files.
     pub(super) fn value(&self) -> Option<&str> {
-        self.value.as_deref()
+        self.value.as_deref().map(String::as_str)
     }
 }
 
 impl From<String> for Credential {
     fn from(value: String) -> Self {
         Self {
-            value: Some(value),
+            value: Some(Zeroizing::new(value)),
             file: None,
         }
     }
