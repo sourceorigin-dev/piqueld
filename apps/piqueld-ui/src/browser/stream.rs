@@ -1,4 +1,5 @@
 //! Server-sent event streams over the browser's `EventSource`.
+use super::BestEffort;
 use leptos::wasm_bindgen::{JsCast, closure::Closure};
 use piqueld_client::StreamMessage;
 use std::rc::Rc;
@@ -39,14 +40,12 @@ impl EventStream {
                 let listener = Listener::new(move |event: MessageEvent| {
                     message(name, &event.data().as_string().unwrap_or_default());
                 });
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "best effort: a failing browser call leaves the page as it is"
-                )]
-                let _ = source.add_event_listener_with_callback(
-                    name.as_str(),
-                    listener.as_ref().unchecked_ref(),
-                );
+                source
+                    .add_event_listener_with_callback(
+                        name.as_str(),
+                        listener.as_ref().unchecked_ref(),
+                    )
+                    .best_effort();
                 (name, listener)
             })
             .collect();
@@ -71,14 +70,12 @@ impl Drop for EventStream {
     fn drop(&mut self) {
         self.source.set_onerror(None);
         for (name, listener) in &self.listeners {
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "best effort: a failing browser call leaves the page as it is"
-            )]
-            let _ = self.source.remove_event_listener_with_callback(
-                name.as_str(),
-                listener.as_ref().unchecked_ref(),
-            );
+            self.source
+                .remove_event_listener_with_callback(
+                    name.as_str(),
+                    listener.as_ref().unchecked_ref(),
+                )
+                .best_effort();
         }
         self.source.close();
     }

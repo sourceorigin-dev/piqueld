@@ -9,6 +9,7 @@ pub mod diagnostics;
 pub mod editor;
 pub mod environments;
 pub mod events;
+mod form;
 pub mod log_output;
 pub mod overview;
 pub mod secrets;

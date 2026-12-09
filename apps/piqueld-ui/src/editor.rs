@@ -2,6 +2,7 @@
 //!
 //! Fields that accept `${{ }}` references keep them as text: typed fields
 //! parse either a literal or a reference when saved.
+use crate::form;
 use piqueld_client::{
     Build, FileMode, FileSource, GitRepository, HealthCheck, ManifestRepository, Mount, REPLICAS,
     ResourceLimits, Rollout, RolloutOrder, Service, ServiceFile, ServiceSecurity, Source,
@@ -294,15 +295,12 @@ impl From<ServiceSecurity> for SecurityForm {
 }
 impl SecurityForm {
     /// The settings with the typed user, which must be numeric.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the form states what to enter, which a parse error cannot improve on"
-    )]
     fn settings(&self) -> Result<ServiceSecurity, String> {
         let user = match self.user.trim() {
             "" => None,
-            user => Some(user.parse().map_err(
-                |_| "User must be a numeric user ID, or user:group IDs such as 1000:1000, each at most 2147483647.",
+            user => Some(form::parse(
+                user,
+                || "User must be a numeric user ID, or user:group IDs such as 1000:1000, each at most 2147483647.",
             )?),
         };
         Ok(ServiceSecurity {
@@ -345,15 +343,11 @@ impl FileForm {
     /// The declared file.
     /// # Errors
     /// Returns an actionable error for a mode that is not octal permissions.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the form states what to enter, which a parse error cannot improve on"
-    )]
     fn file(&self) -> Result<ServiceFile, String> {
         Ok(ServiceFile {
             target: self.target.clone(),
             source: self.source.clone(),
-            mode: self.mode.trim().parse().map_err(|_| {
+            mode: form::parse(self.mode.trim(), || {
                 format!(
                     "The mode of file {} must be octal permissions such as 0444.",
                     self.target
@@ -484,16 +478,12 @@ fn templates(values: &[String]) -> Vec<Template> {
 
 /// Parses an optional typed field: empty text is `None`, `${{ }}` text a
 /// reference, anything else a literal; `error` explains the expected literal.
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the form states what to enter, which a parse error cannot improve on"
-)]
 fn optional<T: std::str::FromStr>(value: &str, error: &str) -> Result<Option<Typed<T>>, String> {
     let value = value.trim();
     if value.is_empty() {
         return Ok(None);
     }
-    value.parse().map(Some).map_err(|_| error.into())
+    form::parse(value, || error.into()).map(Some)
 }
 
 impl ServiceForm {
@@ -546,12 +536,8 @@ impl ServiceForm {
     }
 
     /// Parses the selected health check kind and its numeric fields.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the form states what to enter, which a parse error cannot improve on"
-    )]
     fn healthcheck(&self) -> Result<Option<HealthCheck>, String> {
-        let number = |value: &str, error: &'static str| value.parse().map_err(|_| error);
+        let number = |value: &str, error: &'static str| form::parse(value, || error);
         let interval_seconds = number(
             &self.interval,
             "Health interval must be a positive integer or a ${{ }} reference.",
@@ -571,8 +557,9 @@ impl ServiceForm {
         Ok(match self.health_kind {
             HealthKind::Disabled => None,
             HealthKind::Http => Some(HealthCheck::Http {
-                port: self.port.parse().map_err(
-                    |_| "Health port must be an integer between 1 and 65535 or a ${{ }} reference.",
+                port: form::parse(
+                    &self.port,
+                    || "Health port must be an integer between 1 and 65535 or a ${{ }} reference.",
                 )?,
                 path: self.path.as_str().into(),
                 interval_seconds: interval_seconds?,
@@ -656,10 +643,6 @@ impl ServiceForm {
     /// # Errors
     /// Returns actionable errors for malformed numeric fields or duplicate
     /// environment or build argument keys.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the form states what to enter, which a parse error cannot improve on"
-    )]
     pub fn patch(&self, section: Section, service: &mut Service) -> Result<(), String> {
         match section {
             Section::General => {
@@ -671,7 +654,7 @@ impl ServiceForm {
                         REPLICAS.end()
                     )
                 };
-                let replicas: Typed<u16> = self.replicas.parse().map_err(|_| invalid())?;
+                let replicas: Typed<u16> = form::parse(&self.replicas, invalid)?;
                 if replicas
                     .literal()
                     .is_some_and(|count| !REPLICAS.contains(count))

@@ -1,5 +1,6 @@
 //! Sign-in routing, grant selection, and form parsing behind the dashboard's
 //! authentication and account pages, independent of the browser.
+use crate::form;
 use piqueld_client::{
     ApplicationId,
     access::{Grants, Permission, Scope},
@@ -191,19 +192,16 @@ impl TokenForm {
     ///
     /// Describes the first invalid field: the lifetime, then the tailnet
     /// binding.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the form states what to enter, which a parse error cannot improve on"
-    )]
     pub fn command(self, grants: Grants) -> Result<Manage, &'static str> {
         let days = if self.days.is_empty() {
             None
         } else {
             Some(
-                self.days
-                    .parse::<NonZeroU32>()
-                    .map_err(|_| "Enter a positive number of days, or leave blank")?
-                    .get(),
+                form::parse::<NonZeroU32, _>(
+                    &self.days,
+                    || "Enter a positive number of days, or leave blank",
+                )?
+                .get(),
             )
         };
         let tailnet = self.tailnet.trim();
