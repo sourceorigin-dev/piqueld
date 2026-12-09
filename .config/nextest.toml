@@ -2,11 +2,12 @@
 [profile.default]
 slow-timeout = { period = "60s", terminate-after = 5 }
 
-# Real image builds and Swarm convergence are bounded by `just docker-test`
+# Real image builds and Swarm convergence take minutes, so a Docker test may run
+# for ten, within the whole run's bound in `just docker-test`
 # (tools/xtask/src/docker_test.rs).
 [[profile.default.overrides]]
 filter = "binary(docker_integration)"
-slow-timeout = { period = "60s" }
+slow-timeout = { period = "60s", terminate-after = 10 }
 
 # Emit structured results for local runs as well as CI artifacts.
 [profile.default.junit]
