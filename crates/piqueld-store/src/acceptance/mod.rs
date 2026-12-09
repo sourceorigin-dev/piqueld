@@ -486,8 +486,14 @@ impl Store {
             }
             Mutation::RenameEnvironment { id, name } => {
                 let current = Self::checked_environment_on(tx, &id, expected).await?;
-                let changed = Self::rename_environment_on(tx, &current, &name, now).await?;
-                Ok(Self::environment_accepted(tx, id).await?.changing(changed))
+                let Some(renamed) = Self::rename_environment_on(tx, &current, &name, now).await?
+                else {
+                    return Ok(Self::environment_accepted(tx, id).await?.changing(false));
+                };
+                let mut accepted = Self::environment_accepted(tx, renamed).await?;
+                accepted.wake = true;
+                accepted.environments.push(id);
+                Ok(accepted)
             }
             Mutation::SetBranch { id, branch } => {
                 let current = Self::checked_environment_on(tx, &id, expected).await?;

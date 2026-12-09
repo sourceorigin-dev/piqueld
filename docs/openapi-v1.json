@@ -528,7 +528,6 @@
           "history_expired",
           "environment_required",
           "environment_confirmation_required",
-          "environment_configured",
           "environment_promoted",
           "environment_not_promoted",
           "promotion_source_in_use",
@@ -32172,7 +32171,7 @@
     },
     "/api/v1/environments/{id}/rename": {
       "post": {
-        "description": "Changes only the name, without redeploying. The inspected application\n`expected_generation` goes in the JSON body; the new name must not already\nbe used by another environment of the application, even with `force=true`.",
+        "description": "Deletes the environment, with its services, secrets, including generated\nones, and deployment history, detaching its volumes, and creates one under\nthe new name in its place, not deployed, which it returns with its new ID.\nA declared environment's `[spec.environments.<name>]` block moves to the\nnew name. Needs `apps:delete` too. The inspected application\n`expected_generation` goes in the JSON body; the new name must not already\nbe used by another environment of the application, even with `force=true`.",
         "operationId": "renameEnvironment",
         "parameters": [
           {
@@ -32220,7 +32219,7 @@
                 }
               }
             },
-            "description": "Environment renamed without redeployment"
+            "description": "Environment deleted and created again under the new name, not deployed"
           },
           "400": {
             "content": {

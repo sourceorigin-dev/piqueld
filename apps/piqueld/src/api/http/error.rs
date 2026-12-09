@@ -187,12 +187,6 @@ impl ApiError {
                 "Deleting this application also deletes all its environments; confirm by naming every one",
             )
             .details(json!({"environments": environments})),
-            ref error @ EnvironmentError::Configured { ref environment } => Self::new(
-                StatusCode::CONFLICT,
-                ApiErrorCode::EnvironmentConfigured,
-                error.to_string(),
-            )
-            .details(json!({"environment": environment})),
             ref error @ EnvironmentError::Declared { ref environment } => Self::new(
                 StatusCode::CONFLICT,
                 ApiErrorCode::EnvironmentDeclared,

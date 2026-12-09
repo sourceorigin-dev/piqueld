@@ -9617,7 +9617,11 @@ impl Client {
     }
     /*Renames an environment
 
-    Changes only the name, without redeploying. The inspected application
+    Deletes the environment, with its services, secrets, including generated
+    ones, and deployment history, detaching its volumes, and creates one under
+    the new name in its place, not deployed, which it returns with its new ID.
+    A declared environment's `[spec.environments.<name>]` block moves to the
+    new name. Needs `apps:delete` too. The inspected application
     `expected_generation` goes in the JSON body; the new name must not already
     be used by another environment of the application, even with `force=true`.
 

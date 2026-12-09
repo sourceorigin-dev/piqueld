@@ -52,36 +52,58 @@ fn rename(id: &EnvironmentId, name: &str) -> Mutation {
     }
 }
 
-/// Names select `[spec.environments.<name>]`, so a rename that would change
-/// the applied block is refused.
+/// A rename deletes the environment and creates one under the new name in
+/// its place: an undeclared one keeps its source, and a declared one's block
+/// moves to the new name. Renaming to a declared name is refused.
 #[tokio::test]
-async fn renames_never_switch_the_configuration_an_environment_deploys() {
+async fn renames_delete_the_environment_and_create_it_again() {
     let (_directory, store) = Store::temporary().await;
     let (staging, qa) = configured_environments(&store).await;
-    for (id, name, configured) in [
-        (&staging, "testing", "staging"),
-        (&qa, "preview", "preview"),
-    ] {
-        assert!(matches!(
-            store.force(rename(id, name)).await,
-            Err(StoreError::Environment(EnvironmentError::Configured { environment }))
-                if environment.as_str() == configured
-        ));
-    }
-    store
-        .force(rename(&qa, "testing"))
-        .await
-        .expect("force succeeds");
+    let renamed = async |id: &EnvironmentId, name: &str| {
+        let MutationResponse::Environment(created) =
+            store.force(rename(id, name)).await.expect("force succeeds")
+        else {
+            panic!("environment response")
+        };
+        let old = store.get(id).await.expect("the environment exists");
+        assert!(old.environment.delete_intent, "{name}");
+        assert_ne!(created.id, *id);
+        assert_eq!(created.name.as_str(), name);
+        assert_eq!(created.source, old.environment.source);
+        let config = store
+            .get(&created.id)
+            .await
+            .expect("the environment exists")
+            .application
+            .application;
+        (
+            created,
+            config.spec().environments.contains_key(name),
+            config
+                .spec()
+                .environments
+                .contains_key(old.environment.name.as_str()),
+        )
+    };
+    assert!(!renamed(&qa, "testing").await.1);
+    let (created, declared, old_declared) = renamed(&staging, "debugging").await;
+    assert!(declared && !old_declared);
+    assert!(matches!(
+        store.force(rename(&created.id, "preview")).await,
+        Err(StoreError::Environment(EnvironmentError::Declared { environment }))
+            if environment.as_str() == "preview"
+    ));
 }
 
-/// Renames keep a resolved environment resolved unless its configuration
-/// renders the changed name, so it reports the redeploy it needs.
+/// An application rename keeps a resolved environment resolved unless its
+/// configuration renders the application's name, so it reports the
+/// redeploy it needs.
 #[tokio::test]
-async fn renames_unresolve_environments_that_render_the_name() {
-    for (value, keeps_environment_rename, keeps_application_rename) in [
-        ("${{ vars.level }}", true, true),
-        ("${{ env.name }}", false, true),
-        ("${{ app.name }}", true, false),
+async fn application_renames_unresolve_environments_that_render_the_name() {
+    for (value, keeps_application_rename) in [
+        ("${{ vars.level }}", true),
+        ("${{ env.name }}", true),
+        ("${{ app.name }}", false),
     ] {
         let (_directory, store) = Store::temporary().await;
         let (application, [id]) = environments(
@@ -90,27 +112,25 @@ async fn renames_unresolve_environments_that_render_the_name() {
             ["staging"],
         )
         .await;
-        let resolved_after = async |mutation| {
-            sqlx::query(
-                "UPDATE environments SET resolved_generation=(SELECT generation FROM applications)",
+        sqlx::query(
+            "UPDATE environments SET resolved_generation=(SELECT generation FROM applications)",
+        )
+        .execute(&store.pool)
+        .await
+        .expect("execute succeeds");
+        store
+            .accept(
+                Actor::Daemon,
+                crate::testing::rename_application(&application, "journal"),
+                None,
+                false,
+                None,
             )
-            .execute(&store.pool)
             .await
-            .expect("execute succeeds");
-            store
-                .accept(Actor::Daemon, mutation, None, false, None)
-                .await
-                .expect("accept succeeds");
-            let current = store.get(&id).await.expect("the environment exists");
-            current.environment.resolved_generation == Some(current.application.generation)
-        };
+            .expect("accept succeeds");
+        let current = store.get(&id).await.expect("the environment exists");
         assert_eq!(
-            resolved_after(rename(&id, "qa")).await,
-            keeps_environment_rename,
-            "{value}"
-        );
-        assert_eq!(
-            resolved_after(crate::testing::rename_application(&application, "journal")).await,
+            current.environment.resolved_generation == Some(current.application.generation),
             keeps_application_rename,
             "{value}"
         );
@@ -146,15 +166,13 @@ async fn environment_changes_from_a_stale_inspection_conflict() {
                 if expected == inspected && actual == inspected + 1
         ));
     }
-    assert_eq!(
+    assert!(
         store
             .get(&qa)
             .await
             .expect("the environment exists")
             .environment
-            .name
-            .as_str(),
-        "testing"
+            .delete_intent
     );
 }
 

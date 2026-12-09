@@ -9,7 +9,7 @@ use super::{
     RepositoryManifest, RouteHostname, SecretSource, ValidatedApplication, ValidationError,
     ValidationErrors,
 };
-use crate::{ApplicationId, ApplicationName, EnvironmentName};
+use crate::{ApplicationId, ApplicationName};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use utoipa::ToSchema;
@@ -310,12 +310,6 @@ impl ApplicationTemplate {
             self.metadata.name.as_str(),
             &RenderContext::saved(target.clone()),
         )
-    }
-
-    /// Whether `[spec.environments.<environment>]` configures the environment.
-    #[must_use]
-    pub fn configures(&self, environment: &EnvironmentName) -> bool {
-        self.spec.environments.contains_key(environment.as_str())
     }
 
     /// Versioned SHA-256 over the canonical specification and captured

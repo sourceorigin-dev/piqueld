@@ -289,18 +289,15 @@ manifests, the environment's branch and pinned commit (or 40 zeros), since
 nothing is fetched. `deployment.id` changes with every deployment, so services that use
 it are replaced on every deployment.
 
-Renaming an environment would change which `[spec.environments.<name>]` block
-applies, so piqueld refuses to rename an environment while the manifest it
-deploys (for a repository-backed environment, the one last fetched from its
-branch) has a block for its current or its new name (`environment_configured`), or
-while the saved manifest has one (`environment_declared`), so a declared
-environment can't be renamed in place; see
-[renaming a declared environment](../applications/environments.md#rename-a-declared-environment).
+[Renaming an environment](../applications/environments.md#rename-an-environment)
+deletes it and creates one under the new name, which the
+`[spec.environments.<name>]` block for that name configures. A declared
+environment's block moves to the new name with it.
 
-A rename never touches running services. When the configuration renders the
-changed name through `${{ env.name }}`, `${{ env.slug }}` or `${{ app.name }}`,
-the environment no longer reports the saved configuration as resolved: deploy
-it to apply the new name.
+Renaming the application never touches running services. When the
+configuration renders the changed name through `${{ app.name }}`, the
+environments no longer report the saved configuration as resolved: deploy them
+to apply the new name.
 
 ## Validation and editor support
 
@@ -502,11 +499,13 @@ receives what staging ran once you promote it.
 A declared environment's existence belongs to its block, so `piquelctl env
 create` and `env delete` refuse it with `environment_declared`: remove the
 block, and confirm saving the manifest, to delete it. Removing the last
-block deletes nothing: save the manifest, then run `piquelctl env delete`. `env rename` (to or from
-a declared name) refuses it with `environment_configured` or
-`environment_declared`, and renaming the block deletes the old environment and
-creates the new one; see
+block deletes nothing: save the manifest, then run `piquelctl env delete`.
+`env rename` and the dashboard rename it by moving its block, which deletes
+the old environment and creates the new one, as renaming the block yourself
+and confirming the save does; see
 [renaming a declared environment](../applications/environments.md#rename-a-declared-environment).
+They refuse a repository-backed application's declared environment, and a new
+name the manifest declares, with `environment_declared`.
 When the block sets its source, `env source`,
 `env branch` and `env sync` refuse it too, and the dashboard shows them
 read-only. Other environments, including every environment of an application
@@ -569,7 +568,7 @@ data. Other files in the repository are ignored. A missing file fails with
 failures preserve both accepted configuration and the existing running target.
 
 Each environment keeps the manifest last fetched from its branch. Its hostname
-reservations, the rename check, `app plan --env`, `env show`, and its dashboard
+reservations, `app plan --env`, `env show`, and its dashboard
 page read that manifest, so a fetch for one environment never changes what
 another deploys or reserves. An environment that was never deployed has fetched
 nothing and reserves no hostnames yet. The application's saved manifest is the

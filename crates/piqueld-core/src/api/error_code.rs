@@ -152,9 +152,6 @@ string_enum! {
         /// 409: deleting the application needs every environment named;
         /// `details.environments` lists them.
         EnvironmentConfirmationRequired => "environment_confirmation_required",
-        /// 409: a sibling environment's configuration still names the
-        /// environment being renamed.
-        EnvironmentConfigured => "environment_configured",
         /// 409: the environment is promoted, so it doesn't build or follow a
         /// branch.
         EnvironmentPromoted => "environment_promoted",

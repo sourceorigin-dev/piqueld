@@ -306,6 +306,16 @@ impl EditorContext {
             .with(|saved| saved.application.spec().environments.contains_key(name))
     }
 
+    /// Whether the environment `name` is renamed in its repository: the
+    /// repository-backed manifest declares it, so its pushes would declare
+    /// the old name again.
+    fn renamed_in_repository(self, name: &str) -> bool {
+        self.saved.with(|saved| {
+            let spec = saved.application.spec();
+            spec.manifest.is_some() && spec.environments.contains_key(name)
+        })
+    }
+
     /// Whether the saved manifest's block for the environment `name` sets
     /// where it deploys from, owning its source and deploy on push.
     fn source_declared(self, name: &str) -> bool {

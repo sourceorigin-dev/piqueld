@@ -106,11 +106,16 @@ pub(crate) enum EnvCommand {
     /// manual for the others. The setting is saved in the environment's
     /// `[spec.environments.<name>]` block. Data is never reverted.
     Rollback(RollbackArgs),
-    /// Rename an environment without redeploying it.
+    /// Rename an environment: delete it and create it again under the new name.
     ///
-    /// The command fails while the manifest the environment deploys, or the
-    /// application's saved manifest, has a `[spec.environments.<name>]`
-    /// block for the old or the new name.
+    /// After confirmation, the environment is deleted with its services,
+    /// secrets, including generated ones, and deployment history, and its
+    /// volumes are detached and kept. An environment with the new name takes
+    /// its place, deploying from the same source, not deployed: deploy it
+    /// next. When the saved manifest declares the environment, its
+    /// `[spec.environments.<name>]` block moves to the new name. Renaming a
+    /// declared environment of a repository-backed application fails: rename
+    /// its block in the repository instead. Needs `apps:delete`.
     Rename(RenameArgs),
     /// Delete an environment, keeping its named volumes.
     ///
@@ -788,16 +793,20 @@ pub(crate) struct RenameArgs {
 }
 
 impl RenameArgs {
-    /// Confirms and renames an environment without redeploying it.
+    /// Confirms, then deletes an environment and creates it again under the
+    /// new name, not deployed.
     async fn run(&self, client: &Client, console: &mut Console) -> Result<()> {
         let (application, environment) = self.target.resolve(client).await?;
         let new_name = &self.new_name;
+        let old = environment.name.as_str();
+        console.info(format_args!(
+            "renaming deletes {old} with its services, secrets, including generated ones, and deployment history, detaching its volumes, and creates {new_name} in its place, not deployed"
+        ))?;
         console
             .confirm(
                 self.change.yes,
                 &format!(
-                    "Rename environment {:?} of application {:?} to {new_name:?}?",
-                    environment.name.as_str(),
+                    "Delete environment {old:?} of application {:?} and create {new_name:?} in its place?",
                     application.application.metadata().name
                 ),
             )

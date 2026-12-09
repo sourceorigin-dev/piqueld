@@ -991,9 +991,11 @@ fn EnvironmentRollback() -> impl IntoView {
 }
 
 /// Source, visibility, rollback, rename and deletion of the environment page's
-/// environment. Deletion returns to the application's overview once
-/// accepted. Renaming needs `apps:write`, deleting `apps:delete`, and
-/// retrying a deletion, which reconciles, `apps:deploy`.
+/// environment. Renaming, after confirmation, deletes it and opens the page
+/// of the environment created in its place; deletion returns to the
+/// application's overview once accepted. Renaming needs `apps:write` and
+/// `apps:delete`, deleting `apps:delete`, and retrying a deletion, which
+/// reconciles, `apps:deploy`.
 #[component]
 #[expect(clippy::too_many_lines, reason = "flat view! markup")]
 pub(super) fn EnvironmentSettings() -> impl IntoView {
@@ -1008,9 +1010,11 @@ pub(super) fn EnvironmentSettings() -> impl IntoView {
     let renaming_blocked = move || {
         context.change_blocked(Some(NAME_FORM))
             || deleting()
-            || context.declared(&current())
+            || context.renamed_in_repository(&current())
             || !context.can(AppPermission::Write)
+            || !context.can(AppPermission::Delete)
     };
+    let navigate_renamed = navigate.clone();
     let rename = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
         let value = name.get_untracked();
@@ -1018,13 +1022,28 @@ pub(super) fn EnvironmentSettings() -> impl IntoView {
             context.set_error(Some(error.to_string()));
             return;
         }
-        context.change_environment(
-            EnvironmentEdit::Rename {
-                id: id.get_value(),
-                name: value,
-            },
-            |_| {},
+        let message = format!(
+            "Delete environment {old} and create {value} in its place? {old}'s services, secrets, including generated ones, and deployment history are deleted, and its volumes are detached and kept with their data. {value} starts without a deployment: deploy it next.",
+            old = current(),
         );
+        let navigate = navigate_renamed.clone();
+        confirm("Rename environment", message, move || {
+            context.change_environment(
+                EnvironmentEdit::Rename {
+                    id: id.get_value(),
+                    name: value,
+                },
+                move |created| {
+                    if let Some(created) = created {
+                        let href = format!(
+                            "{}?tab=settings",
+                            context.environment_href(created.id.as_str())
+                        );
+                        navigate(&href, NavigateOptions::default());
+                    }
+                },
+            );
+        });
     };
     let delete = move |_| {
         if deleting() {
@@ -1052,7 +1071,9 @@ pub(super) fn EnvironmentSettings() -> impl IntoView {
             <header>
                 <div>
                     <h3>"Environment"</h3>
-                    <p>"Renaming changes only the name; nothing is redeployed."</p>
+                    <p>
+                        "Renaming deletes this environment, with its secrets and deployment history, and creates it again under the new name, without a deployment. Its volumes are detached and kept with their data."
+                    </p>
                 </div>
             </header>
             <form class="stack-sm" on:submit={rename}>
@@ -1072,10 +1093,11 @@ pub(super) fn EnvironmentSettings() -> impl IntoView {
                         disabled={move || renaming_blocked() || !draft.changed()}
                         title={move || {
                             context
-                                .declared(&current())
+                                .renamed_in_repository(&current())
                                 .then(|| {
                                     format!(
-                                        "The manifest declares [spec.environments.{}]; rename that block instead.",
+                                        "The repository's manifest declares [spec.environments.{}]. Rename that block there, then confirm deleting {} when you save it.",
+                                        current(),
                                         current(),
                                     )
                                 })

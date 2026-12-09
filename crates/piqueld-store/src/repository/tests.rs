@@ -512,10 +512,10 @@ async fn captured_files_are_not_a_push() {
     assert_eq!(saved.spec().services[0].replicas, 3.into());
 }
 
-/// Each environment's hostname reservations and rename checks read its
-/// own last fetched manifest, so a fetch for one never changes the other.
+/// Each environment's hostname reservations read its own last fetched
+/// manifest, so a fetch for one never changes the other.
 #[tokio::test]
-async fn environments_reserve_and_rename_by_their_own_fetched_manifest() {
+async fn environments_reserve_by_their_own_fetched_manifest() {
     let (_directory, store) = Store::temporary().await;
     let application = saved_connection(&store).await;
     let production = store.production(&application).await;
@@ -582,18 +582,6 @@ async fn environments_reserve_and_rename_by_their_own_fetched_manifest() {
             .own,
         before
     );
-    let rename = |id: &EnvironmentId| Mutation::RenameEnvironment {
-        id: id.clone(),
-        name: piqueld_core::EnvironmentName::parse("qa").expect("the environment name parses"),
-    };
-    assert!(matches!(
-        store.force(rename(&production)).await,
-        Err(StoreError::Environment(EnvironmentError::Configured { .. }))
-    ));
-    store
-        .force(rename(&staging.id))
-        .await
-        .expect("force succeeds");
 }
 
 /// Saves the repository-backed application `notes` (see `connection`).

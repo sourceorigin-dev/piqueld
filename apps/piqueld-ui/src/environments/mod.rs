@@ -100,8 +100,8 @@ impl EnvironmentEdit {
     }
 
     /// Records the applied change in `saved`: the `changed` environment the
-    /// daemon returned replaces its previous view, in name order, or without
-    /// one a deleted environment is marked as being deleted.
+    /// daemon returned replaces its previous view, in name order, and a
+    /// deleted or renamed environment is marked as being deleted.
     pub fn apply(&self, saved: &mut ApplicationView, changed: Option<EnvironmentView>) {
         if self.advances() {
             saved.generation += 1;
@@ -111,7 +111,8 @@ impl EnvironmentEdit {
             environments.retain(|env| env.id != changed.id);
             environments.push(changed);
             environments.sort_by(|a, b| a.name.cmp(&b.name));
-        } else if let Self::Delete(id) = self
+        }
+        if let Self::Delete(id) | Self::Rename { id, .. } = self
             && let Some(env) = environments.iter_mut().find(|env| env.id.as_str() == id)
         {
             env.delete_intent = true;
