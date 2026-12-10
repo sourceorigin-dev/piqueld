@@ -128,6 +128,7 @@ pub(super) fn Sidebar() -> impl IntoView {
                             )}
                         </Show>
                         {nav_link("/dashboard/accounts", Icon::Accounts, "Accounts", false)}
+                        {nav_link("/dashboard/agents", Icon::Agents, "Agents", false)}
                         {nav_link("/dashboard/audit", Icon::Events, "Audit", false)}
                     </div>
                 </nav>

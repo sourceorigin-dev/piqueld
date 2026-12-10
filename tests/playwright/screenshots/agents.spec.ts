@@ -1,0 +1,51 @@
+import { adminToken, confirmPasskey, expect, submitRegistration } from '../fixtures.js';
+import { test, accountForm, agent, agents, createAgent, newAgent, shoot } from './docs.js';
+
+// docs/user/accounts/agents.md: the New agent dialog, the Agents page with
+// an active and a paused agent, and an agent's access and activity.
+test('agents', async ({ page, daemon, cli, passkeys }) => {
+  void passkeys;
+  await accountForm(page, daemon.setup);
+  await submitRegistration(page);
+  // Creating agents needs a recent passkey sign-in, which a setup link's
+  // session isn't.
+  await confirmPasskey(page);
+  const admin = await adminToken(page, 'Screenshots');
+  for (const name of ['blog', 'shop']) {
+    const created = await cli.run(['app', 'create', name, '--yes'], admin);
+    expect(created.code, created.stderr).toBe(0);
+  }
+  // Revoked, so that the audit trail and credentials show only the guide's.
+  const revoked = await cli.run(['logout'], admin);
+  expect(revoked.code, revoked.stderr).toBe(0);
+
+  const dialog = await newAgent(page, 'claude-code', 'developer', ['blog']);
+  await expect(dialog.getByText('apps:write on blog', { exact: true })).toBeVisible();
+  await shoot(page, 'accounts/new-agent');
+  const claude = await createAgent(page, 'claude-code', 'developer', ['blog']);
+  const reviewer = await createAgent(page, 'reviewer', 'read-only');
+
+  // What the guide's agent does: a change it may make, one it may not, and,
+  // once paused, any request at all.
+  const added = await cli.run(['app', 'service', 'add', 'blog', 'web', 'nginx:stable', '--yes'], claude);
+  expect(added.code, added.stderr).toBe(0);
+  const refused = await cli.run(['app', 'create', 'wiki', '--yes'], claude);
+  expect(refused.code).not.toBe(0);
+  await agent(page, 'reviewer', 'Access');
+  await page.locator('.detail-head').getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(page.locator('.detail-head')).toContainText('Paused');
+  const paused = await cli.run(['app', 'list'], reviewer);
+  expect(paused.code).not.toBe(0);
+
+  await agents(page, 2);
+  await shoot(page, 'accounts/agents-page', page.getByRole('list', { name: 'Agents' }));
+
+  await agent(page, 'claude-code', 'Access');
+  await shoot(page, 'accounts/agent-access', page.locator('section.card').last());
+
+  await agent(page, 'claude-code', 'Activity');
+  const activity = page.getByRole('region', { name: 'Activity' });
+  await expect(activity.getByRole('row').filter({ hasText: 'Allowed' }).first()).toBeVisible();
+  await expect(activity.getByRole('row').filter({ hasText: 'Denied' }).first()).toBeVisible();
+  await shoot(page, 'accounts/agent-activity', activity);
+});

@@ -194,3 +194,64 @@ fn token_form_validates_lifetime_before_tailnet() {
     };
     assert_eq!(days, Some(30));
 }
+
+#[test]
+fn agent_form_requires_a_lifetime_and_refuses_permissions_agents_never_hold() {
+    let form = |days: &str, grants: Grants| {
+        TokenForm {
+            name: "claude".into(),
+            days: days.into(),
+            tailnet: String::new(),
+        }
+        .agent_command(grants)
+    };
+    let days_error = "Enter a positive number of days";
+    assert_eq!(
+        form("", Grants::default()).expect_err("the lifetime is blank"),
+        days_error
+    );
+    assert_eq!(
+        form("0", Grants::default()).expect_err("the lifetime is zero"),
+        days_error
+    );
+    let mut admin = Grants::default();
+    admin.grant_within(Permission::Admin, &Scope::All);
+    assert_eq!(
+        form("30", admin).expect_err("agents never hold admin"),
+        "agents cannot hold `admin`"
+    );
+    let Ok(Manage::CreateAgent { days, .. }) = form("30", Grants::default()) else {
+        panic!("a positive lifetime and no grants are valid");
+    };
+    assert_eq!(days, 30);
+}
+
+#[test]
+fn an_expired_agent_reads_as_expired_even_while_paused() {
+    let agent = |expires_at, paused| CredentialView {
+        grants: None,
+        id: "agent".into(),
+        user_id: "alice".into(),
+        kind: "agent".into(),
+        name: "claude".into(),
+        last_used_at: 0,
+        expires_at,
+        tailnet: None,
+        paused,
+        client_name: None,
+        client_version: None,
+        oauth_client: None,
+    };
+    assert_eq!(
+        AgentStatus::at(&agent(Some(100), false), 50),
+        AgentStatus::Active
+    );
+    assert_eq!(
+        AgentStatus::at(&agent(Some(100), true), 50),
+        AgentStatus::Paused
+    );
+    assert_eq!(
+        AgentStatus::at(&agent(Some(100), true), 100),
+        AgentStatus::Expired
+    );
+}

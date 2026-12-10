@@ -729,6 +729,12 @@
         color: var(--muted);
     }
 
+    /* An agent that cannot act reads as set aside: its name dims to the
+       muted ink, and its badge says why. */
+    .agent-row:not([data-status="Active"]) .title {
+        color: var(--muted);
+    }
+
     /* Previews are disposable, so their list is an outline, dashed and
        unfilled, against the environments' solid one, and each row leads with
        its branch. */

@@ -598,3 +598,43 @@ export async function audit(page: Page) {
   await page.getByRole('button', { name: 'Verify integrity', exact: true }).click();
   await expect(page.getByText(/^Intact:/)).toBeVisible();
 }
+
+/** The Agents page, once it lists `count` agents. */
+export async function agents(page: Page, count: number) {
+  await page.goto('/dashboard/agents');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Agents');
+  await expect(page.getByRole('list', { name: 'Agents' }).getByRole('listitem')).toHaveCount(count);
+}
+
+/** Agent `name`'s page, on its `tab`, once its details or its audit trail
+ * loaded. */
+export async function agent(page: Page, name: string, tab: 'Access' | 'Activity') {
+  await page.goto('/dashboard/agents');
+  await page.getByRole('list', { name: 'Agents' }).getByRole('link', { name, exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+  await page.getByRole('tablist', { name: 'Agent sections' }).getByRole('tab', { name: tab, exact: true }).click();
+  const loaded = tab === 'Access' ? card(page, 'Details') : page.getByRole('region', { name: 'Activity' }).getByRole('table');
+  await expect(loaded).toBeVisible();
+}
+
+/** The "New agent" dialog, opened from the Agents page, with `preset` on
+ * `applications` chosen and the agent name `name` filled in. */
+export async function newAgent(page: Page, name: string, preset: string, applications: string[] = []): Promise<Locator> {
+  await page.goto('/dashboard/agents');
+  await page.getByRole('button', { name: 'New agent', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'New agent' });
+  await chooseGrants(dialog, preset, applications);
+  await dialog.getByLabel('Agent name', { exact: true }).fill(name);
+  return dialog;
+}
+
+/** Creates agent `name` as docs/user/accounts/agents.md does, and returns
+ * the token its "Connect your agent" dialog shows once. */
+export async function createAgent(page: Page, name: string, preset: string, applications: string[] = []): Promise<string> {
+  await (await newAgent(page, name, preset, applications)).getByRole('button', { name: 'Create agent', exact: true }).click();
+  const connect = page.getByRole('dialog', { name: 'Connect your agent' });
+  const token = (await connect.locator('.secret-box').first().innerText()).trim();
+  await connect.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(connect).toBeHidden();
+  return token;
+}

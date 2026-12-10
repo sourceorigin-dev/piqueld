@@ -44,8 +44,10 @@ pub enum Tab {
     Attempts,
     /// The account's profile.
     Profile,
-    /// The account's passkeys and tokens.
+    /// The account's passkeys and tokens, or an agent's grants.
     Access,
+    /// An agent's audit trail.
+    Activity,
     /// A settings tab of a service's page.
     Section(SectionTab),
 }
@@ -72,6 +74,7 @@ impl Tab {
             Self::Attempts => "Attempts",
             Self::Profile => "Profile",
             Self::Access => "Access",
+            Self::Activity => "Activity",
             Self::Section(tab) => tab.title(),
         }
     }

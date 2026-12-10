@@ -3,8 +3,8 @@
 use crate::form;
 use piqueld_client::{
     ApplicationId,
-    access::{Grants, Permission, Scope},
-    auth::{DeviceRequest, Manage, Session},
+    access::{AgentGrants, Grants, Permission, Scope},
+    auth::{CredentialView, DeviceRequest, Manage, Session},
     tailnet::TailnetBinding,
 };
 use std::{collections::BTreeSet, num::NonZeroU32};
@@ -186,36 +186,112 @@ pub struct TokenForm {
 }
 
 impl TokenForm {
-    /// The command creating this token with `grants`.
+    /// The command creating an API token with `grants`.
     ///
     /// # Errors
     ///
     /// Describes the first invalid field: the lifetime, then the tailnet
     /// binding.
     pub fn command(self, grants: Grants) -> Result<Manage, &'static str> {
-        let days = if self.days.is_empty() {
-            None
-        } else {
-            Some(
-                form::parse::<NonZeroU32, _>(
-                    &self.days,
-                    || "Enter a positive number of days, or leave blank",
-                )?
-                .get(),
-            )
-        };
-        let tailnet = self.tailnet.trim();
-        let tailnet = if tailnet.is_empty() {
-            None
-        } else {
-            Some(TailnetBinding::parse(tailnet)?)
-        };
         Ok(Manage::CreateToken {
+            days: self.days("Enter a positive number of days, or leave blank")?,
+            tailnet: self.tailnet()?,
             grants,
             name: self.name,
-            days,
-            tailnet,
         })
+    }
+
+    /// The command creating an agent with `grants`. Unlike a token's, an
+    /// agent's lifetime is required.
+    ///
+    /// # Errors
+    ///
+    /// Describes the first invalid field: the lifetime, then the tailnet
+    /// binding, then a permission agents never hold.
+    pub fn agent_command(self, grants: Grants) -> Result<Manage, String> {
+        const DAYS: &str = "Enter a positive number of days";
+        Ok(Manage::CreateAgent {
+            days: self.days(DAYS)?.ok_or(DAYS)?,
+            tailnet: self.tailnet()?,
+            grants: AgentGrants::try_from(grants).map_err(|error| error.to_string())?,
+            name: self.name,
+        })
+    }
+
+    /// The lifetime in days; `None` when blank, `invalid` when it is not a
+    /// positive number.
+    fn days(&self, invalid: &'static str) -> Result<Option<u32>, &'static str> {
+        if self.days.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(
+            form::parse::<NonZeroU32, _>(&self.days, || invalid)?.get(),
+        ))
+    }
+
+    /// The tailnet binding, trimmed; `None` when blank.
+    fn tailnet(&self) -> Result<Option<TailnetBinding>, &'static str> {
+        match self.tailnet.trim() {
+            "" => Ok(None),
+            binding => TailnetBinding::parse(binding).map(Some),
+        }
+    }
+}
+
+/// Whether an agent may act.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AgentStatus {
+    /// It acts within its grants.
+    Active,
+    /// Its owner paused it: every request it makes is refused.
+    Paused,
+    /// Its lifetime ended.
+    Expired,
+}
+
+impl AgentStatus {
+    /// `agent`'s status at `now`, in Unix seconds. An expired agent reads
+    /// as expired even while paused.
+    #[must_use]
+    pub fn at(agent: &CredentialView, now: i64) -> Self {
+        if agent.expires_at.is_some_and(|expiry| expiry <= now) {
+            Self::Expired
+        } else if agent.paused {
+            Self::Paused
+        } else {
+            Self::Active
+        }
+    }
+
+    /// The status as its badge shows it.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Active => "Active",
+            Self::Paused => "Paused",
+            Self::Expired => "Expired",
+        }
+    }
+}
+
+/// How an MCP client reaches piqueld as an agent: the daemon's `origin`,
+/// such as `https://piqueld.example.ts.net`, and the agent's token.
+#[derive(Clone, Copy, Debug)]
+pub struct McpSetup<'a> {
+    /// The dashboard's origin, without a trailing slash.
+    pub origin: &'a str,
+    /// The agent's bearer token.
+    pub token: &'a str,
+}
+
+impl McpSetup<'_> {
+    /// The command adding piqueld's MCP server to Claude Code.
+    #[must_use]
+    pub fn claude_code(self) -> String {
+        format!(
+            "claude mcp add --transport http piqueld {}/api/v1/mcp --header \"Authorization: Bearer {}\"",
+            self.origin, self.token
+        )
     }
 }
 
