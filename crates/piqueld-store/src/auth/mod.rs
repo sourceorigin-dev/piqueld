@@ -850,12 +850,10 @@ impl Store {
         let issuer = Issued::Passkey(passkey_id);
         session.insert(&mut tx, user_id, Some(issuer)).await?;
         let change = format!("{} with passkey {passkey_id:?}", session.describe(None));
-        let who = AuditPrincipal::Account {
-            id: &user.id,
-            username: &user.username,
-        };
         let author = Author { actor: (), request };
-        author.commit_signed_in(tx, who, &change).await?;
+        author
+            .commit_signed_in(tx, AuditPrincipal::account(&user), &change)
+            .await?;
         Ok(Some(user))
     }
 
@@ -1062,11 +1060,9 @@ impl Store {
         credential.insert(&mut tx, &user.id, Some(issuer)).await?;
         let approving = approver.credential_id;
         let change = format!("{} approved by {approving:?}", credential.describe(None));
-        let who = AuditPrincipal::Account {
-            id: &user.id,
-            username: &user.username,
-        };
-        author.commit_signed_in(tx, who, &change).await?;
+        author
+            .commit_signed_in(tx, AuditPrincipal::account(&user), &change)
+            .await?;
         Ok(Some(user))
     }
 
