@@ -39,9 +39,9 @@ impl utoipa::PartialSchema for SecretValue {
 #[utoipa::path(get,path="/api/v1/environments/{id}/secrets",operation_id="environmentSecrets",params(("id"=String,Path)),responses((status=200,description="Secret metadata",body=Envelope<Vec<SecretMetadata>>),ApiErrors<404, 503>))]
 pub(super) async fn list(
     State(state): State<ApiState>,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
 ) -> Result<impl IntoResponse, ApiError> {
-    Ok(ok(state.secrets(&EnvironmentId::parse(id)?).await?))
+    Ok(ok(state.secrets(&id).await?))
 }
 
 /// Reads the mandatory non-negative `X-Expected-Generation` header, which must
@@ -72,17 +72,12 @@ pub(super) async fn delete(
     State(state): State<ApiState>,
     axum::Extension(identity): axum::Extension<crate::auth::Identity>,
     audited: Audited,
-    ApiPath((id, name)): ApiPath<(String, String)>,
+    ApiPath((id, name)): ApiPath<(EnvironmentId, String)>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, ApiError> {
     let generation = expected(&headers)?;
     state
-        .delete_secret(
-            audited.author(&identity),
-            &EnvironmentId::parse(id)?,
-            &name,
-            generation,
-        )
+        .delete_secret(audited.author(&identity), &id, &name, generation)
         .await?;
     Ok(ok(true))
 }
@@ -98,17 +93,12 @@ pub(super) async fn regenerate(
     State(state): State<ApiState>,
     axum::Extension(identity): axum::Extension<crate::auth::Identity>,
     audited: Audited,
-    ApiPath((id, name)): ApiPath<(String, String)>,
+    ApiPath((id, name)): ApiPath<(EnvironmentId, String)>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, ApiError> {
     let generation = expected(&headers)?;
     Ok(ok(state
-        .regenerate_secret(
-            audited.author(&identity),
-            &EnvironmentId::parse(id)?,
-            &name,
-            generation,
-        )
+        .regenerate_secret(audited.author(&identity), &id, &name, generation)
         .await?))
 }
 
@@ -118,9 +108,9 @@ pub(super) async fn regenerate(
 #[utoipa::path(get,path="/api/v1/applications/{id}/secrets",operation_id="applicationSecrets",params(("id"=String,Path)),responses((status=200,description="Stored secret metadata and access",body=Envelope<Vec<StoredSecret>>),ApiErrors<404, 503>))]
 pub(super) async fn list_stored(
     State(state): State<ApiState>,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<ApplicationId>,
 ) -> Result<impl IntoResponse, ApiError> {
-    Ok(ok(state.stored_secrets(&ApplicationId::parse(id)?).await?))
+    Ok(ok(state.stored_secrets(&id).await?))
 }
 
 /// Access list supplied with a secret value, and the access the caller
@@ -206,7 +196,7 @@ pub(super) async fn put_stored(
     State(state): State<ApiState>,
     axum::Extension(identity): axum::Extension<crate::auth::Identity>,
     audited: Audited,
-    ApiPath((id, name)): ApiPath<(String, String)>,
+    ApiPath((id, name)): ApiPath<(ApplicationId, String)>,
     ApiQuery(query): ApiQuery<AccessQuery>,
     request: Request,
 ) -> Result<impl IntoResponse, ApiError> {
@@ -243,7 +233,7 @@ pub(super) async fn put_stored(
     Ok(ok(state
         .put_stored_secret(
             audited.author(&identity),
-            &ApplicationId::parse(id)?,
+            &id,
             &name,
             piqueld_store::SecretPrecondition {
                 generation,
@@ -268,14 +258,14 @@ pub(super) async fn set_access(
     State(state): State<ApiState>,
     axum::Extension(identity): axum::Extension<crate::auth::Identity>,
     audited: Audited,
-    ApiPath((id, name)): ApiPath<(String, String)>,
+    ApiPath((id, name)): ApiPath<(ApplicationId, String)>,
     ApiJson(change): ApiJson<SecretAccessChange>,
 ) -> Result<impl IntoResponse, ApiError> {
     let (access, expected) = change.into_parts();
     Ok(ok(state
         .set_secret_access(
             audited.author(&identity),
-            &ApplicationId::parse(id)?,
+            &id,
             &name,
             &access,
             expected.as_ref(),
@@ -292,17 +282,12 @@ pub(super) async fn delete_stored(
     State(state): State<ApiState>,
     axum::Extension(identity): axum::Extension<crate::auth::Identity>,
     audited: Audited,
-    ApiPath((id, name)): ApiPath<(String, String)>,
+    ApiPath((id, name)): ApiPath<(ApplicationId, String)>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, ApiError> {
     let generation = expected(&headers)?;
     state
-        .delete_stored_secret(
-            audited.author(&identity),
-            &ApplicationId::parse(id)?,
-            &name,
-            generation,
-        )
+        .delete_stored_secret(audited.author(&identity), &id, &name, generation)
         .await?;
     Ok(ok(true))
 }

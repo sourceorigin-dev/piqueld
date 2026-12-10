@@ -106,13 +106,13 @@ impl DeployQuery {
     ApiErrors<400, 404, 409, 422, 500, 503>))]
 pub(super) async fn deploy(
     mutator: Mutator,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
     ApiQuery(mut query): ApiQuery<DeployQuery>,
 ) -> Result<Response, ApiError> {
     mutator
         .accept(
             crate::api::Mutation::Deploy {
-                id: EnvironmentId::parse(id)?,
+                id,
                 revision: query.revision()?,
                 rebuild: query.rebuild,
             },
@@ -133,12 +133,12 @@ pub(super) async fn deploy(
     ApiErrors<400, 404, 500>))]
 pub(super) async fn list(
     State(state): State<ApiState>,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
     ApiQuery(query): ApiQuery<DeploymentsQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
     Ok(ok(state
         .deployments(
-            &EnvironmentId::parse(id)?,
+            &id,
             query.cursor.as_deref(),
             query.limit,
             query.view.unwrap_or(DeploymentListView::Full),
@@ -155,11 +155,9 @@ pub(super) async fn list(
     ApiErrors<400, 404, 500>))]
 pub(super) async fn get(
     State(state): State<ApiState>,
-    ApiPath((id, deployment)): ApiPath<(String, String)>,
+    ApiPath((id, deployment)): ApiPath<(EnvironmentId, String)>,
 ) -> Result<impl IntoResponse, ApiError> {
-    Ok(ok(state
-        .deployment(&EnvironmentId::parse(id)?, &deployment)
-        .await?))
+    Ok(ok(state.deployment(&id, &deployment).await?))
 }
 
 /// Lists an application's releases, newest first.
@@ -175,12 +173,10 @@ pub(super) async fn get(
     ApiErrors<400, 404, 500>))]
 pub(super) async fn releases(
     State(state): State<ApiState>,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<ApplicationId>,
     ApiQuery(query): ApiQuery<HistoryQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
-    Ok(ok(state
-        .releases(&ApplicationId::parse(id)?, query.cursor.as_deref())
-        .await?))
+    Ok(ok(state.releases(&id, query.cursor.as_deref()).await?))
 }
 
 /// Lists attempts of one deployment, newest first.
@@ -193,14 +189,10 @@ pub(super) async fn releases(
     ApiErrors<400, 404, 500>))]
 pub(super) async fn attempts(
     State(state): State<ApiState>,
-    ApiPath((id, deployment)): ApiPath<(String, String)>,
+    ApiPath((id, deployment)): ApiPath<(EnvironmentId, String)>,
     ApiQuery(query): ApiQuery<HistoryQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
     Ok(ok(state
-        .deployment_attempts(
-            &EnvironmentId::parse(id)?,
-            &deployment,
-            query.cursor.as_deref(),
-        )
+        .deployment_attempts(&id, &deployment, query.cursor.as_deref())
         .await?))
 }

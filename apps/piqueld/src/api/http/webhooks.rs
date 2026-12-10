@@ -104,9 +104,9 @@ async fn receive(
     ApiErrors<400, 404, 500, 503>))]
 pub(super) async fn get(
     State(state): State<ApiState>,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<ApplicationId>,
 ) -> Result<impl IntoResponse, ApiError> {
-    Ok(ok(state.webhook(&ApplicationId::parse(id)?).await?))
+    Ok(ok(state.webhook(&id).await?))
 }
 
 /// Generates an application's webhook secret.
@@ -122,9 +122,8 @@ pub(super) async fn generate_secret(
     State(state): State<ApiState>,
     Extension(identity): Extension<Identity>,
     audited: Audited,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(application): ApiPath<ApplicationId>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let application = ApplicationId::parse(id)?;
     Ok(ok(state
         .generate_webhook_secret(audited.author(&identity), &application)
         .await?))

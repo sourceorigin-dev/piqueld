@@ -68,7 +68,7 @@ impl<S: Send + Sync> FromRequestParts<S> for ExecUpgrade {
  ApiErrors<400, 426, 503>))]
 pub(super) async fn exec(
     State(state): State<ApiState>,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
     ExecUpgrade(upgrade): ExecUpgrade,
     Extension(identity): Extension<Identity>,
     Extension(audit): Extension<Audit>,
@@ -76,7 +76,6 @@ pub(super) async fn exec(
     source: Option<TailnetSource>,
 ) -> Result<Response, ApiError> {
     let mut tailnet = tailnet.map(|Extension(peer)| peer);
-    let id = EnvironmentId::parse(id)?;
     let request_id = audit.request_id().map(str::to_owned);
     let admitted = state.admit(Expensive::Exec)?;
     let timing = state.connection_timing();

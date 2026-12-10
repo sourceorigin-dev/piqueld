@@ -67,10 +67,9 @@ impl QueryParams for LogQuery {
  ApiErrors<400, 404, 502, 503>))]
 pub(super) async fn get(
     State(state): State<ApiState>,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
     ApiQuery(query): ApiQuery<LogQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let id = EnvironmentId::parse(id)?;
     let _admitted = state.admit(Expensive::Logs)?;
     Ok(ok(state
         .logs(
@@ -120,10 +119,9 @@ pub(super) async fn stream(
     Extension(identity): Extension<Identity>,
     source: Option<TailnetSource>,
     headers: HeaderMap,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<EnvironmentId>,
     ApiQuery(query): ApiQuery<LogStreamQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let id = EnvironmentId::parse(id)?;
     let after = headers
         .get("last-event-id")
         .map(|value| value.to_str().ok().map(str::to_owned))

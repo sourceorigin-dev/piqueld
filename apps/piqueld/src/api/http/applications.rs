@@ -81,9 +81,9 @@ pub(super) async fn list(
 )]
 pub(super) async fn get(
     State(state): State<ApiState>,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<ApplicationId>,
 ) -> Result<impl IntoResponse, ApiError> {
-    Ok(ok(state.application(&ApplicationId::parse(id)?).await?))
+    Ok(ok(state.application(&id).await?))
 }
 
 /// Saves a manifest as an application's configuration and, when asked, deploys it.
@@ -182,16 +182,13 @@ impl QueryParams for DeleteApplicationQuery {
 )]
 pub(super) async fn delete(
     mutator: Mutator,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<ApplicationId>,
     ApiQuery(query): ApiQuery<DeleteApplicationQuery>,
 ) -> Result<Response, ApiError> {
     let environments = environment_names(query.environments.as_deref())?;
     mutator
         .accept(
-            Mutation::DeleteApplication {
-                id: ApplicationId::parse(id)?,
-                environments,
-            },
+            Mutation::DeleteApplication { id, environments },
             query.expected_generation,
             query.force,
         )
@@ -269,9 +266,9 @@ impl QueryParams for GenerationQuery {
     ApiErrors<400, 404, 500, 503>))]
 pub(super) async fn manifest_download(
     State(state): State<ApiState>,
-    ApiPath(id): ApiPath<String>,
+    ApiPath(id): ApiPath<ApplicationId>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let manifest = state.manifest(&ApplicationId::parse(id)?).await?;
+    let manifest = state.manifest(&id).await?;
     let filename = format!("attachment; filename=\"{}\"", manifest.filename);
     Ok((
         [
