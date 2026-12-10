@@ -70,6 +70,7 @@ impl Cli {
                 "doctor runs without the command timeout",
             )),
             Command::Dns { command } => command.run(client, console).await,
+            Command::Tailnet { command } => command.run(client, console).await,
             Command::Builder {
                 command: BuilderCommand::Check,
             } => check_builder(client, console).await,

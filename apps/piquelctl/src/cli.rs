@@ -461,6 +461,15 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: crate::dns::DnsCommand,
     },
+    /// Connect piqueld to your tailnet, and show its node.
+    ///
+    /// The node serves the dashboard and API on
+    /// `https://<hostname>.<tailnet>.ts.net`, only to your tailnet.
+    Tailnet {
+        /// The tailnet operation to run.
+        #[command(subcommand)]
+        command: crate::tailnet::TailnetCommand,
+    },
     /// Inspect the build machine images build on.
     Builder {
         /// The builder operation to run.

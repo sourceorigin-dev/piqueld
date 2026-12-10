@@ -562,6 +562,7 @@ written to stderr, so stdout remains valid JSON.
 | `dns provider list` | `DnsProviders` |
 | `dns provider set` | `DnsProviderAccount` |
 | `dns provider delete` | `{ "deleted": string }` |
+| `tailnet status` / `tailnet connect` / `tailnet disconnect` | `TailnetStatus` |
 | `builder check` | `BuilderCheck` |
 | `login` | `User` |
 | `whoami` | `Session` |
@@ -766,7 +767,7 @@ installation (`GET /api/v1/system/checks`, which needs `system:read`):
 | Backups | Always skipped: piqueld only backs up its data directory, on the same disk, before an upgrade. The message names the latest such backup |
 
 Each check is `pass`, `warn`, `fail`, or `skip` (not applicable, such as the
-tailnet node while `[tailscale]` is disabled), with a next step when action is
+tailnet node while none is connected), with a next step when action is
 needed. `doctor` exits 6 when any check fails; warnings keep exit 0. Checks
 never change the installation. `doctor` makes a single request bounded by
 `--timeout`; when it fails, the connection is still reported, with `checks`

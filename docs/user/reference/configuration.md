@@ -495,13 +495,26 @@ dedicated node.
 
 ### Connecting the node without the configuration file
 
-Instead of `[tailscale]`, you can connect the node while piqueld runs, with
-`PUT /api/v1/system/tailnet` and the node's name. piqueld starts its own
-`tailscaled`, and the status (`GET /api/v1/system/tailnet`) shows the URL
-that logs it in, so no auth key is needed. Once you approve the node, it
-serves the website at `https://<hostname>.<tailnet>.ts.net`.
-`DELETE /api/v1/system/tailnet` stops it. piqueld stores the name and
+Instead of `[tailscale]`, you can connect the node while piqueld runs. Run
+this wherever `piquelctl` reaches the daemon with `settings:manage`, such as
+on the host:
+
+```console
+piquelctl tailnet connect piqueld
+```
+
+piqueld starts its own `tailscaled`, so no auth key is needed. The command
+warns with the URL that logs the node in: open it and approve the node. Once
+the node runs, the command prints its name, and the node serves the website
+at `https://<hostname>.<tailnet>.ts.net`. piqueld stores the name and
 connects the node again at every start.
+
+`piquelctl tailnet status` shows the node, and `piquelctl tailnet disconnect`
+stops it. Its login stays in the data directory, so connecting it again
+needs no new login. Over the HTTP API, `PUT /api/v1/system/tailnet` with
+`{"hostname": "piqueld"}` connects the node, `GET /api/v1/system/tailnet`
+shows its login URL and then its name, and `DELETE /api/v1/system/tailnet`
+stops it. The dashboard can't connect the node yet.
 
 A node connected this way differs from `[tailscale]` in a few ways:
 
