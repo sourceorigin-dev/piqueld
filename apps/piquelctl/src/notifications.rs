@@ -236,33 +236,15 @@ impl SetArgs {
 
     /// Reads the URL from `--url-file` or stdin, if either was given. A
     /// terminal is asked for it without echo, since it holds a credential.
-    /// Refuses more than 8 KiB, more than any webhook URL needs.
     async fn url(&self, console: &mut Console) -> Result<Option<String>> {
         if self.url_file.is_none() && !self.url_stdin {
             return Ok(None);
         }
-        let mut url = console
-            .read_hidden("destination URL", self.url_file.clone(), 8192)
-            .await?;
-        if self.url_file.is_some() && url.pop_if(|byte| *byte == b'\n').is_some() {
-            url.pop_if(|byte| *byte == b'\r');
-        }
-        if url.len() > 8192 {
-            return Err(CliError::new(
-                ErrorKind::Input,
-                "the destination URL must be at most 8192 bytes",
-            ));
-        }
-        let url = String::from_utf8(url).map_err(|error| {
-            CliError::new(
-                ErrorKind::Input,
-                format!(
-                    "the destination URL must be UTF-8 text: {}",
-                    error.utf8_error()
-                ),
-            )
-        })?;
-        Ok(Some(url.trim().to_owned()))
+        Ok(Some(
+            console
+                .read_credential("destination URL", self.url_file.clone())
+                .await?,
+        ))
     }
 }
 

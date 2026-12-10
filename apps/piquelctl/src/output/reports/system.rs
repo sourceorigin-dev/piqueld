@@ -6,8 +6,8 @@ use piqueld_client::{
     DnsStatus, ImageStatus, PreviewUsage, RegistryImageStatus, SystemStatus, TelemetryStatus,
     observability::{Bytes, DaemonStats, Elapsed, Timestamp, Uptime},
     system::{
-        BuilderCheck, BuilderStatus, HostConfiguration, IngressStatus, PublicIngressStatus,
-        SystemCheck, UpdateStatus,
+        BuilderCheck, BuilderStatus, DnsProviderAccount, DnsProviders, HostConfiguration,
+        IngressStatus, PublicIngressStatus, SystemCheck, UpdateStatus,
     },
 };
 use serde::Serialize;
@@ -325,19 +325,28 @@ report!(PreviewUsage, self, out, {
     Ok(())
 });
 
+/// `, manages route records` for a provider that manages them, or nothing.
+const fn manages_records(manage_records: bool) -> &'static str {
+    if manage_records {
+        ", manages route records"
+    } else {
+        ""
+    }
+}
+
 report!(DnsStatus, self, out, {
     for provider in &self.providers {
         out.label(
             "DNS provider",
             format_args!(
-                "{} ({}{}): {}",
+                "{}{} ({}{}): {}",
+                provider
+                    .name
+                    .as_ref()
+                    .map_or_else(String::new, |name| format!("{name}: ")),
                 provider.kind,
                 health(provider.healthy),
-                if provider.manage_records {
-                    ", manages route records"
-                } else {
-                    ""
-                },
+                manages_records(provider.manage_records),
                 join_or(&provider.zones, "no zones"),
             ),
         )?;
@@ -362,6 +371,35 @@ report!(DnsStatus, self, out, {
         }
     }
     Ok(())
+});
+
+report!(DnsProviders, self, out, {
+    if self.pinned {
+        out.label(
+            "Stored DNS providers",
+            "unused: the configuration file lists DNS providers, which piqueld uses instead",
+        )?;
+    }
+    if self.accounts.is_empty() {
+        out.line("No stored DNS providers.")?;
+    }
+    for account in &self.accounts {
+        crate::output::Report::render_human(account, out)?;
+    }
+    Ok(())
+});
+
+report!(DnsProviderAccount, self, out, {
+    out.label(
+        "DNS provider",
+        format_args!(
+            "{}: {}{} (changed at {})",
+            self.name,
+            self.kind,
+            manages_records(self.manage_records),
+            Timestamp(self.updated_at_ms),
+        ),
+    )
 });
 
 report!(DaemonStats, self, out, {

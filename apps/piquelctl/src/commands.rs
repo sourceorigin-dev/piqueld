@@ -1,7 +1,7 @@
 //! Connected command implementations plus shared application lookup and operation waiting.
 use crate::{
     cli::{
-        AppCommand, ApplyArgs, BuildCommand, BuilderCommand, Cli, Command, DeleteArgs, DnsCommand,
+        AppCommand, ApplyArgs, BuildCommand, BuilderCommand, Cli, Command, DeleteArgs,
         ManifestArgs, OperationArgs, UpdateCommand, expected_generation,
     },
     environments,
@@ -68,9 +68,7 @@ impl Cli {
             Command::Doctor => Err(CliError::misrouted(
                 "doctor runs without the command timeout",
             )),
-            Command::Dns {
-                command: DnsCommand::Refresh,
-            } => refresh_dns(client, console).await,
+            Command::Dns { command } => command.run(client, console).await,
             Command::Builder {
                 command: BuilderCommand::Check,
             } => check_builder(client, console).await,
@@ -306,16 +304,6 @@ impl Cli {
         }
         Ok(())
     }
-}
-
-/// Checks DNS provider credentials now and prints the updated providers and
-/// certificates.
-async fn refresh_dns(client: &Client, console: &mut Console) -> Result<()> {
-    let status = client.refresh_dns().await?;
-    if status.providers.is_empty() {
-        console.warning("no DNS providers are configured ([[dns.providers]] in daemon TOML)")?;
-    }
-    console.emit(&status)
 }
 
 /// Runs `command` and prints the update status it returns, failing when the

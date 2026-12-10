@@ -123,7 +123,7 @@ report!(AttemptsReport as Page<Operation> = page, self, out, {
     out.next_cursor(self.page.next_cursor.as_deref())
 });
 
-/// Name of a deleted secret or notification destination.
+/// Name of a deleted secret, notification destination or DNS provider.
 #[derive(Serialize)]
 pub(crate) struct NameDeletionReport<'a> {
     /// The name that was deleted.
