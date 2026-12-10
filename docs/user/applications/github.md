@@ -24,11 +24,15 @@ repositories you install it on, and to receive their pushes.
 
 ## Connect the GitHub App
 
-GitHub creates the app in your browser, so you connect it from the dashboard.
-`piquelctl` can't connect it.
+GitHub creates the app in your browser, from the dashboard or from
+`piquelctl`.
+
+### In the dashboard
 
 1. Open **Settings** under System. Under the daemon settings, the **GitHub**
-   card says that no app is connected.
+   card offers to create an app.
+
+   ![The GitHub card on the Settings page: an empty Organization (optional) field above a Create GitHub App button](../../images/applications/github-create.png)
 
 2. To create the app in an organization, fill in **Organization (optional)**
    with its name, such as `example`. Leave it empty to create the app on your
@@ -41,9 +45,41 @@ GitHub creates the app in your browser, so you connect it from the dashboard.
 4. GitHub sends you back to **Settings**, which says that the app is
    connected. Select **Choose repositories**.
 
+   ![The GitHub card once the app is connected: the app piqueld-a1b2c3d4 of the organization example, pushes reported to the webhook hostname, and the Choose repositories, App settings on GitHub and Disconnect buttons](../../images/applications/github-connected.png)
+
 5. On GitHub, choose **All repositories**, or **Only select repositories**
    and the repositories piqueld may read, then select **Install**. GitHub
    sends you back to **Settings** again.
+
+### With piquelctl
+
+Run `piquelctl` on a machine with a browser: GitHub sends the browser back
+to `piquelctl` on that machine's `127.0.0.1`.
+
+1. Start connecting. Add `--organization example` to create the app in the
+   organization `example`:
+
+   ```console
+   $ piquelctl github connect
+   Info: Continue in a browser on this machine: http://127.0.0.1:43123/
+   Info: GitHub shows the app it is about to create; select Create GitHub App there.
+   ```
+
+   piquelctl opens the address in your browser; with `--no-open`, open it
+   yourself. The page continues to GitHub.
+
+2. On GitHub, select **Create GitHub App**. GitHub sends the browser back to
+   `piquelctl`, which connects the app:
+
+   ```console
+   Connected GitHub App piqueld-3f9c2a1b of example.
+   Install: https://github.com/apps/piqueld-3f9c2a1b/installations/new
+   Install it on the repositories piqueld may read at that address.
+   ```
+
+3. Open the `Install` address. Choose **All repositories**, or **Only select
+   repositories** and the repositories piqueld may read, then select
+   **Install**. GitHub then opens the dashboard's **Settings** page.
 
 ## Check that it works
 
@@ -98,6 +134,11 @@ select **Delete GitHub App**.
 - **Connecting fails with `github_unavailable`.** piqueld couldn't reach
   GitHub, or GitHub refused the code, which works once. The error says which.
   Delete the app GitHub created, then connect again.
+- **`piquelctl github connect` waits, and the browser can't open
+  `127.0.0.1`.** The browser runs on another machine than `piquelctl`.
+  Press Ctrl-C, then connect on the dashboard's **Settings** page, or run
+  `piquelctl` where you browse. GitHub created no app until you selected
+  **Create GitHub App** there.
 - **GitHub sends you to an address that doesn't open.** It is the daemon's
   [public URL](../reference/configuration-settings.md#authpublic_url). Set it
   to the address you open the dashboard at, and connect again.

@@ -3,6 +3,7 @@
 //! it, and the app once connected.
 use crate::names::validated_string;
 use serde::{Deserialize, Serialize};
+use std::num::NonZeroU16;
 use utoipa::ToSchema;
 
 /// GitHub's website, which the app's pages are on.
@@ -23,7 +24,8 @@ validated_string!(
     }
 );
 
-/// Starts connecting a GitHub App: who will own it.
+/// Starts connecting a GitHub App: who will own it, and where GitHub sends
+/// the browser back to.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GithubAppStart {
@@ -31,12 +33,35 @@ pub struct GithubAppStart {
     /// to GitHub in the browser owns it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub organization: Option<GithubLogin>,
+    /// A port of `127.0.0.1` on the browser's machine that GitHub sends the
+    /// browser back to, at [`Self::LOOPBACK_PATH`], instead of the
+    /// dashboard's settings page: how `piquelctl github connect` receives
+    /// the [`GithubAppCode`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<u16>, minimum = 1)]
+    pub loopback_port: Option<NonZeroU16>,
+}
+
+impl GithubAppStart {
+    /// The path GitHub sends the browser back to on the loopback port.
+    pub const LOOPBACK_PATH: &str = "/callback";
+
+    /// Where GitHub sends the browser back to with the code: the loopback
+    /// port, when there is one, else `settings`, the dashboard's settings
+    /// page.
+    #[must_use]
+    pub fn redirect_url(&self, settings: &str) -> String {
+        match self.loopback_port {
+            Some(port) => format!("http://127.0.0.1:{port}{}", Self::LOOPBACK_PATH),
+            None => settings.to_owned(),
+        }
+    }
 }
 
 /// The form that creates the app on GitHub: a browser posts `manifest`, as
 /// the form field of that name, to `url`. GitHub then sends the browser back
-/// to the dashboard's settings page with the [`GithubAppCode`] that finishes
-/// connecting it.
+/// to the dashboard's settings page, or the loopback port, with the
+/// [`GithubAppCode`] that finishes connecting it.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct GithubAppForm {
     /// GitHub's page creating an app, with the flow's `state`.

@@ -203,7 +203,10 @@ fn Create(
         outcome.message.set(None);
         leptos::task::spawn_local(async move {
             let started = Client::browser()
-                .start_github_app(&GithubAppStart { organization })
+                .start_github_app(&GithubAppStart {
+                    organization,
+                    loopback_port: None,
+                })
                 .await
                 .map_err(|error| error.user_message());
             if let Err(message) = started.and_then(|form| post(&form)) {

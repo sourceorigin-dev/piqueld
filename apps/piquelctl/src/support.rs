@@ -131,6 +131,32 @@ impl Drop for Waiting {
     }
 }
 
+/// Opens `url` in the default browser, with `open` on macOS and `xdg-open`
+/// elsewhere, without waiting for it.
+///
+/// # Errors
+/// The opener can't be started.
+pub(crate) fn open_in_browser(url: &str) -> Result<()> {
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(opener)
+        .arg(url)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(drop)
+        .map_err(|error| {
+            CliError::new(
+                ErrorKind::General,
+                format!("could not open a browser with {opener}: {error}"),
+            )
+        })
+}
+
 /// Runs a blocking read of operator input off the async runtime, so the
 /// command supervisor in `main` keeps handling Ctrl-C, as operator time (see
 /// [`interactive`]).

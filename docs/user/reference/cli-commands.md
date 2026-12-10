@@ -677,17 +677,33 @@ piquelctl github [OPTIONS] <COMMAND>
 Commands:
 
 - [`piquelctl github show`](#piquelctl-github-show): Show the connected GitHub App, and where to install it on repositories.
+- [`piquelctl github connect`](#piquelctl-github-connect): Create a GitHub App for piqueld on GitHub, and connect it.
 - [`piquelctl github disconnect`](#piquelctl-github-disconnect): Disconnect the GitHub App, deleting its credentials.
 
 ## `piquelctl github show`
 
 Show the connected GitHub App, and where to install it on repositories.
 
-Connect one on the dashboard's Settings page, where GitHub creates it. Needs `system:read`.
+Needs `system:read`.
 
 ```text
 piquelctl github show [OPTIONS]
 ```
+
+## `piquelctl github connect`
+
+Create a GitHub App for piqueld on GitHub, and connect it.
+
+GitHub creates the app in a browser on this machine: piquelctl opens a page on a `127.0.0.1` port that continues to GitHub, and GitHub sends the browser back there once the app exists. Then install the app on repositories at the address it prints. Run it where a browser can open `127.0.0.1`; elsewhere, connect on the dashboard's Settings page. Needs `settings:manage`.
+
+```text
+piquelctl github connect [OPTIONS]
+```
+
+Options:
+
+- `--organization <ORGANIZATION>`: The organization to create the app in, such as `example`. By default, the account signed in to GitHub in the browser owns it.
+- `--no-open`: Print the page's address without opening a browser.
 
 ## `piquelctl github disconnect`
 

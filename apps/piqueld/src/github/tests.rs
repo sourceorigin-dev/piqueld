@@ -31,6 +31,7 @@ async fn a_started_flow_finishes_once_with_the_app_github_created() {
     let github = fake_github().await;
     let start = GithubAppStart {
         organization: Some(GithubLogin::parse("example").expect("the login is valid")),
+        loopback_port: None,
     };
     let form = github
         .start(
@@ -55,6 +56,20 @@ async fn a_started_flow_finishes_once_with_the_app_github_created() {
         "https://hooks.example.com/hooks/github"
     );
     assert_eq!(manifest["default_events"], serde_json::json!(["push"]));
+    let loopback = GithubAppStart {
+        organization: None,
+        loopback_port: std::num::NonZeroU16::new(8123),
+    };
+    let returned = github
+        .start(&loopback, "https://piqueld.example.com", None)
+        .expect("the flow starts");
+    let returned: serde_json::Value =
+        serde_json::from_str(&returned.manifest).expect("the manifest is JSON");
+    assert_eq!(returned["redirect_url"], "http://127.0.0.1:8123/callback");
+    assert_eq!(
+        returned["setup_url"],
+        "https://piqueld.example.com/dashboard/settings"
+    );
     let code = GithubAppCode {
         code: "abc123".into(),
         state: state.into(),

@@ -153,7 +153,7 @@ impl Github {
         let mut manifest = serde_json::json!({
             "name": format!("piqueld-{}", &state[..8]),
             "url": public_url,
-            "redirect_url": settings,
+            "redirect_url": start.redirect_url(&settings),
             "setup_url": settings,
             "setup_on_update": true,
             "public": false,
