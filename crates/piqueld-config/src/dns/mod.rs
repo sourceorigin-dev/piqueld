@@ -15,7 +15,7 @@ mod zones;
 pub use propagation::PropagationError;
 pub use zones::ZoneError;
 
-use piqueld_core::{api::DnsProviderStatus, manifest::Hostname};
+use piqueld_core::{ErrorChain as _, api::DnsProviderStatus, manifest::Hostname};
 use provider::{DnsProvider, DnsProviderConfig, Zone};
 use std::time::{Duration, Instant};
 use tokio::sync::{Mutex, RwLock};
@@ -61,15 +61,8 @@ impl Discovery {
                 };
             }
             Err(error) => {
-                tracing::warn!(error = format!("{error:#}"), "DNS zone discovery failed");
-                self.error = Some(
-                    std::iter::successors(Some(&error as &dyn std::error::Error), |error| {
-                        error.source()
-                    })
-                    .map(ToString::to_string)
-                    .collect::<Vec<_>>()
-                    .join(": "),
-                );
+                tracing::warn!(error = %error.chain_line(), "DNS zone discovery failed");
+                self.error = Some(error.chain());
                 let wait = Self::RETRY.saturating_mul(1 << self.failures.min(4));
                 self.failures += 1;
                 self.due = Some(now + wait.min(Self::MAX_RETRY));

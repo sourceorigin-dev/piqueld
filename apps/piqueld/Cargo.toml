@@ -97,6 +97,8 @@ tokio = { workspace = true, features = ["test-util"] }
 # The ingress tests' DNS providers, and the resolver checking their records.
 piqueld-config = { workspace = true, features = ["testing"] }
 hickory-resolver.workspace = true
+# Captures log events in the unit tests.
+piqueld-core = { workspace = true, features = ["testing"] }
 # Store fixtures for the unit tests.
 piqueld-store = { workspace = true, features = ["testing"] }
 # Drives exec WebSockets frame by frame.

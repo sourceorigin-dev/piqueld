@@ -10,7 +10,11 @@ requests and responses. It has no HTTP server, database, Docker, or UI
 dependency. The daemon uses these contracts directly. Outside wasm32 it also
 holds `BodyError`, why a size-limited HTTP response body could not be read,
 which `piqueld-config`'s `unix_http` and `piqueld-docker`'s engine share, so
-it uses `hyper`'s and `http-body-util`'s error types.
+it uses `hyper`'s and `http-body-util`'s error types. Its `testing` feature
+adds `testing::Logs`, which captures log events as text for other crates'
+tests, through optional `tracing` and `tracing-subscriber` dependencies;
+`piqueld-config`, `piqueld-store` and the daemon enable it only as a
+development dependency.
 `piqueld-client` adds HTTP transport and reexports the shared contracts for the
 CLI and dashboard. `piqueld-probe` is the static HTTP health probe, depending
 only on `thiserror`: `piqueld-docker`'s build script embeds its binary, and

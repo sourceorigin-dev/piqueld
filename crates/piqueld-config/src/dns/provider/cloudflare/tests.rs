@@ -259,3 +259,32 @@ async fn api_errors_name_the_provider_and_zone_but_not_the_token() {
     assert!(message.contains("Authentication error"), "{message}");
     assert!(!message.contains("token"), "{message}");
 }
+
+/// A discovery that fails keeps the provider's failure, with each cause
+/// once, for the status and the warning.
+#[tokio::test]
+async fn a_failed_discovery_reports_each_cause_once() {
+    let recorded = Recorded::serve(vec![(
+        Method::GET,
+        "/zones?per_page=50&page=1",
+        200,
+        "not JSON",
+    )])
+    .await;
+    let dns = crate::dns::Dns::new(vec![provider(recorded.url.clone()).into()])
+        .expect("the provider is valid");
+    let logs = piqueld_core::testing::Logs::default();
+    {
+        let _capture = logs.capture();
+        dns.discover().await;
+    }
+    let failure = "cloudflare list zones: unexpected response: expected ident at line 1 column 2";
+    assert_eq!(
+        dns.status().await[0].message,
+        format!("Zone discovery failed: {failure}")
+    );
+    assert_eq!(
+        logs.text(),
+        format!("DNS zone discovery failed error={failure}\n")
+    );
+}

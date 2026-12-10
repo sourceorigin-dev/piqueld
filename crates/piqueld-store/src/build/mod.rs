@@ -6,7 +6,7 @@ use super::{
 };
 use piqueld_core::access::Scope;
 use piqueld_core::{
-    ApplicationId, BuildInputs, BuiltImage, EnvironmentId, GitCommit,
+    ApplicationId, BuildInputs, BuiltImage, EnvironmentId, ErrorChain as _, GitCommit,
     api::{BuildLogChunk, BuildLogPage, BuildProvenance, BuildRecord, BuildState, LogStream, Page},
     build_machine::BuilderEndpoint,
     manifest::ValidatedSource as Source,
@@ -416,7 +416,7 @@ impl Store {
                 });
             let (source, image) = decoded
                 .inspect_err(|error| {
-                    tracing::warn!(build = row.id, %error, "skipping a build whose record no longer decodes");
+                    tracing::warn!(build = row.id, error = %error.chain_line(), "skipping a build whose record no longer decodes");
                 })
                 .ok()?;
             (BuildInputs::new(&source, Some(commit)) == inputs).then(|| ReusableBuild {

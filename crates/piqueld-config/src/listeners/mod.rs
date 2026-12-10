@@ -2,6 +2,7 @@
 
 use super::{ListenMode, ServerConfig};
 use crate::tailscale::{HOST_SOCKET, LocalApi, LocalApiError, Status};
+use piqueld_core::ErrorChain as _;
 use std::{
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     time::Duration,
@@ -46,15 +47,7 @@ impl ServerConfig {
     /// Any bind failure aborts startup and releases listeners already bound.
     pub async fn bind_tcp(&self) -> Result<Vec<TcpListener>, ListenError> {
         let tailscale = if matches!(self.listen_mode, ListenMode::Tailscale | ListenMode::Both) {
-            let api = LocalApi::new(HOST_SOCKET.into(), DISCOVERY_TIMEOUT);
-            match Status::discover(&api).await {
-                Ok(addresses) => addresses,
-                Err(error) => {
-                    tracing::warn!(error = %format!("{error:#}"),
-                        "Tailscale listening is enabled but unavailable; restart piqueld to retry");
-                    Vec::new()
-                }
-            }
+            Status::discover_or_warn(&LocalApi::new(HOST_SOCKET.into(), DISCOVERY_TIMEOUT)).await
         } else {
             Vec::new()
         };
@@ -101,6 +94,16 @@ impl Status {
             .await
             .map_err(ListenError::Status)?
             .listen_addresses()
+    }
+
+    /// The host's Tailscale addresses, or none, with a warning, when
+    /// `tailscaled` can't give them.
+    async fn discover_or_warn(api: &LocalApi) -> Vec<IpAddr> {
+        Self::discover(api).await.unwrap_or_else(|error| {
+            tracing::warn!(error = %error.chain_line(),
+                "Tailscale listening is enabled but unavailable; restart piqueld to retry");
+            Vec::new()
+        })
     }
 
     /// Extracts sorted, deduplicated addresses, requiring a `Running` backend and a
