@@ -76,12 +76,13 @@ impl PrivateFile {
     /// creates with mode `0600` and an unpredictable name, so never through a
     /// symlink. The temporary is synced and renamed over the file, then the
     /// directory is synced. Temporaries a crash left behind are removed
-    /// first, so no secret outlives its file.
+    /// first, so no secret outlives its file, and `bytes` are wiped from
+    /// memory once written.
     ///
     /// # Errors
     /// Returns the I/O error, with the file's path as context.
     pub async fn write(self, bytes: impl Into<Vec<u8>>) -> Result<(), PrivateFileError> {
-        let bytes = bytes.into();
+        let bytes = zeroize::Zeroizing::new(bytes.into());
         self.run("write", move |file| {
             use std::io::Write;
             file.remove_temporaries()?;
