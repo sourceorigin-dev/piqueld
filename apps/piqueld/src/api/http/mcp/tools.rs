@@ -2,7 +2,7 @@
 //! `OpenAPI` document when the router is built.
 use super::super::access::Access;
 use http::Method;
-use piqueld_core::access::Grants;
+use piqueld_core::access::{Grants, Permission};
 use rmcp::model::{JsonObject, Tool, ToolAnnotations};
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -229,54 +229,76 @@ impl Resolved {
     }
 }
 
+/// Why an [`McpTool`] does not resolve against the `OpenAPI` document.
+#[derive(Debug, thiserror::Error)]
+enum CatalogError {
+    /// No operation has the tool's `operationId`.
+    #[error("MCP tool {} calls missing operation {}", .0.name(), .0.operation())]
+    MissingOperation(McpTool),
+    /// The tool's operation declares no `x-piqueld-access`.
+    #[error("{method} {path} declares no access")]
+    NoAccess { method: Method, path: String },
+    /// The tool's operation needs a permission agents never hold.
+    #[error("MCP tool {} needs {permission}, which agents never hold", .tool.name())]
+    NotForAgents {
+        tool: McpTool,
+        permission: Permission,
+    },
+}
+
 /// Every tool, resolved against the `OpenAPI` document.
 #[derive(Debug)]
 pub(super) struct Catalog(Vec<Resolved>);
 
 impl Catalog {
-    /// Resolves every [`McpTool`] against `document`.
-    ///
-    /// # Panics
-    /// Panics when a tool's operation is missing from the document, has no
-    /// declared access, or requires a permission agents never hold, so a
-    /// broken table never serves.
-    #[expect(
-        clippy::panic,
-        reason = "A tool table that does not match the API must never be served, so the router refuses to build."
-    )]
+    /// Resolves every [`McpTool`] against `document`, leaving out, with an
+    /// error logged, any that does not resolve.
     pub(super) fn build(document: &utoipa::openapi::OpenApi) -> Self {
+        let tools = Self::resolve(document)
+            .into_iter()
+            .filter_map(|resolved| {
+                resolved
+                    .inspect_err(|error| tracing::error!(%error, "MCP tool left out"))
+                    .ok()
+            })
+            .collect();
+        Self(tools)
+    }
+
+    /// Every [`McpTool`] resolved against `document`, in [`McpTool::ALL`]
+    /// order.
+    fn resolve(document: &utoipa::openapi::OpenApi) -> Vec<Result<Resolved, CatalogError>> {
         let document = serde_json::to_value(document).unwrap_or_default();
         let components = document["components"]["schemas"]
             .as_object()
             .cloned()
             .unwrap_or_default();
-        let tools = McpTool::ALL
+        McpTool::ALL
             .iter()
             .map(|&tool| {
                 let (path, method, operation) = Self::find(&document, tool.operation())
-                    .unwrap_or_else(|| {
-                        panic!(
-                            "MCP tool {} calls missing operation {}",
-                            tool.name(),
-                            tool.operation()
-                        )
-                    });
+                    .ok_or(CatalogError::MissingOperation(tool))?;
                 let access = operation["x-piqueld-access"]
                     .as_str()
                     .and_then(Access::parse)
-                    .unwrap_or_else(|| panic!("{method} {path} declares no access"));
+                    .ok_or_else(|| CatalogError::NoAccess {
+                        method: method.clone(),
+                        path: path.clone(),
+                    })?;
                 if let Access::Granted(permission) = access
                     && !permission.for_agents()
                 {
-                    panic!(
-                        "MCP tool {} needs {permission}, which agents never hold",
-                        tool.name()
-                    );
+                    return Err(CatalogError::NotForAgents { tool, permission });
                 }
-                Resolved::new(tool, (path, method), operation, access, &components)
+                Ok(Resolved::new(
+                    tool,
+                    (path, method),
+                    operation,
+                    access,
+                    &components,
+                ))
             })
-            .collect();
-        Self(tools)
+            .collect()
     }
 
     /// The path, method and operation whose `operationId` is `id`.
@@ -501,9 +523,8 @@ mod tests {
     #[test]
     fn every_tool_resolves_to_a_self_contained_schema() {
         let (_, document) = crate::api::http::documented_router().split_for_parts();
-        let catalog = Catalog::build(&document);
-        assert_eq!(catalog.0.len(), McpTool::ALL.len());
-        for resolved in &catalog.0 {
+        for resolved in Catalog::resolve(&document) {
+            let resolved = resolved.unwrap_or_else(|error| panic!("{error}"));
             let schema = Value::Object((*resolved.definition.input_schema).clone());
             let mut found = Vec::new();
             references(&schema, &mut found);
