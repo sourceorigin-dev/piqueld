@@ -857,13 +857,15 @@ impl DockerApi for BollardDocker {
                 let services = self
                     .snapshot_services(application, &networks, &node_id)
                     .await?;
-                Ok(ObservedApplication {
+                let mut observed = ObservedApplication {
                     networks: networks.observed,
                     volumes,
                     other_volumes,
                     services,
                     linked_networks: networks.linked,
-                })
+                };
+                observed.sort_by_name();
+                Ok(observed)
             })
             .await
     }

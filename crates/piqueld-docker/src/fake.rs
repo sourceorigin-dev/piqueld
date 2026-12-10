@@ -1041,6 +1041,7 @@ impl DockerApi for FakeDocker {
                     || BollardDocker::linked(&network.labels, application)
             })
             .partition(|network| relevant(&network.name, &network.labels));
+        observed.sort_by_name();
         Ok(observed)
     }
 

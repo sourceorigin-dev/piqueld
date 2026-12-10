@@ -554,6 +554,18 @@ pub struct ObservedApplication {
 }
 
 impl ObservedApplication {
+    /// Puts each list of resources in name order, so two observations of the
+    /// same resources compare equal whatever order Docker listed them in.
+    /// Names are unique per kind, so the order is total: Docker Engine 25
+    /// and later refuse a second network with a taken name.
+    pub fn sort_by_name(&mut self) {
+        self.networks.sort_by(|a, b| a.name.cmp(&b.name));
+        self.volumes.sort_by(|a, b| a.name.cmp(&b.name));
+        self.other_volumes.sort_by(|a, b| a.name.cmp(&b.name));
+        self.services.sort_by(|a, b| a.name.cmp(&b.name));
+        self.linked_networks.sort_by(|a, b| a.name.cmp(&b.name));
+    }
+
     /// Attachments of `environment`'s services to link networks that none of
     /// `granted` grants them, as service and network names. `granted` are
     /// the environment's active and prepared targets projected with its

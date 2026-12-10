@@ -49,6 +49,7 @@ macro_rules! scenarios {
         $test!(job_runs_report_their_status_and_output_per_operation);
         $test!(observations_report_only_their_environment);
         $test!(observations_report_volumes_named_like_their_environment);
+        $test!(observations_list_resources_in_name_order);
         $test!(removing_job_runs_removes_only_the_selected_runs_of_their_environment);
         $test!(commands_run_in_a_running_task_of_their_own_service);
         $test!(commands_need_a_running_task);
@@ -130,11 +131,16 @@ impl Environment {
 
     /// Its `data` volume.
     pub(crate) fn volume(&self) -> DesiredVolume {
+        self.named_volume("data")
+    }
+
+    /// Its volume `name`.
+    pub(crate) fn named_volume(&self, name: &str) -> DesiredVolume {
         DesiredVolume {
-            logical_name: piqueld_core::VolumeName::parse("data").expect("the volume name parses"),
+            logical_name: piqueld_core::VolumeName::parse(name).expect("the volume name parses"),
             name: piqueld_core::DockerVolumeName::parse(
                 self.app
-                    .docker_resource_name(ResourceKind::Volume, Some("data")),
+                    .docker_resource_name(ResourceKind::Volume, Some(name)),
             )
             .expect("the docker volume name parses"),
             labels: self.labels.clone(),
@@ -618,6 +624,81 @@ impl<D: DockerApi> Contract<D> {
         assert_eq!(
             Self::names(&self.observe().await),
             [look_alike.volume().name.to_string()]
+        );
+    }
+
+    /// An observation lists each kind of resource in name order, whatever
+    /// order they were created and Docker lists them in, so observing an
+    /// unchanged environment twice gives equal observations. Other
+    /// environments' volumes are among them, in name order too.
+    pub(crate) async fn observations_list_resources_in_name_order(&self) {
+        let other = Environment::new(&self.docker).await;
+        let mut networks = [
+            self.environment.network(),
+            DesiredNetwork {
+                name: piqueld_core::DockerNetworkName::for_ingress(&self.environment.app),
+                ..self.environment.network()
+            },
+        ];
+        let mut volumes = ["alpha", "data", "zeta"].map(|name| self.environment.named_volume(name));
+        let mut other_volumes = ["alpha", "data", "zeta"].map(|name| other.named_volume(name));
+        let mut services = ["alpha", "zeta"].map(|name| self.environment.service(name));
+        networks.sort_by(|a, b| b.name.cmp(&a.name));
+        volumes.sort_by(|a, b| b.name.cmp(&a.name));
+        other_volumes.sort_by(|a, b| b.name.cmp(&a.name));
+        services.sort_by(|a, b| b.name.cmp(&a.name));
+        for network in &networks {
+            self.docker
+                .ensure_network(network)
+                .await
+                .expect("ensure network succeeds");
+        }
+        for volume in volumes.iter().chain(&other_volumes) {
+            self.docker
+                .ensure_volume(volume)
+                .await
+                .expect("ensure volume succeeds");
+        }
+        for service in &services {
+            self.docker
+                .ensure_service(service)
+                .await
+                .expect("ensure service succeeds");
+        }
+        let observed = self.observe().await;
+        assert_eq!(
+            Self::names(&observed),
+            services
+                .iter()
+                .rev()
+                .map(|service| service.name.to_string())
+                .chain(
+                    networks
+                        .iter()
+                        .rev()
+                        .map(|network| network.name.to_string())
+                )
+                .chain(volumes.iter().rev().map(|volume| volume.name.to_string()))
+                .collect::<Vec<_>>()
+        );
+        let other_names = other_volumes
+            .iter()
+            .rev()
+            .map(|volume| volume.name.to_string())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            observed
+                .other_volumes
+                .iter()
+                .map(|volume| volume.name.clone())
+                .filter(|name| other_names.contains(name))
+                .collect::<Vec<_>>(),
+            other_names
+        );
+        assert!(
+            observed
+                .other_volumes
+                .is_sorted_by_key(|volume| &volume.name)
         );
     }
 

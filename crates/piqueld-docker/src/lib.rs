@@ -412,7 +412,8 @@ pub trait DockerApi: Send + Sync + 'static {
     ) -> Result<Option<Exec>, DockerError>;
     /// Streams a created command until it exits and returns its exit code.
     async fn run_exec(&self, exec: &Exec, io: ExecIo) -> Result<i64, DockerError>;
-    /// Reads the resources managed for one application.
+    /// Reads the resources managed for one application, each kind in name
+    /// order (see [`ObservedApplication::sort_by_name`]).
     async fn observe(
         &self,
         application: &EnvironmentId,
