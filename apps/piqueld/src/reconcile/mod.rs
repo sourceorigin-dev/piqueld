@@ -240,16 +240,26 @@ impl<D: DockerApi> Controller<D> {
     #[must_use]
     pub fn runtime(&self, wake: Arc<Notify>) -> Arc<dyn crate::application::RuntimeBoundary> {
         Arc::new(
-            crate::application::ApplicationRuntime::new(
-                Arc::clone(&self.docker),
-                &self.store,
-                &self.sources,
-                wake,
-                self.prepare_timeout,
-                self.images_lock(),
-                Arc::clone(&self.mutations),
-            )
-            .with_rescan(Arc::clone(&self.relink)),
+            self.application_runtime(wake)
+                .with_rescan(Arc::clone(&self.relink)),
+        )
+    }
+
+    /// A runtime boundary sharing the controller's Docker client, sources,
+    /// limits and locks, which notifies `wake` to ask the reconciler for a
+    /// scan.
+    fn application_runtime(
+        &self,
+        wake: Arc<Notify>,
+    ) -> crate::application::ApplicationRuntime<piqueld_docker::LimitedDocker<D>> {
+        crate::application::ApplicationRuntime::new(
+            Arc::clone(&self.docker),
+            &self.store,
+            &self.sources,
+            wake,
+            self.prepare_timeout,
+            self.images_lock(),
+            Arc::clone(&self.mutations),
         )
     }
 }
