@@ -66,7 +66,8 @@ impl Manual {
         page.definition(
             "RUST_LOG",
             "Which logs the daemon writes, as a filter such as `debug` or \
-             `piqueld=debug,info`. Defaults to `info`.",
+             `piqueld=debug,info`. Unset or empty, the daemon logs at `info`; \
+             a filter that doesn't parse stops it from starting.",
         );
         page.definition(
             "CREDENTIALS_DIRECTORY",
