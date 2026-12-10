@@ -62,7 +62,8 @@ pub enum Mutation {
     },
     /// Change where an environment's releases come from, or promote one.
     Promotion(PromotionMutation),
-    /// Change only an environment's name.
+    /// Rename an environment: delete it and create one under the new name in
+    /// its place, not deployed.
     RenameEnvironment {
         /// Stable environment ID.
         id: EnvironmentId,
@@ -379,8 +380,8 @@ impl Mutation {
     /// environment's, for environment changes), whose repository connection
     /// is currently `connection`: `Write`, and `Deploy` too for saves and
     /// edits that deploy, and for changes sync then deploys (see
-    /// [`Self::deploys_on_push`]), and `Delete` too for saves that delete
-    /// environments. Previews need `previews:deploy` to create,
+    /// [`Self::deploys_on_push`]), and `Delete` too for renames and for saves
+    /// that delete environments. Previews need `previews:deploy` to create,
     /// deploy and restore, and `previews:delete` to delete, which `Deploy` and
     /// `Delete` include.
     #[must_use]
@@ -403,12 +404,12 @@ impl Mutation {
                     &[Write, Delete]
                 }
             }
+            Self::RenameEnvironment { .. } => &[Write, Delete],
             Self::Save { deploy: true, .. } | Self::Edit { deploy: true, .. } => &[Write, Deploy],
             _ if self.deploys_on_push(connection) => &[Write, Deploy],
             Self::Save { .. }
             | Self::Edit { .. }
             | Self::CreateEnvironment { .. }
-            | Self::RenameEnvironment { .. }
             | Self::SetBranch { .. }
             | Self::SetSync { .. }
             | Self::Promotion(PromotionMutation::SetSource { .. }) => &[Write],
@@ -461,8 +462,8 @@ impl Mutation {
     }
 
     /// Whether accepting this mutation may change which environments
-    /// receive telemetry: granting or revoking it, or stopping or deleting
-    /// environments. Started ones receive it again at the next refresh.
+    /// receive telemetry: granting or revoking it, or stopping, deleting or
+    /// renaming environments. Started ones receive it again at the next refresh.
     #[must_use]
     pub const fn changes_receivers(&self) -> bool {
         match self {
@@ -473,12 +474,12 @@ impl Mutation {
             Self::SetTelemetry { .. }
             | Self::Stop { .. }
             | Self::Delete { .. }
+            | Self::RenameEnvironment { .. }
             | Self::DeleteApplication { .. } => true,
             Self::Edit { .. }
             | Self::CreateEnvironment { .. }
             | Self::SetBranch { .. }
             | Self::Promotion(_)
-            | Self::RenameEnvironment { .. }
             | Self::Deploy { .. }
             | Self::Reconcile { .. }
             | Self::Restore(_)

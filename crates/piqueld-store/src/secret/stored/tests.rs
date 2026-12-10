@@ -2,10 +2,7 @@ use super::*;
 use crate::Actor::Daemon;
 use crate::Mutation;
 use crate::SecretFailure;
-use piqueld_core::{
-    EnvironmentName,
-    manifest::{ApplicationTemplate, SecretMount, Variable},
-};
+use piqueld_core::manifest::{ApplicationTemplate, SecretMount, Variable};
 
 /// An application whose `web` service mounts the stored secret its
 /// environment's `stripe_key` names (`stripe-dev` unless overridden), and the
@@ -387,7 +384,7 @@ async fn a_name_is_either_declared_and_generated_or_stored() {
 }
 
 #[tokio::test]
-async fn access_lists_keep_renamed_environments_and_drop_deleted_ones() {
+async fn access_lists_drop_deleted_environments() {
     let (_temp, store, production, staging) = fixture().await;
     let application = template().id().clone();
     let stored = store
@@ -403,25 +400,6 @@ async fn access_lists_keep_renamed_environments_and_drop_deleted_ones() {
         .expect("the store can put stored secret");
     assert_eq!(stored.access, only([&staging]));
 
-    store
-        .force(Mutation::RenameEnvironment {
-            id: staging.clone(),
-            name: EnvironmentName::parse("qa").expect("the environment name is valid"),
-        })
-        .await
-        .expect("the save forces");
-    let access = store
-        .stored_secrets(&application)
-        .await
-        .expect("the store can stored secrets")[0]
-        .access
-        .clone();
-    assert_eq!(access, only([&staging]));
-    let environments = store
-        .environments(&application)
-        .await
-        .expect("the store can environments");
-    assert_eq!(access.describe(&environments), "qa");
     deploy(&store, &staging)
         .await
         .expect("the store can deploy");

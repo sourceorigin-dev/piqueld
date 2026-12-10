@@ -58,7 +58,7 @@ test('the application page stays whole and each environment has its own page', a
   await expect(applicationTab(page, 'Overview')).toHaveAttribute('aria-selected', 'true');
 });
 
-test('the dashboard creates, renames and deletes only the chosen environment', async ({ page, account }) => {
+test('the dashboard creates, renames by replacing, and deletes only the chosen environment', async ({ page, account }) => {
   void account;
   const { app, env } = await createEnvironments(page);
   await page.goto(`/dashboard/applications/${app}`);
@@ -73,15 +73,22 @@ test('the dashboard creates, renames and deletes only the chosen environment', a
   await environmentTab(page, 'Settings').click();
 
   await page.getByLabel('Environment name', { exact: true }).fill('preview');
-  await page.getByRole('button', { name: 'Rename environment', exact: true }).click();
+  const rename = page.getByRole('button', { name: 'Rename environment', exact: true });
+  await rename.click();
+  await cancelDialog(page);
+  await expect(title(page)).toHaveText('qa');
+  await rename.click();
+  await confirmDialog(page, 'Rename environment', 'Delete environment qa and create preview in its place?');
   await expect(title(page)).toHaveText('preview');
   await expect(head(page).getByRole('button', { name: 'Deploy', exact: true })).toBeEnabled();
+  const preview = new URL(page.url()).pathname.split('/').pop()!;
+  expect(preview).not.toBe(qa);
 
   const remove = page.getByRole('button', { name: 'Delete environment', exact: true });
   await remove.click();
   await cancelDialog(page);
   await expect(remove).toBeEnabled();
-  const deleted = page.waitForResponse(response => response.request().method() === 'DELETE' && response.url().includes(`/environments/${qa}?`));
+  const deleted = page.waitForResponse(response => response.request().method() === 'DELETE' && response.url().includes(`/environments/${preview}?`));
   await remove.click();
   await confirmDialog(page, 'Delete environment', 'The application and other environments remain. Its volumes will be detached and kept with their data.');
   expect((await deleted).status()).toBe(202);
@@ -96,11 +103,12 @@ test('the dashboard creates, renames and deletes only the chosen environment', a
   await expect(title(page)).toHaveText('preview');
   await expect(head(page).getByRole('button', { name: 'Deploy', exact: true })).toBeDisabled();
   await environmentTab(page, 'Settings').click();
-  const retried = page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes(`/environments/${qa}/reconcile?`));
+  const retried = page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes(`/environments/${preview}/reconcile?`));
   await page.getByRole('button', { name: 'Retry deletion', exact: true }).click();
   expect((await retried).status()).toBe(202);
   const { environments } = await call(page, 'GET', `applications/${app}`) as Schemas['ApplicationView'];
-  expect(environments.find(environment => environment.id === qa)).toMatchObject({ name: 'preview', delete_intent: true });
+  expect(environments.find(environment => environment.id === qa)).toMatchObject({ name: 'qa', delete_intent: true });
+  expect(environments.find(environment => environment.id === preview)).toMatchObject({ name: 'preview', delete_intent: true });
   expect(environments.find(environment => environment.id === env)).toMatchObject({ name: 'production', delete_intent: false });
 });
 
@@ -303,6 +311,7 @@ test('a dashboard listing requested before a save does not undo it', async ({ pa
   const renamed = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/v1/environments/${env}/rename`);
   await page.getByLabel('Environment name', { exact: true }).fill('live');
   await page.getByRole('button', { name: 'Rename environment', exact: true }).click();
+  await confirmDialog(page, 'Rename environment');
   expect((await renamed).status()).toBe(200);
   // Polls never overlap, so the second listing after the rename starts once
   // the first was shown.

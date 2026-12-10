@@ -51,8 +51,7 @@ it receives releases from; repository changes leave it promoted.
 
 A repository-backed environment deploys the manifest last fetched from its
 branch, which `EnvironmentDetailView.manifest` returns (null before its first
-fetch). Hostname reservations and the `environment_configured` rename check
-read that manifest, so a fetch for one environment
+fetch). Hostname reservations read that manifest, so a fetch for one environment
 never changes another. The application's saved manifest is the one last
 fetched from the branch `spec.manifest` names, by any environment, with the
 application's own connection; it is what
@@ -142,7 +141,7 @@ when the complete normalized manifest is needed.
 | GET | `/api/v1/environments/{id}/deployments/{deployment}` | One deployment's snapshot; 404 for a deployment of another environment |
 | GET | `/api/v1/environments/{id}/deployments/{deployment}/attempts` | Retained outcomes, newest first, 100 per page |
 | GET | `/api/v1/applications/{id}/releases` | The application's releases, newest first, twenty per page |
-| POST | `/api/v1/environments/{id}/rename` | Rename an environment without redeployment: `{ "name": "...", "expected_generation": 3 }` |
+| POST | `/api/v1/environments/{id}/rename` | Delete an environment and create it again, not deployed, under a new name: `{ "name": "...", "expected_generation": 3 }` |
 | DELETE | `/api/v1/environments/{id}` | Request deletion of one environment; no body |
 | POST | `/api/v1/environments/{id}/reconcile` | Retry the latest operation with its saved inputs once it has ended or failed, starting a stopped environment; an operation still in progress is returned unchanged |
 | POST | `/api/v1/environments/{id}/stop` | [Stop](#stopped-environments) the environment: withdraw its routes and scale its services to zero; 202 with its latest operation |
@@ -342,9 +341,9 @@ application deletion intent, and environment creation, renames, deletions, and
 branch and source changes,
 since environment names select `[spec.environments.<name>]` configuration.
 Deployments leave it unchanged; each environment records the revision it last
-resolved as `resolved_generation`, which environment changes and renames keep
-current unless the environment's configuration renders the changed name
-(`${{ env.name }}`, `${{ env.slug }}`, `${{ app.name }}`). Apply replaces the full configuration without merging. It returns
+resolved as `resolved_generation`, which environment changes and application
+renames keep current unless the configuration renders the changed name
+(`${{ app.name }}`). Apply replaces the full configuration without merging. It returns
 200 with `SavedApplication` (`application_id`, `generation`, null `operation_id`
 and empty `operation_ids`). With `?deploy=true`, apply atomically saves and
 deploys, returning 202 with one ID per deployed environment in `operation_ids`
@@ -543,13 +542,22 @@ subsequent name-based apply.
 
 Environment creation and rename return 200 with `EnvironmentView`. Names follow
 the logical-name rules and are unique within the application (409
-`application_name_collision`). A new environment starts `not_deployed`; renaming
-never touches the runtime. Every environment reserves the hostnames the manifest
+`application_name_collision`). A new environment starts `not_deployed`.
+Renaming deletes the environment, as `DELETE` does, and returns the
+`not_deployed` environment it creates under the new name, with the old one's
+source and sync, and its route hostnames; it needs `apps:delete` as well as
+`apps:write`, and fails with 409 `promotion_source_in_use` while another
+environment promotes from the old one, and with 409
+`application_name_collision`, naming it in `details.environment`, while an
+environment with the new name is still being deleted. A repository-backed
+application's declared environment fails with 409 `environment_declared`,
+naming it in `details.environment` and the new name in `details.name`: rename
+its block in the repository, then delete the old environment. Renaming a declared environment moves
+its `[spec.environments.<name>]` block in the saved manifest, which sets the
+new environment's source when the block has one. Every environment reserves the hostnames the manifest
 it deploys renders for it, so environments of one application may use different
 hostnames through variables; two that render the same hostname fail with 409
-`hostname_conflict`. Renaming an environment returns 409 `environment_configured`
-while that manifest has a `[spec.environments.<name>]` block for the old or new
-name. Creating, deleting, or renaming to or from a name the saved manifest
+`hostname_conflict`. Creating, deleting, or renaming to a name the saved manifest
 [declares](manifest.md#declared-environments), or changing the
 branch, source or sync of one whose block sets its source, returns 409
 `environment_declared`, naming it in `details.environment`. An application

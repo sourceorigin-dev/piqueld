@@ -148,13 +148,17 @@ pub(super) async fn status(
 
 /// Renames an environment.
 ///
-/// Changes only the name, without redeploying. The inspected application
+/// Deletes the environment, with its services, secrets, including generated
+/// ones, and deployment history, detaching its volumes, and creates one under
+/// the new name in its place, not deployed, which it returns with its new ID.
+/// A declared environment's `[spec.environments.<name>]` block moves to the
+/// new name. Needs `apps:delete` too. The inspected application
 /// `expected_generation` goes in the JSON body; the new name must not already
 /// be used by another environment of the application, even with `force=true`.
 #[utoipa::path(post,path="/api/v1/environments/{id}/rename",operation_id="renameEnvironment",
     params(("id"=String,Path),ForceQuery,IdempotencyKey),
     request_body=EnvironmentRequest,
-    responses((status=200,description="Environment renamed without redeployment",body=Envelope<EnvironmentView>),
+    responses((status=200,description="Environment deleted and created again under the new name, not deployed",body=Envelope<EnvironmentView>),
     ApiErrors<400, 404, 409, 415, 500, 503>))]
 pub(super) async fn rename(
     mutator: Mutator,

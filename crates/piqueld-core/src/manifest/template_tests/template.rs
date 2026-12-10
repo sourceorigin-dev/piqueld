@@ -191,19 +191,6 @@ fn template_export_round_trips_overrides_escapes_and_identity() {
         original.canonical_json().expect("the json canonicalizes")
     );
     assert_eq!(changed.to_manifest().metadata.name, "renamed");
-    assert!(
-        changed.configures(
-            &EnvironmentName::parse("production").expect("the environment name is valid")
-        )
-    );
-    assert!(
-        changed
-            .configures(&EnvironmentName::parse("staging").expect("the environment name is valid"))
-    );
-    assert!(
-        !changed
-            .configures(&EnvironmentName::parse("other").expect("the environment name is valid"))
-    );
     let exported = changed.export_toml().expect("the manifest exports");
     assert!(exported.contains("$${{ vars.tag }}"));
     assert_eq!(

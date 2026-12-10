@@ -86,8 +86,9 @@ it from the repository, creates the environments it declares that don't
 exist yet, without deploying them. `piquelctl app plan` lists them before you
 save a manifest file.
 
-A declared environment can't be created, renamed or deleted with `piquelctl
-env` or the dashboard: change the manifest instead.
+A declared environment can't be created or deleted with `piquelctl env` or
+the dashboard: change the manifest instead. [Renaming](#rename-an-environment)
+one there moves its block to the new name.
 
 Removing a block deletes its environment when you save the manifest, after
 you confirm, as long as the manifest keeps at least one block. Deleting it
@@ -180,8 +181,8 @@ In the dashboard or with `piquelctl`, when the manifest doesn't declare
 environments yet, setting a value for one environment adds a block for every
 existing environment, which
 [declares](#declare-environments-in-the-manifest) them all. From then on,
-deleting them fails with `environment_declared`, and they can't be
-[renamed in place](#rename-a-declared-environment).
+deleting them fails with `environment_declared`, and
+[renaming](#rename-an-environment) one moves its block.
 
 ### From the manifest
 
@@ -524,40 +525,66 @@ piquelctl env source blog production --tracking
 
 ## Rename an environment
 
-Renaming changes only the name: nothing is redeployed. When the manifest
-renders the environment's name, such as through `${{ env.name }}`, the
-environment no longer reports the saved configuration as resolved: deploy it
-to apply the new name.
+Renaming an environment deletes it and creates it again under the new name.
+Warning: the environment's services, secrets, including generated ones, and
+deployment history are deleted, and you can't get them back. Its volumes are
+[detached](volumes-and-files.md#what-happens-to-volume-data), with their data.
+
+The new environment deploys from the same source, and follows pushes when the
+old one did, unless its block sets another source. It starts without a
+deployment: deploy it next. It takes over the old one's route hostnames, which
+the old one stops serving. It has none of the old one's releases, nor its
+[telemetry](../operations/telemetry.md) grant, and stored secrets that list
+environments don't list it.
+
+To keep the old one's data,
+[attach its volumes](volumes-and-files.md#attach-a-detached-volume) to the new
+environment before you deploy it. The volumes are detached once the old
+environment's deletion finishes; until then, attaching one fails with
+`volume_attached`.
 
 - **In the dashboard**, open the environment's **Settings** tab. In its
-  **Environment** card, change **Environment name**, then select **Rename
-  environment**.
+  **Environment** card, change **Environment name**, select **Rename
+  environment**, then confirm. The dashboard opens the new environment's page.
 - **With `piquelctl`**, use
-  [`env rename`](../reference/cli-commands.md#piquelctl-env-rename):
+  [`env rename`](../reference/cli-commands.md#piquelctl-env-rename), then
+  confirm:
 
   ```console
   piquelctl env rename hello staging qa
   ```
 
+Renaming needs `apps:write` and `apps:delete`. It fails with
+`promotion_source_in_use` while another environment promotes from the
+environment, with `environment_declared` when the manifest declares the new
+name, and with `application_name_collision` while an environment with the new
+name is still being deleted.
+
 ### Rename a declared environment
 
-A declared environment can't be renamed in place. `piquelctl env rename` and
-the dashboard refuse it: with `environment_configured` while the manifest the
-environment deploys has a block for its old or its new name, and otherwise
-with `environment_declared`.
+When the saved manifest declares the environment, renaming it in the
+dashboard or with `env rename` also moves its `[spec.environments.<name>]`
+block to the new name, so the manifest declares the new environment.
 
-Rename its block in the manifest instead. Saving the manifest creates the
-new environment and, once you confirm, deletes the old one, as
-[removing a block](#declare-environments-in-the-manifest) does. Saving fails
-with `promotion_source_in_use` while another environment promotes from the old
-one.
+Renaming the block in the manifest yourself does the same once you save it:
+saving creates the new environment and, once you confirm, deletes the old one,
+as [removing a block](#declare-environments-in-the-manifest) does.
 
-The new environment starts empty: it has none of the old one's deployments,
-releases or generated secret values, nor its
-[telemetry](../operations/telemetry.md) grant, and stored secrets that list
-environments don't list it. The old one's volumes are detached, with their
-data: [attach them](volumes-and-files.md#attach-a-detached-volume) to the new
-environment to keep using it.
+When the application reads its manifest from a repository, rename the block
+there. The dashboard and `env rename` refuse to rename a declared environment
+of such an application with `environment_declared`, since the next push would
+declare the old name again. A push never deletes the old environment:
+
+1. Rename the block in the repository's manifest, and push it. The push
+   creates the new environment.
+2. Delete the old environment with
+   [`piquelctl env delete`](#delete-an-environment) or the dashboard's
+   **Delete environment**.
+3. Deploy the new environment.
+
+Delete the old environment before you deploy the new one. Until it is
+deleted, it keeps its route hostnames, and deploying the new one fails with
+`hostname_conflict` when both render the same hostname.
 
 ## Stop an environment
 

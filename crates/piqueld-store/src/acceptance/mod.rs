@@ -485,9 +485,7 @@ impl Store {
                 Self::environment_accepted(tx, id).await
             }
             Mutation::RenameEnvironment { id, name } => {
-                let current = Self::checked_environment_on(tx, &id, expected).await?;
-                let changed = Self::rename_environment_on(tx, &current, &name, now).await?;
-                Ok(Self::environment_accepted(tx, id).await?.changing(changed))
+                Self::accept_rename(tx, id, &name, expected, now).await
             }
             Mutation::SetBranch { id, branch } => {
                 let current = Self::checked_environment_on(tx, &id, expected).await?;
@@ -757,10 +755,10 @@ impl Store {
     }
 
     /// Advances the application revision past `current` after an environment
-    /// is created, renamed, or deleted, so a caller that inspected the
-    /// application before the change fails its precondition. Environments
-    /// whose resolved target was current stay current, except `stale`: a
-    /// renamed environment whose configuration renders differently.
+    /// is created, renamed, deleted, or changes source, so a caller that
+    /// inspected the application before the change fails its precondition.
+    /// Environments whose resolved target was current stay current, except
+    /// `stale`: an environment whose source changed.
     pub(super) async fn bump_generation_on(
         tx: &mut SqliteConnection,
         application: &ApplicationId,
@@ -800,6 +798,27 @@ impl Store {
             wake: true,
             environments: vec![operation.environment_id.clone()],
         }
+    }
+
+    /// Renames environment `id`, checked against `expected` (see
+    /// `rename_environment_on`), waking the reconciler to delete it, and
+    /// responds with its replacement, or with it unchanged when it already
+    /// has `name`.
+    async fn accept_rename(
+        tx: &mut SqliteConnection,
+        id: EnvironmentId,
+        name: &EnvironmentName,
+        expected: Option<u64>,
+        now: i64,
+    ) -> Result<Accepted, StoreError> {
+        let current = Self::checked_environment_on(tx, &id, expected).await?;
+        let Some(renamed) = Self::rename_environment_on(tx, &current, name, now).await? else {
+            return Ok(Self::environment_accepted(tx, id).await?.changing(false));
+        };
+        let mut accepted = Self::environment_accepted(tx, renamed).await?;
+        accepted.wake = true;
+        accepted.environments.push(id);
+        Ok(accepted)
     }
 
     /// Responds with the current state of a created or renamed environment.

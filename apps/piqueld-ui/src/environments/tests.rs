@@ -83,18 +83,19 @@ fn building(branch: &str, commit: &str) -> SourceDraft {
 }
 
 #[test]
-fn a_renamed_environment_moves_to_its_name_order_and_advances_the_revision() {
+fn a_renamed_environment_is_deleted_and_its_replacement_listed_in_name_order() {
     let mut saved = application(vec![
         environment("env-00000001", "alpha", EnvironmentSource::Saved),
         environment("env-00000002", "beta", EnvironmentSource::Saved),
     ]);
-    let renamed = environment("env-00000001", "zeta", EnvironmentSource::Saved);
+    let renamed = environment("env-00000003", "zeta", EnvironmentSource::Saved);
     let edit = EnvironmentEdit::Rename {
         id: "env-00000001".into(),
         name: "zeta".into(),
     };
     edit.apply(&mut saved, Some(renamed));
-    assert_eq!(names(&saved), ["beta", "zeta"]);
+    assert_eq!(names(&saved), ["alpha", "beta", "zeta"]);
+    assert!(saved.environments[0].delete_intent);
     assert_eq!(saved.generation, 4);
 }
 

@@ -449,9 +449,12 @@ Rollback, and rename forms block deployment and warn before navigation, like
 other forms.
 
 When the manifest [declares environments](reference/manifest.md#declared-environments),
-it owns their existence, so **Rename environment** and **Delete environment** are disabled for them, and,
-when an environment's `[spec.environments.<name>]` block sets its source, its
-source and deploy on push: its **Source** card then names that block and is
+it owns their existence, so **Delete environment** is disabled for them.
+**Rename environment** moves the environment's block in the saved manifest,
+and is disabled when the manifest comes from a repository: rename the block
+there. Since renaming deletes the environment, the button is also disabled
+without `apps:delete`, and its tooltip says so. When an environment's `[spec.environments.<name>]` block sets its
+source, it also owns its source and deploy on push: its **Source** card then names that block and is
 read-only, and so is **Deploy on push**. A
 **Differs from the manifest** card above the Environments list shows changes
 waiting for the manifest's next save or fetch, and environments it doesn't

@@ -3328,7 +3328,7 @@ Commands:
 - [`piquelctl env show`](#piquelctl-env-show): Show one environment, the manifest it deploys, and its status.
 - [`piquelctl env visibility`](#piquelctl-env-visibility): Cap the visibility of an environment's routes in the saved manifest.
 - [`piquelctl env rollback`](#piquelctl-env-rollback): Choose what happens when an environment's rollout fails.
-- [`piquelctl env rename`](#piquelctl-env-rename): Rename an environment without redeploying it.
+- [`piquelctl env rename`](#piquelctl-env-rename): Rename an environment: delete it and create it again under the new name.
 - [`piquelctl env delete`](#piquelctl-env-delete): Delete an environment, keeping its named volumes.
 - [`piquelctl env deploy`](#piquelctl-env-deploy): Deploy an environment from its source.
 - [`piquelctl env reconcile`](#piquelctl-env-reconcile): Retry an environment's latest operation with the inputs it was given.
@@ -3554,9 +3554,9 @@ Options:
 
 ## `piquelctl env rename`
 
-Rename an environment without redeploying it.
+Rename an environment: delete it and create it again under the new name.
 
-The command fails while the manifest the environment deploys, or the application's saved manifest, has a `[spec.environments.<name>]` block for the old or the new name.
+After confirmation, the environment is deleted with its services, secrets, including generated ones, and deployment history, and its volumes are detached and kept. An environment with the new name takes its place, deploying from the same source, not deployed: deploy it next. When the saved manifest declares the environment, its `[spec.environments.<name>]` block moves to the new name. Renaming a declared environment of a repository-backed application fails: rename its block in the repository instead. Needs `apps:delete`.
 
 ```text
 piquelctl env rename [OPTIONS] <APPLICATION> <ENVIRONMENT> <NEW_NAME>

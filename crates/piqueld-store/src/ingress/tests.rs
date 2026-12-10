@@ -845,3 +845,36 @@ async fn a_confirmed_deletion_hands_its_hostnames_to_the_new_environment() {
         .await
         .expect("deleting the application while the old environment is deleting succeeds");
 }
+
+/// Renaming an environment whose route has a fixed hostname, declared or
+/// not, hands the hostname to its replacement.
+#[tokio::test]
+async fn renames_hand_their_hostnames_to_the_replacement() {
+    let (_directory, store) = Store::temporary().await;
+    let route = "[[spec.services]]\nname='web'\n[spec.services.source]\ntype='image'\nimage='nginx:alpine'\n[[spec.routes]]\nhostname='{application}.example.com'\nservice='web'\nport=80";
+    for (application, block) in [("blog", ""), ("shop", "[spec.environments.production]\n")] {
+        let spec = format!("{block}{}", route.replace("{application}", application));
+        let saved = store
+            .save_template(template(application, &spec), false)
+            .await;
+        let production = store.production(&saved.application_id).await;
+        let rename = Mutation::RenameEnvironment {
+            id: production,
+            name: piqueld_core::EnvironmentName::parse("live").expect("the name parses"),
+        };
+        let MutationResponse::Environment(live) =
+            store.force(rename).await.expect("the rename succeeds")
+        else {
+            panic!("environment response")
+        };
+        let hostname = format!("{application}.example.com");
+        let owner = sqlx::query_scalar!(
+            "SELECT environment_id FROM hostname_reservations WHERE hostname=?1",
+            hostname
+        )
+        .fetch_one(&store.pool)
+        .await
+        .expect("the hostname is reserved");
+        assert_eq!(owner, live.id.as_str(), "{application}");
+    }
+}

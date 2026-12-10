@@ -101,12 +101,14 @@ and advance it, so a command based on an earlier inspection fails instead of
 acting on a renamed or deleted environment.
 
 Declared environments exist as long as their `[spec.environments.<name>]`
-block does: `env create`, `env rename` (to or from a declared name) and
-`env delete` refuse them with `environment_declared`, naming the environment
-(remove the block and confirm the save to delete one; renaming the block
-deletes the old environment and creates the new one). A save that leaves no
-blocks deletes none: it only stops declaring them, and `env delete` deletes
-them. When the block sets `branch`, `commit`, `promote_from` or
+block does: `env create` and `env delete` refuse them with
+`environment_declared`, naming the environment (remove the block and confirm
+the save to delete one; a save that leaves no blocks deletes none, and `env
+delete` deletes them then). `env rename` renames one by moving its block, and refuses a
+repository-backed application's declared environment, and a new name the
+manifest declares, with `environment_declared` (rename the block in the
+repository instead, then `env delete` the old environment before deploying
+the new one). When the block sets `branch`, `commit`, `promote_from` or
 `sync`, `env source`, `env branch` and `env sync` refuse it too; change the
 manifest instead. `app plan` lists, under `Environments:`, what saving a manifest would
 create (`+`), change (`~`), or delete because it removes their block (`-`),
@@ -229,11 +231,12 @@ shown again. `event` names sync deployments' actor, `sync:poll` or
 The manifest is shared; values that differ between environments come from
 [manifest variables](manifest.md#variables). Environments that render
 the same route hostname conflict with `hostname_conflict`, naming the sibling
-environment that reserves it. `env rename` fails with `environment_configured`
-while the manifest the environment deploys (for a repository-backed one, the one
-last fetched from its branch) has a `[spec.environments.<name>]` block for the old
-or the new name, since renaming would change which block applies: remove the
-block, rename, then add it back under the new name. `env show` lists each
+environment that reserves it. `env rename` deletes the environment, with its
+secrets, including generated ones, and deployment history, detaching its
+volumes, and creates one under the new name, not deployed: it asks first
+(`--yes` skips the question) and needs `apps:delete` as well as `apps:write`.
+It fails with `promotion_source_in_use` while another environment promotes from
+the old one. `env show` lists each
 variable's value in that manifest, or that it has none, and says when a
 repository-backed environment has fetched nothing yet.
 
