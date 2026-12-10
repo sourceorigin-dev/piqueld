@@ -14,6 +14,7 @@ use piqueld_client::{
     Client, ClientError, DEFAULT_PAGE_SIZE, Event,
     access::{GlobalPermission, Permission},
     audit::{AuditEvent, AuditFilter, AuditLink, AuditOutcome},
+    auth::CredentialKind,
     observability::{
         Bytes, DaemonStats, DeploymentAnalytics, Diagnostic, Elapsed, EventFilter, EventScope,
         Uptime,
@@ -1174,10 +1175,12 @@ pub(super) fn AuditPage() -> impl IntoView {
     let query = use_query_map();
     let cursor = RwSignal::new(None::<String>);
     let outcome = RwSignal::new(None::<AuditOutcome>);
+    let kind = RwSignal::new(None::<String>);
     let verified = RwSignal::new(None::<(Tone, String)>);
     let data = LocalResource::new(move || {
         let filter = AuditFilter {
             credential_id: query.with(|query| query.get("credential")),
+            credential_kind: kind.get(),
             outcome: outcome.get(),
             ..AuditFilter::default()
         };
@@ -1205,6 +1208,18 @@ pub(super) fn AuditPage() -> impl IntoView {
                     <option value="allowed">"Allowed"</option>
                     <option value="denied">"Denied"</option>
                     <option value="failed">"Failed"</option>
+                </select>
+            </label>
+            <label class="field">
+                <span>"Credential"</span>
+                <select on:change={move |event| {
+                    cursor.set(None);
+                    kind.set(Some(event_target_value(&event)).filter(|kind| !kind.is_empty()));
+                }}>
+                    <option value="">"Any"</option>
+                    {CredentialKind::ALL
+                        .map(|kind| view! { <option value={kind.as_str()}>{kind.as_str()}</option> })
+                        .collect_view()}
                 </select>
             </label>
         </PageHeader>

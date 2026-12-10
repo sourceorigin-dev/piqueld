@@ -19865,6 +19865,11 @@ export interface operations {
                  *     `audit:read` may only name themselves, which is also their default.
                  */
                 credential_id?: string;
+                /**
+                 * @description Only requests made with this kind of credential, such as `browser`,
+                 *     `cli`, or `token`.
+                 */
+                credential_kind?: string;
                 /** @description Only requests with this outcome. */
                 outcome?: components["schemas"]["AuditOutcome"];
                 /** @description `next_cursor` from a previous page. */

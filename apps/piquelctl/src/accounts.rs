@@ -890,6 +890,11 @@ pub(crate) struct AuditArgs {
     /// Only show the requests made with this credential ID, from `token list`.
     #[arg(long)]
     credential: Option<String>,
+    /// Only show the requests made with this kind of credential: `browser`
+    /// for dashboard sessions, `cli` for `piquelctl` logins, or `token` for
+    /// API tokens.
+    #[arg(long, value_name = "KIND")]
+    kind: Option<String>,
     /// Only show the requests with this outcome.
     #[arg(long, value_parser = one_of!(AuditOutcome::ALL, AuditArgs::describe_outcome))]
     outcome: Option<AuditOutcome>,
@@ -952,6 +957,7 @@ impl AuditArgs {
             user_id,
             username,
             credential_id: self.credential.clone(),
+            credential_kind: self.kind.clone(),
             outcome: self.outcome,
         };
         let page = client

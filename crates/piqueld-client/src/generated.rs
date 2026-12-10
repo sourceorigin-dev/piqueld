@@ -7320,6 +7320,8 @@ impl Client {
     Arguments:
     - `credential_id`: Only requests made with this credential; scoped credentials without
     `audit:read` may only name themselves, which is also their default.
+    - `credential_kind`: Only requests made with this kind of credential, such as `browser`,
+    `cli`, or `token`.
     - `cursor`: `next_cursor` from a previous page.
     - `limit`: Page size; defaults to 50.
     - `outcome`: Only requests with this outcome.
@@ -7331,6 +7333,7 @@ impl Client {
     pub async fn list_audit<'a>(
         &'a self,
         credential_id: Option<&'a str>,
+        credential_kind: Option<&'a str>,
         cursor: Option<&'a str>,
         limit: Option<i64>,
         outcome: Option<&'a piqueld_core::audit::AuditOutcome>,
@@ -7359,6 +7362,10 @@ impl Client {
             .query(&progenitor_client::QueryParam::new(
                 "credential_id",
                 &credential_id,
+            ))
+            .query(&progenitor_client::QueryParam::new(
+                "credential_kind",
+                &credential_kind,
             ))
             .query(&progenitor_client::QueryParam::new("cursor", &cursor))
             .query(&progenitor_client::QueryParam::new("limit", &limit))

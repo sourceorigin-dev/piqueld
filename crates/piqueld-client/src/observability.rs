@@ -52,6 +52,7 @@ impl Client {
         self.generated
             .list_audit(
                 filter.credential_id.as_deref(),
+                filter.credential_kind.as_deref(),
                 cursor,
                 Some(i64::from(limit)),
                 filter.outcome.as_ref(),
