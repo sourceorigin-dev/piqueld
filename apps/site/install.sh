@@ -240,10 +240,12 @@ next_steps() {
     else
         say "piqueld $version is running. Open this link to set it up and create your account:"
         say
-        as_root "$prefix/piquelctl" "$setup" ||
+        if as_root "$prefix/piquelctl" "$setup"; then
+            say
+            say "Print the link again with \`$piquelctl $setup\`."
+        else
             say "piquelctl couldn't print the link; run \`$piquelctl $setup\` to try again."
-        say
-        say "Print the link again with \`$piquelctl $setup\`."
+        fi
     fi
     [ "$join" = 0 ] ||
         say "Log out and back in, so that your membership of the piqueld group applies."
