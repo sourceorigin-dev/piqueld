@@ -12,7 +12,9 @@ act with. Its access is limited in three ways:
   than `apps:create` and `system:read`. So no agent manages accounts, reads
   the audit trail, changes settings, runs commands in containers or sets
   secret values. See [permissions](permissions.md#application-permissions)
-  for what each permission allows.
+  for what each permission allows. These limits don't contain code: an
+  agent that may both write and deploy an application deploys code of its
+  choosing there, which can read that application's secrets.
 - **It always expires**, after 30 days by default, and never later than the
   daemon's
   [`auth.max_agent_days`](../reference/daemon-settings.md#authmax_agent_days)
