@@ -347,43 +347,34 @@ impl std::fmt::Display for TokenSource {
 report!(User, self, out, {
     out.line(format_args!("{} ({})", self.username, self.id))
 });
-/// Where setup stands: the link that opens it, or done once the first
-/// account exists.
+/// Setup is open: the first account doesn't exist yet.
 #[derive(Serialize)]
-#[serde(tag = "state", rename_all = "snake_case")]
-enum Setup {
-    /// No account exists yet: `url` opens setup in a browser.
-    Open {
-        /// The one-time setup link.
-        url: String,
-    },
-    /// The first account exists.
-    Done,
+#[serde(tag = "state", rename = "open")]
+struct SetupOpen {
+    /// The one-time link that opens setup in a browser.
+    url: String,
 }
 
-impl Setup {
-    /// The port to forward over SSH to open `url` from another computer:
+impl SetupOpen {
+    /// The port to forward over SSH to open the link from another computer:
     /// its port when its host is this machine's `localhost`, else `None`.
-    fn forward_port(url: &str) -> Option<u16> {
-        let uri = url.parse::<http::Uri>().ok()?;
-        piqueld_core::auth::is_localhost(uri.host()?).then(|| {
-            uri.port_u16()
-                .unwrap_or(if uri.scheme_str() == Some("https") {
-                    443
-                } else {
-                    80
-                })
-        })
+    fn forward_port(&self) -> Option<u16> {
+        let uri = self.url.parse::<http::Uri>().ok()?;
+        uri.port_u16()
+            .filter(|_| uri.host().is_some_and(piqueld_core::auth::is_localhost))
     }
 }
 
-report!(once Setup, self, out, {
-    match self {
-        Self::Open { url } => out.line(url),
-        Self::Done => out.line(
-            "Setup is done: the first account exists. Sign in to the dashboard with your passkey, or sign this CLI in with `piquelctl login`.",
-        ),
-    }
+/// Setup is done: the first account exists.
+#[derive(Serialize)]
+#[serde(tag = "state", rename = "done")]
+struct SetupDone {}
+
+report!(once SetupOpen, self, out, { out.line(&self.url) });
+report!(SetupDone, self, out, {
+    out.line(
+        "Setup is done: the first account exists. Sign in to the dashboard with your passkey, or sign this CLI in with `piquelctl login`.",
+    )
 });
 report!(once OperatorLink, self, out, { out.line(&self.url) });
 impl Console {
@@ -419,14 +410,15 @@ impl Cli {
         let link = match client.auth_setup_link().await {
             Ok(link) => link,
             Err(ClientError::Api { error, .. }) if error.code == ApiErrorCode::SetupCompleted => {
-                return console.emit(&Setup::Done);
+                return console.emit(&SetupDone {});
             }
             Err(error) => return Err(error.into()),
         };
-        console.emit(&Setup::Open {
+        let setup = SetupOpen {
             url: link.url.clone(),
-        })?;
-        if let Some(port) = Setup::forward_port(&link.url) {
+        };
+        console.emit(&setup)?;
+        if let Some(port) = setup.forward_port() {
             console.info(format_args!(
                 "To open it from another computer, forward its port first: ssh -L {port}:localhost:{port} <host>"
             ))?;
@@ -868,7 +860,8 @@ mod tests {
                 None,
             ),
         ] {
-            assert_eq!(Setup::forward_port(url), port, "{url}");
+            let setup = SetupOpen { url: url.into() };
+            assert_eq!(setup.forward_port(), port, "{url}");
         }
     }
 }

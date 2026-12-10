@@ -229,11 +229,13 @@ next_steps() {
     piquelctl=piquelctl
     # The full path: some distributions leave /usr/local/bin off sudo's PATH.
     [ -n "$sudo" ] && [ "$member" = 0 ] && piquelctl="sudo $prefix/piquelctl"
-    # Releases up to 0.1.0 call the command setup-link.
+    # Releases before 0.2.0 call the command setup-link.
     setup=setup
     "$prefix/piquelctl" setup --help >/dev/null 2>&1 || setup='setup-link'
     say
-    if $sudo "$prefix/piquelctl" --json "$setup" 2>/dev/null | grep -q '"state":"done"'; then
+    # Releases before 0.2.0 report setup is done as an error on stderr.
+    if $sudo "$prefix/piquelctl" --json "$setup" 2>&1 |
+        grep -q -e '"state":"done"' -e '"code":"setup_completed"'; then
         say "piqueld $version is running, and set up already."
     else
         say "piqueld $version is running. Open this link to set it up and create your account:"

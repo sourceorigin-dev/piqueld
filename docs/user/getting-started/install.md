@@ -59,9 +59,9 @@ starts it:
   `piqueld-update.service`, which apply the updates you ask for from the
   dashboard or `piquelctl`, as root.
 - It runs `piquelctl setup`, which prints the link that
-  [creates your account](first-account.md), with the `ssh` command that
-  forwards the dashboard's port to open it from another computer. On a host
-  that is set up already, it says so instead.
+  [creates your account](first-account.md). For a `localhost` link, it also
+  prints the `ssh` command that forwards the dashboard's port to open it from
+  another computer. On a host that is set up already, it says so instead.
 
 The steps that need root run with `sudo`, which asks for your password, and
 the script prints each of their commands before it runs it.
