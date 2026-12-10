@@ -14,6 +14,7 @@ mod observability;
 mod runtime;
 mod settings;
 mod stream;
+mod tailnet;
 mod ui;
 mod updates;
 mod volumes;
