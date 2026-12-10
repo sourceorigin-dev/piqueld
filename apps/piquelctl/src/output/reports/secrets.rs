@@ -93,5 +93,11 @@ report!(piqueld_client::SecretKeyRecovery, self, out, {
             self.deleted_destinations
         ))?;
     }
+    if self.deleted_dns_providers > 0 {
+        out.line(format_args!(
+            "{} DNS provider accounts were deleted with their credentials; add them again.",
+            self.deleted_dns_providers
+        ))?;
+    }
     out.line("The next stored value generates a new key; back it up with the database.")
 });

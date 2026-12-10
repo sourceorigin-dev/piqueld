@@ -26,11 +26,14 @@ pub enum SecurityEvent {
     /// A notification destination was created, changed or deleted, which
     /// could silence notifications.
     DestinationChanged,
+    /// A DNS provider account was created, changed or deleted, which
+    /// changes who issues certificates and records for its zones.
+    DnsProviderChanged,
 }
 
 impl SecurityEvent {
     /// Every security event.
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::AdminGranted,
         Self::PrivilegedToken,
         Self::DenialBurst,
@@ -39,6 +42,7 @@ impl SecurityEvent {
         Self::NewAddress,
         Self::SecretKeyRecovered,
         Self::DestinationChanged,
+        Self::DnsProviderChanged,
     ];
 
     /// Event kind in daemon history.
@@ -53,6 +57,7 @@ impl SecurityEvent {
             Self::NewAddress => EventKind::CredentialNewAddress,
             Self::SecretKeyRecovered => EventKind::SecretKeyRecovered,
             Self::DestinationChanged => EventKind::NotificationDestinationChanged,
+            Self::DnsProviderChanged => EventKind::DnsProviderChanged,
         }
     }
 

@@ -6,6 +6,7 @@
 mod applications;
 mod builds;
 mod deployments;
+mod dns;
 mod environments;
 mod error_code;
 mod ingress;
@@ -23,6 +24,7 @@ mod volumes;
 pub use applications::*;
 pub use builds::*;
 pub use deployments::*;
+pub use dns::*;
 pub use environments::*;
 pub use error_code::*;
 pub use ingress::*;

@@ -1,0 +1,129 @@
+//! DNS provider accounts stored in the database: what the API takes to
+//! create or change one, and what it returns, never their credentials.
+use crate::names::string_enum;
+pub use crate::names::{DnsProviderName, DnsProviderNameError};
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+string_enum! {
+    #[serde]
+    /// The API a DNS provider account speaks.
+    pub enum DnsProviderKind {
+        /// Cloudflare.
+        Cloudflare => "cloudflare",
+        /// OVH.
+        Ovh => "ovh",
+    }
+}
+
+string_enum! {
+    #[serde]
+    /// An OVH API region.
+    pub enum OvhEndpoint {
+        /// OVH Europe.
+        OvhEu => "ovh-eu",
+        /// OVH Canada.
+        OvhCa => "ovh-ca",
+        /// OVH US.
+        OvhUs => "ovh-us",
+    }
+}
+
+impl OvhEndpoint {
+    /// The region's API base URL.
+    #[must_use]
+    pub const fn url(self) -> &'static str {
+        match self {
+            Self::OvhEu => "https://eu.api.ovh.com/1.0",
+            Self::OvhCa => "https://ca.api.ovh.com/1.0",
+            Self::OvhUs => "https://api.us.ovhcloud.com/1.0",
+        }
+    }
+}
+
+/// A DNS provider account's credentials, selected by `kind`. The API takes
+/// them but never returns them. Surrounding whitespace is removed.
+#[derive(Clone, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
+pub enum DnsCredentials {
+    /// A Cloudflare account.
+    Cloudflare {
+        /// An API token scoped to Zone:Read and DNS:Edit on the zones
+        /// piqueld may use.
+        api_token: String,
+    },
+    /// An OVH account. The consumer key needs `GET` on `/domain/zone`, and
+    /// `POST` and `DELETE` on `/domain/zone/*`; to manage records, also
+    /// `GET` and `PUT` on `/domain/zone/*`.
+    Ovh {
+        /// The account's API region.
+        endpoint: OvhEndpoint,
+        /// The application key, which identifies the application.
+        application_key: String,
+        /// The application secret, which signs requests.
+        application_secret: String,
+        /// The consumer key, which authorizes the application on the
+        /// account.
+        consumer_key: String,
+    },
+}
+
+impl DnsCredentials {
+    /// The API region of an OVH account; `None` for others.
+    #[must_use]
+    pub const fn endpoint(&self) -> Option<OvhEndpoint> {
+        match self {
+            Self::Ovh { endpoint, .. } => Some(*endpoint),
+            Self::Cloudflare { .. } => None,
+        }
+    }
+
+    /// The API the account speaks.
+    #[must_use]
+    pub const fn kind(&self) -> DnsProviderKind {
+        match self {
+            Self::Cloudflare { .. } => DnsProviderKind::Cloudflare,
+            Self::Ovh { .. } => DnsProviderKind::Ovh,
+        }
+    }
+}
+
+/// Names the kind, never the credentials.
+impl std::fmt::Debug for DnsCredentials {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "DnsCredentials({}, redacted)", self.kind())
+    }
+}
+
+/// Creates or changes a DNS provider account stored in the database.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DnsProviderRequest {
+    /// The account's credentials. Required to create an account; omitted,
+    /// an existing one keeps its credentials.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credentials: Option<DnsCredentials>,
+    /// Create, update and delete routes' A, AAAA and CNAME records in the
+    /// account's zones. Omitted, an existing account keeps its setting, and
+    /// a new one leaves its zones manual.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manage_records: Option<bool>,
+}
+
+/// A DNS provider account stored in the database, without its credentials.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct DnsProviderAccount {
+    /// Its unique name.
+    pub name: DnsProviderName,
+    /// The API it speaks.
+    pub kind: DnsProviderKind,
+    /// The API region of an OVH account; absent for others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub endpoint: Option<OvhEndpoint>,
+    /// piqueld manages routes' DNS records in its zones.
+    pub manage_records: bool,
+    /// When it was created, in Unix milliseconds.
+    pub created_at_ms: i64,
+    /// When it last changed, in Unix milliseconds.
+    pub updated_at_ms: i64,
+}

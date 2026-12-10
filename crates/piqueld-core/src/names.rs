@@ -340,6 +340,13 @@ logical_name!(
     DestinationNameError,
     "destination names"
 );
+logical_name!(
+    /// Unique name of a DNS provider account stored in the database, such
+    /// as `cloudflare`.
+    DnsProviderName,
+    DnsProviderNameError,
+    "DNS provider names"
+);
 
 #[cfg(test)]
 mod tests {

@@ -404,6 +404,7 @@ impl From<StoreError> for ApiError {
                 lockout.message(),
             ),
             StoreError::Destination(error) => error.into(),
+            StoreError::DnsProvider(error) => error.into(),
             StoreError::Setting(error) => error.into(),
             StoreError::Retry(error) => error.into(),
             StoreError::Denied(denied) => denied.into(),
@@ -452,6 +453,18 @@ impl From<piqueld_store::DestinationError> for ApiError {
             DestinationError::UrlRequired => ApiErrorCode::DestinationUrlRequired,
             DestinationError::UrlInvalid => ApiErrorCode::DestinationUrlInvalid,
             DestinationError::UnknownApplication(_) => ApiErrorCode::DestinationApplicationUnknown,
+        };
+        Self::new(StatusCode::BAD_REQUEST, code, error.to_string())
+    }
+}
+
+impl From<piqueld_store::dns::DnsProviderError> for ApiError {
+    /// Rejects an invalid DNS provider account change with 400.
+    fn from(error: piqueld_store::dns::DnsProviderError) -> Self {
+        use piqueld_store::dns::DnsProviderError;
+        let code = match error {
+            DnsProviderError::CredentialsRequired => ApiErrorCode::DnsProviderCredentialsRequired,
+            DnsProviderError::CredentialEmpty => ApiErrorCode::DnsProviderCredentialEmpty,
         };
         Self::new(StatusCode::BAD_REQUEST, code, error.to_string())
     }

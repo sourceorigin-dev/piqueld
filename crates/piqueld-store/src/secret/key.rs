@@ -267,12 +267,59 @@ impl Store {
             }
             probed = Ciphertext::Undecryptable;
         }
+        drop(rows);
+        match Self::probe_dns_providers_on(tx, cipher).await? {
+            Ciphertext::None => Ok(probed),
+            other => Ok(other),
+        }
+    }
+
+    /// Probes `dns_providers` when the table exists, so pre-migration backups
+    /// and older snapshots that predate migration 0014 still verify their key.
+    async fn probe_dns_providers_on(
+        tx: &mut SqliteConnection,
+        cipher: Option<&SecretCipher>,
+    ) -> Result<Ciphertext, StoreError> {
+        use futures_util::TryStreamExt;
+        let exists = sqlx::query_scalar!(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='dns_providers')"
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
+        if exists == 0 {
+            return Ok(Ciphertext::None);
+        }
+        let mut rows =
+            sqlx::query!("SELECT id,nonce,ciphertext FROM dns_providers").fetch(&mut *tx);
+        let mut probed = Ciphertext::None;
+        while let Some(row) = rows.try_next().await.map_err(StoreError::database)? {
+            let Some(cipher) = cipher else {
+                return Ok(Ciphertext::Undecryptable);
+            };
+            let envelope = Envelope {
+                nonce: row.nonce,
+                ciphertext: row.ciphertext,
+            };
+            if cipher
+                .decrypt(
+                    SecretOwner::DnsProvider(&row.id),
+                    "credentials",
+                    1,
+                    &envelope,
+                )
+                .is_ok()
+            {
+                return Ok(Ciphertext::Decrypts);
+            }
+            probed = Ciphertext::Undecryptable;
+        }
         Ok(probed)
     }
 
     /// Recovers from a lost master key: discards every stored secret value and webhook
     /// secret, deletes the notification destinations, cancelling their pending
-    /// deliveries, and moves the old key aside for the next value write to replace. The
+    /// deliveries, deletes the DNS provider accounts, and moves the old key aside for the next value write to replace. The
     /// key is lost when missing or the wrong length ([`KeyFailure::lost`]) while
     /// something is encrypted, or when it decrypts nothing stored. The author needs
     /// `system:operate` and a recent passkey sign-in ([`crate::Actor::require_fresh`]).
@@ -379,13 +426,18 @@ impl Store {
             .execute(&mut *tx)
             .await
             .map_err(StoreError::database)?;
+        let dns_providers = sqlx::query!("DELETE FROM dns_providers")
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::database)?
+            .rows_affected();
         sqlx::query!("DELETE FROM secret_key_verification")
             .execute(&mut *tx)
             .await
             .map_err(StoreError::database)?;
         let discarded = usage.versions + stored.versions;
         let counts = format!(
-            "{discarded} values across {} environments and {} applications, {webhooks} webhook secrets, and {destinations} notification destinations",
+            "{discarded} values across {} environments and {} applications, {webhooks} webhook secrets, {destinations} notification destinations, and {dns_providers} DNS provider accounts",
             usage.environments, stored.applications
         );
         let message = format!("Recovered the secret master key; discarded {counts}");
@@ -405,6 +457,7 @@ impl Store {
             affected_secrets: usage.secrets + stored.secrets,
             discarded_versions: discarded,
             deleted_destinations: destinations,
+            deleted_dns_providers: i64::try_from(dns_providers).map_err(StoreError::corrupt)?,
         })
     }
 }

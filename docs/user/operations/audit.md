@@ -165,6 +165,7 @@ happen:
 | `credential_new_address` | A session, CLI login or token is used from a network address it hasn't used before (IPv6 by /64). Its first address, and the Unix socket, don't alert |
 | `secret_key_recovered` | The secret key was recovered, discarding stored values |
 | `notification_destination_changed` | A notification destination was created, changed, disabled, enabled or deleted. A destination whose URL or kind changed doesn't receive it, as it's a new receiver |
+| `dns_provider_changed` | A DNS provider account piqueld stores was added, changed or removed. Whoever controls one can issue certificates and change records in its zones |
 
 An unexpected `admin_recovery_issued` or `operator_sign_in_issued` means
 someone with root, or the daemon's user, is acting on the host: treat it as a

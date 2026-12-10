@@ -1095,7 +1095,7 @@ passkey sign-in within the last 2 minutes. It recovers from a lost master key by
 discarding stored and generated values for **all applications and
 environments**. A key is lost, and recovered, only when something is
 encrypted (the database's key verifier, a stored or generated value, a
-webhook secret, or a notification destination's URL) and `secrets.key` is missing, does not hold exactly 32 bytes,
+webhook secret, a notification destination's URL, or a stored DNS provider account's credentials) and `secrets.key` is missing, does not hold exactly 32 bytes,
 or decrypts none of it. It returns 409 `secret_key_usable` while the key
 decrypts the verifier, when there is no verifier but the key decrypts a
 stored value or webhook secret, or when nothing is encrypted and the key file
@@ -1109,13 +1109,14 @@ error or a key file that is not private to the daemon user (fix the host and
 retry the request that failed). Discarded versions are
 marked unavailable; metadata, running Docker services and their secrets are
 preserved. Every application's [webhook secret](../networking/webhooks.md) is deleted
-too; generate a new one. So is every [notification destination](../operations/notifications.md);
+too; generate a new one. So is every [notification destination](../operations/notifications.md),
+and every DNS provider account piqueld stores, but not those in the configuration file;
 create them again. Supplying replacement stored values creates new versions, and an
 explicit new deployment is required to adopt them; that deployment also generates
 new values for discarded generated secrets it mounts. Deployments that need
 discarded stored values fail with `secret_unavailable` and the logical names. The response contains
 `affected_environments`, `affected_applications`, `affected_secrets`,
-`discarded_versions` and `deleted_destinations`; no key or
+`discarded_versions`, `deleted_destinations` and `deleted_dns_providers`; no key or
 secret value is returned. Repeating the request after a lost response returns
 `secret_key_usable`, because no stored value then needs the old key; it never
 creates a key.

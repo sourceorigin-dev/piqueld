@@ -130,6 +130,21 @@ async fn verify_key_accepts_only_the_key_the_snapshot_was_bound_to() {
     ));
 }
 
+/// Verifying an unbound database that predates `0014_dns_providers.sql`
+/// succeeds, so pre-migration backups and older snapshots still work.
+#[tokio::test]
+async fn verify_key_accepts_a_database_before_dns_providers_existed() {
+    let (directory, _store) = Store::temporary().await;
+    let mut copy = snapshot(directory.path(), "pre-0014.db").await;
+    sqlx::query("DROP TABLE dns_providers")
+        .execute(&mut copy.0.0)
+        .await
+        .expect("the table drops");
+    copy.verify_key(None)
+        .await
+        .expect("an older schema without dns_providers verifies cleanly");
+}
+
 /// `VACUUM INTO` copies a row that breaks its CHECK constraint, and the
 /// copy's integrity check finds it, which a read-only connection's skips.
 #[tokio::test]
