@@ -24,7 +24,9 @@ use super::{
 };
 use super::{IngressError, Result};
 use crate::ticker::Ticker;
-use piqueld_config::dns::provider::{DnsProvider, Found, Record, RecordId, Zone};
+use piqueld_config::dns::provider::{
+    DnsProvider, DnsProviderConfig, Found, Record, RecordId, Zone,
+};
 use piqueld_core::Phase;
 use piqueld_core::{
     api::DnsRecordState,
@@ -35,6 +37,7 @@ use piqueld_store::ingress::HostnameRoutes;
 use std::{
     collections::{BTreeMap, BTreeSet},
     net::IpAddr,
+    sync::Arc,
     time::{Duration, Instant},
 };
 use tokio_util::sync::CancellationToken;
@@ -78,8 +81,8 @@ enum Plan {
     Manual,
     /// piqueld manages them in `zone` of provider `provider`.
     Managed {
-        /// Index of the DNS provider that manages the records.
-        provider: usize,
+        /// The DNS provider that manages the records.
+        provider: Arc<DnsProviderConfig>,
         /// Zone holding the records.
         zone: Zone,
         /// The records piqueld keeps for the hostname.
@@ -226,16 +229,17 @@ impl Changes {
 
 impl Ingress {
     /// Every 10 seconds, plans each hostname's records and reconciles those
-    /// the [`Schedule`] says are due. Does nothing while no provider manages
-    /// records.
+    /// the [`Schedule`] says are due. Skips the passes while no provider
+    /// manages records.
     pub(super) async fn run_records(&self, cancellation: &CancellationToken) {
         let dns = &self.certificates.dns;
-        if !dns.manages_any_records() {
-            return;
-        }
         let mut ticks = Ticker::new(RECORDS_PERIOD);
         let mut schedule = Schedule::default();
         while ticks.tick(cancellation).await {
+            if !dns.manages_any_records().await {
+                self.records.write().clear();
+                continue;
+            }
             if cancellation
                 .run_until_cancelled(dns.refresh())
                 .await
@@ -359,8 +363,8 @@ impl Ingress {
         }
         let dns = &self.certificates.dns;
         match dns.zone_for(&hostname.domain()).await {
-            Ok((provider, zone)) if dns.manages_records(provider) => {
-                let desired = if desired.proxied() && !dns.provider(provider).proxies() {
+            Ok((provider, zone)) if provider.manage_records => {
+                let desired = if desired.proxied() && !provider.provider.proxies() {
                     Desired::Pending(
                         "Tunnel routes need a proxied CNAME, which only a Cloudflare zone can hold. Move the zone to Cloudflare",
                     )
@@ -479,7 +483,7 @@ impl Ingress {
                 "The route changed during reconciliation; piqueld retries shortly".to_owned(),
             ));
         }
-        self.converge_records(hostname, *provider, zone, desired)
+        self.converge_records(hostname, &provider.provider, zone, desired)
             .await
     }
 
@@ -491,14 +495,13 @@ impl Ingress {
     async fn converge_records(
         &self,
         hostname: &RouteHostname,
-        provider: usize,
+        provider: &DnsProvider,
         zone: &Zone,
         desired: Option<&BTreeSet<Record>>,
     ) -> Result<RouteDns> {
-        let dns = &self.certificates.dns;
         let site = Site {
-            provider: dns.provider(provider),
-            http: dns.http(),
+            provider,
+            http: self.certificates.dns.http(),
             zone,
             hostname,
         };

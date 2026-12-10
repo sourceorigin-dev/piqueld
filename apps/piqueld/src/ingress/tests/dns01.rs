@@ -693,7 +693,10 @@ impl Scenario {
     /// created: it is still deleted, the error is reported, and the next
     /// attempt waits for the backoff.
     async fn dns01_failure(&self, ingress: &Ingress, now: i64) {
-        let DnsProvider::Challtestsrv(provider) = ingress.certificates.dns.provider(0) else {
+        let fail = Hostname::parse("fail.example.test").expect("the hostname parses");
+        let (config, _) =
+            (ingress.certificates.dns.zone_for(&fail).await).expect("the zone resolves");
+        let DnsProvider::Challtestsrv(provider) = &config.provider else {
             panic!("the test configures the Challtestsrv DNS provider")
         };
         let http = ingress.certificates.dns.http();
@@ -801,8 +804,8 @@ impl Scenario {
         let dns = &ingress.certificates.dns;
         let hostname = Hostname::parse("x.leftover.example.test").expect("the hostname parses");
         let (provider, zone) = dns.zone_for(&hostname).await.expect("the zone resolves");
-        let id = dns
-            .provider(provider)
+        let id = provider
+            .provider
             .upsert(
                 dns.http(),
                 &zone,
