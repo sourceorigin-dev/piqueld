@@ -72,7 +72,7 @@ impl Auth {
         if pending.len() >= MAX_PENDING {
             return Err(AuthError::Busy);
         }
-        let id = String::from(Secret::generate()?);
+        let id = Secret::generate()?.as_str().to_owned();
         pending.insert(
             id.clone(),
             Pending {

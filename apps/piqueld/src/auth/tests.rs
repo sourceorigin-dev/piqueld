@@ -62,7 +62,7 @@ impl Fixture {
             .insert_credential(&user.id, &credential)
             .await
             .expect("insert credential succeeds");
-        (user.id, token.into())
+        (user.id, token.as_str().to_owned())
     }
 
     /// Seeds an account holding `grants` behind a non-expiring CLI session
@@ -178,7 +178,7 @@ impl Fixture {
             .authenticate(secret.as_str())
             .await
             .expect("the stored credential authenticates");
-        (secret.into(), identity)
+        (secret.as_str().to_owned(), identity)
     }
 
     /// Confirms `identity`'s credential with `passkey`, as a verified
