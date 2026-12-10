@@ -86,8 +86,9 @@ On the MCP hostname, piqueld serves only these paths:
 | `/.well-known/oauth-protected-resource/api/v1/mcp` | The endpoint's protected resource metadata ([RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)): its address, and the server that signs its clients in. |
 | `/.well-known/oauth-protected-resource` | The same document, for clients that look for it at the root. |
 
-Any other path gets a 404. Request bodies over 2 MiB are refused, as on the
-API. Plain HTTP requests are redirected to HTTPS. Through a tunnel, Cloudflare
+Any other path gets a 404, and any method but `POST` for the endpoint and
+`GET` for the documents gets a 405. Request bodies over 2 MiB are refused, as
+on the API. Beyond 32 requests at once, piqueld answers 503 until one ends. Plain HTTP requests are redirected to HTTPS. Through a tunnel, Cloudflare
 redirects them once **Always Use HTTPS** is on.
 
 Your website's origin, `auth.public_url`, serves the same documents, naming

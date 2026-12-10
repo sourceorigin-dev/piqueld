@@ -200,6 +200,31 @@ pub fn gateway_router(router: Router) -> Router {
     ))
 }
 
+/// A cap on the requests a router serves at once.
+struct Slots(Arc<tokio::sync::Semaphore>);
+
+impl Slots {
+    /// A cap of `count` requests.
+    fn new(count: usize) -> Self {
+        Self(Arc::new(tokio::sync::Semaphore::new(count)))
+    }
+
+    /// `router`, answering 503 to a request that arrives while every slot
+    /// is taken.
+    fn limit(self, router: Router) -> Router {
+        let slots = self.0;
+        router.layer(middleware::from_fn(move |request: Request, next: Next| {
+            let slots = Arc::clone(&slots);
+            async move {
+                let Ok(_slot) = slots.try_acquire() else {
+                    return StatusCode::SERVICE_UNAVAILABLE.into_response();
+                };
+                next.run(request).await
+            }
+        }))
+    }
+}
+
 /// Builds the liveness-only route set. It is intentionally not part of Utoipa.
 pub fn health_router() -> Router<ApiState> {
     Router::<ApiState>::new().route("/health", get(system::health))

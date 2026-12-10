@@ -144,7 +144,7 @@ async fn only_agents_may_call_the_mcp_endpoint() {
 /// MCP clients find the endpoint's authorization server from its 401: on
 /// the website's origin, and on the public MCP hostname, which serves the
 /// endpoint and its discovery alone. Each names the origin it was reached
-/// through.
+/// through. The hostname answers any other method with 405.
 #[tokio::test]
 async fn mcp_clients_discover_the_endpoints_metadata_on_each_origin() {
     let f = GrantFixture::new().await;
@@ -198,5 +198,18 @@ async fn mcp_clients_discover_the_endpoints_metadata_on_each_origin() {
             .send(request(Method::GET, "mcp.example.com", path))
             .await;
         assert_eq!(hidden.status, StatusCode::NOT_FOUND, "{path}");
+    }
+    for (method, path) in [
+        (Method::GET, "/api/v1/mcp"),
+        (Method::POST, "/.well-known/oauth-protected-resource"),
+    ] {
+        let refused = public
+            .send(request(method.clone(), "mcp.example.com", path))
+            .await;
+        assert_eq!(
+            refused.status,
+            StatusCode::METHOD_NOT_ALLOWED,
+            "{method} {path}"
+        );
     }
 }

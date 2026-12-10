@@ -313,11 +313,15 @@ daemon's user, which the gateway runs as: the three below, and
   `request_body` limit of 1 MiB. The daemon binds it whenever
   `ingress.webhook_hostname` is set, even with ingress disabled, without
   waiting for Swarm.
-- `mcp.sock` serves `ApiState::mcp_router` (`api/http/oauth/mod.rs`): the
-  API router without the dashboard, trusting only `ingress.mcp_hostname` as
-  `Host`, that answers 404 to every path but `MCP_HOST_PATHS`, the MCP
-  endpoint and its OAuth discovery (see [agents](agents.md#oauth-discovery)).
-  The public or tunnel listener forwards those paths of
+- `mcp.sock` serves `ApiState::mcp_router` (`api/http/oauth.rs`), whose
+  only routes are `MCP_HOST_ROUTES`, the MCP endpoint and its OAuth
+  discovery (see [agents](agents.md#oauth-discovery)), each by its one
+  method; any other path gets 404, and another method 405. Each route
+  hands its request to the API router without the dashboard, trusting only
+  `ingress.mcp_hostname` as `Host`, through which tool calls also go. The
+  socket serves at most 32 requests at once, like `webhooks.sock`'s cap of
+  16, and answers more with 503. The public or tunnel listener forwards the
+  routes' paths, `MCP_HOST_PATHS`, of
   `https://<mcp_hostname>` to it, with Caddy's `request_body` limit at the
   API's own, setting `X-Forwarded-For` to `{http.vars.client_ip}`, which
   the socket's router trusts like the dashboard's. The daemon binds it

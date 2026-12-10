@@ -3,14 +3,14 @@
 //! points them to with `WWW-Authenticate`. The documents name the origin the
 //! request came through, the [`Issuer`]: the website's own, or the public MCP
 //! hostname's, whose socket serves the endpoint and these documents alone.
-use super::{ApiState, Authenticator, UiAssets, gateway_router};
+use super::{ApiState, Authenticator, Slots, UiAssets, gateway_router};
 use axum::{
     Extension, Json, Router,
     extract::{FromRequestParts, Request},
     http::{HeaderValue, StatusCode, header, request::Parts},
-    middleware::{self, Next},
+    middleware::Next,
     response::Response,
-    routing::get,
+    routing::{MethodFilter, get, on_service},
 };
 use piqueld_core::manifest::Hostname;
 use serde::Serialize;
@@ -24,13 +24,27 @@ const PROTECTED_RESOURCE_PATH: &str = "/.well-known/oauth-protected-resource";
 /// Protected resource metadata for the MCP endpoint, where RFC 9728 puts it.
 const PROTECTED_RESOURCE_MCP_PATH: &str = "/.well-known/oauth-protected-resource/api/v1/mcp";
 
-/// Every path the public MCP hostname serves: the gateway forwards only
-/// these, and the daemon's MCP socket answers any other with 404.
-pub const MCP_HOST_PATHS: [&str; 3] = [
-    MCP_PATH,
-    PROTECTED_RESOURCE_PATH,
-    PROTECTED_RESOURCE_MCP_PATH,
+/// Most requests the public MCP hostname serves at once; more get 503.
+const MCP_HOST_CONCURRENCY: usize = 32;
+
+/// Every route the public MCP hostname serves, by method and path. The
+/// daemon's MCP socket has no other route.
+const MCP_HOST_ROUTES: [(MethodFilter, &str); 3] = [
+    (MethodFilter::POST, MCP_PATH),
+    (MethodFilter::GET, PROTECTED_RESOURCE_PATH),
+    (MethodFilter::GET, PROTECTED_RESOURCE_MCP_PATH),
 ];
+
+/// The paths of [`MCP_HOST_ROUTES`]: the gateway forwards only these.
+pub const MCP_HOST_PATHS: [&str; MCP_HOST_ROUTES.len()] = {
+    let mut paths = [""; MCP_HOST_ROUTES.len()];
+    let mut index = 0;
+    while index < paths.len() {
+        paths[index] = MCP_HOST_ROUTES[index].1;
+        index += 1;
+    }
+    paths
+};
 
 /// The origin, without a trailing slash, that a request reached the daemon
 /// through and that names the MCP resource and its authorization server:
@@ -133,24 +147,24 @@ pub(super) async fn challenge(issuer: Issuer, request: Request, next: Next) -> R
     response
 }
 
-/// Middleware answering 404 to every path but [`MCP_HOST_PATHS`].
-async fn only_mcp_host_paths(request: Request, next: Next) -> Response {
-    if MCP_HOST_PATHS.contains(&request.uri().path()) {
-        next.run(request).await
-    } else {
-        super::ui::not_found()
-    }
-}
-
 impl ApiState {
     /// Builds the router of the MCP socket, which the gateway forwards the
-    /// public MCP `hostname` to: the API without the dashboard, addressed
-    /// only as `hostname`, answering only [`MCP_HOST_PATHS`], with each
-    /// client's address from `X-Forwarded-For` (see [`gateway_router`]).
+    /// public MCP `hostname` to. It has [`MCP_HOST_ROUTES`] alone, each
+    /// handed to the API without the dashboard, addressed only as
+    /// `hostname`; any other path gets 404, and another method 405. It
+    /// serves at most [`MCP_HOST_CONCURRENCY`] requests at once, and takes
+    /// each client's address from `X-Forwarded-For` (see
+    /// [`gateway_router`]). Tool calls go through the whole API.
     pub fn mcp_router(self, auth: impl Authenticator, hostname: &Hostname) -> Router {
-        let router =
-            self.web_router_with_hosts(UiAssets::Disabled, auth, vec![hostname.to_string()]);
-        gateway_router(router.layer(Extension(Issuer::public(hostname))))
-            .layer(middleware::from_fn(only_mcp_host_paths))
+        let api = self
+            .web_router_with_hosts(UiAssets::Disabled, auth, vec![hostname.to_string()])
+            .layer(Extension(Issuer::public(hostname)));
+        let router = MCP_HOST_ROUTES
+            .iter()
+            .fold(Router::new(), |router, &(method, path)| {
+                router.route(path, on_service(method, api.clone()))
+            })
+            .fallback(|| async { super::ui::not_found() });
+        Slots::new(MCP_HOST_CONCURRENCY).limit(gateway_router(router))
     }
 }
