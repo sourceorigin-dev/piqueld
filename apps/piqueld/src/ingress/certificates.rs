@@ -53,6 +53,7 @@ use std::{
     time::Duration,
 };
 use tokio_util::sync::CancellationToken;
+use zeroize::Zeroizing;
 
 /// A failing certificate this close to expiry raises a daemon condition.
 const EXPIRY_WARNING_MS: i64 = 14 * 24 * 3600 * 1000;
@@ -143,8 +144,8 @@ impl std::fmt::Display for CertificateName {
 /// A new private key and the request for a certificate of one name, which
 /// finalizes an ACME order.
 struct SigningRequest {
-    /// PEM PKCS#8 private key.
-    key: String,
+    /// PEM PKCS#8 private key, wiped from memory when dropped.
+    key: Zeroizing<String>,
     /// DER certificate signing request, signed by the key.
     der: Vec<u8>,
 }
@@ -162,7 +163,7 @@ impl SigningRequest {
             .serialize_request(&key)
             .map_err(IngressError::SigningRequest)?;
         Ok(Self {
-            key: key.serialize_pem(),
+            key: Zeroizing::new(key.serialize_pem()),
             der: request.der().to_vec(),
         })
     }
@@ -173,8 +174,8 @@ impl SigningRequest {
 struct Stored {
     /// PEM chain, leaf first.
     chain: String,
-    /// PEM private key.
-    key: String,
+    /// PEM private key, wiped from memory when dropped.
+    key: Zeroizing<String>,
     /// When the certificate becomes valid, in Unix milliseconds.
     not_before_ms: i64,
     /// When the certificate expires, in Unix milliseconds.
@@ -186,8 +187,19 @@ impl Stored {
     const KEY_END: &str = "-----END PRIVATE KEY-----";
 
     /// The stored file: the PKCS#8 private key, then the chain.
-    fn bundle(&self) -> String {
-        format!("{}\n{}", self.key.trim_end(), self.chain)
+    fn bundle(&self) -> Zeroizing<String> {
+        Self::joined(&[self.key.trim_end(), "\n", &self.chain])
+    }
+
+    /// `parts` joined in one buffer sized to fit them, so building a text
+    /// holding the key leaves no unwiped copy of it behind.
+    fn joined(parts: &[&str]) -> Zeroizing<String> {
+        let size = parts.iter().map(|part| part.len()).sum();
+        let mut joined = Zeroizing::new(String::with_capacity(size));
+        for part in parts {
+            joined.push_str(part);
+        }
+        joined
     }
 
     /// Parses a file written by [`Self::bundle`].
@@ -197,12 +209,12 @@ impl Stored {
             .ok_or(IngressError::NoPrivateKey)?;
         Self::parse(
             chain.trim_start().to_owned(),
-            format!("{key}{}\n", Self::KEY_END),
+            Self::joined(&[key, Self::KEY_END, "\n"]),
         )
     }
 
     /// Reads the leaf's validity period.
-    fn parse(chain: String, key: String) -> Result<Self> {
+    fn parse(chain: String, key: Zeroizing<String>) -> Result<Self> {
         let crate::certificate::Validity {
             not_before_ms,
             not_after_ms,
@@ -293,6 +305,7 @@ impl Certificates {
                 continue;
             };
             match std::fs::read_to_string(entry.path())
+                .map(Zeroizing::new)
                 .map_err(IngressError::from)
                 .and_then(|bundle| Stored::from_bundle(&bundle))
             {
@@ -330,7 +343,7 @@ impl Certificates {
 
     /// Certificate chains and keys for Caddy to load. Only certificates that
     /// a route needs are loaded.
-    pub(super) fn loaded(&self) -> Vec<(String, String)> {
+    pub(super) fn loaded(&self) -> Vec<(String, Zeroizing<String>)> {
         let entries = self.entries.read();
         entries
             .values()
@@ -646,8 +659,9 @@ impl Ingress {
                 &self.certificates.directory.join("certificates"),
             )
             .await?;
+            let mut bundle = stored.bundle();
             PrivateFile::at(self.certificates.path(name))
-                .write(stored.bundle())
+                .write(std::mem::take(&mut *bundle).into_bytes())
                 .await?;
             Ok(stored)
         }
@@ -1074,7 +1088,7 @@ mod tests {
         let day = 24 * 3600 * 1000;
         let stored = Stored {
             chain: String::new(),
-            key: String::new(),
+            key: Zeroizing::default(),
             not_before_ms: 0,
             not_after_ms: 90 * day,
         };
@@ -1092,7 +1106,7 @@ mod tests {
         );
         let stored = Stored {
             chain: "chain".into(),
-            key: "key".into(),
+            key: Zeroizing::new("key".into()),
             not_before_ms: 0,
             not_after_ms: i64::MAX,
         };
@@ -1107,7 +1121,7 @@ mod tests {
         assert!(certificates.due(&desired, 0).await.is_empty());
         assert_eq!(
             certificates.loaded(),
-            [("chain".to_owned(), "key".to_owned())]
+            [("chain".to_owned(), Zeroizing::new("key".to_owned()))]
         );
         assert_eq!(certificates.problem(&route("admin.piquel.fr")), None);
         assert_eq!(
