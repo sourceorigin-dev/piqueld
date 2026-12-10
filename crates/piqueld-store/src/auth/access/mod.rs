@@ -568,6 +568,28 @@ impl Store {
         }
     }
 
+    /// Refuses `actor` changing an unknown credential, passkey or invitation
+    /// as if it belonged to another account holding nothing, like
+    /// [`Self::check_account_on`] an unknown account, then reports
+    /// `NotFound`: only callers allowed to manage accounts learn whether an
+    /// ID exists. A caller whose own credential or session ended since it
+    /// authenticated gets `CredentialRevoked`.
+    ///
+    /// # Errors
+    /// Always returns the refusal, `NotFound`, or a storage error.
+    pub(super) async fn unknown_on<T>(
+        db: &mut SqliteConnection,
+        actor: Actor<'_>,
+    ) -> Result<T, StoreError> {
+        if let Some(caller) = actor.load(db).await? {
+            caller
+                .grants
+                .may_change_account(false, &Grants::default())
+                .map_err(StoreError::Denied)?;
+        }
+        Err(StoreError::NotFound)
+    }
+
     /// Refuses a pending change that would leave no account holding `admin` on
     /// every application together with a passkey to sign in with. The caller
     /// holds the writer lock, so concurrent changes cannot both pass.
