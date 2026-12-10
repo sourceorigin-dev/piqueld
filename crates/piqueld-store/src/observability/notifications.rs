@@ -214,7 +214,7 @@ impl Store {
         .map_err(StoreError::database)?;
         let change = format!("delivery {id} retry queued");
         author
-            .commit_recorded(tx, 200, Some(&change), (None, None))
+            .commit_recorded(tx, Some(&change), (None, None))
             .await?;
         Ok(())
     }

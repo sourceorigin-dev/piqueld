@@ -311,7 +311,7 @@ impl Store {
         Self::save_rules(&mut tx, &saved, &settings).await?;
         let change = saved.audit_change(name, &settings);
         author
-            .commit_recorded(tx, 200, Some(&change), (None, None))
+            .commit_recorded(tx, Some(&change), (None, None))
             .await?;
         Ok(NotificationDestination {
             name: name.clone(),
@@ -575,7 +575,7 @@ impl Store {
         .await?;
         let change = format!("destination {:?} {id} deleted", name.as_str());
         author
-            .commit_recorded(tx, 200, Some(&change), (None, None))
+            .commit_recorded(tx, Some(&change), (None, None))
             .await?;
         Ok(())
     }

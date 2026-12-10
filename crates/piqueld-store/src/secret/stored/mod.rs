@@ -223,9 +223,7 @@ impl Store {
         Self::secret_event_on(&mut tx, scope, event, by, now).await?;
         let secret = Self::stored_secret_on(&mut tx, application, name).await?;
         let target = (Some(application.as_str()), None);
-        author
-            .commit_recorded(tx, 200, Some(&change), target)
-            .await?;
+        author.commit_recorded(tx, Some(&change), target).await?;
         Ok(secret)
     }
 
@@ -265,9 +263,7 @@ impl Store {
         let secret = Self::stored_secret_on(&mut tx, application, name).await?;
         let change = format!("secret {name:?} access {description}");
         let target = (Some(application.as_str()), None);
-        author
-            .commit_recorded(tx, 200, Some(&change), target)
-            .await?;
+        author.commit_recorded(tx, Some(&change), target).await?;
         Ok(secret)
     }
 
@@ -489,7 +485,7 @@ impl Store {
         .map_err(StoreError::database)?;
         let change = reserving.then(|| Self::deletion_change(name, &deletion_id, "reserved"));
         author
-            .commit_recorded(tx, 200, change.as_deref(), (Some(id), None))
+            .commit_recorded(tx, change.as_deref(), (Some(id), None))
             .await?;
         Ok(SecretDeletion {
             id: deletion_id,
@@ -526,7 +522,7 @@ impl Store {
             change = Some(Self::deletion_change(name, deletion_id, "completed"));
         }
         author
-            .commit_recorded(tx, 200, change.as_deref(), (Some(id), None))
+            .commit_recorded(tx, change.as_deref(), (Some(id), None))
             .await?;
         Ok(())
     }

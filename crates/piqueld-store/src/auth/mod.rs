@@ -412,7 +412,7 @@ impl Store {
             Expiry(Some(expires_at))
         );
         Self::operator_author(operator, request)
-            .commit_recorded(tx, 200, Some(&change), (None, None))
+            .commit_recorded(tx, Some(&change), (None, None))
             .await
     }
 
@@ -477,7 +477,7 @@ impl Store {
         let expires = Expiry(Some(expires_at));
         let change = format!("host operator sign-in link {id:?} issued, expires {expires}");
         Self::operator_author(operator, request)
-            .commit_recorded(tx, 200, Some(&change), (None, None))
+            .commit_recorded(tx, Some(&change), (None, None))
             .await
     }
 
@@ -679,9 +679,7 @@ impl Store {
                     request,
                 };
                 let target = (None, None);
-                author
-                    .commit_recorded(tx, 200, Some(&change), target)
-                    .await?;
+                author.commit_recorded(tx, Some(&change), target).await?;
             }
             PasskeyOwner::Redeem {
                 user,
@@ -898,7 +896,7 @@ impl Store {
         let credential = caller.credential_id;
         let change = format!("credential {credential:?} confirmed with passkey {passkey_id:?}");
         author
-            .commit_recorded(tx, 200, Some(&change), (None, None))
+            .commit_recorded(tx, Some(&change), (None, None))
             .await?;
         Ok(true)
     }
@@ -1343,7 +1341,7 @@ impl Store {
         let change = changed
             .then(|| format!("account {id:?} username {username:?} display name {display_name:?}"));
         author
-            .commit_recorded(tx, 200, change.as_deref(), (None, None))
+            .commit_recorded(tx, change.as_deref(), (None, None))
             .await
     }
 
@@ -1438,7 +1436,7 @@ impl Store {
             > 0;
         let change = renamed.then(|| format!("passkey {id:?} of account {owner:?} named {name:?}"));
         author
-            .commit_recorded(tx, 200, change.as_deref(), (None, None))
+            .commit_recorded(tx, change.as_deref(), (None, None))
             .await
     }
 
@@ -1470,7 +1468,7 @@ impl Store {
         let (id, expires) = (&invitation.id, Expiry(Some(invitation.expires_at)));
         let change = format!("invitation {id:?} grants ({grants}) expires {expires}");
         author
-            .commit_recorded(tx, 200, Some(&change), (None, None))
+            .commit_recorded(tx, Some(&change), (None, None))
             .await
     }
 
@@ -1506,7 +1504,7 @@ impl Store {
         let (id, expires) = (&invitation.id, Expiry(Some(invitation.expires_at)));
         let change = format!("enrollment {id:?} for account {user_id:?} expires {expires}");
         author
-            .commit_recorded(tx, 200, Some(&change), (None, None))
+            .commit_recorded(tx, Some(&change), (None, None))
             .await
     }
 
@@ -1574,7 +1572,7 @@ impl Store {
             .await
             .map_err(StoreError::database)?;
         author
-            .commit_recorded(tx, 200, Some(&change), (None, None))
+            .commit_recorded(tx, Some(&change), (None, None))
             .await
     }
 
@@ -1614,7 +1612,7 @@ impl Store {
         Self::check_token_on(&mut tx, credential, actor).await?;
         let change = credential.describe(tailnet);
         author
-            .commit_recorded(tx, 200, Some(&change), (None, None))
+            .commit_recorded(tx, Some(&change), (None, None))
             .await
     }
 

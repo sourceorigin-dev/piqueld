@@ -262,18 +262,17 @@ impl<'a, A> Author<'a, A> {
     }
 
     /// Ends a write transaction that its request's `change` is the last step
-    /// of: appends its record (see [`Self::record_on`]), commits `tx`, then
-    /// notes the record.
+    /// of: appends its record (see [`Self::record_on`]) with status 200,
+    /// commits `tx`, then notes the record.
     /// # Errors
     /// Returns storage errors, which roll the change back too.
     pub(crate) async fn commit_recorded(
         self,
         mut tx: crate::WriteTransaction<'_>,
-        status: u16,
         change: Option<&str>,
         target: (Option<&str>, Option<&str>),
     ) -> Result<(), StoreError> {
-        let appended = self.record_on(&mut tx, status, change, target).await?;
+        let appended = self.record_on(&mut tx, 200, change, target).await?;
         appended.commit(tx).await
     }
 

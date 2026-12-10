@@ -144,7 +144,7 @@ impl Store {
         .map_err(StoreError::database)?;
         let change = reserving.then(|| Self::deletion_change(name, &deletion_id, "reserved"));
         author
-            .commit_recorded(tx, 200, change.as_deref(), (None, Some(id)))
+            .commit_recorded(tx, change.as_deref(), (None, Some(id)))
             .await?;
         Ok(SecretDeletion {
             id: deletion_id,
@@ -181,7 +181,7 @@ impl Store {
             change = Some(Self::deletion_change(name, deletion_id, "completed"));
         }
         author
-            .commit_recorded(tx, 200, change.as_deref(), (None, Some(id)))
+            .commit_recorded(tx, change.as_deref(), (None, Some(id)))
             .await?;
         Ok(())
     }

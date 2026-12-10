@@ -183,9 +183,7 @@ impl Store {
             .await?;
         let change = format!("secret {name:?} generation {}", metadata.generation);
         let target = (None, Some(environment.as_str()));
-        author
-            .commit_recorded(tx, 200, Some(&change), target)
-            .await?;
+        author.commit_recorded(tx, Some(&change), target).await?;
         Ok(metadata)
     }
 
