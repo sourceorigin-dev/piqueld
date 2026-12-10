@@ -99,8 +99,9 @@ curl -fsSL https://piqueld.dev/install.sh | sh -s -- --yes
 Then keep the dashboard on localhost, or
 [choose another address](#choose-how-to-reach-the-dashboard), and open the
 link the script printed to [create your account](first-account.md). Run
-`piquelctl setup` to print it again. Once you choose another address and
-restart piqueld, run it again: the link changes to the new address.
+`piquelctl setup` to print it again, with `sudo` unless you're in the
+`piqueld` group. Once you choose another address and restart piqueld, run it
+again: the link changes to the new address.
 
 ### Update piqueld
 
