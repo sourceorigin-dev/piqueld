@@ -1,10 +1,14 @@
 //! GitHub, through the daemon's GitHub App: creating the app with GitHub's
 //! app manifest flow, in which a browser posts the app's settings to GitHub
-//! and GitHub hands back a code the daemon exchanges for its credentials.
+//! and GitHub hands back a code the daemon exchanges for its credentials,
+//! and reading the repositories it is installed on with installation tokens.
 
+use base64::Engine as _;
 use piqueld_core::github::{GITHUB_URL, GithubAppCode, GithubAppForm, GithubAppStart, GithubLogin};
-use piqueld_store::NewGithubApp;
+use piqueld_store::{GithubAppKey, NewGithubApp, Store, StoreError};
 use serde::Deserialize;
+use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
@@ -23,6 +27,17 @@ const FLOWS: usize = 16;
 /// The dashboard page GitHub sends the browser back to, from the daemon's
 /// public URL.
 const SETTINGS_PATH: &str = "/dashboard/settings";
+/// How long an installation token is used: GitHub's tokens last an hour.
+const TOKEN_LIFETIME: Duration = Duration::from_mins(50);
+/// How long a repository the app isn't installed on is read anonymously
+/// before the app is asked again.
+const UNINSTALLED_LIFETIME: Duration = Duration::from_mins(1);
+/// How long the app's signed requests are valid; GitHub accepts at most 10
+/// minutes.
+const JWT_LIFETIME_SECONDS: i64 = 540;
+/// The Git configuration key whose value Git sends with every request to
+/// github.com.
+const EXTRA_HEADER: &str = "http.https://github.com/.extraHeader";
 /// Path of the app's webhook deliveries, on the webhook hostname.
 pub const WEBHOOK_PATH: &str = "/hooks/github";
 
@@ -51,6 +66,12 @@ pub enum GithubError {
         /// The message of its JSON error body.
         message: String,
     },
+    /// The app's private key could not be read.
+    #[error("read the GitHub App's private key")]
+    Key(#[source] StoreError),
+    /// The app's private key could not sign a request.
+    #[error("sign a request with the GitHub App's private key")]
+    Sign(#[source] openssl::error::ErrorStack),
 }
 
 /// A manifest flow started and not yet finished.
@@ -63,15 +84,96 @@ struct Flow {
     expires: Instant,
 }
 
-/// The daemon's side of GitHub: the API client and the manifest flows
-/// waiting to be finished.
+/// What a Git command reaching a repository authenticates with: the app's
+/// installation token for a github.com repository it is installed on, or
+/// nothing.
+#[derive(Default)]
+pub(crate) struct GitAccess {
+    /// The `Authorization` header Git sends to github.com.
+    authorization: Option<Zeroizing<String>>,
+}
+
+impl GitAccess {
+    /// Has `command`, a Git command, send the token to github.com through
+    /// its environment, never its arguments.
+    pub(crate) fn apply(&self, command: &mut tokio::process::Command) {
+        if let Some(authorization) = &self.authorization {
+            command
+                .env("GIT_CONFIG_COUNT", "1")
+                .env("GIT_CONFIG_KEY_0", EXTRA_HEADER)
+                .env("GIT_CONFIG_VALUE_0", authorization.as_str());
+        }
+    }
+}
+
+/// A repository on github.com.
+struct Repository<'a> {
+    /// The account or organization owning it.
+    owner: &'a str,
+    /// Its name.
+    name: &'a str,
+}
+
+impl<'a> Repository<'a> {
+    /// The repository `url` names, when it is `https://github.com/<owner>/<name>`,
+    /// with an optional `.git` or trailing slash.
+    fn parse(url: &'a str) -> Option<Self> {
+        let path = url.strip_prefix(GITHUB_URL)?.strip_prefix('/')?;
+        let path = path.strip_suffix('/').unwrap_or(path);
+        let path = path.strip_suffix(".git").unwrap_or(path);
+        let (owner, name) = path.split_once('/')?;
+        let valid = |part: &str| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
+        };
+        (valid(owner) && valid(name)).then_some(Self { owner, name })
+    }
+
+    /// Its name in the token cache: GitHub's names ignore case.
+    fn key(&self) -> String {
+        format!("{}/{}", self.owner, self.name).to_ascii_lowercase()
+    }
+}
+
+/// The installation token the app last got for a repository.
+struct Grant {
+    /// The app it was got with.
+    app: i64,
+    /// The token, absent when the app isn't installed on the repository.
+    token: Option<Zeroizing<String>>,
+    /// When it stops being used.
+    expires: Instant,
+}
+
+/// The daemon's side of GitHub: the API client, the manifest flows waiting
+/// to be finished, and the installation tokens Git reads repositories with.
 pub struct Github {
     /// Sends requests to GitHub's API.
     client: reqwest::Client,
     /// GitHub's API, [`API_URL`] outside tests.
     api_url: String,
+    /// Holds the connected app's private key.
+    store: Arc<Store>,
     /// Each flow started and not yet finished, oldest first.
     flows: parking_lot::Mutex<Vec<Flow>>,
+    /// The last grant of each repository, by [`Repository::key`].
+    grants: parking_lot::Mutex<HashMap<String, Grant>>,
+}
+
+/// The app's installation on a repository.
+#[derive(Deserialize)]
+struct Installation {
+    /// GitHub's ID of the installation.
+    id: i64,
+}
+
+/// An installation token GitHub issued.
+#[derive(Deserialize)]
+struct AccessToken {
+    /// The token.
+    token: Zeroizing<String>,
 }
 
 /// What GitHub returns for a manifest code: the app it created.
@@ -120,11 +222,11 @@ struct Failure {
 }
 
 impl Github {
-    /// A client for GitHub's API.
+    /// A client for GitHub's API, as the app connected in `store`.
     ///
     /// # Errors
     /// Returns the HTTP client's initialization error.
-    pub fn new() -> Result<Self, reqwest::Error> {
+    pub fn new(store: Arc<Store>) -> Result<Self, reqwest::Error> {
         Ok(Self::with_api(
             reqwest::Client::builder()
                 .timeout(TIMEOUT)
@@ -132,16 +234,132 @@ impl Github {
                 .user_agent(format!("piqueld/{}", piqueld_core::version::NUMBER))
                 .build()?,
             API_URL.into(),
+            store,
         ))
     }
 
     /// A client for the API at `api_url`, such as a fake one in tests.
-    pub(crate) fn with_api(client: reqwest::Client, api_url: String) -> Self {
+    pub(crate) fn with_api(client: reqwest::Client, api_url: String, store: Arc<Store>) -> Self {
         Self {
             client,
             api_url,
+            store,
             flows: parking_lot::Mutex::default(),
+            grants: parking_lot::Mutex::default(),
         }
+    }
+
+    /// What a Git command reaching `url` authenticates with: an installation
+    /// token when `url` is a github.com repository the connected app is
+    /// installed on, else nothing, so other repositories, and every one
+    /// while no app is connected, are read anonymously. Tokens are reused
+    /// for [`TOKEN_LIFETIME`].
+    ///
+    /// # Errors
+    /// The key can't be read or sign, or GitHub fails or refuses.
+    pub(crate) async fn access(&self, url: &str) -> Result<GitAccess, GithubError> {
+        let Some(repository) = Repository::parse(url) else {
+            return Ok(GitAccess::default());
+        };
+        let Some(key) = self.store.github_app_key().await.map_err(GithubError::Key)? else {
+            return Ok(GitAccess::default());
+        };
+        let name = repository.key();
+        let now = Instant::now();
+        let cached = self
+            .grants
+            .lock()
+            .get(&name)
+            .filter(|grant| grant.app == key.id && grant.expires > now)
+            .map(|grant| grant.token.clone());
+        let token = if let Some(token) = cached {
+            token
+        } else {
+            let token = self.token(&key, &repository).await?;
+            let lifetime = match token {
+                Some(_) => TOKEN_LIFETIME,
+                None => UNINSTALLED_LIFETIME,
+            };
+            let mut grants = self.grants.lock();
+            grants.retain(|_, grant| grant.expires > now);
+            grants.insert(
+                name,
+                Grant {
+                    app: key.id,
+                    token: token.clone(),
+                    expires: now + lifetime,
+                },
+            );
+            token
+        };
+        Ok(GitAccess {
+            authorization: token.map(|token| {
+                let basic = base64::engine::general_purpose::STANDARD
+                    .encode(format!("x-access-token:{}", token.as_str()));
+                Zeroizing::new(format!("Authorization: Basic {basic}"))
+            }),
+        })
+    }
+
+    /// A new installation token reading only `repository`, or none when the
+    /// app isn't installed on it.
+    async fn token(
+        &self,
+        key: &GithubAppKey,
+        repository: &Repository<'_>,
+    ) -> Result<Option<Zeroizing<String>>, GithubError> {
+        let jwt = Self::jwt(key)?;
+        let installation = self
+            .send::<Installation>(
+                self.client
+                    .get(format!(
+                        "{}/repos/{}/{}/installation",
+                        self.api_url, repository.owner, repository.name
+                    ))
+                    .bearer_auth(jwt.as_str()),
+            )
+            .await;
+        let installation = match installation {
+            Err(GithubError::Refused { status, .. }) if status == reqwest::StatusCode::NOT_FOUND => {
+                return Ok(None);
+            }
+            installation => installation?,
+        };
+        let token: AccessToken = self
+            .send(
+                self.client
+                    .post(format!(
+                        "{}/app/installations/{}/access_tokens",
+                        self.api_url, installation.id
+                    ))
+                    .bearer_auth(jwt.as_str())
+                    .json(&serde_json::json!({ "repositories": [repository.name] })),
+            )
+            .await?;
+        Ok(Some(token.token))
+    }
+
+    /// A JSON Web Token that authenticates requests as the app, signed with
+    /// its key.
+    fn jwt(key: &GithubAppKey) -> Result<Zeroizing<String>, GithubError> {
+        let encode = |bytes: &[u8]| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
+        let now = piqueld_store::now_ms() / 1000;
+        let claims = serde_json::json!({
+            "iat": now - 60,
+            "exp": now + JWT_LIFETIME_SECONDS,
+            "iss": key.id.to_string(),
+        });
+        let signed = format!(
+            "{}.{}",
+            encode(br#"{"alg":"RS256","typ":"JWT"}"#),
+            encode(claims.to_string().as_bytes())
+        );
+        let private_key = openssl::pkey::PKey::private_key_from_pem(&key.private_key)
+            .map_err(GithubError::Sign)?;
+        let signature = openssl::sign::Signer::new(openssl::hash::MessageDigest::sha256(), &private_key)
+            .and_then(|mut signer| signer.sign_oneshot_to_vec(signed.as_bytes()))
+            .map_err(GithubError::Sign)?;
+        Ok(Zeroizing::new(format!("{signed}.{}", encode(&signature))))
     }
 
     /// Starts a manifest flow creating the app `start` asks for, which

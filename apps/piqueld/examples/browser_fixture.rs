@@ -243,7 +243,7 @@ async fn main() -> anyhow::Result<()> {
         dir.display()
     ))?;
     store.configure_settings(config.settings.clone(), config.requirements());
-    let sources = Arc::new(Sources::open(&dir).await?);
+    let sources = Arc::new(Sources::open(&dir, Arc::clone(&store)).await?);
     let (state, mut controller) = Backend::from_env().serve(store, sources)?;
     let state = state.with_configuration(&config);
     let router = state.clone().web_router(UiAssets::resolve(), auth.clone());

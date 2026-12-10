@@ -549,7 +549,7 @@ impl Scenario {
                 .exists()
         );
         let sources = Arc::new(
-            Sources::open(self.directory.path())
+            Sources::open(self.directory.path(), Arc::clone(&self.store))
                 .await
                 .expect("the store opens"),
         );

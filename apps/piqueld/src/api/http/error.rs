@@ -778,8 +778,8 @@ impl From<ApplicationError> for ApiError {
 }
 
 impl From<crate::github::GithubError> for ApiError {
-    /// Maps a failure to connect the GitHub App: a flow to start again, or
-    /// GitHub's failure.
+    /// Maps a failure to connect the GitHub App: a flow to start again, a
+    /// storage failure, or GitHub's failure.
     fn from(error: crate::github::GithubError) -> Self {
         use crate::github::GithubError;
         match error {
@@ -796,7 +796,8 @@ impl From<crate::github::GithubError> for ApiError {
                     "Couldn't start connecting the GitHub App; see the daemon's log",
                 )
             }
-            GithubError::Unreachable(_) | GithubError::Refused { .. } => {
+            GithubError::Key(error) => error.into(),
+            GithubError::Unreachable(_) | GithubError::Refused { .. } | GithubError::Sign(_) => {
                 log_error!(WARN, error, "GitHub request failed");
                 Self::new(
                     StatusCode::BAD_GATEWAY,

@@ -1373,7 +1373,8 @@ async fn git_build_runs_as_a_local_swarm_image() {
     let store = piqueld_store::Store::open_unsynced(state.path().join("state.db"))
         .await
         .expect("open unsynced succeeds");
-    let sources = piqueld::git::Sources::open(state.path())
+    let store = std::sync::Arc::new(store);
+    let sources = piqueld::git::Sources::open(state.path(), std::sync::Arc::clone(&store))
         .await
         .expect("the sources open");
     let owner = store.instance_id().clone();

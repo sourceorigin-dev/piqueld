@@ -5,7 +5,8 @@
 mod error;
 pub(crate) mod snapshot;
 
-pub use error::{GitError, ModeError};
+pub use error::{GitError, ModeError, SourcesError};
+use crate::github::GitAccess;
 use piqueld_core::api::BranchState;
 use piqueld_core::manifest::{GitRepository, GitTransport, valid_repository_path};
 use piqueld_core::wait;
@@ -25,6 +26,8 @@ pub struct Sources {
     checkouts: Arc<Checkouts>,
     /// Snapshots uploaded from local worktrees, kept in `snapshots/`.
     snapshots: snapshot::Snapshots,
+    /// The GitHub App, which Git reads private repositories as.
+    github: Arc<crate::github::Github>,
 }
 
 impl Sources {
@@ -36,14 +39,25 @@ impl Sources {
     pub const SNAPSHOTS: &str = "snapshots";
 
     /// Opens `checkouts/` and `snapshots/` in `directory` with the default
-    /// limits, removing what a previous process left in progress.
+    /// limits, removing what a previous process left in progress. Git reads
+    /// the github.com repositories the GitHub App connected in `store` is
+    /// installed on as the app.
     ///
     /// # Errors
-    /// Returns the file system error preparing either directory.
-    pub async fn open(directory: &Path) -> std::io::Result<Self> {
+    /// Returns the file system error preparing either directory, or the
+    /// GitHub client's initialization error.
+    pub async fn open(
+        directory: &Path,
+        store: Arc<piqueld_store::Store>,
+    ) -> Result<Self, SourcesError> {
+        let github = Arc::new(crate::github::Github::new(store)?);
+        let checkouts = Checkouts::open(directory.join(Self::CHECKOUTS))
+            .await?
+            .with_github(Arc::clone(&github));
         Ok(Self {
-            checkouts: Arc::new(Checkouts::open(directory.join(Self::CHECKOUTS)).await?),
+            checkouts: Arc::new(checkouts),
             snapshots: snapshot::Snapshots::open(directory.join(Self::SNAPSHOTS)).await?,
+            github,
         })
     }
 
@@ -55,6 +69,11 @@ impl Sources {
             checkouts: Arc::new(self.checkouts.with_max_bytes(config.checkouts.max_bytes)),
             ..self
         }
+    }
+
+    /// The GitHub App.
+    pub(crate) const fn github(&self) -> &Arc<crate::github::Github> {
+        &self.github
     }
 
     /// Admission for every Git checkout.
@@ -96,11 +115,13 @@ impl Heads {
     /// Most output a listing may produce: tens of thousands of branches.
     const OUTPUT_LIMIT: usize = 16 * 1024 * 1024;
 
-    /// Lists every branch of `url` with its head commit. Any repository,
-    /// network, or authentication failure is an error, never an empty
-    /// listing, so a branch only counts as gone when the repository answered.
-    pub(crate) async fn list(url: &str) -> Result<Self, GitError> {
+    /// Lists every branch of `url` with its head commit, with `access`. Any
+    /// repository, network, or authentication failure is an error, never an
+    /// empty listing, so a branch only counts as gone when the repository
+    /// answered.
+    async fn list(url: &str, access: &GitAccess) -> Result<Self, GitError> {
         let mut command = Checkout::command();
+        access.apply(&mut command);
         command.args(["ls-remote", "--heads", "--"]).arg(url);
         let output = tokio::time::timeout(
             Self::TIMEOUT,
@@ -178,6 +199,8 @@ impl Heads {
 /// A listing is never reused once a later read arrives, so it is never
 /// staler than the read itself, and is dropped once no read waits for it.
 pub(crate) struct Listings {
+    /// Lists repositories.
+    checkouts: Arc<Checkouts>,
     /// Each repository being listed, with its last listing and when it
     /// finished.
     repositories: parking_lot::Mutex<BTreeMap<String, Arc<Repository>>>,
@@ -188,21 +211,21 @@ pub(crate) struct Listings {
 /// A finished listing.
 type Listed = (std::time::Instant, Arc<Result<Heads, GitError>>);
 
-impl Default for Listings {
-    fn default() -> Self {
-        Self {
-            repositories: parking_lot::Mutex::default(),
-            listing: Semaphore::new(Self::LISTING),
-        }
-    }
-}
-
 impl Listings {
     /// Repositories listed at once.
     const LISTING: usize = 4;
 
-    /// Lists `url`'s branches (see [`Heads::list`]), or shares the listing
-    /// of a read that was already listing them.
+    /// Listings made by `checkouts`.
+    pub(crate) fn new(checkouts: Arc<Checkouts>) -> Self {
+        Self {
+            checkouts,
+            repositories: parking_lot::Mutex::default(),
+            listing: Semaphore::new(Self::LISTING),
+        }
+    }
+
+    /// Lists `url`'s branches (see [`Checkouts::heads`]), or shares the
+    /// listing of a read that was already listing them.
     pub(crate) async fn list(&self, url: &str) -> Arc<Result<Heads, GitError>> {
         let requested = std::time::Instant::now();
         let reader = Reader {
@@ -219,7 +242,7 @@ impl Listings {
             return Arc::clone(heads);
         }
         let heads = match self.listing.acquire().await {
-            Ok(_listing) => Heads::list(url).await,
+            Ok(_listing) => self.checkouts.heads(url).await,
             Err(error) => Err(error.into()),
         };
         let heads = Arc::new(heads);
@@ -284,6 +307,9 @@ pub(crate) struct Checkouts {
     disk: Arc<Semaphore>,
     /// The most bytes all checkouts may take at once.
     max_bytes: u64,
+    /// The GitHub App Git reads github.com repositories as; without it,
+    /// every repository is read anonymously.
+    github: Option<Arc<crate::github::Github>>,
 }
 
 /// A checkout, or a download, larger than [`Checkouts`] admits.
@@ -332,7 +358,39 @@ impl Checkouts {
     /// checkout is made.
     #[must_use]
     pub(crate) fn with_max_bytes(&self, max_bytes: std::num::NonZeroU64) -> Self {
-        Self::new(self.root.clone(), max_bytes)
+        Self {
+            github: self.github.clone(),
+            ..Self::new(self.root.clone(), max_bytes)
+        }
+    }
+
+    /// The same checkouts, reading github.com repositories as `github`'s app.
+    #[must_use]
+    pub(crate) fn with_github(self, github: Arc<crate::github::Github>) -> Self {
+        Self {
+            github: Some(github),
+            ..self
+        }
+    }
+
+    /// What Git commands reaching `url` authenticate with (see
+    /// [`Github::access`](crate::github::Github::access)).
+    ///
+    /// # Errors
+    /// Returns the GitHub App's failure to authenticate.
+    pub(crate) async fn access(&self, url: &str) -> Result<GitAccess, GitError> {
+        let Some(github) = &self.github else {
+            return Ok(GitAccess::default());
+        };
+        let access: futures_util::future::BoxFuture<'_, _> = Box::pin(github.access(url));
+        Ok(access.await?)
+    }
+
+    /// Lists every branch of `url` with its head commit. Any repository,
+    /// network, or authentication failure is an error, never an empty
+    /// listing, so a branch only counts as gone when the repository answered.
+    pub(crate) async fn heads(&self, url: &str) -> Result<Heads, GitError> {
+        Heads::list(url, &self.access(url).await?).await
     }
 
     /// Checkouts in `root` within `max_bytes`.
@@ -346,6 +404,7 @@ impl Checkouts {
             cloning: Semaphore::new(Self::CLONING),
             disk: Arc::new(Semaphore::new(permits)),
             max_bytes,
+            github: None,
         }
     }
 
@@ -388,7 +447,7 @@ impl Checkouts {
             .tempdir_in(&self.root)
             .map_err(GitError::CreateDirectory)?;
         let root = directory.path().join("repository");
-        let download = Box::pin(Self::download(repository, &root, log));
+        let download = Box::pin(self.download(repository, &root, log));
         let share = self.max_bytes / Self::CLONING as u64;
         Self::bounded(directory.path(), share, download).await?;
         let revision = repository.commit.as_deref().unwrap_or("HEAD");
@@ -501,11 +560,14 @@ impl Checkouts {
     /// Clones `repository` shallowly into `root` without checking it out,
     /// and fetches its pinned commit, if any (see [`Self::checkout`]).
     async fn download(
+        &self,
         repository: &GitRepository,
         root: &Path,
         log: Option<&dyn piqueld_docker::command::OutputLog>,
     ) -> Result<(), GitError> {
+        let access = self.access(&repository.url).await?;
         let mut clone = Checkout::command();
+        access.apply(&mut clone);
         clone.args([
             "clone",
             "--no-checkout",
@@ -528,6 +590,7 @@ impl Checkouts {
         };
         let fetch = |arguments: &[&str]| {
             let mut fetch = Checkout::command_in(root);
+            access.apply(&mut fetch);
             fetch.arg("fetch").args(arguments);
             fetch
         };

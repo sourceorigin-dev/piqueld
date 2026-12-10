@@ -127,7 +127,7 @@ impl ControllerHarness {
                 .expect("fresh database opens"),
         );
         let sources = Arc::new(
-            Sources::open(directory.path())
+            Sources::open(directory.path(), Arc::clone(&store))
                 .await
                 .expect("the sources open"),
         );
@@ -488,7 +488,9 @@ impl ControllerHarness {
             .database_path
             .parent()
             .expect("the database has a directory");
-        self.sources = Arc::new(Sources::open(directory).await.expect("the sources open"));
+        self.sources = Arc::new(Sources::open(directory, Arc::clone(&self.store))
+                .await
+                .expect("the sources open"));
         self.controller = self.new_controller();
     }
 

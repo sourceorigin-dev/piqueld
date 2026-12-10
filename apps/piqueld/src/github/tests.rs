@@ -1,34 +1,124 @@
 use super::{Github, GithubError};
-use axum::{Json, Router, extract::Path, routing::post};
+use axum::http::{HeaderMap, StatusCode};
+use axum::{
+    Json, Router,
+    extract::Path,
+    routing::{get, post},
+};
+use base64::Engine as _;
 use piqueld_core::github::{GithubAppCode, GithubAppStart, GithubLogin};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// A GitHub API that converts any manifest code into the app `piqueld-test`
-/// of the organization `example`.
-async fn fake_github() -> Github {
-    let api = Router::new().route(
-        "/app-manifests/{code}/conversions",
-        post(|Path(code): Path<String>| async move {
-            Json(serde_json::json!({
-                "id": 7,
-                "slug": "piqueld-test",
-                "name": code,
-                "owner": { "login": "example", "type": "Organization" },
-                "pem": "-----BEGIN RSA PRIVATE KEY-----",
-                "webhook_secret": "secret",
-            }))
-        }),
-    );
+/// of the organization `example`, is installed on `example/private` only,
+/// and issues the token `ghs_test` to requests signed by `key`, counting
+/// them in `issued`.
+async fn fake_github(
+    store: Arc<piqueld_store::Store>,
+    key: openssl::pkey::PKey<openssl::pkey::Public>,
+    issued: Arc<AtomicUsize>,
+) -> Github {
+    let api = Router::new()
+        .route(
+            "/app-manifests/{code}/conversions",
+            post(|Path(code): Path<String>| async move {
+                Json(serde_json::json!({
+                    "id": 7,
+                    "slug": "piqueld-test",
+                    "name": code,
+                    "owner": { "login": "example", "type": "Organization" },
+                    "pem": "-----BEGIN RSA PRIVATE KEY-----",
+                    "webhook_secret": "secret",
+                }))
+            }),
+        )
+        .route(
+            "/repos/{owner}/{name}/installation",
+            get(|Path((owner, name)): Path<(String, String)>| async move {
+                if (owner.as_str(), name.as_str()) == ("Example", "private") {
+                    (StatusCode::OK, Json(serde_json::json!({ "id": 42 })))
+                } else {
+                    (
+                        StatusCode::NOT_FOUND,
+                        Json(serde_json::json!({ "message": "Not Found" })),
+                    )
+                }
+            }),
+        )
+        .route(
+            "/app/installations/42/access_tokens",
+            post(move |headers: HeaderMap| async move {
+                let signed = headers
+                    .get("authorization")
+                    .and_then(|value| value.to_str().ok())
+                    .and_then(|value| value.strip_prefix("Bearer "))
+                    .is_some_and(|jwt| verifies(jwt, &key));
+                if !signed {
+                    return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({})));
+                }
+                issued.fetch_add(1, Ordering::SeqCst);
+                (
+                    StatusCode::CREATED,
+                    Json(serde_json::json!({ "token": "ghs_test" })),
+                )
+            }),
+        );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("the listener binds");
     let address = listener.local_addr().expect("the listener has an address");
     tokio::spawn(axum::serve(listener, api).into_future());
-    Github::with_api(reqwest::Client::new(), format!("http://{address}"))
+    Github::with_api(reqwest::Client::new(), format!("http://{address}"), store)
+}
+
+/// Whether `jwt` is signed by `key` and issued by the app `7`.
+fn verifies(jwt: &str, key: &openssl::pkey::PKey<openssl::pkey::Public>) -> bool {
+    let decode = |part: &str| {
+        base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(part)
+            .unwrap_or_default()
+    };
+    let Some((signed, signature)) = jwt.rsplit_once('.') else {
+        return false;
+    };
+    let claims = signed
+        .split_once('.')
+        .and_then(|(_, claims)| serde_json::from_slice::<serde_json::Value>(&decode(claims)).ok());
+    openssl::sign::Verifier::new(openssl::hash::MessageDigest::sha256(), key)
+        .and_then(|mut verifier| verifier.verify_oneshot(&decode(signature), signed.as_bytes()))
+        .unwrap_or(false)
+        && claims.is_some_and(|claims| claims["iss"] == "7")
+}
+
+/// A store in `directory`, and a fake GitHub API over it whose app signs
+/// with `private_key`'s pair, counting the tokens it issues.
+async fn harness(
+    directory: &std::path::Path,
+    private_key: &openssl::pkey::PKey<openssl::pkey::Private>,
+) -> (Arc<piqueld_store::Store>, Github, Arc<AtomicUsize>) {
+    let store = Arc::new(
+        piqueld_store::Store::open_unsynced(directory.join("state.db"))
+            .await
+            .expect("the store opens"),
+    );
+    let public = openssl::pkey::PKey::public_key_from_pem(
+        &private_key
+            .public_key_to_pem()
+            .expect("the public key encodes"),
+    )
+    .expect("the public key decodes");
+    let issued = Arc::new(AtomicUsize::new(0));
+    let github = fake_github(Arc::clone(&store), public, Arc::clone(&issued)).await;
+    (store, github, issued)
 }
 
 #[tokio::test]
 async fn a_started_flow_finishes_once_with_the_app_github_created() {
-    let github = fake_github().await;
+    let directory = tempfile::tempdir().expect("the temp dir is created");
+    let key = openssl::pkey::PKey::from_rsa(openssl::rsa::Rsa::generate(2048).expect("RSA"))
+        .expect("the key wraps");
+    let (_store, github, _issued) = harness(directory.path(), &key).await;
     let start = GithubAppStart {
         organization: Some(GithubLogin::parse("example").expect("the login is valid")),
         loopback_port: None,
@@ -112,4 +202,57 @@ async fn a_started_flow_finishes_once_with_the_app_github_created() {
         .await
         .expect("the loopback flow finishes");
     assert!(no_webhook.webhook_secret.is_none());
+}
+
+/// Git reads a github.com repository the app is installed on with one
+/// installation token, reused, and every other repository anonymously.
+#[tokio::test]
+async fn git_reads_installed_repositories_with_a_reused_installation_token() {
+    let directory = tempfile::tempdir().expect("the temp dir is created");
+    let key = openssl::pkey::PKey::from_rsa(openssl::rsa::Rsa::generate(2048).expect("RSA"))
+        .expect("the key wraps");
+    let (store, github, issued) = harness(directory.path(), &key).await;
+    let private = "https://github.com/Example/private.git";
+    let authorization = async |url| {
+        github
+            .access(url)
+            .await
+            .expect("the access is resolved")
+            .authorization
+            .map(|header| header.as_str().to_owned())
+    };
+    assert_eq!(authorization(private).await, None);
+    let pem = String::from_utf8(key.private_key_to_pem_pkcs8().expect("the key encodes"))
+        .expect("the PEM is UTF-8");
+    store
+        .connect_github_app(
+            piqueld_store::Actor::Daemon,
+            piqueld_store::NewGithubApp {
+                id: 7,
+                slug: "piqueld-test".into(),
+                name: "piqueld-test".into(),
+                owner: GithubLogin::parse("example").expect("the login is valid"),
+                organization: true,
+                private_key: pem.into(),
+                webhook_secret: None,
+            },
+        )
+        .await
+        .expect("the app connects");
+    let basic = base64::engine::general_purpose::STANDARD.encode("x-access-token:ghs_test");
+    let expected = Some(format!("Authorization: Basic {basic}"));
+    assert_eq!(authorization(private).await, expected);
+    assert_eq!(
+        authorization("https://github.com/example/private/").await,
+        expected
+    );
+    assert_eq!(issued.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        authorization("https://github.com/example/public").await,
+        None
+    );
+    assert_eq!(
+        authorization("https://gitlab.com/Example/private").await,
+        None
+    );
 }

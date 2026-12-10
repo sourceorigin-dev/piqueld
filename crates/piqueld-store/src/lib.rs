@@ -16,7 +16,7 @@ mod environment;
 mod github;
 pub use cause::{CorruptCause, InputCause, SchemaCause};
 pub use environment::EnvironmentError;
-pub use github::NewGithubApp;
+pub use github::{GithubAppKey, NewGithubApp};
 mod history;
 mod images;
 pub mod ingress;

@@ -262,7 +262,7 @@ async fn checkouts_wait_for_room_and_refuse_trees_that_never_fit() {
 async fn listings_are_shared_only_by_reads_that_overlap() {
     let repository = tempfile::tempdir().expect("the temp dir is created");
     let url = fixture(repository.path()).await.url;
-    let listings = Listings::default();
+    let listings = Listings::new(Arc::new(checkouts(repository.path(), 1 << 30).await));
     let [first, second] =
         futures_util::future::join_all([listings.list(&url), listings.list(&url)])
             .await

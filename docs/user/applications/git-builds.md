@@ -17,7 +17,8 @@ commit.
   output needs `logs:read`; see
   [permissions](../accounts/permissions.md#grants).
 - The host can reach the repository. Public repositories work as they are;
-  private ones need [an SSH key](#build-from-a-private-repository).
+  private ones need the [GitHub App](github.md) or an SSH key. See
+  [building from a private repository](#build-from-a-private-repository).
 - The repository's URL is an `https://` or `ssh://` URL, the
   `[user@]host:path` form of an SSH URL, or a `file://` URL or path on the
   host. piqueld refuses `git://` and `http://` URLs, which aren't encrypted.
@@ -221,8 +222,29 @@ environments can't be promoted from one to the other. See
 
 ## Build from a private repository
 
-piqueld reaches private repositories over SSH, with a key belonging to the
-daemon's user, `piqueld`. Run these commands on the host. They use
+piqueld reads a private repository on GitHub through its GitHub App, or any
+private repository over SSH, with a key belonging to the daemon's user.
+
+### Read private GitHub repositories with the GitHub App
+
+1. [Connect the GitHub App](github.md#connect-the-github-app), and install it
+   on the repository.
+
+2. Use the repository's HTTPS URL, such as `https://github.com/example/notes`,
+   as the service's repository: in **Repository** in the dashboard, with
+   `piquelctl app service source url`, or as `url` in the manifest's
+   `repository`.
+
+piqueld reads the repository with a token GitHub issues to the app, which
+can read only that repository. It uses the app only for
+`https://github.com/<owner>/<repository>` URLs, with or without `.git`. It
+reads other URLs, and repositories the app isn't installed on, without
+credentials.
+
+### Read private repositories over SSH
+
+piqueld also reaches private repositories over SSH, with a key belonging to
+the daemon's user, `piqueld`. Run these commands on the host. They use
 `/var/lib/piqueld`, the user's home directory when piqueld is
 [installed](../getting-started/install.md) as described.
 
@@ -371,6 +393,16 @@ prints the earlier part.
   waiting, not the deployment, and exited with code 4. Follow the deployment
   on the **Builds** page or with `piquelctl env wait welcome`, or
   give `piquelctl` a longer `--wait-timeout`.
+- **The build output says `could not read Username for
+  'https://github.com'`.** The repository is private, and piqueld has no
+  token for it: no [GitHub App](github.md) is connected, or it isn't installed
+  on the repository. [Change the repositories it
+  reads](github.md#change-the-repositories-it-reads), then deploy again. After
+  you add a repository, piqueld can take a minute to notice.
+- **The deployment fails with `authenticate to GitHub as the GitHub App`.**
+  piqueld couldn't get a token for the repository: GitHub was unreachable, or
+  refused the app. The daemon's log says which. Check that the app still
+  exists on GitHub. If it was deleted, disconnect it and connect a new one.
 - **The build output says `Permission denied (publickey)` or `Host key
   verification failed`.** The daemon's user has no key the server accepts, or
   doesn't know the server's host key yet. Follow

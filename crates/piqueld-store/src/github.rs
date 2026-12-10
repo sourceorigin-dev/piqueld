@@ -1,6 +1,6 @@
 //! The GitHub App: what GitHub says about it, and its private key and webhook
 //! secret, encrypted with the secret master key.
-use crate::secrets::SecretOwner;
+use crate::secrets::{Envelope, SecretOwner};
 use crate::{Author, SecurityEvent, Store, StoreError, now_ms};
 use piqueld_core::access::{GlobalPermission, Permission};
 use piqueld_core::github::{GithubApp, GithubLogin};
@@ -28,7 +28,39 @@ pub struct NewGithubApp {
     pub webhook_secret: Option<Zeroizing<String>>,
 }
 
+/// The connected GitHub App's private key, which it signs its requests to
+/// GitHub with.
+pub struct GithubAppKey {
+    /// GitHub's ID of the app.
+    pub id: i64,
+    /// The PEM private key.
+    pub private_key: Zeroizing<Vec<u8>>,
+}
+
 impl Store {
+    /// The connected GitHub App's private key, decrypted, if one is
+    /// connected.
+    ///
+    /// # Errors
+    /// Returns secret storage or database errors.
+    pub async fn github_app_key(&self) -> Result<Option<GithubAppKey>, StoreError> {
+        let Some(row) = sqlx::query!("SELECT app_id,key_nonce,key_ciphertext FROM github_app")
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(StoreError::database)?
+        else {
+            return Ok(None);
+        };
+        let envelope = Envelope {
+            nonce: row.key_nonce,
+            ciphertext: row.key_ciphertext,
+        };
+        Ok(Some(GithubAppKey {
+            id: row.app_id,
+            private_key: self.decrypt(SecretOwner::GithubApp, "private_key", 1, &envelope)?,
+        }))
+    }
+
     /// The connected GitHub App, if one is.
     ///
     /// # Errors

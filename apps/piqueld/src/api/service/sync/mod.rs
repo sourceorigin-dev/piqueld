@@ -9,7 +9,7 @@
 //! starts. A listing that fails never deploys anything: the repository is
 //! retried with exponential backoff, as it is when a submission fails.
 use super::{ApplicationService, ListedHead, Mutation, MutationResponse, SyncOutcome};
-use crate::git::{GitError, Heads};
+use crate::git::{Checkouts, GitError, Heads};
 use futures_util::{StreamExt, stream};
 use piqueld_core::ErrorChain as _;
 use piqueld_core::wait;
@@ -39,12 +39,9 @@ pub(crate) trait Lister: Sync {
     fn list(&self, url: &str) -> impl Future<Output = Result<Heads, GitError>> + Send;
 }
 
-/// Lists branches with `git ls-remote`.
-pub(crate) struct Git;
-
-impl Lister for Git {
+impl Lister for Checkouts {
     fn list(&self, url: &str) -> impl Future<Output = Result<Heads, GitError>> + Send {
-        Heads::list(url)
+        self.heads(url)
     }
 }
 
@@ -143,7 +140,7 @@ impl ApplicationService {
         loop {
             tokio::select! {
                 () = cancellation.cancelled() => return,
-                () = self.sync_due(&Git, &mut schedule, Instant::now()) => {}
+                () = self.sync_due(self.sources.checkouts().as_ref(), &mut schedule, Instant::now()) => {}
             }
             tokio::select! {
                 () = cancellation.cancelled() => return,

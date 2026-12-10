@@ -1,8 +1,9 @@
 # Connecting GitHub
 
 Connect piqueld to GitHub once, through a GitHub App that piqueld creates for
-you, and choose the repositories it may read. You don't need to set up SSH
-keys or add webhooks to each repository.
+you, and choose the repositories it may read. piqueld then builds from and
+deploys those repositories, private ones included, through their HTTPS URLs.
+You don't need to set up SSH keys or add webhooks to each repository.
 
 A daemon connects one GitHub App, on your GitHub account or on an
 organization. The app asks GitHub for read-only access to the contents of the
@@ -99,6 +100,13 @@ Settings: https://github.com/organizations/example/settings/apps/piqueld-3f9c2a1
 Connecting records a `github_app_changed` event in the
 [audit trail](../operations/audit.md#get-alerted).
 
+## Build from a private repository
+
+Use the repository's HTTPS URL, such as `https://github.com/example/notes`,
+wherever piqueld asks for one: a service's repository, or the repository
+piqueld reads an application's manifest from. See
+[building from a private repository](git-builds.md#read-private-github-repositories-with-the-github-app).
+
 ## Change the repositories it reads
 
 Select **Choose repositories** on the **GitHub** card, or open the `Install`
@@ -151,6 +159,9 @@ Then open the app's settings on GitHub, at the address the dashboard or
 - **The card says GitHub doesn't report pushes.** The daemon had no webhook
   hostname when the app was created. Set one, disconnect the app, delete it on
   GitHub, and connect a new one.
+- **A build says `could not read Username for 'https://github.com'`.** The
+  app isn't installed on the repository. Add it under
+  [the repositories it reads](#change-the-repositories-it-reads).
 - **The app disappeared after a secret key recovery.** Its private key was
   encrypted with the lost key, so
   [recovery](../reference/configuration.md#recovering-from-a-lost-key)

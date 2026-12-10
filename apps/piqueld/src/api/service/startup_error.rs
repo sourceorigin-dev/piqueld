@@ -27,9 +27,9 @@ pub enum StartupError {
     /// The webhook socket could not be bound.
     #[error("failed to bind the webhook socket")]
     BindWebhooks(#[source] IngressError),
-    /// The Git checkouts and snapshots directories could not be prepared.
-    #[error("failed to prepare the Git checkouts and snapshots directories")]
-    PrepareSources(#[source] std::io::Error),
+    /// The Git sources could not be opened.
+    #[error("{0}")]
+    Sources(#[from] crate::git::SourcesError),
     /// The daemon's start could not be recorded.
     #[error("failed to record the daemon start")]
     RecordStart(#[source] StoreError),
@@ -45,7 +45,4 @@ pub enum StartupError {
     /// The update check client could not be built.
     #[error("initialize the update check client")]
     UpdateClient(#[source] reqwest::Error),
-    /// The GitHub API client could not be built.
-    #[error("initialize the GitHub API client")]
-    GithubClient(#[source] reqwest::Error),
 }

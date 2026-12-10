@@ -26,6 +26,17 @@ pub struct ModeError {
     pub(super) source: io::Error,
 }
 
+/// Why the Git sources could not be opened.
+#[derive(Debug, Error)]
+pub enum SourcesError {
+    /// The checkouts or snapshots directory could not be prepared.
+    #[error("failed to prepare the Git checkouts and snapshots directories")]
+    Directory(#[from] io::Error),
+    /// The GitHub API client could not be built.
+    #[error("initialize the GitHub API client")]
+    GithubClient(#[from] reqwest::Error),
+}
+
 /// Why a Git listing, checkout or build failed.
 #[derive(Debug, Error)]
 pub enum GitError {
@@ -49,6 +60,9 @@ pub enum GitError {
     /// A listing line has no tab between its commit and reference.
     #[error("parse git ls-remote output")]
     ParseListing,
+    /// The GitHub App could not authenticate Git to GitHub.
+    #[error("authenticate to GitHub as the GitHub App")]
+    Github(#[from] crate::github::GithubError),
     /// The application has no manifest repository to list.
     #[error("the application has no manifest repository")]
     NoManifestRepository,
