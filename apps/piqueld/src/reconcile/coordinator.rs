@@ -463,7 +463,7 @@ impl<D: DockerApi> Controller<D> {
         if prepared.is_none() && !application.delete_intent() {
             return Ok(());
         }
-        if !plan_requires_execution(&plan)
+        if !plan.requires_execution()
             && !application.delete_intent()
             && !Self::failure_outlives_converged_plan(latest)
         {
@@ -480,9 +480,7 @@ impl<D: DockerApi> Controller<D> {
                     | DiagnosticCode::PlanBlocked
             )
         );
-        if (latest.state == OperationState::Succeeded && plan_requires_execution(&plan))
-            || was_blocked
-        {
+        if (latest.state == OperationState::Succeeded && plan.requires_execution()) || was_blocked {
             if running {
                 return Box::pin(self.run_operation(latest, cancellation)).await;
             }
@@ -789,9 +787,4 @@ impl<D: DockerApi> Controller<D> {
         }
         self.store.forget_uncopied_secret_versions().await
     }
-}
-
-/// Whether the plan has work beyond retaining volumes.
-pub(super) fn plan_requires_execution(plan: &Plan) -> bool {
-    plan.actions.iter().any(|action| action.kind.runs())
 }
