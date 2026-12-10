@@ -125,6 +125,10 @@ ask you to approve it again.
   `connected by` and the app's client ID under it, then run
   `piquelctl token revoke <id>`.
 
+To stop it for a while instead, pause the agent: every request with its
+tokens is refused until you resume it, and the app stays connected, so it
+works again as soon as you do.
+
 ## Check that it works
 
 From any machine, a request to the endpoint without a token gets a 401 that

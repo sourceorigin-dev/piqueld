@@ -279,6 +279,19 @@ impl OAuthFixture {
         }
     }
 
+    /// The ID of the agent Claude signed in as.
+    async fn agent(&self) -> Value {
+        let (_, directory) = (self.website)
+            .call(&self.owner, "GET", "/api/v1/auth/directory", Value::Null)
+            .await;
+        let credentials = directory["credentials"].as_array().expect("credentials");
+        let agent = credentials
+            .iter()
+            .find(|credential| credential["oauth_client"] == CLAUDE)
+            .expect("the agent is recorded with its client");
+        agent["id"].clone()
+    }
+
     /// Sends `request` to the MCP hostname, from a public address.
     async fn public(&self, request: http::request::Builder, body: Body) -> Received {
         let request = request
@@ -357,8 +370,9 @@ impl OAuthFixture {
 /// claude.ai connects through the public MCP hostname: it discovers the
 /// authorization server, the account approves it on the dashboard, and its
 /// code becomes tokens that call the MCP endpoint there and nowhere else.
-/// Refresh tokens rotate, and a reused one revokes the agent, ending every
-/// token. An agent made by hand works only on the website.
+/// Pausing the agent refuses its token until it is resumed. Refresh tokens
+/// rotate, and a reused one revokes the agent, ending every token. An agent
+/// made by hand works only on the website.
 #[tokio::test]
 async fn claude_connects_with_oauth_until_a_refresh_token_is_reused() {
     let o = OAuthFixture::new().await;
@@ -389,6 +403,15 @@ async fn claude_connects_with_oauth_until_a_refresh_token_is_reused() {
     let get_blog = call("get_application", &json!({"id": o.f.blog}));
     let reply = mcp(&o.public, "mcp.example.com", access, &get_blog).await;
     assert_eq!(reply.json()["result"]["isError"], false, "{}", reply.text());
+    for (action, status) in [("pause_agent", 401), ("resume_agent", 200)] {
+        let change = json!({"action": action, "id": o.agent().await});
+        let (changed, body) = (o.website)
+            .call(&o.owner, "POST", "/api/v1/auth/manage", change)
+            .await;
+        assert_eq!(changed, 200, "{body}");
+        let reply = mcp(&o.public, "mcp.example.com", access, &get_blog).await;
+        assert_eq!(reply.status, status, "after {action}: {}", reply.text());
+    }
     let uri = format!("/api/v1/applications/{}", o.f.blog);
     let (status, direct) = o.website.call(access, "GET", &uri, Value::Null).await;
     assert_eq!(

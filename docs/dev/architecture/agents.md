@@ -101,9 +101,11 @@ it, and `Issuer::admits`, called by `access::enforce`, refuses the token with
 401 `token_audience_mismatch` except on the MCP endpoint of that resource and
 on the requests its tools dispatch (`McpTool`). On the public MCP hostname,
 whose router attaches its `Issuer`, it refuses every other credential the
-same way, so agents made by hand work only on the website. Revoking or expiring the
-agent ends its tokens through the same join, and deleting its credential
-deletes them. `prune_auth` removes expired codes and tokens.
+same way, so agents made by hand work only on the website. Revoking or
+expiring the agent ends its tokens through the same join, and deleting its
+credential deletes them. Pausing it refuses its access tokens like its own
+secret (401 `agent_paused`), but the token endpoint keeps rotating them, so
+the client stays connected and works again once the agent is resumed. `prune_auth` removes expired codes and tokens.
 
 ## Tools are API operations
 
