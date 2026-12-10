@@ -82,9 +82,8 @@ pub use variables::{
     SystemVariable, Template, TemplateError, Typed, VariableValue,
 };
 
-use crate::{ApplicationId, ApplicationName};
+use crate::{ApplicationId, ApplicationName, Sha256Digest};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 /// The supported application API version.
@@ -327,7 +326,7 @@ fn hash_spec(spec: &impl Serialize, files: &RepositoryFiles) -> String {
         files,
     })
     .expect("manifest fields and string-keyed maps are JSON-compatible");
-    format!("sha256:{:x}", Sha256::digest(bytes))
+    Sha256Digest::of(bytes).into()
 }
 
 /// Deserialization re-runs full manifest validation and normalization, so
