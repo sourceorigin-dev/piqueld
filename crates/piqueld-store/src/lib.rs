@@ -649,12 +649,22 @@ impl Store {
 
     /// [`Store::open`] with `durability`.
     async fn open_with(path: &Path, durability: Durability) -> Result<Self, StoreError> {
+        Self::open_waiting(path, durability, durability.acquire_timeout()).await
+    }
+
+    /// [`Store::open_with`], whose queries wait `acquire_timeout` for a pooled
+    /// connection before failing with `PoolTimedOut`.
+    async fn open_waiting(
+        path: &Path,
+        durability: Durability,
+        acquire_timeout: Duration,
+    ) -> Result<Self, StoreError> {
         ensure_database_target(path)?;
         let options = Self::connect_options(path, durability);
         Self::switch_to_wal(&options).await?;
         let pool = SqlitePoolOptions::new()
             .max_connections(8)
-            .acquire_timeout(durability.acquire_timeout())
+            .acquire_timeout(acquire_timeout)
             .after_release(|connection, _| {
                 Box::pin(async move {
                     connection.ping().await?;
@@ -1551,6 +1561,41 @@ mod tests {
             .await
             .expect("begin immediate succeeds");
         tx.commit().await.expect("commit succeeds");
+    }
+
+    /// A first start switches the database to WAL before its pool opens, so a
+    /// switch that waits on another connection's lock for longer than the
+    /// pool waits for a connection, as one slowed by a busy disk does, still
+    /// opens the store.
+    #[tokio::test]
+    async fn a_wal_switch_slower_than_the_pool_wait_still_opens_the_store() {
+        let directory = tempfile::tempdir().expect("tempdir succeeds");
+        let path = directory.path().join("db");
+        let mut reader = SqliteConnection::connect_with(
+            &SqliteConnectOptions::new()
+                .filename(&path)
+                .create_if_missing(true),
+        )
+        .await
+        .expect("connect succeeds");
+        sqlx::query("CREATE TABLE held(id INTEGER)")
+            .execute(&mut reader)
+            .await
+            .expect("create table succeeds");
+        let mut read = reader.begin().await.expect("begin succeeds");
+        sqlx::query("SELECT COUNT(*) FROM held")
+            .execute(&mut *read)
+            .await
+            .expect("the read takes a shared lock");
+        let release = async {
+            piqueld_core::wait::pause(Duration::from_secs(1)).await;
+            read.commit().await.expect("commit succeeds");
+        };
+        let (opened, ()) = tokio::join!(
+            Store::open_waiting(&path, Durability::Unsynced, Duration::from_millis(200)),
+            release,
+        );
+        opened.expect("the store opens once the lock is released");
     }
 
     /// An unsynced store's connections write ahead to a log and never sync.
