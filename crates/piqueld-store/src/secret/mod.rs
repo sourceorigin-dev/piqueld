@@ -138,13 +138,13 @@ impl Store {
     /// Lists an environment's generated secrets without accessing the master
     /// key or decrypting values.
     /// # Errors
-    /// Returns application absence or database errors.
+    /// Returns environment absence or database errors.
     pub async fn secrets(
         &self,
-        application: &EnvironmentId,
+        environment: &EnvironmentId,
     ) -> Result<Vec<SecretMetadata>, StoreError> {
-        self.get(application).await?;
-        let id = application.as_str();
+        self.get(environment).await?;
+        let id = environment.as_str();
         let rows=sqlx::query!("SELECT s.name,s.generation,s.updated_at_ms,s.deletion_id,v.available FROM environment_secrets s JOIN secret_versions v USING(environment_id,name,generation) WHERE s.environment_id=?1 ORDER BY s.name",id).fetch_all(&self.pool).await.map_err(StoreError::database)?;
         Ok(rows
             .into_iter()
@@ -170,7 +170,7 @@ impl Store {
     pub async fn put_secret(
         &self,
         author: impl Into<super::Author<'_>>,
-        application: &EnvironmentId,
+        environment: &EnvironmentId,
         name: &str,
         expected: i64,
         value: Vec<u8>,
@@ -179,10 +179,10 @@ impl Store {
         let author = author.into();
         let mut tx = self.begin_immediate().await?;
         let metadata = self
-            .put_secret_on(&mut tx, author.actor, application, name, expected, &value)
+            .put_secret_on(&mut tx, author.actor, environment, name, expected, &value)
             .await?;
         let change = format!("secret {name:?} generation {}", metadata.generation);
-        let target = (None, Some(application.as_str()));
+        let target = (None, Some(environment.as_str()));
         author
             .commit_recorded(tx, 200, Some(&change), target)
             .await?;
@@ -194,19 +194,19 @@ impl Store {
         &self,
         tx: &mut SqliteConnection,
         actor: super::Actor<'_>,
-        application: &EnvironmentId,
+        environment: &EnvironmentId,
         name: &str,
         expected: i64,
         value: &[u8],
     ) -> Result<SecretMetadata, StoreError> {
         Self::check_secret_write(name, value, expected)?;
-        let app = Self::existing_environment_on(tx, application).await?;
-        if app.delete_intent() {
+        let current = Self::existing_environment_on(tx, environment).await?;
+        if current.delete_intent() {
             return Err(StoreError::Busy);
         }
-        let id = application.as_str();
+        let id = environment.as_str();
         actor
-            .require_on_environment(tx, Self::SECRETS_WRITE, application)
+            .require_on_environment(tx, Self::SECRETS_WRITE, environment)
             .await?;
         let existing = sqlx::query!(
             "SELECT generation,deletion_id FROM environment_secrets WHERE environment_id=?1 AND name=?2", id, name
@@ -233,7 +233,7 @@ impl Store {
         let cipher = self.verified_secret_cipher(tx).await?;
         let envelope = cipher
             .encrypt(
-                SecretOwner::Environment(application),
+                SecretOwner::Environment(environment),
                 name,
                 generation,
                 value,
@@ -243,7 +243,7 @@ impl Store {
         let swarm_name = new_id("piqueld-secret");
         sqlx::query!("INSERT INTO environment_secrets(environment_id,name,generation,updated_at_ms) VALUES(?1,?2,?3,?4) ON CONFLICT(environment_id,name) DO UPDATE SET generation=excluded.generation,updated_at_ms=excluded.updated_at_ms",id,name,generation,now).execute(&mut *tx).await.map_err(StoreError::database)?;
         sqlx::query!("INSERT INTO secret_versions(environment_id,name,generation,swarm_name,nonce,ciphertext) VALUES(?1,?2,?3,?4,?5,?6)",id,name,generation,swarm_name,envelope.nonce,envelope.ciphertext).execute(&mut *tx).await.map_err(StoreError::database)?;
-        let (scope, by) = (SecretScope::Environment(application), actor.attribution());
+        let (scope, by) = (SecretScope::Environment(environment), actor.attribution());
         let message = format!("Stored secret version {generation}");
         Self::secret_event_on(tx, scope, (EventKind::SecretSaved, &message, name), by, now).await?;
         Ok(SecretMetadata {

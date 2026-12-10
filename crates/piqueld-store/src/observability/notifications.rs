@@ -326,7 +326,7 @@ impl Store {
         tx: &mut SqliteConnection,
         event: &Event,
     ) -> Result<(), StoreError> {
-        let app = (event.scope == EventScope::Application)
+        let id = (event.scope == EventScope::Application)
             .then(|| event.environment_id.as_ref().map(ToString::to_string))
             .flatten();
         let known = event.known_kind();
@@ -337,7 +337,7 @@ impl Store {
             ] {
                 Self::close_condition(
                     tx,
-                    &format!("{}:{category}", app.as_deref().unwrap_or("daemon")),
+                    &format!("{}:{category}", id.as_deref().unwrap_or("daemon")),
                     event.id,
                 )
                 .await?;
@@ -347,7 +347,7 @@ impl Store {
                 .fetch_optional(&mut *tx)
                 .await
                 .map_err(StoreError::database)?;
-            if app.is_some() && kind.is_some_and(|kind| kind != OperationKind::Delete.as_str()) {
+            if id.is_some() && kind.is_some_and(|kind| kind != OperationKind::Delete.as_str()) {
                 let deployed = NotificationCategory::DeploymentSucceeded;
                 return Self::enqueue(tx, event.id, deployed).await;
             }
@@ -394,7 +394,7 @@ impl Store {
         let key = if event.scope == EventScope::Daemon {
             format!("daemon:{}", event.error_code.as_deref().unwrap_or(internal))
         } else {
-            format!("{}:{category}", app.as_deref().unwrap_or("daemon"))
+            format!("{}:{category}", id.as_deref().unwrap_or("daemon"))
         };
         let notified = sqlx::query_scalar!(
             "SELECT notified FROM notification_conditions WHERE key=?1",
@@ -410,7 +410,7 @@ impl Store {
                 VALUES(?1,?2,?3,?4,?5,?5,1)",
                 key,
                 category_name,
-                app,
+                id,
                 event.id,
                 event.created_at_ms,
             )

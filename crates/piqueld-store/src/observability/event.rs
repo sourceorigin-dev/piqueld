@@ -153,13 +153,13 @@ impl Store {
     /// Returns storage or pagination errors.
     pub async fn events(
         &self,
-        application: Option<&EnvironmentId>,
+        environment: Option<&EnvironmentId>,
         cursor: Option<&str>,
         limit: usize,
     ) -> Result<Page<Event>, StoreError> {
         self.filtered_events(
             &EventFilter {
-                environment_id: application.map(ToString::to_string),
+                environment_id: environment.map(ToString::to_string),
                 ..EventFilter::default()
             },
             &Visibility::ALL,
@@ -324,15 +324,15 @@ impl Store {
         &self,
         diagnostic: &Diagnostic,
         request_id: Option<&str>,
-        application: Option<&EnvironmentId>,
+        environment: Option<&EnvironmentId>,
         actor: crate::Attribution<'_>,
     ) -> Result<(), StoreError> {
         let mut diagnostic = diagnostic.clone();
-        if application.is_none() {
+        if environment.is_none() {
             diagnostic.scope = EventScope::Daemon;
         }
         let scope = diagnostic.scope.as_str();
-        let app = application.map(EnvironmentId::as_str);
+        let id = environment.map(EnvironmentId::as_str);
         let json = serde_json::to_string(&diagnostic).map_err(StoreError::corrupt)?;
         let now = now_ms();
         let operator = actor.operator_uid();
@@ -345,7 +345,7 @@ impl Store {
             FROM environments
             WHERE id=?2)",
             scope,
-            app,
+            id,
             diagnostic.summary,
             diagnostic.code,
             diagnostic.id,
@@ -542,12 +542,12 @@ impl Store {
     pub async fn report_diagnostic(
         &self,
         diagnostic: &Diagnostic,
-        application: Option<&EnvironmentId>,
+        environment: Option<&EnvironmentId>,
     ) {
         tracing::error!(diagnostic_id=%diagnostic.id, code=%diagnostic.code, summary=%diagnostic.summary, "control-plane failure");
         let daemon = crate::Attribution::default();
         if let Err(error) = self
-            .record_diagnostic(diagnostic, None, application, daemon)
+            .record_diagnostic(diagnostic, None, environment, daemon)
             .await
         {
             tracing::error!(
