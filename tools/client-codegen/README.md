@@ -2,7 +2,7 @@
 
 The daemon's `generate_openapi` example produces the OpenAPI 3.0 document at
 `docs/openapi-v1.json`, then passes a client-specific copy directly to
-Progenitor 0.11. It writes the resulting operations to
+Progenitor. It writes the resulting operations to
 `crates/piqueld-client/src/generated.rs`, and the application manifest's JSON
 Schema to `docs/application-manifest.schema.json`. From the complete document
 it also writes `crates/piqueld-client/src/paths.rs`: one function per

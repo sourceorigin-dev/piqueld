@@ -3,8 +3,8 @@
 Playwright Test drives Chromium against piqueld's real embedded dashboard and
 HTTP/Unix API. A small Rust example starts a fresh database and daemon fixture for
 each test. Its Docker runtime boundary is stubbed: these tests cover UI/API
-behavior, not actual deployments. Docker reconciliation retains its existing
-Rust integration suite. The CLI reaches the fixture's Unix socket as another
+behavior, not actual deployments. The Rust Docker integration suite tests
+Docker reconciliation. The CLI reaches the fixture's Unix socket as another
 user would, anonymously, unless a test sets `PIQUELD_PLAYWRIGHT_HOST_OPERATOR=1`
 in the `processEnv` fixture option, which makes token-less calls act as the
 host operator.
@@ -22,7 +22,7 @@ pnpm 12.3.4, and Docker. On Linux (including NixOS):
 
 ```console
 just setup-playwright
-just
+just test-playwright
 just test-playwright --grep 'unsaved editor draft'
 pnpm --dir tests/playwright report
 ```
@@ -34,7 +34,7 @@ Python or ChromeDriver dependency. Updating Playwright requires updating its exa
 version in `package.json` and the lockfile; the runner derives the matching image
 tag from that version.
 
-The default `just` validation includes `test-playwright`, so run setup first.
+`just validate` includes `test-playwright`, so run setup first.
 `test-playwright` builds the CLI and Rust fixture, type-checks the tests, then starts a
 short-lived browser container. Browser installation never happens implicitly
 while running tests: the image must already exist. The container uses host
@@ -98,7 +98,7 @@ here; `fixtures.ts` names the schemas the tests use. Never edit it by hand.
 - An accessibility scan with axe (`@axe-core/playwright`) of the overview, the
   application directory, an application's and an environment's every tab,
   Builds, Accounts, an account's tabs, and the daemon status page. Only serious
-  and critical violations fail it for now.
+  and critical violations fail it.
 
 Passkey tests use Chromium's virtual CTAP2 authenticator through CDP. This exercises
 real browser WebAuthn ceremonies, but does not validate physical authenticators or
