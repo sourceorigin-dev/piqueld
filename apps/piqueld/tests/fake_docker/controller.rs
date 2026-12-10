@@ -298,7 +298,7 @@ async fn full_scan_records_one_docker_failure_for_overlapping_observers() {
             .wait_until(async || recorded().await > 0)
             .await;
     };
-    tokio::time::timeout(Duration::from_secs(5), failed)
+    tokio::time::timeout(EVENTUALLY, failed)
         .await
         .expect("health and reconciliation observers finished their failed Docker calls");
     // wall-clock: nothing outside the controller signals that the second

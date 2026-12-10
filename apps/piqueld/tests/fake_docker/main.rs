@@ -50,6 +50,11 @@ use std::{
 };
 use tokio_util::sync::CancellationToken;
 
+/// The longest a scenario waits for something that must happen, but at no
+/// particular time, such as an unrelated deployment finishing while another
+/// is blocked. A test about a deadline sets its own.
+const EVENTUALLY: Duration = Duration::from_secs(30);
+
 /// Labels of the same application that another installation owns.
 fn foreign_labels(application_id: &EnvironmentId) -> BTreeMap<String, String> {
     BTreeMap::from([
@@ -657,7 +662,7 @@ impl ControllerHarness {
             .docker
             .mutations
             .until(async || self.docker.job_starts.lock().await.len() >= count);
-        tokio::time::timeout(Duration::from_secs(10), started)
+        tokio::time::timeout(EVENTUALLY, started)
             .await
             .expect("job starts");
     }
@@ -684,10 +689,7 @@ impl ControllerHarness {
         tokio::pin!(scan);
         tokio::select! {
             result = &mut scan => panic!("scan finished while cleanup was held: {result:?}"),
-            retrying = tokio::time::timeout(
-                Duration::from_secs(10),
-                self.docker.job_cleanups.above(cleanups),
-            ) => retrying.expect("the scan retries the failed run's cleanup"),
+            retrying = tokio::time::timeout(EVENTUALLY, self.docker.job_cleanups.above(cleanups)) => retrying.expect("the scan retries the failed run's cleanup"),
         }
         meanwhile.await;
         drop(held);
