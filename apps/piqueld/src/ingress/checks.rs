@@ -2,7 +2,7 @@
 //! ports the gateway publishes.
 
 use super::{Ingress, gateway::UnmetRequirement};
-use crate::tcp_state::TcpState;
+use crate::tcp_state::{TcpRow, TcpState};
 use piqueld_core::ErrorChain as _;
 use piqueld_core::api::{CheckStatus, SystemCheck, SystemCheckId};
 use std::collections::BTreeSet;
@@ -131,13 +131,9 @@ impl Ingress {
     ///   0: 00000000:0050 00000000:0000 0A …
     /// ```
     fn listening_in<'a>(table: &'a str, ports: &'a [u16]) -> impl Iterator<Item = u16> + 'a {
-        table.lines().skip(1).filter_map(|row| {
-            let mut fields = row.split_whitespace().skip(1);
-            let local = fields.next()?;
-            let state = fields.nth(1)?;
-            let port = u16::from_str_radix(local.rsplit_once(':')?.1, 16).ok()?;
-            (TcpState::parse(state) == Some(TcpState::Listen) && ports.contains(&port))
-                .then_some(port)
+        TcpRow::rows(table).filter_map(|row| {
+            let port = u16::from_str_radix(row.local()?.rsplit_once(':')?.1, 16).ok()?;
+            (row.state() == Some(TcpState::Listen) && ports.contains(&port)).then_some(port)
         })
     }
 }
