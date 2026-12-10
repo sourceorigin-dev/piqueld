@@ -11,6 +11,7 @@ pub use client::{Client, ClientError, ClientId, Clients, RedirectUri};
 use super::{Auth, AuthError, Bearer, Identity, Secret, now_secs};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use piqueld_core::ApiErrorCode;
+use piqueld_core::access::Denied;
 use piqueld_core::auth::{
     CredentialKind,
     oauth::{AuthorizationParams, OAuthApproval},
@@ -360,14 +361,20 @@ impl Issued {
 
 impl Auth {
     /// The client of `request`, whose metadata document must list its
-    /// redirect URI.
+    /// redirect URI, for `identity`, which must be an account signed in
+    /// with its full access, as only one can approve the request.
     ///
     /// # Errors
-    /// Returns why the client or its redirect URI is refused.
+    /// Returns why the caller, the client or its redirect URI is refused.
     pub(crate) async fn oauth_client(
         &self,
+        identity: &Identity,
         request: &AuthorizationRequest,
     ) -> Result<Arc<Client>, OAuthError> {
+        identity.caller()?;
+        if identity.scoped {
+            return Err(AuthError::Denied(Denied::Scoped).into());
+        }
         let client = self.0.clients.get(&request.client_id).await?;
         client.redirects_to(&request.redirect_uri)?;
         Ok(client)
@@ -395,7 +402,7 @@ impl Auth {
         request: &AuthorizationRequest,
         approval: &OAuthApproval,
     ) -> Result<String, OAuthError> {
-        self.oauth_client(request).await?;
+        self.oauth_client(identity, request).await?;
         let code = Secret::generate()?;
         let code_hash = Self::hash(code.as_str());
         let issued = NewAuthorizationCode {

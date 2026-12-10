@@ -81,6 +81,21 @@ fn documents_must_name_their_own_url_and_list_the_redirect_uri() {
             "accepted {unlisted}"
         );
     }
+    for invalid in [
+        "http://claude.ai/api/mcp/auth_callback",
+        "https://CLAUDE.ai:443/api/mcp/auth_callback",
+        "https://claude.ai/api/mcp/auth_callback#fragment",
+        "https://claude.ai@evil.example/api/mcp/auth_callback",
+        "javascript://claude.ai/%0aalert(1)//",
+    ] {
+        assert!(
+            matches!(
+                RedirectUri::try_from(invalid),
+                Err(ClientError::InvalidRedirect { .. })
+            ),
+            "parsed {invalid}"
+        );
+    }
 }
 
 #[test]
@@ -107,6 +122,12 @@ fn only_public_addresses_are_fetched_from() {
         "::ffff:127.0.0.1",
         "::ffff:10.0.0.1",
         "64:ff9b::a00:1",
+        "::127.0.0.1",
+        "::ffff:0:127.0.0.1",
+        "2002:7f00:1::1",
+        "2001::1",
+        "100::1",
+        "3fff::1",
     ] {
         let address: IpAddr = private.parse().expect("the address parses");
         assert!(!PublicResolver::public(address), "accepted {private}");

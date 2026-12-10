@@ -108,7 +108,10 @@ impl Store {
     /// Redeems the authorization code hashed `code_hash` for `tokens`, if
     /// it is unexpired, its agent is live, and `accept` accepts it. Codes
     /// are single-use: an attempt consumes the code even when `accept`
-    /// refuses it. Returns whether the tokens were stored.
+    /// refuses it, and a refusal revokes the agent, since only someone who
+    /// should not hold the code presents it with the wrong client, redirect
+    /// URI, resource or PKCE verifier. Returns whether the tokens were
+    /// stored.
     ///
     /// # Errors
     /// Returns a storage error.
@@ -118,6 +121,9 @@ impl Store {
         accept: impl FnOnce(&AuthorizationCode) -> bool,
         tokens: &NewTokens<'_>,
     ) -> Result<bool, StoreError> {
+        if !self.oauth_grant_known(code_hash).await? {
+            return Ok(false);
+        }
         let now = now_secs();
         let mut tx = self.begin_immediate().await?;
         let row = sqlx::query!(
@@ -132,26 +138,26 @@ impl Store {
             .execute(&mut *tx)
             .await
             .map_err(StoreError::database)?;
-        let redeemed = match row {
-            Some(row) => {
-                let code = AuthorizationCode {
-                    client_id: row.client_id,
-                    redirect_uri: row.redirect_uri,
-                    code_challenge: row.code_challenge,
-                    resource: row.resource,
-                };
-                let accepted = accept(&code);
-                if accepted {
-                    tokens
-                        .insert(&mut tx, &row.credential_id, &code.resource)
-                        .await?;
-                }
-                accepted
-            }
-            None => false,
+        let Some(row) = row else {
+            tx.commit().await.map_err(StoreError::database)?;
+            return Ok(false);
         };
+        let code = AuthorizationCode {
+            client_id: row.client_id,
+            redirect_uri: row.redirect_uri,
+            code_challenge: row.code_challenge,
+            resource: row.resource,
+        };
+        if !accept(&code) {
+            let why = "its authorization code was presented with the wrong client, redirect URI, resource or PKCE verifier";
+            self.revoke_compromised(tx, &row.credential_id, why).await?;
+            return Ok(false);
+        }
+        tokens
+            .insert(&mut tx, &row.credential_id, &code.resource)
+            .await?;
         tx.commit().await.map_err(StoreError::database)?;
-        Ok(redeemed)
+        Ok(true)
     }
 
     /// Exchanges the refresh token hashed `refresh_hash`, of a live agent
@@ -170,6 +176,9 @@ impl Store {
         accept: impl FnOnce(&str) -> bool,
         tokens: &NewTokens<'_>,
     ) -> Result<bool, StoreError> {
+        if !self.oauth_grant_known(refresh_hash).await? {
+            return Ok(false);
+        }
         let now = now_secs();
         let mut tx = self.begin_immediate().await?;
         let row = sqlx::query!(
@@ -185,14 +194,8 @@ impl Store {
             return Ok(false);
         };
         if row.spent {
-            let roots = [Issued::Credential(&row.credential_id)];
-            let revoked = Self::revoke_on(&mut tx, &roots, Cascade::Yes).await?;
-            let change = format!(
-                "credential {:?} revoked, as its spent refresh token was used again: {revoked}",
-                row.credential_id
-            );
-            self.commit_access_change(tx, Actor::Daemon, Some(&change))
-                .await?;
+            let why = "its spent refresh token was used again";
+            self.revoke_compromised(tx, &row.credential_id, why).await?;
             return Ok(false);
         }
         if !accept(&row.resource) {
@@ -210,6 +213,42 @@ impl Store {
             .await?;
         tx.commit().await.map_err(StoreError::database)?;
         Ok(true)
+    }
+
+    /// Whether `hash` is an authorization code's or a refresh token's,
+    /// spent or not, read without the write lock, so the public token
+    /// endpoint refuses an unknown one without waiting for writers.
+    ///
+    /// # Errors
+    /// Returns a storage error.
+    async fn oauth_grant_known(&self, hash: &str) -> Result<bool, StoreError> {
+        let mut tx = self.snapshot().await?;
+        sqlx::query_scalar!(
+            r#"SELECT EXISTS(SELECT 1 FROM auth_oauth_codes WHERE code_hash=?1) OR EXISTS(SELECT 1 FROM auth_oauth_tokens WHERE token_hash=?1 AND kind!='access') AS "known!: bool""#,
+            hash
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(StoreError::database)
+    }
+
+    /// Revokes agent `credential_id` in `tx`, as `why` shows that someone
+    /// who should not holds one of its OAuth grants, and commits it with
+    /// the daemon's record of it.
+    ///
+    /// # Errors
+    /// Returns a storage error.
+    async fn revoke_compromised(
+        &self,
+        mut tx: crate::WriteTransaction<'_>,
+        credential_id: &str,
+        why: &str,
+    ) -> Result<(), StoreError> {
+        let roots = [Issued::Credential(credential_id)];
+        let revoked = Self::revoke_on(&mut tx, &roots, Cascade::Yes).await?;
+        let change = format!("credential {credential_id:?} revoked, as {why}: {revoked}");
+        self.commit_access_change(tx, Actor::Daemon, Some(&change))
+            .await
     }
 
     /// Deletes expired authorization codes and access tokens. Refresh

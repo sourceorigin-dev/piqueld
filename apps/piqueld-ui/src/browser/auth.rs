@@ -2466,7 +2466,7 @@ fn OAuthConsent(
                         />
                     </label>
                 </div>
-                <GrantEditor initial={initial} value={grants} limit={limit} agents=true />
+                <GrantEditor initial={initial} value={grants} limit={limit} agent=true />
                 <div class="form-actions">
                     <button type="button" class="btn btn-primary" on:click={approve}>
                         "Approve"

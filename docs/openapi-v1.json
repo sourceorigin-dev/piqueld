@@ -30819,7 +30819,7 @@
     },
     "/api/v1/auth/oauth/client": {
       "post": {
-        "description": "Validates the request's parameters, as the authorization endpoint passed\nthem to the consent page, and fetches the client's metadata document,\nwhich must list the redirect URI. Returns the client's name, where it\nsends the browser back, and the longest lifetime an agent may have. 400\n`oauth_request_invalid` names what was refused.",
+        "description": "Validates the request's parameters, as the authorization endpoint passed\nthem to the consent page, and fetches the client's metadata document,\nwhich must list the redirect URI. Returns the client's name, where it\nsends the browser back, and the longest lifetime an agent may have. 400\n`oauth_request_invalid` names what was refused. Only an account signed\nin with its full access, which alone can approve, may ask: others get\n403 `credential_scoped`.",
         "operationId": "authOauthClient",
         "requestBody": {
           "content": {

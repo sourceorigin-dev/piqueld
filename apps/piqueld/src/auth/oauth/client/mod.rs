@@ -36,8 +36,11 @@ pub enum ClientError {
         #[source]
         cause: Option<url::ParseError>,
     },
-    /// The redirect URI is no absolute URL without a fragment.
-    #[error("redirect_uri must be an absolute URL without a fragment: {uri:?}")]
+    /// The redirect URI is not an `https` URL, or `http` on a loopback
+    /// address, written canonically, without credentials or a fragment.
+    #[error(
+        "redirect_uri must be an https URL, or http on localhost, 127.0.0.1 or [::1], written canonically, without credentials or a fragment: {uri:?}"
+    )]
     InvalidRedirect {
         /// The redirect URI sent.
         uri: String,
@@ -55,12 +58,10 @@ pub enum ClientError {
         cause: std::io::Error,
     },
     /// The client's host resolves to an address that isn't public.
-    #[error("{host} resolves to {address}, which is not a public address")]
+    #[error("{host} resolves to an address that is not public")]
     PrivateAddress {
         /// The client ID's host.
         host: String,
-        /// The address refused.
-        address: IpAddr,
     },
     /// The document couldn't be fetched.
     #[error("the client's metadata document could not be fetched")]
@@ -127,7 +128,9 @@ impl TryFrom<&str> for ClientId {
     }
 }
 
-/// Where a client sends people back: an absolute URL without a fragment.
+/// Where a client sends people back: an `https` URL, or `http` on a
+/// loopback address, without credentials or a fragment, exactly as the
+/// client sent it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RedirectUri(Url);
 
@@ -158,17 +161,19 @@ impl RedirectUri {
             && matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
     }
 
-    /// Whether it is `listed`: the same URI, or, for a loopback address, the
-    /// same URI on any port.
+    /// Whether it is `listed`: the same string, or, for a loopback address,
+    /// the same URI on any port.
     fn matches(&self, listed: &str) -> bool {
+        if listed == self.as_str() {
+            return true;
+        }
         let Ok(mut listed) = Url::parse(listed) else {
             return false;
         };
-        let loopback = Self::loopback(&self.0) && Self::loopback(&listed);
-        if loopback && listed.set_port(self.0.port()).is_err() {
-            return false;
-        }
-        listed == self.0
+        Self::loopback(&self.0)
+            && Self::loopback(&listed)
+            && listed.set_port(self.0.port()).is_ok()
+            && listed == self.0
     }
 }
 
@@ -181,7 +186,12 @@ impl TryFrom<&str> for RedirectUri {
             cause,
         };
         let url = Url::parse(value).map_err(|error| invalid(Some(error)))?;
-        let valid = url.has_host() && url.fragment().is_none();
+        let valid = url.has_host()
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.fragment().is_none()
+            && (url.scheme() == "https" || Self::loopback(&url))
+            && url.as_str() == value;
         valid.then_some(Self(url)).ok_or_else(|| invalid(None))
     }
 }
@@ -260,8 +270,10 @@ impl Client {
 struct PublicResolver;
 
 impl PublicResolver {
-    /// Whether `address` is publicly routable: not loopback, private, link
-    /// local, shared (such as the tailnet's), multicast or reserved.
+    /// Whether `address` is publicly routable: for IPv4, not loopback,
+    /// private, link local, shared (such as the tailnet's), multicast or
+    /// reserved; for IPv6, global unicast outside the ranges that embed IPv4
+    /// or are set aside for special purposes or documentation.
     fn public(address: IpAddr) -> bool {
         match address {
             IpAddr::V4(address) => Self::public_v4(address),
@@ -289,17 +301,15 @@ impl PublicResolver {
             || (first == 192 && second == 0))
     }
 
-    /// [`Self::public`] for IPv6.
+    /// [`Self::public`] for IPv6: within `2000::/3`, but not 6to4
+    /// (`2002::/16`), the IETF's special-purpose `2001::/23` (Teredo among
+    /// them), or documentation (`2001:db8::/32`, `3fff::/20`).
     fn public_v6(address: Ipv6Addr) -> bool {
         let [first, second, ..] = address.segments();
-        !(address.is_loopback()
-            || address.is_unspecified()
-            || address.is_multicast()
-            || address.is_unique_local()
-            || address.is_unicast_link_local()
-            || (first & 0xffc0) == 0xfec0
-            || (first == 0x2001 && second == 0xdb8)
-            || (first == 0x64 && second == 0xff9b))
+        (first & 0xe000) == 0x2000
+            && first != 0x2002
+            && !(first == 0x2001 && (second < 0x200 || second == 0xdb8))
+            && !(first == 0x3fff && second < 0x1000)
     }
 
     /// The addresses of `host`, all public.
@@ -311,12 +321,10 @@ impl PublicResolver {
                 cause,
             })?
             .collect();
-        match addresses.iter().find(|address| !Self::public(address.ip())) {
-            Some(refused) => Err(ClientError::PrivateAddress {
-                host,
-                address: refused.ip(),
-            }),
-            None => Ok(addresses),
+        if addresses.iter().all(|address| Self::public(address.ip())) {
+            Ok(addresses)
+        } else {
+            Err(ClientError::PrivateAddress { host })
         }
     }
 }
@@ -419,11 +427,8 @@ impl Clients {
     fn refusal(error: reqwest::Error) -> ClientError {
         let mut source = std::error::Error::source(&error);
         while let Some(cause) = source {
-            if let Some(ClientError::PrivateAddress { host, address }) = cause.downcast_ref() {
-                return ClientError::PrivateAddress {
-                    host: host.clone(),
-                    address: *address,
-                };
+            if let Some(ClientError::PrivateAddress { host }) = cause.downcast_ref() {
+                return ClientError::PrivateAddress { host: host.clone() };
             }
             source = cause.source();
         }

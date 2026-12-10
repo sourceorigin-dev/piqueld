@@ -433,4 +433,12 @@ async fn claude_connects_with_oauth_until_a_refresh_token_is_reused() {
         hand_made.header("www-authenticate"),
         Some(metadata.as_str())
     );
+    let params = o.authorize(&challenge).await;
+    let (status, review) = (o.website)
+        .call(by_hand, "POST", "/api/v1/auth/oauth/client", params)
+        .await;
+    assert_eq!(
+        (status, &review["code"]),
+        (403, &json!("credential_scoped"))
+    );
 }

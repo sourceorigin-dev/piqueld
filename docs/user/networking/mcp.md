@@ -191,8 +191,11 @@ piqueld signs clients in with OAuth 2.1's authorization code flow:
   `token_audience_mismatch`.
 - A refresh token gets a new access token, and is replaced by a new refresh
   token each time. Only a leaked refresh token is used twice, so using one
-  again revokes the agent and ends all its tokens. Connect the app again to
-  get a new one.
+  again revokes the agent and ends all its tokens. So does a code sent back
+  with the wrong client, redirect address or PKCE verifier. Connect the app
+  again to get a new agent.
+- Each address may make about 30 token requests a minute, shared with
+  sign-ins; past that, it gets 429 and waits a minute.
 - Both stop working when the agent expires or is revoked.
 
 ## Behind your own reverse proxy
@@ -218,7 +221,8 @@ certificate: you create the records, and your proxy gets the certificate.
   page says the request is invalid.** The message names what piqueld
   refused. A client ID must be an `https` address on a public host, its
   document must be JSON with a `client_id` equal to that address, and it
-  must list the redirect address the client used.
+  must list, exactly, the redirect address the client used. That address
+  must be `https`, or `http` on `localhost`, `127.0.0.1` or `[::1]`.
 - **The client connects, then fails with `invalid_grant`.** The code was
   used more than a minute after you approved it, or the agent was revoked.
   Connect again.

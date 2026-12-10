@@ -71,8 +71,8 @@ pub(super) fn short_summary(grants: &Grants) -> String {
 /// Edits grants into `value`, starting from `initial`. `value` keeps
 /// `initial` until the selection changes. With `limit`, the result is
 /// clamped to it, e.g. a token to its owner's access, and the effective
-/// selection is shown. With `agents`, it offers only permissions an agent
-/// may hold, so `initial` should hold no others.
+/// selection is shown. For an `agent`, only the permissions and presets
+/// agents may hold are offered.
 #[component]
 #[expect(clippy::too_many_lines, reason = "flat view! markup")]
 pub(super) fn GrantEditor(
@@ -83,11 +83,11 @@ pub(super) fn GrantEditor(
     /// The most the result may grant; `None` for no limit.
     #[prop(optional)]
     limit: Option<Grants>,
-    /// Whether to offer only permissions an agent may hold.
+    /// Whether the grants are an agent's.
     #[prop(optional)]
-    agents: bool,
+    agent: bool,
 ) -> impl IntoView {
-    let offered = move |permission: &Permission| !agents || permission.for_agents();
+    let offered = move |permission: &Permission| !agent || permission.for_agents();
     let GrantSelection {
         permissions,
         everywhere,
@@ -148,6 +148,7 @@ pub(super) fn GrantEditor(
                     <option value="">"Choose a preset…"</option>
                     {Preset::ALL
                         .iter()
+                        .filter(|preset| preset.permissions(true).any(|p| offered(&p)))
                         .map(|preset| {
                             view! { <option value={preset.as_str()}>{preset.as_str()}</option> }
                         })

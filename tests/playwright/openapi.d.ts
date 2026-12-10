@@ -1560,7 +1560,9 @@ export interface paths {
          *     them to the consent page, and fetches the client's metadata document,
          *     which must list the redirect URI. Returns the client's name, where it
          *     sends the browser back, and the longest lifetime an agent may have. 400
-         *     `oauth_request_invalid` names what was refused.
+         *     `oauth_request_invalid` names what was refused. Only an account signed
+         *     in with its full access, which alone can approve, may ask: others get
+         *     403 `credential_scoped`.
          */
         post: operations["authOauthClient"];
         delete?: never;

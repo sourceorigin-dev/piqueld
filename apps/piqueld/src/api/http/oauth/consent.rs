@@ -46,21 +46,24 @@ impl From<OAuthError> for ApiError {
 /// them to the consent page, and fetches the client's metadata document,
 /// which must list the redirect URI. Returns the client's name, where it
 /// sends the browser back, and the longest lifetime an agent may have. 400
-/// `oauth_request_invalid` names what was refused.
+/// `oauth_request_invalid` names what was refused. Only an account signed
+/// in with its full access, which alone can approve, may ask: others get
+/// 403 `credential_scoped`.
 #[utoipa::path(
     post,
     path = "/api/v1/auth/oauth/client",
     operation_id = "authOauthClient",
     request_body = AuthorizationParams,
-    responses((status = 200, body = OAuthClientView), ApiErrors<400>)
+    responses((status = 200, body = OAuthClientView), ApiErrors<400, 403>)
 )]
 pub(super) async fn client(
     State(state): State<ApiState>,
     Extension(auth): Extension<Auth>,
+    Extension(identity): Extension<Identity>,
     ApiJson(params): ApiJson<AuthorizationParams>,
 ) -> Result<Json<OAuthClientView>, ApiError> {
     let request = AuthorizationRequest::parse(&params, &Issuer::resources(&state))?;
-    let client = auth.oauth_client(&request).await?;
+    let client = auth.oauth_client(&identity, &request).await?;
     Ok(Json(OAuthClientView {
         client_id: client.id.as_str().to_owned(),
         client_name: client.name.clone(),

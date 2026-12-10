@@ -57,7 +57,9 @@ issuer. The MCP socket serves only `MCP_HOST_PATHS`; see
 2. The consent page (`OAuthConsentPage` in the dashboard's `browser/auth.rs`)
    posts them to `POST /api/v1/auth/oauth/client`, which fetches the client's
    metadata document (`auth::oauth::Clients`) and checks it lists the
-   redirect URI.
+   redirect URI. Like approving, it takes only an account signed in with its
+   full access (`Auth::oauth_client`), so agents and API tokens can't make
+   the daemon fetch documents.
 3. **Approve** posts the parameters again, with the agent's name, lifetime
    and `AgentGrants`, to `POST /api/v1/auth/oauth/approve`.
    `Auth::approve_oauth` creates the agent through `create_bearer`, so it
@@ -72,22 +74,26 @@ or proxies, within 5 seconds and 64 KiB. Its resolver, `PublicResolver`,
 refuses every private, loopback, link-local or reserved address, so a client
 ID can't reach the host or the tailnet. A document's `client_id` must equal
 its URL, its `token_endpoint_auth_method` be `none` if set, and its
-`redirect_uris` list the request's. Loopback `http` redirect URIs match on
-any port. Documents stay cached for 10 minutes. Tests can't serve one from a
+`redirect_uris` list the request's, character for character. A redirect URI
+must be `https`, or `http` on `localhost`, `127.0.0.1` or `[::1]`, written
+canonically; loopback ones match on any port. Documents stay cached for 10 minutes. Tests can't serve one from a
 public address, so `Auth::trust_client`, behind the `fake-docker` feature,
 adds one to the cache.
 
 ### Tokens
 
-`POST /oauth/token` (`Auth::exchange`) takes a form. An `authorization_code`
-grant deletes the code whatever the outcome, then checks its client,
-redirect URI, resource and PKCE verifier. A `refresh_token` grant needs the
-agent's client and marks the refresh token `spent`. Presenting a spent one
-revokes the agent (`Store::refresh_tokens`), with an audit record by the
-daemon, since only a leaked refresh token is used twice. Both store a new access token
-(1 hour) and refresh token (the agent's lifetime) in `auth_oauth_tokens`,
-hashed, tied to the agent's credential and resource, and return them. Any
-mismatch is 400 `invalid_grant`.
+`POST /oauth/token` (`Auth::exchange`) takes a form, and counts against the
+peer's sign-in throttle (`Auth::throttle`), past which it gets 429. A code or
+refresh token the store doesn't know is refused from a read, without the
+write lock. An `authorization_code` grant deletes the code whatever the
+outcome, then checks its client, redirect URI, resource and PKCE verifier.
+A `refresh_token` grant needs the agent's client and marks the refresh token
+`spent`. A code that fails its checks, or a spent refresh token, revokes the
+agent (`Store::revoke_compromised`), with an audit record by the daemon,
+since only someone who shouldn't hold it presents it so. Both grants store a
+new access token (1 hour) and refresh token (the agent's lifetime) in
+`auth_oauth_tokens`, hashed, tied to the agent's credential and resource, and
+return them. Any mismatch is 400 `invalid_grant`.
 
 `Store::credential_owner` resolves an access token to its agent, while the
 agent's credential is live, with its resource. `Identity::resource` carries
