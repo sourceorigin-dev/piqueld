@@ -180,6 +180,12 @@ pub fn check_for_updates() -> String {
     String::from("/api/v1/system/updates/check")
 }
 
+/// `POST /api/v1/github/app`
+#[must_use]
+pub fn connect_github_app() -> String {
+    String::from("/api/v1/github/app")
+}
+
 /// `POST /api/v1/applications`
 #[must_use]
 pub fn create_application() -> String {
@@ -288,6 +294,12 @@ pub fn deploy_preview(id: &str) -> String {
 #[must_use]
 pub fn deployment_analytics() -> String {
     String::from("/api/v1/analytics/deployments")
+}
+
+/// `DELETE /api/v1/github/app`
+#[must_use]
+pub fn disconnect_github_app() -> String {
+    String::from("/api/v1/github/app")
 }
 
 /// `DELETE /api/v1/applications/{id}/repository`
@@ -409,6 +421,12 @@ pub fn get_volume(volume: &str) -> String {
 #[must_use]
 pub fn get_webhook(id: &str) -> String {
     format!("/api/v1/applications/{id}/webhook", id = encode_path(id))
+}
+
+/// `GET /api/v1/github`
+#[must_use]
+pub fn github() -> String {
+    String::from("/api/v1/github")
 }
 
 /// `GET /api/v1/applications`
@@ -1183,6 +1201,12 @@ pub fn set_service_source(id: &str, service: &str) -> String {
 #[must_use]
 pub fn start_environment(id: &str) -> String {
     format!("/api/v1/environments/{id}/start", id = encode_path(id))
+}
+
+/// `POST /api/v1/github/app/form`
+#[must_use]
+pub fn start_github_app() -> String {
+    String::from("/api/v1/github/app/form")
 }
 
 /// `POST /api/v1/environments/{id}/stop`

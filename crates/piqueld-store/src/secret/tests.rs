@@ -1133,16 +1133,16 @@ async fn requested_secret_deletions_and_recovery_record_each_committed_stage() {
             format!(
                 "{route} secret key recovery discarded 1 values across 0 environments \
                 and 1 applications, 0 webhook secrets, 0 notification destinations, \
-                and 0 DNS provider accounts"
+                0 DNS provider accounts, and 0 GitHub Apps"
             ),
         ]
     );
 }
 
-/// Key recovery records the webhook secrets it deletes, even when they are
-/// all it discards.
+/// Key recovery records the webhook secrets and DNS providers it deletes and
+/// disconnects the GitHub App, even when they are all it discards.
 #[tokio::test]
-async fn key_recovery_records_the_webhook_secrets_and_dns_providers_it_deletes() {
+async fn key_recovery_records_the_webhook_secrets_dns_providers_and_github_app_it_deletes() {
     let temp = tempfile::tempdir().expect("a temporary directory is created");
     let store = Store::open_unsynced(temp.path().join("db"))
         .await
@@ -1169,6 +1169,22 @@ async fn key_recovery_records_the_webhook_secrets_and_dns_providers_it_deletes()
         .put_dns_provider(Daemon, &cloudflare, request)
         .await
         .expect("the DNS provider is stored");
+    store
+        .connect_github_app(
+            Daemon,
+            crate::NewGithubApp {
+                id: 7,
+                slug: "piqueld-test".into(),
+                name: "piqueld-test".into(),
+                owner: piqueld_core::github::GithubLogin::parse("example")
+                    .expect("the login is valid"),
+                organization: false,
+                private_key: "-----BEGIN RSA PRIVATE KEY-----".to_owned().into(),
+                webhook_secret: None,
+            },
+        )
+        .await
+        .expect("the GitHub App connects");
     std::fs::write(temp.path().join("secrets.key"), [42; 32]).expect("the lost key is written");
     let route = "POST /api/v1/system/secrets/recover-key";
     let request = crate::testing::audit_request(route);
@@ -1176,16 +1192,18 @@ async fn key_recovery_records_the_webhook_secrets_and_dns_providers_it_deletes()
         actor: Daemon,
         request: Some(&request),
     };
-    store
+    let recovery = store
         .recover_secret_key(author)
         .await
         .expect("the lost key is recovered");
+    assert!(recovery.disconnected_github_app);
+    assert_eq!(store.github_app().await.expect("the store reads"), None);
     assert_eq!(
         store.audit_actions().await,
         [format!(
             "{route} secret key recovery discarded 0 values across 0 environments \
             and 0 applications, 1 webhook secrets, 0 notification destinations, \
-            and 1 DNS provider accounts"
+            1 DNS provider accounts, and 1 GitHub Apps"
         )]
     );
     assert_eq!(

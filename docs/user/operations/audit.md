@@ -170,6 +170,7 @@ happen:
 | `secret_key_recovered` | The secret key was recovered, discarding stored values |
 | `notification_destination_changed` | A notification destination was created, changed, disabled, enabled or deleted. A destination whose URL or kind changed doesn't receive it, as it's a new receiver |
 | `dns_provider_changed` | A DNS provider account piqueld stores was added, changed or removed. Whoever controls one can issue certificates and change records in its zones |
+| `github_app_changed` | The [GitHub App](../applications/github.md) was connected or disconnected, which changes the repositories piqueld can read |
 
 An unexpected `admin_recovery_issued` or `operator_sign_in_issued` means
 someone with root, or the daemon's user, is acting on the host: treat it as a

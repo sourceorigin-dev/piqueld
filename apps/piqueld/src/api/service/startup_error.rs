@@ -45,4 +45,7 @@ pub enum StartupError {
     /// The update check client could not be built.
     #[error("initialize the update check client")]
     UpdateClient(#[source] reqwest::Error),
+    /// The GitHub API client could not be built.
+    #[error("initialize the GitHub API client")]
+    GithubClient(#[source] reqwest::Error),
 }

@@ -1,5 +1,6 @@
 //! `/settings` page: the daemon settings, each changed in its own field and
-//! applied at once, then the host's settings, read-only.
+//! applied at once, the GitHub App, then the host's settings, read-only.
+use super::github::GithubCard;
 use super::observability::Refresh;
 use super::ui::{Icon, PageHeader, Tone, confirm_if, focus, key_values, loading, prose};
 use super::{ClientErrorExt, UserError, access::can, live_row};
@@ -81,6 +82,7 @@ pub(super) fn SettingsPage() -> impl IntoView {
                 }}
             />
             <super::dns::DnsProviders />
+            <GithubCard />
         </div>
         <Show when={move || groups.with(|groups| !groups.is_empty())}>
             <div class="section-header">

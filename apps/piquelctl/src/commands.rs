@@ -58,6 +58,7 @@ impl Cli {
                 "completions are printed before connecting",
             )),
             Command::Secrets { action } => action.run(client, console).await,
+            Command::Github { command } => command.run(client, console).await,
             Command::Notification { command } => command.run(client, console).await,
             Command::Volume { command } => command.run(client, console).await,
             Command::Status => self.status(client, console).await,

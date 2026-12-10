@@ -29,11 +29,14 @@ pub enum SecurityEvent {
     /// A DNS provider account was created, changed or deleted, which
     /// changes who issues certificates and records for its zones.
     DnsProviderChanged,
+    /// The GitHub App was connected or disconnected, which changes the
+    /// repositories the daemon can read.
+    GithubAppChanged,
 }
 
 impl SecurityEvent {
     /// Every security event.
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 10] = [
         Self::AdminGranted,
         Self::PrivilegedToken,
         Self::DenialBurst,
@@ -43,6 +46,7 @@ impl SecurityEvent {
         Self::SecretKeyRecovered,
         Self::DestinationChanged,
         Self::DnsProviderChanged,
+        Self::GithubAppChanged,
     ];
 
     /// Event kind in daemon history.
@@ -58,6 +62,7 @@ impl SecurityEvent {
             Self::SecretKeyRecovered => EventKind::SecretKeyRecovered,
             Self::DestinationChanged => EventKind::NotificationDestinationChanged,
             Self::DnsProviderChanged => EventKind::DnsProviderChanged,
+            Self::GithubAppChanged => EventKind::GithubAppChanged,
         }
     }
 

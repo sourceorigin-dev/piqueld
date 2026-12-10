@@ -605,7 +605,9 @@ Names, generations, file references and deployment history remain; discarded
 versions are marked unavailable. [Notification destinations](../operations/notifications.md),
 whose URLs are encrypted with the same key, are deleted, and so are the DNS provider
 accounts piqueld stores, whose credentials are; create them again. Those in the
-configuration file stay. Docker secrets and running services are left in
+configuration file stay. The [GitHub App](../applications/github.md), whose private key
+is encrypted with it too, is disconnected; delete it on GitHub, and connect a new one.
+Docker secrets and running services are left in
 place. An unusable key file is renamed to `secrets.key.retired-<ms>` rather than
 deleted, since it may match another database backup.
 

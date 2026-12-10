@@ -6,6 +6,7 @@ mod builds;
 mod dashboard;
 mod dns;
 mod format;
+mod github;
 mod logs;
 mod management;
 mod notifications;

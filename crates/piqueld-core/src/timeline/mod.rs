@@ -757,7 +757,8 @@ impl Timeline {
             | EventKind::CredentialNewAddress
             | EventKind::SecretKeyRecovered
             | EventKind::NotificationDestinationChanged
-            | EventKind::DnsProviderChanged => {}
+            | EventKind::DnsProviderChanged
+            | EventKind::GithubAppChanged => {}
         }
     }
 

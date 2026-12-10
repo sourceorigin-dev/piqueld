@@ -421,6 +421,13 @@ pub(crate) enum Command {
         #[command(subcommand)]
         action: crate::secrets::KeyAction,
     },
+    /// Show or disconnect the GitHub App piqueld reads repositories and
+    /// receives pushes through.
+    Github {
+        /// The GitHub operation to run.
+        #[command(subcommand)]
+        command: crate::github::GithubCommand,
+    },
     /// Manage notification destinations and their deliveries.
     Notification {
         /// The notification operation to run.

@@ -199,6 +199,7 @@ impl Carrier for StoreError {
             | Self::Restore(_)
             | Self::Volume(_)
             | Self::AlreadyExists
+            | Self::GithubAppConnected
             | Self::Lockout(_)
             | Self::Denied(_)
             | Self::CredentialRevoked
@@ -245,7 +246,8 @@ impl Carrier for ApplicationError {
             | Self::IntegrationPinned(_)
             | Self::DnsProviderCheck(_)
             | Self::DnsProviderChange(_)
-            | Self::UpdateFile { .. } => FreeText::NONE,
+            | Self::UpdateFile { .. }
+            | Self::Github(_) => FreeText::NONE,
         }
     }
 }

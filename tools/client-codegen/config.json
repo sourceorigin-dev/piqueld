@@ -726,6 +726,31 @@
       "rustType": "piqueld_core::api::Envelope<piqueld_core::sync::WebhookView>"
     },
     {
+      "schema": "Envelope_GithubStatus",
+      "name": "EnvelopeGithubStatus",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::github::GithubStatus>"
+    },
+    {
+      "schema": "Envelope_GithubAppForm",
+      "name": "EnvelopeGithubAppForm",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::github::GithubAppForm>"
+    },
+    {
+      "schema": "Envelope_GithubApp",
+      "name": "EnvelopeGithubApp",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::github::GithubApp>"
+    },
+    {
+      "schema": "GithubAppStart",
+      "name": "GithubAppStart",
+      "rustType": "piqueld_core::github::GithubAppStart"
+    },
+    {
+      "schema": "GithubAppCode",
+      "name": "GithubAppCode",
+      "rustType": "piqueld_core::github::GithubAppCode"
+    },
+    {
       "schema": "Envelope_WebhookSecret",
       "name": "EnvelopeWebhookSecret",
       "rustType": "piqueld_core::api::Envelope<piqueld_core::sync::WebhookSecret>"

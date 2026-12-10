@@ -219,6 +219,8 @@ string_enum! {
         /// A DNS provider account stored in the database was created,
         /// changed or deleted.
         DnsProviderChanged => "dns_provider_changed",
+        /// The GitHub App was connected or disconnected.
+        GithubAppChanged => "github_app_changed",
     }
 }
 

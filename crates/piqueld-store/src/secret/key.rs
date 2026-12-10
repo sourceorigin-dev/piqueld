@@ -268,9 +268,55 @@ impl Store {
             probed = Ciphertext::Undecryptable;
         }
         drop(rows);
-        match Self::probe_dns_providers_on(tx, cipher).await? {
-            Ciphertext::None => Ok(probed),
-            other => Ok(other),
+        for extra in [
+            Self::probe_dns_providers_on(tx, cipher).await?,
+            Self::probe_github_app_on(tx, cipher).await?,
+        ] {
+            match extra {
+                Ciphertext::Decrypts => return Ok(Ciphertext::Decrypts),
+                Ciphertext::Undecryptable => probed = Ciphertext::Undecryptable,
+                Ciphertext::None => {}
+            }
+        }
+        Ok(probed)
+    }
+
+    /// Probes `github_app` when the table exists, so pre-migration backups
+    /// and older snapshots that predate migration 0015 still verify their key.
+    async fn probe_github_app_on(
+        tx: &mut SqliteConnection,
+        cipher: Option<&SecretCipher>,
+    ) -> Result<Ciphertext, StoreError> {
+        let exists = sqlx::query_scalar!(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='github_app')"
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
+        if exists == 0 {
+            return Ok(Ciphertext::None);
+        }
+        let Some(row) = sqlx::query!("SELECT key_nonce,key_ciphertext FROM github_app")
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(StoreError::database)?
+        else {
+            return Ok(Ciphertext::None);
+        };
+        let Some(cipher) = cipher else {
+            return Ok(Ciphertext::Undecryptable);
+        };
+        let envelope = Envelope {
+            nonce: row.key_nonce,
+            ciphertext: row.key_ciphertext,
+        };
+        if cipher
+            .decrypt(SecretOwner::GithubApp, "private_key", 1, &envelope)
+            .is_ok()
+        {
+            Ok(Ciphertext::Decrypts)
+        } else {
+            Ok(Ciphertext::Undecryptable)
         }
     }
 
@@ -431,13 +477,18 @@ impl Store {
             .await
             .map_err(StoreError::database)?
             .rows_affected();
+        let github_apps = sqlx::query!("DELETE FROM github_app")
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::database)?
+            .rows_affected();
         sqlx::query!("DELETE FROM secret_key_verification")
             .execute(&mut *tx)
             .await
             .map_err(StoreError::database)?;
         let discarded = usage.versions + stored.versions;
         let counts = format!(
-            "{discarded} values across {} environments and {} applications, {webhooks} webhook secrets, {destinations} notification destinations, and {dns_providers} DNS provider accounts",
+            "{discarded} values across {} environments and {} applications, {webhooks} webhook secrets, {destinations} notification destinations, {dns_providers} DNS provider accounts, and {github_apps} GitHub Apps",
             usage.environments, stored.applications
         );
         let message = format!("Recovered the secret master key; discarded {counts}");
@@ -458,6 +509,7 @@ impl Store {
             discarded_versions: discarded,
             deleted_destinations: destinations,
             deleted_dns_providers: i64::try_from(dns_providers).map_err(StoreError::corrupt)?,
+            disconnected_github_app: github_apps > 0,
         })
     }
 }

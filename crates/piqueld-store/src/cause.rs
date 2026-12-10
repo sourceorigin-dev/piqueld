@@ -64,6 +64,7 @@ causes! {
         VolumeIdError(piqueld_core::VolumeIdError),
         VolumeNameError(piqueld_core::VolumeNameError),
         DockerVolumeNameError(piqueld_core::DockerVolumeNameError),
+        GithubLoginError(piqueld_core::github::GithubLoginError),
     }
 }
 

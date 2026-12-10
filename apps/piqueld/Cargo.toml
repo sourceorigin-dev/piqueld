@@ -30,7 +30,9 @@ embedded-ui = ["dep:hex", "dep:sha2", "dep:wasm-bindgen-cli-support"]
 fake-docker = ["piqueld-docker/fake", "piqueld-store/testing"]
 
 [dependencies]
-zeroize.workspace = true
+# Wipes secrets from memory, such as the GitHub App credentials read from
+# GitHub's JSON.
+zeroize = { workspace = true, features = ["serde"] }
 anyhow.workspace = true
 base64.workspace = true
 getrandom.workspace = true

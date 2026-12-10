@@ -405,6 +405,11 @@ impl From<StoreError> for ApiError {
             ),
             StoreError::Destination(error) => error.into(),
             StoreError::DnsProvider(error) => error.into(),
+            StoreError::GithubAppConnected => Self::new(
+                StatusCode::CONFLICT,
+                ApiErrorCode::GithubAppConnected,
+                "A GitHub App is already connected; disconnect it first",
+            ),
             StoreError::Setting(error) => error.into(),
             StoreError::Retry(error) => error.into(),
             StoreError::Denied(denied) => denied.into(),
@@ -710,6 +715,7 @@ impl From<ApplicationError> for ApiError {
                 )
             }
             ApplicationError::Store(error) => error.into(),
+            ApplicationError::Github(error) => error.into(),
             ApplicationError::Runtime(error) => error.into(),
             ApplicationError::PlanBlocked(diagnostics) => Self::new(
                 StatusCode::CONFLICT,
@@ -765,6 +771,37 @@ impl From<ApplicationError> for ApiError {
                     StatusCode::INTERNAL_SERVER_ERROR,
                     ApiErrorCode::UpdateRequestFailed,
                     "couldn't ask the updater; see the daemon's log",
+                )
+            }
+        }
+    }
+}
+
+impl From<crate::github::GithubError> for ApiError {
+    /// Maps a failure to connect the GitHub App: a flow to start again, or
+    /// GitHub's failure.
+    fn from(error: crate::github::GithubError) -> Self {
+        use crate::github::GithubError;
+        match error {
+            GithubError::UnknownFlow | GithubError::InvalidCode => Self::new(
+                StatusCode::BAD_REQUEST,
+                ApiErrorCode::GithubFlowUnknown,
+                format!("{error}; connect the GitHub App again"),
+            ),
+            GithubError::Random(_) => {
+                log_error!(ERROR, error, "start connecting the GitHub App");
+                Self::new(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    ApiErrorCode::GithubStartFailed,
+                    "Couldn't start connecting the GitHub App; see the daemon's log",
+                )
+            }
+            GithubError::Unreachable(_) | GithubError::Refused { .. } => {
+                log_error!(WARN, error, "GitHub request failed");
+                Self::new(
+                    StatusCode::BAD_GATEWAY,
+                    ApiErrorCode::GithubUnavailable,
+                    piqueld_core::ErrorChain::chain(&error),
                 )
             }
         }

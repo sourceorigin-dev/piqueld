@@ -13,8 +13,10 @@ mod cause;
 mod deployment;
 pub mod dns;
 mod environment;
+mod github;
 pub use cause::{CorruptCause, InputCause, SchemaCause};
 pub use environment::EnvironmentError;
+pub use github::NewGithubApp;
 mod history;
 mod images;
 pub mod ingress;
@@ -187,6 +189,9 @@ pub enum StoreError {
     /// A unique logical name or identifier already exists.
     #[error("resource already exists")]
     AlreadyExists,
+    /// A GitHub App is already connected; disconnect it first.
+    #[error("a GitHub App is already connected")]
+    GithubAppConnected,
     /// The account change would leave nobody able to administer the installation.
     #[error(transparent)]
     Lockout(#[from] Lockout),
