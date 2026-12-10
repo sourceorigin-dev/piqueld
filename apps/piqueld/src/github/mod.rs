@@ -307,7 +307,8 @@ impl Github {
     }
 
     /// A new installation token reading only `repository`, or none when the
-    /// app isn't installed on it.
+    /// app isn't installed on it, or GitHub moved it, which Git then reads
+    /// at its new address anonymously.
     async fn token(
         &self,
         key: &GithubAppKey,
@@ -326,7 +327,7 @@ impl Github {
             .await;
         let installation = match installation {
             Err(GithubError::Refused { status, .. })
-                if status == reqwest::StatusCode::NOT_FOUND =>
+                if status == reqwest::StatusCode::NOT_FOUND || status.is_redirection() =>
             {
                 return Ok(None);
             }

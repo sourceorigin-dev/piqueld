@@ -159,8 +159,10 @@ Then open the app's settings on GitHub, at the address the dashboard or
 - **The card says GitHub doesn't report pushes.** The daemon had no webhook
   hostname when the app was created. Set one, disconnect the app, delete it on
   GitHub, and connect a new one.
-- **A build says `could not read Username for 'https://github.com'`.** The
-  app isn't installed on the repository. Add it under
+- **A build says `could not read Username for 'https://github.com'`.** No
+  app is connected, or it isn't installed on the repository.
+  [Connect the app](#connect-the-github-app) if none is, then add the
+  repository under
   [the repositories it reads](#change-the-repositories-it-reads).
 - **The app disappeared after a secret key recovery.** Its private key was
   encrypted with the lost key, so

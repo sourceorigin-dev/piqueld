@@ -40,7 +40,8 @@ pub enum SourcesError {
 /// Why a Git listing, checkout or build failed.
 #[derive(Debug, Error)]
 pub enum GitError {
-    /// `git ls-remote` outlived [`Heads::TIMEOUT`](super::Heads).
+    /// `git ls-remote`, with the GitHub App's token, outlived
+    /// [`Heads::TIMEOUT`](super::Heads).
     #[error("git ls-remote timed out")]
     ListTimedOut(#[source] Elapsed),
     /// `git ls-remote` exited unsuccessfully. Git's output, which can name

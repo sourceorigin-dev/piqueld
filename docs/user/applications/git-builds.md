@@ -238,8 +238,9 @@ private repository over SSH, with a key belonging to the daemon's user.
 piqueld reads the repository with a token GitHub issues to the app, which
 can read only that repository. It uses the app only for
 `https://github.com/<owner>/<repository>` URLs, with or without `.git`. It
-reads other URLs, and repositories the app isn't installed on, without
-credentials.
+adds no app credentials for other URLs, or for repositories the app isn't
+installed on: Git reads those with whatever the daemon's user has, such as
+the SSH key below, or anonymously.
 
 ### Read private repositories over SSH
 
@@ -395,10 +396,11 @@ prints the earlier part.
   give `piquelctl` a longer `--wait-timeout`.
 - **The build output says `could not read Username for
   'https://github.com'`.** The repository is private, and piqueld has no
-  token for it: no [GitHub App](github.md) is connected, or it isn't installed
-  on the repository. [Change the repositories it
-  reads](github.md#change-the-repositories-it-reads), then deploy again. After
-  you add a repository, piqueld can take a minute to notice.
+  token for it. If no [GitHub App](github.md) is connected,
+  [connect one](github.md#connect-the-github-app) and install it on the
+  repository. If it is connected, [add the
+  repository](github.md#change-the-repositories-it-reads). Then deploy again.
+  After you add a repository, piqueld can take a minute to notice.
 - **The deployment fails with `authenticate to GitHub as the GitHub App`.**
   piqueld couldn't get a token for the repository: GitHub was unreachable, or
   refused the app. The daemon's log says which. Check that the app still

@@ -108,9 +108,10 @@ pub(crate) struct Heads {
 }
 
 impl Heads {
-    /// Longest a listing may take before it counts as failed, well within a
-    /// client's 30-second request budget so it still gets `unknown` branch
-    /// states. Its process group, Git's helpers included, is then killed.
+    /// Longest a listing may take, with the GitHub App's token, before it
+    /// counts as failed, well within a client's 30-second request budget so
+    /// it still gets `unknown` branch states. Its process group, Git's
+    /// helpers included, is then killed.
     const TIMEOUT: Duration = Duration::from_secs(10);
     /// Most output a listing may produce: tens of thousands of branches.
     const OUTPUT_LIMIT: usize = 16 * 1024 * 1024;
@@ -123,16 +124,12 @@ impl Heads {
         let mut command = Checkout::command();
         access.apply(&mut command);
         command.args(["ls-remote", "--heads", "--"]).arg(url);
-        let output = tokio::time::timeout(
-            Self::TIMEOUT,
-            piqueld_docker::command::LoggedCommand::output(
-                &mut command,
-                "list Git branches",
-                Self::OUTPUT_LIMIT,
-            ),
+        let output = piqueld_docker::command::LoggedCommand::output(
+            &mut command,
+            "list Git branches",
+            Self::OUTPUT_LIMIT,
         )
         .await
-        .map_err(GitError::ListTimedOut)?
         .map_err(|error| {
             log_error!(WARN, error, "git ls-remote failed");
             match error.failure() {
@@ -386,11 +383,16 @@ impl Checkouts {
         Ok(access.await?)
     }
 
-    /// Lists every branch of `url` with its head commit. Any repository,
-    /// network, or authentication failure is an error, never an empty
-    /// listing, so a branch only counts as gone when the repository answered.
+    /// Lists every branch of `url` with its head commit, within
+    /// [`Heads::TIMEOUT`]. Any repository, network, or authentication failure
+    /// is an error, never an empty listing, so a branch only counts as gone
+    /// when the repository answered.
     pub(crate) async fn heads(&self, url: &str) -> Result<Heads, GitError> {
-        Heads::list(url, &self.access(url).await?).await
+        tokio::time::timeout(Heads::TIMEOUT, async {
+            Heads::list(url, &self.access(url).await?).await
+        })
+        .await
+        .map_err(GitError::ListTimedOut)?
     }
 
     /// Checkouts in `root` within `max_bytes`.
