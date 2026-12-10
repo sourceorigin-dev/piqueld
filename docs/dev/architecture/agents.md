@@ -82,7 +82,9 @@ adds one to the cache.
 `POST /oauth/token` (`Auth::exchange`) takes a form. An `authorization_code`
 grant deletes the code whatever the outcome, then checks its client,
 redirect URI, resource and PKCE verifier. A `refresh_token` grant needs the
-agent's client and deletes the refresh token. Both store a new access token
+agent's client and marks the refresh token `spent`. Presenting a spent one
+revokes the agent (`Store::refresh_tokens`), with an audit record by the
+daemon, since only a leaked refresh token is used twice. Both store a new access token
 (1 hour) and refresh token (the agent's lifetime) in `auth_oauth_tokens`,
 hashed, tied to the agent's credential and resource, and return them. Any
 mismatch is 400 `invalid_grant`.
@@ -91,7 +93,9 @@ mismatch is 400 `invalid_grant`.
 agent's credential is live, with its resource. `Identity::resource` carries
 it, and `Issuer::admits`, called by `access::enforce`, refuses the token with
 401 `token_audience_mismatch` except on the MCP endpoint of that resource and
-on the requests its tools dispatch (`McpTool`). Revoking or expiring the
+on the requests its tools dispatch (`McpTool`). On the public MCP hostname,
+whose router attaches its `Issuer`, it refuses every other credential the
+same way, so agents made by hand work only on the website. Revoking or expiring the
 agent ends its tokens through the same join, and deleting its credential
 deletes them. `prune_auth` removes expired codes and tokens.
 

@@ -82,9 +82,11 @@ Then run `/mcp` in Claude Code and choose **piqueld** to sign in. Claude Code
 opens the [consent page](#approve-on-the-consent-page) in your browser. Once
 you approve, it connects.
 
-Outside your tailnet, use the MCP hostname's address instead. Claude Code can
-also connect with an agent token you create yourself, sent in an
-`Authorization: Bearer` header, without OAuth.
+Outside your tailnet, use the MCP hostname's address instead. On your
+tailnet, Claude Code and other MCP clients can also connect with an agent
+token you create yourself, sent in an `Authorization: Bearer` header, without
+OAuth. The MCP hostname refuses such tokens: it takes only tokens from OAuth
+sign-in.
 
 ## Approve on the consent page
 
@@ -154,7 +156,7 @@ On the MCP hostname, piqueld serves only these paths:
 
 | Path | What it is |
 | --- | --- |
-| `/api/v1/mcp` | The MCP endpoint. It takes only agents' tokens: others get 403 `agent_required`. |
+| `/api/v1/mcp` | The MCP endpoint. It takes only access tokens from OAuth sign-in on this hostname: any other token gets 401 `token_audience_mismatch`. |
 | `/.well-known/oauth-protected-resource/api/v1/mcp` | The endpoint's protected resource metadata ([RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)): its address, and the server that signs its clients in. |
 | `/.well-known/oauth-protected-resource` | The same document, for clients that look for it at the root. |
 | `/.well-known/oauth-authorization-server` | The authorization server metadata ([RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)): where clients sign in and get tokens. |
@@ -162,11 +164,11 @@ On the MCP hostname, piqueld serves only these paths:
 | `/oauth/token` | Where a client exchanges its code, or its refresh token, for tokens. |
 
 Any other path gets a 404, and any method but `POST` for the endpoint and
-`GET` for the documents gets a 405. Request bodies over 2 MiB are refused, as
-on the API. Beyond 32 requests at once, piqueld answers 503 until one ends,
-and a request that takes over a minute, sending its body included, gets 408.
-Plain HTTP requests are redirected to HTTPS. Through a tunnel, Cloudflare
-redirects them once **Always Use HTTPS** is on.
+`/oauth/token`, and `GET` for the rest, gets a 405. Request bodies over 2 MiB
+are refused, as on the API. Beyond 32 requests at once, piqueld answers 503
+until one ends, and a request that takes over a minute, sending its body
+included, gets 408. Plain HTTP requests are redirected to HTTPS. Through a
+tunnel, Cloudflare redirects them once **Always Use HTTPS** is on.
 
 Your website's origin, `auth.public_url`, serves the same paths, naming the
 endpoint at its own address, such as `https://piqueld.example.com/api/v1/mcp`.
@@ -188,7 +190,9 @@ piqueld signs clients in with OAuth 2.1's authorization code flow:
   address it was issued for. Elsewhere it gets 401
   `token_audience_mismatch`.
 - A refresh token gets a new access token, and is replaced by a new refresh
-  token each time. A refresh token already used is refused.
+  token each time. Only a leaked refresh token is used twice, so using one
+  again revokes the agent and ends all its tokens. Connect the app again to
+  get a new one.
 - Both stop working when the agent expires or is revoked.
 
 ## Behind your own reverse proxy

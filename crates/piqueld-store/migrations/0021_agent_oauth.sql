@@ -1,7 +1,8 @@
 -- Agents an MCP client signs in for through OAuth. The agent records the
 -- client it was issued to, by its client ID. An authorization code, approved
 -- once, exchanges for the agent's tokens: short-lived access tokens and a
--- refresh token that rotates on every use. Both kinds are bound to the MCP
+-- refresh token that rotates on every use. A rotated refresh token is kept,
+-- spent, so presenting it again is caught. Both kinds are bound to the MCP
 -- resource they were issued for. Codes and tokens go with their agent.
 
 ALTER TABLE auth_credentials ADD COLUMN oauth_client TEXT;
@@ -21,7 +22,7 @@ CREATE INDEX auth_oauth_codes_credential ON auth_oauth_codes(credential_id);
 CREATE TABLE auth_oauth_tokens (
     token_hash TEXT PRIMARY KEY,
     credential_id TEXT NOT NULL REFERENCES auth_credentials(id) ON DELETE CASCADE,
-    kind TEXT NOT NULL CHECK (kind IN ('access','refresh')),
+    kind TEXT NOT NULL CHECK (kind IN ('access','refresh','spent')),
     resource TEXT NOT NULL,
     expires_at INTEGER NOT NULL
 ) STRICT;

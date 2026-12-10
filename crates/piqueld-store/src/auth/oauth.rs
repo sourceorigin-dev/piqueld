@@ -3,7 +3,7 @@
 //! exchange for. Only hashes are stored. Codes, tokens and the agent's
 //! liveness are checked together, so revoking or expiring the agent ends
 //! both kinds of token at once.
-use super::{Store, StoreError, now_secs};
+use super::{Actor, Cascade, Issued, Store, StoreError, now_secs};
 use sqlx::SqliteConnection;
 
 /// The authorization code an OAuth approval issues with its new agent,
@@ -156,9 +156,10 @@ impl Store {
 
     /// Exchanges the refresh token hashed `refresh_hash`, of a live agent
     /// issued to `client_id`, for `tokens`, bound to the same resource,
-    /// when `accept` accepts that resource. The old refresh token stops
-    /// working once the new ones are stored; access tokens issued before
-    /// keep working until they expire. Returns whether it was exchanged.
+    /// when `accept` accepts that resource. The old refresh token is then
+    /// spent: presenting it again revokes the agent, since a refresh token
+    /// used twice has leaked. Access tokens issued before keep working
+    /// until they expire. Returns whether it was exchanged.
     ///
     /// # Errors
     /// Returns a storage error.
@@ -172,7 +173,7 @@ impl Store {
         let now = now_secs();
         let mut tx = self.begin_immediate().await?;
         let row = sqlx::query!(
-            r#"SELECT t.credential_id,t.resource FROM auth_oauth_tokens t JOIN auth_credentials c ON c.id=t.credential_id WHERE t.token_hash=?1 AND t.kind='refresh' AND t.expires_at>?2 AND c.expires_at>?2 AND c.oauth_client=?3"#,
+            r#"SELECT t.credential_id,t.kind='spent' AS "spent!: bool",t.resource FROM auth_oauth_tokens t JOIN auth_credentials c ON c.id=t.credential_id WHERE t.token_hash=?1 AND t.kind IN ('refresh','spent') AND t.expires_at>?2 AND c.expires_at>?2 AND c.oauth_client=?3"#,
             refresh_hash,
             now,
             client_id
@@ -180,11 +181,25 @@ impl Store {
         .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::database)?;
-        let Some(row) = row.filter(|row| accept(&row.resource)) else {
+        let Some(row) = row else {
             return Ok(false);
         };
+        if row.spent {
+            let roots = [Issued::Credential(&row.credential_id)];
+            let revoked = Self::revoke_on(&mut tx, &roots, Cascade::Yes).await?;
+            let change = format!(
+                "credential {:?} revoked, as its spent refresh token was used again: {revoked}",
+                row.credential_id
+            );
+            self.commit_access_change(tx, Actor::Daemon, Some(&change))
+                .await?;
+            return Ok(false);
+        }
+        if !accept(&row.resource) {
+            return Ok(false);
+        }
         sqlx::query!(
-            "DELETE FROM auth_oauth_tokens WHERE token_hash=?1",
+            "UPDATE auth_oauth_tokens SET kind='spent' WHERE token_hash=?1",
             refresh_hash
         )
         .execute(&mut *tx)
@@ -197,8 +212,8 @@ impl Store {
         Ok(true)
     }
 
-    /// Deletes expired authorization codes and access tokens. Refresh tokens
-    /// go with their agent.
+    /// Deletes expired authorization codes and access tokens. Refresh
+    /// tokens, spent or not, go with their agent.
     pub(super) async fn prune_oauth_on(
         db: &mut SqliteConnection,
         now: i64,

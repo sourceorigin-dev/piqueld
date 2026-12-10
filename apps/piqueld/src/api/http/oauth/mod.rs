@@ -131,9 +131,10 @@ impl Issuer {
             .unwrap_or_else(|| Self::website(state))
     }
 
-    /// Admits `identity` to `request` unless it is an OAuth access token
+    /// Admits `identity` to `request`, unless it is an OAuth access token
     /// used anywhere but the MCP endpoint it was issued for, on the origin
-    /// that names it, or the requests that endpoint's tools make.
+    /// that names it, or any other credential used on the public MCP
+    /// hostname. The requests the endpoint's tools make are admitted.
     ///
     /// # Errors
     /// 401 `token_audience_mismatch` otherwise.
@@ -142,21 +143,31 @@ impl Issuer {
         request: &Request,
         state: &ApiState,
     ) -> Result<(), ApiError> {
-        let Some(resource) = &identity.resource else {
+        if request.extensions().get::<super::mcp::McpTool>().is_some() {
             return Ok(());
-        };
-        let tool = request.extensions().get::<super::mcp::McpTool>().is_some();
-        let endpoint = request.uri().path() == MCP_PATH
-            && *resource == Self::of(request.extensions(), state).resource();
-        if tool || endpoint {
-            Ok(())
-        } else {
-            Err(ApiError::new(
-                StatusCode::UNAUTHORIZED,
-                ApiErrorCode::TokenAudienceMismatch,
-                format!("This OAuth access token is only valid on the MCP endpoint {resource}"),
-            ))
         }
+        let public = request.extensions().get::<Self>();
+        let refusal = match (&identity.resource, public) {
+            (None, None) => return Ok(()),
+            (None, Some(issuer)) => format!(
+                "Only access tokens from OAuth sign-in work on {}; other credentials work on the website's address",
+                issuer.0
+            ),
+            (Some(resource), _)
+                if request.uri().path() == MCP_PATH
+                    && *resource == Self::of(request.extensions(), state).resource() =>
+            {
+                return Ok(());
+            }
+            (Some(resource), _) => {
+                format!("This OAuth access token is only valid on the MCP endpoint {resource}")
+            }
+        };
+        Err(ApiError::new(
+            StatusCode::UNAUTHORIZED,
+            ApiErrorCode::TokenAudienceMismatch,
+            refusal,
+        ))
     }
 }
 

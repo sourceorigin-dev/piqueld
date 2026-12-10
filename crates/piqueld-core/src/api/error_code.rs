@@ -125,7 +125,8 @@ string_enum! {
         /// metadata document was refused.
         OAuthRequestInvalid => "oauth_request_invalid",
         /// 401: an OAuth access token was used elsewhere than the MCP
-        /// endpoint it was issued for.
+        /// endpoint it was issued for, or another credential on the public
+        /// MCP hostname.
         TokenAudienceMismatch => "token_audience_mismatch",
         /// 403: the action needs a recent passkey sign-in.
         ReauthenticationRequired => "reauthentication_required",

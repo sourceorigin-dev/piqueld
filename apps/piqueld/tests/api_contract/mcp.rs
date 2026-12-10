@@ -224,6 +224,9 @@ const CLAUDE: &str = "https://claude.ai/oauth/mcp-oauth-client-metadata";
 const CALLBACK: &str = "https://claude.ai/api/mcp/auth_callback";
 /// The MCP endpoint on the public MCP hostname.
 const RESOURCE: &str = "https://mcp.example.com/api/v1/mcp";
+/// Its protected resource metadata.
+const RESOURCE_METADATA: &str =
+    "https://mcp.example.com/.well-known/oauth-protected-resource/api/v1/mcp";
 
 /// The value of `name` in the query of `url`.
 fn query_value(url: &str, name: &str) -> String {
@@ -349,34 +352,15 @@ impl OAuthFixture {
         assert_eq!(query_value(redirect, "state"), "opaque");
         query_value(redirect, "code")
     }
-
-    /// Revokes the agent Claude signed in as.
-    async fn revoke(&self) {
-        let (_, directory) = self
-            .website
-            .call(&self.owner, "GET", "/api/v1/auth/directory", Value::Null)
-            .await;
-        let credentials = directory["credentials"].as_array().expect("credentials");
-        let agent = credentials
-            .iter()
-            .find(|credential| credential["oauth_client"] == CLAUDE)
-            .expect("the agent is recorded with its client");
-        let revoke = json!({"action": "revoke_credential", "id": agent["id"]});
-        let (status, _) = self
-            .website
-            .call(&self.owner, "POST", "/api/v1/auth/manage", revoke)
-            .await;
-        assert_eq!(status, 200);
-    }
 }
 
 /// claude.ai connects through the public MCP hostname: it discovers the
 /// authorization server, the account approves it on the dashboard, and its
 /// code becomes tokens that call the MCP endpoint there and nowhere else.
-/// Refresh tokens rotate, a reused one is refused, and revoking the agent
-/// ends them all.
+/// Refresh tokens rotate, and a reused one revokes the agent, ending every
+/// token. An agent made by hand works only on the website.
 #[tokio::test]
-async fn claude_connects_with_oauth_until_its_agent_is_revoked() {
+async fn claude_connects_with_oauth_until_a_refresh_token_is_reused() {
     let o = OAuthFixture::new().await;
     let metadata = Request::get("/.well-known/oauth-authorization-server");
     let server = o.public(metadata, Body::empty()).await.json();
@@ -422,7 +406,6 @@ async fn claude_connects_with_oauth_until_its_agent_is_revoked() {
     assert_eq!(reused.status, StatusCode::BAD_REQUEST);
     assert_eq!(reused.json()["error"], "invalid_grant");
 
-    o.revoke().await;
     let rotated = rotated.json();
     let access = rotated["access_token"].as_str().expect("an access token");
     mcp(&o.public, "mcp.example.com", access, &get_blog)
@@ -431,4 +414,23 @@ async fn claude_connects_with_oauth_until_its_agent_is_revoked() {
     let refresh = rotated["refresh_token"].as_str().expect("a refresh token");
     let ended = o.token(&rotation(refresh)).await;
     assert_eq!(ended.json()["error"], "invalid_grant");
+
+    let create = json!({
+        "action": "create_agent",
+        "grants": [{"permission": "apps:read", "applications": [o.f.blog]}],
+        "name": "by hand",
+        "days": 1,
+    });
+    let (status, managed) = (o.website)
+        .call(&o.owner, "POST", "/api/v1/auth/manage", create)
+        .await;
+    assert_eq!(status, 200, "{managed}");
+    let by_hand = managed["token"].as_str().expect("the agent has a token");
+    let hand_made = mcp(&o.public, "mcp.example.com", by_hand, &get_blog).await;
+    hand_made.assert_error(StatusCode::UNAUTHORIZED, "token_audience_mismatch");
+    let metadata = format!("Bearer resource_metadata=\"{RESOURCE_METADATA}\"");
+    assert_eq!(
+        hand_made.header("www-authenticate"),
+        Some(metadata.as_str())
+    );
 }
