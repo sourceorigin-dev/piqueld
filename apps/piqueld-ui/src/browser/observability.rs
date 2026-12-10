@@ -1,6 +1,6 @@
 //! Event history, diagnostics, daemon statistics, analytics, and the audit
 //! trail.
-use super::format::{now_ms, timestamp};
+use super::format::{duration, now_ms, timestamp};
 use super::ui::{Icon, PageHeader, Tone, empty, key_values, loaded, metric, when};
 use super::{ClientErrorExt, UserError, access::can, dashboard_context, operation_events};
 use crate::diagnostics::{Advice, Failure};
@@ -494,9 +494,7 @@ fn EventCard(
     let meta = [
         step,
         event.attempt.map(|attempt| format!("attempt {attempt}")),
-        event
-            .duration_ms
-            .map(|ms| Elapsed(Duration::from_millis(ms)).to_string()),
+        event.duration_ms.map(duration),
     ];
     let environment = event.environment_id.clone();
     let link = Signal::derive(move || {
@@ -974,7 +972,7 @@ fn resource_stats(stats: &DaemonStats) -> AnyView {
             format!(
                 "{}, for {} in all",
                 stats.write_waits,
-                Elapsed(Duration::from_millis(stats.write_wait_ms))
+                duration(stats.write_wait_ms)
             ),
         ),
     ];

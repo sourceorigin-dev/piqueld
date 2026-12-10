@@ -8,7 +8,7 @@
 //! it changed; bars grow between ticks through CSS transitions. A rollout's
 //! task lanes are redrawn only when its step changes: the clock moves one
 //! CSS variable their open states reach.
-use super::super::format::clock;
+use super::super::format::{clock, duration};
 use super::super::observability::kind_badge;
 use super::super::stream::EventStream;
 use super::super::ui::{Icon, Tone, empty, loading};
@@ -29,7 +29,6 @@ use piqueld_client::{
     BuildRecord, Client, Event, Operation, Phase, StreamMessage, access::AppPermission, paths,
 };
 use std::collections::VecDeque;
-use std::time::Duration;
 
 /// Events the live feed keeps, newest first.
 const FEED: usize = 50;
@@ -225,11 +224,6 @@ impl LiveTimeline {
             }
         });
     }
-}
-
-/// A duration as the timeline shows it.
-pub(super) fn duration(milliseconds: u64) -> String {
-    Elapsed(Duration::from_millis(milliseconds)).to_string()
 }
 
 /// The deployment an environment's page follows while it runs, as its
@@ -1049,7 +1043,7 @@ fn RolloutTasks(
                                     <span>
                                         {format!(
                                             "A new task serves. Swarm watches it for failure for {} before the rollout goes on; a failure now pauses it.",
-                                            duration(u64::try_from(length).unwrap_or(0)),
+                                            Elapsed::from_millis(length),
                                         )}
                                     </span>
                                 </div>
