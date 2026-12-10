@@ -11081,7 +11081,7 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
-    /*Disconnects the GitHub App
+    /*Disconnects the GitHub App, and returns it
 
     Deletes its credentials. The app stays on GitHub, where its owner can
     delete it.
@@ -11091,8 +11091,10 @@ impl Client {
     */
     pub async fn disconnect_github_app<'a>(
         &'a self,
-    ) -> Result<ResponseValue<piqueld_core::api::Envelope<bool>>, Error<piqueld_core::api::ErrorBody>>
-    {
+    ) -> Result<
+        ResponseValue<piqueld_core::api::Envelope<piqueld_core::github::GithubApp>>,
+        Error<piqueld_core::api::ErrorBody>,
+    > {
         let url = format!("{}/api/v1/github/app", self.baseurl,);
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(

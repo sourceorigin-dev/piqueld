@@ -12,8 +12,9 @@ use zeroize::Zeroizing;
 const API_URL: &str = "https://api.github.com";
 /// The REST API version requests ask for.
 const API_VERSION: &str = "2022-11-28";
-/// Longest a request to GitHub may take.
-const TIMEOUT: Duration = Duration::from_secs(30);
+/// Longest a request to GitHub may take: less than the API client waits for
+/// the daemon, so it receives the daemon's error.
+const TIMEOUT: Duration = Duration::from_secs(20);
 /// How long a started flow can be finished: as long as GitHub's code lives.
 const FLOW_LIFETIME: Duration = Duration::from_hours(1);
 /// Most flows waiting to be finished at once; starting another forgets the
@@ -47,7 +48,7 @@ pub enum GithubError {
     Refused {
         /// Its HTTP status.
         status: reqwest::StatusCode,
-        /// The message of its error body, or the body itself.
+        /// The message of its JSON error body.
         message: String,
     },
 }
@@ -189,6 +190,14 @@ impl Github {
     /// [`GithubError::UnknownFlow`], [`GithubError::InvalidCode`], or the
     /// request's failure.
     pub async fn finish(&self, code: &GithubAppCode) -> Result<NewGithubApp, GithubError> {
+        if code.code.is_empty()
+            || !code
+                .code
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+        {
+            return Err(GithubError::InvalidCode);
+        }
         {
             let mut flows = self.flows.lock();
             let now = Instant::now();
@@ -197,14 +206,6 @@ impl Github {
                 .position(|(state, expires)| *state == code.state && *expires > now)
                 .ok_or(GithubError::UnknownFlow)?;
             flows.remove(index);
-        }
-        if code.code.is_empty()
-            || !code
-                .code
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
-        {
-            return Err(GithubError::InvalidCode);
         }
         let conversion: Conversion = self
             .send(self.client.post(format!(
@@ -237,8 +238,8 @@ impl Github {
         let status = response.status();
         if !status.is_success() {
             let body = response.text().await.map_err(GithubError::unreachable)?;
-            let message =
-                serde_json::from_str::<Failure>(&body).map_or(body, |failure| failure.message);
+            let message = serde_json::from_str::<Failure>(&body)
+                .map_or_else(|_| "no error message".to_owned(), |failure| failure.message);
             return Err(GithubError::Refused { status, message });
         }
         response.json().await.map_err(GithubError::unreachable)

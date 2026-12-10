@@ -70,6 +70,14 @@ async fn a_started_flow_finishes_once_with_the_app_github_created() {
         returned["setup_url"],
         "https://piqueld.example.com/dashboard/settings"
     );
+    let invalid = GithubAppCode {
+        code: String::new(),
+        state: state.into(),
+    };
+    assert!(matches!(
+        github.finish(&invalid).await,
+        Err(GithubError::InvalidCode)
+    ));
     let code = GithubAppCode {
         code: "abc123".into(),
         state: state.into(),

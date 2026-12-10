@@ -72,17 +72,13 @@ impl GithubCommand {
                 console.emit(&ConnectReport(client.connect_github_app(&code).await?))
             }
             Self::Disconnect { yes } => {
-                let status = client.github().await?;
                 console
                     .confirm(
                         *yes,
                         "Disconnect the GitHub App? piqueld stops reading private repositories through it and receiving its pushes.",
                     )
                     .await?;
-                client.disconnect_github_app().await?;
-                console.emit(&DisconnectReport {
-                    disconnected: status.app.as_ref(),
-                })
+                console.emit(&DisconnectReport(client.disconnect_github_app().await?))
             }
         }
     }
@@ -174,9 +170,10 @@ impl Loopback {
             )
             .with_state(page);
         let url = format!("http://127.0.0.1:{}/", self.port);
-        console.info(format_args!("Continue in a browser on this machine: {url}"))?;
-        console
-            .info("GitHub shows the app it is about to create; select Create GitHub App there.")?;
+        console.prompt_lines(&[
+            format!("Continue in a browser on this machine: {url}"),
+            "GitHub shows the app it is about to create; select Create GitHub App there.".into(),
+        ])?;
         if open {
             crate::support::open_in_browser(&url)?;
         }
@@ -272,19 +269,14 @@ report!(GithubStatus, self, out, {
     out.label("Settings", app.settings_url())
 });
 
-/// The disconnected app; JSON is the app, or `null` when none was connected.
+/// The disconnected app.
 #[derive(Serialize)]
-struct DisconnectReport<'a> {
-    /// The app that was connected.
-    disconnected: Option<&'a GithubApp>,
-}
-report!(DisconnectReport<'_>, self, out, {
-    match self.disconnected {
-        Some(app) => out.line(format_args!(
-            "Disconnected GitHub App {}. Delete it on GitHub: {}",
-            app.slug,
-            app.settings_url()
-        )),
-        None => out.line("Disconnected the GitHub App."),
-    }
+#[serde(transparent)]
+struct DisconnectReport(GithubApp);
+report!(DisconnectReport, self, out, {
+    out.line(format_args!(
+        "Disconnected GitHub App {}. Delete it on GitHub: {}",
+        self.0.slug,
+        self.0.settings_url()
+    ))
 });

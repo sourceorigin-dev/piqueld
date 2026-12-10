@@ -4,10 +4,7 @@ pub use piqueld_core::github::{
     GITHUB_URL, GithubApp, GithubAppCode, GithubAppForm, GithubAppStart, GithubLogin, GithubStatus,
 };
 
-use crate::{
-    Client, ClientError,
-    client::{EnvelopedCall, GeneratedCall},
-};
+use crate::{Client, ClientError, client::EnvelopedCall};
 
 impl Client {
     /// Reads the daemon's GitHub connection.
@@ -39,15 +36,11 @@ impl Client {
         self.generated.connect_github_app(code).data().await
     }
 
-    /// Disconnects the GitHub App, which stays on GitHub.
+    /// Disconnects the GitHub App, which stays on GitHub, and returns it.
     ///
     /// # Errors
     /// Returns transport, API, or decoding errors.
-    pub async fn disconnect_github_app(&self) -> Result<(), ClientError> {
-        self.generated
-            .disconnect_github_app()
-            .payload()
-            .await
-            .map(|_| ())
+    pub async fn disconnect_github_app(&self) -> Result<GithubApp, ClientError> {
+        self.generated.disconnect_github_app().data().await
     }
 }

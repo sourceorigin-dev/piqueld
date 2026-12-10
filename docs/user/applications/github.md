@@ -61,8 +61,8 @@ to `piquelctl` on that machine's `127.0.0.1`.
 
    ```console
    $ piquelctl github connect
-   Info: Continue in a browser on this machine: http://127.0.0.1:43123/
-   Info: GitHub shows the app it is about to create; select Create GitHub App there.
+   Continue in a browser on this machine: http://127.0.0.1:43123/
+   GitHub shows the app it is about to create; select Create GitHub App there.
    ```
 
    piquelctl opens the address in your browser; with `--no-open`, open it
@@ -119,11 +119,17 @@ GitHub until you delete it there.
 
   It asks you to confirm first; in a script, add `--yes`.
 
-Then open the app's settings on GitHub, with **App settings on GitHub** or
-the `Settings` address `piquelctl github show` printed. Under **Advanced**,
-select **Delete GitHub App**.
+Then open the app's settings on GitHub, at the address the dashboard or
+`piquelctl github disconnect` prints. Under **Advanced**, select
+**Delete GitHub App**.
 
 ## Troubleshooting
+
+- **Create GitHub App fails with `secret_storage_unavailable`.** piqueld
+  stores the app's credentials with its secret master key, `secrets.key`,
+  which is missing or doesn't match the database. **Daemon status** says
+  why. Restore the key from a [backup](../operations/backups.md), then try
+  again.
 
 - **Connecting fails with `github_flow_unknown`.** More than an hour passed
   since you selected **Create GitHub App**, or the daemon restarted in

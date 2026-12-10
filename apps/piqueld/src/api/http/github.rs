@@ -55,19 +55,18 @@ pub(super) async fn connect(
         .await?))
 }
 
-/// Disconnects the GitHub App.
+/// Disconnects the GitHub App, and returns it.
 ///
 /// Deletes its credentials. The app stays on GitHub, where its owner can
 /// delete it.
 #[utoipa::path(delete,path="/api/v1/github/app",operation_id="disconnectGithubApp",
-    responses((status=200,body=Envelope<bool>),ApiErrors<404, 503>))]
+    responses((status=200,body=Envelope<GithubApp>),ApiErrors<404, 503>))]
 pub(super) async fn disconnect(
     State(state): State<ApiState>,
     Extension(identity): Extension<Identity>,
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
-    state
+    Ok(ok(state
         .disconnect_github_app(audited.author(&identity))
-        .await?;
-    Ok(ok(true))
+        .await?))
 }

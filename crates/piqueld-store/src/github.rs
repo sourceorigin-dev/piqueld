@@ -34,24 +34,15 @@ impl Store {
     /// # Errors
     /// Returns a storage or decoding error.
     pub async fn github_app(&self) -> Result<Option<GithubApp>, StoreError> {
-        let Some(row) = sqlx::query!(
+        sqlx::query_as!(
+            GithubAppRow,
             r#"SELECT app_id,slug,name,owner,organization AS "organization: bool",webhook_nonce IS NOT NULL AS "webhook!: bool",connected_at_ms FROM github_app"#
         )
         .fetch_optional(&self.pool)
         .await
         .map_err(StoreError::database)?
-        else {
-            return Ok(None);
-        };
-        Ok(Some(GithubApp {
-            id: row.app_id,
-            slug: row.slug,
-            name: row.name,
-            owner: GithubLogin::parse(row.owner).map_err(StoreError::corrupt)?,
-            organization: row.organization,
-            webhook: row.webhook,
-            connected_at_ms: row.connected_at_ms,
-        }))
+        .map(GithubApp::try_from)
+        .transpose()
     }
 
     /// Connects `app`, encrypting its credentials, and records a
@@ -145,8 +136,9 @@ impl Store {
         })
     }
 
-    /// Disconnects the GitHub App, deleting its credentials, and records a
-    /// `github_app_changed` security event. The app stays on GitHub. The
+    /// Disconnects the GitHub App, deleting its credentials, records a
+    /// `github_app_changed` security event, and returns the app it
+    /// disconnected, which stays on GitHub. The
     /// author's actor needs `settings:manage`, checked in the same
     /// transaction, which also records the request's change.
     ///
@@ -156,17 +148,22 @@ impl Store {
     pub async fn disconnect_github_app(
         &self,
         author: impl Into<Author<'_>>,
-    ) -> Result<(), StoreError> {
+    ) -> Result<GithubApp, StoreError> {
         let author = author.into();
         let actor = author.actor;
         let mut tx = self.begin_immediate().await?;
         actor.require_on(&mut tx, MANAGE, None).await?;
-        let row = sqlx::query!("DELETE FROM github_app RETURNING app_id,slug,owner")
+        let app = GithubApp::try_from(
+            sqlx::query_as!(
+                GithubAppRow,
+                r#"DELETE FROM github_app RETURNING app_id,slug,name,owner,organization AS "organization: bool",webhook_nonce IS NOT NULL AS "webhook!: bool",connected_at_ms"#
+            )
             .fetch_optional(&mut *tx)
             .await
             .map_err(StoreError::database)?
-            .ok_or(StoreError::NotFound)?;
-        let message = format!("GitHub App {} of {} was disconnected", row.slug, row.owner);
+            .ok_or(StoreError::NotFound)?,
+        )?;
+        let message = format!("GitHub App {} of {} was disconnected", app.slug, app.owner);
         Self::security_event_on(
             &mut tx,
             SecurityEvent::GithubAppChanged,
@@ -177,11 +174,45 @@ impl Store {
         .await?;
         let change = format!(
             "GitHub App {} ({}) of {} disconnected",
-            row.slug, row.app_id, row.owner
+            app.slug, app.id, app.owner
         );
         author
             .commit_recorded(tx, Some(&change), (None, None))
             .await?;
-        Ok(())
+        Ok(app)
+    }
+}
+
+/// A `github_app` row, without its credentials.
+struct GithubAppRow {
+    /// GitHub's ID of the app.
+    app_id: i64,
+    /// The app's name in its URLs.
+    slug: String,
+    /// The app's display name.
+    name: String,
+    /// The account or organization owning it.
+    owner: String,
+    /// Whether `owner` is an organization.
+    organization: bool,
+    /// Whether GitHub signs webhook deliveries for it.
+    webhook: bool,
+    /// When it was connected, in milliseconds since the Unix epoch.
+    connected_at_ms: i64,
+}
+
+impl TryFrom<GithubAppRow> for GithubApp {
+    type Error = StoreError;
+
+    fn try_from(row: GithubAppRow) -> Result<Self, StoreError> {
+        Ok(Self {
+            id: row.app_id,
+            slug: row.slug,
+            name: row.name,
+            owner: GithubLogin::parse(row.owner).map_err(StoreError::corrupt)?,
+            organization: row.organization,
+            webhook: row.webhook,
+            connected_at_ms: row.connected_at_ms,
+        })
     }
 }

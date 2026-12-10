@@ -132,7 +132,7 @@ fn Connected(
         confirm("Disconnect", message, move || {
             outcome.run(
                 async move { Client::browser().disconnect_github_app().await },
-                move |()| {
+                |app| {
                     format!(
                         "Disconnected {}. Delete it in its settings on GitHub: {}",
                         app.slug,

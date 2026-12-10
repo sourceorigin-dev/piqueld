@@ -69,6 +69,25 @@ impl Store {
         })
     }
 
+    /// Checks without side effects, as [`Self::secret_key_check`] does, that a
+    /// secret write would find a usable master key.
+    ///
+    /// # Errors
+    /// [`StoreError::Secret`] with the key's failure, such as
+    /// [`KeyFailure::Missing`], or a storage error.
+    pub async fn require_secret_key(&self) -> Result<(), StoreError> {
+        let key = self
+            .secret_key_path
+            .try_exists()
+            .is_ok_and(|present| present)
+            .then_some(self.secret_key_path.as_path());
+        let mut tx = self.snapshot().await?;
+        Self::key_binding_on(&mut tx, key)
+            .await?
+            .map(|_| ())
+            .map_err(StoreError::secret)
+    }
+
     /// [`Self::secret_key_check`]'s verdict, short of database errors.
     async fn inspect_secret_key(&self) -> Result<SystemCheck, StoreError> {
         let check =
