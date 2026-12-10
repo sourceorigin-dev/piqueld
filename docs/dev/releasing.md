@@ -138,13 +138,15 @@ when its channel has a newer build:
   to crates.io.
 
 The nightly run of the [release checks](validation.md#release-checks), at
-midnight UTC, publishes the nightly once its checks pass: its `install` job
+00:07 Paris time, publishes the nightly once its checks pass: its `install` job
 builds the archive with `cargo xtask dist`, with
 `PIQUELD_BUILD_CHANNEL=nightly`, and installs it, then its `nightly` job
-publishes that archive as a GitHub prerelease tagged `v<version>`, through
+publishes that archive as a GitHub prerelease tagged `v<version>`, with notes
+listing the pull requests merged since the channel's previous nightly, through
 [`.github/actions/nightly`](https://github.com/sourceorigin-dev/piqueld/blob/main/.github/actions/nightly/action.yml).
 It skips a commit no newer than the one the channel has, and deletes nightlies
-older than two weeks but the newest. Each commit has its own version, so a
+older than two weeks but the newest. GitHub can start a scheduled run hours
+late, or drop it, when its runners are busy. Each commit has its own version, so a
 day can have several nightlies. A run that failed after publishing its
 release keeps it, as published releases don't change, and a later run of the
 same commit only moves the channel's pointers. To publish main's latest commit
