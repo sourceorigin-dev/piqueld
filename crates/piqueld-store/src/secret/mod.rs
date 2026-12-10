@@ -70,7 +70,8 @@ pub enum SecretFailure {
     /// A store holds a bounded number of secrets and retained ciphertext,
     /// without evicting deployment pins.
     #[error(
-        "secret storage quota exceeded (100 secrets, 1000 versions or 100 MiB per environment or application store); delete unused secrets to free space"
+        "secret storage quota exceeded ({MAX_SECRETS} secrets, {MAX_SECRET_VERSIONS} versions or {mib} MiB per environment or application store); delete unused secrets to free space",
+        mib = MAX_SECRET_BYTES / (1024 * 1024)
     )]
     Quota,
     /// A secret changed after the caller inspected its metadata.
@@ -82,6 +83,13 @@ pub enum SecretFailure {
         actual: i64,
     },
 }
+
+/// The most secrets one store holds.
+const MAX_SECRETS: i64 = 100;
+/// The most available versions one store retains.
+const MAX_SECRET_VERSIONS: i64 = 1000;
+/// The most ciphertext bytes one store retains.
+const MAX_SECRET_BYTES: i64 = 100 * 1024 * 1024;
 
 /// What a secret check or event concerns: an application, whose store all
 /// its environments share, or one environment.
@@ -221,7 +229,7 @@ impl Store {
             .fetch_one(&mut *tx)
             .await
             .map_err(StoreError::database)?;
-            if count >= 100 {
+            if count >= MAX_SECRETS {
                 return Err(StoreError::Secret(SecretFailure::Quota));
             }
         }
@@ -658,12 +666,13 @@ impl Store {
         .await
         .map_err(StoreError::database)
     }
-    /// Enforces the per-store limits of 1000 available versions and 100 MiB
-    /// of ciphertext, given a store's current usage and the incoming value.
+    /// Enforces the per-store limits of [`MAX_SECRET_VERSIONS`] available
+    /// versions and [`MAX_SECRET_BYTES`] of ciphertext, given a store's
+    /// current usage and the incoming value.
     fn check_secret_quota(versions: i64, bytes: i64, incoming: usize) -> Result<(), StoreError> {
-        if versions >= 1000
+        if versions >= MAX_SECRET_VERSIONS
             || bytes + i64::try_from(incoming + 16).map_err(StoreError::invalid_input)?
-                > 100 * 1024 * 1024
+                > MAX_SECRET_BYTES
         {
             return Err(StoreError::Secret(SecretFailure::Quota));
         }

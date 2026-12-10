@@ -185,7 +185,7 @@ impl Store {
             .fetch_one(&mut *tx)
             .await
             .map_err(StoreError::database)?;
-            if count >= 100 {
+            if count >= super::MAX_SECRETS {
                 return Err(StoreError::Secret(SecretFailure::Quota));
             }
         }
