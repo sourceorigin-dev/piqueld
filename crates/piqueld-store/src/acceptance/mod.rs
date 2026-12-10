@@ -43,6 +43,29 @@ enum Checked {
     },
 }
 
+/// What a preview request did to its preview.
+#[derive(Clone, Copy)]
+enum PreviewRequest {
+    /// Created it and started its first deployment.
+    Created,
+    /// Started a deployment of the preview it found.
+    Deployed,
+    /// Found it with an operation, and changed nothing.
+    Found,
+}
+
+impl PreviewRequest {
+    /// A request that started a deployment, of the preview it `created` or
+    /// found.
+    fn deployed(created: bool) -> Self {
+        if created {
+            Self::Created
+        } else {
+            Self::Deployed
+        }
+    }
+}
+
 /// A mutation's outcome inside its transaction.
 pub(super) struct Accepted {
     /// Response returned to the caller and stored for replay.
@@ -596,13 +619,15 @@ impl Store {
                 let (preview, created) = self
                     .find_preview_on(tx, &application, &branch, slot.as_ref(), now)
                     .await?;
-                let (operation, deployed) =
-                    match Self::latest_operation_on(tx, preview.id()).await? {
-                        Some(operation) if !created => (operation, false),
-                        _ => (Self::deploy_preview_on(tx, &preview).await?, true),
-                    };
-                let accepted = Self::preview_accepted(preview, &operation, created, created);
-                Ok(accepted.changing(created || deployed))
+                let (operation, request) = match Self::latest_operation_on(tx, preview.id()).await?
+                {
+                    Some(operation) if !created => (operation, PreviewRequest::Found),
+                    _ => (
+                        Self::deploy_preview_on(tx, &preview).await?,
+                        PreviewRequest::deployed(created),
+                    ),
+                };
+                Ok(Self::preview_accepted(preview, &operation, request))
             }
             PreviewMutation::Local {
                 application,
@@ -622,7 +647,11 @@ impl Store {
                     return Err(StoreError::IdentityConflict);
                 }
                 let operation = Self::deploy_snapshot_on(tx, &preview, &snapshot).await?;
-                Ok(Self::preview_accepted(preview, &operation, created, true))
+                Ok(Self::preview_accepted(
+                    preview,
+                    &operation,
+                    PreviewRequest::deployed(created),
+                ))
             }
             PreviewMutation::Deploy { id } => {
                 let preview = Self::preview_on(tx, &id).await?;
@@ -665,22 +694,22 @@ impl Store {
         Ok((Self::preview_on(tx, &id).await?, created))
     }
 
-    /// Responds with `preview`, whether this request `created` it, and its
-    /// `operation`, waking the controller when it was `deployed` now.
+    /// Responds with `preview`, whether the `request` created it, and its
+    /// `operation`; a request that changed nothing wakes and records nothing.
     fn preview_accepted(
         preview: super::StoredEnvironment,
         operation: &Operation,
-        created: bool,
-        deployed: bool,
+        request: PreviewRequest,
     ) -> Accepted {
         let id = preview.id().clone();
+        let deployed = !matches!(request, PreviewRequest::Found);
         Accepted {
-            changed: true,
+            changed: deployed,
             wake: deployed,
             response: MutationResponse::Preview(Box::new(CreatedPreview {
                 preview: preview.environment,
                 operation: AcceptedOperation::from(operation),
-                created,
+                created: matches!(request, PreviewRequest::Created),
             })),
             environments: vec![id],
         }

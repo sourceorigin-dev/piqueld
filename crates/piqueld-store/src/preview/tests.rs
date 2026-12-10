@@ -661,3 +661,35 @@ async fn repeated_preview_requests_change_and_record_nothing() {
     repeat(delete()).await;
     assert_eq!(store.audit_actions().await.len(), 2);
 }
+
+/// Asking for an existing preview without an operation deploys it, and so
+/// wakes the controller.
+#[tokio::test]
+async fn requesting_a_preview_without_an_operation_deploys_it_and_wakes_the_controller() {
+    let (_temp, store) = Store::temporary().await;
+    let application = save(&store, false).await;
+    let created = create(&store, &application, "feat/login", None)
+        .await
+        .expect("create succeeds");
+    sqlx::query("DELETE FROM operations WHERE environment_id=?1")
+        .bind(created.preview.id.as_str())
+        .execute(&store.pool)
+        .await
+        .expect("execute succeeds");
+
+    let mutation = Mutation::Preview(PreviewMutation::Create {
+        application,
+        branch: GitBranch::parse("feat/login").expect("the git branch parses"),
+        slot: None,
+    });
+    let (MutationResponse::Preview(again), wake) = store
+        .accept(Daemon, mutation, None, false, None)
+        .await
+        .expect("accept succeeds")
+    else {
+        panic!("preview")
+    };
+    assert!(!again.created);
+    assert_ne!(again.operation.operation_id, created.operation.operation_id);
+    assert!(wake);
+}
