@@ -9857,7 +9857,10 @@ export interface components {
             /** @description One-shot jobs in declared execution order. */
             jobs?: components["schemas"]["ValidatedJob"][];
             manifest?: components["schemas"]["RepositoryManifest"] | (null);
-            /** @description Exact public HTTP routes. */
+            /**
+             * @description HTTP routes, each from an exact or wildcard hostname, public or private,
+             *     to a service's port or a redirect.
+             */
             routes?: components["schemas"]["ValidatedRoute"][];
             /** @description Secrets whose values piqueld generates once. */
             secrets?: components["schemas"]["SecretDeclaration"][];
