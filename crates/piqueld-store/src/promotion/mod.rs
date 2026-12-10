@@ -2,10 +2,7 @@
 //! builds or fetches. The release is pinned when the promotion is accepted,
 //! rendered for the environment from its own manifest, and compiled with its
 //! own images, so the prepared target is saved in the accepting transaction.
-use super::{
-    ApplicationState, EnvironmentId, Operation, OperationKind, Store, StoreError,
-    StoredEnvironment, decode_json, now_ms,
-};
+use super::{EnvironmentId, Operation, Store, StoreError, StoredEnvironment, decode_json, now_ms};
 use piqueld_core::EventKind;
 use piqueld_core::{
     EnvironmentKind, EnvironmentName, EnvironmentSource, InstanceId, NormalizedApplication,
@@ -471,8 +468,7 @@ impl Store {
         let release =
             Self::release_on(tx, &target.environment.application_id, &promotion.release).await?;
         let now = now_ms();
-        let operation = Self::start_operation(tx, target.id(), OperationKind::Refresh, now).await?;
-        Self::write_status(tx, target.id().as_str(), ApplicationState::Pending, now).await?;
+        let operation = Self::start_refresh_on(tx, target.id(), now).await?;
         let rendering = target.render_release(&release, operation.id.clone())?;
         let secrets =
             Self::secret_problems_on(tx, &target.environment, &rendering.application).await?;

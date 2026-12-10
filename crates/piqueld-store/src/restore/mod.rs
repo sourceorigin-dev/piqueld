@@ -8,8 +8,8 @@
 //! successful deployment, accepted by the controller in the transaction that
 //! fails the deployment whose rollout failed.
 use super::{
-    ApplicationState, EnvironmentId, Operation, OperationKind, OperationState, Store, StoreError,
-    StoredEnvironment, acceptance::Accepted, now_ms,
+    EnvironmentId, Operation, OperationState, Store, StoreError, StoredEnvironment,
+    acceptance::Accepted, now_ms,
 };
 use crate::{OperationFailure, Restore, decode_json};
 use piqueld_core::EventKind;
@@ -228,15 +228,7 @@ impl Store {
         }
         let mut target = Self::restorable_on(tx, environment.id(), deployment).await?;
         let now = now_ms();
-        let operation =
-            Self::start_operation(tx, environment.id(), OperationKind::Refresh, now).await?;
-        Self::write_status(
-            tx,
-            environment.id().as_str(),
-            ApplicationState::Pending,
-            now,
-        )
-        .await?;
+        let operation = Self::start_refresh_on(tx, environment.id(), now).await?;
         let row = sqlx::query!(
             "SELECT manifest_json,template_json FROM deployments WHERE id=?1",
             deployment

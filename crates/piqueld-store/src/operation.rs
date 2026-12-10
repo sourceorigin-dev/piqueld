@@ -495,6 +495,20 @@ impl Store {
         Ok(operation)
     }
 
+    /// Starts a refresh of `environment` within `tx` (see `start_operation`)
+    /// and marks it `pending`, both at `now`, without capturing its
+    /// deployment: for callers that record a deployment of their own. Returns
+    /// the started operation.
+    pub(super) async fn start_refresh_on(
+        tx: &mut SqliteConnection,
+        environment: &EnvironmentId,
+        now: i64,
+    ) -> Result<Operation, StoreError> {
+        let operation = Self::start_operation(tx, environment, OperationKind::Refresh, now).await?;
+        Self::write_status(tx, environment.as_str(), ApplicationState::Pending, now).await?;
+        Ok(operation)
+    }
+
     /// Starts a new operation for environment `app` within `tx`:
     /// 1. supersedes any requested or running operation, recording events and attempt snapshots;
     /// 2. inserts a `requested` operation at its application's current generation;
