@@ -488,9 +488,11 @@ impl ControllerHarness {
             .database_path
             .parent()
             .expect("the database has a directory");
-        self.sources = Arc::new(Sources::open(directory, Arc::clone(&self.store))
+        self.sources = Arc::new(
+            Sources::open(directory, Arc::clone(&self.store))
                 .await
-                .expect("the sources open"));
+                .expect("the sources open"),
+        );
         self.controller = self.new_controller();
     }
 

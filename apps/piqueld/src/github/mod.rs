@@ -261,7 +261,12 @@ impl Github {
         let Some(repository) = Repository::parse(url) else {
             return Ok(GitAccess::default());
         };
-        let Some(key) = self.store.github_app_key().await.map_err(GithubError::Key)? else {
+        let Some(key) = self
+            .store
+            .github_app_key()
+            .await
+            .map_err(GithubError::Key)?
+        else {
             return Ok(GitAccess::default());
         };
         let name = repository.key();
@@ -320,7 +325,9 @@ impl Github {
             )
             .await;
         let installation = match installation {
-            Err(GithubError::Refused { status, .. }) if status == reqwest::StatusCode::NOT_FOUND => {
+            Err(GithubError::Refused { status, .. })
+                if status == reqwest::StatusCode::NOT_FOUND =>
+            {
                 return Ok(None);
             }
             installation => installation?,
@@ -356,9 +363,10 @@ impl Github {
         );
         let private_key = openssl::pkey::PKey::private_key_from_pem(&key.private_key)
             .map_err(GithubError::Sign)?;
-        let signature = openssl::sign::Signer::new(openssl::hash::MessageDigest::sha256(), &private_key)
-            .and_then(|mut signer| signer.sign_oneshot_to_vec(signed.as_bytes()))
-            .map_err(GithubError::Sign)?;
+        let signature =
+            openssl::sign::Signer::new(openssl::hash::MessageDigest::sha256(), &private_key)
+                .and_then(|mut signer| signer.sign_oneshot_to_vec(signed.as_bytes()))
+                .map_err(GithubError::Sign)?;
         Ok(Zeroizing::new(format!("{signed}.{}", encode(&signature))))
     }
 

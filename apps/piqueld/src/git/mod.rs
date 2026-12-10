@@ -5,8 +5,8 @@
 mod error;
 pub(crate) mod snapshot;
 
-pub use error::{GitError, ModeError, SourcesError};
 use crate::github::GitAccess;
+pub use error::{GitError, ModeError, SourcesError};
 use piqueld_core::api::BranchState;
 use piqueld_core::manifest::{GitRepository, GitTransport, valid_repository_path};
 use piqueld_core::wait;

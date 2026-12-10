@@ -398,7 +398,11 @@ impl Staged {
         command.args(&arguments);
         let fetched = tokio::time::timeout(
             Self::FETCH_TIMEOUT,
-            LoggedCommand::output(&mut command, "fetch snapshot prerequisites", Self::OUTPUT_LIMIT),
+            LoggedCommand::output(
+                &mut command,
+                "fetch snapshot prerequisites",
+                Self::OUTPUT_LIMIT,
+            ),
         )
         .await;
         match fetched {
