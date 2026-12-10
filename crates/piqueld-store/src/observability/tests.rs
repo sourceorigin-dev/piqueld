@@ -1784,6 +1784,41 @@ async fn failed_operations_name_their_failure_not_an_earlier_retry() {
         (Some(Phase::Planning), Some("data"))
     );
 }
+/// Listing destinations reads one snapshot: a destination deleted between
+/// its reads is listed as it was, never without its categories and
+/// applications.
+#[tokio::test]
+async fn listed_destinations_keep_their_rules_through_a_concurrent_delete() {
+    let (_temp, store) = Store::temporary().await;
+    let op = application(&store).await;
+    let only = [application_of(&store, &op).await].into();
+    let settings = DestinationSettings {
+        applications: ApplicationSelection::Only(only),
+        ..settings()
+    };
+    let url = "https://example.com/private-token";
+    store.add_destination("test", url, settings.clone()).await;
+    let name = DestinationName::parse("test").expect("the destination name is valid");
+    let mut pause = store.pause_next_statement().await;
+    let mut listing = std::pin::pin!(store.notification_destinations());
+    tokio::select! {
+        biased;
+        () = pause.reached() => {}
+        result = &mut listing => panic!("the listing finished without pausing: {result:?}"),
+    }
+    store
+        .delete_notification_destination(Actor::Daemon, &name)
+        .await
+        .expect("the destination is deleted");
+    drop(pause);
+    let listed: Vec<_> = listing
+        .await
+        .expect("destinations are listed")
+        .into_iter()
+        .map(|destination| (destination.name, destination.settings))
+        .collect();
+    assert_eq!(listed, [(name, settings)]);
+}
 /// Requested notification changes commit with their audit record, which
 /// names the destination and what it now receives but never its URL: a
 /// failed append keeps the previous destination, its URL and the failed

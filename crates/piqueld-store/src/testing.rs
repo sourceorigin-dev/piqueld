@@ -14,6 +14,8 @@ use piqueld_core::{
 use sqlx::{SqlitePool, sqlite::SqlitePoolOptions};
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
+use tokio::sync::oneshot;
 
 /// Parses the application manifest named `name`, with `spec`, TOML following
 /// its metadata.
@@ -142,6 +144,26 @@ pub(super) fn audit_request(route: &str) -> crate::AuditRequest {
     }
 }
 
+/// A statement paused inside SQLite once it has begun reading, from
+/// [`Store::pause_next_statement`]. Dropping it resumes the statement.
+pub(super) struct PausedStatement {
+    /// Fires once the statement pauses.
+    paused: oneshot::Receiver<()>,
+    /// Held while the statement stays paused.
+    _resume: oneshot::Sender<()>,
+}
+
+impl PausedStatement {
+    /// Waits until the statement pauses.
+    ///
+    /// # Panics
+    /// If the pool closed every connection first, which it doesn't while
+    /// the test holds the store.
+    pub(super) async fn reached(&mut self) {
+        (&mut self.paused).await.expect("a statement pauses");
+    }
+}
+
 impl Store {
     /// Makes every audit append fail while `refused`, as a full disk would:
     /// a record at the highest possible ID leaves none for the next one.
@@ -164,6 +186,51 @@ impl Store {
             .fetch_all(&self.pool)
             .await
             .expect("fetch all succeeds")
+    }
+
+    /// Pauses the first statement on any pooled connection to reach SQLite's
+    /// progress check after eight instructions, counted across a cached
+    /// statement's runs, until the returned [`PausedStatement`] drops, so a
+    /// test can commit a write between two reads. A `BEGIN`, which sqlx
+    /// prepares fresh each time, never pauses.
+    ///
+    /// # Panics
+    /// If a connection can't be acquired or its schema read.
+    pub(super) async fn pause_next_statement(&self) -> PausedStatement {
+        let (reaching, paused) = oneshot::channel();
+        let (resume, resumed) = oneshot::channel::<()>();
+        let next = Arc::new(Mutex::new(Some((reaching, resumed))));
+        let mut connections = Vec::new();
+        for _ in 0..self.pool.options().get_max_connections() {
+            let mut connection = self.pool.acquire().await.expect("acquire succeeds");
+            sqlx::query("SELECT COUNT(*) FROM sqlite_schema")
+                .execute(&mut *connection)
+                .await
+                .expect("the schema is read before the pause, not inside it");
+            connections.push(connection);
+        }
+        for connection in &mut connections {
+            let next = Arc::clone(&next);
+            let mut handle = connection
+                .lock_handle()
+                .await
+                .expect("lock handle succeeds");
+            handle.set_progress_handler(8, move || {
+                let pause = next.lock().ok().and_then(|mut next| next.take());
+                if let Some((reaching, resumed)) = pause
+                    && reaching.send(()).is_ok()
+                {
+                    resumed
+                        .blocking_recv()
+                        .expect_err("the pause ends when it drops");
+                }
+                true
+            });
+        }
+        PausedStatement {
+            paused,
+            _resume: resume,
+        }
     }
 
     /// Opens a store in a new temporary directory, which must outlive it.

@@ -186,30 +186,31 @@ const MANAGE: Permission = Permission::Global(GlobalPermission::NotificationsMan
 
 impl Store {
     /// Lists every destination by name, without URLs, leaving out
-    /// categories this version does not know.
+    /// categories this version does not know, read in one snapshot.
     ///
     /// # Errors
     /// Returns storage errors.
     pub async fn notification_destinations(
         &self,
     ) -> Result<Vec<NotificationDestination>, StoreError> {
+        let mut tx = self.snapshot().await?;
         let rows = sqlx::query!(
             "SELECT id AS \"id!\",name,kind,enabled,all_applications,previews,created_at_ms,updated_at_ms
             FROM notification_destinations ORDER BY name"
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *tx)
         .await
         .map_err(StoreError::database)?;
         let categories = sqlx::query!(
             "SELECT destination_id,category,message FROM notification_destination_categories"
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *tx)
         .await
         .map_err(StoreError::database)?;
         let applications = sqlx::query!(
             "SELECT destination_id,application_id FROM notification_destination_applications"
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *tx)
         .await
         .map_err(StoreError::database)?;
         rows.into_iter()
