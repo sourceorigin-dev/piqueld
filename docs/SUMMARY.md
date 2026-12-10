@@ -83,3 +83,4 @@
 - [Dashboard](dev/architecture/dashboard.md)
 - [ADR 0001: SQLx SQLite persistence](dev/architecture/adr/0001-sqlx-sqlite.md)
 - [ADR 0002: Cargo builds the dashboard](dev/architecture/adr/0002-cargo-built-dashboard.md)
+- [ADR 0003: Stored integrations](dev/architecture/adr/0003-stored-integrations.md)
