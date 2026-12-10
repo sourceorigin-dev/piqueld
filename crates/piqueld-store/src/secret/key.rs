@@ -79,7 +79,12 @@ impl Store {
         let key = self
             .secret_key_path
             .try_exists()
-            .is_ok_and(|present| present)
+            .map_err(|source| {
+                StoreError::secret(SecretError::Io {
+                    action: "inspect the secret key",
+                    source,
+                })
+            })?
             .then_some(self.secret_key_path.as_path());
         let mut tx = self.snapshot().await?;
         Self::key_binding_on(&mut tx, key)

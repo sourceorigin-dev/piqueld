@@ -35,6 +35,7 @@ pub(super) fn GithubCard() -> impl IntoView {
         refresh.track();
         async move { Client::browser().github().await.user_error() }
     });
+    let organization = RwSignal::new(String::new());
     let query = use_query_map().get_untracked();
     let code = query.get("code").zip(query.get("state"));
     if code.is_some() || query.get("installation_id").is_some() {
@@ -86,7 +87,10 @@ pub(super) fn GithubCard() -> impl IntoView {
                             view! { <Connected app={app} manage={manage} outcome={outcome} refresh={refresh} /> }
                                 .into_any()
                         }
-                        None if manage.get() => view! { <Create outcome={outcome} /> }.into_any(),
+                        None if manage.get() => {
+                            view! { <Create organization={organization} outcome={outcome} /> }
+                                .into_any()
+                        }
                         None => view! { <p class="empty">"No GitHub App is connected."</p> }.into_any(),
                     },
                 )}
@@ -183,10 +187,11 @@ fn Connected(
 /// organization named.
 #[component]
 fn Create(
+    /// The organization typed, kept by the card across its refreshes.
+    organization: RwSignal<String>,
     /// Shows why GitHub's page couldn't be opened.
     outcome: Outcome,
 ) -> impl IntoView {
-    let organization = RwSignal::new(String::new());
     let create = move |_| {
         let name = organization.get_untracked();
         let name = name.trim();
