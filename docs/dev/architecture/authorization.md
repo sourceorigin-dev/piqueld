@@ -175,8 +175,12 @@ with, created with `Manage::CreateAgent` under the same checks as
 `Manage::CreateToken`. It is always limited, to `AgentGrants`:
 `Permission::for_agents` refuses `admin`, `apps:exec`, `secrets:write`, and
 every installation-wide permission except `apps:create` and `system:read`.
-So an agent never reaches secret values and never manages the installation,
-its accounts or its audit trail, whatever its account holds. It always
+So an agent never sets secret values, runs commands in containers, or
+manages the installation, its accounts or its audit trail, whatever its
+account holds. These limits don't contain code: an agent holding both
+`apps:write` and `apps:deploy` on an application deploys code of its
+choosing there, which can read that application's secrets, as
+[permissions](../../user/accounts/permissions.md) says of `developer`. It always
 expires, after at most `auth.max_agent_days` days; the `auth_credentials`
 table's CHECK refuses an agent row that is unlimited or never expires.
 

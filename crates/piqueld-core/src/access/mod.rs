@@ -211,9 +211,11 @@ impl Permission {
     }
 
     /// Whether an agent may hold this permission (see [`AgentGrants`]).
-    /// Agents never hold `admin`, permissions that reach secret values, or
+    /// Agents never hold `admin`, `apps:exec`, `secrets:write`, or
     /// installation-wide permissions beyond creating applications and
-    /// reading the daemon's status.
+    /// reading the daemon's status. An agent that may both write and deploy
+    /// an application still runs code of its choosing there, which reads
+    /// that application's secrets.
     #[must_use]
     pub const fn for_agents(self) -> bool {
         match self {
