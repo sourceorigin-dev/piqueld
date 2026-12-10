@@ -5,10 +5,12 @@
 
 mod builds;
 mod dashboard;
+mod dns;
 #[cfg(test)]
 mod fixtures;
 mod notifications;
 
 pub use builds::{BuildList, OutputChunks, build_arguments};
 pub use dashboard::{ApplicationRow, EnvironmentRow, PreviewLoad};
+pub use dns::DnsProviderDraft;
 pub use notifications::{DestinationDraft, Receives};

@@ -38,6 +38,47 @@ doesn't expire, or replace the keys before they do.
 
 ## Set it up
 
+Store the keys in piqueld, from the dashboard or `piquelctl`. piqueld
+encrypts them, and uses them at once, without a restart. Changing DNS
+providers needs the `settings:manage`
+[permission](../accounts/permissions.md#grants).
+
+1. In the dashboard, open **Settings** under System. In **DNS providers**,
+   select **Add provider**.
+2. Enter a **Name**, such as `ovh`.
+3. To let piqueld manage your routes' DNS records, check **Create, update and
+   delete routes' DNS records in its zones**. Check it before creating the
+   keys, so they get the rights it needs.
+4. Choose **OVH** as the **Provider**, and choose your account's region.
+5. Select **Create keys at OVH** to open the region's token creation page
+   with the rights above filled in, if you haven't created the keys yet.
+   Paste the **Application key**, **Application secret** and **Consumer
+   key**.
+6. Select **Save provider**. piqueld lists the keys' zones first, and refuses
+   keys OVH rejects, saying why.
+
+With `piquelctl`, pass the region and answer each prompt; nothing you type
+is shown:
+
+```console
+$ piquelctl dns provider set ovh --ovh ovh-eu --manage-records true
+Application key (hidden):
+Application secret (hidden):
+Consumer key (hidden):
+DNS provider: ovh: ovh, manages route records (changed at 2026-12-10 09:00:00Z)
+```
+
+`--application-key-file`, `--application-secret-file` and
+`--consumer-key-file` read the keys from files instead. Over the API, the
+same request is [`PUT /api/v1/system/dns/providers/{name}`](../reference/api.md).
+
+### In the configuration file
+
+The configuration file can list the provider instead. piqueld then uses
+only the providers it lists, and the dashboard and `piquelctl` can't change
+stored ones. To remove the credentials of an account you stored before, run
+`piquelctl dns provider delete NAME`.
+
 1. Save each value in its own file that only root can read, such as agenix or
    sops-nix secrets.
 
@@ -89,25 +130,6 @@ doesn't expire, or replace the keys before they do.
    sudo systemctl daemon-reload
    sudo systemctl restart piqueld
    ```
-
-Instead of steps 1 to 3, you can store the keys in piqueld, which encrypts
-them and uses them at once, without a restart. On the host, or anywhere you
-have `settings:manage`, pass the endpoint and answer each prompt:
-
-```console
-$ piquelctl dns provider set ovh --ovh ovh-eu --manage-records true
-Application key (hidden):
-Application secret (hidden):
-Consumer key (hidden):
-DNS provider: ovh: ovh, manages route records (changed at 2026-12-10 09:00:00Z)
-```
-
-piqueld lists the keys' zones before storing them, and refuses keys OVH
-rejects. `--application-key-file`, `--application-secret-file` and
-`--consumer-key-file` read the keys from files instead. Over the API, the
-same request is [`PUT /api/v1/system/dns/providers/{name}`](../reference/api.md).
-piqueld ignores stored accounts while the configuration file lists any
-`[[dns.providers]]`.
 
 ## Check that it works
 

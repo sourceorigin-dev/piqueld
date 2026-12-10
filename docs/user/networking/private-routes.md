@@ -36,7 +36,10 @@ so you can give it its own tags and access rules.
 2. Save the key in a file only root can read, such as an agenix or sops-nix
    secret. The node uses it only to join the tailnet the first time.
 
-3. Enable private routes in your configuration, with your DNS provider:
+3. Store your DNS provider in piqueld from the dashboard or `piquelctl`, as
+   [Cloudflare](cloudflare.md#set-it-up) or [OVH](ovh.md#set-it-up)
+   describes, or list it in the configuration file's `[[dns.providers]]`.
+   Then enable private routes in your configuration:
 
    ```nix
    services.piqueld.settings = {
@@ -46,16 +49,10 @@ so you can give it its own tags and access rules.
        hostname = "piqueld-apps";   # piqueld-apps.<tailnet>.ts.net
        auth_key_file = "/run/secrets/piqueld-apps-ts-auth-key";
      };
-     dns.providers = [
-       {
-         kind = "cloudflare";
-         api_token_file = "/run/secrets/cloudflare-dns-token";
-       }
-     ];
    };
    ```
 
-   In `/etc/piqueld/config.toml`, pass the files to the service with
+   In `/etc/piqueld/config.toml`, pass the file to the service with
    `LoadCredential=`, as for the
    [tailnet auth key](../getting-started/install.md#pass-files-to-the-daemon):
 
@@ -67,10 +64,6 @@ so you can give it its own tags and access rules.
    enabled = true
    hostname = "piqueld-apps"
    auth_key_file = "ts-apps-auth-key"
-
-   [[dns.providers]]
-   kind = "cloudflare"
-   api_token_file = "cloudflare-dns-token"
    ```
 
    `hostname` is the node's name on the tailnet: one DNS label, different

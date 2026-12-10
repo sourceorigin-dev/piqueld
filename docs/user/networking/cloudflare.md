@@ -34,6 +34,44 @@ list each permission.
 
 ### Set it up
 
+Store the token in piqueld, from the dashboard or `piquelctl`. piqueld
+encrypts it, and uses it at once, without a restart. Changing DNS providers
+needs the `settings:manage` [permission](../accounts/permissions.md#grants).
+
+1. In the dashboard, open **Settings** under System. In **DNS providers**,
+   select **Add provider**.
+2. Enter a **Name**, such as `cloudflare`.
+3. To let piqueld manage your routes' DNS records, check **Create, update and
+   delete routes' DNS records in its zones**.
+4. Keep **Cloudflare** as the **Provider**, and select **Create a token at
+   Cloudflare**. Cloudflare's token form opens with Zone Read and DNS Edit
+   filled in. Create the token, then paste it into **API token**.
+5. Select **Save provider**. piqueld lists the token's zones first, and
+   refuses a token Cloudflare rejects, saying why.
+
+![The Add DNS provider dialog: a name, the checkbox letting piqueld manage routes' DNS records, Cloudflare as the provider, a link to create the token at Cloudflare, and the API token field](../../images/networking/dns-provider.png)
+
+**DNS providers** then lists the account with its zones.
+
+With `piquelctl`, which asks for the token without showing it:
+
+```console
+$ piquelctl dns provider set cloudflare --cloudflare --manage-records true
+API token (hidden):
+DNS provider: cloudflare: cloudflare, manages route records (changed at 2026-12-10 09:00:00Z)
+```
+
+`--api-token-file PATH` reads the token from a file instead. Over the API,
+the same request is
+[`PUT /api/v1/system/dns/providers/{name}`](../reference/api.md).
+
+#### In the configuration file
+
+The configuration file can list the provider instead. piqueld then uses
+only the providers it lists, and the dashboard and `piquelctl` can't change
+stored ones. To remove the credentials of an account you stored before, run
+`piquelctl dns provider delete NAME`.
+
 1. Save the token in a file that only root can read, such as an agenix or
    sops-nix secret.
 
@@ -72,23 +110,6 @@ list each permission.
    sudo systemctl daemon-reload
    sudo systemctl restart piqueld
    ```
-
-Instead of steps 1 to 3, you can store the token in piqueld, which encrypts
-it and uses it at once, without a restart. On the host, or anywhere you have
-`settings:manage`:
-
-```console
-$ piquelctl dns provider set cloudflare --cloudflare --manage-records true
-API token (hidden):
-DNS provider: cloudflare: cloudflare, manages route records (changed at 2026-12-10 09:00:00Z)
-```
-
-piqueld lists the token's zones before storing it, and refuses a token
-Cloudflare rejects. `--api-token-file PATH` reads the token from a file
-instead. Over the API, the same request is
-[`PUT /api/v1/system/dns/providers/{name}`](../reference/api.md). piqueld
-ignores stored accounts while the configuration file lists any
-`[[dns.providers]]`.
 
 ### Check that it works
 

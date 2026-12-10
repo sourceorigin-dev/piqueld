@@ -80,6 +80,7 @@ pub(super) fn SettingsPage() -> impl IntoView {
                     }
                 }}
             />
+            <super::dns::DnsProviders />
         </div>
         <Show when={move || groups.with(|groups| !groups.is_empty())}>
             <div class="section-header">

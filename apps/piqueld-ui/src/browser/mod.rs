@@ -4,6 +4,7 @@ mod access;
 mod auth;
 mod builds;
 mod dashboard;
+mod dns;
 mod format;
 mod logs;
 mod management;

@@ -2,7 +2,8 @@
 //! history.
 use super::observability::{Outcome, Refresh, older_page};
 use super::ui::{
-    Icon, Modal, PageHeader, Tone, checkbox, empty, loaded, member_checkbox, text_field, when,
+    Icon, Modal, PageHeader, Tone, checkbox, draft_form, empty, loaded, member_checkbox,
+    text_field, when,
 };
 use super::{ClientErrorExt, UserError, access::can, confirm, dashboard_context};
 use crate::overview::{DestinationDraft, Receives};
@@ -258,48 +259,19 @@ fn Destinations(
     }
 }
 
-/// Declares `DestinationForm`, one signal per `DestinationDraft` field for
-/// the dialog's inputs to bind to, and its conversions from and to the draft.
-macro_rules! destination_form {
-    ($($field:ident: $type:ty),* $(,)?) => {
-        /// The fields of the `DestinationDraft` the dialog edits.
-        #[derive(Clone, Copy)]
-        struct DestinationForm {
-            $($field: RwSignal<$type>,)*
-        }
-
-        impl DestinationForm {
-            /// The form of a new destination.
-            fn new() -> Self {
-                let draft = DestinationDraft::new(None);
-                Self { $($field: RwSignal::new(draft.$field),)* }
-            }
-
-            /// Shows `destination`, or a new Discord destination's defaults.
-            fn load(self, destination: Option<&NotificationDestination>) {
-                let draft = DestinationDraft::new(destination);
-                $(self.$field.set(draft.$field);)*
-            }
-
-            /// The draft as currently edited.
-            fn draft(self) -> DestinationDraft {
-                DestinationDraft { $($field: self.$field.get_untracked(),)* }
-            }
-        }
-    };
-}
-
-destination_form! {
-    name: String,
-    existing: bool,
-    kind: DestinationKind,
-    url: String,
-    enabled: bool,
-    categories: BTreeSet<NotificationCategory>,
-    messages: BTreeMap<NotificationCategory, String>,
-    all_applications: bool,
-    applications: BTreeSet<ApplicationId>,
-    previews: bool,
+draft_form! {
+    DestinationForm(DestinationDraft from NotificationDestination) {
+        name: String,
+        existing: bool,
+        kind: DestinationKind,
+        url: String,
+        enabled: bool,
+        categories: BTreeSet<NotificationCategory>,
+        messages: BTreeMap<NotificationCategory, String>,
+        all_applications: bool,
+        applications: BTreeSet<ApplicationId>,
+        previews: bool,
+    }
 }
 
 impl DestinationForm {

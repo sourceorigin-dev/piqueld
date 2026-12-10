@@ -14,21 +14,47 @@ pages describe.
 
 ## Set it up
 
-1. Set [`manage_records`](../reference/configuration-settings.md#dnsprovidersmanage_records)
-   on the provider, and list your server's public addresses in
+1. Let the provider manage records. In the dashboard, open **Settings**
+   under System, select **Edit** on the provider in **DNS providers**, check
+   **Create, update and delete routes' DNS records in its zones**, and select
+   **Save provider**. Or, with `piquelctl` (replacing `NAME` with the
+   account's name, such as `cloudflare` or `ovh`):
+
+   ```console
+   piquelctl dns provider set NAME --manage-records true
+   ```
+
+   piqueld uses the change at once. If the configuration file lists the
+   providers, set
+   [`manage_records`](../reference/configuration-settings.md#dnsprovidersmanage_records)
+   on the provider there instead:
+
+   ```nix
+   services.piqueld.settings.dns.providers = [
+     {
+       kind = "cloudflare";
+       api_token_file = "/run/secrets/cloudflare-dns-token";
+       manage_records = true;
+     }
+   ];
+   ```
+
+   Or, in `config.toml`:
+
+   ```toml
+   [[dns.providers]]
+   kind = "cloudflare"
+   api_token_file = "cloudflare-dns-token"
+   manage_records = true
+   ```
+
+2. List your server's public addresses in
    [`public_addresses`](../reference/configuration-settings.md#ingresspublic_addresses):
 
    ```nix
-   services.piqueld.settings = {
-     ingress.enabled = true;
-     ingress.public_addresses = [ "203.0.113.10" "2001:db8::10" ];
-     dns.providers = [
-       {
-         kind = "cloudflare";
-         api_token_file = "/run/secrets/cloudflare-dns-token";
-         manage_records = true;
-       }
-     ];
+   services.piqueld.settings.ingress = {
+     enabled = true;
+     public_addresses = [ "203.0.113.10" "2001:db8::10" ];
    };
    ```
 
@@ -38,18 +64,14 @@ pages describe.
    [ingress]
    enabled = true
    public_addresses = ["203.0.113.10", "2001:db8::10"]
-
-   [[dns.providers]]
-   kind = "cloudflare"
-   api_token_file = "cloudflare-dns-token"
-   manage_records = true
    ```
 
    List an IPv6 address only if public IPv6 traffic actually reaches your
    server. With a [Cloudflare Tunnel](cloudflare.md#serve-public-routes-through-a-cloudflare-tunnel),
    `public_addresses` isn't used.
 
-2. Rebuild the system, or restart the daemon.
+3. Rebuild the system, or restart the daemon, which reads the configuration
+   file only when it starts.
 
 piqueld only manages records in the zones of providers that set
 `manage_records`. Other providers' zones stay yours to manage.
@@ -126,8 +148,11 @@ records**, or **Route DNS records are manual**. On the host, `piquelctl
 status` says the same:
 
 ```text
-DNS provider: cloudflare (healthy, manages route records): example.com
+DNS provider: cloudflare: cloudflare (healthy, manages route records): example.com
 ```
+
+A provider the configuration file lists has no name, so the line starts at
+its kind.
 
 Each change appears in the daemon's
 [events](../operations/history.md). A failed write
@@ -135,8 +160,9 @@ also records a `dns_records_failed` diagnostic.
 
 ## Turn it off
 
-Removing `manage_records` or `public_addresses` leaves the existing records in
-place. Disabling the gateway with `ingress.enabled = false` deletes the
+Unchecking the box, `piquelctl dns provider set NAME --manage-records false`,
+or removing `manage_records` or `public_addresses` leaves the existing records
+in place. Disabling the gateway with `ingress.enabled = false` deletes the
 records piqueld manages, once the gateway has stopped.
 
 ## Troubleshooting
