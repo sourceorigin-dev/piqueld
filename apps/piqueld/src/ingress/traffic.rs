@@ -120,7 +120,6 @@ impl Traffic {
         };
         let flush = async {
             let mut interval = wait::ticks(FLUSH_INTERVAL);
-            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             while cancellation
                 .run_until_cancelled(interval.tick())
                 .await
