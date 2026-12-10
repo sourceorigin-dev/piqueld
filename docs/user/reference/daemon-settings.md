@@ -160,13 +160,13 @@ Days events not tied to an application, such as those about shared infrastructur
 
 Type: integer. Default: `90`.
 
-Days each environment's deployment history is kept; `0` keeps it forever. A deployment is removed once it is older than this and beyond the newest `deployments_per_environment`, never while its environment still needs it.
+Days each environment's deployment history is kept; `0` keeps it forever. A deployment is removed once it is older than this and beyond the newest `deployments_per_environment`, never while its environment still needs it. Unless either setting is `0`, a preview keeps only its current, latest and latest successful deployments, and drops the others an hour after they finish.
 
 ### `retention.deployments_per_environment`
 
 Type: integer. Default: `50`.
 
-Deployments each environment keeps however old they are; `0` keeps every deployment, release and build record, as for `deployment_days`.
+Deployments each environment keeps however old they are, previews excepted; `0` keeps every deployment, release and build record, as for `deployment_days`.
 
 ### `retention.event_days`
 

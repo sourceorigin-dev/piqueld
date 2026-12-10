@@ -141,7 +141,7 @@
       "properties": {
         "max_bytes": {
           "default": 4294967296,
-          "description": "The most bytes all checkouts, history and working tree, may take at\nonce. A checkout waits until it fits beside the others, and one larger\nthan this, or a local snapshot that would be, is refused.",
+          "description": "The most bytes the finished checkouts held at once may take, history\nand working tree. Clones still downloading can take as much again. A\ncheckout waits until it fits beside the others, and one larger than\nthis, or a local snapshot that would be, is refused.",
           "format": "int64",
           "minimum": 1,
           "type": "integer"
@@ -540,14 +540,14 @@
         },
         "deployment_days": {
           "default": 90,
-          "description": "Days each environment's deployment history is kept; `0` keeps it\nforever. A deployment is removed once it is older than this and\nbeyond the newest `deployments_per_environment`, never while its\nenvironment still needs it.",
+          "description": "Days each environment's deployment history is kept; `0` keeps it\nforever. A deployment is removed once it is older than this and\nbeyond the newest `deployments_per_environment`, never while its\nenvironment still needs it. Unless either setting is `0`, a preview\nkeeps only its current, latest and latest successful deployments,\nand drops the others an hour after they finish.",
           "format": "int64",
           "minimum": 0,
           "type": "integer"
         },
         "deployments_per_environment": {
           "default": 50,
-          "description": "Deployments each environment keeps however old they are; `0` keeps\nevery deployment, release and build record, as for `deployment_days`.",
+          "description": "Deployments each environment keeps however old they are, previews\nexcepted; `0` keeps every deployment, release and build record, as\nfor `deployment_days`.",
           "format": "int32",
           "minimum": 0,
           "type": "integer"

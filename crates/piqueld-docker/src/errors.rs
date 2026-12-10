@@ -66,7 +66,8 @@ pub enum DockerError {
     /// The build machine could not be reached to build an image.
     #[error(transparent)]
     BuilderUnavailable(#[from] crate::builder::BuilderUnavailable),
-    /// The build registry did not delete an image.
+    /// The build registry could not list this installation's pushed images,
+    /// or did not delete one.
     #[error(transparent)]
     Registry(#[from] crate::registry::RegistryError),
     /// A Docker request failed while performing the described operation.

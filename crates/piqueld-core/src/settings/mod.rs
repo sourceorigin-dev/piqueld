@@ -317,10 +317,13 @@ settings! {
         /// Days each environment's deployment history is kept; `0` keeps it
         /// forever. A deployment is removed once it is older than this and
         /// beyond the newest `deployments_per_environment`, never while its
-        /// environment still needs it.
+        /// environment still needs it. Unless either setting is `0`, a preview
+        /// keeps only its current, latest and latest successful deployments,
+        /// and drops the others an hour after they finish.
         deployment_days("Deployment history (days)"): u64 = 90, keeps history;
-        /// Deployments each environment keeps however old they are; `0` keeps
-        /// every deployment, release and build record, as for `deployment_days`.
+        /// Deployments each environment keeps however old they are, previews
+        /// excepted; `0` keeps every deployment, release and build record, as
+        /// for `deployment_days`.
         deployments_per_environment("Deployments per environment"): u32 = 50, keeps history;
         /// Days application events are kept; `0` keeps them forever. Deleting an
         /// application also removes its events.

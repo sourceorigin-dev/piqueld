@@ -18,7 +18,8 @@ use std::{
     time::Duration,
 };
 
-/// Why the build registry did not delete an image.
+/// Why the build registry could not list this installation's pushed images,
+/// or did not delete one.
 #[derive(Debug, thiserror::Error)]
 pub enum RegistryError {
     /// The registry could not be reached.

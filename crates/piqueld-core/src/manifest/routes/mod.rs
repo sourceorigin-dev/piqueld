@@ -389,7 +389,7 @@ pub enum RouteTarget {
 struct RouteTargetFields {
     /// Service a route sends requests to.
     service: Option<ServiceName>,
-    /// Port on that service; the service's only port when absent.
+    /// Port on that service, required with it.
     port: Option<NonZeroU16>,
     /// Redirect a route answers with instead of a service.
     redirect: Option<ValidatedRedirect>,

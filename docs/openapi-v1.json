@@ -15786,7 +15786,7 @@
             ]
           },
           "routes": {
-            "description": "Exact public HTTP routes.",
+            "description": "HTTP routes, each from an exact or wildcard hostname, public or private,\nto a service's port or a redirect.",
             "items": {
               "$ref": "#/components/schemas/ValidatedRoute"
             },

@@ -240,7 +240,7 @@ impl Infrastructure {
     }
 
     /// Reads the last `tail` lines the container `name` wrote to stdout and
-    /// stderr, or only those between `between`'s Unix seconds, each
+    /// stderr, within `between`'s Unix seconds when given, each
     /// truncated to [`MAX_LOG_LINE_CHARS`]. Docker multiplexes both streams
     /// into frames:
     ///
