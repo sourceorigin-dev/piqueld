@@ -7,63 +7,36 @@ use std::fmt;
 
 use super::filters::Filter;
 
-/// A job in ci.yml.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Job {
-    /// The `checks` job: formatting, workflow lints, the dependency audit and unused dependencies.
-    Checks,
-    /// The `standard` job: the engineering standard's rules.
-    Standard,
-    /// The `rust (lint)` job: clippy, rustdoc, the generated-file check, the
-    /// boundaries and the stable strings.
-    RustLint,
-    /// The `rust (test)` job: unit and doc tests.
-    RustTest,
-    /// The `msrv` job: a check on the oldest supported Rust.
-    Msrv,
-    /// The `wasm-ui` job: the dashboard and client built for wasm32.
-    WasmUi,
-    /// The `docker-integration` job: the Docker integration tests.
-    DockerIntegration,
-    /// The `browser-playwright` job: the browser suite and the docs screenshots.
-    BrowserPlaywright,
-    /// The `cli (macOS)` job: the CLI's validation on macOS.
-    MacosCli,
-    /// The `docs` job: the documentation book.
-    Docs,
+named_enum! {
+    /// A job in ci.yml, named as GitHub shows it. Variants follow the order
+    /// ci.yml lists the jobs.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(super) enum Job {
+        /// The `checks` job: formatting, workflow lints, the dependency audit and unused dependencies.
+        Checks => "checks",
+        /// The `standard` job: the engineering standard's rules.
+        Standard => "standard",
+        /// The `rust (lint)` job: clippy, rustdoc, the generated-file check, the
+        /// boundaries and the stable strings.
+        RustLint => "rust (lint)",
+        /// The `rust (test)` job: unit and doc tests.
+        RustTest => "rust (test)",
+        /// The `msrv` job: a check on the oldest supported Rust.
+        Msrv => "msrv",
+        /// The `wasm-ui` job: the dashboard and client built for wasm32.
+        WasmUi => "wasm-ui",
+        /// The `docker-integration` job: the Docker integration tests.
+        DockerIntegration => "docker-integration",
+        /// The `browser-playwright` job: the browser suite and the docs screenshots.
+        BrowserPlaywright => "browser-playwright",
+        /// The `cli (macOS)` job: the CLI's validation on macOS.
+        MacosCli => "cli (macOS)",
+        /// The `docs` job: the documentation book.
+        Docs => "docs",
+    }
 }
 
 impl Job {
-    /// Every job, in the order ci.yml lists them.
-    pub(super) const ALL: [Self; 10] = [
-        Self::Checks,
-        Self::Standard,
-        Self::RustLint,
-        Self::RustTest,
-        Self::Msrv,
-        Self::WasmUi,
-        Self::DockerIntegration,
-        Self::BrowserPlaywright,
-        Self::MacosCli,
-        Self::Docs,
-    ];
-
-    /// Its name, as GitHub shows it.
-    pub(super) fn name(self) -> &'static str {
-        match self {
-            Self::Checks => "checks",
-            Self::Standard => "standard",
-            Self::RustLint => "rust (lint)",
-            Self::RustTest => "rust (test)",
-            Self::Msrv => "msrv",
-            Self::WasmUi => "wasm-ui",
-            Self::DockerIntegration => "docker-integration",
-            Self::BrowserPlaywright => "browser-playwright",
-            Self::MacosCli => "cli (macOS)",
-            Self::Docs => "docs",
-        }
-    }
-
     /// What starts the job on a pull request.
     pub(super) fn trigger(self) -> Trigger {
         Trigger::AnyOf(match self {
