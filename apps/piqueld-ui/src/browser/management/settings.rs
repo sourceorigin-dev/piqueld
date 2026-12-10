@@ -1,4 +1,5 @@
 //! Saved configuration forms and service editors.
+use super::super::access::can;
 use super::super::confirm;
 use super::super::ui::{
     FormModal, Icon, Modal, Tone, add_button, empty, remove_button, row_detail, text_field,
@@ -11,7 +12,7 @@ use leptos_router::components::A;
 use piqueld_client::{
     ApplicationManifest, Client, FileSource, GitRepository, Mount, RepositoryManifest, Rollout,
     Service, ServiceSecurity, Source, Typed, Volume,
-    access::AppPermission,
+    access::{AppPermission, GlobalPermission, Permission},
     edit::{ApplicationEdit, ServiceEdit, ServiceGeneral, ServiceProcess},
     sync::RepositorySync,
 };
@@ -184,11 +185,7 @@ pub(super) fn RepositorySettings() -> impl IntoView {
                     {draft.actions(save, move || other_edits() || undeployable())}
                 </fieldset>
                 <Show when={move || saved_sync() == Some(RepositorySync::Webhook)}>
-                    <p class="hint">
-                        "The GitHub App reports this repository's pushes once it is connected in "
-                        <A href="/dashboard/settings">"Settings"</A>
-                        " and installed on the repository."
-                    </p>
+                    <GithubWebhookStatus />
                 </Show>
                 <Show when={move || saved_sync().is_some_and(|sync| !sync.is_off())}>
                     <SyncCheck />
@@ -253,9 +250,9 @@ fn sync_fields(form: RwSignal<RepositoryDraft>) -> impl IntoView {
                     });
                 }}
             >
-                <option value="off">"Off: deploy only when asked"</option>
-                <option value="poll">"Poll: check the branches on an interval"</option>
-                <option value="webhook">"Webhook: when the GitHub App reports a push"</option>
+                <option value="off">"Off"</option>
+                <option value="poll">"Poll"</option>
+                <option value="webhook">"GitHub App webhook"</option>
             </select>
         </label>
         <Show when={polling}>
@@ -281,6 +278,95 @@ fn sync_fields(form: RwSignal<RepositoryDraft>) -> impl IntoView {
                 />
             </label>
         </Show>
+    }
+}
+
+/// Inline GitHub App status bar shown while an application deploys on push
+/// through webhooks: reports whether an app is connected and receiving pushes
+/// when the caller holds `system:read`, with direct links to choose
+/// repositories and manage the connection in Settings.
+#[component]
+fn GithubWebhookStatus() -> impl IntoView {
+    let readable = can(Permission::Global(GlobalPermission::SystemRead));
+    let status = LocalResource::new(move || {
+        let readable = readable.get();
+        async move {
+            if readable {
+                Client::browser().github().await.ok()
+            } else {
+                None
+            }
+        }
+    });
+    let settings_link = |label: &'static str| {
+        view! {
+            <A attr:class="btn btn-sm" href="/dashboard/settings">
+                {label}
+            </A>
+        }
+    };
+    move || match status.get().flatten() {
+        Some(github) => match github.app {
+            Some(app) if app.webhook => view! {
+                <div class="integration-inline">
+                    <div class="integration-inline-info">
+                        {Icon::GitHub.view()}
+                        <strong>"GitHub App"</strong>
+                        {Tone::Ok.badge("Active")}
+                        <code>{app.slug.clone()}</code>
+                    </div>
+                    <div class="btn-group">
+                        <a class="btn btn-sm" href={app.install_url()}>
+                            "Choose repositories"
+                        </a>
+                        {settings_link("Settings")}
+                    </div>
+                </div>
+            }
+            .into_any(),
+            Some(app) => view! {
+                <div class="integration-inline">
+                    <div class="integration-inline-info">
+                        {Icon::GitHub.view()}
+                        <strong>"GitHub App"</strong>
+                        {Tone::Warn.badge("No webhook")}
+                        <span class="muted">
+                            {format!(
+                                "{} was created without a webhook hostname.",
+                                app.slug
+                            )}
+                        </span>
+                    </div>
+                    {settings_link("Settings")}
+                </div>
+            }
+            .into_any(),
+            None => view! {
+                <div class="integration-inline">
+                    <div class="integration-inline-info">
+                        {Icon::GitHub.view()}
+                        <strong>"GitHub App"</strong>
+                        {Tone::Warn.badge("Not connected")}
+                        <span class="muted">"Connect GitHub to deploy on push."</span>
+                    </div>
+                    {settings_link("Connect in Settings")}
+                </div>
+            }
+            .into_any(),
+        },
+        None => view! {
+            <div class="integration-inline">
+                <div class="integration-inline-info">
+                    {Icon::GitHub.view()}
+                    <strong>"GitHub App"</strong>
+                    <span class="muted">
+                        "Delivers pushes once connected and installed on this repository."
+                    </span>
+                </div>
+                {settings_link("Settings")}
+            </div>
+        }
+        .into_any(),
     }
 }
 

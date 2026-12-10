@@ -63,12 +63,15 @@ test('shipping applications', async ({ page, daemon, cli, passkeys, gitHost }) =
   await shoot(page, 'applications/repository-connect', card(page, 'Repository manifest'));
   await saveChanges(page);
   await piquelctl.run(['app', 'deploy', 'blog', '--yes']);
+  await rewrite(page, '/api/v1/github', data => {
+    data.app = { id: 1048576, slug: 'piqueld-a1b2c3d4', name: 'piqueld-a1b2c3d4', owner: 'example', organization: true, webhook: true, connected_at_ms: Date.now() - 3 * 60_000 };
+  });
   await application(page, 'blog', 'Settings');
   const sync = page.getByRole('combobox', { name: 'Deploy on push', exact: true });
   await sync.selectOption('webhook');
   await saveChanges(page);
   const repository = card(page, 'Repository manifest');
-  await expect(repository.getByRole('link', { name: 'Settings', exact: true })).toBeVisible();
+  await expect(repository.getByRole('link', { name: 'Choose repositories', exact: true })).toBeVisible();
   await shoot(page, 'applications/repository-webhook', repository);
   await sync.selectOption('poll');
   await page.getByLabel('Poll interval (seconds)', { exact: true }).fill('120');

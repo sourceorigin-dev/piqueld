@@ -64,8 +64,8 @@ which it accepts the GitHub App's webhooks, and nothing else.
 5. Make the application deploy on push with the webhook:
 
    - In the dashboard, open the application's **Settings** tab. Under
-     **Repository manifest**, set **Deploy on push** to **Webhook: when the
-     GitHub App reports a push**, then select **Save changes**.
+     **Repository manifest**, set **Deploy on push** to **GitHub App webhook**,
+     then select **Save changes**.
    - With `piquelctl`, use
      [`app repository sync`](../reference/cli-commands.md#piquelctl-app-repository-sync):
 

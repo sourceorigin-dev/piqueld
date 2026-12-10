@@ -318,11 +318,11 @@ applications that read the repository by that URL.
    [connecting GitHub](github.md#check-that-it-works). Install it on the
    repository with **Choose repositories** if it isn't yet.
 
-2. On the application's **Settings** tab, set **Deploy on push** to **Webhook:
-   when the GitHub App reports a push**, and select **Save changes**. The
-   card then links to **Settings**, where the app is connected.
+2. On the application's **Settings** tab, set **Deploy on push** to **GitHub
+   App webhook**, and select **Save changes**. The card shows the connected
+   GitHub App with links to **Choose repositories** and **Settings**.
 
-   ![The Settings tab of blog: Deploy on push is set to Webhook, and the Repository manifest card notes that the GitHub App reports this repository's pushes once it is connected in Settings and installed on the repository](../../images/applications/repository-webhook.png)
+   ![The Settings tab of blog: Deploy on push is set to GitHub App webhook, and the Repository manifest card shows the active GitHub App piqueld-a1b2c3d4 with links to Choose repositories and Settings](../../images/applications/repository-webhook.png)
 
 3. Opt the environment in on its **Settings** tab, if you haven't yet, as in
    [deploying every push](#in-the-dashboard-1).
