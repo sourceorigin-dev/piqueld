@@ -27,6 +27,10 @@ const PROTECTED_RESOURCE_MCP_PATH: &str = "/.well-known/oauth-protected-resource
 /// Most requests the public MCP hostname serves at once; more get 503.
 const MCP_HOST_CONCURRENCY: usize = 32;
 
+/// Longest a request to the public MCP hostname may take, its body
+/// included; a slower one gets 408, so slow clients can't hold every slot.
+const MCP_HOST_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(1);
+
 /// Every route the public MCP hostname serves, by method and path. The
 /// daemon's MCP socket has no other route.
 const MCP_HOST_ROUTES: [(MethodFilter, &str); 3] = [
@@ -152,7 +156,8 @@ impl ApiState {
     /// public MCP `hostname` to. It has [`MCP_HOST_ROUTES`] alone, each
     /// handed to the API without the dashboard, addressed only as
     /// `hostname`; any other path gets 404, and another method 405. It
-    /// serves at most [`MCP_HOST_CONCURRENCY`] requests at once, and takes
+    /// serves at most [`MCP_HOST_CONCURRENCY`] requests at once, each within
+    /// [`MCP_HOST_TIMEOUT`], body included, and takes
     /// each client's address from `X-Forwarded-For` (see
     /// [`gateway_router`]). Tool calls go through the whole API.
     pub fn mcp_router(self, auth: impl Authenticator, hostname: &Hostname) -> Router {
@@ -165,6 +170,6 @@ impl ApiState {
                 router.route(path, on_service(method, api.clone()))
             })
             .fallback(|| async { super::ui::not_found() });
-        Slots::new(MCP_HOST_CONCURRENCY).limit(gateway_router(router))
+        Slots::new(MCP_HOST_CONCURRENCY, MCP_HOST_TIMEOUT).limit(gateway_router(router))
     }
 }

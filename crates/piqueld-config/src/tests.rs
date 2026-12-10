@@ -223,6 +223,9 @@ fn the_dashboard_hostname_needs_private_ingress_and_becomes_the_public_url() {
             .into(),
         "[ingress]\nwebhook_hostname = 'hooks.example.com'\nmcp_hostname = 'hooks.example.com'"
             .into(),
+        "[auth]\npublic_url = 'https://piqueld.example.com'\n\
+         [ingress]\nmcp_hostname = 'piqueld.example.com'"
+            .into(),
     ] {
         assert!(
             DaemonConfig::from_toml(&document).is_err(),

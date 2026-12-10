@@ -10,9 +10,8 @@ use crate::github::WEBHOOK_PATH;
 use axum::{
     Router,
     body::Bytes,
-    extract::{DefaultBodyLimit, Request, State},
+    extract::{DefaultBodyLimit, State},
     http::{HeaderMap, StatusCode},
-    middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::post,
 };
@@ -30,13 +29,8 @@ impl ApiState {
         let router = Router::new()
             .route(WEBHOOK_PATH, post(receive))
             .layer(DefaultBodyLimit::max(WEBHOOK_BODY_LIMIT))
-            .layer(middleware::from_fn(|request: Request, next: Next| async {
-                tokio::time::timeout(TIMEOUT, next.run(request))
-                    .await
-                    .unwrap_or_else(|_| StatusCode::REQUEST_TIMEOUT.into_response())
-            }))
             .with_state(self);
-        Slots::new(CONCURRENCY).limit(router)
+        Slots::new(CONCURRENCY, TIMEOUT).limit(router)
     }
 }
 

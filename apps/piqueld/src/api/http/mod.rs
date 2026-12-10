@@ -200,26 +200,37 @@ pub fn gateway_router(router: Router) -> Router {
     ))
 }
 
-/// A cap on the requests a router serves at once.
-struct Slots(Arc<tokio::sync::Semaphore>);
+/// A cap on the requests a router serves at once, and on how long each
+/// takes, its body included.
+struct Slots {
+    /// One permit per request served at once.
+    permits: Arc<tokio::sync::Semaphore>,
+    /// The longest a request may take.
+    timeout: std::time::Duration,
+}
 
 impl Slots {
-    /// A cap of `count` requests.
-    fn new(count: usize) -> Self {
-        Self(Arc::new(tokio::sync::Semaphore::new(count)))
+    /// A cap of `count` requests, each taking at most `timeout`.
+    fn new(count: usize, timeout: std::time::Duration) -> Self {
+        Self {
+            permits: Arc::new(tokio::sync::Semaphore::new(count)),
+            timeout,
+        }
     }
 
     /// `router`, answering 503 to a request that arrives while every slot
-    /// is taken.
+    /// is taken, and 408 to one that takes longer than the timeout.
     fn limit(self, router: Router) -> Router {
-        let slots = self.0;
+        let Self { permits, timeout } = self;
         router.layer(middleware::from_fn(move |request: Request, next: Next| {
-            let slots = Arc::clone(&slots);
+            let permits = Arc::clone(&permits);
             async move {
-                let Ok(_slot) = slots.try_acquire() else {
+                let Ok(_slot) = permits.try_acquire() else {
                     return StatusCode::SERVICE_UNAVAILABLE.into_response();
                 };
-                next.run(request).await
+                tokio::time::timeout(timeout, next.run(request))
+                    .await
+                    .unwrap_or_else(|_| StatusCode::REQUEST_TIMEOUT.into_response())
             }
         }))
     }

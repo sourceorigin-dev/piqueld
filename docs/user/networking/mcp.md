@@ -17,8 +17,9 @@ in, and nothing else.
 - A hostname for MCP alone, such as `mcp.example.com`. Applications can't
   route it or any name below it, so don't pick your website's domain: with
   `mcp.example.com`, `example.com` and its other subdomains stay available.
-  It must differ from the [webhook hostname](webhooks.md) and the
-  [dashboard hostname](private-routes.md#serve-the-dashboard-on-your-own-domain).
+  It must differ from the [webhook hostname](webhooks.md), the
+  [dashboard hostname](private-routes.md#serve-the-dashboard-on-your-own-domain)
+  and your website's own, `auth.public_url`.
 
 ## Set it up
 
@@ -88,7 +89,9 @@ On the MCP hostname, piqueld serves only these paths:
 
 Any other path gets a 404, and any method but `POST` for the endpoint and
 `GET` for the documents gets a 405. Request bodies over 2 MiB are refused, as
-on the API. Beyond 32 requests at once, piqueld answers 503 until one ends. Plain HTTP requests are redirected to HTTPS. Through a tunnel, Cloudflare
+on the API. Beyond 32 requests at once, piqueld answers 503 until one ends,
+and a request that takes over a minute, sending its body included, gets 408.
+Plain HTTP requests are redirected to HTTPS. Through a tunnel, Cloudflare
 redirects them once **Always Use HTTPS** is on.
 
 Your website's origin, `auth.public_url`, serves the same documents, naming

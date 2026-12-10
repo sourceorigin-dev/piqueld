@@ -276,6 +276,14 @@ impl DaemonConfig {
         }
         self.tailscale.validate()?;
         self.ingress.validate()?;
+        let website = (self.auth.public_url.as_deref())
+            .and_then(|url| url::Url::parse(url).ok())
+            .and_then(|url| url.host_str().map(str::to_owned));
+        ConfigError::require(
+            (self.ingress.mcp_hostname.as_ref())
+                .is_none_or(|mcp| website.as_deref() != Some(mcp.to_string().as_str())),
+            "ingress.mcp_hostname must differ from auth.public_url's host",
+        )?;
         ConfigError::require(
             !self.tailscale.enabled
                 || !self.ingress.private.enabled
@@ -472,8 +480,8 @@ pub struct IngressConfig {
     /// endpoint and its OAuth discovery and sign-in endpoints, and nothing
     /// else, so that MCP clients on the internet, such as claude.ai, can
     /// reach it, while `ingress.enabled` is set. No application may route it
-    /// or its subdomains. Must differ from `ingress.webhook_hostname` and
-    /// `ingress.private.dashboard_hostname`.
+    /// or its subdomains. Must differ from `ingress.webhook_hostname`,
+    /// `ingress.private.dashboard_hostname` and `auth.public_url`'s host.
     #[serde(default)]
     pub mcp_hostname: Option<piqueld_core::manifest::Hostname>,
 }

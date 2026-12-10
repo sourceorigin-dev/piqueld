@@ -329,7 +329,7 @@
             },
             {
               "$ref": "#/definitions/Hostname",
-              "description": "A public hostname, such as `mcp.example.com`, that serves the MCP\nendpoint and its OAuth discovery and sign-in endpoints, and nothing\nelse, so that MCP clients on the internet, such as claude.ai, can\nreach it, while `ingress.enabled` is set. No application may route it\nor its subdomains. Must differ from `ingress.webhook_hostname` and\n`ingress.private.dashboard_hostname`."
+              "description": "A public hostname, such as `mcp.example.com`, that serves the MCP\nendpoint and its OAuth discovery and sign-in endpoints, and nothing\nelse, so that MCP clients on the internet, such as claude.ai, can\nreach it, while `ingress.enabled` is set. No application may route it\nor its subdomains. Must differ from `ingress.webhook_hostname`,\n`ingress.private.dashboard_hostname` and `auth.public_url`'s host."
             }
           ]
         },

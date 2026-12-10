@@ -319,10 +319,10 @@ daemon's user, which the gateway runs as: the three below, and
   method; any other path gets 404, and another method 405. Each route
   hands its request to the API router without the dashboard, trusting only
   `ingress.mcp_hostname` as `Host`, through which tool calls also go. The
-  socket serves at most 32 requests at once, like `webhooks.sock`'s cap of
-  16, and answers more with 503. The public or tunnel listener forwards the
-  routes' paths, `MCP_HOST_PATHS`, of
-  `https://<mcp_hostname>` to it, with Caddy's `request_body` limit at the
+  socket serves at most 32 requests at once, each within a minute, body
+  included, like `webhooks.sock`'s 16 within 10 seconds (`Slots`): more get
+  503, and a slower one 408. The public or tunnel listener forwards the
+  routes' paths, `MCP_HOST_PATHS`, of `https://<mcp_hostname>` to it, with Caddy's `request_body` limit at the
   API's own, setting `X-Forwarded-For` to `{http.vars.client_ip}`, which
   the socket's router trusts like the dashboard's. The daemon binds it
   whenever `ingress.mcp_hostname` is set, even with ingress disabled.
