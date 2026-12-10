@@ -101,7 +101,8 @@ Next, [deploy your first application](first-app.md).
 
 ## Troubleshooting
 
-- **`piquelctl setup` says setup is done.** An account exists already. If nobody can sign in with it any more, see
+- **`piquelctl setup` says setup is done.** An account exists already. If
+  nobody can sign in with it any more, see
   [recovering administrator access](../accounts/recovery.md#no-administrator-can-sign-in).
 - **The browser won't create or use the passkey.** Passkeys need HTTPS, or
   `localhost`, and only work at the address they were created on: the one you

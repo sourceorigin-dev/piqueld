@@ -60,7 +60,8 @@ starts it:
   dashboard or `piquelctl`, as root.
 - It runs `piquelctl setup`, which prints the link that
   [creates your account](first-account.md), with the `ssh` command that
-  forwards the dashboard's port to open it from another computer.
+  forwards the dashboard's port to open it from another computer. On a host
+  that is set up already, it says so instead.
 
 The steps that need root run with `sudo`, which asks for your password, and
 the script prints each of their commands before it runs it.

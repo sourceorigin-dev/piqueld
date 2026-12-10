@@ -223,21 +223,29 @@ wait_for_daemon() {
     as_root "$prefix/piquelctl" status
 }
 
-# Prints the link that sets piqueld up, then what else to do, with
-# piquelctl run as the user can run it.
+# Prints the link that sets piqueld up, or that it is set up already, then
+# what else to do, with piquelctl run as the user can run it.
 next_steps() {
     piquelctl=piquelctl
     # The full path: some distributions leave /usr/local/bin off sudo's PATH.
     [ -n "$sudo" ] && [ "$member" = 0 ] && piquelctl="sudo $prefix/piquelctl"
+    # Releases up to 0.1.0 call the command setup-link.
+    setup=setup
+    "$prefix/piquelctl" setup --help >/dev/null 2>&1 || setup='setup-link'
     say
-    say "piqueld $version is running. Open this link to set it up and create your account:"
-    say
-    as_root "$prefix/piquelctl" setup ||
-        say "piquelctl couldn't print the link; run \`$piquelctl setup\` to try again."
-    say
+    if $sudo "$prefix/piquelctl" --json "$setup" 2>/dev/null | grep -q '"state":"done"'; then
+        say "piqueld $version is running, and set up already."
+    else
+        say "piqueld $version is running. Open this link to set it up and create your account:"
+        say
+        as_root "$prefix/piquelctl" "$setup" ||
+            say "piquelctl couldn't print the link; run \`$piquelctl $setup\` to try again."
+        say
+        say "Print the link again with \`$piquelctl $setup\`."
+    fi
     [ "$join" = 0 ] ||
         say "Log out and back in, so that your membership of the piqueld group applies."
-    say "Print the link again with \`$piquelctl setup\`, and check the installation with \`$piquelctl doctor\`."
+    say "Check the installation with \`$piquelctl doctor\`."
 }
 
 main() {

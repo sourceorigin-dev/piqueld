@@ -356,56 +356,32 @@ enum Setup {
     Open {
         /// The one-time setup link.
         url: String,
-        /// The loopback port `url` is on, which a browser on another computer
-        /// reaches only through an SSH port forward.
-        #[serde(skip)]
-        forward: Option<u16>,
     },
     /// The first account exists.
     Done,
 }
 
 impl Setup {
-    /// Setup opened by `url`, with the port to forward when it is on this
-    /// host's loopback interface.
-    fn open(url: String) -> Self {
-        let forward = url
-            .split('#')
-            .next()
-            .and_then(|url| url.parse::<http::Uri>().ok())
-            .filter(|uri| {
-                uri.host().is_some_and(|host| {
-                    host == "localhost"
-                        || host.ends_with(".localhost")
-                        || host == "127.0.0.1"
-                        || host == "[::1]"
+    /// The port to forward over SSH to open `url` from another computer:
+    /// its port when its host is this machine's `localhost`, else `None`.
+    fn forward_port(url: &str) -> Option<u16> {
+        let uri = url.parse::<http::Uri>().ok()?;
+        piqueld_core::auth::is_localhost(uri.host()?).then(|| {
+            uri.port_u16()
+                .unwrap_or(if uri.scheme_str() == Some("https") {
+                    443
+                } else {
+                    80
                 })
-            })
-            .map(|uri| {
-                uri.port_u16()
-                    .unwrap_or(if uri.scheme_str() == Some("https") {
-                        443
-                    } else {
-                        80
-                    })
-            });
-        Self::Open { url, forward }
+        })
     }
 }
 
 report!(once Setup, self, out, {
     match self {
-        Self::Open { url, forward } => {
-            out.line(url)?;
-            if let Some(port) = forward {
-                out.line(format_args!(
-                    "To open it from another computer, forward the port first: ssh -L {port}:localhost:{port} <this host>"
-                ))?;
-            }
-            Ok(())
-        }
+        Self::Open { url } => out.line(url),
         Self::Done => out.line(
-            "Setup is done: the first account exists. Sign a browser in with `piquelctl sign-in-link`, or this CLI with `piquelctl login`.",
+            "Setup is done: the first account exists. Sign in to the dashboard with your passkey, or sign this CLI in with `piquelctl login`.",
         ),
     }
 });
@@ -447,7 +423,14 @@ impl Cli {
             }
             Err(error) => return Err(error.into()),
         };
-        console.emit(&Setup::open(link.url.clone()))?;
+        console.emit(&Setup::Open {
+            url: link.url.clone(),
+        })?;
+        if let Some(port) = Setup::forward_port(&link.url) {
+            console.info(format_args!(
+                "To open it from another computer, forward its port first: ssh -L {port}:localhost:{port} <host>"
+            ))?;
+        }
         if open {
             let opener = if cfg!(target_os = "macos") {
                 "open"
@@ -873,11 +856,19 @@ mod tests {
     }
 
     #[test]
-    fn setup_links_on_loopback_name_the_port_to_forward() {
-        let forwards = |url: &str, port| matches!(Setup::open(url.into()), Setup::Open { forward, .. } if forward == port);
-        assert!(forwards("http://localhost:8443/setup#token=x", Some(8443)));
-        assert!(forwards("http://127.0.0.1/setup", Some(80)));
-        assert!(forwards("https://[::1]/setup", Some(443)));
-        assert!(forwards("https://piqueld.example.ts.net/setup", None));
+    fn setup_links_on_localhost_name_the_port_to_forward() {
+        for (url, port) in [
+            ("http://localhost:7845/dashboard/auth#invite=x", Some(7845)),
+            (
+                "http://dev.localhost:7886/dashboard/auth#invite=x",
+                Some(7886),
+            ),
+            (
+                "https://piqueld.example.ts.net/dashboard/auth#invite=x",
+                None,
+            ),
+        ] {
+            assert_eq!(Setup::forward_port(url), port, "{url}");
+        }
     }
 }
