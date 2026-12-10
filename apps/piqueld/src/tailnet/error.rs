@@ -68,7 +68,7 @@ pub enum TailnetError {
         state: String,
     },
     /// The logged-in node has no `MagicDNS` name.
-    #[error("logged-in tailnet node reported no DNS name")]
+    #[error("logged-in tailnet node reported no DNS name; enable MagicDNS for the tailnet")]
     NoDnsName,
     /// The `LocalAPI` refused the HTTPS certificate.
     #[error(
@@ -79,7 +79,7 @@ pub enum TailnetError {
     #[error("invalid {}", .0.part())]
     InvalidCertificate(#[source] LeafError),
     /// The loopback listener the HTTPS port forwards to could not be bound.
-    #[error("failed to bind the tailnet forwarding listener")]
+    #[error("failed to bind the tailnet forwarding listener: {0}")]
     BindForwarder(#[source] io::Error),
     /// The loopback listener has no local address.
     #[error(transparent)]
@@ -142,7 +142,7 @@ pub enum TailnetError {
         port: u16,
     },
     /// The state directory could not be prepared.
-    #[error("failed to prepare tailnet state {}", dir.display())]
+    #[error("failed to prepare tailnet state {}: {source}", dir.display())]
     PrepareState {
         /// The state directory.
         dir: PathBuf,
@@ -157,10 +157,10 @@ pub enum TailnetError {
     #[error("tailscaled exited during login: {0}")]
     ExitedDuringLogin(ExitStatus),
     /// The stale `tailscaled` socket could not be removed.
-    #[error("failed to remove the stale tailscaled socket")]
+    #[error("failed to remove the stale tailscaled socket: {0}")]
     RemoveStaleSocket(#[source] io::Error),
     /// `tailscaled` could not be started.
-    #[error("failed to start tailscaled")]
+    #[error("failed to start tailscaled: {0}")]
     Start(#[source] io::Error),
     /// The `tailscaled` child has no piped standard error.
     #[error("capture tailscaled logs")]
@@ -185,4 +185,7 @@ pub enum TailnetError {
     /// `tailscaled` exited while the node was serving.
     #[error("tailscaled exited unexpectedly ({0})")]
     Exited(ExitStatus),
+    /// The task supervising the node panicked.
+    #[error("the tailnet node's supervisor failed")]
+    Supervisor(#[source] tokio::task::JoinError),
 }

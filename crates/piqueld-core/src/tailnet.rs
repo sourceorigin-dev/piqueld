@@ -104,6 +104,72 @@ impl TailnetPeer {
     }
 }
 
+/// A tailnet node's state: `tailscaled`'s `BackendState`, from
+/// `ipn/backend.go`, or [`Self::Failed`] when piqueld couldn't run the node.
+/// It reads from a string and writes and displays as `tailscaled` spells it,
+/// the variant's name.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(from = "String", into = "String")]
+pub enum BackendState {
+    /// The backend has not started yet.
+    #[default]
+    NoState,
+    /// Another user of the machine runs the node.
+    InUseOtherUser,
+    /// Waiting for a login.
+    NeedsLogin,
+    /// Logged in, waiting for an admin to approve the node.
+    NeedsMachineAuth,
+    /// Logged in and disconnected.
+    Stopped,
+    /// Logged in and connecting.
+    Starting,
+    /// Logged in and connected.
+    Running,
+    /// piqueld couldn't start the node; the status's message says why.
+    Failed,
+    /// A state a later `tailscaled` added, as it spelled it.
+    Unknown(String),
+}
+
+impl From<String> for BackendState {
+    fn from(state: String) -> Self {
+        match state.as_str() {
+            "NoState" => Self::NoState,
+            "InUseOtherUser" => Self::InUseOtherUser,
+            "NeedsLogin" => Self::NeedsLogin,
+            "NeedsMachineAuth" => Self::NeedsMachineAuth,
+            "Stopped" => Self::Stopped,
+            "Starting" => Self::Starting,
+            "Running" => Self::Running,
+            "Failed" => Self::Failed,
+            _ => Self::Unknown(state),
+        }
+    }
+}
+
+impl From<BackendState> for String {
+    fn from(state: BackendState) -> Self {
+        state.to_string()
+    }
+}
+
+impl std::fmt::Display for BackendState {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoState
+            | Self::InUseOtherUser
+            | Self::NeedsLogin
+            | Self::NeedsMachineAuth
+            | Self::Stopped
+            | Self::Starting
+            | Self::Running
+            | Self::Failed => write!(formatter, "{self:?}"),
+            Self::Unknown(state) => formatter.write_str(state),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -128,6 +194,24 @@ mod tests {
         assert_eq!(runner.describe(), "tag:ci,tag:prod on runner");
         for invalid in ["alice", "tag:", "tag:c i", "a b@example.com", ""] {
             assert!(TailnetBinding::parse(invalid).is_err(), "{invalid}");
+        }
+    }
+
+    /// A state `tailscaled` names reads as its variant, and one a later
+    /// `tailscaled` adds keeps its spelling; each writes and displays as sent.
+    #[test]
+    fn backend_states_read_and_display_as_tailscaled_spells_them() {
+        for (sent, state) in [
+            ("NeedsMachineAuth", BackendState::NeedsMachineAuth),
+            ("Running", BackendState::Running),
+            ("Failed", BackendState::Failed),
+            ("Hibernating", BackendState::Unknown("Hibernating".into())),
+        ] {
+            let read: BackendState =
+                serde_json::from_value(serde_json::Value::from(sent)).expect("the state reads");
+            assert_eq!(read, state);
+            assert_eq!(read.to_string(), sent);
+            assert_eq!(serde_json::to_value(&read).expect("the state writes"), sent);
         }
     }
 }

@@ -12,7 +12,7 @@
 
 use crate::unix_http::{UnixHttp, UnixHttpError};
 use hyper::Method;
-use piqueld_core::tailnet::TailnetPeer;
+use piqueld_core::tailnet::{BackendState, TailnetPeer};
 use serde::{Deserialize, de::DeserializeOwned};
 use std::{
     collections::BTreeMap,
@@ -125,60 +125,6 @@ impl LocalApi {
     pub async fn serve_config(&self) -> Result<ServeConfig, LocalApiError> {
         let config: Option<ServeConfig> = self.get("serve-config", "serve config").await?;
         Ok(config.unwrap_or_default())
-    }
-}
-
-/// A `tailscaled` node's state, as `BackendState` reports it, from
-/// `ipn/backend.go`. It reads from a string and displays as `tailscaled`
-/// spells it, the variant's name.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
-#[serde(from = "String")]
-pub enum BackendState {
-    /// The backend has not started yet.
-    NoState,
-    /// Another user of the machine runs the node.
-    InUseOtherUser,
-    /// Waiting for a login.
-    NeedsLogin,
-    /// Logged in, waiting for an admin to approve the node.
-    NeedsMachineAuth,
-    /// Logged in and disconnected.
-    Stopped,
-    /// Logged in and connecting.
-    Starting,
-    /// Logged in and connected.
-    Running,
-    /// A state a later `tailscaled` added, as it spelled it.
-    Unknown(String),
-}
-
-impl From<String> for BackendState {
-    fn from(state: String) -> Self {
-        match state.as_str() {
-            "NoState" => Self::NoState,
-            "InUseOtherUser" => Self::InUseOtherUser,
-            "NeedsLogin" => Self::NeedsLogin,
-            "NeedsMachineAuth" => Self::NeedsMachineAuth,
-            "Stopped" => Self::Stopped,
-            "Starting" => Self::Starting,
-            "Running" => Self::Running,
-            _ => Self::Unknown(state),
-        }
-    }
-}
-
-impl std::fmt::Display for BackendState {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::NoState
-            | Self::InUseOtherUser
-            | Self::NeedsLogin
-            | Self::NeedsMachineAuth
-            | Self::Stopped
-            | Self::Starting
-            | Self::Running => write!(formatter, "{self:?}"),
-            Self::Unknown(state) => formatter.write_str(state),
-        }
     }
 }
 

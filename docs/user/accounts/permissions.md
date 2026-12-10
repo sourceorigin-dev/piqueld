@@ -118,12 +118,12 @@ These permissions always apply to the whole installation.
 | Permission | Allows |
 | --- | --- |
 | `apps:create` | Creating applications; see [who may create applications](#who-may-create-applications) |
-| `system:read` | Reading the daemon's configuration, installation checks, resources, every [volume](../applications/volumes-and-files.md#what-happens-to-volume-data), history and diagnostics, notification destinations and deliveries, DNS providers and certificates, and [updates](../operations/updates.md) |
+| `system:read` | Reading the daemon's configuration, installation checks, resources, every [volume](../applications/volumes-and-files.md#what-happens-to-volume-data), history and diagnostics, notification destinations and deliveries, DNS providers and certificates, piqueld's [tailnet node](../reference/configuration.md#tailnet-node), and [updates](../operations/updates.md) |
 | `system:operate` | Recovering from a [lost secret key](../reference/configuration.md#recovering-from-a-lost-key), retrying notification deliveries, checking DNS providers, checking for, installing and rolling back updates, [restoring a database backup](../operations/updates.md#restore-a-backup), which discards every change since, and [attaching](../applications/volumes-and-files.md#attach-a-detached-volume) and [deleting](../applications/volumes-and-files.md#delete-a-detached-volume) detached volumes, which also needs `apps:write` to attach one |
 | `accounts:manage` | Managing other accounts and invitations; see [who may manage accounts](#who-may-manage-accounts) |
 | `audit:read` | Reading every account's [audit trail](../operations/audit.md), and verifying its integrity. Everyone reads their own |
 | `telemetry:grant` | Granting and revoking an environment's [telemetry](#telemetry) |
-| `settings:manage` | Changing and resetting [daemon settings](../operations/settings.md), such as how long history and the audit trail are kept, adding, changing and removing stored [DNS providers](../reference/configuration.md#dns-providers), and connecting and disconnecting the [GitHub App](../applications/github.md). Granting it needs a recent passkey sign-in |
+| `settings:manage` | Changing and resetting [daemon settings](../operations/settings.md), such as how long history and the audit trail are kept, adding, changing and removing stored [DNS providers](../reference/configuration.md#dns-providers), connecting, renaming and disconnecting piqueld's [tailnet node](../reference/configuration.md#tailnet-node), and connecting and disconnecting the [GitHub App](../applications/github.md). Granting it needs a recent passkey sign-in |
 | `notifications:manage` | Creating, changing, testing and deleting [notification destinations](../operations/notifications.md). A destination can select any application, so this reveals every application's notifications |
 
 Every signed-in account may read the daemon's status and readiness, and the

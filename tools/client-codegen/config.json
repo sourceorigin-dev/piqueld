@@ -171,6 +171,16 @@
       "rustType": "piqueld_core::api::DnsProviderRequest"
     },
     {
+      "schema": "Envelope_TailnetStatus",
+      "name": "EnvelopeTailnetStatus",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::TailnetStatus>"
+    },
+    {
+      "schema": "TailnetNodeRequest",
+      "name": "TailnetNodeRequest",
+      "rustType": "piqueld_core::api::TailnetNodeRequest"
+    },
+    {
       "schema": "Envelope_BuilderCheck",
       "name": "EnvelopeBuilderCheck",
       "rustType": "piqueld_core::api::Envelope<piqueld_core::api::BuilderCheck>"

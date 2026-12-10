@@ -598,3 +598,69 @@ async fn delivery_retries_need_system_operate_and_name_refusals() {
     let missing = "/api/v1/notifications/deliveries/missing/retry";
     assert_eq!(f.router.status(&operator, "POST", missing).await, 404);
 }
+
+/// The tailnet node's login URL enrolls piqueld in whoever opens it's tailnet,
+/// so only `settings:manage` receives it; `system:read` and unprivileged
+/// callers never see it in `/system/tailnet`, `/system/status`, or `/system/checks`.
+#[tokio::test]
+async fn tailnet_login_url_is_only_returned_with_settings_manage() {
+    let f = GrantFixture::new().await;
+    let database = database(&f.temp);
+    let manager = seed_account(&database, "manager", &[("settings:manage", None)]).await;
+    let reader = seed_account(&database, "reader", &[("system:read", None)]).await;
+    let notifier = seed_account(&database, "notifier", &[("notifications:manage", None)]).await;
+    let login_url = "https://login.tailscale.com/a/secret-auth-token";
+    let (_tx, rx) = tokio::sync::watch::channel(piqueld_core::api::TailnetStatus {
+        enabled: true,
+        state: piqueld_core::tailnet::BackendState::NeedsLogin,
+        login_url: Some(login_url.into()),
+        message: "Waiting for a Tailscale login".into(),
+        ..Default::default()
+    });
+    let router = f
+        .state
+        .with_configuration(&DaemonConfig::default())
+        .with_tailnet(piqueld::tailnet::TailnetControl::pinned(rx))
+        .api_router(f.auth);
+
+    assert_eq!(
+        router
+            .status(&notifier, "GET", "/api/v1/system/tailnet")
+            .await,
+        403
+    );
+    let (status, body) = router
+        .call(
+            &notifier,
+            "GET",
+            "/api/v1/system/status",
+            serde_json::Value::Null,
+        )
+        .await;
+    assert_eq!(status, 200);
+    assert!(body["data"]["tailscale"]["login_url"].is_null(), "{body}");
+    assert!(!body.to_string().contains(login_url), "{body}");
+
+    for uri in [
+        "/api/v1/system/tailnet",
+        "/api/v1/system/status",
+        "/api/v1/system/checks",
+    ] {
+        let (status, body) = router
+            .call(&reader, "GET", uri, serde_json::Value::Null)
+            .await;
+        assert_eq!(status, 200, "{uri}");
+        assert!(!body.to_string().contains(login_url), "{uri}: {body}");
+    }
+
+    let (status, body) = router
+        .call(
+            &manager,
+            "GET",
+            "/api/v1/system/tailnet",
+            serde_json::Value::Null,
+        )
+        .await;
+    assert_eq!(status, 200);
+    assert_eq!(body["data"]["login_url"], login_url);
+}

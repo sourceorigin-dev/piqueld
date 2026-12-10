@@ -47,6 +47,7 @@ mod operations;
 mod previews;
 mod secrets;
 mod system;
+mod tailnet;
 mod traffic;
 mod ui;
 mod volumes;
@@ -314,6 +315,8 @@ pub(crate) fn documented_router() -> OpenApiRouter<ApiState> {
         .routes(granted!(Global(SystemOperate) => system::refresh_dns))
         .routes(authenticated!(dns::providers))
         .routes(granted!(Global(SettingsManage) => dns::put_provider, dns::delete_provider))
+        .routes(authenticated!(tailnet::status))
+        .routes(granted!(Global(SettingsManage) => tailnet::connect, tailnet::disconnect))
         .routes(granted!(Global(SystemOperate) => system::check_builder))
         .routes(granted!(Global(SystemRead) => system::updates))
         .routes(granted!(Global(SystemOperate) => system::check_for_updates))

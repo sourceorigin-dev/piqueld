@@ -26,10 +26,11 @@ use super::{Ingress, TAILSCALE_IMAGE, gateway::TMPFS};
 use super::{IngressError, Result};
 use crate::tailnet::ProxyListener;
 use piqueld_config::directories::PrivateFile;
-use piqueld_config::tailscale::{BackendState, LocalApi};
+use piqueld_config::tailscale::LocalApi;
 use piqueld_config::{Credential, PrivateIngressConfig};
 use piqueld_core::Phase;
 use piqueld_core::api::PrivateIngressStatus;
+use piqueld_core::tailnet::BackendState;
 use serde_json::{Value, json};
 use std::{
     net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4},

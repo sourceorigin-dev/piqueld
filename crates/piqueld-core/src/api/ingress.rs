@@ -4,7 +4,9 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::EnvironmentId;
+pub use crate::names::{TailnetHostname, TailnetHostnameError};
 use crate::names::{compared_as_string, string_enum};
+pub use crate::tailnet::BackendState;
 
 /// Managed gateway health, per listener, and route diagnostics.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -140,20 +142,45 @@ string_enum! {
 /// Login and certificate state of the daemon's own tailnet node.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct TailnetStatus {
-    /// Effective read-only daemon setting.
+    /// The node is connected, or connecting.
     pub enabled: bool,
+    /// Who sets the node: nobody, the API, or the configuration file's
+    /// `[tailscale]`, which the API can't change.
+    #[serde(default)]
+    pub source: super::SettingSource,
+    /// The name the API connected the node as, which a rename or a retry
+    /// starts from; `None` without one, or when the configuration file sets
+    /// the node.
+    #[serde(default)]
+    pub hostname: Option<TailnetHostname>,
+    /// The URL that logs the node in, while it waits for a login.
+    #[serde(default)]
+    pub login_url: Option<String>,
     /// The node is logged in and serves an unexpired certificate.
     pub healthy: bool,
-    /// Tailscale backend state, such as `Running` or `NeedsLogin`.
-    pub state: String,
+    /// Tailscale backend state, such as `Running` or `NeedsLogin`, or
+    /// `Failed` when piqueld couldn't start the node.
+    #[schema(value_type = String)]
+    pub state: BackendState,
     /// The node's fully qualified `MagicDNS` name.
     pub dns_name: Option<String>,
+    /// The node's HTTPS origin, including a non-443 port, once it runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
     /// Expiry of the served HTTPS certificate.
     pub certificate_expires_at_ms: Option<i64>,
     /// Whether `auth.public_url` is the node's HTTPS origin.
     pub public_url_matches: bool,
     /// Safe diagnostic, with detailed causes in daemon logs.
     pub message: String,
+}
+
+/// What `PUT /api/v1/system/tailnet` takes: the name piqueld's tailnet node
+/// joins the tailnet as.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct TailnetNodeRequest {
+    /// The node's name, which becomes `<hostname>.<tailnet>.ts.net`.
+    pub hostname: TailnetHostname,
 }
 
 /// The DNS providers piqueld uses, from the configuration file or stored in

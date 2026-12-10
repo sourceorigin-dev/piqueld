@@ -27,9 +27,9 @@ const BACKGROUND: [(&str, &str); 17] = [
 
 /// Write routes outside the typed application edits whose changes append
 /// their record in the transaction committing them: acceptance, secrets,
-/// notifications, daemon settings, DNS providers, the GitHub App, volumes,
-/// accounts and sign-ins.
-const COMMITTED: [(&str, &str); 48] = [
+/// notifications, daemon settings, DNS providers, the tailnet node, the
+/// GitHub App, volumes, accounts and sign-ins.
+const COMMITTED: [(&str, &str); 50] = [
     ("POST", "/api/v1/applications"),
     ("POST", "/api/v1/applications/apply"),
     ("DELETE", "/api/v1/applications/{id}"),
@@ -69,6 +69,8 @@ const COMMITTED: [(&str, &str); 48] = [
     ("POST", "/api/v1/system/secrets/recover-key"),
     ("PUT", "/api/v1/system/dns/providers/{name}"),
     ("DELETE", "/api/v1/system/dns/providers/{name}"),
+    ("PUT", "/api/v1/system/tailnet"),
+    ("DELETE", "/api/v1/system/tailnet"),
     ("PUT", "/api/v1/system/settings/{key}"),
     ("DELETE", "/api/v1/system/settings/{key}"),
     ("DELETE", "/api/v1/volumes/{volume}"),

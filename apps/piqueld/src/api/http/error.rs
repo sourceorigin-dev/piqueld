@@ -80,6 +80,18 @@ impl ApiError {
         self
     }
 
+    /// Logs an unexpected failure and returns a 500 error with `code` and
+    /// `message`.
+    fn internal(
+        error: &(impl std::error::Error + 'static),
+        log_message: &str,
+        code: ApiErrorCode,
+        message: impl Into<String>,
+    ) -> Self {
+        log_error!(ERROR, *error, "{log_message}");
+        Self::new(StatusCode::INTERNAL_SERVER_ERROR, code, message)
+    }
+
     /// Logs storage failures that indicate a server-side fault. Expected client
     /// errors (conflicts, not found, validation) are deliberately not logged.
     fn log_storage_error(error: &StoreError) {
@@ -706,14 +718,12 @@ impl From<ApplicationError> for ApiError {
                 ApiErrorCode::ConfigurationUnavailable,
                 "Effective host configuration is unavailable",
             ),
-            ApplicationError::ManifestSerialization(error) => {
-                log_error!(ERROR, error, "serialize saved manifest");
-                Self::new(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    ApiErrorCode::ManifestSerializationFailed,
-                    "Could not render saved configuration",
-                )
-            }
+            ApplicationError::ManifestSerialization(error) => Self::internal(
+                &error,
+                "serialize saved manifest",
+                ApiErrorCode::ManifestSerializationFailed,
+                "Could not render saved configuration",
+            ),
             ApplicationError::Store(error) => error.into(),
             ApplicationError::Github(error) => error.into(),
             ApplicationError::Runtime(error) => error.into(),
@@ -752,27 +762,29 @@ impl From<ApplicationError> for ApiError {
                     piqueld_core::ErrorChain::chain(&error)
                 ),
             ),
-            error @ ApplicationError::DnsProviderChange(_) => {
-                log_error!(ERROR, error, "DNS provider change failed");
-                Self::new(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    ApiErrorCode::DnsProviderChangeFailed,
-                    "the DNS provider change stopped before it finished; see the daemon's log",
-                )
-            }
+            error @ ApplicationError::DnsProviderChange(_) => Self::internal(
+                &error,
+                "DNS provider change failed",
+                ApiErrorCode::DnsProviderChangeFailed,
+                "the DNS provider change stopped before it finished; see the daemon's log",
+            ),
+            error @ ApplicationError::TailnetChange(_) => Self::internal(
+                &error,
+                "tailnet change failed",
+                ApiErrorCode::TailnetChangeFailed,
+                "the tailnet change stopped before it finished; see the daemon's log",
+            ),
             ApplicationError::UpdateRunning => Self::new(
                 StatusCode::CONFLICT,
                 ApiErrorCode::UpdateRunning,
                 "an update or rollback is running; wait for it to finish",
             ),
-            error @ ApplicationError::UpdateFile { .. } => {
-                log_error!(ERROR, error, "couldn't ask the updater");
-                Self::new(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    ApiErrorCode::UpdateRequestFailed,
-                    "couldn't ask the updater; see the daemon's log",
-                )
-            }
+            error @ ApplicationError::UpdateFile { .. } => Self::internal(
+                &error,
+                "couldn't ask the updater",
+                ApiErrorCode::UpdateRequestFailed,
+                "couldn't ask the updater; see the daemon's log",
+            ),
         }
     }
 }

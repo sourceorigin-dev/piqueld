@@ -578,6 +578,7 @@
           "dns_provider_credential_empty",
           "dns_provider_check_failed",
           "dns_provider_change_failed",
+          "tailnet_change_failed",
           "integration_pinned",
           "github_app_connected",
           "github_flow_unknown",
@@ -7526,6 +7527,92 @@
               "api_version",
               "daemon_version",
               "instance_id"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_TailnetStatus": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "Login and certificate state of the daemon's own tailnet node.",
+            "properties": {
+              "certificate_expires_at_ms": {
+                "description": "Expiry of the served HTTPS certificate.",
+                "format": "int64",
+                "nullable": true,
+                "type": "integer"
+              },
+              "dns_name": {
+                "description": "The node's fully qualified `MagicDNS` name.",
+                "nullable": true,
+                "type": "string"
+              },
+              "enabled": {
+                "description": "The node is connected, or connecting.",
+                "type": "boolean"
+              },
+              "healthy": {
+                "description": "The node is logged in and serves an unexpired certificate.",
+                "type": "boolean"
+              },
+              "hostname": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/TailnetHostname"
+                      }
+                    ],
+                    "description": "The name the API connected the node as, which a rename or a retry\nstarts from; `None` without one, or when the configuration file sets\nthe node."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              },
+              "login_url": {
+                "description": "The URL that logs the node in, while it waits for a login.",
+                "nullable": true,
+                "type": "string"
+              },
+              "message": {
+                "description": "Safe diagnostic, with detailed causes in daemon logs.",
+                "type": "string"
+              },
+              "public_url_matches": {
+                "description": "Whether `auth.public_url` is the node's HTTPS origin.",
+                "type": "boolean"
+              },
+              "source": {
+                "$ref": "#/components/schemas/SettingSource",
+                "description": "Who sets the node: nobody, the API, or the configuration file's\n`[tailscale]`, which the API can't change."
+              },
+              "state": {
+                "description": "Tailscale backend state, such as `Running` or `NeedsLogin`, or\n`Failed` when piqueld couldn't start the node.",
+                "type": "string"
+              },
+              "url": {
+                "description": "The node's HTTPS origin, including a non-443 port, once it runs.",
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "enabled",
+              "healthy",
+              "state",
+              "public_url_matches",
+              "message"
             ],
             "type": "object"
           }
@@ -14776,6 +14863,23 @@
         "example": "tag:ci",
         "type": "string"
       },
+      "TailnetHostname": {
+        "description": "The name piqueld's tailnet node takes, such as `piqueld`, which\nbecomes `<name>.<tailnet>.ts.net`.",
+        "type": "string"
+      },
+      "TailnetNodeRequest": {
+        "description": "What `PUT /api/v1/system/tailnet` takes: the name piqueld's tailnet node\njoins the tailnet as.",
+        "properties": {
+          "hostname": {
+            "$ref": "#/components/schemas/TailnetHostname",
+            "description": "The node's name, which becomes `<hostname>.<tailnet>.ts.net`."
+          }
+        },
+        "required": [
+          "hostname"
+        ],
+        "type": "object"
+      },
       "TailnetStatus": {
         "description": "Login and certificate state of the daemon's own tailnet node.",
         "properties": {
@@ -14791,12 +14895,36 @@
             "type": "string"
           },
           "enabled": {
-            "description": "Effective read-only daemon setting.",
+            "description": "The node is connected, or connecting.",
             "type": "boolean"
           },
           "healthy": {
             "description": "The node is logged in and serves an unexpired certificate.",
             "type": "boolean"
+          },
+          "hostname": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/TailnetHostname"
+                  }
+                ],
+                "description": "The name the API connected the node as, which a rename or a retry\nstarts from; `None` without one, or when the configuration file sets\nthe node."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
+          "login_url": {
+            "description": "The URL that logs the node in, while it waits for a login.",
+            "nullable": true,
+            "type": "string"
           },
           "message": {
             "description": "Safe diagnostic, with detailed causes in daemon logs.",
@@ -14806,8 +14934,17 @@
             "description": "Whether `auth.public_url` is the node's HTTPS origin.",
             "type": "boolean"
           },
+          "source": {
+            "$ref": "#/components/schemas/SettingSource",
+            "description": "Who sets the node: nobody, the API, or the configuration file's\n`[tailscale]`, which the API can't change."
+          },
           "state": {
-            "description": "Tailscale backend state, such as `Running` or `NeedsLogin`.",
+            "description": "Tailscale backend state, such as `Running` or `NeedsLogin`, or\n`Failed` when piqueld couldn't start the node.",
+            "type": "string"
+          },
+          "url": {
+            "description": "The node's HTTPS origin, including a non-443 port, once it runs.",
+            "nullable": true,
             "type": "string"
           }
         },
@@ -36623,6 +36760,192 @@
         },
         "summary": "Get daemon status",
         "x-piqueld-access": "authenticated"
+      }
+    },
+    "/api/v1/system/tailnet": {
+      "delete": {
+        "description": "Its login stays in the data directory, so connecting it again needs no\nnew login. Fails with 404 when it isn't connected, and 409\n`integration_pinned` while the configuration file sets `[tailscale]`.",
+        "operationId": "disconnectTailnet",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TailnetStatus"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Disconnects piqueld's tailnet node and stops it.",
+        "x-piqueld-access": "settings:manage"
+      },
+      "get": {
+        "description": "Needs `system:read` or `settings:manage`. `source` is `configured` while\nthe configuration file's `[tailscale]` sets the node, which then can't be\nconnected or disconnected here.",
+        "operationId": "tailnet",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TailnetStatus"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Reports piqueld's tailnet node: whether it is connected, the URL that\nlogs it in while it waits for one (`settings:manage` only), and its\naddress once it runs.",
+        "x-piqueld-access": "authenticated"
+      },
+      "put": {
+        "description": "The node starts in the background: poll `GET /api/v1/system/tailnet`\nfor the URL that logs it in, then for its address. Connecting again\nretries a node that failed. Fails with 409 `integration_pinned` while\nthe configuration file sets `[tailscale]`.",
+        "operationId": "connectTailnet",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TailnetNodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TailnetStatus"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Connects piqueld's tailnet node as `hostname`, or renames it.",
+        "x-piqueld-access": "settings:manage"
       }
     },
     "/api/v1/system/updates": {

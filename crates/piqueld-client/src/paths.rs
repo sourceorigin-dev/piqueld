@@ -186,6 +186,12 @@ pub fn connect_github_app() -> String {
     String::from("/api/v1/github/app")
 }
 
+/// `PUT /api/v1/system/tailnet`
+#[must_use]
+pub fn connect_tailnet() -> String {
+    String::from("/api/v1/system/tailnet")
+}
+
 /// `POST /api/v1/applications`
 #[must_use]
 pub fn create_application() -> String {
@@ -306,6 +312,12 @@ pub fn disconnect_github_app() -> String {
 #[must_use]
 pub fn disconnect_manifest_repository(id: &str) -> String {
     format!("/api/v1/applications/{id}/repository", id = encode_path(id))
+}
+
+/// `DELETE /api/v1/system/tailnet`
+#[must_use]
+pub fn disconnect_tailnet() -> String {
+    String::from("/api/v1/system/tailnet")
 }
 
 /// `GET /api/v1/system/dns/providers`
@@ -1252,6 +1264,12 @@ pub fn system_resources() -> String {
 #[must_use]
 pub fn system_status() -> String {
     String::from("/api/v1/system/status")
+}
+
+/// `GET /api/v1/system/tailnet`
+#[must_use]
+pub fn tailnet() -> String {
+    String::from("/api/v1/system/tailnet")
 }
 
 /// `POST /api/v1/notifications/destinations/{name}/test`

@@ -224,10 +224,11 @@ impl Setting {
 }
 
 /// Where a daemon setting's value comes from.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SettingSource {
     /// Its default: nothing changed it.
+    #[default]
     Default,
     /// Changed through the API, `piquelctl settings set` or the dashboard.
     Changed,

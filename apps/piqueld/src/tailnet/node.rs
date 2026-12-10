@@ -9,9 +9,11 @@
 use super::TailnetError;
 use super::{ProxyListener, Subcommand, Tailscaled};
 use axum::serve::{ListenerExt, TapIo};
-use piqueld_config::DaemonConfig;
-use piqueld_config::tailscale::{BackendState, PortUse};
+use piqueld_config::tailscale::PortUse;
+use piqueld_config::{CredentialFile, DaemonConfig};
 use piqueld_core::api::TailnetStatus;
+use piqueld_core::names::TailnetHostname;
+use piqueld_core::tailnet::BackendState;
 use piqueld_core::wait;
 use std::{
     net::{Ipv4Addr, SocketAddr},
@@ -57,6 +59,30 @@ enum Daemon {
     Shared,
 }
 
+impl Daemon {
+    /// Kills and awaits an owned `tailscaled`; leaves a shared one alone.
+    async fn stop(&mut self) {
+        if let Self::Owned(child) = self {
+            stop_child(child).await;
+        }
+    }
+}
+
+/// Kills and awaits `child`, logging a warning if killing fails.
+async fn stop_child(child: &mut Child) {
+    if let Err(error) = child.kill().await {
+        log_error!(WARN, error, "failed to stop tailscaled");
+    }
+}
+
+/// Resolves when `cancellation` fires, or stays pending when `None`.
+async fn cancelled(cancellation: Option<&CancellationToken>) {
+    match cancellation {
+        Some(token) => token.cancelled().await,
+        None => std::future::pending().await,
+    }
+}
+
 /// The node's HTTPS listener. The no-op `tap_io` wrapper is what lets axum
 /// supply `ConnectInfo<SocketAddr>`, which authentication throttling needs;
 /// axum otherwise derives it only for TCP listeners.
@@ -79,19 +105,150 @@ impl Node {
         if !config.tailscale.enabled {
             return Ok(None);
         }
-        let (daemon, tailscaled) = match &config.tailscale.socket {
-            Some(socket) => (Daemon::Shared, Tailscaled::at(socket.clone())),
-            None => Self::start(config).await?,
+        let status = watch::Sender::new(TailnetStatus::default());
+        let (daemon, tailscaled) = if let Some(socket) = &config.tailscale.socket {
+            (Daemon::Shared, Tailscaled::at(socket.clone()))
+        } else {
+            let auth_key = config.tailscale.auth_key_file.as_ref();
+            let Some(started) =
+                Self::start(config, &config.tailscale.hostname, auth_key, &status, None).await?
+            else {
+                return Ok(None);
+            };
+            started
+        };
+        let https_port = config.tailscale.https_port.get();
+        let public_url = config.auth.public_url.as_deref();
+        let Some(node) =
+            Self::forward(daemon, tailscaled, https_port, public_url, status, None).await?
+        else {
+            return Ok(None);
+        };
+        config
+            .auth
+            .public_url
+            .get_or_insert_with(|| node.monitor.url.clone());
+        Ok(Some(node))
+    }
+
+    /// Starts a dedicated node named `hostname`, with state in the data
+    /// directory, and waits until it is logged in and forwards
+    /// `tailscale.https_port` to piqueld. Each step is published on
+    /// `status`, with the login URL while the node waits for one, and the
+    /// node keeps publishing there once it runs. Returns `Ok(None)` when
+    /// `cancellation` stops startup, after killing and waiting for
+    /// `tailscaled`.
+    ///
+    /// # Errors
+    /// Returns state directory, tailscaled, login, certificate, or forwarding
+    /// errors.
+    pub async fn connect(
+        config: &DaemonConfig,
+        hostname: &TailnetHostname,
+        status: watch::Sender<TailnetStatus>,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<Self>, TailnetError> {
+        let Some((daemon, tailscaled)) =
+            Self::start(config, hostname.as_str(), None, &status, Some(cancellation)).await?
+        else {
+            return Ok(None);
+        };
+        let https_port = config.tailscale.https_port.get();
+        let public_url = config.public_url();
+        Self::forward(
+            daemon,
+            tailscaled,
+            https_port,
+            Some(public_url),
+            status,
+            Some(cancellation),
+        )
+        .await
+    }
+
+    /// Forwards `https_port` of the logged-in `tailscaled` to a new loopback
+    /// listener, and returns the node publishing its status on `status`.
+    /// `public_url`, when set, is the origin passkeys belong to, which the
+    /// status compares with the node's. Returns `Ok(None)` when `cancellation`
+    /// stops setup, after stopping an owned `tailscaled`.
+    async fn forward(
+        mut daemon: Daemon,
+        tailscaled: Tailscaled,
+        https_port: u16,
+        public_url: Option<&str>,
+        status: watch::Sender<TailnetStatus>,
+        cancellation: Option<&CancellationToken>,
+    ) -> Result<Option<Self>, TailnetError> {
+        let setup = tokio::select! {
+            () = cancelled(cancellation) => {
+                daemon.stop().await;
+                return Ok(None);
+            }
+            setup = Self::configure_forward(&daemon, &tailscaled, https_port) => setup,
+        };
+        let (state, dns_name, expires_at_ms, listener, address) = match setup {
+            Ok(ready) => ready,
+            Err(error) => {
+                daemon.stop().await;
+                return Err(error);
+            }
         };
 
-        let status = tailscaled.api.status().await?;
-        if !status.running() {
+        let url = match https_port {
+            443 => format!("https://{dns_name}"),
+            port => format!("https://{dns_name}:{port}"),
+        };
+        let public_url_matches = public_url.is_none_or(|public_url| {
+            piqueld_config::AuthConfig::validate_origin(public_url)
+                .is_ok_and(|origin| origin.origin().ascii_serialization() == url)
+        });
+        if !public_url_matches {
+            tracing::warn!(public_url, node = %url,
+                "auth.public_url is not the tailnet node's origin; passkeys only work on auth.public_url");
+        }
+        tracing::info!(%url, "tailnet node is serving HTTPS");
+        let observation = Observation {
+            state: Some(state),
+            certificate_error: false,
+            expires_at_ms,
+        };
+        status.send_replace(observation.report(
+            &dns_name,
+            &url,
+            public_url_matches,
+            piqueld_store::now_ms(),
+        ));
+        Ok(Some(Self {
+            daemon,
+            monitor: Monitor {
+                tailscaled,
+                dns_name,
+                url,
+                https_port,
+                public_url_matches,
+                expires_at_ms,
+                address,
+                status,
+            },
+            listener,
+        }))
+    }
+
+    /// Reads the logged-in node's DNS name and HTTPS certificate, binds a
+    /// loopback forwarder, and configures `tailscale serve` for `https_port`.
+    async fn configure_forward(
+        daemon: &Daemon,
+        tailscaled: &Tailscaled,
+        https_port: u16,
+    ) -> Result<(BackendState, String, i64, TcpListener, SocketAddr), TailnetError> {
+        let backend = tailscaled.api.status().await?;
+        if !backend.running() {
             return Err(TailnetError::NotRunning {
                 socket: tailscaled.api.socket().to_owned(),
-                state: status.backend_state.to_string(),
+                state: backend.backend_state.to_string(),
             });
         }
-        let dns_name = status.dns_name().ok_or(TailnetError::NoDnsName)?;
+        let dns_name = backend.dns_name().ok_or(TailnetError::NoDnsName)?;
         let expires_at_ms = tailscaled.certificate_expiry_ms(&dns_name).await?;
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
             .await
@@ -99,7 +256,6 @@ impl Node {
         let address = listener
             .local_addr()
             .map_err(TailnetError::ForwarderAddress)?;
-        let https_port = config.tailscale.https_port.get();
         if matches!(daemon, Daemon::Shared) {
             Tailscaled::check_takeover(https_port, tailscaled.serving(https_port).await?).await?;
         }
@@ -118,53 +274,27 @@ impl Node {
         if tailscaled.serving(https_port).await? != PortUse::Forwarded(address) {
             return Err(TailnetError::PortTakenOver { port: https_port });
         }
-
-        let url = match https_port {
-            443 => format!("https://{dns_name}"),
-            port => format!("https://{dns_name}:{port}"),
-        };
-        let public_url_matches = match &config.auth.public_url {
-            None => {
-                config.auth.public_url = Some(url.clone());
-                true
-            }
-            Some(public_url) => piqueld_config::AuthConfig::validate_origin(public_url)
-                .is_ok_and(|origin| origin.origin().ascii_serialization() == url),
-        };
-        if !public_url_matches {
-            tracing::warn!(public_url = config.public_url(), node = %url,
-                "auth.public_url is not the tailnet node's origin; passkeys only work on auth.public_url");
-        }
-        tracing::info!(%url, "tailnet node is serving HTTPS");
-        let observation = Observation {
-            state: Some(status.backend_state),
-            certificate_error: false,
+        Ok((
+            backend.backend_state,
+            dns_name,
             expires_at_ms,
-        };
-        Ok(Some(Self {
-            daemon,
-            monitor: Monitor {
-                status: watch::Sender::new(observation.report(
-                    &dns_name,
-                    &url,
-                    public_url_matches,
-                    piqueld_store::now_ms(),
-                )),
-                tailscaled,
-                dns_name,
-                url,
-                https_port,
-                public_url_matches,
-                expires_at_ms,
-                address,
-            },
             listener,
-        }))
+            address,
+        ))
     }
 
     /// Starts a dedicated tailscaled with state in the data directory and
-    /// logs it in.
-    async fn start(config: &DaemonConfig) -> Result<(Daemon, Tailscaled), TailnetError> {
+    /// logs it in as `hostname`, with `auth_key` when set, publishing the
+    /// login URL on `status` while it waits for one. Returns `Ok(None)` if
+    /// `cancellation` fires while waiting for startup or login, after stopping
+    /// `tailscaled`.
+    async fn start(
+        config: &DaemonConfig,
+        hostname: &str,
+        auth_key: Option<&CredentialFile>,
+        status: &watch::Sender<TailnetStatus>,
+        cancellation: Option<&CancellationToken>,
+    ) -> Result<Option<(Daemon, Tailscaled)>, TailnetError> {
         let dir = config.server.tailscale_dir();
         piqueld_config::directories::prepare_data_dir(&dir)
             .await
@@ -173,29 +303,49 @@ impl Node {
                 source,
             })?;
         let tailscaled = Tailscaled::at(dir.join("tailscaled.sock"));
-        let mut daemon = Self::spawn(&dir, tailscaled.api.socket()).await?;
+        let Some(mut daemon) = Self::spawn(&dir, tailscaled.api.socket(), cancellation).await?
+        else {
+            return Ok(None);
+        };
 
-        let hostname = format!("--hostname={}", config.tailscale.hostname);
-        let auth_key = config
-            .tailscale
-            .auth_key_file
-            .as_ref()
-            .map(|file| format!("--auth-key=file:{}", file.path().display()));
+        let hostname = format!("--hostname={hostname}");
+        let auth_key = auth_key.map(|file| format!("--auth-key=file:{}", file.path().display()));
         let mut up = vec!["--reset", hostname.as_str()];
         up.extend(auth_key.as_deref());
         tokio::select! {
+            () = cancelled(cancellation) => {
+                stop_child(&mut daemon).await;
+                return Ok(None);
+            }
             exit = daemon.wait() => {
                 return Err(TailnetError::ExitedDuringLogin(exit.map_err(TailnetError::Process)?));
             }
-            result = tailscaled.run(Subcommand::Up, &up) => result.map_err(TailnetError::Login)?,
+            result = tailscaled.run(Subcommand::Up, &up) => {
+                if let Err(error) = result {
+                    stop_child(&mut daemon).await;
+                    return Err(TailnetError::Login(error));
+                }
+            }
+            never = tailscaled.report_login(status) => match never {},
         };
-        Ok((Daemon::Owned(daemon), tailscaled))
+        status.send_replace(TailnetStatus {
+            enabled: true,
+            state: BackendState::Starting,
+            message: "Getting the HTTPS certificate".into(),
+            ..TailnetStatus::default()
+        });
+        Ok(Some((Daemon::Owned(daemon), tailscaled)))
     }
 
     /// Starts tailscaled with private state and waits for its socket. Its logs
     /// are forwarded at debug level. It shares piqueld's process group, so
     /// terminal interrupts stop both, and is killed when piqueld drops it.
-    async fn spawn(dir: &Path, socket: &Path) -> Result<Child, TailnetError> {
+    /// Returns `Ok(None)` when `cancellation` fires before the socket opens.
+    async fn spawn(
+        dir: &Path,
+        socket: &Path,
+        cancellation: Option<&CancellationToken>,
+    ) -> Result<Option<Child>, TailnetError> {
         piqueld_config::directories::remove_file(socket)
             .await
             .map_err(TailnetError::RemoveStaleSocket)?;
@@ -212,33 +362,48 @@ impl Node {
             .kill_on_drop(true)
             .spawn()
             .map_err(TailnetError::Start)?;
-        let mut logs =
-            BufReader::new(daemon.stderr.take().ok_or(TailnetError::CaptureLogs)?).lines();
+        let Some(stderr) = daemon.stderr.take() else {
+            stop_child(&mut daemon).await;
+            return Err(TailnetError::CaptureLogs);
+        };
+        let mut logs = BufReader::new(stderr).lines();
         tokio::spawn(async move {
             while let Ok(Some(line)) = logs.next_line().await {
                 tracing::debug!("tailscaled: {line}");
             }
         });
-        wait::poll_until(STARTUP_TIMEOUT, STARTUP_POLL, || {
-            let started = if socket.exists() {
-                Some(Ok(()))
-            } else {
-                match daemon.try_wait() {
-                    Ok(None) => None,
-                    Ok(Some(exit)) => Some(Err(TailnetError::ExitedDuringStartup(exit))),
-                    Err(error) => Some(Err(TailnetError::Process(error))),
-                }
-            };
-            async move { started }
-        })
-        .await
-        .unwrap_or_else(|| {
-            Err(TailnetError::StartupTimedOut {
-                socket: socket.to_owned(),
-                timeout: STARTUP_TIMEOUT,
-            })
-        })?;
-        Ok(daemon)
+        let ready = tokio::select! {
+            () = cancelled(cancellation) => {
+                stop_child(&mut daemon).await;
+                return Ok(None);
+            }
+            ready = wait::poll_until(STARTUP_TIMEOUT, STARTUP_POLL, || {
+                let started = if socket.exists() {
+                    Some(Ok(()))
+                } else {
+                    match daemon.try_wait() {
+                        Ok(None) => None,
+                        Ok(Some(exit)) => Some(Err(TailnetError::ExitedDuringStartup(exit))),
+                        Err(error) => Some(Err(TailnetError::Process(error))),
+                    }
+                };
+                async move { started }
+            }) => ready,
+        };
+        match ready {
+            Some(Ok(())) => Ok(Some(daemon)),
+            Some(Err(error)) => {
+                stop_child(&mut daemon).await;
+                Err(error)
+            }
+            None => {
+                stop_child(&mut daemon).await;
+                Err(TailnetError::StartupTimedOut {
+                    socket: socket.to_owned(),
+                    timeout: STARTUP_TIMEOUT,
+                })
+            }
+        }
     }
 
     /// Subscribes to the node's periodically refreshed status.
@@ -308,8 +473,8 @@ struct Monitor {
 }
 
 impl Monitor {
-    /// Owns a dedicated tailscaled until cancellation, then drops (and so
-    /// kills) it, failing if it exits on its own. A shared tailscaled keeps
+    /// Owns a dedicated tailscaled until cancellation, then kills it and
+    /// waits for it to exit, failing if it exits on its own. A shared tailscaled keeps
     /// running, so its HTTPS port is removed instead.
     async fn run(
         mut self,
@@ -364,12 +529,17 @@ impl Monitor {
         refresh: impl Future<Output = ()>,
     ) -> Result<(), TailnetError> {
         tokio::select! {
-            () = cancellation.cancelled() => Ok(()),
+            () = cancellation.cancelled() => {
+                if let Err(error) = daemon.kill().await {
+                    log_error!(WARN, error, "failed to stop tailscaled");
+                }
+                Ok(())
+            }
             exit = daemon.wait() => {
                 if tokio::time::timeout(SHUTDOWN_RACE, cancellation.cancelled()).await.is_ok() {
                     return Ok(());
                 }
-                tracing::error!(?exit, "tailscaled exited; stopping piqueld");
+                tracing::error!(?exit, "tailscaled exited unexpectedly");
                 cancellation.cancel();
                 Err(TailnetError::Exited(exit.map_err(TailnetError::Process)?))
             }
@@ -442,8 +612,8 @@ impl Observation {
         let mut problems = Vec::new();
         let state = self
             .state
-            .as_ref()
-            .map_or_else(|| "Unknown".to_owned(), ToString::to_string);
+            .clone()
+            .unwrap_or_else(|| BackendState::Unknown("Unknown".to_owned()));
         if self.state != Some(BackendState::Running) {
             problems.push(format!("Tailscale is {state}"));
         }
@@ -464,6 +634,7 @@ impl Observation {
             healthy,
             state,
             dns_name: Some(dns_name.to_owned()),
+            url: Some(url.to_owned()),
             certificate_expires_at_ms: Some(self.expires_at_ms),
             public_url_matches,
             message: if problems.is_empty() {
@@ -471,6 +642,7 @@ impl Observation {
             } else {
                 problems.join("; ")
             },
+            ..TailnetStatus::default()
         }
     }
 }
@@ -597,5 +769,65 @@ mod tests {
             1_000,
         );
         assert_eq!(status.certificate_expires_at_ms, Some(2_000));
+    }
+
+    /// Cancelling while forwarding waits on `LocalAPI` returns `Ok(None)`
+    /// promptly and stops the owned `tailscaled` child instead of waiting out
+    /// the request timeout.
+    #[tokio::test]
+    async fn cancelling_forward_stops_tailscaled_promptly() {
+        let dir = tempfile::tempdir().expect("tempdir is created");
+        let socket = dir.path().join("tailscaled.sock");
+        let listener = tokio::net::UnixListener::bind(&socket).expect("socket binds");
+        let (connected, wait_connected) = tokio::sync::oneshot::channel();
+        let _server = tokio::spawn(async move {
+            let (_stream, _) = listener.accept().await.expect("accepts LocalAPI request");
+            connected.send(()).expect("signal sends");
+            std::future::pending::<()>().await;
+        });
+
+        let mut daemon = Command::new("sh")
+            .args(["-c", "read ignored"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .expect("spawn succeeds");
+        let _stdin = daemon.stdin.take().expect("stdin is piped");
+        let mut stdout = daemon.stdout.take().expect("stdout is piped");
+        let cancellation = CancellationToken::new();
+        let status = watch::Sender::new(TailnetStatus::default());
+        let forward = tokio::spawn({
+            let cancellation = cancellation.clone();
+            async move {
+                Node::forward(
+                    Daemon::Owned(daemon),
+                    Tailscaled::at(socket),
+                    443,
+                    None,
+                    status,
+                    Some(&cancellation),
+                )
+                .await
+            }
+        });
+
+        wait_connected.await.expect("LocalAPI request arrived");
+        cancellation.cancel();
+        let result = tokio::time::timeout(Duration::from_secs(2), forward)
+            .await
+            .expect("cancellation stops Node::forward promptly")
+            .expect("task joins")
+            .expect("cancellation is not an error");
+        assert!(result.is_none());
+
+        let mut tail = Vec::new();
+        tokio::time::timeout(
+            Duration::from_secs(1),
+            tokio::io::AsyncReadExt::read_to_end(&mut stdout, &mut tail),
+        )
+        .await
+        .expect("owned tailscaled child exited promptly")
+        .expect("stdout reads to EOF");
     }
 }
