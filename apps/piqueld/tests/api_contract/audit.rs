@@ -28,8 +28,8 @@ const BACKGROUND: [(&str, &str); 17] = [
 /// Write routes outside the typed application edits whose changes append
 /// their record in the transaction committing them: acceptance, secrets,
 /// notifications, daemon settings, DNS providers, the GitHub App, volumes,
-/// webhooks, accounts and sign-ins.
-const COMMITTED: [(&str, &str); 49] = [
+/// accounts and sign-ins.
+const COMMITTED: [(&str, &str); 48] = [
     ("POST", "/api/v1/applications"),
     ("POST", "/api/v1/applications/apply"),
     ("DELETE", "/api/v1/applications/{id}"),
@@ -40,7 +40,6 @@ const COMMITTED: [(&str, &str); 49] = [
     ("PUT", "/api/v1/applications/{id}/secrets/{name}"),
     ("DELETE", "/api/v1/applications/{id}/secrets/{name}"),
     ("PUT", "/api/v1/applications/{id}/secrets/{name}/access"),
-    ("POST", "/api/v1/applications/{id}/webhook/secret"),
     ("DELETE", "/api/v1/environments/{id}"),
     ("PUT", "/api/v1/environments/{id}/branch"),
     ("POST", "/api/v1/environments/{id}/deploy"),
@@ -169,7 +168,6 @@ async fn each_family_records_its_committed_changes_once() {
         "url": "https://example.com/private-hook",
     });
     let token = serde_json::json!({"action": "create_token", "grants": [], "name": "ci"});
-    let webhook = format!("/api/v1/applications/{}/webhook/secret", f.blog);
     for (token, method, uri, body) in [
         (
             &root,
@@ -177,7 +175,6 @@ async fn each_family_records_its_committed_changes_once() {
             "/api/v1/notifications/destinations/ops",
             destination,
         ),
-        (&root, "POST", webhook.as_str(), serde_json::Value::Null),
         (&root, "POST", "/api/v1/auth/manage", token),
         (
             &leaver,
@@ -190,7 +187,7 @@ async fn each_family_records_its_committed_changes_once() {
         assert_eq!(status, 200, "{method} {uri}: {body}");
     }
     f.state.drain_audit(Duration::from_secs(5)).await;
-    let body = f.audit(&f.auditor, "/api/v1/audit", 7).await;
+    let body = f.audit(&f.auditor, "/api/v1/audit", 6).await;
     let actions: Vec<_> = body["data"]["items"]
         .as_array()
         .expect("the trail lists records")
@@ -203,7 +200,6 @@ async fn each_family_records_its_committed_changes_once() {
         "DELETE /api/v1/applications/{id}/secrets/{name} secret \"stripe\" deletion ",
         "DELETE /api/v1/applications/{id}/secrets/{name} secret \"stripe\" deletion ",
         "PUT /api/v1/notifications/destinations/{name} destination \"ops\" ",
-        "POST /api/v1/applications/{id}/webhook/secret webhook secret generated",
         "POST /api/v1/auth/manage token ",
         "POST /api/v1/auth/logout credential \"leaver\" of account \"leaver\" revoked alone",
     ];

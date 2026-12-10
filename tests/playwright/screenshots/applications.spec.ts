@@ -70,11 +70,6 @@ test('shipping applications', async ({ page, daemon, cli, passkeys, gitHost }) =
   await environment(page, 'blog', 'production');
   await environmentTab(page, 'Settings').click();
   await shoot(page, 'applications/environment-sync', card(page, 'Source'));
-  await piquelctl.run(['app', 'repository', 'sync', 'blog', 'webhook', '--yes']);
-  await piquelctl.run(['env', 'sync', 'blog', 'production', 'on']);
-  await piquelctl.run(['app', 'repository', 'webhook', 'rotate', 'blog', '--yes']);
-  await application(page, 'blog', 'Settings');
-  await shoot(page, 'applications/repository-webhook', card(page, 'GitHub webhook'));
 
   // Environments: blog again, connected with piquelctl, building on staging
   // and promoting to production.

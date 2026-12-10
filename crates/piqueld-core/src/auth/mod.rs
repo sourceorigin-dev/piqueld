@@ -49,7 +49,6 @@ macro_rules! redacted_debug {
         }
     };
 }
-pub(crate) use redacted_debug;
 
 redacted_debug!(SetupLink {} secret { url });
 redacted_debug!(OperatorLink { expires_at } secret { url });

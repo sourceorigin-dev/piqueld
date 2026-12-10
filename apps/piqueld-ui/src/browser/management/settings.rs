@@ -1,13 +1,13 @@
 //! Saved configuration forms and service editors.
+use super::super::confirm;
 use super::super::ui::{
-    FormModal, Icon, Modal, Tone, add_button, copy_button, empty, one_time_secret, remove_button,
-    row_detail, text_field, text_input, when,
+    FormModal, Icon, Modal, Tone, add_button, empty, remove_button, row_detail, text_field,
+    text_input, when,
 };
-use super::super::{UserError, confirm, confirm_if};
 use super::{Draft, RowDialog, editor};
-use crate::application::Tab;
 use crate::editor::{Choice, FileForm, HealthKind, Section, ServiceForm, SourceKind};
 use leptos::prelude::*;
+use leptos_router::components::A;
 use piqueld_client::{
     ApplicationManifest, Client, FileSource, GitRepository, Mount, RepositoryManifest, Rollout,
     Service, ServiceSecurity, Source, Typed, Volume,
@@ -183,14 +183,18 @@ pub(super) fn RepositorySettings() -> impl IntoView {
                     </p>
                     {draft.actions(save, move || other_edits() || undeployable())}
                 </fieldset>
+                <Show when={move || saved_sync() == Some(RepositorySync::Webhook)}>
+                    <p class="hint">
+                        "The GitHub App reports this repository's pushes once it is connected in "
+                        <A href="/dashboard/settings">"Settings"</A>
+                        " and installed on the repository."
+                    </p>
+                </Show>
                 <Show when={move || saved_sync().is_some_and(|sync| !sync.is_off())}>
                     <SyncCheck />
                 </Show>
             </div>
         </section>
-        <Show when={move || saved_sync() == Some(RepositorySync::Webhook)}>
-            <WebhookSettings />
-        </Show>
     }
 }
 
@@ -201,7 +205,7 @@ enum SyncChoice {
     Off,
     /// `poll`: check the branches on an interval.
     Poll,
-    /// `webhook`: deploy when GitHub reports a push.
+    /// `webhook`: deploy when the GitHub App reports a push.
     Webhook,
 }
 
@@ -251,7 +255,7 @@ fn sync_fields(form: RwSignal<RepositoryDraft>) -> impl IntoView {
             >
                 <option value="off">"Off: deploy only when asked"</option>
                 <option value="poll">"Poll: check the branches on an interval"</option>
-                <option value="webhook">"Webhook: when GitHub reports a push"</option>
+                <option value="webhook">"Webhook: when the GitHub App reports a push"</option>
             </select>
         </label>
         <Show when={polling}>
@@ -326,141 +330,6 @@ fn SyncCheck() -> impl IntoView {
                         ))
                 })
         }}
-    }
-}
-
-/// What to configure in GitHub for an application syncing on push webhooks:
-/// the payload URL, and a secret generated on demand and shown only once,
-/// on the Settings tab, until dismissed or the tab is left. Rotating confirms
-/// first, since the previous secret stops verifying at once, and is never
-/// retried. Generating and rotating need `apps:write`.
-#[component]
-fn WebhookSettings() -> impl IntoView {
-    let context = editor();
-    let data = LocalResource::new(move || {
-        let id = context.id();
-        async move { Client::browser().webhook(&id).await.user_error() }
-    });
-    let generated = RwSignal::new(None::<String>);
-    Effect::new(move |_| {
-        if context.tabs.selected.get() != Tab::Settings {
-            generated.set(None);
-        }
-    });
-    let created = move || {
-        data.get()
-            .and_then(Result::ok)
-            .and_then(|webhook| webhook.secret_created_at_ms)
-    };
-    let generate = move |_| {
-        let application = context.id();
-        confirm_if(
-            created().is_some(),
-            "Rotate secret",
-            "Rotate the webhook secret? The current secret stops verifying deliveries at once, until GitHub is updated with the new one.",
-            move || {
-                context.mutate_once(
-                    async move |client| client.generate_webhook_secret(&application).await,
-                    move |secret| {
-                        generated.set(Some(secret.secret));
-                        data.refetch();
-                    },
-                );
-            },
-        );
-    };
-    view! {
-        <section class="card">
-            <header>
-                <div>
-                    <h3>"GitHub webhook"</h3>
-                    <p>
-                        "Add a webhook to the repository in GitHub with these settings. Each push makes piqueld list the branches itself; the payload is only authenticated, never trusted."
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="btn"
-                    hidden={move || !context.can(AppPermission::Write)}
-                    disabled={move || context.blocked() || data.get().is_none()}
-                    on:click={generate}
-                >
-                    {Icon::Key.view()}
-                    {move || if created().is_some() { "Rotate secret" } else { "Generate secret" }}
-                </button>
-            </header>
-            <div class="stack-sm">
-                {move || match data.get() {
-                    None => view! { <p class="hint">"Loading…"</p> }.into_any(),
-                    Some(Err(error)) => Tone::Bad.notice(error),
-                    Some(Ok(webhook)) => {
-                        view! {
-                            {webhook
-                                .url
-                                .is_none()
-                                .then(|| {
-                                    Tone::Warn.notice(
-                                        "This daemon does not receive webhooks: set ingress.webhook_hostname in its configuration to get a payload URL.",
-                                    )
-                                })}
-                            <dl class="kv">
-                                <dt>"Payload URL"</dt>
-                                <dd>
-                                    {webhook
-                                        .url
-                                        .map_or_else(
-                                            || view! { <span class="muted">"None"</span> }.into_any(),
-                                            |url| {
-                                                view! {
-                                                    <code>{url.clone()}</code>
-                                                    " "
-                                                    {copy_button("Copy payload URL", url)}
-                                                }
-                                                    .into_any()
-                                            },
-                                        )}
-                                </dd>
-                                <dt>"Content type"</dt>
-                                <dd>
-                                    <code>"application/json"</code>
-                                </dd>
-                                <dt>"Events"</dt>
-                                <dd>"Just the push event"</dd>
-                                <dt>"Secret"</dt>
-                                <dd>
-                                    {webhook
-                                        .secret_created_at_ms
-                                        .map_or_else(
-                                            || {
-                                                view! {
-                                                    <span class="muted">"None yet: generate one"</span>
-                                                }
-                                                    .into_any()
-                                            },
-                                            |at| {
-                                                view! {
-                                                    "Generated "
-                                                    {when(at)}
-                                                }
-                                                    .into_any()
-                                            },
-                                        )}
-                                </dd>
-                            </dl>
-                        }
-                            .into_any()
-                    }
-                }}
-                <Show when={move || context.tabs.selected.get() == Tab::Settings}>
-                    <Show when={move || generated.with(Option::is_some)}>
-                        {Tone::Ok.notice(
-                            "Secret generated. Copy it into GitHub now; it will not be shown again.",
-                        )}
-                    </Show>
-                    {one_time_secret("Copy secret", generated)}
-                </Show>
-            </div>
-        </section>
     }
 }
 

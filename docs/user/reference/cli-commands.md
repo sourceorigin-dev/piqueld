@@ -656,7 +656,7 @@ Commands:
 
 Recover from a lost secret key by discarding every value it encrypted.
 
-Use it only when the daemon's `secrets.key` is lost and you have no backup. It discards the stored and generated secret values of ALL applications and environments, the repository webhook secrets, and every notification destination, and disconnects the GitHub App. Afterwards, set the secrets and destinations again, connect a GitHub App again, and deploy. Needs `system:operate`; a passkey sign-in older than 2 minutes asks you to confirm in a browser first.
+Use it only when the daemon's `secrets.key` is lost and you have no backup. It discards the stored and generated secret values of ALL applications and environments, and every notification destination, and disconnects the GitHub App. Afterwards, set the secrets and destinations again, connect a GitHub App again, and deploy. Needs `system:operate`; a passkey sign-in older than 2 minutes asks you to confirm in a browser first.
 
 ```text
 piquelctl secrets recover-key [OPTIONS]
@@ -2754,7 +2754,6 @@ Commands:
 - [`piquelctl app repository path`](#piquelctl-app-repository-path): Change the manifest file every environment reads.
 - [`piquelctl app repository sync`](#piquelctl-app-repository-sync): Choose whether environments and previews deploy pushes.
 - [`piquelctl app repository reset`](#piquelctl-app-repository-reset): Discard the edits made since the manifest was last read from the repository, saving that manifest again.
-- [`piquelctl app repository webhook`](#piquelctl-app-repository-webhook): Show the GitHub webhook that reports pushes, or generate its secret.
 
 ## `piquelctl app repository connect`
 
@@ -2784,7 +2783,7 @@ Options:
 - `--sync <MODE>`: Whether to deploy pushes, as `app repository sync` sets it. Default: `off`.
   - `off`: Deploy only when asked.
   - `poll`: List the branches every `--interval` seconds.
-  - `webhook`: List the branches when GitHub reports a push (see `app repository webhook`).
+  - `webhook`: List the branches when the GitHub App reports a push (see `github show`).
 - `--interval <SECONDS>`: Seconds between polls with `--sync poll`, from 60 to 86400. By default, 300.
 
 ## `piquelctl app repository disconnect`
@@ -2867,7 +2866,7 @@ Arguments:
 - `<MODE>`: How to detect pushes.
   - `off`: Deploy only when asked.
   - `poll`: List the branches every `--interval` seconds.
-  - `webhook`: List the branches when GitHub reports a push (see `app repository webhook`).
+  - `webhook`: List the branches when the GitHub App reports a push (see `github show`).
 
 Options:
 
@@ -2898,51 +2897,6 @@ Options:
 - `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
-- `-y, --yes`: Skip the confirmation prompt. You need it when not on a terminal.
-
-## `piquelctl app repository webhook`
-
-Show the GitHub webhook that reports pushes, or generate its secret.
-
-```text
-piquelctl app repository webhook [OPTIONS] <COMMAND>
-```
-
-Commands:
-
-- [`piquelctl app repository webhook show`](#piquelctl-app-repository-webhook-show): Show the payload URL to configure in GitHub, and when the secret was generated.
-- [`piquelctl app repository webhook rotate`](#piquelctl-app-repository-webhook-rotate): Generate a new webhook secret, replacing the previous one, and print it.
-
-## `piquelctl app repository webhook show`
-
-Show the payload URL to configure in GitHub, and when the secret was generated.
-
-The URL appears once the daemon sets `ingress.webhook_hostname`.
-
-```text
-piquelctl app repository webhook show [OPTIONS] <APP>
-```
-
-Arguments:
-
-- `<APP>`: Application name or stable ID.
-
-## `piquelctl app repository webhook rotate`
-
-Generate a new webhook secret, replacing the previous one, and print it.
-
-The previous secret stops working at once. The new one is shown only this time.
-
-```text
-piquelctl app repository webhook rotate [OPTIONS] <APP>
-```
-
-Arguments:
-
-- `<APP>`: Application name or stable ID.
-
-Options:
-
 - `-y, --yes`: Skip the confirmation prompt. You need it when not on a terminal.
 
 ## `piquelctl app list`

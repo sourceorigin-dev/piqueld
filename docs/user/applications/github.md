@@ -107,6 +107,13 @@ wherever piqueld asks for one: a service's repository, or the repository
 piqueld reads an application's manifest from. See
 [building from a private repository](git-builds.md#read-private-github-repositories-with-the-github-app).
 
+## Deploy on push
+
+When the daemon has a webhook hostname, GitHub reports each push to the
+repositories the app is installed on. Applications whose **Deploy on push**
+is **Webhook** then deploy it within seconds. See
+[deploying on push with a GitHub webhook](deploy-on-push.md#deploy-on-push-with-a-github-webhook).
+
 ## Change the repositories it reads
 
 Select **Choose repositories** on the **GitHub** card, or open the `Install`

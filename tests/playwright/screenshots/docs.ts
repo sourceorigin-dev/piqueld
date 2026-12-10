@@ -568,13 +568,6 @@ export async function routes(page: Page, app: string) {
   await expect(card(page, 'Routes').getByRole('status')).toContainText('Ingress is disabled');
 }
 
-/** The Settings tab of application `app`, once its GitHub webhook card is
- * loaded. */
-export async function source(page: Page, app: string) {
-  await application(page, app, 'Settings');
-  await expect(card(page, 'GitHub webhook').getByText('Payload URL', { exact: true })).toBeVisible();
-}
-
 /** The Errors page, once it lists `count` failures. */
 export async function errors(page: Page, count: number) {
   await page.goto('/dashboard/errors');

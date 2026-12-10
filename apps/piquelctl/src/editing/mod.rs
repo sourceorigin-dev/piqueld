@@ -44,7 +44,7 @@ impl SyncMode {
             Self::Off => "Deploy only when asked.",
             Self::Poll => "List the branches every `--interval` seconds.",
             Self::Webhook => {
-                "List the branches when GitHub reports a push (see `app repository webhook`)."
+                "List the branches when the GitHub App reports a push (see `github show`)."
             }
         }
     }

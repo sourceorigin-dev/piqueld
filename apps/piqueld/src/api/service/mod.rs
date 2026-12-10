@@ -38,7 +38,7 @@ use piqueld_core::{
 use piqueld_store::{Store, StoreError};
 pub(super) use startup_error::StartupError;
 use std::sync::Arc;
-pub use webhooks::{Delivery, WEBHOOK_BODY_LIMIT, WEBHOOK_PATH, WebhookError};
+pub use webhooks::{Delivery, WEBHOOK_BODY_LIMIT, WebhookError};
 
 /// Errors returned by transport-independent daemon operations.
 #[derive(Debug, thiserror::Error)]
@@ -389,7 +389,7 @@ impl ApplicationService {
     }
 
     /// Recovers from a lost master key by discarding every stored and generated
-    /// secret value and every webhook secret; see `Store::recover_secret_key`.
+    /// secret value; see `Store::recover_secret_key`.
     /// # Errors
     /// Returns an error if the current key still works or is not lost, or
     /// storage errors.

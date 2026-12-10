@@ -146,7 +146,7 @@ logs. Every change a request makes appends its `allowed` record in the transacti
 that commits it, so a committed change always has one, and an audit write that
 fails rolls the change back. This covers applications, environments and
 previews (`Store::accept`), secrets and their staged deletion, key recovery,
-notification destinations and retries, webhook secrets, account changes,
+notification destinations and retries, the GitHub App, account changes,
 sign-ins, issued sessions and links. A request that changes nothing, such as a
 replay or setting a value it already has, keeps a background record, as do
 refusals, failures, sensitive reads, and requests whose effect is not

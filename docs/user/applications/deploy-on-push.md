@@ -14,14 +14,13 @@ deploy every push to a branch.
 - The host can read the repository. For a private one, install the
   [GitHub App](github.md) on it, or give the daemon's user an SSH key; see
   [building from a private repository](git-builds.md#build-from-a-private-repository).
-- Creating the application needs `apps:create`. Connecting it, and
-  generating its webhook secret, need `apps:write` on it. Deploying it, and
-  turning on deploying on push, need `apps:deploy` too; see
-  [permissions](../accounts/permissions.md#grants).
+- Creating the application needs `apps:create`. Connecting it needs
+  `apps:write` on it. Deploying it, and turning on deploying on push, need
+  `apps:deploy` too; see [permissions](../accounts/permissions.md#grants).
 - To deploy on push with a GitHub webhook, GitHub must reach the daemon. It
   needs [HTTP ingress with a webhook hostname](../networking/webhooks.md)
-  whose DNS is public, and you need to be able to change the GitHub
-  repository's settings.
+  whose DNS is public, and the [GitHub App](github.md), connected after the
+  webhook hostname was set and installed on the repository.
 
 ## Keep the manifest in the repository
 
@@ -221,7 +220,7 @@ opt in each environment that should follow its branch. Every
 
 piqueld learns about pushes by polling: it checks the repository on an
 interval, between 60 and 86,400 seconds, and every 300 seconds by default.
-Polling works with any Git server. With GitHub, a
+Polling works with any Git server. With GitHub, the GitHub App's
 [webhook](#deploy-on-push-with-a-github-webhook) can report each push
 instead.
 
@@ -303,82 +302,54 @@ stopped.
 
 ## Deploy on push with a GitHub webhook
 
-With a webhook, GitHub tells piqueld about each push, so pushes deploy within
-seconds. piqueld then lists the repository's branches itself: a delivery
-can't choose what deploys.
+With a webhook, the [GitHub App](github.md) tells piqueld about each push to
+the repositories it is installed on, so pushes deploy within seconds. piqueld
+then lists the repository's branches itself: a delivery can't choose what
+deploys. There is nothing to set up in the repository's own settings.
 
-Switch the application to webhooks, and generate the webhook's secret, in the
-dashboard or with `piquelctl`. Then add the webhook in GitHub.
+The application's repository must be its HTTPS URL, such as
+`https://github.com/example/blog.git`: piqueld matches a push to the
+applications that read the repository by that URL.
 
 ### In the dashboard
 
-1. On the application's **Settings** tab, set **Deploy on push** to **Webhook:
-   when GitHub reports a push**, and select **Save changes**. A **GitHub
-   webhook** card then lists the settings for GitHub.
+1. Check that the GitHub App is connected, and reports pushes, on the
+   **GitHub** card of the **Settings** page, as in
+   [connecting GitHub](github.md#check-that-it-works). Install it on the
+   repository with **Choose repositories** if it isn't yet.
 
-2. Opt the environment in on its **Settings** tab, if you haven't yet, as in
+2. On the application's **Settings** tab, set **Deploy on push** to **Webhook:
+   when the GitHub App reports a push**, and select **Save changes**.
+
+3. Opt the environment in on its **Settings** tab, if you haven't yet, as in
    [deploying every push](#in-the-dashboard-1).
-
-3. On the **GitHub webhook** card, select **Generate secret**. The card shows
-   the secret once, with a **Copy** button, until you select **Done** or
-   leave the **Settings** tab.
-
-   ![The Settings tab of blog: its manifest is read from infra/piqueld.toml in https://github.com/example/blog.git, Deploy on push is set to Webhook, and the GitHub webhook card shows the payload URL, the content type application/json, the push event, and a secret generated just now](../../images/applications/repository-webhook.png)
 
 ### With piquelctl
 
-1. Switch the application to webhooks:
+1. Check that the GitHub App reports pushes:
+
+   ```console
+   $ piquelctl github show
+   GitHub App: piqueld-3f9c2a1b (piqueld-3f9c2a1b), ID 1234567
+   Owner: example (organization)
+   Pushes: reported to the webhook hostname
+   …
+   ```
+
+   Install it on the repository at the `Install` address it prints, if it
+   isn't yet.
+
+2. Switch the application to webhooks:
 
    ```console
    piquelctl app repository sync blog webhook
    ```
 
-2. Opt the environment in, if you haven't yet:
+3. Opt the environment in, if you haven't yet:
 
    ```console
    piquelctl env sync blog production on
    ```
-
-3. Generate the webhook's secret:
-
-   ```console
-   $ piquelctl app repository webhook rotate blog
-   Payload URL: https://hooks.example.com/hooks/github/app-01a16d9202157fe18b0580467224f247
-   Secret: 3f9c…
-   Configure this secret in GitHub now; piqueld never shows it again.
-   ```
-
-   The command asks you to confirm first; in a script, add `--yes`.
-
-`piquelctl app repository webhook show blog` prints the same settings later,
-without the secret. Without a payload URL, it says that the daemon must set
-[`ingress.webhook_hostname`](../reference/configuration-settings.md#ingresswebhook_hostname).
-
-### In GitHub
-
-Keep the secret at hand: piqueld can't show it again. In GitHub, open the
-repository's **Settings**, then **Webhooks**, and select **Add webhook**.
-Set:
-
-- **Payload URL** to the payload URL piqueld shows;
-- **Content type** to `application/json`;
-- **Secret** to the secret you generated;
-- the events to **Just the push event**.
-
-Then select **Add webhook**.
-
-### Rotate the secret
-
-Generating a new secret replaces the old one at once: GitHub's deliveries fail
-until you update the secret there too. In the dashboard, it is **Rotate
-secret** on the **GitHub webhook** card, which asks you to confirm. With
-`piquelctl`, run:
-
-```console
-piquelctl app repository webhook rotate blog
-```
-
-It asks you to confirm every time; in a script, add `--yes`.
 
 ## Check that it works
 
@@ -412,8 +383,9 @@ Each deployment that follows a push records a `branch_synced` event, such as
 `branch main moved to 44928ef…`, requested by `sync:poll` or `sync:webhook`.
 They are on the application's **Events** tab, and in `piquelctl event`.
 
-With a webhook, GitHub's **Recent Deliveries**, on the webhook's settings,
-shows each delivery and piqueld's response: `204` when it was accepted.
+With a webhook, the GitHub App's **Recent Deliveries**, under **Advanced** in
+its settings on GitHub, shows each delivery and piqueld's response: `204`
+when it was accepted.
 
 ## Troubleshooting
 
@@ -435,9 +407,13 @@ shows each delivery and piqueld's response: `204` when it was accepted.
   read the repository. Git's error is in the daemon's log
   (`journalctl -u piqueld`). For a private repository, see
   [building from a private repository](git-builds.md#build-from-a-private-repository).
-- **GitHub's deliveries get `401`.** The secret doesn't match, or the payload
-  URL names another application. Generate a new secret, and copy it and the
-  payload URL into GitHub again.
+- **With a webhook, a push deploys nothing, yet the GitHub App's delivery
+  got `204`.** The application's repository isn't the repository's
+  `https://github.com/` URL, such as an SSH URL. Change it with
+  `piquelctl app repository url`, or in **Repository** on the **Settings**
+  tab.
+- **The GitHub App's deliveries get `401`.** See
+  [receiving webhooks](../networking/webhooks.md#troubleshooting).
 - **The deployment fails with `manifest_not_found`.** There is no file at the
   manifest's path on that commit. Correct **Manifest path** on the
   **Settings** tab, or run

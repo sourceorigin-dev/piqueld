@@ -535,11 +535,12 @@ async fn key_recovery_keeps_values_of_a_key_that_is_not_lost() {
     assert!(key.exists());
 }
 
-/// A key that still decrypts a stored value or webhook secret is not lost,
-/// even when the verifier is corrupt: recovery refuses and discards nothing.
+/// A key that still decrypts a stored value or the GitHub App's key is not
+/// lost, even when the verifier is corrupt: recovery refuses and discards
+/// nothing.
 #[tokio::test]
 async fn key_recovery_keeps_values_behind_a_corrupt_verifier() {
-    for webhook in [false, true] {
+    for github in [false, true] {
         let (temp, store) = Store::temporary().await;
         let key = temp.path().join("secrets.key");
         let app = with_secret(&application());
@@ -547,11 +548,8 @@ async fn key_recovery_keeps_values_behind_a_corrupt_verifier() {
             .save_application(&ApplicationTemplate::from(&app), None, None)
             .await
             .expect("the store can save application");
-        if webhook {
-            store
-                .generate_webhook_secret(Daemon, app.id())
-                .await
-                .expect("the store can generate webhook secret");
+        if github {
+            connect_github_app(&store).await;
         } else {
             store
                 .put_stored_secret(Daemon, app.id(), "token", 0, b"original".to_vec(), None)
@@ -573,7 +571,7 @@ async fn key_recovery_keeps_values_behind_a_corrupt_verifier() {
         ));
         assert!(key.exists());
         let kept = sqlx::query_scalar::<_, i64>(
-            "SELECT (SELECT COUNT(*) FROM webhook_secrets)+(SELECT COUNT(*) FROM application_secret_versions WHERE available=1)",
+            "SELECT (SELECT COUNT(*) FROM github_app)+(SELECT COUNT(*) FROM application_secret_versions WHERE available=1)",
         )
         .fetch_one(&store.pool)
         .await
@@ -1132,43 +1130,15 @@ async fn requested_secret_deletions_and_recovery_record_each_committed_stage() {
             format!("{route} secret \"stripe\" deletion {stripe} completed"),
             format!(
                 "{route} secret key recovery discarded 1 values across 0 environments \
-                and 1 applications, 0 webhook secrets, 0 notification destinations, \
+                and 1 applications, 0 notification destinations, \
                 0 DNS provider accounts, and 0 GitHub Apps"
             ),
         ]
     );
 }
 
-/// Key recovery records the webhook secrets and DNS providers it deletes and
-/// disconnects the GitHub App, even when they are all it discards.
-#[tokio::test]
-async fn key_recovery_records_the_webhook_secrets_dns_providers_and_github_app_it_deletes() {
-    let temp = tempfile::tempdir().expect("a temporary directory is created");
-    let store = Store::open_unsynced(temp.path().join("db"))
-        .await
-        .expect("the store opens");
-    let app = application();
-    store
-        .save_application(&ApplicationTemplate::from(&app), None, None)
-        .await
-        .expect("the application is saved");
-    store
-        .generate_webhook_secret(Daemon, app.id())
-        .await
-        .expect("the webhook secret is generated");
-    let cloudflare =
-        piqueld_core::api::DnsProviderName::parse("cloudflare").expect("the name parses");
-    let credentials = piqueld_core::api::DnsCredentials::Cloudflare {
-        api_token: "token".into(),
-    };
-    let request = piqueld_core::api::DnsProviderRequest {
-        credentials: Some(credentials),
-        manage_records: None,
-    };
-    store
-        .put_dns_provider(Daemon, &cloudflare, request)
-        .await
-        .expect("the DNS provider is stored");
+/// Connects a GitHub App to `store`.
+async fn connect_github_app(store: &Store) {
     store
         .connect_github_app(
             Daemon,
@@ -1185,6 +1155,30 @@ async fn key_recovery_records_the_webhook_secrets_dns_providers_and_github_app_i
         )
         .await
         .expect("the GitHub App connects");
+}
+
+/// Key recovery records the DNS providers it deletes and disconnecting the
+/// GitHub App, even when they are all it discards.
+#[tokio::test]
+async fn key_recovery_records_the_dns_providers_and_github_app_it_discards() {
+    let temp = tempfile::tempdir().expect("a temporary directory is created");
+    let store = Store::open_unsynced(temp.path().join("db"))
+        .await
+        .expect("the store opens");
+    let cloudflare =
+        piqueld_core::api::DnsProviderName::parse("cloudflare").expect("the name parses");
+    let credentials = piqueld_core::api::DnsCredentials::Cloudflare {
+        api_token: "token".into(),
+    };
+    let request = piqueld_core::api::DnsProviderRequest {
+        credentials: Some(credentials),
+        manage_records: None,
+    };
+    store
+        .put_dns_provider(Daemon, &cloudflare, request)
+        .await
+        .expect("the DNS provider is stored");
+    connect_github_app(&store).await;
     std::fs::write(temp.path().join("secrets.key"), [42; 32]).expect("the lost key is written");
     let route = "POST /api/v1/system/secrets/recover-key";
     let request = crate::testing::audit_request(route);
@@ -1202,7 +1196,7 @@ async fn key_recovery_records_the_webhook_secrets_dns_providers_and_github_app_i
         store.audit_actions().await,
         [format!(
             "{route} secret key recovery discarded 0 values across 0 environments \
-            and 0 applications, 1 webhook secrets, 0 notification destinations, \
+            and 0 applications, 0 notification destinations, \
             1 DNS provider accounts, and 1 GitHub Apps"
         )]
     );

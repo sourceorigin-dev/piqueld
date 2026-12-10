@@ -7177,135 +7177,6 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
-    /*Gets an application's webhook payload URL
-
-    The URL to configure in GitHub, absent until the daemon serves
-    `ingress.webhook_hostname`, and when the current secret was generated.
-    The secret itself is only shown when generated.
-
-    Sends a `GET` request to `/api/v1/applications/{id}/webhook`
-
-    */
-    pub async fn get_webhook<'a>(
-        &'a self,
-        id: &'a str,
-    ) -> Result<
-        ResponseValue<piqueld_core::api::Envelope<piqueld_core::sync::WebhookView>>,
-        Error<piqueld_core::api::ErrorBody>,
-    > {
-        let url = format!(
-            "{}/api/v1/applications/{}/webhook",
-            self.baseurl,
-            encode_path(&id.to_string()),
-        );
-        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
-        header_map.append(
-            ::reqwest::header::HeaderName::from_static("api-version"),
-            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
-        );
-        #[allow(unused_mut)]
-        let mut request = self
-            .client
-            .get(url)
-            .header(
-                ::reqwest::header::ACCEPT,
-                ::reqwest::header::HeaderValue::from_static("application/json"),
-            )
-            .headers(header_map)
-            .build()?;
-        let info = OperationInfo {
-            operation_id: "get_webhook",
-        };
-        self.pre(&mut request, &info).await?;
-        let result = self.exec(request, &info).await;
-        self.post(&result, &info).await?;
-        let response = result?;
-        match response.status().as_u16() {
-            200u16 => crate::client::decode_response(response).await,
-            400u16 => Err(Error::ErrorResponse(
-                crate::client::decode_response(response).await?,
-            )),
-            403u16 => Err(Error::ErrorResponse(
-                crate::client::decode_response(response).await?,
-            )),
-            404u16 => Err(Error::ErrorResponse(
-                crate::client::decode_response(response).await?,
-            )),
-            500u16 => Err(Error::ErrorResponse(
-                crate::client::decode_response(response).await?,
-            )),
-            503u16 => Err(Error::ErrorResponse(
-                crate::client::decode_response(response).await?,
-            )),
-            _ => Err(Error::UnexpectedResponse(response)),
-        }
-    }
-    /*Generates an application's webhook secret
-
-    Replaces the previous secret, which stops verifying at once, and returns
-    the new one. It is never shown again: configure it in GitHub as the
-    webhook's secret, with content type `application/json`.
-
-    Sends a `POST` request to `/api/v1/applications/{id}/webhook/secret`
-
-    */
-    pub async fn generate_webhook_secret<'a>(
-        &'a self,
-        id: &'a str,
-    ) -> Result<
-        ResponseValue<piqueld_core::api::Envelope<piqueld_core::sync::WebhookSecret>>,
-        Error<piqueld_core::api::ErrorBody>,
-    > {
-        let url = format!(
-            "{}/api/v1/applications/{}/webhook/secret",
-            self.baseurl,
-            encode_path(&id.to_string()),
-        );
-        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
-        header_map.append(
-            ::reqwest::header::HeaderName::from_static("api-version"),
-            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
-        );
-        #[allow(unused_mut)]
-        let mut request = self
-            .client
-            .post(url)
-            .header(
-                ::reqwest::header::ACCEPT,
-                ::reqwest::header::HeaderValue::from_static("application/json"),
-            )
-            .headers(header_map)
-            .build()?;
-        let info = OperationInfo {
-            operation_id: "generate_webhook_secret",
-        };
-        self.pre(&mut request, &info).await?;
-        let result = self.exec(request, &info).await;
-        self.post(&result, &info).await?;
-        let response = result?;
-        match response.status().as_u16() {
-            200u16 => crate::client::decode_response(response).await,
-            400u16 => Err(Error::ErrorResponse(
-                crate::client::decode_response(response).await?,
-            )),
-            403u16 => Err(Error::ErrorResponse(
-                crate::client::decode_response(response).await?,
-            )),
-            404u16 => Err(Error::ErrorResponse(
-                crate::client::decode_response(response).await?,
-            )),
-            409u16 => Err(Error::ErrorResponse(
-                crate::client::decode_response(response).await?,
-            )),
-            500u16 => Err(Error::ErrorResponse(
-                crate::client::decode_response(response).await?,
-            )),
-            503u16 => Err(Error::ErrorResponse(
-                crate::client::decode_response(response).await?,
-            )),
-            _ => Err(Error::UnexpectedResponse(response)),
-        }
-    }
     /*Lists audited API requests, newest first
 
     Refused requests, writes, and sensitive reads are recorded with their
@@ -12516,9 +12387,9 @@ impl Client {
     }
     /*Recovers from a lost secret master key
 
-    Discards every stored and generated secret value and the repository webhook
-    secrets, and deletes the notification destinations, whose URLs the key
-    encrypts; metadata and running services are kept. Only a lost key is
+    Discards every stored and generated secret value, deletes the notification
+    destinations, whose URLs the key encrypts, and disconnects the GitHub App,
+    whose key it encrypts; metadata and running services are kept. Only a lost key is
     recovered: while something is encrypted, one that is missing, not 32 bytes, or
     decrypts none of it. Fails with 409 otherwise, and with 503
     `secret_storage_unavailable`, discarding nothing, when the key cannot be read.

@@ -6,8 +6,8 @@ use crate::{
 };
 impl Client {
     /// Recovers from a lost master key: discards every stored and generated
-    /// secret value and the repository webhook secrets, and deletes the
-    /// notification destinations.
+    /// secret value, deletes the notification destinations, and disconnects
+    /// the GitHub App.
     /// # Errors
     /// Returns an API error if the current key still works, or transport errors.
     pub async fn recover_secret_key(&self) -> Result<crate::SecretKeyRecovery, ClientError> {

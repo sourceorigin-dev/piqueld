@@ -8181,65 +8181,6 @@
         ],
         "type": "object"
       },
-      "Envelope_WebhookSecret": {
-        "description": "Successful API response envelope.",
-        "properties": {
-          "data": {
-            "description": "A newly generated webhook secret. It is shown only in this response.",
-            "properties": {
-              "created_at_ms": {
-                "description": "When it was generated, in Unix milliseconds.",
-                "format": "int64",
-                "type": "integer"
-              },
-              "secret": {
-                "description": "Secret to configure in GitHub, which signs each delivery with it.",
-                "type": "string"
-              },
-              "url": {
-                "description": "Payload URL to configure in GitHub, when exposed.",
-                "nullable": true,
-                "type": "string"
-              }
-            },
-            "required": [
-              "secret",
-              "created_at_ms"
-            ],
-            "type": "object"
-          }
-        },
-        "required": [
-          "data"
-        ],
-        "type": "object"
-      },
-      "Envelope_WebhookView": {
-        "description": "Successful API response envelope.",
-        "properties": {
-          "data": {
-            "description": "Where GitHub sends an application's push webhooks, and its secret.",
-            "properties": {
-              "secret_created_at_ms": {
-                "description": "When the current secret was generated; absent until one is.",
-                "format": "int64",
-                "nullable": true,
-                "type": "integer"
-              },
-              "url": {
-                "description": "Payload URL to configure in GitHub; absent until the daemon sets\n`ingress.webhook_hostname`.",
-                "nullable": true,
-                "type": "string"
-              }
-            },
-            "type": "object"
-          }
-        },
-        "required": [
-          "data"
-        ],
-        "type": "object"
-      },
       "Envelope_bool": {
         "description": "Successful API response envelope.",
         "properties": {
@@ -12735,7 +12676,7 @@
             "type": "object"
           },
           {
-            "description": "List the branch heads when GitHub reports a push.",
+            "description": "List the branch heads when the GitHub App reports a push.",
             "properties": {
               "mode": {
                 "enum": [
@@ -16777,47 +16718,6 @@
         "required": [
           "value"
         ],
-        "type": "object"
-      },
-      "WebhookSecret": {
-        "description": "A newly generated webhook secret. It is shown only in this response.",
-        "properties": {
-          "created_at_ms": {
-            "description": "When it was generated, in Unix milliseconds.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "secret": {
-            "description": "Secret to configure in GitHub, which signs each delivery with it.",
-            "type": "string"
-          },
-          "url": {
-            "description": "Payload URL to configure in GitHub, when exposed.",
-            "nullable": true,
-            "type": "string"
-          }
-        },
-        "required": [
-          "secret",
-          "created_at_ms"
-        ],
-        "type": "object"
-      },
-      "WebhookView": {
-        "description": "Where GitHub sends an application's push webhooks, and its secret.",
-        "properties": {
-          "secret_created_at_ms": {
-            "description": "When the current secret was generated; absent until one is.",
-            "format": "int64",
-            "nullable": true,
-            "type": "integer"
-          },
-          "url": {
-            "description": "Payload URL to configure in GitHub; absent until the daemon sets\n`ingress.webhook_hostname`.",
-            "nullable": true,
-            "type": "string"
-          }
-        },
         "type": "object"
       }
     },
@@ -29776,176 +29676,6 @@
         "x-piqueld-access": "apps:write"
       }
     },
-    "/api/v1/applications/{id}/webhook": {
-      "get": {
-        "description": "The URL to configure in GitHub, absent until the daemon serves\n`ingress.webhook_hostname`, and when the current secret was generated.\nThe secret itself is only shown when generated.",
-        "operationId": "getWebhook",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope_WebhookView"
-                }
-              }
-            },
-            "description": "Success"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Structured, sanitized error"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "TCP authority or browser origin is not trusted"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Structured, sanitized error"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Structured, sanitized error"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Structured, sanitized error"
-          }
-        },
-        "summary": "Gets an application's webhook payload URL.",
-        "x-piqueld-access": "apps:read"
-      }
-    },
-    "/api/v1/applications/{id}/webhook/secret": {
-      "post": {
-        "description": "Replaces the previous secret, which stops verifying at once, and returns\nthe new one. It is never shown again: configure it in GitHub as the\nwebhook's secret, with content type `application/json`.",
-        "operationId": "generateWebhookSecret",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope_WebhookSecret"
-                }
-              }
-            },
-            "description": "Secret generated"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Structured, sanitized error"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "TCP authority or browser origin is not trusted"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Structured, sanitized error"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Structured, sanitized error"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Structured, sanitized error"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Structured, sanitized error"
-          }
-        },
-        "summary": "Generates an application's webhook secret.",
-        "x-piqueld-access": "apps:write"
-      }
-    },
     "/api/v1/audit": {
       "get": {
         "description": "Refused requests, writes, and sensitive reads are recorded with their\naccount, credential, address, and outcome. With `audit:read`, every\naccount's trail is visible; otherwise only the caller's own account's, or\nonly its own requests for a scoped credential like an API token, which\nmust not see what its account does beyond the token's grants. Follow\n`next_cursor` to load older requests.",
@@ -36617,7 +36347,7 @@
     },
     "/api/v1/system/secrets/recover-key": {
       "post": {
-        "description": "Discards every stored and generated secret value and the repository webhook\nsecrets, and deletes the notification destinations, whose URLs the key\nencrypts; metadata and running services are kept. Only a lost key is\nrecovered: while something is encrypted, one that is missing, not 32 bytes, or\ndecrypts none of it. Fails with 409 otherwise, and with 503\n`secret_storage_unavailable`, discarding nothing, when the key cannot be read.\nWhen nothing is encrypted and the key file is not 32 bytes, moves it aside.\nThe next value write generates a new key. Accounts need a passkey sign-in\nwithin the last 2 minutes; API tokens cannot recover the key.",
+        "description": "Discards every stored and generated secret value, deletes the notification\ndestinations, whose URLs the key encrypts, and disconnects the GitHub App,\nwhose key it encrypts; metadata and running services are kept. Only a lost key is\nrecovered: while something is encrypted, one that is missing, not 32 bytes, or\ndecrypts none of it. Fails with 409 otherwise, and with 503\n`secret_storage_unavailable`, discarding nothing, when the key cannot be read.\nWhen nothing is encrypted and the key file is not 32 bytes, moves it aside.\nThe next value write generates a new key. Accounts need a passkey sign-in\nwithin the last 2 minutes; API tokens cannot recover the key.",
         "operationId": "recoverSecretKey",
         "responses": {
           "200": {

@@ -1,16 +1,16 @@
-//! GitHub push webhooks. A delivery is authenticated by its HMAC-SHA256
-//! signature, made with the application's secret, and then only hints that
-//! the repository moved: sync lists the branches itself and never reads the
-//! payload, so a delivery cannot choose what deploys.
-use super::{ApplicationError, ApplicationService, Author};
-use piqueld_core::ApplicationId;
-use piqueld_core::sync::{WebhookSecret, WebhookView};
+//! The GitHub App's push webhooks. A delivery is authenticated by its
+//! HMAC-SHA256 signature, made with the app's webhook secret, and then only
+//! hints that the repository it names moved: sync lists the branches itself,
+//! so a delivery cannot choose what deploys.
+use super::{ApplicationError, ApplicationService};
+use crate::github::Repository;
+use serde::Deserialize;
 
 /// Why a delivery was refused.
 #[derive(Debug, thiserror::Error)]
 pub enum WebhookError {
-    /// The signature is missing, malformed, or wrong, or the application has
-    /// no secret or does not exist. These are indistinguishable to callers.
+    /// The signature is missing, malformed, or wrong, or no GitHub App with a
+    /// webhook secret is connected. These are indistinguishable to callers.
     #[error("the webhook signature does not verify")]
     Unauthorized,
     /// The secret could not be read.
@@ -21,14 +21,29 @@ pub enum WebhookError {
 /// What a verified delivery did.
 #[derive(Debug, Eq, PartialEq)]
 pub enum Delivery {
-    /// A push: sync lists the repository's branches soon.
+    /// A push to a repository applications read: sync lists its branches
+    /// soon.
     Push,
     /// Any other event, such as GitHub's `ping`, which changes nothing.
     Ignored,
 }
 
+/// What a push delivery says, of which only the repository is read.
+#[derive(Deserialize)]
+struct Push {
+    /// The repository pushed to.
+    repository: PushedRepository,
+}
+
+/// The repository a push names.
+#[derive(Deserialize)]
+struct PushedRepository {
+    /// Its `owner/name`.
+    full_name: String,
+}
+
 /// A delivery's `X-Hub-Signature-256` header, `sha256=<64 hex digits>`: the
-/// HMAC-SHA256 of its body under the application's secret.
+/// HMAC-SHA256 of its body under the app's webhook secret.
 struct Signature([u8; 32]);
 
 impl Signature {
@@ -86,17 +101,16 @@ impl std::fmt::Display for Signature {
 }
 
 impl ApplicationService {
-    /// Verifies a GitHub delivery for `application`, signed by `signature`,
-    /// and hints sync to list the repository when it is a `push`, as its
-    /// `X-GitHub-Event` says. The
-    /// body is only authenticated, never interpreted.
+    /// Verifies a delivery from the GitHub App, signed by `signature`, and,
+    /// when it is a `push`, as its `X-GitHub-Event` says, hints sync to list
+    /// the repository it names for every application reading it. Only the
+    /// repository's name is read from the body.
     ///
     /// # Errors
-    /// Returns `Unauthorized` unless the signature verifies with the
-    /// application's secret, or `Unavailable` when it cannot be read.
+    /// Returns `Unauthorized` unless the signature verifies with the app's
+    /// webhook secret, or `Unavailable` when it cannot be read.
     pub async fn receive_webhook(
         &self,
-        application: &ApplicationId,
         signature: Option<&str>,
         push: bool,
         body: &[u8],
@@ -106,54 +120,38 @@ impl ApplicationService {
             .ok_or(WebhookError::Unauthorized)?;
         let secret = self
             .store
-            .webhook_secret(application)
+            .github_webhook_secret()
             .await
             .map_err(ApplicationError::from)?
             .ok_or(WebhookError::Unauthorized)?;
         if !signature.verifies(&secret, body) {
             return Err(WebhookError::Unauthorized);
         }
-        if !push {
+        let Some(push) = push
+            .then(|| serde_json::from_slice::<Push>(body).ok())
+            .flatten()
+        else {
             return Ok(Delivery::Ignored);
-        }
-        self.hints.hint(application.clone());
-        Ok(Delivery::Push)
-    }
-
-    /// Where GitHub sends `application`'s push webhooks, and when its secret
-    /// was generated.
-    ///
-    /// # Errors
-    /// Returns absence or storage errors.
-    pub async fn webhook(
-        &self,
-        application: &ApplicationId,
-    ) -> Result<WebhookView, ApplicationError> {
-        self.store.application(application).await?;
-        Ok(WebhookView {
-            url: self.webhook_url(application),
-            secret_created_at_ms: self.store.webhook_secret_created(application).await?,
-        })
-    }
-
-    /// Generates a new webhook secret for `application`, replacing the
-    /// previous one, and returns it: it is never shown again.
-    ///
-    /// # Errors
-    /// Returns refusal, absence, `Busy` during deletion, or storage errors.
-    pub async fn generate_webhook_secret(
-        &self,
-        author: impl Into<Author<'_>>,
-        application: &ApplicationId,
-    ) -> Result<WebhookSecret, ApplicationError> {
-        let (secret, created_at_ms) = self
+        };
+        let pushed = push.repository.full_name.to_ascii_lowercase();
+        let mut hinted = false;
+        for application in self
             .store
-            .generate_webhook_secret(author, application)
-            .await?;
-        Ok(WebhookSecret {
-            url: self.webhook_url(application),
-            secret: secret.to_string(),
-            created_at_ms,
+            .sync_applications()
+            .await
+            .map_err(ApplicationError::from)?
+        {
+            if Repository::parse(&application.connection.repository.url)
+                .is_some_and(|repository| repository.key() == pushed)
+            {
+                self.hints.hint(application.id);
+                hinted = true;
+            }
+        }
+        Ok(if hinted {
+            Delivery::Push
+        } else {
+            Delivery::Ignored
         })
     }
 
@@ -175,17 +173,8 @@ impl ApplicationService {
             log_error!(ERROR, error, "webhook listener failed");
         }
     }
-
-    /// The payload URL of `application`'s webhooks, when the daemon serves
-    /// them on a public hostname.
-    fn webhook_url(&self, application: &ApplicationId) -> Option<String> {
-        let hostname = self.webhook_hostname.as_ref()?;
-        Some(format!("https://{hostname}{WEBHOOK_PATH}{application}"))
-    }
 }
 
-/// Path prefix of webhook deliveries, followed by the application ID.
-pub const WEBHOOK_PATH: &str = "/hooks/github/";
 /// Largest delivery accepted, in bytes. GitHub's push payloads are far
 /// smaller unless a push carries thousands of commits.
 pub const WEBHOOK_BODY_LIMIT: usize = 1024 * 1024;

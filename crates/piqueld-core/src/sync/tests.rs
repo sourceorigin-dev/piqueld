@@ -10,19 +10,6 @@ fn short_commit_keeps_twelve_characters() {
     assert_eq!(short_commit(&"é".repeat(13)), "é".repeat(12));
 }
 
-#[test]
-fn webhook_secret_debug_output_redacts_the_secret() {
-    let secret = WebhookSecret {
-        url: None,
-        secret: "whsec".into(),
-        created_at_ms: 1,
-    };
-    assert_eq!(
-        format!("{secret:?}"),
-        "WebhookSecret { url: None, created_at_ms: 1, secret: <redacted> }"
-    );
-}
-
 fn view(commit: Option<&str>, sync: bool, synced: bool) -> EnvironmentView {
     EnvironmentView {
         id: EnvironmentId::parse("env-0000000001").expect("the environment id is valid"),

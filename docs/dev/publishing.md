@@ -127,22 +127,10 @@ host or on any machine where `piquelctl` is signed in to the instance.
    Grant the telemetry first: without it, the collector can't start, and the
    deployment fails.
 
-5. Generate the secret of each application's webhook:
-
-   ```console
-   piquelctl app repository webhook rotate piqueld-dev
-   piquelctl app repository webhook rotate piqueld-observability
-   ```
-
-   Each prints its application's payload URL and secret. piqueld never shows
-   a secret again.
-
-6. In GitHub, open the repository's **Settings**, then **Webhooks**, and
-   select **Add webhook**. Set **Payload URL** and **Secret** to the values
-   `piqueld-dev` printed, **Content type** to `application/json`, and the
-   events to **Just the push event**. Then select **Add webhook**. Add a
-   second webhook the same way, with the values `piqueld-observability`
-   printed.
+5. [Connect the GitHub App](../user/applications/github.md#connect-the-github-app)
+   on the dashboard's **Settings** page, in the `sourceorigin-dev`
+   organization, and install it on the `piqueld` repository. Its pushes then
+   reach both applications, which read that repository.
 
 From now on, change the sites and the stack through pull requests to `main`,
 including their manifests: each push to `main` deploys the manifests, the

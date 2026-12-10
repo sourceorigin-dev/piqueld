@@ -754,7 +754,7 @@
           "type": "object"
         },
         {
-          "description": "List the branch heads when GitHub reports a push.",
+          "description": "List the branch heads when the GitHub App reports a push.",
           "properties": {
             "mode": {
               "enum": [

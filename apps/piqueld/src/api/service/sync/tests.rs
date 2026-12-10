@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 pub(crate) const OLD: &str = "1111111111111111111111111111111111111111";
 pub(crate) const NEW: &str = "2222222222222222222222222222222222222222";
-const URL: &str = "https://example.com/notes.git";
+const URL: &str = "https://github.com/example/notes.git";
 
 /// A service over a fresh store, with `notes` syncing as `sync`.
 pub(crate) struct Fixture {

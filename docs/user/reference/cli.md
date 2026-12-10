@@ -221,11 +221,8 @@ next to the `[telemetry]` endpoint.
 `app show` reports the setting and the last check of the repository, with its
 error; `env show`, `preview show`, and `preview list` report whether each one
 follows pushes (`following`, `off`, `off (pinned)`, `off (not opted in)`,
-`off (stopped)`, `off (waiting for a deployment)`) and the branch head of its last deployment. `app repository webhook show APP` prints the payload URL to
-configure in GitHub, once the daemon sets `ingress.webhook_hostname`, and
-whether a secret exists; `app repository webhook rotate APP` confirms, then
-generates a new secret, replacing the previous one, and prints it: it is never
-shown again. `event` names sync deployments' actor, `sync:poll` or
+`off (stopped)`, `off (waiting for a deployment)`) and the branch head of its last deployment. `github show` says whether the
+GitHub App reports pushes. `event` names sync deployments' actor, `sync:poll` or
 `sync:webhook`.
 
 The manifest is shared; values that differ between environments come from
@@ -590,8 +587,6 @@ written to stderr, so stdout remains valid JSON.
 | `env restore` / `preview restore` | Same as `env deploy`, with `--no-wait` too |
 | `env traffic` | `TrafficReport` |
 | `env create` / `env rename` / `env branch` / `env sync` / `env telemetry` / `env source` / `env stop` | `EnvironmentView` |
-| `app repository webhook show` | `WebhookView` |
-| `app repository webhook rotate` | `WebhookSecret` |
 | `env promote --no-wait` | `{ "application_id": string, "environment_id": string, "deployment_id": string, "operation_id": string, "release_id": string, "origin": DeploymentOrigin }`; the deployment and operation IDs are equal |
 | `env promote` | Same, with `"outcome": OperationState` and `"operation": Operation` |
 | `env promote --plan` | `PlanView`, with `release` |
@@ -1093,7 +1088,7 @@ Each command has a request ID, a new UUID unless `--request-id ID` or
 `PIQUELD_REQUEST_ID` gives one, sent as `Idempotency-Key` with its change; the
 CLI's one automatic transport retry sends the same. Only changes to
 applications, environments and previews honor it: secret, notification,
-account, token, sign-in, volume, settings and webhook secret commands,
+account, token, sign-in, volume, settings and GitHub commands,
 `dns refresh`, `builder check` and `preview prune` make their change again
 when rerun. The daemon replays the
 original acceptance response for 24 hours across daemon restarts, to the same
@@ -1375,8 +1370,8 @@ which would fail the next deploy until replaced.
 
 If the daemon's `secrets.key` is lost and no backup exists, recover by discarding
 every value it encrypted: the stored and generated values of ALL applications
-and environments, every repository's webhook secret, and every notification
-destination:
+and environments, and every notification destination, and disconnect the
+GitHub App:
 
 ```sh
 piquelctl secrets recover-key --yes
@@ -1387,8 +1382,6 @@ current key still works, and reports affected environment, secret and version
 counts. Running Docker services are left alone. `app secret APP list` and
 `env secret list APP` mark discarded values as unavailable; set replacement
 stored values using the same names, then Deploy explicitly, which also generates
-new values for discarded generated secrets. Give each repository a new webhook
-secret with `app repository webhook rotate`, and enter it in GitHub straight
-away: piqueld shows it only once, and GitHub's deliveries fail until it has it
-(see [rotate the secret](../applications/deploy-on-push.md#rotate-the-secret)).
-Then add the notification destinations again with `notification set`.
+new values for discarded generated secrets. Then add the notification
+destinations again with `notification set`, and
+[connect a GitHub App](../applications/github.md) again.

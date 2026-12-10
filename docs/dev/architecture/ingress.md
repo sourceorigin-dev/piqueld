@@ -306,10 +306,10 @@ socket and the daemon's sockets, bound with a umask that leaves them to the
 daemon's user, which the gateway runs as: the two below, and
 [`traffic.sock`](#traffic-counting).
 
-- `webhooks.sock` serves only `POST /hooks/github/{id}`
-  (`api/http/webhooks.rs`), with its own router and none of the API's
-  middleware. The public or tunnel listener forwards
-  `https://<webhook_hostname>/hooks/github/*` to it, with Caddy's
+- `webhooks.sock` serves only `POST /hooks/github`, the GitHub App's
+  deliveries (`api/http/webhooks.rs`), with its own router and none of the
+  API's middleware. The public or tunnel listener forwards
+  `https://<webhook_hostname>/hooks/github` to it, with Caddy's
   `request_body` limit of 1 MiB. The daemon binds it whenever
   `ingress.webhook_hostname` is set, even with ingress disabled, without
   waiting for Swarm.

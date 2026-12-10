@@ -351,8 +351,8 @@ pub(crate) enum KeyAction {
     ///
     /// Use it only when the daemon's `secrets.key` is lost and you have no
     /// backup. It discards the stored and generated secret values of ALL
-    /// applications and environments, the repository webhook secrets, and
-    /// every notification destination, and disconnects the GitHub App.
+    /// applications and environments, and every notification destination,
+    /// and disconnects the GitHub App.
     /// Afterwards, set the secrets and destinations again, connect a GitHub
     /// App again, and deploy. Needs `system:operate`; a passkey
     /// sign-in older than 2 minutes asks you to confirm in a browser first.
@@ -367,7 +367,7 @@ impl KeyAction {
     /// Discards every stored secret value after printing the scope and confirming.
     pub(crate) async fn run(&self, client: &Client, console: &mut Console) -> Result<()> {
         let Self::RecoverKey { yes } = self;
-        let message = "Discard stored and generated secret values for ALL applications and environments, and repository webhook secrets, delete every notification destination, and disconnect the GitHub App? Running services keep their Docker secrets. Afterwards, set the secrets again and deploy, rotate repository webhook secrets with `app repository webhook rotate`, add destinations again with `notification set`, and connect a GitHub App again in the dashboard.";
+        let message = "Discard stored and generated secret values for ALL applications and environments, delete every notification destination, and disconnect the GitHub App? Running services keep their Docker secrets. Afterwards, set the secrets again and deploy, add destinations again with `notification set`, and connect a GitHub App again in the dashboard.";
         console.warning(message)?;
         console.confirm(*yes, message).await?;
         let action = SensitiveAction::RecoverSecretKey;
