@@ -32,8 +32,10 @@ on:
       - .github/workflows/release-checks.yml
       - .github/actions/report/**
       - .github/actions/musl/**
+  # Seven past, as GitHub delays and drops runs at the top of the hour most.
   schedule:
-    - cron: "0 0 * * *"
+    - cron: "7 0 * * *"
+      timezone: Europe/Paris
   workflow_dispatch:
     inputs:
       nightly:

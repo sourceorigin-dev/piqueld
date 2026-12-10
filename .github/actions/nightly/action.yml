@@ -31,6 +31,7 @@ runs:
         if gh api --header 'Accept: application/vnd.github.raw+json' \
           "repos/$GH_REPO/contents/nightly.json?ref=channels" >feed.json 2>feed.err; then
           at=$(jq -er .version.committed_at_ms feed.json) current="v$(jq -er .version.number feed.json)"
+          echo "previous=$current" >>"$GITHUB_OUTPUT"
         elif grep -q 'HTTP 404' feed.err; then
           at=0 current=''
         else
@@ -49,11 +50,13 @@ runs:
       with:
         subject-path: target/dist/*
     # A draft a failed run left is replaced; a published release is kept, as
-    # its files can't change, and the channel action reads its checksums.
+    # its files can't change, and the channel action reads its checksums. The
+    # notes start at the channel's previous nightly while its release exists.
     - if: steps.feed.outputs.skip != 'true'
       shell: bash
       env:
         COMMIT: ${{ inputs.commit }}
+        PREVIOUS: ${{ steps.feed.outputs.previous }}
         GH_TOKEN: ${{ inputs.token }}
         GH_REPO: ${{ github.repository }}
       run: |
@@ -65,8 +68,11 @@ runs:
         if gh release view "$tag" >/dev/null 2>&1; then
           echo "$tag is already published"
         else
+          if [ -n "$PREVIOUS" ] && ! gh release view "$PREVIOUS" >/dev/null 2>&1; then
+            PREVIOUS=''
+          fi
           gh release create "$tag" --target "$COMMIT" --prerelease --latest=false \
-            --title "piqueld ${tag#v}" --generate-notes \
+            --title "piqueld ${tag#v}" --generate-notes ${PREVIOUS:+--notes-start-tag "$PREVIOUS"} \
             target/dist/*.tar.gz target/dist/SHA256SUMS
         fi
     - if: steps.feed.outputs.skip != 'true'
