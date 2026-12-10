@@ -23,6 +23,8 @@ mod playwright;
 mod process;
 mod publish;
 mod release;
+#[cfg(test)]
+mod site;
 mod standard;
 
 use std::path::{Path, PathBuf};
