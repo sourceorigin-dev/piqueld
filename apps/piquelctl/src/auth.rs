@@ -414,9 +414,7 @@ impl Cli {
             }
             Err(error) => return Err(error.into()),
         };
-        let setup = SetupOpen {
-            url: link.url.clone(),
-        };
+        let setup = SetupOpen { url: link.url };
         console.emit(&setup)?;
         if let Some(port) = setup.forward_port() {
             console.info(format_args!(
@@ -430,7 +428,7 @@ impl Cli {
                 "xdg-open"
             };
             std::process::Command::new(opener)
-                .arg(&link.url)
+                .arg(&setup.url)
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())

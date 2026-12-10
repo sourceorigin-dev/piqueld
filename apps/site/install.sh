@@ -232,6 +232,7 @@ next_steps() {
     # Releases before 0.2.0 call the command setup-link.
     setup=setup
     "$prefix/piquelctl" setup --help >/dev/null 2>&1 || setup='setup-link'
+    again=
     say
     # Releases before 0.2.0 report setup is done as an error on stderr.
     if $sudo "$prefix/piquelctl" --json "$setup" 2>&1 |
@@ -242,13 +243,14 @@ next_steps() {
         say
         if as_root "$prefix/piquelctl" "$setup"; then
             say
-            say "Print the link again with \`$piquelctl $setup\`."
+            again="Print the link again with \`$piquelctl $setup\`."
         else
             say "piquelctl couldn't print the link; run \`$piquelctl $setup\` to try again."
         fi
     fi
     [ "$join" = 0 ] ||
         say "Log out and back in, so that your membership of the piqueld group applies."
+    [ -z "$again" ] || say "$again"
     say "Check the installation with \`$piquelctl doctor\`."
 }
 
