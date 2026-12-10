@@ -255,4 +255,12 @@ async fn git_reads_installed_repositories_with_a_reused_installation_token() {
         authorization("https://gitlab.com/Example/private").await,
         None
     );
+    for invalid in [
+        "https://github.com/../app",
+        "https://github.com/./private",
+        "https://github.com/example/..",
+        "https://github.com/example/.",
+    ] {
+        assert!(super::Repository::parse(invalid).is_none(), "{invalid}");
+    }
 }

@@ -122,13 +122,12 @@ impl<'a> Repository<'a> {
         let path = path.strip_suffix('/').unwrap_or(path);
         let path = path.strip_suffix(".git").unwrap_or(path);
         let (owner, name) = path.split_once('/')?;
-        let valid = |part: &str| {
-            !part.is_empty()
-                && part
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
-        };
-        (valid(owner) && valid(name)).then_some(Self { owner, name })
+        let valid_name = !name.is_empty()
+            && !matches!(name, "." | "..")
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte));
+        (GithubLogin::parse(owner).is_ok() && valid_name).then_some(Self { owner, name })
     }
 
     /// Its name in the token cache: GitHub's names ignore case.
