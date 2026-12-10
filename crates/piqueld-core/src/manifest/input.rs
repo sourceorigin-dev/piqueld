@@ -360,15 +360,12 @@ pub enum Variable {
 impl<'de> Deserialize<'de> for Variable {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         match Value::deserialize(deserializer)? {
-            Value::Bool(value) => Ok(Self::Boolean(value)),
-            Value::String(value) => Ok(Self::String(value.into())),
-            Value::Number(number) if number.is_i64() => {
-                Ok(Self::Integer(number.as_i64().unwrap_or_default()))
-            }
-            _ => Err(serde::de::Error::custom(
-                "variables must be strings, integers, or booleans",
-            )),
+            Value::Bool(value) => Some(Self::Boolean(value)),
+            Value::String(value) => Some(Self::String(value.into())),
+            Value::Number(number) => number.as_i64().map(Self::Integer),
+            _ => None,
         }
+        .ok_or_else(|| serde::de::Error::custom("variables must be strings, integers, or booleans"))
     }
 }
 

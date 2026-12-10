@@ -109,7 +109,7 @@ impl ServiceFile {
 }
 
 /// Whether `path` is strictly inside the directory `directory`.
-fn inside(path: &str, directory: &str) -> bool {
+pub(super) fn inside(path: &str, directory: &str) -> bool {
     path.strip_prefix(directory)
         .is_some_and(|rest| rest.starts_with('/'))
 }
