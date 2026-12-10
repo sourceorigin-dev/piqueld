@@ -101,7 +101,13 @@ async fn only_signed_pushes_to_the_repository_hint_sync_which_deploys_the_head_i
     let later = start + std::time::Duration::from_secs(3600);
     let other = push("example/other");
     assert_eq!(
-        deliver(&router, WEBHOOK_PATH, Some(&sign(secret.as_bytes(), &other)), other).await,
+        deliver(
+            &router,
+            WEBHOOK_PATH,
+            Some(&sign(secret.as_bytes(), &other)),
+            other
+        )
+        .await,
         http::StatusCode::NO_CONTENT
     );
     fixture
