@@ -86,6 +86,29 @@ impl DnsCredentials {
             Self::Ovh { .. } => DnsProviderKind::Ovh,
         }
     }
+
+    /// The credentials without surrounding whitespace, or `None` when one
+    /// is empty.
+    #[must_use]
+    pub fn trimmed(mut self) -> Option<Self> {
+        let fields = match &mut self {
+            Self::Cloudflare { api_token } => vec![api_token],
+            Self::Ovh {
+                application_key,
+                application_secret,
+                consumer_key,
+                ..
+            } => vec![application_key, application_secret, consumer_key],
+        };
+        for field in fields {
+            let trimmed = field.trim();
+            if trimmed.is_empty() {
+                return None;
+            }
+            *field = trimmed.to_owned();
+        }
+        Some(self)
+    }
 }
 
 /// Names the kind, never the credentials.

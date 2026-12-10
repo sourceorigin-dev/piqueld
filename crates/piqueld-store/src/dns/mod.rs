@@ -39,24 +39,10 @@ impl Credentials {
     const FIELD: &str = "credentials";
 
     /// Trims every credential of `credentials`, refusing an empty one.
-    fn parse(mut credentials: DnsCredentials) -> Result<Self, DnsProviderError> {
-        let fields = match &mut credentials {
-            DnsCredentials::Cloudflare { api_token } => vec![api_token],
-            DnsCredentials::Ovh {
-                application_key,
-                application_secret,
-                consumer_key,
-                ..
-            } => vec![application_key, application_secret, consumer_key],
-        };
-        for field in fields {
-            let trimmed = field.trim();
-            if trimmed.is_empty() {
-                return Err(DnsProviderError::CredentialEmpty);
-            }
-            *field = trimmed.to_owned();
-        }
-        Ok(Self(credentials))
+    fn parse(credentials: DnsCredentials) -> Result<Self, DnsProviderError> {
+        (credentials.trimmed())
+            .map(Self)
+            .ok_or(DnsProviderError::CredentialEmpty)
     }
 
     /// Encrypts them for the account `id`.
