@@ -21,16 +21,24 @@ On `initialize`, the endpoint records the MCP client's name and version on
 the agent's credential. `CredentialView` shows them as `client_name` and
 `client_version`.
 
-## OAuth discovery
+## OAuth
 
-MCP clients find where to sign in through OAuth discovery
-(`api/http/oauth.rs`). A 401 from the endpoint carries
+MCP clients such as claude.ai sign agents in with OAuth 2.1: the
+authorization code flow with PKCE `S256`, for public clients that identify
+themselves with a Client ID Metadata Document. There is no dynamic client
+registration.
+
+### Discovery
+
+A 401 from the endpoint carries
 `WWW-Authenticate: Bearer resource_metadata="<URL>"`, added by the
-`oauth::challenge` layer, and that URL,
+`oauth::challenge` layer (`api/http/oauth/mod.rs`). That URL,
 `/.well-known/oauth-protected-resource/api/v1/mcp`, serves the endpoint's
 protected resource metadata (RFC 9728), as does
-`/.well-known/oauth-protected-resource`. Both sit outside `/api`, so
-authentication and the `OpenAPI` document skip them, like `/health`.
+`/.well-known/oauth-protected-resource`; `/.well-known/oauth-authorization-server`
+serves the authorization server metadata (RFC 8414). They, `/oauth/authorize`
+and `/oauth/token` sit outside `/api`, so authentication and the `OpenAPI`
+document skip them, like `/health`.
 
 The documents name the `Issuer`, the origin the request came through:
 `https://<ingress.mcp_hostname>` on the MCP socket, whose router attaches it
@@ -38,6 +46,54 @@ as an extension, and `auth.public_url` on every other listener. `resource` is
 the endpoint's URL on that origin, and `authorization_servers` lists the
 issuer. The MCP socket serves only `MCP_HOST_PATHS`; see
 [ingress](ingress.md#webhook-mcp-and-dashboard-sockets).
+
+### Authorization
+
+1. `GET /oauth/authorize` (`oauth::endpoints::authorize`) parses the request
+   into an `auth::oauth::AuthorizationRequest`, for the resource of its own
+   origin, and answers 303 to the dashboard's consent page,
+   `/dashboard/oauth/authorize`, on the website, with the normalized
+   parameters.
+2. The consent page (`OAuthConsentPage` in the dashboard's `browser/auth.rs`)
+   posts them to `POST /api/v1/auth/oauth/client`, which fetches the client's
+   metadata document (`auth::oauth::Clients`) and checks it lists the
+   redirect URI.
+3. **Approve** posts the parameters again, with the agent's name, lifetime
+   and `AgentGrants`, to `POST /api/v1/auth/oauth/approve`.
+   `Auth::approve_oauth` creates the agent through `create_bearer`, so it
+   needs a fresh passkey proof and is audited like any agent, and stores in
+   the same transaction its `oauth_client` and a single-use code
+   (`auth_oauth_codes`): hashed, bound to the client, redirect URI, PKCE
+   challenge and resource, valid 60 seconds. The browser follows the
+   returned redirect URL.
+
+`Clients` fetches a document with `reqwest`, `https` only, without redirects
+or proxies, within 5 seconds and 64 KiB. Its resolver, `PublicResolver`,
+refuses every private, loopback, link-local or reserved address, so a client
+ID can't reach the host or the tailnet. A document's `client_id` must equal
+its URL, its `token_endpoint_auth_method` be `none` if set, and its
+`redirect_uris` list the request's. Loopback `http` redirect URIs match on
+any port. Documents stay cached for 10 minutes. Tests can't serve one from a
+public address, so `Auth::trust_client`, behind the `fake-docker` feature,
+adds one to the cache.
+
+### Tokens
+
+`POST /oauth/token` (`Auth::exchange`) takes a form. An `authorization_code`
+grant deletes the code whatever the outcome, then checks its client,
+redirect URI, resource and PKCE verifier. A `refresh_token` grant needs the
+agent's client and deletes the refresh token. Both store a new access token
+(1 hour) and refresh token (the agent's lifetime) in `auth_oauth_tokens`,
+hashed, tied to the agent's credential and resource, and return them. Any
+mismatch is 400 `invalid_grant`.
+
+`Store::credential_owner` resolves an access token to its agent, while the
+agent's credential is live, with its resource. `Identity::resource` carries
+it, and `Issuer::admits`, called by `access::enforce`, refuses the token with
+401 `token_audience_mismatch` except on the MCP endpoint of that resource and
+on the requests its tools dispatch (`McpTool`). Revoking or expiring the
+agent ends its tokens through the same join, and deleting its credential
+deletes them. `prune_auth` removes expired codes and tokens.
 
 ## Tools are API operations
 

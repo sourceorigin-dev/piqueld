@@ -24,8 +24,10 @@ include = ["/build.rs", "/build", "/dashboard", "/src", "/LICENSE"]
 [features]
 embedded-ui = ["dep:hex", "dep:sha2", "dep:wasm-bindgen-cli-support"]
 # The in-memory Docker engine (`piqueld_docker::fake`) of the integration
-# tests and the browser fixture, and `Store::open_unsynced` for their
-# throwaway stores. It only adds API: the daemon's store syncs regardless.
+# tests and the browser fixture, `Store::open_unsynced` for their throwaway
+# stores, and `Auth::trust_client` for OAuth clients they can't serve a
+# metadata document for. It only adds API: the daemon's store syncs
+# regardless, and fetches every other client's document.
 # Release builds leave it out.
 fake-docker = ["piqueld-docker/fake", "piqueld-store/testing"]
 
@@ -49,7 +51,7 @@ tonic.workspace = true
 url.workspace = true
 webauthn-rs-core.workspace = true
 async-trait.workspace = true
-axum = { workspace = true, features = ["ws"] }
+axum = { workspace = true, features = ["ws", "form"] }
 bollard.workspace = true
 clap.workspace = true
 futures-util.workspace = true

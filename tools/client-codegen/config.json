@@ -626,6 +626,26 @@
       "rustType": "piqueld_core::auth::DevicePoll"
     },
     {
+      "schema": "AuthorizationParams",
+      "name": "AuthorizationParams",
+      "rustType": "piqueld_core::auth::oauth::AuthorizationParams"
+    },
+    {
+      "schema": "OAuthApproval",
+      "name": "OAuthApproval",
+      "rustType": "piqueld_core::auth::oauth::OAuthApproval"
+    },
+    {
+      "schema": "OAuthApproved",
+      "name": "OAuthApproved",
+      "rustType": "piqueld_core::auth::oauth::OAuthApproved"
+    },
+    {
+      "schema": "OAuthClientView",
+      "name": "OAuthClientView",
+      "rustType": "piqueld_core::auth::oauth::OAuthClientView"
+    },
+    {
       "schema": "DeviceApprove",
       "name": "DeviceApprove",
       "rustType": "piqueld_core::auth::DeviceApprove"

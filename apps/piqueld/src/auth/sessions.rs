@@ -39,6 +39,10 @@ pub struct Identity {
     pub scoped: bool,
     /// Tailnet user or tag the credential is bound to, if any.
     pub tailnet: Option<piqueld_core::tailnet::TailnetBinding>,
+    /// The MCP endpoint's URL, when an agent's OAuth access token
+    /// authenticated the request: the token is valid only there, and on
+    /// the requests its tools make.
+    pub resource: Option<String>,
 }
 
 /// A credential's secret resolved by [`Auth::identify`].
@@ -85,6 +89,7 @@ impl Identity {
             grants: Grants::admin(),
             scoped: false,
             tailnet: None,
+            resource: None,
         }
     }
     /// Who is acting, as clients see it.
@@ -449,6 +454,7 @@ impl Auth {
             grants: owner.grants,
             scoped: owner.scoped,
             tailnet: owner.tailnet,
+            resource: owner.resource,
         };
         Ok(Identified {
             identity,

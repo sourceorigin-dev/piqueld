@@ -5,12 +5,13 @@ use super::*;
 /// Write routes that change no persistent state, such as a plan, a test
 /// send or an in-memory sign-in step, so they are recorded in the
 /// background.
-const BACKGROUND: [(&str, &str); 18] = [
+const BACKGROUND: [(&str, &str); 19] = [
     ("POST", "/api/v1/applications/plan"),
     ("POST", "/api/v1/mcp"),
     ("POST", "/api/v1/environments/{id}/promote/plan"),
     ("POST", "/api/v1/auth/device/start"),
     ("POST", "/api/v1/auth/device/approve"),
+    ("POST", "/api/v1/auth/oauth/client"),
     ("POST", "/api/v1/auth/device/confirm"),
     ("POST", "/api/v1/auth/device/inspect"),
     ("POST", "/api/v1/auth/login/start"),
@@ -30,7 +31,7 @@ const BACKGROUND: [(&str, &str); 18] = [
 /// their record in the transaction committing them: acceptance, secrets,
 /// notifications, daemon settings, DNS providers, the tailnet node, the
 /// GitHub App, volumes, accounts and sign-ins.
-const COMMITTED: [(&str, &str); 50] = [
+const COMMITTED: [(&str, &str); 51] = [
     ("POST", "/api/v1/applications"),
     ("POST", "/api/v1/applications/apply"),
     ("DELETE", "/api/v1/applications/{id}"),
@@ -84,6 +85,7 @@ const COMMITTED: [(&str, &str); 50] = [
     ("POST", "/api/v1/auth/device/poll"),
     ("POST", "/api/v1/auth/recovery"),
     ("POST", "/api/v1/auth/sign-in-link"),
+    ("POST", "/api/v1/auth/oauth/approve"),
 ];
 
 /// Whether `operation` is a typed edit, which submits through acceptance

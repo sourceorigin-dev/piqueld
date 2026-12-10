@@ -2,9 +2,11 @@
 //! each account may do is decided by its grants (see `piqueld_core::access`).
 mod ceremonies;
 mod management;
+pub mod oauth;
 mod secret;
 mod sessions;
 mod throttle;
+use management::Bearer;
 pub(crate) use secret::Secret;
 pub(crate) use sessions::OPERATOR_SESSION_LIFETIME;
 pub use sessions::{Credential, Identity};
@@ -111,6 +113,9 @@ pub enum AuthError {
     /// The setup link file could not be written.
     #[error("write private setup link")]
     WriteSetupLink(#[source] piqueld_config::directories::PrivateFileError),
+    /// The HTTP client fetching OAuth clients' metadata could not be built.
+    #[error("build the OAuth client metadata fetcher")]
+    OAuthClients(#[source] reqwest::Error),
 }
 /// Result of an authentication operation.
 type Result<T> = std::result::Result<T, AuthError>;
@@ -172,6 +177,8 @@ struct Inner {
     setup_link: Mutex<Option<String>>,
     /// What new API tokens may be.
     tokens: TokenPolicy,
+    /// OAuth clients' metadata documents.
+    clients: oauth::Clients,
 }
 
 /// What new API tokens may be, from daemon configuration. Their longest
@@ -261,6 +268,7 @@ impl Auth {
             touched: parking_lot::Mutex::default(),
             setup_link: Mutex::new(None),
             tokens,
+            clients: oauth::Clients::new().map_err(AuthError::OAuthClients)?,
         })))
     }
 

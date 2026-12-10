@@ -171,6 +171,28 @@ impl Client {
             .payload()
             .await
     }
+    /// Reviews an MCP client's OAuth authorization request: the client's
+    /// name, where it sends the browser back, and the longest lifetime its
+    /// agent may have.
+    /// # Errors
+    /// Returns invalid-request, authentication, transport, decoding, or API failures.
+    pub async fn auth_oauth_client(
+        &self,
+        request: &oauth::AuthorizationParams,
+    ) -> Result<oauth::OAuthClientView, ClientError> {
+        self.generated.auth_oauth_client(request).payload().await
+    }
+    /// Approves an MCP client's OAuth authorization request, creating its
+    /// agent, and returns where to send the browser back to.
+    /// # Errors
+    /// Returns invalid-request, reauthentication, authentication, transport,
+    /// decoding, or API failures.
+    pub async fn auth_oauth_approve(
+        &self,
+        approval: &oauth::OAuthApproval,
+    ) -> Result<oauth::OAuthApproved, ClientError> {
+        self.generated.auth_oauth_approve(approval).payload().await
+    }
     /// Explicitly approves the device code entered in the browser.
     /// # Errors
     /// Returns invalid-code, authentication, transport, decoding, or API failures.

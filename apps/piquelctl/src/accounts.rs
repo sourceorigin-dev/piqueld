@@ -1065,6 +1065,9 @@ report!(
             if let Some(tailnet) = &credential.tailnet {
                 out.line(format_args!("  only from tailnet {tailnet}"))?;
             }
+            if let Some(client) = &credential.oauth_client {
+                out.line(format_args!("  connected by {client}"))?;
+            }
             if let Some(client) = &credential.client_name {
                 let version = credential.client_version.as_deref().unwrap_or_default();
                 out.line(format_args!(

@@ -75,6 +75,7 @@ impl Authenticator for FakeAuth {
             grants: piqueld_core::access::Grants::admin(),
             scoped: false,
             tailnet: None,
+            resource: None,
         }))
     }
 }

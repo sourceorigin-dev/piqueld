@@ -7898,6 +7898,120 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    /*Approves an MCP client's OAuth authorization request
+
+    Creates an agent for the signed-in account with the given name, grants
+    and lifetime, recorded with the client it was issued to, and a
+    single-use authorization code that expires within a minute. Returns the
+    client's redirect URI with the code, for the browser to follow. Like
+    creating any agent, it needs a passkey sign-in within the last 2 minutes,
+    grants agents may hold within the account's own, and a lifetime within
+    `auth.max_agent_days`.
+
+    Sends a `POST` request to `/api/v1/auth/oauth/approve`
+
+    */
+    pub async fn auth_oauth_approve<'a>(
+        &'a self,
+        body: &'a piqueld_core::auth::oauth::OAuthApproval,
+    ) -> Result<
+        ResponseValue<piqueld_core::auth::oauth::OAuthApproved>,
+        Error<piqueld_core::api::ErrorBody>,
+    > {
+        let url = format!("{}/api/v1/auth/oauth/approve", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "auth_oauth_approve",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            400u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            408u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /*Reviews an MCP client's OAuth authorization request
+
+    Validates the request's parameters, as the authorization endpoint passed
+    them to the consent page, and fetches the client's metadata document,
+    which must list the redirect URI. Returns the client's name, where it
+    sends the browser back, and the longest lifetime an agent may have. 400
+    `oauth_request_invalid` names what was refused.
+
+    Sends a `POST` request to `/api/v1/auth/oauth/client`
+
+    */
+    pub async fn auth_oauth_client<'a>(
+        &'a self,
+        body: &'a piqueld_core::auth::oauth::AuthorizationParams,
+    ) -> Result<
+        ResponseValue<piqueld_core::auth::oauth::OAuthClientView>,
+        Error<piqueld_core::api::ErrorBody>,
+    > {
+        let url = format!("{}/api/v1/auth/oauth/client", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "auth_oauth_client",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            400u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            408u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
     /*Finishes confirming the browser session with a passkey
 
     Verifies the passkey against the ceremony started by the same session in

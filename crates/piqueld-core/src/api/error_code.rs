@@ -121,6 +121,12 @@ string_enum! {
         /// 403: the MCP endpoint was called with a credential other than an
         /// agent's.
         AgentRequired => "agent_required",
+        /// 400: an OAuth authorization request is invalid, or its client's
+        /// metadata document was refused.
+        OAuthRequestInvalid => "oauth_request_invalid",
+        /// 401: an OAuth access token was used elsewhere than the MCP
+        /// endpoint it was issued for.
+        TokenAudienceMismatch => "token_audience_mismatch",
         /// 403: the action needs a recent passkey sign-in.
         ReauthenticationRequired => "reauthentication_required",
 

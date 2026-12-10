@@ -237,7 +237,8 @@ impl From<AuthError> for ApiError {
             | AuthError::Random(_)
             | AuthError::RemoveSetupLink(_)
             | AuthError::ReadSetupLink { .. }
-            | AuthError::WriteSetupLink(_)) => {
+            | AuthError::WriteSetupLink(_)
+            | AuthError::OAuthClients(_)) => {
                 log_error!(ERROR, error, "authentication operation failed");
                 Self::new(
                     StatusCode::INTERNAL_SERVER_ERROR,

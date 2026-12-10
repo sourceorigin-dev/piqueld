@@ -108,6 +108,18 @@ pub fn auth_me() -> String {
     String::from("/api/v1/auth/me")
 }
 
+/// `POST /api/v1/auth/oauth/approve`
+#[must_use]
+pub fn auth_oauth_approve() -> String {
+    String::from("/api/v1/auth/oauth/approve")
+}
+
+/// `POST /api/v1/auth/oauth/client`
+#[must_use]
+pub fn auth_oauth_client() -> String {
+    String::from("/api/v1/auth/oauth/client")
+}
+
 /// `POST /api/v1/auth/login/operator`
 #[must_use]
 pub fn auth_operator_sign_in() -> String {

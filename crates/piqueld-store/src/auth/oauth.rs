@@ -1,0 +1,216 @@
+//! OAuth for agents: the authorization code an approval issues with its
+//! agent, and the access and refresh tokens the code and each refresh
+//! exchange for. Only hashes are stored. Codes, tokens and the agent's
+//! liveness are checked together, so revoking or expiring the agent ends
+//! both kinds of token at once.
+use super::{Store, StoreError, now_secs};
+use sqlx::SqliteConnection;
+
+/// The authorization code an OAuth approval issues with its new agent,
+/// bound to the client, where it sends the person back, its PKCE challenge
+/// and the resource its tokens are for.
+pub struct NewAuthorizationCode<'a> {
+    /// Hash of the code.
+    pub code_hash: &'a str,
+    /// The client's ID, also recorded on the agent.
+    pub client_id: &'a str,
+    /// Redirect URI the code was sent to, which its redemption must repeat.
+    pub redirect_uri: &'a str,
+    /// PKCE S256 code challenge.
+    pub code_challenge: &'a str,
+    /// The MCP endpoint's URL the tokens are bound to.
+    pub resource: &'a str,
+    /// When the code stops being redeemable, in Unix seconds.
+    pub expires_at: i64,
+}
+
+impl NewAuthorizationCode<'_> {
+    /// Records the client on agent `credential_id` and stores the code.
+    pub(super) async fn insert(
+        &self,
+        db: &mut SqliteConnection,
+        credential_id: &str,
+    ) -> Result<(), StoreError> {
+        sqlx::query!(
+            "UPDATE auth_credentials SET oauth_client=?1 WHERE id=?2",
+            self.client_id,
+            credential_id
+        )
+        .execute(&mut *db)
+        .await
+        .map_err(StoreError::database)?;
+        sqlx::query!(
+            "INSERT INTO auth_oauth_codes(code_hash,credential_id,client_id,redirect_uri,code_challenge,resource,expires_at) VALUES(?1,?2,?3,?4,?5,?6,?7)",
+            self.code_hash,
+            credential_id,
+            self.client_id,
+            self.redirect_uri,
+            self.code_challenge,
+            self.resource,
+            self.expires_at
+        )
+        .execute(&mut *db)
+        .await
+        .map_err(StoreError::constraint)?;
+        Ok(())
+    }
+}
+
+/// An unexpired authorization code of a live agent, as its redemption
+/// read it.
+pub struct AuthorizationCode {
+    /// The client it was issued to.
+    pub client_id: String,
+    /// Where it was sent.
+    pub redirect_uri: String,
+    /// Its PKCE S256 code challenge.
+    pub code_challenge: String,
+    /// The resource its tokens are for.
+    pub resource: String,
+}
+
+/// The hashes of a new access token and refresh token, and when the access
+/// token expires. The refresh token lasts as long as its agent.
+pub struct NewTokens<'a> {
+    /// Hash of the access token.
+    pub access_hash: &'a str,
+    /// When the access token expires, in Unix seconds.
+    pub access_expires_at: i64,
+    /// Hash of the refresh token.
+    pub refresh_hash: &'a str,
+}
+
+impl NewTokens<'_> {
+    /// Stores both tokens for agent `credential_id`, bound to `resource`.
+    /// The refresh token expires with the agent.
+    async fn insert(
+        &self,
+        db: &mut SqliteConnection,
+        credential_id: &str,
+        resource: &str,
+    ) -> Result<(), StoreError> {
+        sqlx::query!(
+            "INSERT INTO auth_oauth_tokens(token_hash,credential_id,kind,resource,expires_at) VALUES(?1,?3,'access',?4,?5),(?2,?3,'refresh',?4,(SELECT expires_at FROM auth_credentials WHERE id=?3))",
+            self.access_hash,
+            self.refresh_hash,
+            credential_id,
+            resource,
+            self.access_expires_at
+        )
+        .execute(&mut *db)
+        .await
+        .map_err(StoreError::constraint)?;
+        Ok(())
+    }
+}
+
+impl Store {
+    /// Redeems the authorization code hashed `code_hash` for `tokens`, if
+    /// it is unexpired, its agent is live, and `accept` accepts it. Codes
+    /// are single-use: an attempt consumes the code even when `accept`
+    /// refuses it. Returns whether the tokens were stored.
+    ///
+    /// # Errors
+    /// Returns a storage error.
+    pub async fn redeem_authorization_code(
+        &self,
+        code_hash: &str,
+        accept: impl FnOnce(&AuthorizationCode) -> bool,
+        tokens: &NewTokens<'_>,
+    ) -> Result<bool, StoreError> {
+        let now = now_secs();
+        let mut tx = self.begin_immediate().await?;
+        let row = sqlx::query!(
+            r#"SELECT o.credential_id,o.client_id,o.redirect_uri,o.code_challenge,o.resource FROM auth_oauth_codes o JOIN auth_credentials c ON c.id=o.credential_id WHERE o.code_hash=?1 AND o.expires_at>?2 AND c.expires_at>?2"#,
+            code_hash,
+            now
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
+        sqlx::query!("DELETE FROM auth_oauth_codes WHERE code_hash=?1", code_hash)
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::database)?;
+        let redeemed = match row {
+            Some(row) => {
+                let code = AuthorizationCode {
+                    client_id: row.client_id,
+                    redirect_uri: row.redirect_uri,
+                    code_challenge: row.code_challenge,
+                    resource: row.resource,
+                };
+                let accepted = accept(&code);
+                if accepted {
+                    tokens
+                        .insert(&mut tx, &row.credential_id, &code.resource)
+                        .await?;
+                }
+                accepted
+            }
+            None => false,
+        };
+        tx.commit().await.map_err(StoreError::database)?;
+        Ok(redeemed)
+    }
+
+    /// Exchanges the refresh token hashed `refresh_hash`, of a live agent
+    /// issued to `client_id`, for `tokens`, bound to the same resource,
+    /// when `accept` accepts that resource. The old refresh token stops
+    /// working once the new ones are stored; access tokens issued before
+    /// keep working until they expire. Returns whether it was exchanged.
+    ///
+    /// # Errors
+    /// Returns a storage error.
+    pub async fn refresh_tokens(
+        &self,
+        refresh_hash: &str,
+        client_id: &str,
+        accept: impl FnOnce(&str) -> bool,
+        tokens: &NewTokens<'_>,
+    ) -> Result<bool, StoreError> {
+        let now = now_secs();
+        let mut tx = self.begin_immediate().await?;
+        let row = sqlx::query!(
+            r#"SELECT t.credential_id,t.resource FROM auth_oauth_tokens t JOIN auth_credentials c ON c.id=t.credential_id WHERE t.token_hash=?1 AND t.kind='refresh' AND t.expires_at>?2 AND c.expires_at>?2 AND c.oauth_client=?3"#,
+            refresh_hash,
+            now,
+            client_id
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
+        let Some(row) = row.filter(|row| accept(&row.resource)) else {
+            return Ok(false);
+        };
+        sqlx::query!(
+            "DELETE FROM auth_oauth_tokens WHERE token_hash=?1",
+            refresh_hash
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
+        tokens
+            .insert(&mut tx, &row.credential_id, &row.resource)
+            .await?;
+        tx.commit().await.map_err(StoreError::database)?;
+        Ok(true)
+    }
+
+    /// Deletes expired authorization codes and access tokens. Refresh tokens
+    /// go with their agent.
+    pub(super) async fn prune_oauth_on(
+        db: &mut SqliteConnection,
+        now: i64,
+    ) -> Result<(), StoreError> {
+        sqlx::query!("DELETE FROM auth_oauth_codes WHERE expires_at<=?1", now)
+            .execute(&mut *db)
+            .await
+            .map_err(StoreError::database)?;
+        sqlx::query!("DELETE FROM auth_oauth_tokens WHERE expires_at<=?1", now)
+            .execute(&mut *db)
+            .await
+            .map_err(StoreError::database)?;
+        Ok(())
+    }
+}

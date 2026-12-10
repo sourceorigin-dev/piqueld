@@ -124,7 +124,7 @@ async fn lineage_records_issuers_and_survives_vanished_intermediates() {
     let none = Grants::default();
     token.grants = Some(&none);
     store
-        .create_token(bob_caller("signed-in"), &token, None)
+        .create_token(bob_caller("signed-in"), &token, None, None)
         .await
         .expect("create token succeeds");
     let cli = proved(credential("cli", CredentialKind::Cli));
@@ -193,7 +193,7 @@ async fn revoking_cascades_through_ended_issuers() {
     .execute(&store.pool)
     .await
     .expect("the session is stored");
-    let created = store.create_token(bob, &token, None).await;
+    let created = store.create_token(bob, &token, None, None).await;
     created.expect("bob's session creates a token");
     let logout = store.revoke_credential(Actor::Daemon, "bob-session", Cascade::No);
     logout.await.expect("bob's session logs out");
@@ -313,7 +313,7 @@ async fn bulk_revocations_cascade_from_every_root() {
             credential_id: &session,
             user_id: user,
         };
-        let created = store.create_token(by_session, &token, None).await;
+        let created = store.create_token(by_session, &token, None, None).await;
         created.expect("the signed-in session creates a token");
         let remove = store.remove_passkey(Actor::Daemon, &key, cascade);
         remove.await.expect("the daemon removes the passkey");

@@ -398,7 +398,7 @@ async fn account_changes_record_what_they_changed() {
         credential_id: "second",
         user_id: "alice",
     };
-    let created = store.create_token(through_second, &token, None).await;
+    let created = store.create_token(through_second, &token, None, None).await;
     created.expect("the token is created");
     let invitation = NewInvitation {
         id: "invitation".into(),

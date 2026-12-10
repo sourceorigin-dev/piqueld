@@ -71,7 +71,8 @@ pub(super) fn short_summary(grants: &Grants) -> String {
 /// Edits grants into `value`, starting from `initial`. `value` keeps
 /// `initial` until the selection changes. With `limit`, the result is
 /// clamped to it, e.g. a token to its owner's access, and the effective
-/// selection is shown.
+/// selection is shown. With `agents`, it offers only permissions an agent
+/// may hold, so `initial` should hold no others.
 #[component]
 #[expect(clippy::too_many_lines, reason = "flat view! markup")]
 pub(super) fn GrantEditor(
@@ -82,14 +83,18 @@ pub(super) fn GrantEditor(
     /// The most the result may grant; `None` for no limit.
     #[prop(optional)]
     limit: Option<Grants>,
+    /// Whether to offer only permissions an agent may hold.
+    #[prop(optional)]
+    agents: bool,
 ) -> impl IntoView {
+    let offered = move |permission: &Permission| !agents || permission.for_agents();
     let GrantSelection {
         permissions,
         everywhere,
         applications,
         mixed,
     } = GrantSelection::from(&initial);
-    let permissions = RwSignal::new(permissions);
+    let permissions = RwSignal::new(permissions.into_iter().filter(offered).collect());
     let everywhere = RwSignal::new(everywhere);
     let applications = RwSignal::new(applications);
     let clamped = limit.is_some();
@@ -113,7 +118,12 @@ pub(super) fn GrantEditor(
     let rows = super::dashboard_context().signals.applications;
     let apply_preset = move |name: String| {
         if let Some(preset) = Preset::parse(&name) {
-            permissions.set(preset.permissions(everywhere.get_untracked()).collect());
+            permissions.set(
+                preset
+                    .permissions(everywhere.get_untracked())
+                    .filter(offered)
+                    .collect(),
+            );
         }
     };
     view! {
@@ -146,6 +156,7 @@ pub(super) fn GrantEditor(
             </label>
             <div class="grant-permissions">
                 {Permission::all()
+                    .filter(offered)
                     .map(|permission| {
                         view! {
                             <label class="checkbox" title={permission.description()}>

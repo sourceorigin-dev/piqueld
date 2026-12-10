@@ -5,8 +5,11 @@ running there, such as claude.ai, can reach it. claude.ai connects from
 Anthropic's servers, not from your browser, so it can't reach an endpoint on
 your tailnet. piqueld's API and dashboard stay off the internet: it serves
 the endpoint on an MCP hostname, a public hostname on which it accepts MCP
-requests and the OAuth discovery documents that tell clients where to sign
-in, and nothing else.
+requests and the OAuth sign-in that lets clients connect, and nothing else.
+
+A client signs in with OAuth: you approve it on your dashboard, which creates
+an [agent](../introduction.md#concepts) that acts for your account with the
+access you choose. You never copy a token.
 
 ## Before you start
 
@@ -52,6 +55,74 @@ in, and nothing else.
 
 The MCP endpoint's address is then `https://mcp.example.com/api/v1/mcp`.
 
+## Connect from claude.ai
+
+1. In claude.ai, add a custom connector, under **Settings**, then
+   **Connectors**. Give it the endpoint's address,
+   `https://mcp.example.com/api/v1/mcp`, and no client ID or secret.
+2. Select **Connect**. claude.ai opens your dashboard's
+   [consent page](#approve-on-the-consent-page). Sign in with your passkey if
+   the dashboard asks.
+3. Approve the request. Your browser returns to claude.ai, which lists
+   piqueld's tools.
+
+claude.ai keeps the connection working by itself until the agent expires or
+you [disconnect it](#disconnect-an-app).
+
+## Connect from Claude Code
+
+Claude Code runs on your machine, so on your tailnet it can use your
+website's origin instead of the MCP hostname:
+
+```console
+$ claude mcp add --transport http piqueld https://piqueld.example.com/api/v1/mcp
+```
+
+Then run `/mcp` in Claude Code and choose **piqueld** to sign in. Claude Code
+opens the [consent page](#approve-on-the-consent-page) in your browser. Once
+you approve, it connects.
+
+Outside your tailnet, use the MCP hostname's address instead. Claude Code can
+also connect with an agent token you create yourself, sent in an
+`Authorization: Bearer` header, without OAuth.
+
+## Approve on the consent page
+
+The consent page is at `/dashboard/oauth/authorize` on your website. MCP
+clients open it for you: it shows the request they started.
+
+It shows:
+
+- **The app's name**, from its client metadata document, and the address
+  approving returns you to. Approve only a request you started yourself, from
+  that app.
+- **Agent name**: the name of the agent that approving creates. It starts as
+  the app's name.
+- **Expires in days**: how long the agent lasts, at most
+  [`auth.max_agent_days`](../reference/daemon-settings.md#authmax_agent_days).
+- The access editor: what the agent may do. It offers only the permissions
+  agents may hold, and only within your own access. It starts read-only.
+
+Select **Approve** to create the agent. If you signed in more than two
+minutes ago, the dashboard asks for your passkey first. Your browser then
+returns to the app, which finishes connecting within a minute. Select
+**Deny** to return to the app without connecting it.
+
+The host operator can't approve a request: each agent belongs to an account.
+Sign in with an account.
+
+## Disconnect an app
+
+Revoke the app's agent. The app's tokens stop working at once, and it must
+ask you to approve it again.
+
+- On the dashboard, open **Accounts**, then your account. Under
+  **Sessions and API tokens**, the agent's row says
+  **Connected by** and the app's client ID. Select **Revoke**.
+- With the CLI, find the agent's ID with `piquelctl token list`, which says
+  `connected by` and the app's client ID under it, then run
+  `piquelctl token revoke <id>`.
+
 ## Check that it works
 
 From any machine, a request to the endpoint without a token gets a 401 that
@@ -86,6 +157,9 @@ On the MCP hostname, piqueld serves only these paths:
 | `/api/v1/mcp` | The MCP endpoint. It takes only agents' tokens: others get 403 `agent_required`. |
 | `/.well-known/oauth-protected-resource/api/v1/mcp` | The endpoint's protected resource metadata ([RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)): its address, and the server that signs its clients in. |
 | `/.well-known/oauth-protected-resource` | The same document, for clients that look for it at the root. |
+| `/.well-known/oauth-authorization-server` | The authorization server metadata ([RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)): where clients sign in and get tokens. |
+| `/oauth/authorize` | Where a client sends your browser to sign in. It checks the request, then sends you to the consent page on your website. |
+| `/oauth/token` | Where a client exchanges its code, or its refresh token, for tokens. |
 
 Any other path gets a 404, and any method but `POST` for the endpoint and
 `GET` for the documents gets a 405. Request bodies over 2 MiB are refused, as
@@ -94,10 +168,28 @@ and a request that takes over a minute, sending its body included, gets 408.
 Plain HTTP requests are redirected to HTTPS. Through a tunnel, Cloudflare
 redirects them once **Always Use HTTPS** is on.
 
-Your website's origin, `auth.public_url`, serves the same documents, naming
-the endpoint at its own address, such as
-`https://piqueld.example.com/api/v1/mcp`. MCP clients on your tailnet, such as
-Claude Code, can connect there without the MCP hostname.
+Your website's origin, `auth.public_url`, serves the same paths, naming the
+endpoint at its own address, such as `https://piqueld.example.com/api/v1/mcp`.
+MCP clients on your tailnet, such as Claude Code, can connect there without
+the MCP hostname.
+
+## How clients sign in
+
+piqueld signs clients in with OAuth 2.1's authorization code flow:
+
+- Clients identify themselves with a client ID metadata document: their
+  client ID is the `https` address of a JSON document that names them and
+  lists where they may send your browser back. piqueld fetches it, from
+  public addresses only, and keeps it for 10 minutes. It doesn't register
+  clients any other way.
+- Clients prove they started the request with PKCE (`S256`). They have no
+  secret.
+- An access token lasts an hour, and works only on the MCP endpoint at the
+  address it was issued for. Elsewhere it gets 401
+  `token_audience_mismatch`.
+- A refresh token gets a new access token, and is replaced by a new refresh
+  token each time. A refresh token already used is refused.
+- Both stop working when the agent expires or is revoked.
 
 ## Behind your own reverse proxy
 
@@ -117,6 +209,15 @@ Without the gateway, piqueld doesn't manage the hostname's DNS records or
 certificate: you create the records, and your proxy gets the certificate.
 
 ## Troubleshooting
+
+- **The client shows an error instead of the consent page, or the consent
+  page says the request is invalid.** The message names what piqueld
+  refused. A client ID must be an `https` address on a public host, its
+  document must be JSON with a `client_id` equal to that address, and it
+  must list the redirect address the client used.
+- **The client connects, then fails with `invalid_grant`.** The code was
+  used more than a minute after you approved it, or the agent was revoked.
+  Connect again.
 
 - **Every path on the MCP hostname gets a 404.** Check that the daemon
   restarted after you set `mcp_hostname`, and that the hostname's DNS
