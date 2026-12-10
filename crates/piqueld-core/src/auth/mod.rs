@@ -276,6 +276,13 @@ pub struct CredentialView {
     /// always false for other kinds.
     #[serde(default)]
     pub paused: bool,
+    /// Name of the MCP client an agent last connected with, e.g.
+    /// `claude-code`; absent until it connects, and for other credentials.
+    #[serde(default)]
+    pub client_name: Option<String>,
+    /// Version of that MCP client.
+    #[serde(default)]
+    pub client_version: Option<String>,
 }
 
 /// A live host operator browser session, opened with a sign-in link.

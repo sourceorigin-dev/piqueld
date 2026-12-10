@@ -1295,6 +1295,7 @@ mod dashboard;
 mod dns;
 mod environments;
 mod field_edits;
+mod mcp;
 mod openapi;
 mod previews;
 mod secrets;

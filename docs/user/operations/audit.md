@@ -29,7 +29,9 @@ The audit trail records:
 Each record keeps the request and its outcome: **Allowed**, **Denied** or
 **Failed**. It names the account and credential that made it, and where it
 came from: a network address, the Unix socket, or a tailnet user and device.
-Request bodies are never recorded, but an account change that was refused,
+A request an agent made through piqueld's MCP endpoint also names the tool it
+called, such as `deploy_environment`, under the request on the **Audit** page
+and after it in `piquelctl audit`. Request bodies are never recorded, but an account change that was refused,
 failed or changed nothing names what it attempted, such as the grants it
 would have set. Records
 outlive the accounts, credentials and applications they name.

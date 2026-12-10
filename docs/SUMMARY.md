@@ -81,6 +81,7 @@
 - [Ingress](dev/architecture/ingress.md)
 - [Authentication](dev/architecture/authentication.md)
 - [Authorization](dev/architecture/authorization.md)
+- [Agents and MCP](dev/architecture/agents.md)
 - [Dashboard](dev/architecture/dashboard.md)
 - [ADR 0001: SQLx SQLite persistence](dev/architecture/adr/0001-sqlx-sqlite.md)
 - [ADR 0002: Cargo builds the dashboard](dev/architecture/adr/0002-cargo-built-dashboard.md)

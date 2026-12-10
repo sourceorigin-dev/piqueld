@@ -1,0 +1,84 @@
+# Agents and MCP
+
+This page describes how AI agents manage piqueld over MCP, and how to give
+them a new tool. An agent is a credential of its own kind, limited to the
+grants [authorization](authorization.md#agents) allows agents.
+
+## The endpoint
+
+The daemon serves MCP at `POST /api/v1/mcp`, over stateless Streamable HTTP:
+each JSON-RPC message is one request, answered with JSON, without sessions.
+The handler, `api::http::mcp::serve`, is an ordinary API route registered
+with `authenticated!`, so authentication, the tailnet binding check and the
+audit middleware run before it, as for any route. It refuses every
+credential but an agent's with 403 `agent_required`, then hands the request
+to `rmcp`'s `StreamableHttpService`.
+
+piqueld already checks the request's `Host` and `Origin` (see the browser
+policy and `Auth::cross_site`), so `rmcp`'s own checks are turned off.
+
+On `initialize`, the endpoint records the MCP client's name and version on
+the agent's credential. `CredentialView` shows them as `client_name` and
+`client_version`.
+
+## Tools are API operations
+
+The `mcp_tools!` table in
+[`apps/piqueld/src/api/http/mcp/tools.rs`](https://github.com/sourceorigin-dev/piqueld/blob/main/apps/piqueld/src/api/http/mcp/tools.rs)
+lists each tool: its name, the `operationId` it calls, and a description
+written for agents. When the router is built, `Catalog::build` resolves every
+entry against the `OpenAPI` document:
+
+- its method, path template, and path and query parameters;
+- its input schema: an object whose properties are those parameters, plus
+  `body`, the operation's JSON request body, when it takes one. Component
+  references move under the schema's own `$defs`, so it is self-contained;
+- its hints: a `GET` is read-only, a `DELETE` destructive;
+- its access, the operation's `x-piqueld-access`.
+
+Building the router panics when an entry names a missing operation, or one
+that needs a permission agents never hold.
+
+`tools/list` lists the tools whose access the agent's grants could ever
+meet, using `Grants::require`. It only hides tools: the call itself is what
+gets checked.
+
+## A tool call is an API request
+
+A `tools/call` builds the operation's request from the arguments: path
+parameters percent-encoded into the template, the rest into the query
+string, and `body` as JSON. It carries the outer request's `Authorization`
+and `Host` headers, and the connection's extensions the layers read:
+`ConnectInfo` (TCP or Unix peer), the `UnixSocket` marker, the tailnet
+lookup and the `TailnetPeer`.
+
+The request goes through the finished API router with
+`tower::ServiceExt::oneshot`, every layer included: authentication,
+`access::enforce`, `access::audit`, request IDs. So a tool sees and changes
+exactly what the agent could through the API, and a hidden application is
+the same 404. There is no second authorization path. The router a tool calls
+is a clone taken before the endpoint was attached, so a tool call can never
+reach the MCP endpoint again.
+
+The tool result is the response body as text, and as structured content when
+it is a JSON object. Any status but a success marks it an error.
+
+## The audit trail names the tool
+
+The MCP layer attaches the `McpTool` to the inner request as an extension.
+`access::audit` reads it into the request's `AuditOrigin`, so each record the
+request makes, in the background or with the change it commits, has a `tool`
+field. Like `tailnet`, `tool` joins a record's hash only when present, so
+older records keep their links. MCP messages themselves are recorded only
+when refused: their tool calls are recorded as the requests they make.
+
+## Add a tool
+
+1. Add a line to the `mcp_tools!` table in
+   `apps/piqueld/src/api/http/mcp/tools.rs`: the variant, the tool's name in
+   `snake_case`, the `operationId` it calls, and what it does, for agents.
+2. Run its check, which resolves every tool and checks its schema:
+
+   ```console
+   just test --package piqueld every_tool_resolves
+   ```

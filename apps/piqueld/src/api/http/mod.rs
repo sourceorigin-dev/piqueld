@@ -41,6 +41,7 @@ mod github;
 mod lease;
 mod live;
 mod logs;
+mod mcp;
 mod observability;
 mod openapi;
 mod operations;
@@ -209,7 +210,8 @@ pub fn health_router() -> Router<ApiState> {
 /// trail, `no-store` marking, state and `OpenAPI` 3.0 document extension,
 /// request ID propagation, error request ID binding and diagnostic
 /// recording, request ID generation, removal of client-supplied request IDs,
-/// body size limit, body idle timeout, latency metrics, and tracing.
+/// body size limit, body idle timeout, latency metrics, tracing, and the MCP
+/// endpoint's extension, whose tool calls go through every layer before it.
 fn finish_router(
     router: Router<ApiState>,
     state: ApiState,
@@ -221,6 +223,7 @@ fn finish_router(
     let allow_routes = AllowRoutes::build(openapi);
     let route_access = access::RouteAccess::build(openapi);
     let published = openapi::PublishedDocument::new(openapi);
+    let mcp_state = state.clone();
     let router = router.method_not_allowed_fallback(move |matched: Option<MatchedPath>| {
         let allow_routes = Arc::clone(&allow_routes);
         async move { allow_routes.method_not_allowed(matched.as_ref()) }
@@ -237,7 +240,7 @@ fn finish_router(
     } else {
         router
     };
-    router
+    let router = router
         .layer(middleware::from_fn_with_state(
             (route_access, state.clone()),
             access::audit,
@@ -295,7 +298,9 @@ fn finish_router(
                         }
                     },
                 ),
-        )
+        );
+    let mcp = mcp::Endpoint::new(openapi, mcp_state, router.clone());
+    router.layer(Extension(mcp))
 }
 
 /// Endpoints must be registered here, or in a module's router merged here,
@@ -327,6 +332,7 @@ pub(crate) fn documented_router() -> OpenApiRouter<ApiState> {
         .routes(granted!(Global(SettingsManage) => github::start))
         .routes(granted!(Global(SettingsManage) => github::connect, github::disconnect))
         .routes(authenticated!(openapi::openapi))
+        .routes(authenticated!(mcp::serve))
         .routes(authenticated!(applications::list))
         .routes(authenticated!(applications::apply))
         .routes(authenticated!(applications::plan))

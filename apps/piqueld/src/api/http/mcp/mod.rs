@@ -1,0 +1,294 @@
+//! The MCP endpoint, `POST /api/v1/mcp`: stateless Streamable HTTP for
+//! agents. Each tool is one API operation (see [`McpTool`]). A call sends
+//! that operation's request through the finished API router with the
+//! agent's credential and connection, so authentication, access checks,
+//! 404s for hidden targets, tailnet binding and audit records apply exactly
+//! as to any API request. Only agent credentials may call the endpoint.
+mod tools;
+
+use super::{ApiError, ApiState, JSON, UnixPeer, UnixSocket, openapi::ApiErrors};
+use crate::auth::Identity;
+use axum::{
+    Extension, Router,
+    body::Body,
+    extract::{ConnectInfo, Request},
+    response::{IntoResponse, Response},
+};
+use http::{StatusCode, header, request::Parts};
+use http_body_util::BodyExt as _;
+use piqueld_core::{ApiErrorCode, auth::CredentialKind, tailnet::TailnetPeer};
+use rmcp::{
+    ErrorData, RoleServer, ServerHandler,
+    model::{
+        CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
+        InitializeRequestParams, InitializeResult, ListToolsResult, PaginatedRequestParams,
+        ServerCapabilities, ServerConfig, Tool,
+    },
+    service::{MaybeSendFuture, RequestContext},
+    transport::{
+        StreamableHttpServerConfig, StreamableHttpService,
+        streamable_http_server::session::never::NeverSessionManager,
+    },
+};
+use serde_json::Value;
+use std::{net::SocketAddr, sync::Arc};
+use tools::{Call, Catalog, Resolved};
+use tower::ServiceExt as _;
+
+pub(super) use tools::McpTool;
+
+/// The MCP service the endpoint hands requests to. Every request of the
+/// API router carries it as an extension; the router its tool calls go
+/// through carries none, so a tool call never reaches the endpoint again.
+#[derive(Clone)]
+pub(super) struct Endpoint(StreamableHttpService<Server, NeverSessionManager>);
+
+impl Endpoint {
+    /// The endpoint whose tools resolve against `document` and call `api`,
+    /// the finished API router, with `state` recording MCP clients.
+    pub(super) fn new(document: &utoipa::openapi::OpenApi, state: ApiState, api: Router) -> Self {
+        let server = Server {
+            catalog: Arc::new(Catalog::build(document)),
+            state,
+            api,
+        };
+        let config = StreamableHttpServerConfig::default()
+            .with_legacy_session_mode(false)
+            .with_json_response(true)
+            .with_sse_keep_alive(None)
+            .with_max_request_body_bytes(piqueld_core::api::MAX_REQUEST_BODY_BYTES)
+            .disable_allowed_hosts()
+            .disable_allowed_origins();
+        Self(StreamableHttpService::new(
+            move || Ok(server.clone()),
+            Arc::new(NeverSessionManager::default()),
+            config,
+        ))
+    }
+}
+
+/// Serves MCP to agents.
+///
+/// Stateless Streamable HTTP: each JSON-RPC message is one `POST`, answered
+/// with JSON, and notifications with 202. Its tools call this API as the
+/// agent, with its grants, so they see and change only what the agent may;
+/// `tools/list` lists only those the agent's grants could ever allow.
+/// Credentials other than agents get 403 `agent_required`. Rejections by
+/// the MCP transport itself, such as a missing `Accept`, are plain text.
+#[utoipa::path(
+    post,
+    path = "/api/v1/mcp",
+    operation_id = "mcp",
+    summary = "Call MCP tools as an agent",
+    request_body(content = Object, description = "A JSON-RPC message", content_type = "application/json"),
+    responses(
+        (status = 200, description = "The JSON-RPC response", body = Object, content_type = "application/json"),
+        (status = 202, description = "A notification was accepted"),
+        ApiErrors<403>,
+    )
+)]
+pub(super) async fn serve(
+    Extension(endpoint): Extension<Endpoint>,
+    Extension(identity): Extension<Identity>,
+    request: Request,
+) -> Response {
+    if identity.kind() != Some(CredentialKind::Agent) {
+        return ApiError::new(
+            StatusCode::FORBIDDEN,
+            ApiErrorCode::AgentRequired,
+            "The MCP endpoint is for agents: authenticate with an agent's token",
+        )
+        .into_response();
+    }
+    endpoint.0.handle(request).await.map(Body::new)
+}
+
+/// The MCP server behind the endpoint: the tools, the router their calls go
+/// through, and the state recording MCP clients.
+#[derive(Clone)]
+struct Server {
+    /// Every tool, resolved against the API.
+    catalog: Arc<Catalog>,
+    /// Records the MCP client an agent connects with.
+    state: ApiState,
+    /// The finished API router, without the endpoint.
+    api: Router,
+}
+
+/// Copies each extension of the listed types the outer request carries into
+/// the inner one.
+macro_rules! copy_extensions {
+    ($from:expr => $to:expr; $($extension:ty),+ $(,)?) => {
+        $(if let Some(extension) = $from.get::<$extension>() {
+            $to.insert(extension.clone());
+        })+
+    };
+}
+
+impl Server {
+    /// What agents read when they connect.
+    const INSTRUCTIONS: &str = "piqueld deploys applications to a Docker Swarm. Each tool calls piqueld's API as you, with your agent's grants: anything you may not see answers 404, like something missing. Find application, environment and preview IDs with list_applications. Changes return an operation; follow it with get_operation until it finishes.";
+    /// Characters of an MCP client's name and version kept.
+    const CLIENT_LIMIT: usize = 128;
+
+    /// The HTTP request an MCP request arrived in.
+    fn parts(context: &RequestContext<RoleServer>) -> Result<&Parts, ErrorData> {
+        context
+            .extensions
+            .get::<Parts>()
+            .ok_or_else(|| ErrorData::internal_error("the MCP request has no HTTP request", None))
+    }
+
+    /// The agent that sent `parts`.
+    fn identity(parts: &Parts) -> Result<&Identity, ErrorData> {
+        parts
+            .extensions
+            .get::<Identity>()
+            .ok_or_else(|| ErrorData::internal_error("the MCP request is not authenticated", None))
+    }
+
+    /// Sends `call` of `resolved` through the API router as the sender of
+    /// `outer`: with its `Authorization` and `Host` headers and its
+    /// connection's extensions, which the API's layers read to authenticate
+    /// it, check tailnet bindings and audit it. The tool rides along for the
+    /// audit trail.
+    async fn dispatch(&self, resolved: &Resolved, call: Call, outer: &Parts) -> Response {
+        let mut builder = Request::builder()
+            .method(resolved.method.clone())
+            .uri(call.uri);
+        for name in [header::AUTHORIZATION, header::HOST] {
+            if let Some(value) = outer.headers.get(&name) {
+                builder = builder.header(name, value);
+            }
+        }
+        let body = match call.body {
+            Some(body) => {
+                builder = builder.header(header::CONTENT_TYPE, JSON);
+                Body::from(body.to_string())
+            }
+            None => Body::empty(),
+        };
+        let mut request = match builder.body(body) {
+            Ok(request) => request,
+            Err(error) => {
+                log_error!(ERROR, error, "an MCP tool call built no request");
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
+        };
+        let extensions = request.extensions_mut();
+        copy_extensions!(outer.extensions => extensions;
+            ConnectInfo<SocketAddr>,
+            ConnectInfo<UnixPeer>,
+            UnixSocket,
+            Arc<dyn crate::tailnet::TailnetLookup>,
+            TailnetPeer,
+        );
+        extensions.insert(resolved.tool);
+        self.api
+            .clone()
+            .oneshot(request)
+            .await
+            .unwrap_or_else(|never| match never {})
+    }
+
+    /// The tool result of an API `response`: its body as text, and as
+    /// structured content when it is a JSON object, an error unless the
+    /// status is a success.
+    async fn result(response: Response) -> CallToolResult {
+        let status = response.status();
+        let body = match response.into_body().collect().await {
+            Ok(body) => body.to_bytes(),
+            Err(error) => {
+                let text = format!("the API response could not be read: {error}");
+                return CallToolResult::error(vec![ContentBlock::text(text)]);
+            }
+        };
+        let content = vec![ContentBlock::text(String::from_utf8_lossy(&body))];
+        let mut result = if status.is_success() {
+            CallToolResult::success(content)
+        } else {
+            CallToolResult::error(content)
+        };
+        result.structured_content = serde_json::from_slice::<Value>(&body)
+            .ok()
+            .filter(Value::is_object);
+        result
+    }
+}
+
+impl ServerHandler for Server {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(Implementation::new("piqueld", env!("CARGO_PKG_VERSION")))
+            .with_instructions(Self::INSTRUCTIONS)
+    }
+
+    /// Records the MCP client on the agent's credential, then negotiates.
+    async fn initialize(
+        &self,
+        request: InitializeRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<InitializeResult, ErrorData> {
+        let parts = Self::parts(&context)?;
+        if let Some(credential) = Self::identity(parts)?.credential_id() {
+            let client = &request.client_info;
+            let name: String = client.name.chars().take(Self::CLIENT_LIMIT).collect();
+            let version: String = client.version.chars().take(Self::CLIENT_LIMIT).collect();
+            if let Err(error) = self
+                .state
+                .note_agent_client(credential, &name, &version)
+                .await
+            {
+                log_error!(WARN, error, "the agent's MCP client could not be recorded");
+            }
+        }
+        context.peer.set_peer_info(request.clone());
+        self.negotiate_initialize(&request)
+    }
+
+    fn list_tools(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        context: RequestContext<RoleServer>,
+    ) -> impl Future<Output = Result<ListToolsResult, ErrorData>> + MaybeSendFuture + '_ {
+        let tools = Self::parts(&context)
+            .and_then(Self::identity)
+            .map(|identity| {
+                let offered = self.catalog.offered_to(&identity.grants);
+                ListToolsResult::with_all_items(
+                    offered
+                        .map(|resolved| resolved.definition.clone())
+                        .collect(),
+                )
+            });
+        std::future::ready(tools)
+    }
+
+    fn get_tool(&self, name: &str) -> Option<Tool> {
+        self.catalog
+            .get(name)
+            .map(|resolved| resolved.definition.clone())
+    }
+
+    /// Calls the tool's API operation as the agent. Arguments that make no
+    /// request are a tool error, so the agent can correct them.
+    async fn call_tool(
+        &self,
+        request: CallToolRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, ErrorData> {
+        let parts = Self::parts(&context)?;
+        let resolved = self.catalog.get(&request.name).ok_or_else(|| {
+            ErrorData::invalid_params(format!("unknown tool `{}`", request.name), None)
+        })?;
+        let call = match resolved.call(request.arguments.unwrap_or_default()) {
+            Ok(call) => call,
+            Err(error) => {
+                let explanation = vec![ContentBlock::text(error.to_string())];
+                return Ok(CallToolResult::error(explanation).into());
+            }
+        };
+        let response = self.dispatch(resolved, call, parts).await;
+        Ok(Self::result(response).await.into())
+    }
+}

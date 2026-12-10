@@ -9,7 +9,7 @@
 //! owning the environment, preview or build it names (callers who cannot read it
 //! get 404). Elsewhere they require the permission on some application, and
 //! handlers narrow results to the applications the caller may see.
-use super::{ApiError, ApiState, ui};
+use super::{ApiError, ApiState, mcp::McpTool, ui};
 use crate::auth::{AuthError, Identity};
 use axum::{
     extract::{
@@ -124,7 +124,7 @@ impl Access {
     }
 
     /// Parses an `x-piqueld-access` value.
-    fn parse(value: &str) -> Option<Self> {
+    pub(super) fn parse(value: &str) -> Option<Self> {
         match value {
             "public" => Some(Self::Public),
             "authenticated" => Some(Self::Authenticated),
@@ -317,6 +317,7 @@ pub(super) async fn audit(
         request_id: extensions
             .get::<RequestId>()
             .and_then(|id| id.header_value().to_str().ok().map(str::to_owned)),
+        tool: extensions.get::<McpTool>().copied(),
         recorded: Recorded::default(),
     };
     request.extensions_mut().insert(audit.clone());
@@ -437,6 +438,8 @@ pub(super) struct Audit {
     peer: Option<std::net::IpAddr>,
     /// ID the request carried or was given, for correlating logs.
     request_id: Option<String>,
+    /// The MCP tool an agent called to make the request.
+    tool: Option<McpTool>,
     /// Set once a change the request made recorded its own success.
     recorded: Recorded,
 }
@@ -450,8 +453,9 @@ impl Audit {
         "/api/v1/applications/{id}/manifest",
     ];
     /// Writes recorded only when refused or signing someone in: CLI login
-    /// polling, which repeats every few seconds until approval.
-    const QUIET_WRITES: &[&str] = &["/api/v1/auth/device/poll"];
+    /// polling, which repeats every few seconds until approval, and MCP
+    /// messages, whose tool calls are recorded as the requests they make.
+    const QUIET_WRITES: &[&str] = &["/api/v1/auth/device/poll", "/api/v1/mcp"];
 
     /// The `{id}` the route names, when it names an `owner`.
     fn owner_id(&self, owner: PathOwner) -> Option<String> {
@@ -478,6 +482,7 @@ impl Audit {
             peer: self.peer.map(|peer| peer.to_string()),
             tailnet,
             request_id: self.request_id.clone(),
+            tool: self.tool.map(McpTool::name),
             ..AuditOrigin::default()
         };
         if let Some(identity) = identity {

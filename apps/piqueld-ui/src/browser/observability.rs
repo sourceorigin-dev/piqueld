@@ -1284,6 +1284,9 @@ fn audit_row(event: AuditEvent) -> AnyView {
                 {format!(" {}", event.status)}
                 {missing}
                 {target.map(|target| view! { <div class="muted">{target}</div> })}
+                {event
+                    .tool
+                    .map(|tool| view! { <div class="muted">"Through MCP tool " <code>{tool}</code></div> })}
             </td>
             <td>{who}</td>
             <td class="muted" title={event.credential_id.clone()}>

@@ -344,8 +344,9 @@ impl Generator {
 
     /// Simplifies the document into the subset Progenitor handles well.
     ///
-    /// 1. Drops the readiness endpoint's 403 response, which Progenitor cannot
-    ///    type alongside its readiness-body 503.
+    /// 1. Drops the exec and MCP endpoints, which clients reach through their
+    ///    own protocols, and the readiness endpoint's 403 response, which
+    ///    Progenitor cannot type alongside its readiness-body 503.
     /// 2. Keeps only the `application/json` request body when several are offered.
     /// 3. Strips parameter constraints Progenitor cannot express (`nullable`, string
     ///    length and pattern, numeric bounds), mapping non-negative `int32`/`int64`
@@ -357,10 +358,9 @@ impl Generator {
             .get_mut("paths")
             .and_then(Value::as_object_mut)
             .context("OpenAPI document has no paths object")?;
-        ensure!(
-            paths.remove("/api/v1/environments/{id}/exec").is_some(),
-            "missing exec operation"
-        );
+        for path in ["/api/v1/environments/{id}/exec", "/api/v1/mcp"] {
+            ensure!(paths.remove(path).is_some(), "missing operation {path}");
+        }
         if let Some(responses) = paths
             .get_mut("/api/v1/system/readiness")
             .and_then(|path| path.get_mut("get"))

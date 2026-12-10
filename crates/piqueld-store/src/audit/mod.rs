@@ -14,7 +14,7 @@ use sqlx::{QueryBuilder, SqliteConnection};
 
 /// Columns read into [`AuditRow`].
 const COLUMNS: &str = "id,created_at_ms,action,outcome,status,user_id,username,credential_id,\
-    credential_kind,scoped,peer,request_id,application_id,environment_id,permission,link,tailnet,operator_uid";
+    credential_kind,scoped,peer,request_id,application_id,environment_id,permission,link,tailnet,operator_uid,tool";
 
 /// Most audit rows one pruning transaction deletes, so that pruning a large
 /// backlog never holds the writer for long.
@@ -60,6 +60,9 @@ pub struct AuditOrigin {
     pub request_id: Option<String>,
     /// The host operator, when it made the request instead of an account.
     pub operator: Option<HostOperator>,
+    /// The MCP tool an agent called, when the request came through the MCP
+    /// endpoint.
+    pub tool: Option<&'static str>,
 }
 
 /// The account or host operator an audit record names as acting.
@@ -358,6 +361,8 @@ struct AuditRow {
     tailnet: Option<String>,
     /// UID of the host operator, when it made the request.
     operator_uid: Option<i64>,
+    /// MCP tool an agent called to make the request.
+    tool: Option<String>,
 }
 
 impl NewAuditEvent {
@@ -399,17 +404,19 @@ impl NewAuditEvent {
             link: None,
             tailnet: self.origin.tailnet.clone(),
             operator_uid: self.origin.operator.map(|operator| i64::from(operator.uid)),
+            tool: self.origin.tool.map(str::to_owned),
         }
     }
 }
 
 impl AuditRow {
     /// This row's link after `previous`: lowercase hex SHA-256 of a JSON
-    /// array holding `previous` and every field, in column order. `tailnet`
-    /// and `operator_uid`, added later, are appended only when present, so
-    /// links of earlier rows stay valid: `[fields, tailnet]` with a tailnet
-    /// identity alone, `[fields, tailnet, operator_uid]` (`tailnet` possibly
-    /// null) with an operator.
+    /// array holding `previous` and every field, in column order. `tailnet`,
+    /// `operator_uid` and `tool`, added later, are appended only when
+    /// present, so links of earlier rows stay valid: `[fields, tailnet]` with
+    /// a tailnet identity alone, `[fields, tailnet, operator_uid]` (`tailnet`
+    /// possibly null) with an operator, and `[fields, tailnet, operator_uid,
+    /// tool]` (the first two possibly null) with a tool.
     fn link_from(&self, previous: &str) -> Result<String, StoreError> {
         use sha2::{Digest, Sha256};
         let fields = (
@@ -430,10 +437,13 @@ impl AuditRow {
             &self.environment_id,
             &self.permission,
         );
-        let bytes = match (&self.tailnet, self.operator_uid) {
-            (None, None) => serde_json::to_vec(&fields),
-            (Some(tailnet), None) => serde_json::to_vec(&(fields, tailnet)),
-            (tailnet, Some(operator)) => serde_json::to_vec(&(fields, tailnet, operator)),
+        let bytes = match (&self.tailnet, self.operator_uid, &self.tool) {
+            (None, None, None) => serde_json::to_vec(&fields),
+            (Some(tailnet), None, None) => serde_json::to_vec(&(fields, tailnet)),
+            (tailnet, Some(operator), None) => serde_json::to_vec(&(fields, tailnet, operator)),
+            (tailnet, operator, Some(tool)) => {
+                serde_json::to_vec(&(fields, tailnet, operator, tool))
+            }
         }
         .map_err(StoreError::corrupt)?;
         Ok(format!("{:x}", Sha256::digest(bytes)))
@@ -459,6 +469,7 @@ impl AuditRow {
             environment_id: self.environment_id,
             permission: self.permission,
             operator: self.operator_uid.map(Store::host_operator).transpose()?,
+            tool: self.tool,
         })
     }
 }
@@ -517,7 +528,7 @@ impl Store {
         }
         row.link = Some(row.link_from(&head.link)?);
         sqlx::query!(
-            "INSERT INTO audit_events(created_at_ms,action,outcome,status,user_id,username,credential_id,credential_kind,scoped,peer,request_id,application_id,environment_id,permission,link,id,tailnet,operator_uid) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)",
+            "INSERT INTO audit_events(created_at_ms,action,outcome,status,user_id,username,credential_id,credential_kind,scoped,peer,request_id,application_id,environment_id,permission,link,id,tailnet,operator_uid,tool) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)",
             row.created_at_ms,
             row.action,
             row.outcome,
@@ -536,6 +547,7 @@ impl Store {
             row.id,
             row.tailnet,
             row.operator_uid,
+            row.tool,
         )
         .execute(&mut *db)
         .await

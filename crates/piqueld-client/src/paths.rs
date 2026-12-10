@@ -499,6 +499,12 @@ pub fn list_volumes() -> String {
     String::from("/api/v1/volumes")
 }
 
+/// `POST /api/v1/mcp`
+#[must_use]
+pub fn mcp() -> String {
+    String::from("/api/v1/mcp")
+}
+
 /// `GET /api/v1/notifications/deliveries`
 #[must_use]
 pub fn notification_deliveries() -> String {

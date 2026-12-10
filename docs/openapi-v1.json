@@ -521,6 +521,7 @@
           "permission_denied",
           "permission_exceeded",
           "credential_scoped",
+          "agent_required",
           "reauthentication_required",
           "precondition_required",
           "generation_conflict",
@@ -1245,7 +1246,7 @@
             "type": "string"
           },
           "credential_kind": {
-            "description": "`browser`, `cli`, or `token`.",
+            "description": "`browser`, `cli`, `token`, or `agent`.",
             "nullable": true,
             "type": "string"
           },
@@ -1310,6 +1311,11 @@
           },
           "tailnet": {
             "description": "Tailnet user or tags and node, for requests through the daemon's\ntailnet node, e.g. `alice@example.com on laptop`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "tool": {
+            "description": "The MCP tool an agent called, when the request came through the MCP\nendpoint, e.g. `deploy_environment`.",
             "nullable": true,
             "type": "string"
           },
@@ -2241,6 +2247,16 @@
       "CredentialView": {
         "description": "Revocable browser session, CLI session, or automation token metadata.",
         "properties": {
+          "client_name": {
+            "description": "Name of the MCP client an agent last connected with, e.g.\n`claude-code`; absent until it connects, and for other credentials.",
+            "nullable": true,
+            "type": "string"
+          },
+          "client_version": {
+            "description": "Version of that MCP client.",
+            "nullable": true,
+            "type": "string"
+          },
           "expires_at": {
             "description": "Absolute expiry, as Unix seconds; absent for non-expiring tokens.",
             "format": "int64",
@@ -6087,7 +6103,7 @@
                       "type": "string"
                     },
                     "credential_kind": {
-                      "description": "`browser`, `cli`, or `token`.",
+                      "description": "`browser`, `cli`, `token`, or `agent`.",
                       "nullable": true,
                       "type": "string"
                     },
@@ -6152,6 +6168,11 @@
                     },
                     "tailnet": {
                       "description": "Tailnet user or tags and node, for requests through the daemon's\ntailnet node, e.g. `alice@example.com on laptop`.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "tool": {
+                      "description": "The MCP tool an agent called, when the request came through the MCP\nendpoint, e.g. `deploy_environment`.",
                       "nullable": true,
                       "type": "string"
                     },
@@ -35025,6 +35046,60 @@
         },
         "summary": "Starts connecting a GitHub App.",
         "x-piqueld-access": "settings:manage"
+      }
+    },
+    "/api/v1/mcp": {
+      "post": {
+        "description": "Stateless Streamable HTTP: each JSON-RPC message is one `POST`, answered\nwith JSON, and notifications with 202. Its tools call this API as the\nagent, with its grants, so they see and change only what the agent may;\n`tools/list` lists only those the agent's grants could ever allow.\nCredentials other than agents get 403 `agent_required`. Rejections by\nthe MCP transport itself, such as a missing `Accept`, are plain text.",
+        "operationId": "mcp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON-RPC message",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The JSON-RPC response"
+          },
+          "202": {
+            "description": "A notification was accepted"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          }
+        },
+        "summary": "Call MCP tools as an agent",
+        "x-piqueld-access": "authenticated"
       }
     },
     "/api/v1/notifications/deliveries": {

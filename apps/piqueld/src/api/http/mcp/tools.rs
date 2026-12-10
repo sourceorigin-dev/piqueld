@@ -1,0 +1,522 @@
+//! The tools agents may call, each one API operation, resolved against the
+//! `OpenAPI` document when the router is built.
+use super::super::access::Access;
+use http::Method;
+use piqueld_core::access::Grants;
+use rmcp::model::{JsonObject, Tool, ToolAnnotations};
+use serde::Deserialize;
+use serde_json::{Map, Value};
+use std::collections::BTreeSet;
+
+/// Declares [`McpTool`] from its table: each tool's variant, its name, the
+/// `operationId` of the API operation it calls, and what it does, written
+/// for agents.
+macro_rules! mcp_tools {
+    ($($variant:ident = $name:literal => $operation:literal: $description:literal;)+) => {
+        /// A tool agents may call over MCP: one API operation, called as the
+        /// agent.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub(in crate::api::http) enum McpTool {
+            $(#[doc = $description] $variant,)+
+        }
+
+        impl McpTool {
+            /// Every tool, in the order `tools/list` lists them.
+            const ALL: &[Self] = &[$(Self::$variant),+];
+
+            /// The tool's name, e.g. `deploy_environment`.
+            pub(in crate::api::http) const fn name(self) -> &'static str {
+                match self { $(Self::$variant => $name),+ }
+            }
+
+            /// The `operationId` of the API operation it calls.
+            const fn operation(self) -> &'static str {
+                match self { $(Self::$variant => $operation),+ }
+            }
+
+            /// What it does, written for agents.
+            const fn description(self) -> &'static str {
+                match self { $(Self::$variant => $description),+ }
+            }
+        }
+    };
+}
+
+mcp_tools! {
+    ListApplications = "list_applications" => "listApplications":
+        "Lists the applications you can see, with their environments and previews. Start here to find application, environment and preview IDs.";
+    GetApplication = "get_application" => "getApplication":
+        "Gets one application by ID: its manifest, generation, environments, previews and drift.";
+    ListPreviews = "list_previews" => "listPreviews":
+        "Lists an application's previews: short-lived environments for branches.";
+    GetPreview = "get_preview" => "getPreview":
+        "Gets one preview by ID, with its branch and latest operation.";
+    GetEnvironment = "get_environment" => "getEnvironment":
+        "Gets one environment by ID: its source, sync settings and latest operation.";
+    GetEnvironmentStatus = "get_environment_status" => "environmentStatus":
+        "Gets an environment's or preview's runtime status: whether each service is running and healthy.";
+    GetEnvironmentDetail = "get_environment_detail" => "getEnvironmentDetail":
+        "Gets an environment's desired and observed state side by side, to see what differs.";
+    ListDeployments = "list_deployments" => "listDeployments":
+        "Lists an environment's deployments, newest first.";
+    GetDeployment = "get_deployment" => "getDeployment":
+        "Gets one deployment of an environment, with its release and outcome.";
+    ListReleases = "list_releases" => "listReleases":
+        "Lists an application's releases: what each deployment ran, down to the images, which promotion reuses.";
+    GetOperation = "get_operation" => "getOperation":
+        "Gets an operation: the daemon's record of work on an environment, such as a deployment. Call it again until its state is final to follow it to completion.";
+    GetOperationTimeline = "get_operation_timeline" => "getOperationTimeline":
+        "Gets an operation's timeline: the steps it ran, is running and has left, with how long each usually takes.";
+    ListEvents = "list_events" => "listEvents":
+        "Lists structured events, such as deployment steps and errors, filtered by application, environment, operation or kind.";
+    GetDiagnostic = "get_diagnostic" => "getDiagnostic":
+        "Gets a recorded diagnostic by the ID a server error reported in `details.diagnostic_id`.";
+    GetEnvironmentLogs = "get_environment_logs" => "environmentLogs":
+        "Gets the recent container output of an environment or preview: at most `tail` lines (1000 at most) from the last `since_seconds`.";
+    PlanApplication = "plan_application" => "planApplication":
+        "Plans applying a manifest without changing anything: validates it and lists what applying it would do. Plan before applying.";
+    ApplyApplication = "apply_application" => "applyApplication":
+        "Saves an application manifest, creating the application when its name is new, and deploys it when `deploy` is true.";
+    DeployEnvironment = "deploy_environment" => "deployEnvironment":
+        "Deploys an environment from its source. Returns the accepted operation; follow it with `get_operation`.";
+    PlanPromotion = "plan_promotion" => "planPromotion":
+        "Plans promoting a release into an environment without changing anything.";
+    PromoteEnvironment = "promote_environment" => "promoteEnvironment":
+        "Promotes a release into an environment, deploying the images it recorded without building.";
+    ReconcileEnvironment = "reconcile_environment" => "reconcileEnvironment":
+        "Reconciles an environment with its saved configuration, starting it if it is stopped.";
+    StopEnvironment = "stop_environment" => "stopEnvironment":
+        "Stops an environment: scales its services to zero, keeping their configuration, volumes and secrets.";
+    StartEnvironment = "start_environment" => "startEnvironment":
+        "Starts a stopped environment again.";
+    CreatePreview = "create_preview" => "createPreview":
+        "Creates and deploys a preview of a branch of the application's manifest repository, or returns the existing preview of that branch.";
+    DeployPreview = "deploy_preview" => "deployPreview":
+        "Deploys a preview again from the latest commit of its branch.";
+    DeletePreview = "delete_preview" => "deletePreview":
+        "Deletes a preview with its services, secrets and volumes.";
+}
+
+/// Where a tool argument goes in the API request, read from an `OpenAPI`
+/// parameter's `in`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Location {
+    /// Into the path template's `{name}`.
+    Path,
+    /// Into the query string.
+    Query,
+}
+
+/// One path or query parameter of an operation.
+#[derive(Debug)]
+struct Parameter {
+    /// The parameter's name, which is the tool argument's.
+    name: String,
+    /// Where it goes.
+    location: Location,
+}
+
+/// A tool resolved against the `OpenAPI` document: the request it makes and
+/// the definition `tools/list` shows.
+#[derive(Debug)]
+pub(super) struct Resolved {
+    /// The tool.
+    pub(super) tool: McpTool,
+    /// The operation's method.
+    pub(super) method: Method,
+    /// The operation's path template, e.g. `/api/v1/environments/{id}/deploy`.
+    path: String,
+    /// Its path and query parameters.
+    parameters: Vec<Parameter>,
+    /// Who may call the operation, from its `x-piqueld-access`.
+    access: Access,
+    /// The definition agents see.
+    pub(super) definition: Tool,
+}
+
+/// Why a tool call's arguments make no request.
+#[derive(Debug, thiserror::Error)]
+pub(super) enum ArgumentError {
+    /// A required path parameter is missing.
+    #[error("missing argument `{0}`")]
+    Missing(String),
+    /// An argument names no parameter of the tool.
+    #[error("unknown argument `{0}`")]
+    Unknown(String),
+    /// A path or query argument is an object, or a path argument a list.
+    #[error("argument `{0}` must be a string, number or boolean")]
+    NotScalar(String),
+}
+
+/// The request a tool call makes: its path and query, and its JSON body.
+pub(super) struct Call {
+    /// Path and query string, percent-encoded.
+    pub(super) uri: String,
+    /// The JSON body, when the call passed one.
+    pub(super) body: Option<Value>,
+}
+
+impl Resolved {
+    /// Whether a caller with `grants` could ever be allowed to call it:
+    /// `tools/list` shows only those.
+    pub(super) fn offered_to(&self, grants: &Grants) -> bool {
+        match self.access {
+            Access::Public | Access::Authenticated => true,
+            Access::Granted(permission) => grants.require(permission).is_ok(),
+        }
+    }
+
+    /// The request `arguments` make: path parameters percent-encoded into
+    /// the template, query parameters into the query string, and `body` as
+    /// the JSON body.
+    ///
+    /// # Errors
+    /// Returns an [`ArgumentError`] for missing, unknown or malformed
+    /// arguments.
+    pub(super) fn call(&self, mut arguments: JsonObject) -> Result<Call, ArgumentError> {
+        let body = arguments.remove("body");
+        let mut uri = String::new();
+        for segment in self.path.trim_start_matches('/').split('/') {
+            let text = match segment.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
+                Some(name) => {
+                    let value = arguments
+                        .remove(name)
+                        .ok_or_else(|| ArgumentError::Missing(name.to_owned()))?;
+                    Self::scalar(name, value)?
+                }
+                None => segment.to_owned(),
+            };
+            let encoded: String = url::form_urlencoded::byte_serialize(text.as_bytes()).collect();
+            uri.push('/');
+            uri.push_str(&encoded.replace('+', "%20"));
+        }
+        let mut query = url::form_urlencoded::Serializer::new(String::new());
+        for Parameter { name, location } in &self.parameters {
+            if *location != Location::Query {
+                continue;
+            }
+            let values = match arguments.remove(name) {
+                None | Some(Value::Null) => Vec::new(),
+                Some(Value::Array(values)) => values,
+                Some(value) => vec![value],
+            };
+            for value in values {
+                query.append_pair(name, &Self::scalar(name, value)?);
+            }
+        }
+        if let Some(name) = arguments.keys().next() {
+            return Err(ArgumentError::Unknown(name.clone()));
+        }
+        let query = query.finish();
+        if !query.is_empty() {
+            uri.push('?');
+            uri.push_str(&query);
+        }
+        Ok(Call { uri, body })
+    }
+
+    /// `value` of argument `name` as request text.
+    fn scalar(name: &str, value: Value) -> Result<String, ArgumentError> {
+        match value {
+            Value::String(text) => Ok(text),
+            Value::Number(number) => Ok(number.to_string()),
+            Value::Bool(flag) => Ok(flag.to_string()),
+            Value::Null | Value::Array(_) | Value::Object(_) => {
+                Err(ArgumentError::NotScalar(name.to_owned()))
+            }
+        }
+    }
+}
+
+/// Every tool, resolved against the `OpenAPI` document.
+#[derive(Debug)]
+pub(super) struct Catalog(Vec<Resolved>);
+
+impl Catalog {
+    /// Resolves every [`McpTool`] against `document`.
+    ///
+    /// # Panics
+    /// Panics when a tool's operation is missing from the document, has no
+    /// declared access, or requires a permission agents never hold, so a
+    /// broken table never serves.
+    #[expect(
+        clippy::panic,
+        reason = "A tool table that does not match the API must never be served, so the router refuses to build."
+    )]
+    pub(super) fn build(document: &utoipa::openapi::OpenApi) -> Self {
+        let document = serde_json::to_value(document).unwrap_or_default();
+        let components = document["components"]["schemas"]
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
+        let tools = McpTool::ALL
+            .iter()
+            .map(|&tool| {
+                let (path, method, operation) = Self::find(&document, tool.operation())
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "MCP tool {} calls missing operation {}",
+                            tool.name(),
+                            tool.operation()
+                        )
+                    });
+                let access = operation["x-piqueld-access"]
+                    .as_str()
+                    .and_then(Access::parse)
+                    .unwrap_or_else(|| panic!("{method} {path} declares no access"));
+                if let Access::Granted(permission) = access
+                    && !permission.for_agents()
+                {
+                    panic!(
+                        "MCP tool {} needs {permission}, which agents never hold",
+                        tool.name()
+                    );
+                }
+                Resolved::new(tool, (path, method), operation, access, &components)
+            })
+            .collect();
+        Self(tools)
+    }
+
+    /// The path, method and operation whose `operationId` is `id`.
+    fn find<'a>(document: &'a Value, id: &str) -> Option<(String, Method, &'a Value)> {
+        document["paths"]
+            .as_object()?
+            .iter()
+            .find_map(|(path, item)| {
+                item.as_object()?.iter().find_map(|(method, operation)| {
+                    if operation["operationId"] != id {
+                        return None;
+                    }
+                    Some((path.clone(), method.to_uppercase().parse().ok()?, operation))
+                })
+            })
+    }
+
+    /// The tools a caller with `grants` could ever call.
+    pub(super) fn offered_to<'a>(
+        &'a self,
+        grants: &'a Grants,
+    ) -> impl Iterator<Item = &'a Resolved> {
+        self.0.iter().filter(|resolved| resolved.offered_to(grants))
+    }
+
+    /// The tool named `name`.
+    pub(super) fn get(&self, name: &str) -> Option<&Resolved> {
+        self.0.iter().find(|resolved| resolved.tool.name() == name)
+    }
+}
+
+impl Resolved {
+    /// Resolves `tool` to `operation`, at `path` and `method`, which `access`
+    /// guards. Its input schema reads `components` for the schemas it
+    /// references.
+    fn new(
+        tool: McpTool,
+        (path, method): (String, Method),
+        operation: &Value,
+        access: Access,
+        components: &Map<String, Value>,
+    ) -> Self {
+        let mut schema = InputSchema::default();
+        let mut parameters = Vec::new();
+        for parameter in operation["parameters"].as_array().into_iter().flatten() {
+            let Ok(location) = Location::deserialize(&parameter["in"]) else {
+                continue;
+            };
+            let name = parameter["name"].as_str().unwrap_or_default().to_owned();
+            let mut property = parameter["schema"].clone();
+            if let (Some(property), Some(description)) =
+                (property.as_object_mut(), parameter.get("description"))
+            {
+                property.insert("description".into(), description.clone());
+            }
+            let required = location == Location::Path || parameter["required"] == true;
+            schema.property(&name, property, required);
+            parameters.push(Parameter { name, location });
+        }
+        let body = &operation["requestBody"];
+        let json = &body["content"]["application/json"]["schema"];
+        if !json.is_null() {
+            schema.property("body", json.clone(), body["required"] == true);
+        }
+        let annotations = match method {
+            Method::GET => ToolAnnotations::new().read_only(true),
+            Method::DELETE => ToolAnnotations::new().read_only(false).destructive(true),
+            _ => ToolAnnotations::new().read_only(false),
+        };
+        let description = match operation["description"].as_str() {
+            Some(detail) => format!("{}\n\n{detail}", tool.description()),
+            None => tool.description().to_owned(),
+        };
+        let mut definition = Tool::new(tool.name(), description, schema.finish(components));
+        definition.annotations = Some(annotations);
+        Self {
+            tool,
+            method,
+            path,
+            parameters,
+            access,
+            definition,
+        }
+    }
+}
+
+/// A `$ref` to a named schema, parsed from its JSON pointer and printed
+/// back as one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SchemaRef<'a> {
+    /// `#/components/schemas/<name>`: a component of the `OpenAPI` document.
+    Component(&'a str),
+    /// `#/$defs/<name>`: a definition inside a tool's input schema.
+    Definition(&'a str),
+}
+
+impl SchemaRef<'_> {
+    /// Pointer prefix of a component.
+    const COMPONENT: &str = "#/components/schemas/";
+    /// Pointer prefix of a definition.
+    const DEFINITION: &str = "#/$defs/";
+}
+
+impl<'a> TryFrom<&'a str> for SchemaRef<'a> {
+    type Error = &'a str;
+
+    /// Parses `reference`, or returns it when it names neither a component
+    /// nor a definition.
+    fn try_from(reference: &'a str) -> Result<Self, Self::Error> {
+        reference
+            .strip_prefix(Self::COMPONENT)
+            .map(Self::Component)
+            .or_else(|| {
+                reference
+                    .strip_prefix(Self::DEFINITION)
+                    .map(Self::Definition)
+            })
+            .ok_or(reference)
+    }
+}
+
+impl std::fmt::Display for SchemaRef<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Component(name) => write!(formatter, "{}{name}", Self::COMPONENT),
+            Self::Definition(name) => write!(formatter, "{}{name}", Self::DEFINITION),
+        }
+    }
+}
+
+/// A tool's input schema as it is built: a JSON Schema object whose
+/// properties are the operation's parameters and body.
+#[derive(Default)]
+struct InputSchema {
+    /// Its properties, by name.
+    properties: Map<String, Value>,
+    /// The names of required properties.
+    required: Vec<Value>,
+    /// Component schemas referenced so far, which `$defs` must hold.
+    referenced: BTreeSet<String>,
+}
+
+impl InputSchema {
+    /// Adds property `name` with `schema`, `required` or not.
+    fn property(&mut self, name: &str, mut schema: Value, required: bool) {
+        self.localize(&mut schema);
+        self.properties.insert(name.to_owned(), schema);
+        if required {
+            self.required.push(Value::String(name.to_owned()));
+        }
+    }
+
+    /// Rewrites component references in `schema` to `$defs` ones, noting
+    /// each component it references.
+    fn localize(&mut self, schema: &mut Value) {
+        match schema {
+            Value::Object(object) => {
+                if let Some(Value::String(reference)) = object.get_mut("$ref")
+                    && let Ok(SchemaRef::Component(name)) = SchemaRef::try_from(reference.as_str())
+                {
+                    self.referenced.insert(name.to_owned());
+                    *reference = SchemaRef::Definition(name).to_string();
+                }
+                object.values_mut().for_each(|value| self.localize(value));
+            }
+            Value::Array(values) => values.iter_mut().for_each(|value| self.localize(value)),
+            Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
+        }
+    }
+
+    /// The finished schema, with every component it references, directly
+    /// or through another, under `$defs`. A component `components` lacks is
+    /// left out, so its references dangle.
+    fn finish(mut self, components: &Map<String, Value>) -> JsonObject {
+        let mut definitions = Map::new();
+        while let Some(name) = self.referenced.pop_first() {
+            if definitions.contains_key(&name) {
+                continue;
+            }
+            let Some(mut component) = components.get(&name).cloned() else {
+                continue;
+            };
+            self.localize(&mut component);
+            definitions.insert(name, component);
+            self.referenced
+                .retain(|referenced| !definitions.contains_key(referenced));
+        }
+        let mut schema = Map::new();
+        schema.insert("type".into(), "object".into());
+        schema.insert("properties".into(), Value::Object(self.properties));
+        schema.insert("additionalProperties".into(), false.into());
+        if !self.required.is_empty() {
+            schema.insert("required".into(), Value::Array(self.required));
+        }
+        if !definitions.is_empty() {
+            schema.insert("$defs".into(), Value::Object(definitions));
+        }
+        schema
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every `$ref` under `value`.
+    fn references(value: &Value, found: &mut Vec<String>) {
+        match value {
+            Value::Object(object) => {
+                if let Some(Value::String(reference)) = object.get("$ref") {
+                    found.push(reference.clone());
+                }
+                object.values().for_each(|value| references(value, found));
+            }
+            Value::Array(values) => values.iter().for_each(|value| references(value, found)),
+            Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
+        }
+    }
+
+    /// Every tool resolves against the API, and its input schema is
+    /// self-contained: each reference names one of its own `$defs`.
+    #[test]
+    fn every_tool_resolves_to_a_self_contained_schema() {
+        let (_, document) = crate::api::http::documented_router().split_for_parts();
+        let catalog = Catalog::build(&document);
+        assert_eq!(catalog.0.len(), McpTool::ALL.len());
+        for resolved in &catalog.0 {
+            let schema = Value::Object((*resolved.definition.input_schema).clone());
+            let mut found = Vec::new();
+            references(&schema, &mut found);
+            for reference in found {
+                assert!(
+                    matches!(
+                        SchemaRef::try_from(reference.as_str()),
+                        Ok(SchemaRef::Definition(name)) if !schema["$defs"][name].is_null()
+                    ),
+                    "{} references {reference}, which it does not define",
+                    resolved.tool.name()
+                );
+            }
+        }
+    }
+}
