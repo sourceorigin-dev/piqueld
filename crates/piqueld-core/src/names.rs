@@ -347,6 +347,13 @@ logical_name!(
     DnsProviderNameError,
     "DNS provider names"
 );
+logical_name!(
+    /// The name piqueld's tailnet node takes, such as `piqueld`, which
+    /// becomes `<name>.<tailnet>.ts.net`.
+    TailnetHostname,
+    TailnetHostnameError,
+    "tailnet node names"
+);
 
 #[cfg(test)]
 mod tests {

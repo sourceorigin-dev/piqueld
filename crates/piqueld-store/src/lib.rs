@@ -60,6 +60,7 @@ pub use settings::SettingsState;
 mod status;
 mod stopped;
 mod sync;
+mod tailnet;
 mod telemetry;
 mod timeline;
 mod volume;

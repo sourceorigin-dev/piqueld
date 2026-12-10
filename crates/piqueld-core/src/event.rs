@@ -222,6 +222,9 @@ string_enum! {
         DnsProviderChanged => "dns_provider_changed",
         /// The GitHub App was connected or disconnected.
         GithubAppChanged => "github_app_changed",
+        /// piqueld's tailnet node was connected, renamed or disconnected
+        /// through the API.
+        TailnetNodeChanged => "tailnet_node_changed",
     }
 }
 
