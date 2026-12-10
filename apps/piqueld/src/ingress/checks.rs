@@ -60,7 +60,7 @@ impl Ingress {
             );
         }
         match self.container().await {
-            Ok(Some(container)) if container["State"]["Running"] == true => {
+            Ok(Some(container)) if Self::running(&container) => {
                 return check(
                     CheckStatus::Pass,
                     "held by piqueld's managed Caddy gateway, which is running",

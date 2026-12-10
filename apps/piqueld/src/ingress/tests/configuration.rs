@@ -248,12 +248,12 @@ async fn the_apps_node_forwards_to_the_private_listener_without_privileges() {
             ..Default::default()
         };
         let node = node::Node::new(&config, &ingress.directory).expect("the value is valid");
-        ingress.node_spec(&node)["Labels"]["io.piqueld.ingress-configuration"].clone()
+        ingress.node_spec(&node)["Labels"][gateway::CONFIGURATION_LABEL].clone()
     };
     assert_ne!(hash("tskey-auth-old"), hash("tskey-auth-new"));
     assert_ne!(
         hash("tskey-auth-old"),
-        spec["Labels"]["io.piqueld.ingress-configuration"]
+        spec["Labels"][gateway::CONFIGURATION_LABEL]
     );
 }
 
