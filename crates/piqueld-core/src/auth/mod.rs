@@ -598,7 +598,9 @@ pub struct DeviceRequest {
 
 string_enum! {
     /// Where a device login stands, as a poll reports it in
-    /// [`DeviceToken::status`].
+    /// [`DeviceToken::status`]. A status's string never changes, but new ones
+    /// may be added, so that field stays a `String`: compare it with
+    /// [`DeviceLoginStatus::parse`] or `==`.
     pub enum DeviceLoginStatus {
         /// Not approved yet: poll again after the interval.
         AuthorizationPending => "authorization_pending",
