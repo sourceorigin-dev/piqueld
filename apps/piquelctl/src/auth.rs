@@ -7,10 +7,9 @@ use crate::{
 };
 use piqueld_client::{
     Client, ClientError,
-    auth::{
-        DeviceLoginStatus, DeviceStart, DeviceToken, OperatorLink, SensitiveAction, SetupLink, User,
-    },
+    auth::{DeviceLoginStatus, DeviceStart, DeviceToken, OperatorLink, SensitiveAction, User},
 };
+use piqueld_core::api::ApiErrorCode;
 use piqueld_core::wait;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -270,7 +269,7 @@ impl Credentials {
     }
     /// Adds a bearer token to `client`: `PIQUELD_TOKEN` wins over the saved login.
     /// `login` skips this, and so do the host operator's socket commands
-    /// (`setup-link`, `recover-admin`, `sign-in-link`), which the daemon
+    /// (`setup`, `recover-admin`, `sign-in-link`), which the daemon
     /// serves only to requests without a credential: a saved login, even a
     /// revoked one, must not lock root out of recovery. Without any token the
     /// client is returned unchanged.
@@ -278,7 +277,7 @@ impl Credentials {
         if matches!(
             cli.command,
             Command::Login { .. }
-                | Command::SetupLink { .. }
+                | Command::Setup { .. }
                 | Command::RecoverAdmin
                 | Command::SignInLink
         ) {
@@ -348,7 +347,68 @@ impl std::fmt::Display for TokenSource {
 report!(User, self, out, {
     out.line(format_args!("{} ({})", self.username, self.id))
 });
-report!(once SetupLink, self, out, { out.line(&self.url) });
+/// Where setup stands: the link that opens it, or done once the first
+/// account exists.
+#[derive(Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+enum Setup {
+    /// No account exists yet: `url` opens setup in a browser.
+    Open {
+        /// The one-time setup link.
+        url: String,
+        /// The loopback port `url` is on, which a browser on another computer
+        /// reaches only through an SSH port forward.
+        #[serde(skip)]
+        forward: Option<u16>,
+    },
+    /// The first account exists.
+    Done,
+}
+
+impl Setup {
+    /// Setup opened by `url`, with the port to forward when it is on this
+    /// host's loopback interface.
+    fn open(url: String) -> Self {
+        let forward = url
+            .split('#')
+            .next()
+            .and_then(|url| url.parse::<http::Uri>().ok())
+            .filter(|uri| {
+                uri.host().is_some_and(|host| {
+                    host == "localhost"
+                        || host.ends_with(".localhost")
+                        || host == "127.0.0.1"
+                        || host == "[::1]"
+                })
+            })
+            .map(|uri| {
+                uri.port_u16()
+                    .unwrap_or(if uri.scheme_str() == Some("https") {
+                        443
+                    } else {
+                        80
+                    })
+            });
+        Self::Open { url, forward }
+    }
+}
+
+report!(once Setup, self, out, {
+    match self {
+        Self::Open { url, forward } => {
+            out.line(url)?;
+            if let Some(port) = forward {
+                out.line(format_args!(
+                    "To open it from another computer, forward the port first: ssh -L {port}:localhost:{port} <this host>"
+                ))?;
+            }
+            Ok(())
+        }
+        Self::Done => out.line(
+            "Setup is done: the first account exists. Sign a browser in with `piquelctl sign-in-link`, or this CLI with `piquelctl login`.",
+        ),
+    }
+});
 report!(once OperatorLink, self, out, { out.line(&self.url) });
 impl Console {
     /// Prints a link issued to the host operator after `warning` about what it
@@ -371,16 +431,23 @@ impl Cli {
         Ok(())
     }
 
-    /// Prints the first-account setup link and optionally opens it in a browser.
-    pub(crate) async fn setup_link(
+    /// Prints the link that opens setup, and optionally opens it in a
+    /// browser, or says setup is done once the first account exists.
+    pub(crate) async fn setup(
         &self,
         client: &Client,
         console: &mut Console,
         open: bool,
     ) -> Result<()> {
-        self.require_socket("setup-link")?;
-        let link = client.auth_setup_link().await?;
-        console.emit(&link)?;
+        self.require_socket("setup")?;
+        let link = match client.auth_setup_link().await {
+            Ok(link) => link,
+            Err(ClientError::Api { error, .. }) if error.code == ApiErrorCode::SetupCompleted => {
+                return console.emit(&Setup::Done);
+            }
+            Err(error) => return Err(error.into()),
+        };
+        console.emit(&Setup::open(link.url.clone()))?;
         if open {
             let opener = if cfg!(target_os = "macos") {
                 "open"
@@ -448,7 +515,7 @@ impl Cli {
         if !status.initialized {
             return Err(CliError::new(
                 ErrorKind::Input,
-                "daemon needs its first account; run piquelctl setup-link on the daemon host",
+                "daemon needs its first account; run piquelctl setup on the daemon host",
             ));
         }
         let limit = if limit.is_empty() {
@@ -803,5 +870,14 @@ mod tests {
         );
         credentials.remove("daemon", "alice", "new");
         assert!(credentials.endpoints["daemon"].accounts.is_empty());
+    }
+
+    #[test]
+    fn setup_links_on_loopback_name_the_port_to_forward() {
+        let forwards = |url: &str, port| matches!(Setup::open(url.into()), Setup::Open { forward, .. } if forward == port);
+        assert!(forwards("http://localhost:8443/setup#token=x", Some(8443)));
+        assert!(forwards("http://127.0.0.1/setup", Some(80)));
+        assert!(forwards("https://[::1]/setup", Some(443)));
+        assert!(forwards("https://piqueld.example.ts.net/setup", None));
     }
 }

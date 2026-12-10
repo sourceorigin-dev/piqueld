@@ -15,16 +15,25 @@ leak.
 
 ## Create the first account
 
-1. On the piqueld host, print the setup link:
+1. On the piqueld host, start setup:
 
    ```console
-   piquelctl setup-link
+   piquelctl setup
    ```
 
    It prints a link such as
    `https://piqueld.<tailnet>.ts.net/dashboard/auth#invite=…`. Add `--open` to
    also open it in the host's browser. Only root and members of the `piqueld`
    group can get the link, because it's only served on the host's socket.
+   The install script runs this command for you at the end.
+
+   A link to `localhost` comes with the command that forwards its port. On
+   another computer, such as the one you reached the host from over SSH, run
+   it first, then open the link there:
+
+   ```console
+   ssh -L 7845:localhost:7845 <host>
+   ```
 
 2. Open the link in your browser. Choose a **Username**, and optionally a
    display name. Under **Passkey name**, keep `My passkey` or name the device
@@ -92,8 +101,7 @@ Next, [deploy your first application](first-app.md).
 
 ## Troubleshooting
 
-- **`piquelctl setup-link` says setup is already completed.** An account
-  exists already. If nobody can sign in with it any more, see
+- **`piquelctl setup` says setup is done.** An account exists already. If nobody can sign in with it any more, see
   [recovering administrator access](../accounts/recovery.md#no-administrator-can-sign-in).
 - **The browser won't create or use the passkey.** Passkeys need HTTPS, or
   `localhost`, and only work at the address they were created on: the one you

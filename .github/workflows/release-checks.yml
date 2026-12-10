@@ -146,7 +146,7 @@ jobs:
       - run: sudo piquelctl status
       - run: man --where piqueld piquelctl
       # sg runs it with the piqueld group the script added.
-      - run: sg piqueld -c 'piquelctl setup-link'
+      - run: sg piqueld -c 'piquelctl setup'
       # `piqueld update` from a directory, as offline: to a second build, back
       # with a rollback piquelctl asks the daemon for, which the update units
       # run, then to a build that passes check-config but doesn't start.

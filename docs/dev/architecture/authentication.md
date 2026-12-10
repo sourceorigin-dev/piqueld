@@ -104,7 +104,7 @@ directory keeps the hostname, and with it the passkeys.
 
 While no account exists, startup writes the setup link to
 `<data_dir>/setup-link`, through a temporary file persisted with mode 0600,
-and logs "first-account setup is open; run `piquelctl setup-link` to get its
+and logs "first-account setup is open; run `piquelctl setup` to get its
 link". `GET /auth/setup-link` serves it over the Unix socket to any client
 that can connect, socket group members included; TCP listeners answer 404.
 After setup it answers 409 `setup_completed`.
@@ -144,7 +144,7 @@ back to the host operator.
   to the dashboard" at `info`.
 - `POST /auth/recovery` requires the same host operator: with any
   credential, even an unusable one, it answers 404 `endpoint_not_found`.
-  `piquelctl` sends none for `setup-link`, `recover-admin` and
+  `piquelctl` sends none for `setup`, `recover-admin` and
   `sign-in-link`, so a stale saved login can't lock root out of recovery. It
   answers 409 `setup_pending` before the first
   account exists. The recovery link is a single row, replaced by every new
@@ -359,7 +359,7 @@ a subdomain of it, `127.0.0.0/8` or `::1`, for a request that carries a bearer
 token or targets `/api/v1/auth/…`. `Client::tcp` resolves `localhost` and its
 subdomains to `::1` and `127.0.0.1` itself, whatever the system resolver says,
 so those names always stay on the machine. The Unix socket uses an internal
-`http://localhost` base URL and needs no opt-in. `setup-link`, `sign-in-link`
+`http://localhost` base URL and needs no opt-in. `setup`, `sign-in-link`
 and `recover-admin` refuse any URL endpoint, including one from `PIQUELD_URL`
 or a profile.
 

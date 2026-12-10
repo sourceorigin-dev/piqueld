@@ -891,7 +891,7 @@ fn setup() -> AnyView {
     view! {
         <h2>"Set up piqueld"</h2>
         <p class="hint">
-            "No account exists yet. Run " <code>"piquelctl setup-link"</code>
+            "No account exists yet. Run " <code>"piquelctl setup"</code>
             " on the daemon host and open the link it prints to create the first account. It is also saved in the "
             <code>"setup-link"</code> " file in the daemon’s data directory."
         </p>
@@ -1197,7 +1197,7 @@ pub(super) fn AccountsPage() -> impl IntoView {
                             .into_any()
                     }
                     Some(data) if data.users.is_empty() => {
-                        empty("No accounts yet. Run piquelctl setup-link on the host and open its link to create the first one.")
+                        empty("No accounts yet. Run piquelctl setup on the host and open its link to create the first one.")
                     }
                     Some(data) => {
                         view! {

@@ -25,9 +25,9 @@ host operator (uid 0)
 - Members of the `piqueld` group aren't the host operator: they sign in with
   their own account. Over the network, nobody is.
 - With a saved login or `PIQUELD_TOKEN`, `piquelctl` acts as that account,
-  even when root runs it. `setup-link`, `recover-admin` and `sign-in-link`
+  even when root runs it. `setup`, `recover-admin` and `sign-in-link`
   never send them, so run by root or the daemon's user they always reach the
-  daemon as the host operator. `setup-link` only needs access to the socket.
+  daemon as the host operator. `setup` only needs access to the socket.
 
 The host operator holds `admin` on every application, so it may do what an
 administrator does, except what needs an account. It has no passkeys or
@@ -184,7 +184,7 @@ unexpected one means someone with root on the host is acting: treat it as a
 compromise of the host.
 
 Before the first account exists, there's nothing to recover:
-[create it](../getting-started/first-account.md) with `piquelctl setup-link`.
+[create it](../getting-started/first-account.md) with `piquelctl setup`.
 
 ## A lost secret key
 
@@ -207,7 +207,7 @@ losing it means, and how to recover with `system:operate`.
   `piquelctl` at a network address. Recovery and sign-in links are never
   served over the network.
 - **`recover-admin` answers `setup_pending`.** No account exists yet. Run
-  `piquelctl setup-link` instead.
+  `piquelctl setup` instead.
 - **"the host operator is not an account; sign in with an account to do
   this".** Invitations, enrollment links and tokens need an account. Create
   one with `recover-admin` if nobody can sign in.

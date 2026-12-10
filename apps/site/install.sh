@@ -223,19 +223,21 @@ wait_for_daemon() {
     as_root "$prefix/piquelctl" status
 }
 
-# Says what to do next, with piquelctl run as the user can run it.
+# Prints the link that sets piqueld up, then what else to do, with
+# piquelctl run as the user can run it.
 next_steps() {
     piquelctl=piquelctl
     # The full path: some distributions leave /usr/local/bin off sudo's PATH.
     [ -n "$sudo" ] && [ "$member" = 0 ] && piquelctl="sudo $prefix/piquelctl"
     say
-    say "piqueld $version is running. Next:"
+    say "piqueld $version is running. Open this link to set it up and create your account:"
+    say
+    as_root "$prefix/piquelctl" setup ||
+        say "piquelctl couldn't print the link; run \`$piquelctl setup\` to try again."
+    say
     [ "$join" = 0 ] ||
-        say "  - Log out and back in, so that your membership of the piqueld group applies."
-    say "  - Create your account: run \`$piquelctl setup-link\`, open the link it prints,"
-    say "    and sign up with a passkey. Then sign piquelctl in with \`$piquelctl login\`."
-    say "    https://docs.piqueld.dev/user/getting-started/first-account.html"
-    say "  - Check the installation: $piquelctl doctor"
+        say "Log out and back in, so that your membership of the piqueld group applies."
+    say "Print the link again with \`$piquelctl setup\`, and check the installation with \`$piquelctl doctor\`."
 }
 
 main() {

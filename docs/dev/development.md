@@ -95,7 +95,7 @@ The daemon runs as your user, so `just ctl` acts as the
 same way, even on a new instance. The link works once within 10 minutes; the
 session lasts 12 hours and survives restarts. Only features that need an
 account, such as passkeys, tokens, and invitations, need one: open the setup
-link from `just ctl setup-link` and register its passkey.
+link from `just ctl setup` and register its passkey.
 
 ## Tailnet features
 

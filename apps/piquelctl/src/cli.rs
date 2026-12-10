@@ -389,11 +389,14 @@ pub(crate) enum Command {
     /// never sends `PIQUELD_TOKEN` or a saved login. Issuing it raises a
     /// security notification.
     SignInLink,
-    /// Print the link that creates the first account.
+    /// Start setting up the installation: print the link that opens it in a
+    /// browser, where you create the first account.
     ///
-    /// Run it on the daemon host: the daemon serves it only over its Unix
-    /// socket, and only until the first account exists.
-    SetupLink {
+    /// Run it on the daemon host: the daemon serves the link only over its
+    /// Unix socket. A link to `localhost` comes with the `ssh` command that
+    /// forwards its port, to open it from another computer. Once the first
+    /// account exists, it says setup is done instead.
+    Setup {
         /// Also open the link in your default browser.
         #[arg(long)]
         open: bool,

@@ -569,7 +569,7 @@ written to stderr, so stdout remains valid JSON.
 | `logout` / `token revoke` / `account delete` / `account passkey rename\|remove` / `account invitation revoke` | None |
 | `audit` | `{ "items": [AuditEvent], "next_cursor": string or null }` |
 | `audit verify` | `AuditVerification` |
-| `setup-link` | `SetupLink` |
+| `setup` | `{ "state": "open", "url": string }`, or `{ "state": "done" }` once the first account exists |
 | `sign-in-link` / `recover-admin` | `OperatorLink` |
 | `app list` | `{ "items": [{ "application": ApplicationSummary, "environments": [EnvironmentRow] }], "next_cursor": null }` |
 | `app show` | `{ "application": ApplicationView, "environments": [EnvironmentRow] }` |
@@ -1147,9 +1147,11 @@ out requests, 5 for a failed operation, 7 for a rejected credential, and 130 whe
 interrupted. `wait` uses the same codes, except that supersession is a
 conflict (3): it waits for one deployment, so another one running is not success.
 
-Use `piquelctl setup-link` on the daemon host to print the first-account setup
-link (`--open` also opens it in the default browser); only the Unix socket serves
-it. Use `piquelctl login` for passkey login through the browser, `whoami` to inspect
+Use `piquelctl setup` on the daemon host to print the link that sets up the
+installation and creates the first account (`--open` also opens it in the default
+browser); only the Unix socket serves it. A link to `localhost` comes with the
+`ssh -L` command that forwards its port, and once the first account exists it says
+setup is done. Use `piquelctl login` for passkey login through the browser, `whoami` to inspect
 the current account and its grants, and `logout` to revoke it. On the daemon host,
 root and the daemon's own user need no login: without a token, they act over the
 Unix socket as the [host operator](../accounts/recovery.md#the-host-operator), with

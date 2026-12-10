@@ -70,7 +70,7 @@ Commands:
 - [`piquelctl audit`](#piquelctl-audit): Read the audit trail of API requests, newest first.
 - [`piquelctl recover-admin`](#piquelctl-recover-admin): Print a one-time link that creates a new administrator account.
 - [`piquelctl sign-in-link`](#piquelctl-sign-in-link): Print a one-time link that signs a browser in as the host operator.
-- [`piquelctl setup-link`](#piquelctl-setup-link): Print the link that creates the first account.
+- [`piquelctl setup`](#piquelctl-setup): Start setting up the installation: print the link that opens it in a browser, where you create the first account.
 - [`piquelctl profiles`](#piquelctl-profiles): List your connection profiles and their endpoints.
 - [`piquelctl completions`](#piquelctl-completions): Print the completion script of a shell.
 - [`piquelctl secrets`](#piquelctl-secrets): Manage the daemon's encryption key for secrets.
@@ -600,14 +600,14 @@ The browser gets full access for 12 hours. The link works once within 10 minutes
 piquelctl sign-in-link [OPTIONS]
 ```
 
-## `piquelctl setup-link`
+## `piquelctl setup`
 
-Print the link that creates the first account.
+Start setting up the installation: print the link that opens it in a browser, where you create the first account.
 
-Run it on the daemon host: the daemon serves it only over its Unix socket, and only until the first account exists.
+Run it on the daemon host: the daemon serves the link only over its Unix socket. A link to `localhost` comes with the `ssh` command that forwards its port, to open it from another computer. Once the first account exists, it says setup is done instead.
 
 ```text
-piquelctl setup-link [OPTIONS]
+piquelctl setup [OPTIONS]
 ```
 
 Options:
