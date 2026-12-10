@@ -10,6 +10,12 @@ images or plan runtime changes. The
 daemon prepares its private data directory before opening SQLite, and the store
 checks the database file path.
 
+The store switches the database to WAL mode on a connection of its own before
+it opens its connection pool. The mode persists in the file, so pooled
+connections don't set it. Switching a new database syncs the disk several
+times, so the store waits up to 60 s for it, longer than the pool's 5 s wait
+for a connection. A disk slower than that fails the daemon's start.
+
 Accepted manifests may have no resolved target yet; operation preparation
 publishes the target after planning checks. Operation promotion is durable, so
 restart recovery knows whether to maintain the old target during preparation or
