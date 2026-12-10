@@ -64,7 +64,13 @@ test('shipping applications', async ({ page, daemon, cli, passkeys, gitHost }) =
   await saveChanges(page);
   await piquelctl.run(['app', 'deploy', 'blog', '--yes']);
   await application(page, 'blog', 'Settings');
-  await page.getByRole('combobox', { name: 'Deploy on push', exact: true }).selectOption('poll');
+  const sync = page.getByRole('combobox', { name: 'Deploy on push', exact: true });
+  await sync.selectOption('webhook');
+  await saveChanges(page);
+  const repository = card(page, 'Repository manifest');
+  await expect(repository.getByRole('link', { name: 'Settings', exact: true })).toBeVisible();
+  await shoot(page, 'applications/repository-webhook', repository);
+  await sync.selectOption('poll');
   await page.getByLabel('Poll interval (seconds)', { exact: true }).fill('120');
   await saveChanges(page);
   await environment(page, 'blog', 'production');
