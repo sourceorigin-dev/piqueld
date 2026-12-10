@@ -609,16 +609,8 @@ impl Store {
         &self,
         destination: &DestinationRow,
     ) -> Result<Zeroizing<String>, StoreError> {
-        let url = SecretCipher::load(&self.secret_key_path, true)
-            .and_then(|cipher| {
-                cipher.decrypt(
-                    SecretOwner::NotificationDestination(&destination.id),
-                    "url",
-                    1,
-                    &destination.envelope,
-                )
-            })
-            .map_err(StoreError::secret)?;
+        let owner = SecretOwner::NotificationDestination(&destination.id);
+        let url = self.decrypt(owner, "url", 1, &destination.envelope)?;
         String::from_utf8(url.to_vec())
             .map(Zeroizing::new)
             .map_err(StoreError::corrupt)
