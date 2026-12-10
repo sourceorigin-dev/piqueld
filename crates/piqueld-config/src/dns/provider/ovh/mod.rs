@@ -81,6 +81,27 @@ struct RawOvh {
 
 schema_from_raw!(Ovh => RawOvh);
 
+impl Ovh {
+    /// The account in `endpoint`'s region that `consumer_key` authorizes
+    /// the application `application_key` on.
+    #[must_use]
+    pub fn new(
+        endpoint: OvhEndpoint,
+        application_key: String,
+        application_secret: String,
+        consumer_key: String,
+    ) -> Self {
+        Self {
+            endpoint,
+            application_key: application_key.into(),
+            application_secret: application_secret.into(),
+            consumer_key: consumer_key.into(),
+            api: endpoint.url().into(),
+            clock: Clock::default(),
+        }
+    }
+}
+
 impl TryFrom<RawOvh> for Ovh {
     type Error = String;
     fn try_from(raw: RawOvh) -> Result<Self, Self::Error> {

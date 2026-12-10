@@ -142,7 +142,7 @@ DNS provider accounts. piqueld uses them to obtain DNS-01 certificates and, wher
 
 Type: array of tables. Optional.
 
-DNS provider accounts, one `[[dns.providers]]` table each, selected by `kind`.
+DNS provider accounts, one `[[dns.providers]]` table each, selected by `kind`. Listing any replaces the accounts stored in piqueld, which can only be deleted while this is set.
 
 ## `[[dns.providers]]` table
 

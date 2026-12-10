@@ -172,7 +172,7 @@
       "properties": {
         "providers": {
           "default": [],
-          "description": "DNS provider accounts, one `[[dns.providers]]` table each, selected by\n`kind`.",
+          "description": "DNS provider accounts, one `[[dns.providers]]` table each, selected by\n`kind`. Listing any replaces the accounts stored in piqueld, which\ncan only be deleted while this is set.",
           "items": {
             "$ref": "#/definitions/DnsProviderConfig"
           },

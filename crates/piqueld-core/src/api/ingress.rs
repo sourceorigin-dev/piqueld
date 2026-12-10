@@ -156,11 +156,12 @@ pub struct TailnetStatus {
     pub message: String,
 }
 
-/// DNS providers from daemon TOML and the DNS-01 certificates piqueld issues
-/// through them.
+/// The DNS providers piqueld uses, from the configuration file or stored in
+/// the database, and the DNS-01 certificates it issues through them.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct DnsStatus {
-    /// Configured providers, in configuration order.
+    /// Providers, in configuration order, or by name when stored in the
+    /// database.
     pub providers: Vec<DnsProviderStatus>,
     /// Certificates that routes need, or that are kept until they expire.
     pub certificates: Vec<CertificateStatus>,
@@ -169,6 +170,10 @@ pub struct DnsStatus {
 /// Zone discovery state of one configured DNS provider.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct DnsProviderStatus {
+    /// The name of an account stored in the database; absent for one in
+    /// the configuration file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<super::DnsProviderName>,
     /// Provider kind, such as `cloudflare` or `ovh`.
     pub kind: String,
     /// piqueld manages routes' DNS records in this provider's zones.

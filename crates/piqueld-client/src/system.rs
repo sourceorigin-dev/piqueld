@@ -1,7 +1,8 @@
 //! Control-plane status, configuration, and readiness.
 pub use piqueld_core::api::{
     BuilderCheck, BuilderStatus, BuiltOn, CertificateStatus, CheckStatus, DatabaseBackup,
-    DependencyStatus, DnsProviderStatus, DnsRecordState, DnsRecords, DnsStatus, HostConfiguration,
+    DependencyStatus, DnsCredentials, DnsProviderAccount, DnsProviderKind, DnsProviderRequest,
+    DnsProviderStatus, DnsProviders, DnsRecordState, DnsRecords, DnsStatus, HostConfiguration,
     ImageStatus, IngressStatus, InstallMethod, InstalledBuild, PrivateIngressStatus, Pruning,
     PublicIngressStatus, ReadinessStatus, RegistryImageStatus, RestoreBackupRequest, RouteState,
     RouteStatus, Setting, SettingChange, SettingKind, SettingSource, SnapshotLimits, SystemCheck,
@@ -9,7 +10,10 @@ pub use piqueld_core::api::{
     TelemetryReceiver, TelemetryStatus, UpdateAction, UpdateRun, UpdateRunState, UpdateStatus,
 };
 
-use crate::{Client, ClientError, client::EnvelopedCall};
+use crate::{
+    Client, ClientError,
+    client::{EnvelopedCall, GeneratedCall},
+};
 
 impl Client {
     /// Fetches control-plane status.
@@ -27,6 +31,43 @@ impl Client {
     /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
     pub async fn refresh_dns(&self) -> Result<DnsStatus, ClientError> {
         self.generated.refresh_dns().data().await
+    }
+
+    /// Lists the DNS provider accounts piqueld stores, and whether the
+    /// configuration file pins its own instead.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
+    pub async fn dns_providers(&self) -> Result<DnsProviders, ClientError> {
+        self.generated.dns_providers().data().await
+    }
+
+    /// Creates or changes the stored DNS provider account `name`, which
+    /// applies at once. Fails with `dns_provider_check_failed` when the
+    /// provider refuses new credentials, and `integration_pinned` while the
+    /// configuration file lists DNS providers.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
+    pub async fn put_dns_provider(
+        &self,
+        name: &str,
+        request: &DnsProviderRequest,
+    ) -> Result<DnsProviderAccount, ClientError> {
+        self.generated.put_dns_provider(name, request).data().await
+    }
+
+    /// Deletes the stored DNS provider account `name`, which piqueld stops
+    /// using at once.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, absence, decoding, or API response handling fails.
+    pub async fn delete_dns_provider(&self, name: &str) -> Result<(), ClientError> {
+        self.generated
+            .delete_dns_provider(name)
+            .payload()
+            .await
+            .map(|_| ())
     }
 
     /// Checks the build machine's `BuildKit` daemon and its build registry

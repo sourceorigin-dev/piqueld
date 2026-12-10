@@ -39,6 +39,17 @@ struct RawCloudflare {
 
 schema_from_raw!(Cloudflare => RawCloudflare);
 
+impl Cloudflare {
+    /// The account `api_token` authorizes.
+    #[must_use]
+    pub fn new(api_token: String) -> Self {
+        Self {
+            api_token: api_token.into(),
+            api: API.into(),
+        }
+    }
+}
+
 impl TryFrom<RawCloudflare> for Cloudflare {
     type Error = String;
     fn try_from(raw: RawCloudflare) -> Result<Self, Self::Error> {

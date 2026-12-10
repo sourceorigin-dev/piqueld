@@ -242,6 +242,9 @@ impl Carrier for ApplicationError {
             | Self::Busy(_)
             | Self::UpdateUnavailable(_)
             | Self::UpdateRunning
+            | Self::IntegrationPinned(_)
+            | Self::DnsProviderCheck(_)
+            | Self::DnsProviderChange(_)
             | Self::UpdateFile { .. } => FreeText::NONE,
         }
     }

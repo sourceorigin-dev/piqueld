@@ -286,6 +286,7 @@ impl Dns {
                     (None, true) => "Zones discovered".into(),
                 };
                 DnsProviderStatus {
+                    name: config.name.clone(),
                     kind: config.provider.kind().into(),
                     manage_records: config.manage_records,
                     zones: discovery.zones.iter().map(|z| z.name.to_string()).collect(),

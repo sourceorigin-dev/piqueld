@@ -229,8 +229,8 @@ impl Changes {
 
 impl Ingress {
     /// Every 10 seconds, plans each hostname's records and reconciles those
-    /// the [`Schedule`] says are due. Skips the passes while no provider
-    /// manages records.
+    /// the [`Schedule`] says are due. Skips the passes, and forgets the
+    /// schedule, while no provider manages records.
     pub(super) async fn run_records(&self, cancellation: &CancellationToken) {
         let dns = &self.certificates.dns;
         let mut ticks = Ticker::new(RECORDS_PERIOD);
@@ -238,6 +238,7 @@ impl Ingress {
         while ticks.tick(cancellation).await {
             if !dns.manages_any_records().await {
                 self.records.write().clear();
+                schedule = Schedule::default();
                 continue;
             }
             if cancellation
