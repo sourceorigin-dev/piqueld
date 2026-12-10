@@ -29,7 +29,8 @@ leak.
 
    A link to `localhost` comes with the command that forwards its port. On
    another computer, such as the one you reached the host from over SSH, run
-   it first, then open the link there:
+   the command it printed first, then open the link there. For the default
+   port, 7845, it is:
 
    ```console
    ssh -L 7845:localhost:7845 <host>
