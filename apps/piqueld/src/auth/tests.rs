@@ -1000,10 +1000,17 @@ async fn only_browser_sessions_start_a_passkey_confirmation() {
     let cli = f.identity("alice", &Grants::admin()).await;
     let (_, browser) = f.stale_session(&cli).await;
     let operator = Identity::operator(HostOperator { uid: 0 }, None);
-    for identity in [&cli, &operator, &browser] {
+    for (identity, message) in [
+        (
+            &cli,
+            "CLI logins confirm with a passkey through piquelctl, not this endpoint",
+        ),
+        (&operator, "the host operator needs no passkey confirmation"),
+        (&browser, "this account has no passkey to confirm with"),
+    ] {
         assert!(matches!(
             f.auth.reauthenticate_start(identity, "browser").await,
-            Err(AuthError::Invalid(_))
+            Err(AuthError::Invalid(refused)) if refused == message
         ));
     }
 }
@@ -1375,10 +1382,16 @@ async fn device_confirmations_revive_nothing_and_only_serve_cli_logins() {
     ));
     let (_, browser) = f.stale_session(&alice).await;
     let operator = Identity::operator(HostOperator { uid: 0 }, None);
-    for identity in [&browser, &operator] {
+    for (identity, message) in [
+        (
+            &browser,
+            "browser sessions confirm with a passkey through /auth/reauthenticate",
+        ),
+        (&operator, "the host operator needs no passkey confirmation"),
+    ] {
         assert!(matches!(
             f.auth.device_confirm(identity, None, action),
-            Err(AuthError::Invalid(_))
+            Err(AuthError::Invalid(refused)) if refused == message
         ));
     }
 }
