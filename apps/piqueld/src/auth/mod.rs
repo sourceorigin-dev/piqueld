@@ -197,7 +197,7 @@ impl Auth {
     /// Initializes authentication and logs how to retrieve first-account setup.
     ///
     /// While no account exists, the setup link is written to `setup-link` in the
-    /// data directory and served to `piquelctl setup-link` over the Unix socket.
+    /// data directory and served to `piquelctl setup` over the Unix socket.
     /// # Errors
     /// Returns configuration, database, or setup-file errors.
     pub async fn initialize(
@@ -211,7 +211,7 @@ impl Auth {
         if auth.0.setup_link.lock().await.is_some() {
             tracing::info!(
                 file = %path.display(),
-                "first-account setup is open; run `piquelctl setup-link` to get its link"
+                "first-account setup is open; run `piquelctl setup` to get its link"
             );
         }
         Ok(auth)

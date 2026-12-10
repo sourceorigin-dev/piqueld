@@ -40,7 +40,7 @@ with `preview_navigate`.
 - **Signing in:** run `just ctl sign-in-link` and open its link in the
   preview. To test account features, such as passkeys, tokens, invitations,
   enrollment links or CLI login approval, open the link from
-  `just ctl setup-link` and ask the user to register a passkey: agents can't
+  `just ctl setup` and ask the user to register a passkey: agents can't
   create passkeys.
 - **Logs and Docker:** `just dev status` prints the log files and the
   instance's Docker socket. Pass `-H unix://<socket>` to `docker`, never the

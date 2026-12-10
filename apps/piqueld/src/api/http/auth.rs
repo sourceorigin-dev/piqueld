@@ -219,7 +219,7 @@ impl From<AuthError> for ApiError {
             AuthError::SetupPending => Self::new(
                 StatusCode::CONFLICT,
                 ApiErrorCode::SetupPending,
-                "First-account setup is not completed; run piquelctl setup-link instead",
+                "First-account setup is not completed; run piquelctl setup instead",
             ),
             AuthError::Store(StoreError::AlreadyExists) => Self::new(
                 StatusCode::CONFLICT,

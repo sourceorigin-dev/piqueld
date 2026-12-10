@@ -58,6 +58,10 @@ starts it:
   answers. It also installs `piqueld-update.path` and
   `piqueld-update.service`, which apply the updates you ask for from the
   dashboard or `piquelctl`, as root.
+- It runs `piquelctl setup`, which prints the link that
+  [creates your account](first-account.md). For a `localhost` link, it also
+  prints the `ssh` command that forwards the dashboard's port to open it from
+  another computer. On a host that is set up already, it says so instead.
 
 The steps that need root run with `sudo`, which asks for your password, and
 the script prints each of their commands before it runs it.
@@ -93,8 +97,11 @@ curl -fsSL https://piqueld.dev/install.sh | sh -s -- --yes
 ```
 
 Then keep the dashboard on localhost, or
-[choose another address](#choose-how-to-reach-the-dashboard), and
-[create your account](first-account.md).
+[choose another address](#choose-how-to-reach-the-dashboard), and open the
+link the script printed to [create your account](first-account.md). Run
+`piquelctl setup` to print it again, with `sudo` unless you're in the
+`piqueld` group. Once you choose another address and restart piqueld, run it
+again: the link changes to the new address.
 
 ### Update piqueld
 

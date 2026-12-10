@@ -94,7 +94,7 @@ pub async fn run() -> ExitCode {
             | cli::Command::Audit(_)
             | cli::Command::RecoverAdmin
             | cli::Command::SignInLink
-            | cli::Command::SetupLink { .. }
+            | cli::Command::Setup { .. }
             | cli::Command::Profiles
             | cli::Command::Completions { .. }
             | cli::Command::Secrets { .. }
