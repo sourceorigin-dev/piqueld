@@ -170,6 +170,9 @@ struct Inner {
     devices: parking_lot::Mutex<HashMap<String, sessions::Device>>,
     /// Limits how often one peer may start ceremonies.
     throttle: Mutex<throttle::Throttle>,
+    /// Limits how often one peer may call `/oauth/token`, separate from
+    /// interactive sign-in ceremonies.
+    oauth_throttle: Mutex<throttle::Throttle>,
     /// When each credential's last-used time was last claimed for refresh,
     /// by credential ID (see `Auth::authenticate`).
     touched: parking_lot::Mutex<HashMap<String, i64>>,
@@ -265,6 +268,7 @@ impl Auth {
             ceremonies: Mutex::new(HashMap::new()),
             devices: parking_lot::Mutex::default(),
             throttle: Mutex::new(throttle::Throttle::default()),
+            oauth_throttle: Mutex::new(throttle::Throttle::default()),
             touched: parking_lot::Mutex::default(),
             setup_link: Mutex::new(None),
             tokens,
@@ -336,6 +340,16 @@ impl Auth {
     pub(crate) async fn admit_start(&self, peer: Option<std::net::IpAddr>) -> Result<()> {
         self.0
             .throttle
+            .lock()
+            .await
+            .admit(peer, std::time::Instant::now())
+    }
+    /// Charges one OAuth token request against the peer's OAuth throttle
+    /// window, separate from interactive sign-in ceremonies, failing with
+    /// [`AuthError::Busy`] once exhausted.
+    pub(crate) async fn admit_oauth_token(&self, peer: Option<std::net::IpAddr>) -> Result<()> {
+        self.0
+            .oauth_throttle
             .lock()
             .await
             .admit(peer, std::time::Instant::now())

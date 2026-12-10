@@ -428,17 +428,19 @@ impl Auth {
         Ok(request.redirect(&[("code", code.as_str())]))
     }
 
-    /// Answers a token request with a new access token and refresh token.
-    /// A code must be redeemed by its client, with its redirect URI and
-    /// the verifier of its challenge, within its lifetime, once. A refresh
-    /// token must come from its client, and stops working once exchanged.
-    /// Either fails once its agent is revoked or expired.
+    /// Answers a token request for `issuer_resource` with a new access token
+    /// and refresh token. A code must be redeemed for its resource by its
+    /// client, with its redirect URI and the verifier of its challenge, within
+    /// its lifetime, once. A refresh token must come from its client for its
+    /// resource, and stops working once exchanged. Either fails once its agent
+    /// is revoked or expired.
     ///
     /// # Errors
     /// Returns [`OAuthError::InvalidGrant`] for any of those, or a storage
     /// failure.
     pub(crate) async fn exchange(
         &self,
+        issuer_resource: &str,
         request: TokenRequest,
     ) -> Result<TokenResponse, OAuthError> {
         let issued = Issued::generate()?;
@@ -459,7 +461,7 @@ impl Auth {
                 };
                 let hash = Self::hash(code);
                 store
-                    .redeem_authorization_code(&hash, accept, &issued.hashes())
+                    .redeem_authorization_code(&hash, issuer_resource, accept, &issued.hashes())
                     .await?
             }
             TokenRequest::RefreshToken {
@@ -470,7 +472,7 @@ impl Auth {
                 let accept = |stored: &str| resource.as_ref().is_none_or(|r| r == stored);
                 let hash = Self::hash(token);
                 store
-                    .refresh_tokens(&hash, client_id, accept, &issued.hashes())
+                    .refresh_tokens(&hash, client_id, issuer_resource, accept, &issued.hashes())
                     .await?
             }
         };

@@ -82,11 +82,15 @@ adds one to the cache.
 
 ### Tokens
 
-`POST /oauth/token` (`Auth::exchange`) takes a form, and counts against the
-peer's sign-in throttle (`Auth::throttle`), past which it gets 429. A code or
-refresh token the store doesn't know is refused from a read, without the
-write lock. An `authorization_code` grant deletes the code whatever the
-outcome, then checks its client, redirect URI, resource and PKCE verifier.
+`POST /oauth/token` (`Auth::exchange`) takes a form, and counts against its
+own bounded per-peer throttle (`Auth::throttle_oauth_token`, separate from
+interactive sign-in ceremonies), past which it gets 429. It binds every lookup
+to the request's origin (`Issuer`), so each origin only redeems or rotates
+grants issued for its own resource; a code or refresh token the store doesn't
+know for that resource is refused from a read, without the write lock or
+affecting another origin's agent. An `authorization_code` grant deletes the
+code whatever the outcome, then checks its client, redirect URI, resource and
+PKCE verifier.
 A `refresh_token` grant needs the agent's client and marks the refresh token
 `spent`. A code that fails its checks, or a spent refresh token, revokes the
 agent (`Store::revoke_compromised`), with an audit record by the daemon,

@@ -105,39 +105,45 @@ impl NewTokens<'_> {
 }
 
 impl Store {
-    /// Redeems the authorization code hashed `code_hash` for `tokens`, if
-    /// it is unexpired, its agent is live, and `accept` accepts it. Codes
-    /// are single-use: an attempt consumes the code even when `accept`
-    /// refuses it, and a refusal revokes the agent, since only someone who
-    /// should not hold the code presents it with the wrong client, redirect
-    /// URI, resource or PKCE verifier. Returns whether the tokens were
-    /// stored.
+    /// Redeems the authorization code hashed `code_hash` for `resource` and
+    /// `tokens`, if it is unexpired, its agent is live, and `accept` accepts
+    /// it. Codes are single-use: an attempt for its resource consumes the code
+    /// even when `accept` refuses it, and a refusal revokes the agent, since
+    /// only someone who should not hold the code presents it with the wrong
+    /// client, redirect URI, resource or PKCE verifier. Returns whether the
+    /// tokens were stored.
     ///
     /// # Errors
     /// Returns a storage error.
     pub async fn redeem_authorization_code(
         &self,
         code_hash: &str,
+        resource: &str,
         accept: impl FnOnce(&AuthorizationCode) -> bool,
         tokens: &NewTokens<'_>,
     ) -> Result<bool, StoreError> {
-        if !self.oauth_grant_known(code_hash).await? {
+        if !self.oauth_grant_known(code_hash, resource).await? {
             return Ok(false);
         }
         let now = now_secs();
         let mut tx = self.begin_immediate().await?;
         let row = sqlx::query!(
-            r#"SELECT o.credential_id,o.client_id,o.redirect_uri,o.code_challenge,o.resource FROM auth_oauth_codes o JOIN auth_credentials c ON c.id=o.credential_id WHERE o.code_hash=?1 AND o.expires_at>?2 AND c.expires_at>?2"#,
+            r#"SELECT o.credential_id,o.client_id,o.redirect_uri,o.code_challenge,o.resource FROM auth_oauth_codes o JOIN auth_credentials c ON c.id=o.credential_id WHERE o.code_hash=?1 AND o.resource=?2 AND o.expires_at>?3 AND c.expires_at>?3"#,
             code_hash,
+            resource,
             now
         )
         .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::database)?;
-        sqlx::query!("DELETE FROM auth_oauth_codes WHERE code_hash=?1", code_hash)
-            .execute(&mut *tx)
-            .await
-            .map_err(StoreError::database)?;
+        sqlx::query!(
+            "DELETE FROM auth_oauth_codes WHERE code_hash=?1 AND resource=?2",
+            code_hash,
+            resource
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
         let Some(row) = row else {
             tx.commit().await.map_err(StoreError::database)?;
             return Ok(false);
@@ -161,10 +167,10 @@ impl Store {
     }
 
     /// Exchanges the refresh token hashed `refresh_hash`, of a live agent
-    /// issued to `client_id`, for `tokens`, bound to the same resource,
-    /// when `accept` accepts that resource. The old refresh token is then
-    /// spent: presenting it again revokes the agent, since a refresh token
-    /// used twice has leaked. Access tokens issued before keep working
+    /// issued to `client_id` for `resource`, for `tokens`, bound to the same
+    /// resource, when `accept` accepts that resource. The old refresh token is
+    /// then spent: presenting it again revokes the agent, since a refresh
+    /// token used twice has leaked. Access tokens issued before keep working
     /// until they expire. Returns whether it was exchanged.
     ///
     /// # Errors
@@ -173,19 +179,21 @@ impl Store {
         &self,
         refresh_hash: &str,
         client_id: &str,
+        resource: &str,
         accept: impl FnOnce(&str) -> bool,
         tokens: &NewTokens<'_>,
     ) -> Result<bool, StoreError> {
-        if !self.oauth_grant_known(refresh_hash).await? {
+        if !self.oauth_grant_known(refresh_hash, resource).await? {
             return Ok(false);
         }
         let now = now_secs();
         let mut tx = self.begin_immediate().await?;
         let row = sqlx::query!(
-            r#"SELECT t.credential_id,t.kind='spent' AS "spent!: bool",t.resource FROM auth_oauth_tokens t JOIN auth_credentials c ON c.id=t.credential_id WHERE t.token_hash=?1 AND t.kind IN ('refresh','spent') AND t.expires_at>?2 AND c.expires_at>?2 AND c.oauth_client=?3"#,
+            r#"SELECT t.credential_id,t.kind='spent' AS "spent!: bool",t.resource FROM auth_oauth_tokens t JOIN auth_credentials c ON c.id=t.credential_id WHERE t.token_hash=?1 AND t.kind IN ('refresh','spent') AND t.expires_at>?2 AND c.expires_at>?2 AND c.oauth_client=?3 AND t.resource=?4"#,
             refresh_hash,
             now,
-            client_id
+            client_id,
+            resource
         )
         .fetch_optional(&mut *tx)
         .await
@@ -215,17 +223,18 @@ impl Store {
         Ok(true)
     }
 
-    /// Whether `hash` is an authorization code's or a refresh token's,
-    /// spent or not, read without the write lock, so the public token
-    /// endpoint refuses an unknown one without waiting for writers.
+    /// Whether `hash` is an authorization code's or a refresh token's for
+    /// `resource`, spent or not, read without the write lock, so the public
+    /// token endpoint refuses an unknown one without waiting for writers.
     ///
     /// # Errors
     /// Returns a storage error.
-    async fn oauth_grant_known(&self, hash: &str) -> Result<bool, StoreError> {
+    async fn oauth_grant_known(&self, hash: &str, resource: &str) -> Result<bool, StoreError> {
         let mut tx = self.snapshot().await?;
         sqlx::query_scalar!(
-            r#"SELECT EXISTS(SELECT 1 FROM auth_oauth_codes WHERE code_hash=?1) OR EXISTS(SELECT 1 FROM auth_oauth_tokens WHERE token_hash=?1 AND kind!='access') AS "known!: bool""#,
-            hash
+            r#"SELECT EXISTS(SELECT 1 FROM auth_oauth_codes WHERE code_hash=?1 AND resource=?2) OR EXISTS(SELECT 1 FROM auth_oauth_tokens WHERE token_hash=?1 AND kind!='access' AND resource=?2) AS "known!: bool""#,
+            hash,
+            resource
         )
         .fetch_one(&mut *tx)
         .await

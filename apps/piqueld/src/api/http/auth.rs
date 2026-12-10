@@ -281,19 +281,30 @@ async fn authenticate(
     auth.authorize(&rules, request, next).await
 }
 impl Auth {
-    /// Charges `peer`'s IP, `None` for the Unix socket, against its start
-    /// throttle, returning 429 with `Retry-After` once it is exhausted.
-    pub(super) async fn throttle(
-        &self,
-        peer: Option<&ConnectInfo<SocketAddr>>,
-    ) -> Option<Response> {
-        let peer = peer.map(|peer| peer.0.ip());
-        let error = self.admit_start(peer).await.err()?;
+    /// Converts a throttle refusal into 429 with `Retry-After`.
+    fn throttled(result: Result<(), AuthError>) -> Option<Response> {
+        let error = result.err()?;
         let mut response = ApiError::from(error).into_response();
         response
             .headers_mut()
             .insert(header::RETRY_AFTER, header::HeaderValue::from_static("60"));
         Some(response)
+    }
+
+    /// Charges `peer`'s IP, `None` for the Unix socket, against its start
+    /// throttle, returning 429 with `Retry-After` once it is exhausted.
+    async fn throttle(&self, peer: Option<&ConnectInfo<SocketAddr>>) -> Option<Response> {
+        Self::throttled(self.admit_start(peer.map(|peer| peer.0.ip())).await)
+    }
+
+    /// Charges `peer`'s IP, `None` for the Unix socket, against its OAuth
+    /// token throttle, separate from interactive sign-in ceremonies, returning
+    /// 429 with `Retry-After` once it is exhausted.
+    pub(super) async fn throttle_oauth_token(
+        &self,
+        peer: Option<&ConnectInfo<SocketAddr>>,
+    ) -> Option<Response> {
+        Self::throttled(self.admit_oauth_token(peer.map(|peer| peer.0.ip())).await)
     }
 
     /// Authenticates one API request before running the handler, after the browser

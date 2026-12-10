@@ -465,3 +465,113 @@ async fn claude_connects_with_oauth_until_a_refresh_token_is_reused() {
         (403, &json!("credential_scoped"))
     );
 }
+
+/// Each origin's `/oauth/token` only redeems or rotates grants issued for its
+/// own resource (leaving another origin's agent intact), and its throttle does
+/// not lock out interactive passkey sign-in from the same peer IP.
+#[tokio::test]
+async fn oauth_token_endpoint_isolates_issuers_and_throttles_separately_from_sign_in() {
+    let o = OAuthFixture::new().await;
+    let verifier = "website-verifier-0123456789-abcdefghijklmnopqrstuvwxyz";
+    let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier));
+    let website_resource = "https://piqueld.example/api/v1/mcp";
+    let website_params = json!({
+        "response_type": "code",
+        "client_id": CLAUDE,
+        "redirect_uri": CALLBACK,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        "state": "opaque",
+        "resource": website_resource,
+    });
+    let code = o.approve(&website_params).await;
+    let base = [
+        ("grant_type", "authorization_code"),
+        ("code", code.as_str()),
+        ("client_id", CLAUDE),
+        ("redirect_uri", CALLBACK),
+        ("code_verifier", verifier),
+    ];
+    let with_public = [
+        base[0],
+        base[1],
+        base[2],
+        base[3],
+        base[4],
+        ("resource", RESOURCE),
+    ];
+    for attempt in [base.as_slice(), with_public.as_slice()] {
+        assert_eq!(o.token(attempt).await.json()["error"], "invalid_grant");
+    }
+
+    let hostname =
+        piqueld_core::manifest::Hostname::parse("mcp.example.com").expect("the hostname parses");
+    let website = (o.f.state.clone())
+        .with_public_url("https://piqueld.example")
+        .with_mcp_hostname(Some(hostname))
+        .web_router_with_hosts(
+            UiAssets::Disabled,
+            o.f.auth.clone(),
+            vec!["piqueld.example".into()],
+        );
+
+    let form_body = url::form_urlencoded::Serializer::new(String::new())
+        .extend_pairs([
+            ("grant_type", "authorization_code"),
+            ("code", code.as_str()),
+            ("client_id", CLAUDE),
+            ("redirect_uri", CALLBACK),
+            ("code_verifier", verifier),
+            ("resource", website_resource),
+        ])
+        .finish();
+    let redeem = Request::post("/oauth/token")
+        .header("host", "piqueld.example")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(Body::from(form_body))
+        .expect("the request builds");
+    let issued = website.send(redeem).await;
+    assert_eq!(issued.status, StatusCode::OK, "{}", issued.text());
+    let refresh = issued.json()["refresh_token"]
+        .as_str()
+        .expect("a refresh token")
+        .to_owned();
+    assert_eq!(
+        o.token(&rotation(&refresh)).await.json()["error"],
+        "invalid_grant"
+    );
+
+    let peer: std::net::SocketAddr = "198.51.100.42:12345".parse().expect("socket addr");
+    let bogus = url::form_urlencoded::Serializer::new(String::new())
+        .extend_pairs(rotation("unknown-token"))
+        .finish();
+    let post_bogus = || {
+        Request::post("/oauth/token")
+            .header("host", "mcp.example.com")
+            .header("x-forwarded-for", "198.51.100.42")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(Body::from(bogus.clone()))
+            .expect("the request builds")
+    };
+    for _ in 0..30 {
+        assert_eq!(
+            o.public.send(post_bogus()).await.status,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    let limited = o.public.send(post_bogus()).await;
+    assert_eq!(limited.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(limited.header("retry-after"), Some("60"));
+
+    let mut login = Request::post("/api/v1/auth/login/start")
+        .header("host", "piqueld.example")
+        .header("origin", "https://piqueld.example")
+        .header("content-type", "application/json")
+        .body(Body::from("{}"))
+        .expect("the request builds");
+    login
+        .extensions_mut()
+        .insert(axum::extract::ConnectInfo(peer));
+    let login = website.send(login).await;
+    assert_eq!(login.status, StatusCode::OK, "{}", login.text());
+}

@@ -40,25 +40,26 @@ pub(super) async fn authorize(
     }
 }
 
-/// Exchanges an authorization code or a refresh token, sent as a form, for a
-/// new access token and refresh token. Errors are RFC 6749 JSON bodies:
-/// 400 with `invalid_request`, `invalid_grant` or `unsupported_grant_type`,
-/// and 500 `server_error`. Each request counts against its peer's sign-in
-/// throttle, past which it gets 429 with `Retry-After`. Responses are never
-/// cached.
+/// Exchanges an authorization code or a refresh token for `issuer`'s resource,
+/// sent as a form, for a new access token and refresh token. Errors are RFC
+/// 6749 JSON bodies: 400 with `invalid_request`, `invalid_grant` or
+/// `unsupported_grant_type`, and 500 `server_error`. Each request counts
+/// against its peer's OAuth token throttle, past which it gets 429 with
+/// `Retry-After`. Responses are never cached.
 pub(super) async fn token(
+    issuer: Issuer,
     Extension(auth): Extension<Auth>,
     peer: Option<Extension<ConnectInfo<SocketAddr>>>,
     form: Result<Form<TokenForm>, axum::extract::rejection::FormRejection>,
 ) -> Response {
-    if let Some(response) = auth.throttle(peer.as_deref()).await {
+    if let Some(response) = auth.throttle_oauth_token(peer.as_deref()).await {
         return response;
     }
     let request = form
         .map_err(OAuthError::Form)
         .and_then(|Form(form)| TokenRequest::try_from(form));
     let exchanged = match request {
-        Ok(request) => auth.exchange(request).await,
+        Ok(request) => auth.exchange(&issuer.resource(), request).await,
         Err(error) => Err(error),
     };
     let mut response = match exchanged {

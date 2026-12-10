@@ -42,3 +42,20 @@ fn groups_ipv6_peers_by_prefix() {
         "192.0.2.1".parse::<IpAddr>().expect("the ip addr parses")
     );
 }
+
+#[test]
+fn caps_live_peer_buckets_and_recovers_after_window() {
+    let mut throttle = Throttle::default();
+    let now = Instant::now();
+    for index in 0..MAX_PEERS {
+        let peer = IpAddr::from(std::net::Ipv4Addr::from(
+            u32::try_from(index).expect("index fits u32") + 1,
+        ));
+        throttle.admit(Some(peer), now).expect("admit succeeds");
+    }
+    let overflow = Some("198.51.100.1".parse().expect("the ip addr parses"));
+    assert!(throttle.admit(overflow, now).is_err());
+    throttle
+        .admit(overflow, now + WINDOW)
+        .expect("admit recovers once expired windows are pruned");
+}
