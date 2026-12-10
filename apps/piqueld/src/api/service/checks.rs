@@ -354,33 +354,19 @@ mod tests {
     async fn only_an_untrusted_certificate_fails_the_public_url_check() {
         use openssl::{
             asn1::Asn1Time,
-            hash::MessageDigest,
-            pkey::PKey,
-            rsa::Rsa,
             ssl::{SslAcceptor, SslMethod},
-            x509::X509Builder,
         };
-        let key = PKey::from_rsa(Rsa::generate(2048).expect("generate succeeds"))
-            .expect("from rsa succeeds");
-        let mut certificate = X509Builder::new().expect("the builder is created");
-        certificate.set_version(2).expect("set version succeeds");
-        certificate.set_pubkey(&key).expect("set pubkey succeeds");
-        certificate
-            .set_not_before(&Asn1Time::days_from_now(0).expect("days from now succeeds"))
-            .expect("set not before succeeds");
-        certificate
-            .set_not_after(&Asn1Time::days_from_now(1).expect("days from now succeeds"))
-            .expect("set not after succeeds");
-        certificate
-            .sign(&key, MessageDigest::sha256())
-            .expect("sign succeeds");
+        let signed = crate::certificate::SelfSigned::new(
+            &Asn1Time::days_from_now(0).expect("days from now succeeds"),
+            &Asn1Time::days_from_now(1).expect("days from now succeeds"),
+        );
         let mut acceptor = SslAcceptor::mozilla_intermediate_v5(SslMethod::tls())
             .expect("the acceptor is created");
         acceptor
-            .set_private_key(&key)
+            .set_private_key(&signed.key)
             .expect("set private key succeeds");
         acceptor
-            .set_certificate(&certificate.build())
+            .set_certificate(&signed.certificate)
             .expect("set certificate succeeds");
         let acceptor = acceptor.build();
         for (self_signed, status, message) in [
