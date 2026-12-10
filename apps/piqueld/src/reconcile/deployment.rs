@@ -290,10 +290,7 @@ impl<D: DockerApi> Controller<D> {
         })?;
         let unreadable = |error: std::io::Error| {
             log_error!(ERROR, error, "repository file read failed");
-            OperationError::ManifestInput {
-                not_found: false,
-                source: error.into(),
-            }
+            OperationError::manifest_invalid_input(error)
         };
         let metadata = tokio::fs::metadata(&path).await.map_err(unreadable)?;
         if !metadata.is_file() {
@@ -365,9 +362,6 @@ impl<D: DockerApi> Controller<D> {
     /// Reports an invalid repository manifest.
     fn invalid_manifest(error: piqueld_core::ValidationErrors) -> OperationError {
         log_error!(ERROR, error, "repository manifest validation failed");
-        OperationError::ManifestInput {
-            not_found: false,
-            source: error.into(),
-        }
+        OperationError::manifest_invalid_input(error)
     }
 }

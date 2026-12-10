@@ -301,6 +301,15 @@ impl OperationError {
             source,
         }
     }
+
+    /// Repository input that could not be read or validated because of
+    /// `source`, reported as invalid even when a missing file caused it.
+    pub(crate) fn manifest_invalid_input(source: impl Into<ManifestInputError>) -> Self {
+        Self::ManifestInput {
+            not_found: false,
+            source: source.into(),
+        }
+    }
 }
 
 impl From<piqueld_docker::DockerError> for OperationError {
