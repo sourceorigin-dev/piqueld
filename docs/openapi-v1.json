@@ -517,6 +517,7 @@
           "untrusted_client",
           "tailnet_unavailable",
           "tailnet_binding_mismatch",
+          "agent_paused",
           "permission_denied",
           "permission_exceeded",
           "credential_scoped",
@@ -2281,6 +2282,10 @@
           "name": {
             "description": "Human-readable label.",
             "type": "string"
+          },
+          "paused": {
+            "description": "Whether this agent is paused, refusing every request until resumed;\nalways false for other kinds.",
+            "type": "boolean"
           },
           "tailnet": {
             "oneOf": [
@@ -10883,6 +10888,71 @@
               "grants",
               "name",
               "days",
+              "action"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Pause an agent: every request it makes is refused with 401\n`agent_paused`, and its open streams end, until it is resumed.\nWhoever may revoke it may pause it, except a scoped credential.",
+            "properties": {
+              "action": {
+                "enum": [
+                  "pause_agent"
+                ],
+                "type": "string"
+              },
+              "id": {
+                "description": "Agent credential identifier.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "action"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Resume a paused agent, under the same rules as pausing it.",
+            "properties": {
+              "action": {
+                "enum": [
+                  "resume_agent"
+                ],
+                "type": "string"
+              },
+              "id": {
+                "description": "Agent credential identifier.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "action"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Replace an agent's grants, under the same rules as pausing it. The\ncaller must hold the new grants, and granting anything the agent did\nnot hold needs a recent passkey sign-in.",
+            "properties": {
+              "action": {
+                "enum": [
+                  "set_agent_grants"
+                ],
+                "type": "string"
+              },
+              "grants": {
+                "$ref": "#/components/schemas/AgentGrants",
+                "description": "Complete new grant list."
+              },
+              "id": {
+                "description": "Agent credential identifier.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "grants",
               "action"
             ],
             "type": "object"
@@ -30444,7 +30514,7 @@
     },
     "/api/v1/auth/manage": {
       "post": {
-        "description": "Anyone may manage their own account. Changing other accounts requires\n`accounts:manage` and every grant the account holds; handing out grants\nrequires holding them (403 `permission_denied` or `permission_exceeded`).\nCreating tokens, invitations or enrollment links, and handing out `admin`,\n`accounts:manage`, `system:operate` or `settings:manage`, need a passkey sign-in within the\nlast 2 minutes.",
+        "description": "Anyone may manage their own account. Changing other accounts requires\n`accounts:manage` and every grant the account holds; handing out grants\nrequires holding them (403 `permission_denied` or `permission_exceeded`).\nCreating tokens, agents, invitations or enrollment links, widening an\nagent's grants, and handing out `admin`, `accounts:manage`,\n`system:operate` or `settings:manage`, need a passkey sign-in within the\nlast 2 minutes.",
         "operationId": "authManage",
         "requestBody": {
           "content": {

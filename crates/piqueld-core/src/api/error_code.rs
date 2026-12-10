@@ -107,6 +107,8 @@ string_enum! {
         TailnetUnavailable => "tailnet_unavailable",
         /// 401: a tailnet-bound token was used from elsewhere.
         TailnetBindingMismatch => "tailnet_binding_mismatch",
+        /// 401: the request's agent is paused until its owner resumes it.
+        AgentPaused => "agent_paused",
         /// 403: the caller lacks the permission named in
         /// `details.permission`.
         PermissionDenied => "permission_denied",

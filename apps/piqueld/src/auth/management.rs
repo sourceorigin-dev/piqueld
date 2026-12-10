@@ -11,7 +11,7 @@ use piqueld_core::access::Grants;
 use piqueld_core::auth::{Directory, HostOperator, Manage, Managed, OperatorLink};
 use piqueld_core::settings::AuthSettings;
 use piqueld_core::tailnet::TailnetBinding;
-use piqueld_store::{AuditRequest, Author, Caller, DirectoryView, NewInvitation};
+use piqueld_store::{AgentState, AuditRequest, Author, Caller, DirectoryView, NewInvitation};
 
 /// An API token or agent to create, limited to `grants`.
 struct Bearer<'a> {
@@ -80,6 +80,23 @@ impl Auth {
         request: Option<&AuditRequest>,
         command: Manage,
     ) -> Result<Managed> {
+        let action = format!("{command:?}");
+        let result = self.apply(actor, request, command).await?;
+        tracing::info!(
+            actor = ?actor.principal(),
+            action,
+            "account management action applied"
+        );
+        Ok(result)
+    }
+    /// Applies `command` as [`Self::manage`] describes, returning its
+    /// result.
+    async fn apply(
+        &self,
+        actor: &Identity,
+        request: Option<&AuditRequest>,
+        command: Manage,
+    ) -> Result<Managed> {
         let store = &self.0.store;
         let by = Author {
             actor: actor.actor(),
@@ -92,7 +109,6 @@ impl Auth {
             })
         };
         let mut result = Managed::default();
-        let action = format!("{command:?}");
         match command {
             Manage::UpdateUser {
                 user_id,
@@ -124,6 +140,13 @@ impl Auth {
             }
             Manage::SetGrants { user_id, grants } => {
                 store.set_user_grants(by, &user_id, &grants).await?;
+            }
+            Manage::SetAgentGrants { id, grants } => {
+                store.set_agent_grants(by, &id, &grants).await?;
+            }
+            Manage::PauseAgent { id } => store.set_agent_state(by, &id, AgentState::Paused).await?,
+            Manage::ResumeAgent { id } => {
+                store.set_agent_state(by, &id, AgentState::Active).await?;
             }
             Manage::CreateInvitation { grants } => {
                 let (secret, invitation) = Self::new_invitation()?;
@@ -171,11 +194,6 @@ impl Auth {
                 result.token = Some(self.create_bearer(caller()?, bearer).await?);
             }
         }
-        tracing::info!(
-            actor = ?actor.principal(),
-            action,
-            "account management action applied"
-        );
         Ok(result)
     }
     /// Creates an API token or agent for `author`'s own account, returning

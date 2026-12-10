@@ -1,7 +1,8 @@
 use super::*;
 use crate::api::http::Authenticator as _;
 use piqueld_core::access::{
-    Denied, GlobalPermission, Grants, Permission, Preset, Reauthenticate, Scope,
+    AgentGrants, AppPermission, Denied, GlobalPermission, Grants, Permission, Preset,
+    Reauthenticate, Scope,
 };
 use piqueld_core::auth::{
     HostOperator, Manage, OperatorLink, RegistrationStart, SensitiveAction, User,
@@ -127,6 +128,21 @@ impl Fixture {
             .expect("the text splits")
             .1
             .to_owned()
+    }
+
+    /// Whether `viewer`'s directory lists its credential `name` as paused.
+    async fn paused(&self, viewer: &Identity, name: &str) -> bool {
+        let directory = self
+            .auth
+            .directory(viewer)
+            .await
+            .expect("directory succeeds");
+        directory
+            .credentials
+            .iter()
+            .find(|credential| credential.name == name)
+            .expect("the credential is listed")
+            .paused
     }
 
     /// Lets the CLI login started with `device_code` poll again at once.
@@ -1492,6 +1508,104 @@ async fn agents_are_limited_bounded_and_cannot_issue_credentials() {
         .expect("the agent is listed");
     assert_eq!(listed.kind, CredentialKind::Agent);
     assert!(listed.expires_at.is_some());
+}
+
+/// Whoever may revoke an agent may pause, resume or change its grants,
+/// except a scoped credential, such as an agent. A paused agent is refused
+/// at authentication and in writes until resumed. Narrowing its grants
+/// never needs a recent passkey sign-in, widening does, and the caller must
+/// hold the new grants.
+#[tokio::test]
+async fn agents_are_paused_resumed_and_changed_by_whoever_may_revoke_them() {
+    let f = Fixture::new().await;
+    let owner = f.identity("dev", &developer()).await;
+    let (_, stale) = f.stale_session(&owner).await;
+    let lead = f.identity("lead", &team_lead()).await;
+    let outsider = f.identity("eve", &developer()).await;
+    let only = |permission: Permission| {
+        let mut grants = Grants::default();
+        grants
+            .grant(permission, &Scope::All)
+            .expect("grant succeeds");
+        AgentGrants::try_from(grants).expect("agents may hold it")
+    };
+    let deploy =
+        AgentGrants::try_from(Preset::Deploy.grants(&Scope::All)).expect("agents may deploy");
+    let create = |name: &str| Manage::CreateAgent {
+        grants: deploy.clone(),
+        name: name.into(),
+        days: 1,
+        tailnet: None,
+    };
+    let (secret, claude) = f.token(&owner, create("claude")).await;
+    let (_, codex) = f.token(&owner, create("codex")).await;
+    let id = claude.credential_id().expect("an agent").to_owned();
+    let pause = || Manage::PauseAgent { id: id.clone() };
+    for scoped in [&claude, &codex] {
+        assert_eq!(
+            denied(f.auth.manage(scoped, None, pause()).await),
+            Denied::Scoped
+        );
+    }
+    assert_eq!(
+        denied(f.auth.manage(&outsider, None, pause()).await),
+        Denied::Missing(Permission::Global(GlobalPermission::AccountsManage))
+    );
+    let session = owner.credential_id().expect("a CLI login").to_owned();
+    assert!(matches!(
+        f.auth
+            .manage(&lead, None, Manage::PauseAgent { id: session })
+            .await,
+        Err(AuthError::Store(StoreError::NotFound))
+    ));
+
+    f.auth
+        .manage(&lead, None, pause())
+        .await
+        .expect("a manager covering the owner pauses its agent");
+    assert!(matches!(
+        f.auth.authenticate(&secret).await,
+        Err(AuthError::AgentPaused)
+    ));
+    assert!(matches!(
+        f.auth.0.store.grants(claude.actor()).await,
+        Err(StoreError::CredentialRevoked)
+    ));
+    assert!(f.paused(&owner, "claude").await);
+    f.auth
+        .manage(&stale, None, Manage::ResumeAgent { id: id.clone() })
+        .await
+        .expect("resuming needs no recent passkey sign-in");
+    assert!(!f.paused(&owner, "claude").await);
+
+    let set = |grants: &AgentGrants| Manage::SetAgentGrants {
+        id: id.clone(),
+        grants: grants.clone(),
+    };
+    let read = only(Permission::App(AppPermission::Read));
+    f.auth
+        .manage(&stale, None, set(&read))
+        .await
+        .expect("narrowing needs no recent passkey sign-in");
+    let narrowed = f
+        .auth
+        .authenticate(&secret)
+        .await
+        .expect("a resumed agent authenticates");
+    assert_eq!(narrowed.grants, *read.grants());
+    assert_eq!(
+        denied(f.auth.manage(&stale, None, set(&deploy)).await),
+        Denied::Reauthenticate(Reauthenticate::Stale)
+    );
+    f.auth
+        .manage(&owner, None, set(&deploy))
+        .await
+        .expect("widening is allowed after a recent passkey sign-in");
+    let create_apps = only(Permission::Global(GlobalPermission::AppsCreate));
+    assert_eq!(
+        denied(f.auth.manage(&owner, None, set(&create_apps)).await),
+        Denied::Exceeds
+    );
 }
 
 /// A CLI login can ask for less than the approver's access; the approver must

@@ -7807,8 +7807,9 @@ impl Client {
     Anyone may manage their own account. Changing other accounts requires
     `accounts:manage` and every grant the account holds; handing out grants
     requires holding them (403 `permission_denied` or `permission_exceeded`).
-    Creating tokens, invitations or enrollment links, and handing out `admin`,
-    `accounts:manage`, `system:operate` or `settings:manage`, need a passkey sign-in within the
+    Creating tokens, agents, invitations or enrollment links, widening an
+    agent's grants, and handing out `admin`, `accounts:manage`,
+    `system:operate` or `settings:manage`, need a passkey sign-in within the
     last 2 minutes.
 
     Sends a `POST` request to `/api/v1/auth/manage`

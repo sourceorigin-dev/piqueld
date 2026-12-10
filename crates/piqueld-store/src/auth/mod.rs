@@ -6,8 +6,10 @@
 //! Changes to an account take the [`Caller`], whose authority over the account
 //! is checked against both sides' current grants inside the same transaction.
 pub(super) mod access;
+mod agents;
 mod lineage;
 mod security;
+pub use agents::AgentState;
 pub use security::SecurityEvent;
 
 use super::{
@@ -352,6 +354,8 @@ pub struct CredentialOwner {
     pub last_used_at: i64,
     /// Tailnet user or tag the credential is bound to, if any.
     pub tailnet: Option<TailnetBinding>,
+    /// Whether it is a paused agent, which must be refused.
+    pub paused: bool,
 }
 
 impl Store {
@@ -952,7 +956,7 @@ impl Store {
         let idle = now - SESSION_IDLE_SECS;
         let mut tx = self.snapshot().await?;
         let row = sqlx::query!(
-            r#"SELECT c.id AS "credential_id!",c.kind,c.authenticated_at,c.last_used_at,c.scoped AS "scoped: bool",c.tailnet,u.id AS "id!",u.username,u.display_name FROM auth_credentials c JOIN auth_users u ON u.id=c.user_id WHERE c.secret_hash=?1 AND (c.expires_at IS NULL OR c.expires_at>?2) AND (c.kind!='browser' OR c.last_used_at>?3)"#,
+            r#"SELECT c.id AS "credential_id!",c.kind,c.authenticated_at,c.last_used_at,c.scoped AS "scoped: bool",c.tailnet,c.paused_at IS NOT NULL AS "paused!: bool",u.id AS "id!",u.username,u.display_name FROM auth_credentials c JOIN auth_users u ON u.id=c.user_id WHERE c.secret_hash=?1 AND (c.expires_at IS NULL OR c.expires_at>?2) AND (c.kind!='browser' OR c.last_used_at>?3)"#,
             hash,
             now,
             idle
@@ -988,6 +992,7 @@ impl Store {
             scoped: authority.scoped,
             last_used_at: row.last_used_at,
             tailnet: binding(row.tailnet)?,
+            paused: row.paused,
         }))
     }
 
@@ -1198,6 +1203,49 @@ impl Store {
             .await
     }
 
+    /// The live credentials `view` covers, oldest first, with the grants
+    /// of each scoped one.
+    ///
+    /// # Errors
+    /// Returns a storage error.
+    async fn credentials_on(
+        db: &mut SqliteConnection,
+        view: DirectoryView<'_>,
+    ) -> Result<Vec<CredentialView>, StoreError> {
+        let now = now_secs();
+        let (user, credential) = view.limits();
+        let rows = sqlx::query!(
+            r#"SELECT id AS "id!",user_id,kind,name,last_used_at,expires_at,scoped AS "scoped: bool",tailnet,paused_at IS NOT NULL AS "paused!: bool" FROM auth_credentials WHERE (expires_at IS NULL OR expires_at>?1) AND (kind!='browser' OR last_used_at>?1-?2) AND (?3 IS NULL OR user_id=?3) AND (?4 IS NULL OR id=?4) ORDER BY created_at"#,
+            now,
+            SESSION_IDLE_SECS,
+            user,
+            credential
+        )
+        .fetch_all(&mut *db)
+        .await
+        .map_err(StoreError::database)?;
+        let mut credentials = Vec::with_capacity(rows.len());
+        for row in rows {
+            let grants = if row.scoped {
+                Some(Holder::Credential(&row.id).grants(&mut *db).await?)
+            } else {
+                None
+            };
+            credentials.push(CredentialView {
+                id: row.id,
+                user_id: row.user_id,
+                kind: row.kind,
+                name: row.name,
+                last_used_at: row.last_used_at,
+                expires_at: row.expires_at,
+                grants,
+                tailnet: binding(row.tailnet)?,
+                paused: row.paused,
+            });
+        }
+        Ok(credentials)
+    }
+
     /// The part of the account directory `view` covers, read in one
     /// snapshot: accounts with their grants, passkeys and live credentials,
     /// and, for [`DirectoryView::All`], live invitations and host operator
@@ -1231,34 +1279,7 @@ impl Store {
         .fetch_all(&mut *tx)
         .await
         .map_err(StoreError::database)?;
-        let rows = sqlx::query!(
-            r#"SELECT id AS "id!",user_id,kind,name,last_used_at,expires_at,scoped AS "scoped: bool",tailnet FROM auth_credentials WHERE (expires_at IS NULL OR expires_at>?1) AND (kind!='browser' OR last_used_at>?1-?2) AND (?3 IS NULL OR user_id=?3) AND (?4 IS NULL OR id=?4) ORDER BY created_at"#,
-            now,
-            SESSION_IDLE_SECS,
-            user,
-            credential
-        )
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(StoreError::database)?;
-        let mut credentials = Vec::with_capacity(rows.len());
-        for row in rows {
-            let grants = if row.scoped {
-                Some(Holder::Credential(&row.id).grants(&mut tx).await?)
-            } else {
-                None
-            };
-            credentials.push(CredentialView {
-                id: row.id,
-                user_id: row.user_id,
-                kind: row.kind,
-                name: row.name,
-                last_used_at: row.last_used_at,
-                expires_at: row.expires_at,
-                grants,
-                tailnet: binding(row.tailnet)?,
-            });
-        }
+        let credentials = Self::credentials_on(&mut tx, view).await?;
         let rows = sqlx::query!(
             r#"SELECT id AS "id!",issuer_id,user_id,expires_at FROM auth_invitations WHERE expires_at>?1 AND ?2 IS NULL ORDER BY expires_at"#,
             now,

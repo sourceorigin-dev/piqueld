@@ -66,6 +66,9 @@ pub enum AuthError {
     /// Invalid or expired authentication proof.
     #[error("authentication is required or the proof has expired")]
     Unauthorized,
+    /// The credential is a paused agent, refused until its owner resumes it.
+    #[error("this agent is paused")]
+    AgentPaused,
     /// Invalid input or an unavailable operation.
     #[error("{0}")]
     Invalid(&'static str),

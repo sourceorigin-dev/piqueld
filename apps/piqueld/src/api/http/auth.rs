@@ -201,6 +201,11 @@ impl From<AuthError> for ApiError {
                 ApiErrorCode::AuthenticationRequired,
                 "Sign in with a passkey or run piquelctl login",
             ),
+            AuthError::AgentPaused => Self::new(
+                StatusCode::UNAUTHORIZED,
+                ApiErrorCode::AgentPaused,
+                "This agent is paused; its owner can resume it",
+            ),
             AuthError::Invalid(message) => Self::new(
                 StatusCode::BAD_REQUEST,
                 ApiErrorCode::AuthenticationInvalid,
@@ -281,7 +286,8 @@ impl Auth {
     /// cross-site mutations and upgrades by `Origin`; throttles the routes
     /// `rules` marks [`SignInRule::Throttled`] per peer IP; lets a
     /// header-less Unix socket request from root or the daemon's user act as the host
-    /// operator (see `UnixPeer`); looks up the tailnet peer (see
+    /// operator (see `UnixPeer`); refuses a paused agent with 401
+    /// `agent_paused`; looks up the tailnet peer (see
     /// [`FreshTailnet::verify`]); and inserts the resolved `Identity` and peer as
     /// extensions, leaving `access::enforce` to decide whether one is needed.
     async fn authorize(&self, rules: &SignInRoutes, mut request: Request, next: Next) -> Response {
@@ -332,6 +338,10 @@ impl Auth {
             match self.authenticate(secret).await {
                 Ok(resolved) => identity = Some(resolved),
                 Err(AuthError::Unauthorized) => {}
+                Err(error @ AuthError::AgentPaused) => {
+                    let response = ApiError::from(error).into_response();
+                    return self.refused(Some(secret), None, response).await;
+                }
                 Err(error) => return ApiError::from(error).into_response(),
             }
         }
@@ -496,9 +506,9 @@ impl Auth {
         mut response: Response,
     ) -> Response {
         if let Some(secret) = secret
-            && let Ok((identity, _)) = self.identify(secret).await
+            && let Ok(identified) = self.identify(secret).await
         {
-            response.extensions_mut().insert(identity);
+            response.extensions_mut().insert(identified.identity);
         } else if let Some(operator) = operator {
             response
                 .extensions_mut()
@@ -830,8 +840,9 @@ pub(super) async fn directory(
 /// Anyone may manage their own account. Changing other accounts requires
 /// `accounts:manage` and every grant the account holds; handing out grants
 /// requires holding them (403 `permission_denied` or `permission_exceeded`).
-/// Creating tokens, invitations or enrollment links, and handing out `admin`,
-/// `accounts:manage`, `system:operate` or `settings:manage`, need a passkey sign-in within the
+/// Creating tokens, agents, invitations or enrollment links, widening an
+/// agent's grants, and handing out `admin`, `accounts:manage`,
+/// `system:operate` or `settings:manage`, need a passkey sign-in within the
 /// last 2 minutes.
 #[utoipa::path(post,path="/api/v1/auth/manage",operation_id="authManage",request_body=Manage,responses((status=200,body=Managed),(status=403,response=inline(super::openapi::ReauthenticationResponse))))]
 pub(super) async fn manage(
