@@ -53,6 +53,16 @@ pub enum GithubError {
     },
 }
 
+/// A manifest flow started and not yet finished.
+struct Flow {
+    /// Random state tying GitHub's callback to this flow.
+    state: String,
+    /// Whether the manifest included a webhook URL.
+    webhook: bool,
+    /// When the flow expires.
+    expires: Instant,
+}
+
 /// The daemon's side of GitHub: the API client and the manifest flows
 /// waiting to be finished.
 pub struct Github {
@@ -60,9 +70,8 @@ pub struct Github {
     client: reqwest::Client,
     /// GitHub's API, [`API_URL`] outside tests.
     api_url: String,
-    /// The `state` of each flow started and not yet finished, with when it
-    /// expires, oldest first.
-    flows: parking_lot::Mutex<Vec<(String, Instant)>>,
+    /// Each flow started and not yet finished, oldest first.
+    flows: parking_lot::Mutex<Vec<Flow>>,
 }
 
 /// What GitHub returns for a manifest code: the app it created.
@@ -172,11 +181,15 @@ impl Github {
         };
         let mut flows = self.flows.lock();
         let now = Instant::now();
-        flows.retain(|(_, expires)| *expires > now);
+        flows.retain(|flow| flow.expires > now);
         if flows.len() >= FLOWS {
             flows.remove(0);
         }
-        flows.push((state, now + FLOW_LIFETIME));
+        flows.push(Flow {
+            state,
+            webhook: webhook_url.is_some(),
+            expires: now + FLOW_LIFETIME,
+        });
         Ok(GithubAppForm {
             url,
             manifest: manifest.to_string(),
@@ -198,15 +211,15 @@ impl Github {
         {
             return Err(GithubError::InvalidCode);
         }
-        {
+        let flow = {
             let mut flows = self.flows.lock();
             let now = Instant::now();
             let index = flows
                 .iter()
-                .position(|(state, expires)| *state == code.state && *expires > now)
+                .position(|flow| flow.state == code.state && flow.expires > now)
                 .ok_or(GithubError::UnknownFlow)?;
-            flows.remove(index);
-        }
+            flows.remove(index)
+        };
         let conversion: Conversion = self
             .send(self.client.post(format!(
                 "{}/app-manifests/{}/conversions",
@@ -220,7 +233,11 @@ impl Github {
             organization: conversion.owner.kind == OwnerKind::Organization,
             owner: conversion.owner.login,
             private_key: conversion.pem,
-            webhook_secret: conversion.webhook_secret,
+            webhook_secret: flow
+                .webhook
+                .then_some(conversion.webhook_secret)
+                .flatten()
+                .filter(|secret| !secret.is_empty()),
         })
     }
 

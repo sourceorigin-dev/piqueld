@@ -60,11 +60,15 @@ async fn a_started_flow_finishes_once_with_the_app_github_created() {
         organization: None,
         loopback_port: std::num::NonZeroU16::new(8123),
     };
-    let returned = github
+    let returned_form = github
         .start(&loopback, "https://piqueld.example.com", None)
         .expect("the flow starts");
+    let (_, loopback_state) = returned_form
+        .url
+        .split_once("?state=")
+        .expect("the URL has a state");
     let returned: serde_json::Value =
-        serde_json::from_str(&returned.manifest).expect("the manifest is JSON");
+        serde_json::from_str(&returned_form.manifest).expect("the manifest is JSON");
     assert_eq!(returned["redirect_url"], "http://127.0.0.1:8123/callback");
     assert_eq!(
         returned["setup_url"],
@@ -100,4 +104,12 @@ async fn a_started_flow_finishes_once_with_the_app_github_created() {
         github.finish(&code).await,
         Err(GithubError::UnknownFlow)
     ));
+    let no_webhook = github
+        .finish(&GithubAppCode {
+            code: "def456".into(),
+            state: loopback_state.into(),
+        })
+        .await
+        .expect("the loopback flow finishes");
+    assert!(no_webhook.webhook_secret.is_none());
 }
