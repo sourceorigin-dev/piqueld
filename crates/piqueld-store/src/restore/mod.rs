@@ -115,7 +115,7 @@ impl Store {
         .await?;
         let environment = Box::pin(Self::existing_environment_on(
             &mut tx,
-            operation.environment_id.as_str(),
+            &operation.environment_id,
         ))
         .await?;
         let rollback = Box::pin(Self::accept_restore_on(

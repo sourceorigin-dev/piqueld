@@ -140,9 +140,7 @@ impl Store {
     /// # Errors
     /// Returns a storage error or `NotFound`.
     pub async fn application(&self, id: &ApplicationId) -> Result<StoredApplication, StoreError> {
-        Self::application_on(&mut *self.connection().await?, id.as_str())
-            .await?
-            .ok_or(StoreError::NotFound)
+        Self::existing_application_on(&mut *self.connection().await?, id).await
     }
 
     /// The manifest a repository-backed application last read from the
@@ -185,12 +183,24 @@ impl Store {
     /// Reads an application on an existing connection or transaction.
     pub(super) async fn application_on(
         connection: &mut SqliteConnection,
-        id: &str,
+        id: &ApplicationId,
     ) -> Result<Option<StoredApplication>, StoreError> {
+        let id = id.as_str();
         sqlx::query_as!(ApplicationRow,
             r#"SELECT id AS "id!",desired_json,generation,delete_intent,created_at_ms,updated_at_ms FROM applications WHERE id=?1"#,id)
             .fetch_optional(connection).await.map_err(StoreError::database)?
             .map(ApplicationRow::decode).transpose()
+    }
+
+    /// Reads an application on an existing connection or transaction,
+    /// failing with `NotFound` when it doesn't exist.
+    pub(super) async fn existing_application_on(
+        connection: &mut SqliteConnection,
+        id: &ApplicationId,
+    ) -> Result<StoredApplication, StoreError> {
+        Self::application_on(connection, id)
+            .await?
+            .ok_or(StoreError::NotFound)
     }
 
     /// Finds a live application by manifest name, including applications being deleted.

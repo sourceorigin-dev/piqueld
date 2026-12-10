@@ -108,7 +108,7 @@ impl Store {
         let actor = author.actor;
         let mut tx = self.begin_immediate().await?;
         let id = application.as_str();
-        let app = Self::existing_environment_on(&mut tx, id).await?;
+        let app = Self::existing_environment_on(&mut tx, application).await?;
         actor
             .require_on_environment(&mut tx, Self::SECRETS_WRITE, application)
             .await?;

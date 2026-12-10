@@ -328,7 +328,7 @@ impl Store {
             (owner, _) => EnvironmentOwner::target(owner.as_ref()),
         };
         let connection = match &owner {
-            Some(owner) => Self::application_on(tx, owner.application.as_str())
+            Some(owner) => Self::application_on(tx, &owner.application)
                 .await?
                 .and_then(|current| current.application.spec().manifest.clone()),
             None => None,
@@ -735,7 +735,7 @@ impl Store {
         id: &ApplicationId,
         expected: Option<u64>,
     ) -> Result<StoredApplication, StoreError> {
-        let current = Self::application_on(tx, id.as_str()).await?;
+        let current = Self::application_on(tx, id).await?;
         Self::check_generation(expected, current.as_ref().map_or(0, |app| app.generation))?;
         current.ok_or(StoreError::NotFound)
     }
@@ -807,7 +807,7 @@ impl Store {
         tx: &mut SqliteConnection,
         id: EnvironmentId,
     ) -> Result<Accepted, StoreError> {
-        let environment = Self::existing_environment_on(tx, id.as_str()).await?;
+        let environment = Self::existing_environment_on(tx, &id).await?;
         Ok(Accepted {
             changed: true,
             response: MutationResponse::Environment(environment.environment),
@@ -931,9 +931,7 @@ impl Store {
         if !deploy {
             return Ok(());
         }
-        let application = Self::application_on(tx, id.as_str())
-            .await?
-            .ok_or(StoreError::NotFound)?;
+        let application = Self::existing_application_on(tx, id).await?;
         let declared = &application.application.spec().environments;
         let targets = if declared.is_empty() {
             vec![Self::sole_environment_on(tx, id).await?]
@@ -952,7 +950,7 @@ impl Store {
                 .collect()
         };
         for environment in targets {
-            let environment = Self::existing_environment_on(tx, environment.as_str()).await?;
+            let environment = Self::existing_environment_on(tx, &environment).await?;
             let operation = Self::deploy_revision_on(tx, &environment, None).await?;
             saved.operation_ids.push(operation.id);
         }

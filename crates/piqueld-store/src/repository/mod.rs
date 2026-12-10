@@ -187,9 +187,7 @@ impl Store {
             return Ok(());
         };
         let deployed: ApplicationTemplate = decode_json(&row.application_json)?;
-        let stored = Self::application_on(tx, deployed.id().as_str())
-            .await?
-            .ok_or(StoreError::NotFound)?;
+        let stored = Self::existing_application_on(tx, deployed.id()).await?;
         let application = &stored.application;
         Self::check_declared_against_store_on(
             tx,
@@ -331,9 +329,7 @@ impl Store {
         fetched: &ApplicationTemplate,
     ) -> Result<bool, StoreError> {
         let connection = &mut *self.connection().await?;
-        let application = Self::application_on(connection, fetched.id().as_str())
-            .await?
-            .ok_or(StoreError::NotFound)?;
+        let application = Self::existing_application_on(connection, fetched.id()).await?;
         Ok(Self::reads_connection_on(
             connection,
             operation,

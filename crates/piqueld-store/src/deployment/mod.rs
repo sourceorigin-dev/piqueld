@@ -249,7 +249,7 @@ impl Store {
         )
         .await?;
         Self::check_declared_against_store_on(tx, id, &app.spec().secrets).await?;
-        let current = Self::application_on(tx, id)
+        let current = Self::application_on(tx, app.id())
             .await?
             .map(|current| current.application);
         let previous_url = current
@@ -297,7 +297,7 @@ impl Store {
         id: &str,
         environment: &EnvironmentId,
     ) -> Result<(), StoreError> {
-        let environment = Self::existing_environment_on(tx, environment.as_str()).await?;
+        let environment = Self::existing_environment_on(tx, environment).await?;
         let template = environment.tracking()?.candidate(None)?;
         let rendering = if template.spec().manifest.is_some() {
             None
