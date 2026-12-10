@@ -9,10 +9,10 @@
 
 use std::process::ExitCode;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 
 use crate::Workspace;
-use crate::process::checked_stdout;
+use crate::process::stdout;
 
 /// A package that must not depend on any of `forbidden`, through the
 /// dependency kinds of `edges`, on any target.
@@ -102,20 +102,19 @@ impl Workspace {
     pub(crate) fn check_boundaries(&self) -> Result<ExitCode> {
         let mut crossed = false;
         for boundary in &BOUNDARIES {
-            let output = self
-                .cargo()
-                .args(["tree", "--locked", "--package", boundary.package])
-                .args([
-                    "--edges",
-                    boundary.edges,
-                    "--target",
-                    "all",
-                    "--prefix",
-                    "none",
-                ])
-                .output()
-                .context("run cargo tree")?;
-            let tree = checked_stdout("cargo tree", output)?;
+            let tree = stdout(
+                "cargo tree",
+                self.cargo()
+                    .args(["tree", "--locked", "--package", boundary.package])
+                    .args([
+                        "--edges",
+                        boundary.edges,
+                        "--target",
+                        "all",
+                        "--prefix",
+                        "none",
+                    ]),
+            )?;
             let forbidden: Vec<&str> = tree
                 .lines()
                 .filter(|line| {
