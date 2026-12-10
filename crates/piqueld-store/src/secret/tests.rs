@@ -1031,6 +1031,25 @@ async fn secret_key_check_reports_the_key_without_changing_it() {
     assert_eq!(verifiers, 0);
 }
 
+/// A database error fails the check with its cause in the message.
+#[tokio::test]
+async fn secret_key_check_says_why_the_stored_secrets_are_unreadable() {
+    let (_temp, store) = Store::temporary().await;
+    sqlx::query("DROP TABLE secret_key_verification")
+        .execute(&store.pool)
+        .await
+        .expect("the statement executes");
+    let check = store.secret_key_check().await;
+    assert_eq!(check.status, piqueld_core::api::CheckStatus::Fail);
+    assert!(
+        check
+            .message
+            .contains("no such table: secret_key_verification"),
+        "{}",
+        check.message
+    );
+}
+
 /// Each stage of a requested secret deletion commits with its own audit
 /// record, while resuming a reservation and a stale completion change
 /// nothing, record nothing, and leave their request's background record.

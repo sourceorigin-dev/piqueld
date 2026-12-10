@@ -63,9 +63,9 @@ impl Store {
             SystemCheck::new(
                 SystemCheckId::SecretKey,
                 CheckStatus::Fail,
-                format!("could not read the stored secrets: {error}"),
+                format!("could not read the stored secrets: {}", error.chain()),
             )
-            .next_step("Check the database; daemon logs have details.")
+            .next_step("Check that the database is readable and its schema is intact.")
         })
     }
 
