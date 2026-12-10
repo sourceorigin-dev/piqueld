@@ -5,16 +5,7 @@ use super::*;
 #[test]
 fn status_works_over_tcp_and_unix_with_clean_json() {
     for unix in [false, true] {
-        let server = start_server(unix, 1, |request| {
-            assert_eq!(request.method, "GET");
-            assert_eq!(request.path, "/api/v1/system/status");
-            Reply::json(json!({
-                "status": "running",
-                "api_version": "v1",
-                "daemon_version": "0.1.0",
-                "instance_id": "instance-test"
-            }))
-        });
+        let server = status_server(unix, Duration::ZERO);
         let output = run(&server, &["status"]);
         let value = assert_json_success(&output);
         assert_eq!(value["instance_id"], "instance-test");

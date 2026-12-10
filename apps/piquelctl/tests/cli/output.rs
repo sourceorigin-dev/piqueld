@@ -31,7 +31,7 @@ fn partial_list_failures_preserve_results_and_context_in_all_modes() {
             } else {
                 vec!["app", "show", "app-notes-01"]
             };
-            let output = run_with_format(&server, &args, "2s", json);
+            let output = run_with_format(&server, &args, TIMEOUT, json);
             assert!(output.status.success());
             if json {
                 let value = assert_json_success(&output);
@@ -68,18 +68,7 @@ fn partial_list_failures_preserve_results_and_context_in_all_modes() {
 
 #[test]
 fn read_request_uses_the_full_command_timeout() {
-    let server = start_server(false, 1, |_| {
-        // wall-clock: piquelctl is a real process, whose clock the test can't
-        // pause; the reply comes late in its 1s --timeout.
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "The mock server's handler is a synchronous closure, so it cannot await `wait::pause`."
-        )]
-        thread::sleep(Duration::from_millis(650));
-        Reply::json(
-            json!({"status": "ok", "daemon_version": "test", "api_version": "v1", "instance_id": "test"}),
-        )
-    });
+    let server = status_server(false, Duration::from_millis(650));
     let output = run_with_timeout(&server, &["status"], "1s");
     assert_json_success(&output);
     server.finish();
@@ -148,12 +137,8 @@ fn runtime_commands_retry_transport() {
 #[test]
 fn quiet_preserves_json_and_errors_but_suppresses_human_success() {
     for json in [false, true] {
-        let server = start_server(false, 1, |_| {
-            Reply::json(json!({
-                "status":"running", "api_version":"v1", "daemon_version":"test", "instance_id":"instance-test"
-            }))
-        });
-        let output = run_with_format(&server, &["--quiet", "status"], "2s", json);
+        let server = status_server(false, Duration::ZERO);
+        let output = run_with_format(&server, &["--quiet", "status"], TIMEOUT, json);
         assert!(output.status.success());
         assert_eq!(output.stderr, b"");
         if json {
@@ -209,7 +194,7 @@ fn unexpected_responses_include_connection_context_without_extra_probes() {
             status,
             content_type: "text/plain",
             body: body.as_bytes().to_vec(),
-            drop_connection: false,
+            connection: Connection::Answer,
             exec_started: None,
         });
         let output = run_human(&server, &["--quiet", "status"]);

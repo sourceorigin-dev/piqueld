@@ -12,6 +12,7 @@ mod support;
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 use std::{
+    any::Any,
     collections::BTreeMap,
     fs,
     io::{BufRead, BufReader, Read, Write},
@@ -20,6 +21,7 @@ use std::{
         fs::PermissionsExt,
         net::{UnixListener, UnixStream},
     },
+    panic::{self, AssertUnwindSafe},
     path::PathBuf,
     process::{Command, Output, Stdio},
     sync::{Arc, mpsc},
@@ -55,7 +57,7 @@ struct Reply {
     status: &'static str,
     content_type: &'static str,
     body: Vec<u8>,
-    drop_connection: bool,
+    connection: Connection,
     /// Signalled once an upgraded exec session has read its exec request.
     exec_started: Option<mpsc::Sender<()>>,
 }
@@ -67,7 +69,7 @@ impl Reply {
             status,
             content_type: "application/json",
             body: serde_json::to_vec(body).expect("JSON response"),
-            drop_connection: false,
+            connection: Connection::Answer,
             exec_started: None,
         }
     }
@@ -97,7 +99,7 @@ impl Reply {
             status: "101 Switching Protocols",
             content_type: "",
             body: Vec::new(),
-            drop_connection: false,
+            connection: Connection::Answer,
             exec_started: None,
         }
     }
@@ -129,7 +131,7 @@ impl Reply {
             status: "200 OK",
             content_type: "text/event-stream",
             body,
-            drop_connection: false,
+            connection: Connection::Answer,
             exec_started: None,
         }
     }
@@ -139,15 +141,90 @@ impl Reply {
         Self::timelines(&[timeline(operation, &json!([]))])
     }
 
+    /// Replies `500` with `failure` as the error, which the CLI never
+    /// retries, so a test whose server failed ends at once.
+    fn failure(failure: &str) -> Self {
+        Self::status(
+            "500 Internal Server Error",
+            &json!({"code": "test_server_failed", "message": failure}),
+        )
+    }
+
     fn dropped() -> Self {
         Self {
             status: "200 OK",
             content_type: "application/json",
             body: Vec::new(),
-            drop_connection: true,
+            connection: Connection::Close,
             exec_started: None,
         }
     }
+
+    /// Never answers: the connection stays open until the client gives up.
+    fn stalled() -> Self {
+        Self {
+            connection: Connection::Stall,
+            ..Self::dropped()
+        }
+    }
+
+    /// Writes this reply to `stream`, whose request sent `websocket_key`,
+    /// as its [`Connection`] says.
+    fn write(self, mut stream: Box<dyn Stream>, websocket_key: Option<String>) {
+        match self.connection {
+            Connection::Answer => {}
+            Connection::Close => return,
+            Connection::Stall => {
+                thread::spawn(move || {
+                    let mut buffer = [0_u8; 64];
+                    while stream.read(&mut buffer).is_ok_and(|read| read > 0) {}
+                });
+                return;
+            }
+        }
+        if self.status == Self::upgrade().status {
+            let accept = tokio_tungstenite::tungstenite::handshake::derive_accept_key(
+                websocket_key.expect("WebSocket key").as_bytes(),
+            );
+            write!(
+                stream,
+                "HTTP/1.1 101 Switching Protocols\r\nconnection: upgrade\r\nupgrade: websocket\r\nsec-websocket-accept: {accept}\r\n\r\n"
+            )
+            .expect("upgrade response");
+            echo_exec(stream, self.exec_started);
+            return;
+        }
+        let header = format!(
+            "HTTP/1.1 {}\r\ncontent-type: {}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+            self.status,
+            self.content_type,
+            self.body.len()
+        );
+        if let Err(error) = stream
+            .write_all(header.as_bytes())
+            .and_then(|()| stream.write_all(&self.body))
+        {
+            assert!(
+                matches!(
+                    error.kind(),
+                    std::io::ErrorKind::BrokenPipe | std::io::ErrorKind::ConnectionReset
+                ),
+                "HTTP response: {error}"
+            );
+        }
+    }
+}
+
+/// What the test server does with a connection once it read its request.
+#[derive(Clone, Copy, Debug)]
+enum Connection {
+    /// Writes the reply, then closes the connection.
+    Answer,
+    /// Closes the connection without replying.
+    Close,
+    /// Holds the connection open without replying until the client closes
+    /// it, so only the client's own timeout ends the request.
+    Stall,
 }
 
 enum Endpoint {
@@ -157,7 +234,7 @@ enum Endpoint {
 
 struct TestServer {
     endpoint: Endpoint,
-    records: Arc<Mutex<Vec<Request>>>,
+    served: Arc<Mutex<Served>>,
     directory: TempDir,
     join: Option<thread::JoinHandle<()>>,
 }
@@ -170,8 +247,8 @@ const FINISH: &str = "FINISH";
 impl TestServer {
     /// Ends the server once the client exited, and returns the requests it
     /// served. The server answers the connections the client left queued,
-    /// then reaches this one's [`FINISH`] request and stops; a server that
-    /// already served its expected requests has stopped listening.
+    /// then reaches this one's [`FINISH`] request and stops. Panics with the
+    /// server's failure, if it failed: see [`start_server`].
     fn finish(mut self) -> Vec<Request> {
         let request = format!(
             "{FINISH} {} HTTP/1.1\r\n\r\n",
@@ -192,7 +269,11 @@ impl TestServer {
             .expect("server join handle")
             .join()
             .expect("server thread");
-        self.records.lock().clone()
+        let served = std::mem::take(&mut *self.served.lock());
+        if let Some(failure) = served.failure {
+            panic!("the test server failed: {failure}");
+        }
+        served.requests
     }
 
     /// A `piquelctl` command connected to this server.
@@ -210,37 +291,57 @@ impl TestServer {
 /// fails the test instead of blocking `finish()`.
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Serves `expected_requests` connections, each with one request answered by
-/// `handler`, over a Unix socket or TCP, until [`TestServer::finish`]. The
-/// listener closes after the last expected request, so a test that asserts
-/// a request is never sent serves `usize::MAX`.
-fn start_server<F>(unix: bool, expected_requests: usize, handler: F) -> TestServer
+/// Checks the result of applying [`READ_TIMEOUT`] to an accepted
+/// connection. macOS refuses it with `InvalidInput` once the peer closed,
+/// which leaves nothing to stall on, so that connection is served as is.
+fn bound_reads(applied: std::io::Result<()>) {
+    if let Err(error) = applied {
+        assert_eq!(
+            error.kind(),
+            std::io::ErrorKind::InvalidInput,
+            "read timeout applies: {error}"
+        );
+    }
+}
+
+/// Serves connections over a Unix socket or TCP until
+/// [`TestServer::finish`], each with one request answered by `handler`.
+/// A request beyond the first `expected_requests`, or a panic while serving
+/// one, fails the server: it answers that request and every later one with
+/// [`Reply::failure`] naming it, so the CLI stops instead of retrying, and
+/// `finish` panics with it. A test that doesn't count its requests serves
+/// `usize::MAX`.
+fn start_server<F>(unix: bool, expected_requests: usize, mut handler: F) -> TestServer
 where
     F: FnMut(Request) -> Reply + Send + 'static,
 {
     let directory = tempdir().expect("temporary server directory");
-    let records = Arc::new(Mutex::new(Vec::new()));
-    let handler = Mutex::new(handler);
-    let serve = {
-        let records = Arc::clone(&records);
+    let served = Arc::new(Mutex::new(Served::default()));
+    let mut serve = {
+        let served = Arc::clone(&served);
         let finish = directory.path().display().to_string();
         move |mut accept: Accept| {
-            let mut served = 0;
-            while served < expected_requests {
-                let Ok(mut stream) = accept() else {
-                    break;
-                };
-                match read_request(&mut stream) {
-                    Some(request) if request.method == FINISH => {
-                        if request.path == finish {
-                            break;
+            while let Ok(mut stream) = accept() {
+                let finished =
+                    panic::catch_unwind(AssertUnwindSafe(|| match read_request(&mut stream) {
+                        Some(request) if request.method == FINISH => request.path == finish,
+                        Some(request) => {
+                            serve_request(
+                                stream,
+                                request,
+                                &served,
+                                expected_requests,
+                                &mut handler,
+                            );
+                            false
                         }
-                        continue;
-                    }
-                    Some(request) => serve_request(stream, request, &records, &handler),
-                    None => {}
+                        None => false,
+                    }));
+                match finished {
+                    Ok(true) => break,
+                    Ok(false) => {}
+                    Err(panic) => served.lock().fail("reading a request", &*panic),
                 }
-                served += 1;
             }
         }
     };
@@ -249,9 +350,7 @@ where
         let listener = UnixListener::bind(&path).expect("Unix listener");
         let accept = move || {
             let (stream, _) = listener.accept()?;
-            stream
-                .set_read_timeout(Some(READ_TIMEOUT))
-                .expect("read timeout applies");
+            bound_reads(stream.set_read_timeout(Some(READ_TIMEOUT)));
             Ok(Box::new(stream) as Box<dyn Stream>)
         };
         (Endpoint::Unix(path), Box::new(accept))
@@ -260,70 +359,91 @@ where
         let address = listener.local_addr().expect("TCP address");
         let accept = move || {
             let (stream, _) = listener.accept()?;
-            stream
-                .set_read_timeout(Some(READ_TIMEOUT))
-                .expect("read timeout applies");
+            bound_reads(stream.set_read_timeout(Some(READ_TIMEOUT)));
             Ok(Box::new(stream) as Box<dyn Stream>)
         };
         (Endpoint::Tcp(address), Box::new(accept))
     };
     TestServer {
         endpoint,
-        records,
+        served,
         directory,
         join: Some(thread::spawn(move || serve(accept))),
     }
 }
 
 /// A connection the test server reads a request from and answers.
-trait Stream: Read + Write {}
-impl<S: Read + Write> Stream for S {}
+trait Stream: Read + Write + Send {}
+impl<S: Read + Write + Send> Stream for S {}
 
 /// Accepts the listener's next connection.
 type Accept = Box<dyn FnMut() -> std::io::Result<Box<dyn Stream>> + Send>;
 
-/// Records `request` and writes `handler`'s reply to it.
+/// What a [`TestServer`] served, shared between its thread and the test.
+#[derive(Default)]
+struct Served {
+    /// Every request read, in order.
+    requests: Vec<Request>,
+    /// What went wrong first: a request beyond the expected ones, or a panic
+    /// while serving one.
+    failure: Option<String>,
+}
+
+impl Served {
+    /// Records `request` and returns `handler`'s reply to it, or
+    /// [`Reply::failure`] once the server failed: this request is beyond the
+    /// first `expected`, `handler` panics on it, or an earlier one failed.
+    fn reply(
+        &mut self,
+        request: Request,
+        expected: usize,
+        handler: &mut impl FnMut(Request) -> Reply,
+    ) -> Reply {
+        self.requests.push(request.clone());
+        let number = self.requests.len();
+        let target = format!("request {number}, {} {}", request.method, request.path);
+        if self.failure.is_none() && number <= expected {
+            match panic::catch_unwind(AssertUnwindSafe(|| handler(request))) {
+                Ok(reply) => return reply,
+                Err(panic) => self.fail(&target, &*panic),
+            }
+        }
+        Reply::failure(
+            self.failure
+                .get_or_insert_with(|| format!("{target}, is beyond the {expected} expected")),
+        )
+    }
+
+    /// Records `panic`, raised while serving `target`, unless the server
+    /// already failed.
+    fn fail(&mut self, target: &str, panic: &(dyn Any + Send)) {
+        let message = panic
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| panic.downcast_ref::<&str>().copied())
+            .unwrap_or("panicked");
+        self.failure
+            .get_or_insert_with(|| format!("{target}: {message}"));
+    }
+}
+
+/// Answers `request` with the reply [`Served::reply`] gives it. A panic
+/// while answering fails the server, naming the request.
 fn serve_request(
-    mut stream: Box<dyn Stream>,
+    stream: Box<dyn Stream>,
     request: Request,
-    records: &Mutex<Vec<Request>>,
-    handler: &Mutex<impl FnMut(Request) -> Reply>,
+    served: &Mutex<Served>,
+    expected: usize,
+    handler: &mut impl FnMut(Request) -> Reply,
 ) {
     let websocket_key = request.headers.get("sec-websocket-key").cloned();
-    records.lock().push(request.clone());
-    let reply = handler.lock()(request);
-    if reply.drop_connection {
-        return;
-    }
-    if reply.status == Reply::upgrade().status {
-        let accept = tokio_tungstenite::tungstenite::handshake::derive_accept_key(
-            websocket_key.expect("WebSocket key").as_bytes(),
-        );
-        write!(
-            stream,
-            "HTTP/1.1 101 Switching Protocols\r\nconnection: upgrade\r\nupgrade: websocket\r\nsec-websocket-accept: {accept}\r\n\r\n"
-        )
-        .expect("upgrade response");
-        echo_exec(stream, reply.exec_started);
-        return;
-    }
-    let header = format!(
-        "HTTP/1.1 {}\r\ncontent-type: {}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
-        reply.status,
-        reply.content_type,
-        reply.body.len()
-    );
-    if let Err(error) = stream
-        .write_all(header.as_bytes())
-        .and_then(|()| stream.write_all(&reply.body))
+    let target = format!("{} {}", request.method, request.path);
+    let reply = served.lock().reply(request, expected, handler);
+    if let Err(panic) = panic::catch_unwind(AssertUnwindSafe(|| reply.write(stream, websocket_key)))
     {
-        assert!(
-            matches!(
-                error.kind(),
-                std::io::ErrorKind::BrokenPipe | std::io::ErrorKind::ConnectionReset
-            ),
-            "HTTP response: {error}"
-        );
+        let mut served = served.lock();
+        let number = served.requests.len();
+        served.fail(&format!("answering request {number}, {target}"), &*panic);
     }
 }
 
@@ -430,8 +550,13 @@ fn normalize_target(target: &str) -> String {
     )
 }
 
+/// The `--timeout` of tests about what the CLI does rather than when: long
+/// enough that a loaded machine never trips it, so a slow reply never makes
+/// the CLI send a request again.
+const TIMEOUT: &str = "30s";
+
 fn run(server: &TestServer, arguments: &[&str]) -> Output {
-    run_with_timeout(server, arguments, "2s")
+    run_with_timeout(server, arguments, TIMEOUT)
 }
 
 fn run_with_timeout(server: &TestServer, arguments: &[&str], timeout: &str) -> Output {
@@ -439,7 +564,7 @@ fn run_with_timeout(server: &TestServer, arguments: &[&str], timeout: &str) -> O
 }
 
 fn run_human(server: &TestServer, arguments: &[&str]) -> Output {
-    run_with_format(server, arguments, "2s", false)
+    run_with_format(server, arguments, TIMEOUT, false)
 }
 
 fn run_with_format(server: &TestServer, arguments: &[&str], timeout: &str, json: bool) -> Output {
@@ -584,6 +709,37 @@ fn timeline(operation: &Value, steps: &Value) -> Value {
 
 /// The path of `operation-01`'s timeline stream.
 const TIMELINE_STREAM: &str = "/api/v1/operations/operation-01/timeline/stream";
+
+/// Serves `piquelctl status`: the daemon's status, `instance-test`, after
+/// `delay`, then a `404` for the ingress readiness it reads next, which it
+/// shows only when the daemon reports it.
+fn status_server(unix: bool, delay: Duration) -> TestServer {
+    let mut reads = 0;
+    start_server(unix, 2, move |request| {
+        reads += 1;
+        assert_eq!(request.method, "GET");
+        match (reads, request.path.as_str()) {
+            (1, "/api/v1/system/status") => {
+                // wall-clock: piquelctl is a real process, whose clock the
+                // test can't pause.
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "The mock server's handler is a synchronous closure, so it cannot await `wait::pause`."
+                )]
+                thread::sleep(delay);
+                Reply::json(json!({
+                    "status": "running", "api_version": "v1",
+                    "daemon_version": "0.1.0", "instance_id": "instance-test"
+                }))
+            }
+            (2, "/api/v1/system/readiness") => Reply::status(
+                "404 Not Found",
+                &json!({"code": "not_found", "message": "no readiness"}),
+            ),
+            (read, path) => panic!("unexpected read {read} of {path}"),
+        }
+    })
+}
 
 fn assert_json_success(output: &Output) -> Value {
     assert!(
