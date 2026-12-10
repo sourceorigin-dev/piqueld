@@ -420,6 +420,15 @@ fn database(temp: &TempDir) -> PathBuf {
     temp.path().join("state.db")
 }
 
+/// Opens the contract daemon's store in `temp`, creating it if missing.
+async fn open_store(temp: &TempDir) -> Arc<Store> {
+    Arc::new(
+        Store::open_unsynced(database(temp))
+            .await
+            .expect("the store opens"),
+    )
+}
+
 /// The contract daemon's state in `temp`, over [`FakeRuntime`].
 async fn state(temp: &TempDir) -> ApiState {
     state_with(temp, None).await
@@ -427,13 +436,11 @@ async fn state(temp: &TempDir) -> ApiState {
 
 /// [`state`] with the daemon's `snapshots.max_upload_bytes` setting, if given.
 async fn state_with(temp: &TempDir, max_upload_bytes: Option<std::num::NonZeroU64>) -> ApiState {
-    let store = Store::open_unsynced(database(temp))
-        .await
-        .expect("fresh database opens");
+    let store = open_store(temp).await;
     if let Some(limit) = max_upload_bytes {
         store.assume_settings(|settings| settings.snapshots.max_upload_bytes = limit.get());
     }
-    contract_state(temp, Arc::new(store), &DaemonConfig::default())
+    contract_state(temp, store, &DaemonConfig::default())
         .await
         .1
 }
@@ -482,9 +489,7 @@ async fn sources(temp: &TempDir, config: &DaemonConfig) -> Arc<Sources> {
 
 /// The real authenticator of the contract daemon in `temp`.
 async fn auth(temp: &TempDir) -> piqueld::auth::Auth {
-    let store = Store::open_unsynced(database(temp))
-        .await
-        .expect("the store opens");
+    let store = open_store(temp).await;
     piqueld::auth::Auth::new(&store, "https://piqueld.example").expect("the auth service builds")
 }
 
@@ -941,11 +946,7 @@ struct AcceptanceApi {
 
 impl AcceptanceApi {
     async fn start(temp: &TempDir) -> Self {
-        let store = Arc::new(
-            Store::open_unsynced(database(temp))
-                .await
-                .expect("the store opens"),
-        );
+        let store = open_store(temp).await;
         let (runtime, state) =
             contract_state(temp, Arc::clone(&store), &DaemonConfig::default()).await;
         let server = Server::tcp(state.clone().router(FakeAuth)).await;
@@ -1160,11 +1161,7 @@ impl GrantFixture {
     async fn new() -> Self {
         let temp = TempDir::new().expect("the temporary directory is created");
         let database = database(&temp);
-        let store = Arc::new(
-            Store::open_unsynced(&database)
-                .await
-                .expect("the store opens"),
-        );
+        let store = open_store(&temp).await;
         let (runtime, state) =
             contract_state(&temp, Arc::clone(&store), &DaemonConfig::default()).await;
         let mut ids = Vec::new();

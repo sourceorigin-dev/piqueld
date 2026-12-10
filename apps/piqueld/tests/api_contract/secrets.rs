@@ -346,11 +346,7 @@ async fn missing_secret_key_is_a_persisted_daemon_diagnostic() {
 /// The contract daemon's store in `temp`, holding the contract manifest
 /// saved, without a target, as application `id`.
 async fn saved_store(temp: &TempDir, id: &str) -> (Arc<Store>, ApplicationTemplate) {
-    let store = Arc::new(
-        Store::open_unsynced(database(temp))
-            .await
-            .expect("the store opens"),
-    );
+    let store = open_store(temp).await;
     let application = manifest()
         .validate_template()
         .expect("the template validates")
