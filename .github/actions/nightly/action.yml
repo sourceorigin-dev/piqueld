@@ -69,6 +69,7 @@ runs:
           echo "$tag is already published"
         else
           if [ -n "$PREVIOUS" ] && ! gh release view "$PREVIOUS" >/dev/null 2>&1; then
+            echo "::warning::couldn't read the release $PREVIOUS, so the notes start at the last stable release"
             PREVIOUS=''
           fi
           gh release create "$tag" --target "$COMMIT" --prerelease --latest=false \
