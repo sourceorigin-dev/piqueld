@@ -3,7 +3,7 @@
 //! browser back to this page with `code` and `state` once it created the
 //! app, and with `installation_id` once the app was installed.
 use super::observability::{Outcome, Refresh};
-use super::ui::{Tone, confirm, key_values, loaded, when};
+use super::ui::{Icon, Tone, confirm, loaded, when};
 use super::{ClientErrorExt, UserError, access::can};
 use leptos::prelude::*;
 use leptos_router::NavigateOptions;
@@ -11,7 +11,7 @@ use leptos_router::hooks::{use_navigate, use_query_map};
 use piqueld_client::{
     Client,
     access::{GlobalPermission, Permission},
-    github::{GithubApp, GithubAppCode, GithubAppForm, GithubAppStart, GithubLogin},
+    github::{GithubApp, GithubAppCode, GithubAppForm, GithubAppStart, GithubLogin, GithubStatus},
 };
 use wasm_bindgen::JsCast;
 
@@ -22,9 +22,10 @@ const SETTINGS: &str = "/dashboard/settings";
 /// Why GitHub's page couldn't be opened.
 const UNOPENED: &str = "Couldn't open GitHub's page.";
 
-/// The GitHub card: the connected app with links to install it and to its
-/// settings on GitHub, or, for accounts with `settings:manage`, a form
-/// creating one. Back from GitHub, it connects the app GitHub created, or
+/// The GitHub integration card: shows the connected app with links to choose
+/// repositories and open its settings on GitHub, or, for accounts with
+/// `settings:manage`, a compact setup panel creating one on a personal account
+/// or organization. Back from GitHub, it connects the app GitHub created, or
 /// notes that it was installed, then drops GitHub's query.
 #[component]
 pub(super) fn GithubCard() -> impl IntoView {
@@ -35,6 +36,7 @@ pub(super) fn GithubCard() -> impl IntoView {
         refresh.track();
         async move { Client::browser().github().await.user_error() }
     });
+    let in_organization = RwSignal::new(false);
     let organization = RwSignal::new(String::new());
     let query = use_query_map().get_untracked();
     let code = query.get("code").zip(query.get("state"));
@@ -67,40 +69,108 @@ pub(super) fn GithubCard() -> impl IntoView {
             ))),
         }
     }
+
     view! {
-        <section class="card">
-            <header>
-                <div>
-                    <h3>"GitHub"</h3>
-                    <p>
-                        "Read private repositories, and deploy on push, through a GitHub App instead of SSH keys and webhooks."
-                    </p>
-                </div>
-            </header>
-            <div class="stack-sm">
-                {move || outcome.message.get().map(|(tone, message)| tone.notice(message))}
-                {loaded(
-                    data,
-                    "Loading the GitHub App…",
-                    move |status| match status.app {
-                        Some(app) => {
-                            view! { <Connected app={app} manage={manage} outcome={outcome} refresh={refresh} /> }
-                                .into_any()
+        <section class="card card-flush" id="github">
+            <CardHeader data={data} />
+            {move || {
+                outcome
+                    .message
+                    .get()
+                    .map(|(tone, message)| {
+                        view! { <div class="integration-notice">{tone.notice(message)}</div> }
+                    })
+            }}
+            {loaded(
+                data,
+                "Loading the GitHub App…",
+                move |status| match status.app {
+                    Some(app) => {
+                        view! { <Connected app={app} manage={manage} outcome={outcome} refresh={refresh} /> }
+                            .into_any()
+                    }
+                    None if manage.get() => {
+                        view! {
+                            <Create
+                                in_organization={in_organization}
+                                organization={organization}
+                                outcome={outcome}
+                            />
                         }
-                        None if manage.get() => {
-                            view! { <Create organization={organization} outcome={outcome} /> }
-                                .into_any()
+                            .into_any()
+                    }
+                    None => {
+                        view! {
+                            <div class="integration-body">
+                                <p class="muted">
+                                    "No GitHub App is connected. An administrator with settings:manage can connect one."
+                                </p>
+                            </div>
                         }
-                        None => view! { <p class="empty">"No GitHub App is connected."</p> }.into_any(),
-                    },
-                )}
-            </div>
+                            .into_any()
+                    }
+                },
+            )}
         </section>
     }
 }
 
-/// The connected app, with links to install it and to its settings on
-/// GitHub, and a button disconnecting it.
+/// Card header: GitHub mark, connection badge, and quick links once an app is
+/// connected.
+#[component]
+fn CardHeader(
+    /// The loaded GitHub connection status.
+    data: LocalResource<Result<GithubStatus, String>>,
+) -> impl IntoView {
+    let app = Memo::new(move |_| {
+        data.get()
+            .and_then(Result::ok)
+            .and_then(|status| status.app)
+    });
+    let status_badge = move || match data.get() {
+        Some(Ok(status)) if status.app.is_some() => Some(Tone::Ok.badge("Connected")),
+        Some(Ok(_)) => Some(Tone::Neutral.badge("Not connected")),
+        _ => None,
+    };
+    view! {
+        <header class="integration-head">
+            <div class="integration-brand">
+                <span class="integration-mark" aria-hidden="true">
+                    {Icon::GitHub.view()}
+                </span>
+                <div class="integration-title">
+                    <div class="integration-heading">
+                        <h3>"GitHub"</h3>
+                        {status_badge}
+                    </div>
+                    <p>"Access private repositories and deploy automatically on push."</p>
+                </div>
+            </div>
+            {move || {
+                app.get().map(|app| {
+                    view! {
+                        <div class="btn-group">
+                            <a class="btn btn-sm btn-primary" href={app.install_url()}>
+                                "Choose repositories"
+                            </a>
+                            <a
+                                class="btn btn-sm"
+                                href={app.settings_url()}
+                                target="_blank"
+                                rel="noreferrer"
+                            >
+                                "App settings"
+                                {Icon::ExternalLink.view()}
+                            </a>
+                        </div>
+                    }
+                })
+            }}
+        </header>
+    }
+}
+
+/// The connected app's status rows and its footer with the disconnect action.
 #[component]
 fn Connected(
     /// The app.
@@ -112,20 +182,25 @@ fn Connected(
     /// Reloads the card once it is disconnected.
     refresh: Refresh,
 ) -> impl IntoView {
-    let pushes = if app.webhook {
-        "Reported to the webhook hostname"
+    let (webhook_tone, webhook_state, webhook_summary) = if app.webhook {
+        (
+            Tone::Ok,
+            "Active",
+            "GitHub delivers pushes to the daemon's webhook hostname.",
+        )
     } else {
-        "Not reported: the daemon had no webhook hostname when the app was created"
+        (
+            Tone::Warn,
+            "Not configured",
+            "The daemon had no webhook hostname when this app was created.",
+        )
     };
-    let owner = format!(
-        "{} ({})",
-        app.owner,
-        if app.organization {
-            "organization"
-        } else {
-            "account"
-        }
-    );
+    let owner = format!("@{}", app.owner);
+    let owner_kind = if app.organization {
+        "Organization"
+    } else {
+        "Personal"
+    };
     let disconnect = StoredValue::new(app.clone());
     let disconnect = move |_| {
         let app = disconnect.get_value();
@@ -148,61 +223,79 @@ fn Connected(
         });
     };
     view! {
-        {key_values([
-            (
-                "App",
-                view! {
-                    <a href={app.page_url()} target="_blank" rel="noreferrer">
-                        {app.name.clone()}
-                    </a>
-                }
-                    .into_any(),
-            ),
-            ("Owner", owner.into_any()),
-            ("Pushes", pushes.into_any()),
-            ("Connected", when(app.connected_at_ms)),
-        ])}
-        <div class="form-actions">
-            <a class="btn btn-primary" href={app.install_url()}>
-                "Choose repositories"
-            </a>
-            <a class="btn" href={app.settings_url()} target="_blank" rel="noreferrer">
-                "App settings on GitHub"
-            </a>
+        <ul class="status-list">
+            <li class="status-row">
+                <strong>"GitHub App"</strong>
+                <a
+                    class="integration-link"
+                    href={app.page_url()}
+                    target="_blank"
+                    rel="noreferrer"
+                >
+                    <code>{app.name.clone()}</code>
+                    {Icon::ExternalLink.view()}
+                </a>
+                <span class="status-summary integration-owner">
+                    <span>{owner}</span>
+                    <span class="tag">{owner_kind}</span>
+                </span>
+            </li>
+            <li class="status-row" data-tone={webhook_tone.attr()}>
+                <strong>"Push webhooks"</strong>
+                {webhook_tone.badge(webhook_state)}
+                <span class="status-summary">{webhook_summary}</span>
+            </li>
+        </ul>
+        <footer class="integration-foot">
+            <span class="muted">
+                "Connected "
+                {when(app.connected_at_ms)}
+            </span>
             <Show when={move || manage.get()}>
                 <button
                     type="button"
-                    class="btn btn-ghost"
+                    class="btn btn-sm btn-danger"
                     disabled={move || outcome.busy.get()}
                     on:click={disconnect}
                 >
                     "Disconnect"
                 </button>
             </Show>
-        </div>
+        </footer>
     }
 }
 
-/// Creates the app on GitHub: on the account signed in to GitHub, or on the
-/// organization named.
+/// Creates the app on GitHub: on the signed-in personal account, or on the
+/// named organization.
 #[component]
 fn Create(
-    /// The organization typed, kept by the card across its refreshes.
+    /// Whether the app will be created on an organization, kept across refreshes.
+    in_organization: RwSignal<bool>,
+    /// The organization typed, kept across refreshes.
     organization: RwSignal<String>,
     /// Shows why GitHub's page couldn't be opened.
     outcome: Outcome,
 ) -> impl IntoView {
     let create = move |_| {
-        let name = organization.get_untracked();
-        let name = name.trim();
-        let organization = if name.is_empty() {
-            None
-        } else if let Ok(login) = GithubLogin::parse(name) {
-            Some(login)
+        let organization = if in_organization.get_untracked() {
+            let name = organization.get_untracked();
+            let name = name.trim();
+            if name.is_empty() {
+                outcome.message.set(Some((
+                    Tone::Bad,
+                    "Enter a GitHub organization name.".into(),
+                )));
+                return;
+            }
+            if let Ok(login) = GithubLogin::parse(name) {
+                Some(login)
+            } else {
+                let message = format!("{name:?} isn't a GitHub organization name.");
+                outcome.message.set(Some((Tone::Bad, message)));
+                return;
+            }
         } else {
-            let message = format!("{name:?} isn't a GitHub organization name.");
-            outcome.message.set(Some((Tone::Bad, message)));
-            return;
+            None
         };
         outcome.busy.set(true);
         outcome.message.set(None);
@@ -221,28 +314,63 @@ fn Create(
         });
     };
     view! {
-        <p class="hint">
-            "GitHub creates an app for piqueld, then you choose the repositories it may read. Leave the organization empty to create it on your own account."
-        </p>
-        <label class="field">
-            <span>"Organization (optional)"</span>
-            <input
-                type="text"
-                autocomplete="off"
-                spellcheck="false"
-                prop:value={move || organization.get()}
-                on:input={move |event| organization.set(event_target_value(&event))}
-            />
-        </label>
-        <div class="form-actions">
-            <button
-                type="button"
-                class="btn btn-primary"
-                disabled={move || outcome.busy.get()}
-                on:click={create}
-            >
-                "Create GitHub App"
-            </button>
+        <div class="integration-body">
+            <div class="integration-scope">
+                <div class="field">
+                    <span>"Account type"</span>
+                    <div class="segmented" role="radiogroup" aria-label="Account type">
+                        <button
+                            type="button"
+                            role="radio"
+                            aria-checked={move || (!in_organization.get()).to_string()}
+                            on:click={move |_| {
+                                in_organization.set(false);
+                                outcome.message.set(None);
+                            }}
+                        >
+                            "Personal account"
+                        </button>
+                        <button
+                            type="button"
+                            role="radio"
+                            aria-checked={move || in_organization.get().to_string()}
+                            on:click={move |_| {
+                                in_organization.set(true);
+                                outcome.message.set(None);
+                            }}
+                        >
+                            "Organization"
+                        </button>
+                    </div>
+                </div>
+                <Show when={move || in_organization.get()}>
+                    <label class="field integration-org">
+                        <span>"Organization name"</span>
+                        <input
+                            type="text"
+                            placeholder="example"
+                            autocomplete="off"
+                            spellcheck="false"
+                            prop:value={move || organization.get()}
+                            on:input={move |event| organization.set(event_target_value(&event))}
+                        />
+                    </label>
+                </Show>
+            </div>
+            <div class="integration-cta">
+                <button
+                    type="button"
+                    class="btn btn-primary"
+                    disabled={move || outcome.busy.get()}
+                    on:click={create}
+                >
+                    {Icon::GitHub.view()}
+                    "Create GitHub App"
+                </button>
+                <span class="hint">
+                    "Creates a private app on GitHub, then lets you choose which repositories it can access."
+                </span>
+            </div>
         </div>
     }
 }

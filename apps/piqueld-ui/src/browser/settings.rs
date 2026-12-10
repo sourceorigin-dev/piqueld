@@ -81,6 +81,14 @@ pub(super) fn SettingsPage() -> impl IntoView {
                     }
                 }}
             />
+        </div>
+        <div class="section-header" id="integrations">
+            <div>
+                <h2>"Integrations"</h2>
+                <p>"External services connected to this piqueld instance."</p>
+            </div>
+        </div>
+        <div class="stack">
             <super::dns::DnsProviders />
             <GithubCard />
         </div>

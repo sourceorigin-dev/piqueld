@@ -29,14 +29,14 @@ GitHub creates the app in your browser, from the dashboard or from
 
 ### In the dashboard
 
-1. Open **Settings** under System. Under the daemon settings, the **GitHub**
+1. Open **Settings** under System. Under **Integrations**, the **GitHub**
    card offers to create an app.
 
-   ![The GitHub card on the Settings page: an empty Organization (optional) field above a Create GitHub App button](../../images/applications/github-create.png)
+   ![The GitHub card on the Settings page: a Not connected badge, Personal account and Organization toggle, and a Create GitHub App button](../../images/applications/github-create.png)
 
-2. To create the app in an organization, fill in **Organization (optional)**
-   with its name, such as `example`. Leave it empty to create the app on your
-   own GitHub account.
+2. Leave **Account type** on **Personal account** to create the app on your
+   own GitHub account, or choose **Organization** and enter its
+   **Organization name**, such as `example`.
 
 3. Select **Create GitHub App**. GitHub shows the app it is about to create,
    named `piqueld-` followed by eight random characters. Select
@@ -45,7 +45,7 @@ GitHub creates the app in your browser, from the dashboard or from
 4. GitHub sends you back to **Settings**, which says that the app is
    connected. Select **Choose repositories**.
 
-   ![The GitHub card once the app is connected: the app piqueld-a1b2c3d4 of the organization example, pushes reported to the webhook hostname, and the Choose repositories, App settings on GitHub and Disconnect buttons](../../images/applications/github-connected.png)
+   ![The GitHub card once the app is connected: a Connected badge, Choose repositories and App settings buttons, the app piqueld-a1b2c3d4 owned by @example, active push webhooks, and a Disconnect button](../../images/applications/github-connected.png)
 
 5. On GitHub, choose **All repositories**, or **Only select repositories**
    and the repositories piqueld may read, then select **Install**. GitHub
