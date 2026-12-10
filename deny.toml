@@ -13,6 +13,9 @@ ignore = [
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+deny = [
+  { crate = "ring", reason = "rustls runs on aws-lc-rs, whose `prefer-post-quantum` offers X25519MLKEM768 first: select its provider in reqwest, tonic and instant-acme" },
+]
 # piqueld-generated isn't published, so piqueld and piquelctl depend on it by
 # path alone, as a development dependency, which Cargo strips when publishing.
 allow-wildcard-paths = true
