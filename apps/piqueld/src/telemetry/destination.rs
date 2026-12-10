@@ -138,8 +138,8 @@ pub(super) struct Destination {
     /// The environment whose receiving service this is; `None` for the
     /// configured endpoint.
     receiver: Option<EnvironmentId>,
-    /// Shown by its source only.
-    headers_source: Option<Credential>,
+    /// Where the headers come from, as the status shows it.
+    headers_source: Option<String>,
     /// Headers sent with every request.
     headers: Headers,
     /// Connection to the collector.
@@ -200,7 +200,7 @@ impl Destination {
         Ok(Self {
             endpoint: endpoint.clone(),
             receiver,
-            headers_source: headers.cloned(),
+            headers_source: headers.map(ToString::to_string),
             headers: headers
                 .map(|headers| Headers::parse(headers.expose()))
                 .transpose()?
@@ -272,8 +272,9 @@ impl Destination {
             })
     }
 
-    /// Current state for the status API. Headers appear only as their file;
-    /// a receiver's names are left for the caller to fill in.
+    /// Current state for the status API. Headers appear only as their source
+    /// (`from <file>` or `inline`); a receiver's names are left for the
+    /// caller to fill in.
     pub(super) fn status(&self) -> piqueld_core::api::TelemetryDestinationStatus {
         let health = &self.health;
         let last_success_ms = health.last_success_ms.load(Ordering::Relaxed);
@@ -285,7 +286,7 @@ impl Destination {
             .unwrap_or(0);
         piqueld_core::api::TelemetryDestinationStatus {
             endpoint: self.endpoint.to_string(),
-            headers: self.headers_source.as_ref().map(ToString::to_string),
+            headers: self.headers_source.clone(),
             receiver: self
                 .receiver
                 .clone()
@@ -600,7 +601,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("the temp dir is created");
         let endpoint = OtlpEndpoint::Unix(directory.path().join("absent.sock"));
         let destination =
-            Arc::new(Destination::new(&endpoint, None, None).expect("the value is valid"));
+            Arc::new(Destination::new(&endpoint, None, None).expect("the destination is created"));
         for _ in 0..17 {
             destination.push_metrics(ExportMetricsServiceRequest::default());
         }
@@ -610,7 +611,7 @@ mod tests {
             .close()
             .expect("close succeeds")
             .await
-            .expect("the value is present");
+            .expect("the worker joins");
         let status = destination.status();
         assert_eq!((status.dropped, status.last_success_ms), (17, None));
     }
@@ -622,7 +623,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("the temp dir is created");
         let endpoint = OtlpEndpoint::Unix(directory.path().join("absent.sock"));
         let destination =
-            Arc::new(Destination::new(&endpoint, None, None).expect("the value is valid"));
+            Arc::new(Destination::new(&endpoint, None, None).expect("the destination is created"));
         destination.spawn(&Resource::builder_empty().build());
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let pushing = std::thread::spawn({
@@ -653,7 +654,7 @@ mod tests {
         tokio::net::UnixStream::connect(&socket)
             .await
             .expect_err("`tokio::net::UnixStream::connect` should be rejected");
-        let held = std::fs::File::open(&directory).expect("the store opens");
+        let held = std::fs::File::open(&directory).expect("the directory opens");
         let short = format!(
             "/proc/self/fd/{}/otlp.sock",
             std::os::fd::AsRawFd::as_raw_fd(&held)

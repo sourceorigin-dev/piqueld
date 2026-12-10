@@ -252,13 +252,13 @@ impl Journal {
                 Some(operation.created_at_ms),
                 operation.attempt,
             ),
-            None if event.kind == EventKind::OperationSucceeded => {
+            None if outcome == Outcome::Succeeded => {
                 (None, None, event.attempt.unwrap_or_default())
             }
             None => return Vec::new(),
         };
         let attempt = event.attempt.unwrap_or(attempts);
-        if event.kind == EventKind::OperationFailed && kind == Some(OperationKind::Delete) {
+        if outcome == Outcome::Failed && kind == Some(OperationKind::Delete) {
             return Vec::new();
         }
         let end = time(event.created_at_ms);
