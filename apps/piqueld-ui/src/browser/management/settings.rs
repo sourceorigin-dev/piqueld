@@ -596,22 +596,10 @@ pub(super) fn ServiceGroup(
     name: String,
     /// The group of settings to edit.
     section: Section,
+    /// The service's saved settings when the page opened.
+    shown: ServiceForm,
 ) -> impl IntoView {
     let context = editor();
-    #[expect(
-        clippy::expect_used,
-        reason = "`ServiceEditor` checks the service exists before mounting its sections."
-    )]
-    let shown = context
-        .manifest()
-        .spec
-        .services
-        .iter()
-        .find(|s| s.name == name)
-        .map(ServiceForm::from)
-        .expect(
-            "ServiceEditor checks this service exists before synchronously mounting its sections",
-        );
     let read = name.clone();
     let draft = Draft::synced(format!("{name}:{}", section.title()), move |manifest| {
         manifest
