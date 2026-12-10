@@ -150,14 +150,7 @@ impl Backups {
         }
 
         let directory = self.directory();
-        fs::DirBuilder::new()
-            .mode(0o700)
-            .create(&directory)
-            .or_else(|error| match error.kind() {
-                io::ErrorKind::AlreadyExists => Ok(()),
-                _ => Err(error),
-            })
-            .map_err(BackupError::io("create", &directory))?;
+        create_private_dir(&directory)?;
         sync(&self.data_dir)?;
         let staging = tempfile::Builder::new()
             .prefix(PreMigration::PARTIAL)
@@ -342,6 +335,18 @@ fn create_private(path: &Path) -> Result<File> {
         .create_new(true)
         .mode(0o600)
         .open(path)
+        .map_err(BackupError::io("create", path))
+}
+
+/// Creates the private directory `path`, unless it already exists.
+fn create_private_dir(path: &Path) -> Result<()> {
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(path)
+        .or_else(|error| match error.kind() {
+            io::ErrorKind::AlreadyExists => Ok(()),
+            _ => Err(error),
+        })
         .map_err(BackupError::io("create", path))
 }
 
