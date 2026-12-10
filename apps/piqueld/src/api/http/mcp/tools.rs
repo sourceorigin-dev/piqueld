@@ -129,6 +129,8 @@ pub(super) struct Resolved {
     path: String,
     /// Its path and query parameters.
     parameters: Vec<Parameter>,
+    /// Whether it takes a JSON request body, the `body` argument.
+    body: bool,
     /// Who may call the operation, from its `x-piqueld-access`.
     access: Access,
     /// The definition agents see.
@@ -168,14 +170,14 @@ impl Resolved {
     }
 
     /// The request `arguments` make: path parameters percent-encoded into
-    /// the template, query parameters into the query string, and `body` as
-    /// the JSON body.
+    /// the template, query parameters into the query string, and `body`, for
+    /// an operation that takes one, as the JSON body.
     ///
     /// # Errors
     /// Returns an [`ArgumentError`] for missing, unknown or malformed
     /// arguments.
     pub(super) fn call(&self, mut arguments: JsonObject) -> Result<Call, ArgumentError> {
-        let body = arguments.remove("body");
+        let body = self.body.then(|| arguments.remove("body")).flatten();
         let mut uri = String::new();
         for segment in self.path.trim_start_matches('/').split('/') {
             let text = match segment.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
@@ -360,7 +362,8 @@ impl Resolved {
         }
         let body = &operation["requestBody"];
         let json = &body["content"]["application/json"]["schema"];
-        if !json.is_null() {
+        let takes_body = !json.is_null();
+        if takes_body {
             schema.property("body", json.clone(), body["required"] == true);
         }
         let annotations = match method {
@@ -379,6 +382,7 @@ impl Resolved {
             method,
             path,
             parameters,
+            body: takes_body,
             access,
             definition,
         }
