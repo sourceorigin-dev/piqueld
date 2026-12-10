@@ -381,14 +381,14 @@ impl<D: DockerApi> ApplicationRuntime<D> {
         let result = self
             .resolve_source(environment, name.as_str(), source)
             .await;
-        if let (Some((store, _)), Some(journal)) = (&self.progress, &journal) {
-            store
-                .finish_action(
-                    journal,
-                    result.as_ref().err().map(BoundaryError::diagnostic),
-                )
-                .await?;
-        }
+        let result = match (&self.progress, &journal) {
+            (Some((store, _)), Some(journal)) => {
+                store
+                    .end_action(journal, result, BoundaryError::diagnostic)
+                    .await
+            }
+            _ => result,
+        };
         result.map(|source| (name, source))
     }
 

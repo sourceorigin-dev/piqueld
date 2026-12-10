@@ -624,3 +624,45 @@ async fn a_volume_removal_that_cannot_be_recorded_closes_its_action() {
     .expect("the row exists");
     assert_eq!(failed, 1);
 }
+
+/// A volume removal Docker refuses, whose failed action can't be recorded
+/// either, answers with Docker's error rather than the journal's.
+#[tokio::test]
+async fn a_failed_volume_removal_that_cannot_be_recorded_keeps_dockers_error() {
+    use piqueld::api::ApplicationError;
+    use piqueld::application::BoundaryError;
+    use piqueld_docker::DockerError;
+    let fixture = Box::pin(EnvironmentHarness::new()).await;
+    let harness = &fixture.harness;
+    let [volume] = harness
+        .store
+        .environment_volumes(&fixture.staging)
+        .await
+        .expect("environment volumes succeeds")
+        .try_into()
+        .expect("exactly one volume");
+    fixture.delete_staging().await;
+    harness
+        .docker
+        .observed
+        .lock()
+        .await
+        .volumes
+        .iter_mut()
+        .filter(|observed| observed.name == volume.docker_name.as_str())
+        .for_each(|observed| observed.labels.clear());
+    sqlx::query("CREATE TRIGGER reject_removal_outcome BEFORE INSERT ON events WHEN NEW.phase='remove_volumes' AND NEW.kind='action_failed' BEGIN SELECT RAISE(FAIL,'journal unavailable'); END")
+        .execute(&mut harness.database().await)
+        .await
+        .expect("the statement executes");
+    let removal = fixture.applications.delete_volume(Daemon, &volume.id).await;
+    assert!(
+        matches!(
+            removal,
+            Err(ApplicationError::Runtime(BoundaryError::Runtime(
+                DockerError::OwnershipConflict
+            )))
+        ),
+        "{removal:?}"
+    );
+}

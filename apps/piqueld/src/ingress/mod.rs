@@ -601,7 +601,10 @@ impl Ingress {
                     Err(_) => tracing::debug!("reading Caddy diagnostics timed out"),
                 }
             };
-            if cancellation.run_until_cancelled(pass).await.is_none() {
+            if Box::pin(cancellation.run_until_cancelled(pass))
+                .await
+                .is_none()
+            {
                 return;
             }
         }

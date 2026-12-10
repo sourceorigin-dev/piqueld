@@ -11,8 +11,8 @@ use piqueld_core::access::{AppPermission, GlobalPermission, Permission};
 use piqueld_core::api::{DetachedFrom, VolumeBinding, VolumePool, VolumeState, VolumeView};
 use piqueld_core::resource::{BoundVolume, ManagedVolume};
 use piqueld_core::{
-    ApplicationId, ApplicationName, DockerVolumeName, EnvironmentName, EnvironmentSource, VolumeId,
-    VolumeName,
+    ApplicationId, ApplicationName, DockerVolumeName, EnvironmentName, EnvironmentSource,
+    ErrorChain as _, VolumeId, VolumeName,
 };
 use sqlx::SqliteConnection;
 use std::collections::BTreeMap;
@@ -262,25 +262,38 @@ impl Store {
         })
     }
 
-    /// Ends deleting `volume` (see [`Self::delete_volume`]): forgets it once
-    /// Docker `removed` it, or else keeps it, listed again under its ID, so
-    /// deleting it again retries.
+    /// Ends deleting `volume` (see [`Self::delete_volume`]) with Docker's
+    /// `removed` outcome: forgets it once Docker removed it, or else keeps it,
+    /// listed again under its ID, so deleting it again retries. Returns
+    /// `removed`.
     ///
     /// # Errors
-    /// Returns a storage error.
-    pub async fn finish_volume_removal(
+    /// Returns `removed`'s error, or the storage error forgetting the volume.
+    /// A volume that can't be kept after a failed removal keeps `removed`'s
+    /// error and logs the storage error at WARN.
+    pub async fn finish_volume_removal<E: From<StoreError>>(
         &self,
         volume: &VolumeId,
-        removed: bool,
-    ) -> Result<(), StoreError> {
-        let volume = volume.as_str();
-        let query = if removed {
-            sqlx::query!("DELETE FROM volumes WHERE id=?1 AND removing=1", volume)
+        removed: Result<(), E>,
+    ) -> Result<(), E> {
+        let id = volume.as_str();
+        let query = if removed.is_ok() {
+            sqlx::query!("DELETE FROM volumes WHERE id=?1 AND removing=1", id)
         } else {
-            sqlx::query!("UPDATE volumes SET removing=0 WHERE id=?1", volume)
+            sqlx::query!("UPDATE volumes SET removing=0 WHERE id=?1", id)
         };
-        self.write(query).await.map_err(StoreError::database)?;
-        Ok(())
+        let recorded = self
+            .write(query)
+            .await
+            .map(drop)
+            .map_err(StoreError::database);
+        Self::keep_first(removed, recorded, |error| {
+            tracing::warn!(
+                error = %error.chain_line(),
+                volume = %volume,
+                "could not keep a volume whose removal failed"
+            );
+        })
     }
 
     /// Keeps the volumes a removal was interrupted for, as daemon startup

@@ -1,7 +1,7 @@
 //! Persist intent before a runtime request and record its observed outcome afterward.
 use super::{Attribution, EnvironmentId, Store, StoreError, new_id, now_ms};
 use piqueld_core::observability::{Diagnostic, DiagnosticCode, EventScope};
-use piqueld_core::{EventDetail, EventKind, Phase};
+use piqueld_core::{ErrorChain as _, EventDetail, EventKind, Phase};
 use sqlx::SqliteConnection;
 
 /// Handle to one journaled runtime request, recorded in `active_actions` until
@@ -329,6 +329,54 @@ impl Store {
             .await
             .map_err(StoreError::database)?;
         tx.commit().await.map_err(StoreError::database)
+    }
+
+    /// Closes `action` with `result`'s outcome, with `diagnose`'s diagnostic
+    /// of its error, and returns `result`.
+    ///
+    /// # Errors
+    /// Returns `result`'s error, or the storage error recording its success.
+    /// A failure that can't be recorded keeps its own error and logs the
+    /// storage error at ERROR.
+    pub async fn end_action<T, E: From<StoreError>>(
+        &self,
+        action: &JournalAction,
+        result: Result<T, E>,
+        diagnose: impl FnOnce(&E) -> Diagnostic,
+    ) -> Result<T, E> {
+        let recorded = self
+            .finish_action(action, result.as_ref().err().map(diagnose))
+            .await;
+        Self::keep_first(result, recorded, |error| {
+            tracing::error!(
+                error = %error.chain_line(),
+                action_id = %action.id,
+                "a failed action's outcome could not be recorded"
+            );
+        })
+    }
+
+    /// `result`, unless it succeeded and `recorded`, the step that records
+    /// it, failed: then `recorded`'s error. When both failed, `result`'s
+    /// error is kept and `recorded`'s goes to `log`.
+    ///
+    /// # Errors
+    /// Returns `result`'s error, else `recorded`'s.
+    pub(crate) fn keep_first<T, E: From<StoreError>>(
+        result: Result<T, E>,
+        recorded: Result<(), StoreError>,
+        log: impl FnOnce(&StoreError),
+    ) -> Result<T, E> {
+        match (result, recorded) {
+            (Err(error), Err(unrecorded)) => {
+                log(&unrecorded);
+                Err(error)
+            }
+            (result, recorded) => {
+                recorded?;
+                result
+            }
+        }
     }
     /// Appends the event of `action`'s `step` to `events`. Daemon-scoped
     /// actions force their diagnostic scope to `Daemon`; finished actions

@@ -94,25 +94,11 @@ impl<'a> Journaled<'a> {
 
     /// Records the action's outcome, with a sanitized diagnostic on failure.
     pub(super) async fn finish<T>(self, result: Result<T>) -> Result<T> {
-        let diagnostic = result
-            .as_ref()
-            .err()
-            .map(|error| OperationError::ingress_diagnostic(self.code, error));
-        let recorded = self.store.finish_action(&self.action, diagnostic).await;
-        match (result, recorded) {
-            (Ok(value), Ok(())) => Ok(value),
-            (Ok(_), Err(error)) => Err(error.into()),
-            (Err(error), recorded) => {
-                if let Err(journal) = recorded {
-                    log_error!(
-                        ERROR,
-                        journal,
-                        "ingress action outcome could not be recorded"
-                    );
-                }
-                Err(error)
-            }
-        }
+        self.store
+            .end_action(&self.action, result, |error| {
+                OperationError::ingress_diagnostic(self.code, error)
+            })
+            .await
     }
 }
 

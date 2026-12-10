@@ -538,12 +538,8 @@ impl ApplicationService {
                 Err(error) => Err(error.into()),
             };
             self.store
-                .finish_action(
-                    &journal,
-                    result.as_ref().err().map(BoundaryError::diagnostic),
-                )
+                .end_action(&journal, result, BoundaryError::diagnostic)
                 .await?;
-            result?;
         }
         Ok(())
     }
