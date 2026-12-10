@@ -102,7 +102,7 @@ impl Identity {
     }
     /// The account and credential ID of a caller confirming its `kind` of
     /// credential with a passkey. The host operator needs no confirmation,
-    /// API tokens can never be confirmed, and the other kind fails with
+    /// API tokens and agents can never be confirmed, and the other kind fails with
     /// `elsewhere`, which says how it confirms.
     pub(super) fn confirmable(
         &self,
@@ -115,7 +115,9 @@ impl Identity {
             ));
         };
         match proof.kind {
-            CredentialKind::Token => Err(Denied::Reauthenticate(Reauthenticate::Token).into()),
+            CredentialKind::Token | CredentialKind::Agent => {
+                Err(Denied::Reauthenticate(Reauthenticate::Token).into())
+            }
             confirmed if confirmed == kind => Ok((user, id)),
             CredentialKind::Browser | CredentialKind::Cli => Err(AuthError::Invalid(elsewhere)),
         }

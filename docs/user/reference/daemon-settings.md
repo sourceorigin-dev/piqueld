@@ -16,7 +16,13 @@ names it: `retention.event_days` is the `event_days` setting of the
 
 ## `auth` section
 
-API token lifetimes.
+API token and agent lifetimes.
+
+### `auth.max_agent_days`
+
+Type: integer from 1 to 365. Default: `30`.
+
+The longest lifetime, in days, of new agents. Agents always expire. Existing agents keep theirs.
 
 ### `auth.max_token_days`
 

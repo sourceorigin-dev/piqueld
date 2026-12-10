@@ -448,11 +448,14 @@ settings! {
         channel("Release channel"): Channel = Channel::default();
     }
 
-    /// API token lifetimes.
+    /// API token and agent lifetimes.
     auth("Authentication") AuthSettings {
         /// The longest lifetime, in days, of new API tokens. When unset, tokens
         /// may have any lifetime, including none. Existing tokens keep theirs.
         max_token_days("Longest token lifetime (days)"): Option<u32> = None, at least 1;
+        /// The longest lifetime, in days, of new agents. Agents always expire.
+        /// Existing agents keep theirs.
+        max_agent_days("Longest agent lifetime (days)"): u32 = 30, from 1 to 365;
     }
 }
 

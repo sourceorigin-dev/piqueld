@@ -138,8 +138,8 @@ looks up afresh.
 
 ## Limited credentials
 
-API tokens are always limited (`scoped`), even with `admin` on every
-application; CLI logins are limited whenever they asked for any grants, even
+API tokens and [agents](#agents) are always limited (`scoped`), even with
+`admin` on every application; CLI logins are limited whenever they asked for any grants, even
 ones equal to the account's full access. A limited credential is refused with
 403 `credential_scoped` (`Denied::Scoped`) when it would create credentials
 (tokens, passkeys, invitations, enrollment links, CLI login approvals), set
@@ -161,12 +161,24 @@ in the transaction. Removing access never needs it.
 Deleting an application removes the grants on it once the application row is
 finally deleted, after its last environment.
 
-Limited credentials, tokens and CLI logins alike, left without any grant
+Limited credentials, tokens, agents and CLI logins alike, left without any grant
 expire a minute later, or earlier if they already would. Until then they can
 still reach their own account, but no application.
 
 The minute lets a `piquelctl app delete` run with such a token see its
 deletion finish (404) rather than lose its session (401).
+
+## Agents
+
+An agent is a credential of kind `agent`: the API token an AI agent acts
+with, created with `Manage::CreateAgent` under the same checks as
+`Manage::CreateToken`. It is always limited, to `AgentGrants`:
+`Permission::for_agents` refuses `admin`, `apps:exec`, `secrets:write`, and
+every installation-wide permission except `apps:create` and `system:read`.
+So an agent never reaches secret values and never manages the installation,
+its accounts or its audit trail, whatever its account holds. It always
+expires, after at most `auth.max_agent_days` days; the `auth_credentials`
+table's CHECK refuses an agent row that is unlimited or never expires.
 
 ## Creator grants
 

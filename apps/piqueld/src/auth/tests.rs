@@ -55,7 +55,7 @@ impl Fixture {
         self.auth.0.store.seed_auth_user(&user, grants).await;
         let (token, mut credential) = Auth::new_credential(kind, "Test", expires, None)
             .expect("the system RNG yields a credential secret");
-        credential.authenticated_at = (kind != CredentialKind::Token).then(now_secs);
+        credential.authenticated_at = kind.confirms_with_passkey().then(now_secs);
         self.auth
             .0
             .store
@@ -1444,6 +1444,54 @@ async fn token_lifetimes_are_bounded_and_legacy_secrets_authenticate() {
             Grants::admin()
         );
     }
+}
+
+/// Agents act with their own grants, live at most `auth.max_agent_days`,
+/// and, like tokens, can neither confirm with a passkey nor create
+/// credentials.
+#[tokio::test]
+async fn agents_are_limited_bounded_and_cannot_issue_credentials() {
+    let f = Fixture::new().await;
+    let alice = f.identity("alice", &Grants::admin()).await;
+    let deploy = Preset::Deploy.grants(&Scope::All);
+    let agent = |days| Manage::CreateAgent {
+        grants: deploy.clone().try_into().expect("agents may deploy"),
+        name: "claude".into(),
+        days,
+        tailnet: None,
+    };
+    for days in [0, 31] {
+        assert!(matches!(
+            f.auth.manage(&alice, None, agent(days)).await,
+            Err(AuthError::Invalid(_))
+        ));
+    }
+    let (_, claude) = f.token(&alice, agent(30)).await;
+    assert!(claude.scoped);
+    assert_eq!(claude.grants, deploy);
+    assert_eq!(claude.kind(), Some(CredentialKind::Agent));
+    assert!(matches!(
+        claude.require_fresh(),
+        Err(AuthError::Denied(Denied::Reauthenticate(
+            Reauthenticate::Token
+        )))
+    ));
+    assert_eq!(
+        denied(
+            f.auth
+                .manage(&claude, None, create_token(deploy.clone(), "ci", Some(1)))
+                .await
+        ),
+        Denied::Scoped
+    );
+    let directory = f.auth.directory(&alice).await.expect("directory succeeds");
+    let listed = directory
+        .credentials
+        .iter()
+        .find(|credential| credential.name == "claude")
+        .expect("the agent is listed");
+    assert_eq!(listed.kind, CredentialKind::Agent);
+    assert!(listed.expires_at.is_some());
 }
 
 /// A CLI login can ask for less than the approver's access; the approver must

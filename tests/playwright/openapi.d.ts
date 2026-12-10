@@ -3324,6 +3324,7 @@ export interface components {
             /** @enum {string} */
             reason: "deployment_job";
         };
+        AgentGrants: components["schemas"]["Grant"][];
         /**
          * @description A stable machine-readable code the API returns: the `code` of an
          *     error response, and of each validation error, compilation error, plan
@@ -4024,7 +4025,7 @@ export interface components {
             grants?: components["schemas"]["Grants"] | (null);
             /** @description Revocation identifier, never a bearer secret. */
             id: string;
-            /** @description `browser`, `cli`, or `token`. */
+            /** @description `browser`, `cli`, `token`, or `agent`. */
             kind: string;
             /**
              * Format: int64
@@ -7555,12 +7556,25 @@ export interface components {
             /** @description Token label. */
             name: string;
             tailnet?: components["schemas"]["TailnetBinding"] | (null);
+        } | {
+            /** @enum {string} */
+            action: "create_agent";
+            /**
+             * Format: int32
+             * @description Lifetime in days, at most the installation's `auth.max_agent_days`.
+             */
+            days: number;
+            /** @description Grants the agent is limited to; the caller must hold them. */
+            grants: components["schemas"]["AgentGrants"];
+            /** @description Agent label. */
+            name: string;
+            tailnet?: components["schemas"]["TailnetBinding"] | (null);
         };
         /** @description Management result. Secrets are disclosed only once. */
         Managed: {
             /** @description Newly created invitation or enrollment link. */
             invitation_url?: string | null;
-            /** @description Newly created automation token. */
+            /** @description Newly created API token or agent token. */
             token?: string | null;
         };
         /** @description A change to a manifest field. Environment and process values are redacted. */

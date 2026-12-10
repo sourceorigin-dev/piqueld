@@ -209,6 +209,37 @@ impl Permission {
     pub const fn scopable(self) -> bool {
         !matches!(self, Self::Global(_))
     }
+
+    /// Whether an agent may hold this permission (see [`AgentGrants`]).
+    /// Agents never hold `admin`, permissions that reach secret values, or
+    /// installation-wide permissions beyond creating applications and
+    /// reading the daemon's status.
+    #[must_use]
+    pub const fn for_agents(self) -> bool {
+        match self {
+            Self::Admin => false,
+            Self::App(permission) => match permission {
+                AppPermission::Read
+                | AppPermission::Write
+                | AppPermission::Deploy
+                | AppPermission::Delete
+                | AppPermission::PreviewsDeploy
+                | AppPermission::PreviewsDelete
+                | AppPermission::LogsRead
+                | AppPermission::EventsRead => true,
+                AppPermission::SecretsWrite | AppPermission::Exec => false,
+            },
+            Self::Global(permission) => match permission {
+                GlobalPermission::AppsCreate | GlobalPermission::SystemRead => true,
+                GlobalPermission::SystemOperate
+                | GlobalPermission::AccountsManage
+                | GlobalPermission::AuditRead
+                | GlobalPermission::TelemetryGrant
+                | GlobalPermission::NotificationsManage
+                | GlobalPermission::SettingsManage => false,
+            },
+        }
+    }
 }
 
 impl std::fmt::Display for Permission {
@@ -398,6 +429,9 @@ pub enum GrantError {
     /// A grant listed no application.
     #[error("`{0}` must list at least one application, or none to cover every application")]
     EmptyScope(Permission),
+    /// An agent was given a permission agents never hold.
+    #[error("agents cannot hold `{0}`")]
+    NotForAgents(Permission),
 }
 
 /// Why a request was refused.
@@ -432,8 +466,8 @@ pub enum Reauthenticate {
     /// registering a passkey. Confirming with a passkey makes it fresh.
     #[error("this action needs a passkey sign-in within the last 2 minutes")]
     Stale,
-    /// API tokens can never confirm with a passkey.
-    #[error("API tokens cannot confirm with a passkey")]
+    /// API tokens and agents can never confirm with a passkey.
+    #[error("API tokens and agents cannot confirm with a passkey")]
     Token,
 }
 
@@ -934,6 +968,64 @@ impl ToSchema for Grants {
             <Grant as utoipa::PartialSchema>::schema(),
         ));
         <Grant as ToSchema>::schemas(schemas);
+    }
+}
+
+/// Grants an agent may hold: only permissions [`Permission::for_agents`]
+/// allows. Its wire form is a [`Grants`] list, refused when it lists any
+/// other permission.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "Grants", into = "Grants")]
+pub struct AgentGrants(Grants);
+
+impl AgentGrants {
+    /// The validated grants.
+    #[must_use]
+    pub const fn grants(&self) -> &Grants {
+        &self.0
+    }
+}
+
+impl TryFrom<Grants> for AgentGrants {
+    type Error = GrantError;
+    fn try_from(grants: Grants) -> Result<Self, Self::Error> {
+        match grants
+            .to_list()
+            .into_iter()
+            .find(|grant| !grant.permission.for_agents())
+        {
+            Some(grant) => Err(GrantError::NotForAgents(grant.permission)),
+            None => Ok(Self(grants)),
+        }
+    }
+}
+
+impl From<AgentGrants> for Grants {
+    fn from(grants: AgentGrants) -> Self {
+        grants.0
+    }
+}
+
+impl std::fmt::Display for AgentGrants {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl utoipa::PartialSchema for AgentGrants {
+    fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
+        <Grants as utoipa::PartialSchema>::schema()
+    }
+}
+
+impl ToSchema for AgentGrants {
+    fn schemas(
+        schemas: &mut Vec<(
+            String,
+            utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>,
+        )>,
+    ) {
+        <Grants as ToSchema>::schemas(schemas);
     }
 }
 

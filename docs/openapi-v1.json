@@ -463,6 +463,12 @@
           }
         ]
       },
+      "AgentGrants": {
+        "items": {
+          "$ref": "#/components/schemas/Grant"
+        },
+        "type": "array"
+      },
       "ApiErrorCode": {
         "description": "A stable machine-readable code the API returns: the `code` of an\nerror response, and of each validation error, compilation error, plan\ndiagnostic and status diagnostic it reports. A code never changes, but\nnew ones are added, so a client should expect codes it doesn't know.",
         "enum": [
@@ -2259,7 +2265,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "`browser`, `cli`, or `token`.",
+            "description": "`browser`, `cli`, `token`, or `agent`.",
             "type": "string"
           },
           "last_used_at": {
@@ -10534,6 +10540,57 @@
               "action"
             ],
             "type": "object"
+          },
+          {
+            "description": "Create an agent for the caller's own account: a token an AI agent\nacts with, limited to `grants` within the account's current access.\nIt cannot create credentials, and it always expires.",
+            "properties": {
+              "action": {
+                "enum": [
+                  "create_agent"
+                ],
+                "type": "string"
+              },
+              "days": {
+                "description": "Lifetime in days, at most the installation's `auth.max_agent_days`.",
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "grants": {
+                "$ref": "#/components/schemas/AgentGrants",
+                "description": "Grants the agent is limited to; the caller must hold them."
+              },
+              "name": {
+                "description": "Agent label.",
+                "type": "string"
+              },
+              "tailnet": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/TailnetBinding"
+                      }
+                    ],
+                    "description": "Tailnet user or tag the agent is bound to; absent accepts it\nfrom anywhere."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "grants",
+              "name",
+              "days",
+              "action"
+            ],
+            "type": "object"
           }
         ]
       },
@@ -10546,7 +10603,7 @@
             "type": "string"
           },
           "token": {
-            "description": "Newly created automation token.",
+            "description": "Newly created API token or agent token.",
             "nullable": true,
             "type": "string"
           }

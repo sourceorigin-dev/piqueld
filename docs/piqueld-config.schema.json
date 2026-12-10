@@ -39,8 +39,16 @@
     },
     "AuthSettings": {
       "additionalProperties": false,
-      "description": "API token lifetimes.",
+      "description": "API token and agent lifetimes.",
       "properties": {
+        "max_agent_days": {
+          "default": 30,
+          "description": "The longest lifetime, in days, of new agents. Agents always expire.\nExisting agents keep theirs.",
+          "format": "int32",
+          "maximum": 365,
+          "minimum": 1,
+          "type": "integer"
+        },
         "max_token_days": {
           "default": null,
           "description": "The longest lifetime, in days, of new API tokens. When unset, tokens\nmay have any lifetime, including none. Existing tokens keep theirs.",
@@ -624,7 +632,7 @@
       "properties": {
         "auth": {
           "$ref": "#/definitions/AuthSettings",
-          "description": "API token lifetimes."
+          "description": "API token and agent lifetimes."
         },
         "build": {
           "$ref": "#/definitions/BuildSettings",

@@ -714,3 +714,45 @@ async fn security_events_record_their_system_actor() {
     let actor = piqueld_core::event::EventActor::System { actor: system };
     assert_eq!(event.actor, Some(actor));
 }
+
+/// Rebuilding the credentials table for agents keeps every credential with
+/// its grants and the addresses it was used from.
+#[tokio::test]
+async fn agent_migration_keeps_credentials_grants_and_addresses() {
+    let temp = tempfile::tempdir().expect("a temporary directory");
+    let pool = Store::migrated(&temp.path().join("db"), 14).await;
+    sqlx::raw_sql(
+        "INSERT INTO auth_users(id,username,display_name,created_at) VALUES('alice','alice','',1);
+        INSERT INTO auth_grants(user_id,permission) VALUES('alice','admin');
+        INSERT INTO auth_credentials(id,user_id,secret_hash,kind,name,scoped,created_at,last_used_at) VALUES('ci','alice','hash','token','ci',1,1,1);
+        INSERT INTO auth_grants(credential_id,permission) VALUES('ci','system:read');
+        INSERT INTO auth_credential_addresses(credential_id,address,first_seen_ms) VALUES('ci','100.64.0.1',1);",
+    )
+    .execute(&pool)
+    .await
+    .expect("execute succeeds");
+    pool.close().await;
+    let store = Store::open_unsynced(temp.path().join("db"))
+        .await
+        .expect("open unsynced succeeds");
+    let owner = store
+        .credential_owner("hash")
+        .await
+        .expect("credential owner succeeds")
+        .expect("the token survives");
+    let mut system_read = Grants::default();
+    system_read
+        .grant(
+            "system:read".parse().expect("the input parses"),
+            &piqueld_core::access::Scope::All,
+        )
+        .expect("the grant is valid");
+    assert_eq!(owner.grants, system_read);
+    let addresses: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM auth_credential_addresses WHERE credential_id='ci'",
+    )
+    .fetch_one(&store.pool)
+    .await
+    .expect("fetch one succeeds");
+    assert_eq!(addresses, 1);
+}

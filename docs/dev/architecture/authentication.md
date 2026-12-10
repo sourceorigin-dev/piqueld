@@ -176,16 +176,17 @@ A credential also stores `authenticated_at`, when a passkey last proved its
 holder present (`Proof` in `piqueld-store`). Only a passkey sign-in sets it,
 to the time the assertion arrived. Neither use nor creation counts: a
 session opened by redeeming a setup, invitation, enrollment or recovery link
-has none until its passkey signs in, and API tokens never have one.
+has none until its passkey signs in, and API tokens and agents never have
+one (`CredentialKind::confirms_with_passkey`).
 `Proof::require_fresh` accepts a proof at most two minutes old
 (`Reauthenticate::WINDOW_SECS`) and refuses a missing or future one with 403
-`reauthentication_required`. Its `step_up` detail is false for API tokens,
-which no passkey can confirm. `Authority::require_fresh` checks it inside a
+`reauthentication_required`. Its `step_up` detail is false for API tokens
+and agents, which no passkey can confirm. `Authority::require_fresh` checks it inside a
 write's transaction; `Actor::require_fresh` exempts the host operator, and
 `Identity::require_fresh` refuses early. Adding a passkey to one's own
 account checks it at registration start, before any passkey is created, and
 again when storing it; secret key recovery checks it with `system:operate`.
-Creating tokens, invitations and enrollment links checks it, and so does
+Creating tokens, agents, invitations and enrollment links checks it, and so does
 granting `admin`, `accounts:manage`, `system:operate` or `settings:manage` (see
 [authorization](authorization.md#limited-credentials)).
 
@@ -195,7 +196,7 @@ that started it, offering only its account's passkeys.
 `Store::confirm_with_passkey` verifies the assertion under the writer lock, as
 sign-in does, and sets `authenticated_at` on that session alone. It issues no
 session and changes neither expiry nor grants. CLI logins and the host
-operator can't use it, and API tokens are refused.
+operator can't use it, and API tokens and agents are refused.
 
 Browser sessions use HTTP-only, `SameSite=Strict` cookies. For HTTPS origins
 they are also `Secure` and use the `__Host-` prefix, so applications on sibling
@@ -235,7 +236,7 @@ transaction that stores it:
 
 | Created | Issued by |
 | --- | --- |
-| API token | the credential that created it |
+| API token or agent | the credential that created it |
 | CLI login | the credential that approved it |
 | Invitation or enrollment link | the credential that created it |
 | Passkey added while signed in | the credential that added it |

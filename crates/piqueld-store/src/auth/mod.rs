@@ -75,7 +75,7 @@ impl std::error::Error for Lockout {}
 /// [`Proof::require_fresh`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Proof {
-    /// Credential class; API tokens are never fresh.
+    /// Credential class; API tokens and agents are never fresh.
     pub kind: CredentialKind,
     /// When a passkey sign-in or step-up last proved the holder present, in
     /// Unix seconds; `None` when none has.
@@ -85,14 +85,14 @@ pub struct Proof {
 impl Proof {
     /// Requires a passkey sign-in or step-up within the last
     /// [`Reauthenticate::WINDOW_SECS`] before `now`, returning when it was. A
-    /// missing or future time fails closed, and API tokens always fail, as no
-    /// passkey confirms them.
+    /// missing or future time fails closed, and API tokens and agents always
+    /// fail, as no passkey confirms them.
     ///
     /// # Errors
     /// Returns [`Denied::Reauthenticate`] with the reason.
     pub fn require_fresh(self, now: i64) -> Result<i64, Denied> {
-        match (self.kind, self.authenticated_at) {
-            (CredentialKind::Token, _) => Err(Denied::Reauthenticate(Reauthenticate::Token)),
+        match (self.kind.confirms_with_passkey(), self.authenticated_at) {
+            (false, _) => Err(Denied::Reauthenticate(Reauthenticate::Token)),
             (_, Some(at)) if (0..=Reauthenticate::WINDOW_SECS).contains(&(now - at)) => Ok(at),
             _ => Err(Denied::Reauthenticate(Reauthenticate::Stale)),
         }
@@ -859,8 +859,8 @@ impl Store {
     /// the caller's credential as proved at `authenticated_at`, while holding
     /// the writer lock, as [`Self::sign_in_with_passkey`] does. Nothing else
     /// changes: not the credential's expiry or grants, nor other sessions.
-    /// Returns `false` when the passkey is not the account's. API tokens are
-    /// refused, as no passkey confirms them.
+    /// Returns `false` when the passkey is not the account's. API tokens and
+    /// agents are refused, as no passkey confirms them.
     ///
     /// # Errors
     /// Returns a revoked credential, a refusal, or storage errors.
@@ -875,7 +875,7 @@ impl Store {
         let caller = author.actor;
         let mut tx = self.begin_immediate().await?;
         let authority = caller.load(&mut tx).await?;
-        if authority.proof.kind == CredentialKind::Token {
+        if !authority.proof.kind.confirms_with_passkey() {
             return Err(StoreError::Denied(Denied::Reauthenticate(Reauthenticate::Token)).into());
         }
         let user_id = authority.user_id.as_str();
@@ -1576,10 +1576,10 @@ impl Store {
             .await
     }
 
-    /// Stores an API token for the caller's own account, limited to grants the
-    /// caller holds and optionally bound to a tailnet user or tag. Scoped
-    /// callers cannot create tokens, and others need a recent passkey sign-in
-    /// (see [`Authority::require_fresh`]).
+    /// Stores an API token or agent for the caller's own account, limited to
+    /// grants the caller holds and optionally bound to a tailnet user or tag.
+    /// Scoped callers cannot create either, and others need a recent passkey
+    /// sign-in (see [`Authority::require_fresh`]).
     ///
     /// # Errors
     /// Returns a storage error.

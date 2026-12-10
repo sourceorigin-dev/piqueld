@@ -180,6 +180,46 @@ fn wire_list_is_validated_and_canonical() {
     }
 }
 
+/// Agents take application permissions short of secrets and commands, and
+/// no installation-wide power beyond creating applications and reading
+/// status.
+#[test]
+fn agent_grants_refuse_what_agents_never_hold() {
+    let allowed = serde_json::json!([
+        {"permission": "apps:deploy", "applications": ["app-blog0000"]},
+        {"permission": "logs:read"},
+        {"permission": "apps:create"},
+        {"permission": "system:read"},
+    ]);
+    let agent: AgentGrants = serde_json::from_value(allowed).expect("agents may hold these");
+    assert_eq!(
+        agent.grants().app_scope(AppPermission::Deploy),
+        only(&["app-blog0000"])
+    );
+    for (refused, permission) in [
+        ("admin", Permission::Admin),
+        ("apps:exec", Permission::App(AppPermission::Exec)),
+        (
+            "secrets:write",
+            Permission::App(AppPermission::SecretsWrite),
+        ),
+        (
+            "accounts:manage",
+            Permission::Global(GlobalPermission::AccountsManage),
+        ),
+        (
+            "audit:read",
+            Permission::Global(GlobalPermission::AuditRead),
+        ),
+    ] {
+        let list = grants(&[(refused, None)]);
+        assert_eq!(
+            AgentGrants::try_from(list),
+            Err(GrantError::NotForAgents(permission))
+        );
+    }
+}
+
 /// A selection limited to applications keeps installation-wide
 /// permissions everywhere, and scoped presets omit daemon status.
 #[test]
