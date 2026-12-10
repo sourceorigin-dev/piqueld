@@ -14079,6 +14079,8 @@
         "description": "An action that needs a recent passkey sign-in, which a CLI login\nconfirms through the dashboard before retrying it.",
         "enum": [
           "create_token",
+          "create_agent",
+          "set_agent_grants",
           "create_invitation",
           "create_enrollment",
           "set_grants",

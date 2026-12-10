@@ -1,7 +1,9 @@
 # Signing in from the CLI and automation
 
 Sign `piquelctl` in, keep several accounts signed in, and give scripts, CI
-jobs and agents an API token that can only do what they need.
+jobs and agents an API token that can only do what they need. For an AI
+agent, such as Claude Code, create an [agent](agents.md) instead: its access
+is narrower, and it always expires.
 
 ## Before you start
 
@@ -60,8 +62,9 @@ The login lasts 30 days. Then run `piquelctl login` again.
 
 ### Confirm a sensitive action
 
-Creating tokens and links, giving `admin`, `accounts:manage`,
-`system:operate` or `settings:manage`, and recovering the secret key need a
+Creating tokens, [agents](agents.md) and links, widening an agent's access,
+giving `admin`, `accounts:manage`, `system:operate` or `settings:manage`, and
+recovering the secret key need a
 [passkey sign-in within the last 2 minutes](accounts.md#confirm-with-your-passkey).
 A login counts as signed in when your passkey last confirmed you in the
 browser that approved it. Later, `piquelctl` asks you to confirm the same
@@ -313,6 +316,7 @@ deletion finish.
 | Browser session | 7 days, or until it goes 24 hours unused |
 | `piquelctl` login | 30 days |
 | API token | 90 days by default; any number of days, or no expiry, within `auth.max_token_days` |
+| [Agent](agents.md) | 30 days by default; any number of days within `auth.max_agent_days` |
 | Host operator browser session | 12 hours |
 
 piqueld never renews a credential. When one expires, sign in again or create

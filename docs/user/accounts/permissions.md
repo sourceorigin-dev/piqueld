@@ -144,6 +144,15 @@ piquelctl token create agent --app blog \
   --permission previews:deploy --permission previews:delete
 ```
 
+For an AI agent, such as Claude Code, create an [agent](agents.md) with the
+same permissions instead. It connects over MCP, always expires, and you can
+pause it and read what it did:
+
+```console
+piquelctl agent create claude --app blog \
+  --permission previews:deploy --permission previews:delete
+```
+
 This [token](cli-and-tokens.md#create-an-api-token) can create and deploy
 previews of blog, including from a local worktree, read their logs, and delete
 and prune them, including previews created later. Like every application

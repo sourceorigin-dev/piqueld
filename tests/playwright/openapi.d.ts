@@ -9352,7 +9352,7 @@ export interface components {
          *     confirms through the dashboard before retrying it.
          * @enum {string}
          */
-        SensitiveAction: "create_token" | "create_invitation" | "create_enrollment" | "set_grants" | "recover_secret_key";
+        SensitiveAction: "create_token" | "create_agent" | "set_agent_grants" | "create_invitation" | "create_enrollment" | "set_grants" | "recover_secret_key";
         /** @description A service: containers running one image, kept at their replica count. */
         Service: {
             /**

@@ -49,6 +49,7 @@ impl Cli {
             }),
             Command::Account { command } => command.run(self, client, console).await,
             Command::Token { command } => command.run(client, console).await,
+            Command::Agent { command } => command.run(client, console).await,
             Command::Audit(args) => args.run(client, console).await,
             Command::Setup { open } => self.setup(client, console, *open).await,
             Command::RecoverAdmin => self.recover_admin(client, console).await,

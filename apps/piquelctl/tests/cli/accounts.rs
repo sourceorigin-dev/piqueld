@@ -254,3 +254,121 @@ fn account_changes_resolve_usernames_to_typed_requests() {
         ]
     );
 }
+
+/// A daemon with bob's paused agent `agent-1`, which creates agents with the
+/// token `pqd_agent` and lists one audit record of the agent.
+fn agent_daemon(request: &Request) -> Reply {
+    let bob = json!({"id": "bob-id", "username": "bob", "display_name": ""});
+    let agent = json!({
+        "id": "agent-1", "user_id": "bob-id", "kind": "agent", "name": "claude",
+        "grants": [{"permission": "apps:read"}], "last_used_at": 0,
+        "expires_at": 1_800_000_000, "tailnet": null, "paused": true
+    });
+    match request.path.as_str() {
+        "/api/v1/auth/manage" => Reply::bare(&json!({"token": "pqd_agent"})),
+        "/api/v1/auth/status" => Reply::bare(&json!({
+            "initialized": true,
+            "public_url": "https://piqueld.example/"
+        })),
+        "/api/v1/auth/me" => Reply::bare(&json!({"user": bob, "grants": [], "scoped": false})),
+        "/api/v1/auth/directory" => Reply::bare(&json!({
+            "users": [{"user": bob, "grants": [{"permission": "admin"}]}],
+            "passkeys": [],
+            "credentials": [agent],
+            "invitations": []
+        })),
+        "/api/v1/applications?limit=100" => Reply::json(page(Vec::new(), None)),
+        path if path.starts_with("/api/v1/audit?") => Reply::json(page(
+            vec![json!({
+                "id": 7, "created_at_ms": 0, "action": "POST /api/v1/environments/{id}/deploy",
+                "outcome": "allowed", "status": 202, "username": "bob",
+                "credential_id": "agent-1", "credential_kind": "agent"
+            })],
+            None,
+        )),
+        path => panic!("unexpected path {path}"),
+    }
+}
+
+/// An agent made from a preset drops the permissions agents can't hold and
+/// says so, while an explicit one is refused before reaching the daemon. The
+/// token comes with its Claude Code setup; pausing and resuming send the
+/// agent's ID, and its activity is the audit trail of its credential.
+#[test]
+fn agents_drop_what_they_cannot_hold_and_read_their_activity() {
+    let server = start_server(false, 8, |request| agent_daemon(&request));
+    let created = run_human(
+        &server,
+        &["agent", "create", "claude", "--preset", "developer"],
+    );
+    assert!(created.status.success(), "{created:?}");
+    let stderr = String::from_utf8_lossy(&created.stderr);
+    assert!(
+        stderr.contains("agents cannot hold secrets:write, apps:exec"),
+        "{stderr}"
+    );
+    let stdout = String::from_utf8_lossy(&created.stdout);
+    let setup = r#"claude mcp add --transport http piqueld https://piqueld.example/api/v1/mcp --header "Authorization: Bearer pqd_agent""#;
+    assert!(
+        stdout.starts_with("pqd_agent\n") && stdout.contains(setup),
+        "{stdout}"
+    );
+    let refused = run(
+        &server,
+        &["agent", "create", "x", "--permission", "apps:exec"],
+    );
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("agents cannot hold `apps:exec`"));
+    let listed = run_human(&server, &["agent", "list"]);
+    let stdout = String::from_utf8_lossy(&listed.stdout);
+    assert!(
+        stdout.starts_with("agent-1 agent claude (paused, expires at"),
+        "{stdout}"
+    );
+    for arguments in [
+        &["agent", "pause", "agent-1"][..],
+        &["agent", "resume", "agent-1"],
+    ] {
+        let output = run(&server, arguments);
+        assert!(output.status.success(), "{arguments:?}: {output:?}");
+    }
+    let activity = run_human(&server, &["agent", "activity", "agent-1"]);
+    let stdout = String::from_utf8_lossy(&activity.stdout);
+    assert!(
+        stdout.contains("POST /api/v1/environments/{id}/deploy  bob via agent"),
+        "{stdout}"
+    );
+    let requests = server.finish();
+    let sent: Vec<Value> = requests
+        .iter()
+        .filter(|request| request.path == "/api/v1/auth/manage")
+        .map(|request| serde_json::from_slice(&request.body).expect("the json decodes"))
+        .collect();
+    let granted: Vec<_> = sent[0]["grants"]
+        .as_array()
+        .expect("grants")
+        .iter()
+        .map(|grant| grant["permission"].as_str().expect("permission"))
+        .collect();
+    let developer = [
+        "apps:read",
+        "apps:write",
+        "apps:deploy",
+        "logs:read",
+        "events:read",
+        "system:read",
+    ];
+    assert_eq!(granted, developer);
+    assert_eq!(
+        sent[1..],
+        [
+            json!({"action": "pause_agent", "id": "agent-1"}),
+            json!({"action": "resume_agent", "id": "agent-1"}),
+        ]
+    );
+    assert!(
+        requests
+            .iter()
+            .any(|request| request.path.contains("credential_id=agent-1")),
+        "{requests:?}"
+    );
+}

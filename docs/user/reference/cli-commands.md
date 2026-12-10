@@ -67,6 +67,7 @@ Commands:
 - [`piquelctl whoami`](#piquelctl-whoami): Show who you are signed in as and what the current credential may do.
 - [`piquelctl account`](#piquelctl-account): Manage accounts: list, edit and delete them, change their grants and passkeys, and create and revoke invitation and enrollment links.
 - [`piquelctl token`](#piquelctl-token): Create, list and revoke your API tokens and sessions, or revoke an account's.
+- [`piquelctl agent`](#piquelctl-agent): Create agents, the API tokens AI agents act with, change their access, pause, resume and revoke them, and read what they did.
 - [`piquelctl audit`](#piquelctl-audit): Read the audit trail of API requests, newest first.
 - [`piquelctl recover-admin`](#piquelctl-recover-admin): Print a one-time link that creates a new administrator account.
 - [`piquelctl sign-in-link`](#piquelctl-sign-in-link): Print a one-time link that signs a browser in as the host operator.
@@ -543,6 +544,218 @@ Options:
 
   Accounts other than yours need `accounts:manage` and every grant the account has.
 - `-y, --yes`: Skip the confirmation prompt of `--all`.
+
+## `piquelctl agent`
+
+Create agents, the API tokens AI agents act with, change their access, pause, resume and revoke them, and read what they did.
+
+```text
+piquelctl agent [OPTIONS] <COMMAND>
+```
+
+Commands:
+
+- [`piquelctl agent create`](#piquelctl-agent-create): Create an agent for your account, and print its token and how to connect Claude Code with it.
+- [`piquelctl agent list`](#piquelctl-agent-list): List the agents of an account, with their grants, whether they are paused, and when they expire.
+- [`piquelctl agent show`](#piquelctl-agent-show): Show one agent, with its grants, whether it is paused, and when it expires.
+- [`piquelctl agent grant`](#piquelctl-agent-grant): Replace an agent's grants.
+- [`piquelctl agent pause`](#piquelctl-agent-pause): Pause an agent: the daemon refuses its requests until you resume it.
+- [`piquelctl agent resume`](#piquelctl-agent-resume): Resume a paused agent, so its requests are accepted again.
+- [`piquelctl agent revoke`](#piquelctl-agent-revoke): Revoke an agent, so its token no longer works.
+- [`piquelctl agent activity`](#piquelctl-agent-activity): List an agent's requests from the audit trail, newest first.
+
+## `piquelctl agent create`
+
+Create an agent for your account, and print its token and how to connect Claude Code with it.
+
+The agent has only the grants you select, with `--preset`, `--permission`, or both, and you must hold them. Agents never hold `admin`, `apps:exec`, `secrets:write`, or installation-wide permissions other than `apps:create` and `system:read`: a preset's are dropped, with a warning, and `--permission` refuses them. Keep the token safe: it is printed once and never shown again. An API token or agent can't create agents. If you last signed in with your passkey more than 2 minutes ago, it asks you to confirm in a browser first.
+
+```text
+piquelctl agent create [OPTIONS] <NAME>
+```
+
+Arguments:
+
+- `<NAME>`: Agent name, up to 200 bytes.
+
+Options:
+
+- `--preset <PRESET>`: Grant the permissions of this preset.
+  - `read-only`: Read applications, their logs and history.
+  - `deploy`: Read and deploy applications, such as for CI.
+  - `developer`: Everything on applications but deleting them, including running commands in them.
+  - `admin`: Every permission, on the selected applications or on the installation.
+- `--permission <PERMISSION>`: Grant this permission.
+
+  Repeat it to grant several.
+  - `admin`: Every ability, including permissions added later.
+  - `apps:read`: Read configuration, status, deployments and secret names.
+  - `apps:write`: Edit configuration, apply manifests, rename and add environments.
+  - `apps:deploy`: Deploy and reconcile environments, create and deploy previews.
+  - `apps:delete`: Delete applications, environments and previews.
+  - `previews:deploy`: Create and deploy previews and read their logs.
+  - `previews:delete`: Delete and prune previews.
+  - `secrets:write`: Store and delete secret values.
+  - `logs:read`: Read runtime, build and job logs.
+  - `apps:exec`: Run commands in running containers, which can read secret values.
+  - `events:read`: Read history, diagnostics and analytics.
+  - `apps:create`: Create applications.
+  - `system:read`: Read daemon configuration, resources, volumes, history and notifications.
+  - `system:operate`: Recover the secret key, retry notifications, manage detached volumes, update piqueld, and restore its database backups.
+  - `accounts:manage`: Manage accounts with equal or less access, and invitations.
+  - `audit:read`: Read every account's audit trail.
+  - `telemetry:grant`: Grant environments every application's telemetry.
+  - `notifications:manage`: Manage notification destinations.
+  - `settings:manage`: Change daemon settings.
+- `--app <NAME_OR_ID>`: Limit the application permissions to this application.
+
+  Repeat it to allow several applications. Without it, the permissions apply to every application. Installation-wide permissions, such as `system:read`, are never limited.
+- `--days <DAYS>`: Expire the agent after this many days, from 1.
+
+  Agents always expire. The daemon refuses more days than its `auth.max_agent_days`, 30 unless changed. Default: `30`.
+- `--tailnet <USER_OR_TAG>`: Accept the agent's token only over the tailnet, from this user's devices or devices with this tag.
+
+  Give a login name, such as `alice@example.com`, or a tag, such as `tag:ci`. The daemon needs its tailnet node or a private dashboard hostname.
+
+## `piquelctl agent list`
+
+List the agents of an account, with their grants, whether they are paused, and when they expire.
+
+Without `--user`, lists yours.
+
+```text
+piquelctl agent list [OPTIONS]
+```
+
+Options:
+
+- `--user <ACCOUNT>`: List this account's instead, by username or ID.
+
+  Accounts other than yours need `accounts:manage`.
+
+## `piquelctl agent show`
+
+Show one agent, with its grants, whether it is paused, and when it expires.
+
+```text
+piquelctl agent show [OPTIONS] <ID>
+```
+
+Arguments:
+
+- `<ID>`: Agent ID, from `agent list`.
+
+## `piquelctl agent grant`
+
+Replace an agent's grants.
+
+Choose the new grants with `--preset`, `--permission`, or both, as for `agent create`, and you must hold them. Anyone may change their own agents; another account's need `accounts:manage` and every grant the account has. An API token, agent or limited login can't change agents. Narrowing an agent's access never asks for a passkey; giving it a grant it didn't hold asks you to confirm in a browser first, if you last signed in with your passkey more than 2 minutes ago.
+
+```text
+piquelctl agent grant [OPTIONS] <ID>
+```
+
+Arguments:
+
+- `<ID>`: Agent ID, from `agent list`.
+
+Options:
+
+- `--preset <PRESET>`: Grant the permissions of this preset.
+  - `read-only`: Read applications, their logs and history.
+  - `deploy`: Read and deploy applications, such as for CI.
+  - `developer`: Everything on applications but deleting them, including running commands in them.
+  - `admin`: Every permission, on the selected applications or on the installation.
+- `--permission <PERMISSION>`: Grant this permission.
+
+  Repeat it to grant several.
+  - `admin`: Every ability, including permissions added later.
+  - `apps:read`: Read configuration, status, deployments and secret names.
+  - `apps:write`: Edit configuration, apply manifests, rename and add environments.
+  - `apps:deploy`: Deploy and reconcile environments, create and deploy previews.
+  - `apps:delete`: Delete applications, environments and previews.
+  - `previews:deploy`: Create and deploy previews and read their logs.
+  - `previews:delete`: Delete and prune previews.
+  - `secrets:write`: Store and delete secret values.
+  - `logs:read`: Read runtime, build and job logs.
+  - `apps:exec`: Run commands in running containers, which can read secret values.
+  - `events:read`: Read history, diagnostics and analytics.
+  - `apps:create`: Create applications.
+  - `system:read`: Read daemon configuration, resources, volumes, history and notifications.
+  - `system:operate`: Recover the secret key, retry notifications, manage detached volumes, update piqueld, and restore its database backups.
+  - `accounts:manage`: Manage accounts with equal or less access, and invitations.
+  - `audit:read`: Read every account's audit trail.
+  - `telemetry:grant`: Grant environments every application's telemetry.
+  - `notifications:manage`: Manage notification destinations.
+  - `settings:manage`: Change daemon settings.
+- `--app <NAME_OR_ID>`: Limit the application permissions to this application.
+
+  Repeat it to allow several applications. Without it, the permissions apply to every application. Installation-wide permissions, such as `system:read`, are never limited.
+
+## `piquelctl agent pause`
+
+Pause an agent: the daemon refuses its requests until you resume it.
+
+Its open streams, such as followed logs, end too. Anyone may pause their own agents; another account's need `accounts:manage` and every grant the account has. An API token, agent or limited login can't pause agents.
+
+```text
+piquelctl agent pause [OPTIONS] <ID>
+```
+
+Arguments:
+
+- `<ID>`: Agent ID, from `agent list`.
+
+## `piquelctl agent resume`
+
+Resume a paused agent, so its requests are accepted again.
+
+It needs what `agent pause` does.
+
+```text
+piquelctl agent resume [OPTIONS] <ID>
+```
+
+Arguments:
+
+- `<ID>`: Agent ID, from `agent list`.
+
+## `piquelctl agent revoke`
+
+Revoke an agent, so its token no longer works.
+
+As with `token revoke`, revoking also revokes everything issued through it.
+
+```text
+piquelctl agent revoke [OPTIONS] <ID>
+```
+
+Arguments:
+
+- `<ID>`: Agent ID, from `agent list`.
+
+Options:
+
+- `--no-cascade`: Revoke only what you name, leaving valid the credentials, links and passkeys issued through what you named.
+
+## `piquelctl agent activity`
+
+List an agent's requests from the audit trail, newest first.
+
+Each line is one request, as `piquelctl audit` prints it. Your own agents' requests need no `audit:read`.
+
+```text
+piquelctl agent activity [OPTIONS] <ID>
+```
+
+Arguments:
+
+- `<ID>`: Agent ID, from `agent list`.
+
+Options:
+
+- `--cursor <CURSOR>`: Read the page after this cursor, which the previous page printed.
+- `--limit <LIMIT>`: Show at most this many items, from 1 to 100. Default: `50`.
 
 ## `piquelctl audit`
 

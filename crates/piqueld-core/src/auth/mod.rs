@@ -596,6 +596,10 @@ pub struct DeviceStart {
 pub enum SensitiveAction {
     /// Creating an API token.
     CreateToken,
+    /// Creating an agent.
+    CreateAgent,
+    /// Giving an agent grants it did not hold.
+    SetAgentGrants,
     /// Creating an invitation link.
     CreateInvitation,
     /// Creating an enrollment link.
@@ -614,6 +618,8 @@ impl SensitiveAction {
     pub const fn description(self) -> &'static str {
         match self {
             Self::CreateToken => "create an API token",
+            Self::CreateAgent => "create an agent",
+            Self::SetAgentGrants => "widen an agent's access",
             Self::CreateInvitation => "create an invitation link",
             Self::CreateEnrollment => "create an enrollment link",
             Self::SetGrants => "change an account's grants",
