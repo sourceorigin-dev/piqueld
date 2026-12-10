@@ -36,8 +36,9 @@ entry against the `OpenAPI` document:
 - its hints: a `GET` is read-only, a `DELETE` destructive;
 - its access, the operation's `x-piqueld-access`.
 
-Building the router panics when an entry names a missing operation, or one
-that needs a permission agents never hold.
+An entry that names a missing operation, or one that needs a permission
+agents never hold, is left out of the catalog with an error logged, and the
+catalog's unit test fails on it.
 
 `tools/list` lists the tools whose access the agent's grants could ever
 meet, using `Grants::require`. It only hides tools: the call itself is what
