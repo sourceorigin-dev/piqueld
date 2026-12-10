@@ -225,6 +225,7 @@ services.piqueld.settings.tailscale = {
 other `_file` settings), `ingress.private.dashboard_hostname`,
 `ingress.tunnel.enabled`, `ingress.tunnel.credentials_file` (also a systemd
 credential, required while the tunnel is enabled), `ingress.webhook_hostname`,
+`ingress.mcp_hostname`,
 `dns.providers`, [`checkouts.max_bytes`](configuration.md#git-checkouts),
 `telemetry.endpoint`, `telemetry.headers_file` (a systemd credential), and
 `telemetry.containers`, with the daemon's defaults. Unknown settings are

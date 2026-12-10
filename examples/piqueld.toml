@@ -63,6 +63,12 @@ public_addresses = []
 # Without ingress, the daemon still serves the webhook socket for another proxy
 # running as its user. Restart to apply.
 # webhook_hostname = "hooks.example.com"
+# Public hostname on which the gateway forwards the MCP endpoint and its OAuth
+# discovery and sign-in endpoints, and only them, to piqueld, so MCP clients on
+# the internet, such as claude.ai, can connect. Without ingress, the daemon
+# still serves the MCP socket for another proxy running as its user. Restart to
+# apply.
+# mcp_hostname = "mcp.example.com"
 
 # Private routes, served to the tailnet through a second tailnet node, the apps
 # node: a Tailscale container beside the gateway, named

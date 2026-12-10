@@ -394,6 +394,26 @@ async fn the_webhook_hostname_forwards_only_its_webhook_path_to_the_daemon() {
 }
 
 #[tokio::test]
+async fn the_mcp_hostname_forwards_only_mcp_paths_to_the_daemon() {
+    let mcp = Hostname::parse("mcp.example.com").expect("the hostname parses");
+    let (_engine, ingress) = private_ingress().await;
+    let ingress = ingress.with_mcp(Some(mcp.clone()));
+    let configuration = ingress.build_configuration(&RoutingTable::new(), &[], None, None);
+    let public = &configuration["apps"]["http"]["servers"]["public"];
+    let routes = public["routes"].as_array().expect("the value is an array");
+    assert_eq!(routes.len(), 2);
+    assert_eq!(
+        routes[0]["match"],
+        json!([{"host":[mcp.as_str()],"path":crate::api::http::MCP_HOST_PATHS}])
+    );
+    assert_eq!(
+        routes[0]["handle"][1]["upstreams"],
+        json!([{"dial":"unix//control/mcp.sock"}])
+    );
+    assert_eq!(routes[1]["handle"][0]["status_code"], 404);
+}
+
+#[tokio::test]
 async fn the_dashboard_hostname_is_a_private_host_forwarded_to_the_daemon() {
     use std::os::unix::fs::PermissionsExt;
     let dashboard = Hostname::parse("dashboard.example.com").expect("the hostname parses");

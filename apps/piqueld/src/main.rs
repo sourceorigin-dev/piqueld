@@ -8,7 +8,7 @@ use piqueld::api::http::{self, ApiState, UiAssets, UnixPeer};
 use piqueld::auth::Auth;
 use piqueld::backup::{Backups, CompatibleRestore};
 use piqueld::cli::{Args, Command, DEFAULT_CONFIG_PATH};
-use piqueld::ingress::{DashboardSocket, Ingress};
+use piqueld::ingress::{DashboardSocket, Ingress, McpSocket};
 use piqueld::tailnet::{Node, Supervisor, TailnetControl, TailnetError, TailnetLookup, Whois};
 use piqueld::telemetry::{Sockets, Telemetry};
 use piqueld_config::{ConfigError, DaemonConfig};
@@ -267,11 +267,13 @@ struct Listeners {
     unix: UnixListener,
     /// The socket the gateway forwards the dashboard hostname to.
     dashboard: Option<DashboardSocket>,
+    /// The socket the gateway forwards the MCP hostname to.
+    mcp: Option<McpSocket>,
 }
 
 impl Listeners {
-    /// Binds the TCP listeners from `config`, the API socket in `runtime_dir` and the dashboard
-    /// socket.
+    /// Binds the TCP listeners from `config`, the API socket in `runtime_dir`, and the dashboard
+    /// and MCP sockets.
     async fn bind(
         config: &DaemonConfig,
         runtime_dir: &piqueld_config::runtime_dir::RuntimeDir,
@@ -282,6 +284,9 @@ impl Listeners {
             dashboard: Ingress::bind_dashboard(config)
                 .await
                 .context("failed to bind the dashboard socket")?,
+            mcp: Ingress::bind_mcp(config)
+                .await
+                .context("failed to bind the MCP socket")?,
         })
     }
 
@@ -332,6 +337,13 @@ impl Listeners {
             apis.push(spawn_api::<_, UnixPeer>(
                 dashboard.listener,
                 http::gateway_router(router),
+                cancellation.clone(),
+            ));
+        }
+        if let Some(mcp) = self.mcp {
+            apis.push(spawn_api::<_, UnixPeer>(
+                mcp.listener,
+                state.clone().mcp_router(auth.clone(), &mcp.hostname),
                 cancellation.clone(),
             ));
         }

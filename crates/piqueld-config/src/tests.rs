@@ -218,6 +218,11 @@ fn the_dashboard_hostname_needs_private_ingress_and_becomes_the_public_url() {
         "[ingress]\nenabled = true\nwebhook_hostname = 'dashboard.example.com'\n\
          [ingress.private]\nenabled = true\ndashboard_hostname = 'dashboard.example.com'"
             .into(),
+        "[ingress]\nenabled = true\nmcp_hostname = 'dashboard.example.com'\n\
+         [ingress.private]\nenabled = true\ndashboard_hostname = 'dashboard.example.com'"
+            .into(),
+        "[ingress]\nwebhook_hostname = 'hooks.example.com'\nmcp_hostname = 'hooks.example.com'"
+            .into(),
     ] {
         assert!(
             DaemonConfig::from_toml(&document).is_err(),

@@ -56,7 +56,7 @@ are refused.
 Caddy runs one server per listener, each with its own routes
 (`ingress/configuration.rs`). Routes only target application services; the
 daemon's website and API reach the gateway only through the
-[webhook and dashboard sockets](#webhook-and-dashboard-sockets). Only the
+[webhook, MCP and dashboard sockets](#webhook-mcp-and-dashboard-sockets). Only the
 gateway publishes ports, and only the public listener's; in tunnel mode,
 nothing does.
 
@@ -299,11 +299,11 @@ unreachable. The public probe is unchanged: it reaches the probe endpoint
 through Cloudflare, and the instance ID proves that the tunnel reaches this
 gateway.
 
-## Webhook and dashboard sockets
+## Webhook, MCP and dashboard sockets
 
 The gateway's control mount, `<data_dir>/ingress/control`, holds Caddy's admin
 socket and the daemon's sockets, bound with a umask that leaves them to the
-daemon's user, which the gateway runs as: the two below, and
+daemon's user, which the gateway runs as: the three below, and
 [`traffic.sock`](#traffic-counting).
 
 - `webhooks.sock` serves only `POST /hooks/github`, the GitHub App's
@@ -313,6 +313,15 @@ daemon's user, which the gateway runs as: the two below, and
   `request_body` limit of 1 MiB. The daemon binds it whenever
   `ingress.webhook_hostname` is set, even with ingress disabled, without
   waiting for Swarm.
+- `mcp.sock` serves `ApiState::mcp_router` (`api/http/oauth/mod.rs`): the
+  API router without the dashboard, trusting only `ingress.mcp_hostname` as
+  `Host`, that answers 404 to every path but `MCP_HOST_PATHS`, the MCP
+  endpoint and its OAuth discovery (see [agents](agents.md#oauth-discovery)).
+  The public or tunnel listener forwards those paths of
+  `https://<mcp_hostname>` to it, with Caddy's `request_body` limit at the
+  API's own, setting `X-Forwarded-For` to `{http.vars.client_ip}`, which
+  the socket's router trusts like the dashboard's. The daemon binds it
+  whenever `ingress.mcp_hostname` is set, even with ingress disabled.
 - `dashboard.sock` serves the same website as the daemon's TCP listeners. The
   private listener forwards every path of `ingress.private.dashboard_hostname`
   to it, setting `X-Forwarded-For` to the tailnet client. The daemon's gateway
@@ -397,16 +406,17 @@ application reports `hostname {hostname} is reserved by environment <name> of
 this application`.
 
 The installation reserves the effective `auth.public_url` hostname, the
-dashboard hostname and the webhook hostname, with their subdomains, in
-`installation_hostnames`, at every start (`api/service/startup.rs`). Only
-names an environment doesn't hold already are checked against them, and
-against other applications' wildcards (`under_foreign_wildcard`). An
-environment that held a name before the installation claimed it keeps saving
-and deploying, but `routing_table` withholds the route, and startup logs
-`route hostname is reserved for the piqueld website or its webhooks; the
-gateway will not publish it`. A `public_url` host that isn't a public DNS name,
-such as `localhost`, isn't reserved. `webhook_hostname` must differ from
-`dashboard_hostname`; nothing checks it against `auth.public_url`.
+dashboard hostname, the webhook hostname and the MCP hostname, with their
+subdomains, in `installation_hostnames`, at every start
+(`api/service/startup.rs`). Only names an environment doesn't hold already
+are checked against them, and against other applications' wildcards
+(`under_foreign_wildcard`). An environment that held a name before the
+installation claimed it keeps saving and deploying, but `routing_table`
+withholds the route, and startup logs `route hostname is reserved for the
+piqueld website, its webhooks or its MCP endpoint; the gateway will not
+publish it`. A `public_url` host that isn't a public DNS name, such as
+`localhost`, isn't reserved. The webhook, MCP and dashboard hostnames must
+all differ; nothing checks them against `auth.public_url`.
 
 A wildcard reserves its pattern. An exact name below another application's
 wildcard is refused, unless that application reserved it first.

@@ -145,6 +145,7 @@ impl DaemonConfig {
                 "Webhook hostname",
                 or_none(ingress.webhook_hostname.as_ref()),
             ),
+            ("MCP hostname", or_none(ingress.mcp_hostname.as_ref())),
         ])
     }
 

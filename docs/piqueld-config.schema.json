@@ -322,6 +322,17 @@
           "description": "Run the managed gateway and serve public routes on ports 80 and 443,\nor through `tunnel`. Requires Docker Engine 28 or later. Disabling it\nremoves the gateway but keeps routes and certificates.",
           "type": "boolean"
         },
+        "mcp_hostname": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/definitions/Hostname",
+              "description": "A public hostname, such as `mcp.example.com`, that serves the MCP\nendpoint and its OAuth discovery and sign-in endpoints, and nothing\nelse, so that MCP clients on the internet, such as claude.ai, can\nreach it, while `ingress.enabled` is set. No application may route it\nor its subdomains. Must differ from `ingress.webhook_hostname` and\n`ingress.private.dashboard_hostname`."
+            }
+          ]
+        },
         "private": {
           "$ref": "#/definitions/PrivateIngressConfig",
           "description": "The apps tailnet node, which serves private routes."
@@ -480,7 +491,7 @@
             },
             {
               "$ref": "#/definitions/Hostname",
-              "description": "A private hostname, such as `piqueld.example.com`, on which the\ngateway serves the website (dashboard and API) to the tailnet, with a\nDNS-01 certificate. An unset `auth.public_url` becomes its HTTPS\norigin. No application may route it or its subdomains. Requires\n`ingress.enabled` and `ingress.private.enabled`, and must differ from\n`ingress.webhook_hostname`."
+              "description": "A private hostname, such as `piqueld.example.com`, on which the\ngateway serves the website (dashboard and API) to the tailnet, with a\nDNS-01 certificate. An unset `auth.public_url` becomes its HTTPS\norigin. No application may route it or its subdomains. Requires\n`ingress.enabled` and `ingress.private.enabled`, and must differ from\n`ingress.webhook_hostname` and `ingress.mcp_hostname`."
             }
           ]
         },

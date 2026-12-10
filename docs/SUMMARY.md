@@ -37,6 +37,7 @@
   - [Cloudflare](user/networking/cloudflare.md)
   - [OVH](user/networking/ovh.md)
   - [Receiving webhooks](user/networking/webhooks.md)
+  - [Let claude.ai connect to piqueld](user/networking/mcp.md)
 - [History and diagnostics](user/operations/history.md)
 - [Audit trail](user/operations/audit.md)
 - [Notifications](user/operations/notifications.md)

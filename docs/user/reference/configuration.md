@@ -733,6 +733,12 @@ dedicated public hostname, for applications whose repository syncs with
 forwards to it while ingress is enabled. It is read once at startup. See
 [push webhooks](../networking/webhooks.md).
 
+`ingress.mcp_hostname` serves the MCP endpoint and its OAuth discovery, and
+nothing else, on a dedicated public hostname, so MCP clients on the internet,
+such as claude.ai, can reach it. The daemon then always serves the MCP socket;
+the gateway forwards to it while ingress is enabled. It is read once at
+startup. See [letting claude.ai connect](../networking/mcp.md).
+
 `ingress.traffic`, on by default, makes the gateway count each route's
 requests, for each environment's traffic. It is a
 [daemon setting](../operations/settings.md), so a change applies within
@@ -742,7 +748,8 @@ Gateway certificates, accepted configuration, and the private administration soc
 live below `<data_dir>/ingress`. Only dedicated subdirectories are mounted into
 Caddy; it receives neither the Docker socket nor the daemon API socket/database.
 The control mount also holds the webhook socket, which serves only webhook
-deliveries, and the traffic socket the gateway writes its access log to.
+deliveries, the MCP socket, which serves only the MCP endpoint and its OAuth
+discovery, and the traffic socket the gateway writes its access log to.
 See [Serving an application over HTTPS](../networking/routes.md) for route
 status, and [managing DNS records](../networking/dns-records.md) for DNS.
 

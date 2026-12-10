@@ -293,7 +293,10 @@ impl Ingress {
         for hostname in self.store.dns_records().await? {
             routes.entry(hostname).or_default().tracked = true;
         }
-        for hostname in (self.webhook_hostname().into_iter()).chain(self.dashboard_hostname()) {
+        let installation = (self.webhook_hostname().into_iter())
+            .chain(self.mcp_hostname())
+            .chain(self.dashboard_hostname());
+        for hostname in installation {
             routes.entry(hostname.clone().into()).or_default();
         }
         let addresses = self.node_addresses().await;
@@ -308,7 +311,7 @@ impl Ingress {
 
     /// The desired records of `hostname`, from what the routing tables say of
     /// it (`routes`) and the apps node's `addresses`: an applied route's, the
-    /// webhook or dashboard hostname's, pending while a route waits for the
+    /// webhook, MCP or dashboard hostname's, pending while a route waits for the
     /// gateway, and removed for a tracked name without a route. Disabled
     /// ingress removes every record, and until the gateway has converged (or
     /// stopped) with this daemon's configuration, such as a new ingress mode
@@ -324,7 +327,7 @@ impl Ingress {
             |name: Option<&Hostname>| name.is_some_and(|name| name.as_str() == hostname.as_str());
         let served = if is(self.dashboard_hostname()) {
             Some(Visibility::Private)
-        } else if is(self.webhook_hostname()) {
+        } else if is(self.webhook_hostname()) || is(self.mcp_hostname()) {
             Some(Visibility::Public)
         } else {
             routes.applied.filter(|_| self.enabled)

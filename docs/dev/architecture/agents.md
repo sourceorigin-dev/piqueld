@@ -21,6 +21,24 @@ On `initialize`, the endpoint records the MCP client's name and version on
 the agent's credential. `CredentialView` shows them as `client_name` and
 `client_version`.
 
+## OAuth discovery
+
+MCP clients find where to sign in through OAuth discovery
+(`api/http/oauth.rs`). A 401 from the endpoint carries
+`WWW-Authenticate: Bearer resource_metadata="<URL>"`, added by the
+`oauth::challenge` layer, and that URL,
+`/.well-known/oauth-protected-resource/api/v1/mcp`, serves the endpoint's
+protected resource metadata (RFC 9728), as does
+`/.well-known/oauth-protected-resource`. Both sit outside `/api`, so
+authentication and the `OpenAPI` document skip them, like `/health`.
+
+The documents name the `Issuer`, the origin the request came through:
+`https://<ingress.mcp_hostname>` on the MCP socket, whose router attaches it
+as an extension, and `auth.public_url` on every other listener. `resource` is
+the endpoint's URL on that origin, and `authorization_servers` lists the
+issuer. The MCP socket serves only `MCP_HOST_PATHS`; see
+[ingress](ingress.md#webhook-mcp-and-dashboard-sockets).
+
 ## Tools are API operations
 
 The `mcp_tools!` table in

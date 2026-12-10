@@ -18,13 +18,13 @@
 
 use super::Result;
 use super::{
-    ADMIN_SOCKET, DASHBOARD_SOCKET, Ingress, PROBE_PATH, WEBHOOK_SOCKET,
+    ADMIN_SOCKET, DASHBOARD_SOCKET, Ingress, MCP_SOCKET, PROBE_PATH, WEBHOOK_SOCKET,
     certificates::CADDY_KEY_TYPE,
     node::{PRIVATE_HTTP_PORT, PRIVATE_HTTPS_PORT, TAILNET_RANGES},
     traffic::{ACCESS_LOGGER, TRAFFIC_SOCKET},
     tunnel::TUNNEL_PORT,
 };
-use crate::api::WEBHOOK_BODY_LIMIT;
+use crate::api::{WEBHOOK_BODY_LIMIT, http::MCP_HOST_PATHS};
 use crate::github::WEBHOOK_PATH;
 use piqueld_core::{
     DockerServiceName, EnvironmentId,
@@ -146,29 +146,12 @@ impl Ingress {
                 ]);
             }
         }
-        if let Some(host) = self.webhook_hostname() {
-            let host = RouteHostname::from(host.clone());
-            public.serve(&host, &matcher(&host), [json!({
-                "match":[{"host":[host],"path":[WEBHOOK_PATH]}],
-                "handle":[
-                    {"handler":"request_body","max_size":WEBHOOK_BODY_LIMIT},
-                    {"handler":"reverse_proxy","upstreams":[{"dial":Self::control_dial(WEBHOOK_SOCKET)}]}
-                ],
-                "terminal":true
-            })]);
-        }
-        if let Some(host) = self.dashboard_hostname().filter(|_| proxies.is_some()) {
-            let host = RouteHostname::from(host.clone());
-            private.serve(&host, &matcher(&host), [json!({
-                "match":[{"host":[host]}],
-                "handle":[{
-                    "handler":"reverse_proxy",
-                    "upstreams":[{"dial":Self::control_dial(DASHBOARD_SOCKET)}],
-                    "headers":{"request":{"set":{"X-Forwarded-For":["{http.request.remote.host}"]}}},
-                    "stream_close_delay":STREAM_CLOSE_DELAY_NS
-                }],
-                "terminal":true
-            })]);
+        for (visibility, host, route) in self.control_routes(proxies.is_some()) {
+            let listener = match visibility {
+                Visibility::Public => &mut public,
+                Visibility::Private => &mut private,
+            };
+            listener.serve(&host, &matcher(&host), [route]);
         }
         let mut servers = match tunnel {
             None => json!({
@@ -217,6 +200,55 @@ impl Ingress {
             configuration["apps"]["tls"]["automation"]["policies"][0]["issuers"] = json!([issuer]);
         }
         configuration
+    }
+    /// The routes to the daemon's own sockets, with the listener each goes
+    /// on: webhooks and MCP on the public one, the dashboard on the private
+    /// one when `private` serves.
+    fn control_routes(&self, private: bool) -> Vec<(Visibility, RouteHostname, Value)> {
+        let mut routes = Vec::new();
+        if let Some(host) = self.webhook_hostname() {
+            let host = RouteHostname::from(host.clone());
+            let route = json!({
+                "match":[{"host":[host],"path":[WEBHOOK_PATH]}],
+                "handle":[
+                    {"handler":"request_body","max_size":WEBHOOK_BODY_LIMIT},
+                    {"handler":"reverse_proxy","upstreams":[{"dial":Self::control_dial(WEBHOOK_SOCKET)}]}
+                ],
+                "terminal":true
+            });
+            routes.push((Visibility::Public, host, route));
+        }
+        if let Some(host) = self.mcp_hostname() {
+            let host = RouteHostname::from(host.clone());
+            let route = json!({
+                "match":[{"host":[host],"path":MCP_HOST_PATHS}],
+                "handle":[
+                    {"handler":"request_body","max_size":piqueld_core::api::MAX_REQUEST_BODY_BYTES},
+                    {
+                        "handler":"reverse_proxy",
+                        "upstreams":[{"dial":Self::control_dial(MCP_SOCKET)}],
+                        "headers":{"request":{"set":{"X-Forwarded-For":["{http.vars.client_ip}"]}}}
+                    }
+                ],
+                "terminal":true
+            });
+            routes.push((Visibility::Public, host, route));
+        }
+        if let Some(host) = self.dashboard_hostname().filter(|_| private) {
+            let host = RouteHostname::from(host.clone());
+            let route = json!({
+                "match":[{"host":[host]}],
+                "handle":[{
+                    "handler":"reverse_proxy",
+                    "upstreams":[{"dial":Self::control_dial(DASHBOARD_SOCKET)}],
+                    "headers":{"request":{"set":{"X-Forwarded-For":["{http.request.remote.host}"]}}},
+                    "stream_close_delay":STREAM_CLOSE_DELAY_NS
+                }],
+                "terminal":true
+            });
+            routes.push((Visibility::Private, host, route));
+        }
+        routes
     }
     /// Makes `configuration`'s HTTPS and tunnel servers log each request to
     /// the daemon's traffic socket, for it to count. Times and

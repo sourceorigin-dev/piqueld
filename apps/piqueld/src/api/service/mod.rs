@@ -280,6 +280,11 @@ impl ApplicationService {
         self
     }
 
+    /// The website's origin, `auth.public_url`, without a trailing slash.
+    pub(crate) fn public_url(&self) -> &str {
+        &self.public_url
+    }
+
     /// Ends long-lived connections, like event streams and commands, once
     /// `shutdown` is cancelled.
     #[must_use]
