@@ -32,6 +32,10 @@ pub(crate) const MAX_POLL_INTERVAL: Duration = Duration::from_secs(2);
 /// Delay between readiness polls once an operation ended; each one observes
 /// the runtime, and the daemon checks routes far less often.
 pub(crate) const SETTLE_INTERVAL: Duration = Duration::from_secs(1);
+/// How long a live stream, such as an operation's timeline or followed logs,
+/// may stay silent before it counts as dropped: the daemon sends a keep-alive
+/// every 15 seconds.
+pub(crate) const STREAM_IDLE: Duration = Duration::from_secs(45);
 
 /// `--cursor` and `--limit` of a command that reads one page of a list;
 /// `///` on fields is user-facing help.

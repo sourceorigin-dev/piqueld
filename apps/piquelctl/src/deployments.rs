@@ -176,17 +176,15 @@ async fn find_deployment(
 
 /// Maps the API's 404 for deployment `id` of `environment` to an input error.
 fn not_found(environment: &EnvironmentView, id: &str) -> impl FnOnce(ClientError) -> CliError {
-    move |error| match error {
-        ClientError::Api { status, .. } if status.as_u16() == 404 => CliError::new(
-            ErrorKind::Input,
-            format!("deployment {id:?} of {} was not found", environment.name),
-        ),
-        error @ (ClientError::Configuration { .. }
-        | ClientError::Endpoint { .. }
-        | ClientError::Transport { .. }
-        | ClientError::Api { .. }
-        | ClientError::Decode { .. }
-        | ClientError::TextDecode { .. }) => error.into(),
+    move |error| {
+        if error.is_not_found() {
+            CliError::new(
+                ErrorKind::Input,
+                format!("deployment {id:?} of {} was not found", environment.name),
+            )
+        } else {
+            error.into()
+        }
     }
 }
 
@@ -311,10 +309,7 @@ impl<T: Args + Target> WaitArgs<T> {
                     return Ok(Settled::Waiting(format!("{} again", latest.state)));
                 }
                 if let Some(code) = Wait::retryable(&latest) {
-                    return Ok(Settled::Waiting(format!(
-                        "attempt {} failed with {code}; the daemon retries it",
-                        latest.attempt
-                    )));
+                    return Ok(Settled::Waiting(Wait::retrying(&latest, code)));
                 }
                 let latest = finish_operation(latest)?;
                 if latest.state == OperationState::Superseded {
@@ -365,7 +360,7 @@ pub(crate) struct HistoryArgs<T: Args> {
     #[arg(long)]
     cursor: Option<String>,
     /// Show at most this many deployments, from 1 to 100; 3 without it.
-    #[arg(long, value_parser = clap::value_parser!(u16).range(1..=100))]
+    #[arg(long, value_parser = clap::value_parser!(u16).range(1..=i64::from(piqueld_client::MAX_PAGE_SIZE)))]
     limit: Option<u16>,
 }
 

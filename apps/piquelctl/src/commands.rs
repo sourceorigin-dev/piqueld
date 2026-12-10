@@ -14,8 +14,9 @@ use crate::{
         },
     },
     support::{
-        MAX_POLL_INTERVAL, PAGE_SIZE, POLL_INTERVAL, SETTLE_INTERVAL, Waiting, join_or,
-        looks_like_application_id, manifest_name, parse_manifest, read_manifest, retry_transport,
+        MAX_POLL_INTERVAL, PAGE_SIZE, POLL_INTERVAL, SETTLE_INTERVAL, STREAM_IDLE, Waiting,
+        join_or, looks_like_application_id, manifest_name, parse_manifest, read_manifest,
+        retry_transport,
     },
 };
 use http::StatusCode;
@@ -859,6 +860,19 @@ impl Wait {
             .and_then(DiagnosticCode::parse)
             .filter(|code| code.retryable())
     }
+
+    /// The progress shown while the daemon retries `operation`, which failed
+    /// with `code`.
+    ///
+    /// ```text
+    /// attempt 2 failed with docker_unavailable; the daemon retries it
+    /// ```
+    pub(crate) fn retrying(operation: &Operation, code: DiagnosticCode) -> String {
+        format!(
+            "attempt {} failed with {code}; the daemon retries it",
+            operation.attempt
+        )
+    }
 }
 
 impl<P: Progress> Wait<P> {
@@ -935,10 +949,7 @@ impl<P: Progress> Wait<P> {
             .is_some_and(|latest| latest.id == operation.id);
         if latest {
             Waiting::failed(code.to_string());
-            self.progress.show(&format!(
-                "attempt {} failed with {code}; the daemon retries it",
-                operation.attempt
-            ));
+            self.progress.show(&Wait::retrying(operation, code));
         }
         Ok(latest)
     }
@@ -1051,10 +1062,6 @@ enum TimelineSource {
 }
 
 impl<'a> TimelineFollower<'a> {
-    /// How long a stream may stay silent before it counts as dropped: the
-    /// daemon sends a keep-alive every 15 seconds.
-    const IDLE: Duration = Duration::from_secs(45);
-
     /// Starts following `operation_id`, with no stream open.
     fn new(client: &'a Client, operation_id: &'a str) -> Self {
         Self {
@@ -1074,7 +1081,7 @@ impl<'a> TimelineFollower<'a> {
                 TimelineSource::Closed => {
                     wait.resume().await;
                     let Ok(opened) = time::timeout(
-                        Self::IDLE,
+                        STREAM_IDLE,
                         self.client.operation_timeline_stream(self.operation_id),
                     )
                     .await
@@ -1092,7 +1099,7 @@ impl<'a> TimelineFollower<'a> {
                             Some(stream) => {
                                 self.source = TimelineSource::Streaming(
                                     stream,
-                                    time::Instant::now() + Self::IDLE,
+                                    time::Instant::now() + STREAM_IDLE,
                                 );
                             }
                             None => wait.pause().await,
@@ -1103,7 +1110,7 @@ impl<'a> TimelineFollower<'a> {
                 TimelineSource::Streaming(stream, idle) => {
                     let received = time::timeout_at(*idle, stream.next()).await.ok().flatten();
                     if matches!(received, Some(Ok(_))) {
-                        *idle = time::Instant::now() + Self::IDLE;
+                        *idle = time::Instant::now() + STREAM_IDLE;
                     }
                     match received {
                         Some(Ok(None)) => continue,
