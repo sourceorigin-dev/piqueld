@@ -76,16 +76,16 @@ impl Store {
     /// [`StoreError::Secret`] with the key's failure, such as
     /// [`KeyFailure::Missing`], or a storage error.
     pub async fn require_secret_key(&self) -> Result<(), StoreError> {
-        let key = self
-            .secret_key_path
-            .try_exists()
-            .map_err(|source| {
-                StoreError::secret(SecretError::Io {
+        let key = match std::fs::symlink_metadata(&self.secret_key_path) {
+            Ok(_) => Some(self.secret_key_path.as_path()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(source) => {
+                return Err(StoreError::secret(SecretError::Io {
                     action: "inspect the secret key",
                     source,
-                })
-            })?
-            .then_some(self.secret_key_path.as_path());
+                }));
+            }
+        };
         let mut tx = self.snapshot().await?;
         Self::key_binding_on(&mut tx, key)
             .await?
@@ -98,8 +98,9 @@ impl Store {
         let check =
             |status, message: String| SystemCheck::new(SystemCheckId::SecretKey, status, message);
         let path = self.secret_key_path.display();
-        let key = match self.secret_key_path.try_exists() {
-            Ok(present) => present.then_some(self.secret_key_path.as_path()),
+        let key = match std::fs::symlink_metadata(&self.secret_key_path) {
+            Ok(_) => Some(self.secret_key_path.as_path()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
             Err(error) => {
                 return Ok(check(
                     CheckStatus::Fail,
@@ -306,7 +307,7 @@ impl Store {
     }
 
     /// Probes `github_app` when the table exists, so pre-migration backups
-    /// and older snapshots that predate migration 0015 still verify their key.
+    /// and older snapshots that predate migration 0016 still verify their key.
     async fn probe_github_app_on(
         tx: &mut SqliteConnection,
         cipher: Option<&SecretCipher>,

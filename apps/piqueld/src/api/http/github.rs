@@ -4,15 +4,23 @@ use super::access::Audited;
 use super::{ApiError, ApiJson, ApiState, ok, openapi::ApiErrors};
 use crate::auth::Identity;
 use axum::{Extension, extract::State, response::IntoResponse};
+use piqueld_core::access::GlobalPermission;
 use piqueld_core::api::Envelope;
 use piqueld_core::github::{GithubApp, GithubAppCode, GithubAppForm, GithubAppStart, GithubStatus};
 
 /// Gets the daemon's GitHub connection.
 ///
-/// The connected GitHub App, without its private key or webhook secret.
+/// Needs `system:read` or `settings:manage`. Returns the connected GitHub App,
+/// without its private key or webhook secret.
 #[utoipa::path(get,path="/api/v1/github",operation_id="github",
     responses((status=200,body=Envelope<GithubStatus>),ApiErrors<403, 503>))]
-pub(super) async fn status(State(state): State<ApiState>) -> Result<impl IntoResponse, ApiError> {
+pub(super) async fn status(
+    State(state): State<ApiState>,
+    Extension(identity): Extension<Identity>,
+) -> Result<impl IntoResponse, ApiError> {
+    identity
+        .grants
+        .require_global_or_read(GlobalPermission::SettingsManage)?;
     Ok(ok(state.github().await?))
 }
 

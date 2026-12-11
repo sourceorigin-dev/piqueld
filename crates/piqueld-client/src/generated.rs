@@ -10968,7 +10968,8 @@ impl Client {
     }
     /*Gets the daemon's GitHub connection
 
-    The connected GitHub App, without its private key or webhook secret.
+    Needs `system:read` or `settings:manage`. Returns the connected GitHub App,
+    without its private key or webhook secret.
 
     Sends a `GET` request to `/api/v1/github`
 

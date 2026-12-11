@@ -171,9 +171,15 @@ impl Loopback {
             state,
             returned: parking_lot::Mutex::new(Some(sender)),
         });
+        let random_half = || {
+            uuid::Uuid::new_v7(uuid::Timestamp::now(uuid::NoContext))
+                .as_u64_pair()
+                .1
+        };
+        let launch_path = format!("/{:016x}{:016x}", random_half(), random_half());
         let router = Router::new()
             .route(
-                "/",
+                &launch_path,
                 get(async |State(page): State<Arc<Page>>| Html(page.form.clone())),
             )
             .route(
@@ -194,7 +200,7 @@ impl Loopback {
                 ),
             )
             .with_state(page);
-        let url = format!("http://127.0.0.1:{}/", self.port);
+        let url = format!("http://127.0.0.1:{}{launch_path}", self.port);
         console.prompt_lines(&[
             format!("Continue in a browser on this machine: {url}"),
             "GitHub shows the app it is about to create; select Create GitHub App there.".into(),

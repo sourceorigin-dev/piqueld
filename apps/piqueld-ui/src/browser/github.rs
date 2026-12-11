@@ -319,28 +319,30 @@ fn Create(
                 <div class="field">
                     <span>"Account type"</span>
                     <div class="segmented" role="radiogroup" aria-label="Account type">
-                        <button
-                            type="button"
-                            role="radio"
-                            aria-checked={move || (!in_organization.get()).to_string()}
-                            on:click={move |_| {
-                                in_organization.set(false);
-                                outcome.message.set(None);
-                            }}
-                        >
+                        <label>
+                            <input
+                                type="radio"
+                                name="github-account-type"
+                                prop:checked={move || !in_organization.get()}
+                                on:change={move |_| {
+                                    in_organization.set(false);
+                                    outcome.message.set(None);
+                                }}
+                            />
                             "Personal account"
-                        </button>
-                        <button
-                            type="button"
-                            role="radio"
-                            aria-checked={move || in_organization.get().to_string()}
-                            on:click={move |_| {
-                                in_organization.set(true);
-                                outcome.message.set(None);
-                            }}
-                        >
+                        </label>
+                        <label>
+                            <input
+                                type="radio"
+                                name="github-account-type"
+                                prop:checked={move || in_organization.get()}
+                                on:change={move |_| {
+                                    in_organization.set(true);
+                                    outcome.message.set(None);
+                                }}
+                            />
                             "Organization"
-                        </button>
+                        </label>
                     </div>
                 </div>
                 <Show when={move || in_organization.get()}>

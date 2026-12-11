@@ -34804,7 +34804,7 @@
     },
     "/api/v1/github": {
       "get": {
-        "description": "The connected GitHub App, without its private key or webhook secret.",
+        "description": "Needs `system:read` or `settings:manage`. Returns the connected GitHub App,\nwithout its private key or webhook secret.",
         "operationId": "github",
         "responses": {
           "200": {
@@ -34839,7 +34839,7 @@
           }
         },
         "summary": "Gets the daemon's GitHub connection.",
-        "x-piqueld-access": "system:read"
+        "x-piqueld-access": "authenticated"
       }
     },
     "/api/v1/github/app": {

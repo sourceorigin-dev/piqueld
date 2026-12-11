@@ -265,7 +265,7 @@ string_enum! {
         /// 409: a GitHub App is already connected; disconnect it first.
         GithubAppConnected => "github_app_connected",
         /// 400: the GitHub App connection wasn't started by this daemon, has
-        /// expired or already finished, or its code isn't GitHub's.
+        /// expired or already finished, or its code is malformed.
         GithubFlowUnknown => "github_flow_unknown",
         /// 500: the daemon couldn't start connecting the GitHub App.
         GithubStartFailed => "github_start_failed",

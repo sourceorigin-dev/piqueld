@@ -320,7 +320,7 @@ pub(crate) fn documented_router() -> OpenApiRouter<ApiState> {
         .routes(granted!(Global(SystemOperate) => system::apply_update))
         .routes(granted!(Global(SystemOperate) => system::rollback_update))
         .routes(granted!(Global(SystemOperate) => system::restore_backup))
-        .routes(granted!(Global(SystemRead) => github::status))
+        .routes(authenticated!(github::status))
         .routes(granted!(Global(SettingsManage) => github::start))
         .routes(granted!(Global(SettingsManage) => github::connect, github::disconnect))
         .routes(authenticated!(openapi::openapi))

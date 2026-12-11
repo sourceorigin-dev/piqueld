@@ -2517,7 +2517,8 @@ export interface paths {
         };
         /**
          * Gets the daemon's GitHub connection.
-         * @description The connected GitHub App, without its private key or webhook secret.
+         * @description Needs `system:read` or `settings:manage`. Returns the connected GitHub App,
+         *     without its private key or webhook secret.
          */
         get: operations["github"];
         put?: never;
