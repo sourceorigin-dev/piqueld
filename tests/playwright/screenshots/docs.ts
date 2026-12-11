@@ -385,7 +385,22 @@ async function freeze(page: Page): Promise<string[]> {
 
 /** The "Create your account" page of setup `link`, filled in for alice. */
 export async function accountForm(page: Page, link: string) {
-  await fillRegistration(page, link, 'alice', { display: 'Alice', passkey: 'Laptop' });
+  const fixedOrigin = async (route: Route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    if (json?.data?.addresses && typeof json.data.addresses.public_url === 'string') {
+      json.data.addresses.public_url = 'http://localhost:7845';
+    }
+    await route.fulfill({ response, json });
+  };
+  await page.route('**/api/v1/setup/session', fixedOrigin);
+  await page.route('**/api/v1/setup', fixedOrigin);
+  try {
+    await fillRegistration(page, link, 'alice', { display: 'Alice', passkey: 'Laptop' });
+  } finally {
+    await page.unroute('**/api/v1/setup/session', fixedOrigin);
+    await page.unroute('**/api/v1/setup', fixedOrigin);
+  }
 }
 
 /** The `index`th TOML block of `guide`, a page under docs/, after its

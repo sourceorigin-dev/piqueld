@@ -8,7 +8,7 @@ use super::ui::{
 };
 use super::{BestEffort, ClientErrorExt, UserError as _, reload};
 use crate::application::{Tab, named_tab};
-use crate::auth::{DeviceRequestLabels, Invite, SignInPage, TokenForm};
+use crate::auth::{DeviceRequestLabels, Invite, OnboardingStep, SignInPage, TokenForm};
 use leptos::ev;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -23,6 +23,7 @@ use piqueld_client::{
         PasskeyView, Principal, RegistrationStart, Session, User,
         oauth::{AuthorizationParams, OAuthApproval, OAuthClientView},
     },
+    setup::SetupStatus,
 };
 use wasm_bindgen::prelude::*;
 
@@ -108,7 +109,7 @@ async fn complete(ceremony: Ceremony, registration: bool) -> Result<CeremonyFini
 /// its finish, if the confirmation lapsed while the authenticator was busy.
 /// That finish consumed its challenge, so it is never sent again: once
 /// confirmed, the whole ceremony runs again.
-async fn register(input: RegistrationStart) -> Result<(), ActionError> {
+pub(super) async fn register(input: RegistrationStart) -> Result<(), ActionError> {
     let client = Client::browser();
     let (client, input) = (&client, &input);
     confirmed(|| async move {
@@ -216,25 +217,39 @@ impl StepUp {
 }
 
 /// Performs a full page navigation to `path`.
-fn navigate(path: &str) {
+pub(super) fn navigate(path: &str) {
     if let Some(window) = web_sys::window() {
         window.location().set_href(path).best_effort();
     }
 }
 
 impl Invite {
-    /// Reads an invitation, enrollment, or host operator sign-in secret once and
-    /// removes it from the address bar and session history, so it is not left
-    /// behind if the page is abandoned.
-    fn take() -> Option<Self> {
-        let window = web_sys::window()?;
-        let invite = Self::parse(&window.location().hash().ok()?)?;
-        if let (Ok(history), Ok(path)) = (window.history(), window.location().pathname()) {
+    /// Reads an invitation, enrollment, or host operator sign-in secret once,
+    /// notes whether `?step=account` was present (after an onboarding restart),
+    /// and removes both from the address bar and session history.
+    fn take() -> (Option<Self>, bool) {
+        let Some(window) = web_sys::window() else {
+            return (None, false);
+        };
+        let step_account = window
+            .location()
+            .search()
+            .ok()
+            .and_then(|search| OnboardingStep::from_query(&search))
+            == Some(OnboardingStep::Account);
+        let invite = window
+            .location()
+            .hash()
+            .ok()
+            .and_then(|hash| Self::parse(&hash));
+        if (invite.is_some() || step_account)
+            && let (Ok(history), Ok(path)) = (window.history(), window.location().pathname())
+        {
             history
                 .replace_state_with_url(&JsValue::NULL, "", Some(&path))
                 .best_effort();
         }
-        Some(invite)
+        (invite, step_account)
     }
 }
 
@@ -382,6 +397,10 @@ struct AuthState {
     expired: RwSignal<bool>,
     /// The invitation or enrollment link the page was opened with, if any.
     invitation: StoredValue<Option<Invite>>,
+    /// Active first-run onboarding state when a setup session is open.
+    setup: RwSignal<Option<SetupStatus>>,
+    /// Whether onboarding should open directly on account creation.
+    start_at_account: bool,
 }
 
 impl AuthState {
@@ -442,6 +461,17 @@ impl AuthState {
             }
             .into_any();
         }
+        if let Some(setup) = self.setup.get()
+            && !self.initialized.get()
+        {
+            return view! {
+                <super::onboarding::Onboarding
+                    initial={setup}
+                    start_at_account={self.start_at_account}
+                />
+            }
+            .into_any();
+        }
         view! {
             <SignIn
                 initialized={self.initialized.get()}
@@ -478,7 +508,7 @@ pub(super) fn account_session() -> Signal<bool> {
 }
 
 /// The piqueld logo heading authentication cards.
-fn brand() -> AnyView {
+pub(super) fn brand() -> AnyView {
     view! { <div class="auth-brand">{logo()}</div> }.into_any()
 }
 
@@ -486,13 +516,16 @@ fn brand() -> AnyView {
 /// Only the route view changes when a browser session is established.
 #[component]
 pub(super) fn Gate() -> impl IntoView {
+    let (invitation, start_at_account) = Invite::take();
     let state = AuthState {
         loaded: RwSignal::new(false),
         initialized: RwSignal::new(false),
         current: RwSignal::new(None::<Session>),
         error: RwSignal::new(String::new()),
         expired: RwSignal::new(false),
-        invitation: StoredValue::new(Invite::take()),
+        invitation: StoredValue::new(invitation),
+        setup: RwSignal::new(None),
+        start_at_account,
     };
     provide_context(state);
     let step_up = StepUp {
@@ -514,10 +547,28 @@ pub(super) fn Gate() -> impl IntoView {
         match client.auth_status().await {
             Ok(status) => {
                 state.initialized.set(status.initialized);
-                match client.auth_me().await {
-                    Ok(session) => state.current.set(Some(session)),
-                    Err(error) if error.unauthorized() => {}
-                    Err(e) => state.error.set(e.to_string()),
+                if !status.initialized {
+                    match state.invitation.get_value() {
+                        Some(Invite::Account(secret)) => {
+                            match client.setup_start_session(&secret).await {
+                                Ok(setup) => state.setup.set(Some(setup)),
+                                Err(error) => state.error.set(error.to_string()),
+                            }
+                        }
+                        None => match client.setup_status().await {
+                            Ok(setup) => state.setup.set(Some(setup)),
+                            Err(error) if error.unauthorized() => {}
+                            Err(error) => state.error.set(error.to_string()),
+                        },
+                        Some(Invite::Enrollment(_) | Invite::Operator(_)) => {}
+                    }
+                }
+                if state.setup.get_untracked().is_none() && state.error.get_untracked().is_empty() {
+                    match client.auth_me().await {
+                        Ok(session) => state.current.set(Some(session)),
+                        Err(error) if error.unauthorized() => {}
+                        Err(e) => state.error.set(e.to_string()),
+                    }
                 }
             }
             Err(e) => state.error.set(e.to_string()),
