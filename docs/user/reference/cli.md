@@ -500,7 +500,11 @@ each [DNS provider](configuration.md#dns-providers) with its zones, health and
 whether it manages route records,
 and each DNS-01 certificate with its hostnames, expiry and last error.
 `piquelctl dns refresh` checks the providers' credentials and zones now instead
-of at the next hourly discovery, then prints the same DNS lines. `status` also
+of at the next hourly discovery, then prints the same DNS lines.
+`piquelctl dns provider list`, `set` and `delete` manage the DNS provider
+accounts piqueld stores, with `settings:manage` to change them; the
+[Cloudflare](../networking/cloudflare.md#set-it-up) and
+[OVH](../networking/ovh.md#set-it-up) guides show `set`. `status` also
 reports how many images this installation built that
 [image cleanup](daemon-settings.md#images-section) kept, and the total
 size of those it removed since the daemon started. With a
@@ -557,6 +561,9 @@ written to stderr, so stdout remains valid JSON.
 | `volume delete` | `{ "deleted": string }` |
 | `doctor` | `{ "connection": { "endpoint": string, "endpoint_source": string, "credential": string }, "checks": [SystemCheck] or null }`; `checks` is null when the daemon could not be asked |
 | `dns refresh` | `DnsStatus` |
+| `dns provider list` | `DnsProviders` |
+| `dns provider set` | `DnsProviderAccount` |
+| `dns provider delete` | `{ "deleted": string }` |
 | `builder check` | `BuilderCheck` |
 | `login` | `User` |
 | `whoami` | `Session` |

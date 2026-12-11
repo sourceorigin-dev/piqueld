@@ -1,13 +1,14 @@
 //! Control-plane status, configuration, and readiness.
 pub use piqueld_core::api::{
     BuilderCheck, BuilderStatus, BuiltOn, CertificateStatus, CheckStatus, DatabaseBackup,
-    DependencyStatus, DnsCredentials, DnsProviderAccount, DnsProviderKind, DnsProviderRequest,
-    DnsProviderStatus, DnsProviders, DnsRecordState, DnsRecords, DnsStatus, HostConfiguration,
-    ImageStatus, IngressStatus, InstallMethod, InstalledBuild, PrivateIngressStatus, Pruning,
-    PublicIngressStatus, ReadinessStatus, RegistryImageStatus, RestoreBackupRequest, RouteState,
-    RouteStatus, Setting, SettingChange, SettingKind, SettingSource, SnapshotLimits, SystemCheck,
-    SystemCheckId, SystemChecks, SystemStatus, TailnetStatus, TelemetryDestinationStatus,
-    TelemetryReceiver, TelemetryStatus, UpdateAction, UpdateRun, UpdateRunState, UpdateStatus,
+    DependencyStatus, DnsCredentials, DnsProviderAccount, DnsProviderKind, DnsProviderName,
+    DnsProviderNameError, DnsProviderRequest, DnsProviderStatus, DnsProviders, DnsRecordState,
+    DnsRecords, DnsStatus, HostConfiguration, ImageStatus, IngressStatus, InstallMethod,
+    InstalledBuild, OvhEndpoint, PrivateIngressStatus, Pruning, PublicIngressStatus,
+    ReadinessStatus, RegistryImageStatus, RestoreBackupRequest, RouteState, RouteStatus, Setting,
+    SettingChange, SettingKind, SettingSource, SnapshotLimits, SystemCheck, SystemCheckId,
+    SystemChecks, SystemStatus, TailnetStatus, TelemetryDestinationStatus, TelemetryReceiver,
+    TelemetryStatus, UpdateAction, UpdateRun, UpdateRunState, UpdateStatus,
 };
 
 use crate::{

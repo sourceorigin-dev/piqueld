@@ -448,11 +448,11 @@ pub(crate) enum Command {
     /// Shows the resolved endpoint and credential, then each daemon check as
     /// pass, warn, fail, or skip with a next step. Exits 6 when a check fails.
     Doctor,
-    /// Inspect the daemon's DNS providers.
+    /// Check the daemon's DNS providers, and store their accounts.
     Dns {
         /// The DNS operation to run.
         #[command(subcommand)]
-        command: DnsCommand,
+        command: crate::dns::DnsCommand,
     },
     /// Inspect the build machine images build on.
     Builder {
@@ -579,17 +579,6 @@ pub(crate) enum UpdateCommand {
         #[arg(long, short)]
         yes: bool,
     },
-}
-
-/// `piquelctl dns` subcommands.
-#[derive(Debug, Subcommand)]
-pub(crate) enum DnsCommand {
-    /// Check every DNS provider's credentials and zones now.
-    ///
-    /// The daemon otherwise checks them every hour. It reads credential files
-    /// only when it starts, so restart it after changing one. Needs
-    /// `system:operate`.
-    Refresh,
 }
 
 /// `piquelctl builder` subcommands.

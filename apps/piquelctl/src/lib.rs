@@ -8,6 +8,7 @@ mod auth;
 mod cli;
 mod commands;
 mod deployments;
+mod dns;
 mod editing;
 mod environments;
 mod error;

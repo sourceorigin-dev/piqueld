@@ -90,10 +90,23 @@ doesn't expire, or replace the keys before they do.
    sudo systemctl restart piqueld
    ```
 
-Instead of steps 1 to 3, you can store the keys in piqueld with
-[`PUT /api/v1/system/dns/providers/{name}`](../reference/api.md), which
-encrypts them and uses them at once, without a restart. piqueld
-ignores stored accounts while the configuration file lists any
+Instead of steps 1 to 3, you can store the keys in piqueld, which encrypts
+them and uses them at once, without a restart. On the host, or anywhere you
+have `settings:manage`, pass the endpoint and answer each prompt:
+
+```console
+$ piquelctl dns provider set ovh --ovh ovh-eu --manage-records true
+Application key (hidden):
+Application secret (hidden):
+Consumer key (hidden):
+DNS provider: ovh: ovh, manages route records (changed at 2026-12-10 09:00:00Z)
+```
+
+piqueld lists the keys' zones before storing them, and refuses keys OVH
+rejects. `--application-key-file`, `--application-secret-file` and
+`--consumer-key-file` read the keys from files instead. Over the API, the
+same request is [`PUT /api/v1/system/dns/providers/{name}`](../reference/api.md).
+piqueld ignores stored accounts while the configuration file lists any
 `[[dns.providers]]`.
 
 ## Check that it works

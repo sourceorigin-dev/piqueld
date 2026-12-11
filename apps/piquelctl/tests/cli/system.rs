@@ -264,3 +264,99 @@ fn analytics_reads_one_environment_over_a_relative_window() {
     assert_eq!(output.status.code(), Some(2));
     assert!(server.finish().is_empty());
 }
+
+/// `dns provider set --ovh` reads each key from its file without the
+/// trailing newline, and leaves `manage_records` out when
+/// `--manage-records` is omitted, so the daemon keeps the account's.
+#[test]
+fn dns_provider_set_reads_each_credential_file() {
+    let account = json!({
+        "name": "ovh", "kind": "ovh", "endpoint": "ovh-ca", "manage_records": true,
+        "created_at_ms": 1000, "updated_at_ms": 2000,
+    });
+    let stored = account.clone();
+    let server = start_server(false, 2, move |request| {
+        match (request.method.as_str(), request.path.as_str()) {
+            ("GET", "/api/v1/system/dns/providers") => {
+                Reply::json(json!({"pinned": false, "accounts": [stored.clone()]}))
+            }
+            ("PUT", "/api/v1/system/dns/providers/ovh") => {
+                assert_eq!(
+                    serde_json::from_slice::<Value>(&request.body)
+                        .expect("the request body is JSON"),
+                    json!({
+                        "credentials": {
+                            "kind": "ovh", "endpoint": "ovh-ca",
+                            "application_key": "key", "application_secret": "secret",
+                            "consumer_key": "consumer",
+                        },
+                    })
+                );
+                Reply::json(stored.clone())
+            }
+            (method, path) => panic!("unexpected request {method} {path}"),
+        }
+    });
+    let files = tempdir().expect("temporary credential directory");
+    let file = |name: &str, value: &str| {
+        let path = files.path().join(name);
+        fs::write(&path, value).expect("the credential file is written");
+        path.display().to_string()
+    };
+    let (key, secret, consumer) = (
+        file("key", "key\n"),
+        file("secret", "secret\r\n"),
+        file("consumer", "consumer"),
+    );
+    let output = run(
+        &server,
+        &[
+            "dns",
+            "provider",
+            "set",
+            "ovh",
+            "--ovh",
+            "ovh-ca",
+            "--application-key-file",
+            &key,
+            "--application-secret-file",
+            &secret,
+            "--consumer-key-file",
+            &consumer,
+        ],
+    );
+    assert_eq!(assert_json_success(&output), account);
+    let _ = server.finish();
+}
+
+/// `dns provider set` refuses while the configuration file pins the
+/// providers, before reading any credential.
+#[test]
+fn dns_provider_set_refuses_pinned_providers_before_reading_credentials() {
+    let server = start_server(false, 1, |request| {
+        match (request.method.as_str(), request.path.as_str()) {
+            ("GET", "/api/v1/system/dns/providers") => {
+                Reply::json(json!({"pinned": true, "accounts": []}))
+            }
+            (method, path) => panic!("unexpected request {method} {path}"),
+        }
+    });
+    let output = run(
+        &server,
+        &[
+            "dns",
+            "provider",
+            "set",
+            "cloudflare",
+            "--cloudflare",
+            "--api-token-file",
+            "/nonexistent/token",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(3));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("set in the configuration file"),
+        "{output:?}"
+    );
+    assert_eq!(server.finish().len(), 1);
+}

@@ -201,6 +201,37 @@ impl Console {
         }
         Ok(value)
     }
+
+    /// Reads `what`, a credential such as a token or webhook URL, as
+    /// [`read_hidden`](Self::read_hidden) does, without the trailing newline
+    /// a file usually ends with or surrounding whitespace. Refuses more than
+    /// 8 KiB before trimming, so input cut at the read limit is refused rather
+    /// than shortened, and text that isn't UTF-8.
+    pub(crate) async fn read_credential(
+        &mut self,
+        what: &'static str,
+        file: Option<PathBuf>,
+    ) -> Result<String> {
+        const LIMIT: usize = 8192;
+        let from_file = file.is_some();
+        let mut value = self.read_hidden(what, file, LIMIT as u64).await?;
+        if from_file && value.pop_if(|byte| *byte == b'\n').is_some() {
+            value.pop_if(|byte| *byte == b'\r');
+        }
+        if value.len() > LIMIT {
+            return Err(CliError::new(
+                ErrorKind::Input,
+                format!("the {what} must be at most {LIMIT} bytes"),
+            ));
+        }
+        let value = std::str::from_utf8(&value).map_err(|error| {
+            CliError::new(
+                ErrorKind::Input,
+                format!("the {what} must be UTF-8 text: {error}"),
+            )
+        })?;
+        Ok(value.trim().to_owned())
+    }
 }
 
 /// Standard input's terminal in a changed mode, e.g. raw or without echo;

@@ -79,7 +79,7 @@ Commands:
 - [`piquelctl resources`](#piquelctl-resources): Show the daemon process's resource usage, storage, retained history, and queues, measured at most every 5 seconds (requires system:read).
 - [`piquelctl settings`](#piquelctl-settings): Show and change the daemon's settings.
 - [`piquelctl doctor`](#piquelctl-doctor): Check this CLI's connection and the installation's health.
-- [`piquelctl dns`](#piquelctl-dns): Inspect the daemon's DNS providers.
+- [`piquelctl dns`](#piquelctl-dns): Check the daemon's DNS providers, and store their accounts.
 - [`piquelctl builder`](#piquelctl-builder): Inspect the build machine images build on.
 - [`piquelctl update`](#piquelctl-update): Check for, install and roll back piqueld updates.
 - [`piquelctl app`](#piquelctl-app): Create, inspect, edit and deploy applications.
@@ -891,7 +891,7 @@ piquelctl doctor [OPTIONS]
 
 ## `piquelctl dns`
 
-Inspect the daemon's DNS providers.
+Check the daemon's DNS providers, and store their accounts.
 
 ```text
 piquelctl dns [OPTIONS] <COMMAND>
@@ -900,16 +900,85 @@ piquelctl dns [OPTIONS] <COMMAND>
 Commands:
 
 - [`piquelctl dns refresh`](#piquelctl-dns-refresh): Check every DNS provider's credentials and zones now.
+- [`piquelctl dns provider`](#piquelctl-dns-provider): List, store and delete the DNS provider accounts piqueld stores.
 
 ## `piquelctl dns refresh`
 
 Check every DNS provider's credentials and zones now.
 
-The daemon otherwise checks them every hour. It reads credential files only when it starts, so restart it after changing one. Needs `system:operate`.
+The daemon otherwise checks them every hour. It reads the configuration file's credential files only when it starts, so restart it after changing one. Needs `system:operate`.
 
 ```text
 piquelctl dns refresh [OPTIONS]
 ```
+
+## `piquelctl dns provider`
+
+List, store and delete the DNS provider accounts piqueld stores.
+
+```text
+piquelctl dns provider [OPTIONS] <COMMAND>
+```
+
+Commands:
+
+- [`piquelctl dns provider list`](#piquelctl-dns-provider-list): List the stored DNS provider accounts, without their credentials.
+- [`piquelctl dns provider set`](#piquelctl-dns-provider-set): Store a DNS provider account, or change one.
+- [`piquelctl dns provider delete`](#piquelctl-dns-provider-delete): Delete a stored DNS provider account.
+
+## `piquelctl dns provider list`
+
+List the stored DNS provider accounts, without their credentials.
+
+Says so when the configuration file lists DNS providers, which piqueld uses instead. Needs `system:read` or `settings:manage`.
+
+```text
+piquelctl dns provider list [OPTIONS]
+```
+
+## `piquelctl dns provider set`
+
+Store a DNS provider account, or change one.
+
+`--cloudflare` or `--ovh` sets the account's credentials, read from the files you name or asked for on a terminal. Without either, the account keeps its credentials. piqueld checks new credentials with the provider first, and uses the account at once, without a restart. Refused while the configuration file lists DNS providers. Needs `settings:manage`.
+
+```text
+piquelctl dns provider set [OPTIONS] <NAME>
+```
+
+Arguments:
+
+- `<NAME>`: Account name, such as `cloudflare`.
+
+Options:
+
+- `--cloudflare`: Set Cloudflare credentials: an API token with Zone Read and DNS Edit.
+- `--api-token-file <PATH>`: Read the Cloudflare API token from this file.
+- `--ovh <ENDPOINT>`: Set OVH credentials, for an account in this region. Values: `ovh-eu`, `ovh-ca`, `ovh-us`.
+- `--application-key-file <PATH>`: Read the OVH application key from this file.
+- `--application-secret-file <PATH>`: Read the OVH application secret from this file.
+- `--consumer-key-file <PATH>`: Read the OVH consumer key from this file.
+- `--manage-records <BOOL>`: Whether piqueld creates, updates and deletes routes' DNS records in the account's zones.
+
+  A new account defaults to `false`, so its zones stay manual, and an existing one keeps its setting. Values: `true`, `false`.
+
+## `piquelctl dns provider delete`
+
+Delete a stored DNS provider account.
+
+piqueld stops using it at once. The DNS records it created stay in its zones. Works while the configuration file lists DNS providers, to remove the credentials stored before. Needs `settings:manage`.
+
+```text
+piquelctl dns provider delete [OPTIONS] <NAME>
+```
+
+Arguments:
+
+- `<NAME>`: Account name.
+
+Options:
+
+- `-y, --yes`: Skip the confirmation prompt.
 
 ## `piquelctl builder`
 
