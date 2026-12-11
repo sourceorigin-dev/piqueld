@@ -14,6 +14,7 @@ mod previews;
 mod promotions;
 mod queries;
 mod restores;
+mod setup;
 mod startup;
 mod startup_error;
 mod sync;
@@ -37,6 +38,7 @@ use piqueld_core::{
     api::{SecretAccess, SecretMetadata, StoredSecret},
 };
 use piqueld_store::{Store, StoreError};
+pub use startup::AddressSources;
 pub(super) use startup_error::StartupError;
 use std::sync::Arc;
 pub use webhooks::{Delivery, WEBHOOK_BODY_LIMIT, WebhookError};
@@ -111,6 +113,22 @@ pub enum ApplicationError {
     /// while shutting down.
     #[error("the tailnet change stopped before it finished")]
     TailnetChange(#[source] tokio::task::JoinError),
+    /// The chosen onboarding dashboard address is not ready yet.
+    #[error("{0}")]
+    SetupAddressNotReady(&'static str),
+    /// The daemon is already restarting to apply a chosen address.
+    #[error("piqueld is already restarting to apply the new addresses")]
+    SetupRestarting,
+    /// The chosen MCP hostname is another of the installation's hostnames.
+    #[error(transparent)]
+    McpHostnameConflict(piqueld_config::ConfigError),
+    /// The task applying a setup change panicked, or the daemon stopped it
+    /// while shutting down.
+    #[error("the setup change stopped before it finished")]
+    SetupChange(#[source] tokio::task::JoinError),
+    /// Authentication or setup-link failure while applying a setup change.
+    #[error(transparent)]
+    Auth(#[from] crate::auth::AuthError),
     /// The updater's request or run file, `path`, couldn't be written.
     #[error("couldn't ask the updater: write {}", path.display())]
     UpdateFile {
@@ -195,9 +213,14 @@ pub struct ApplicationService {
     /// The website's origin, `auth.public_url`, which notifications link to.
     public_url: String,
     /// Where `auth.public_url` and `ingress.mcp_hostname` come from.
-    address_sources: startup::AddressSources,
+    address_sources: AddressSources,
     /// Set when the daemon shuts down so its service manager restarts it.
     restart_requested: Arc<std::sync::atomic::AtomicBool>,
+    /// Latches `true` once the first account exists so `/health` and dashboard
+    /// headers never touch SQLite after setup closes.
+    auth_initialized: Arc<std::sync::atomic::AtomicBool>,
+    /// Serializes onboarding address changes so only one restart runs.
+    setup_address_applying: Arc<tokio::sync::Mutex<()>>,
     /// Checks for newer builds on the release channel.
     updates: Arc<updates::Updates>,
 }
@@ -209,6 +232,9 @@ struct Configuration {
     view: piqueld_core::api::HostConfiguration,
     /// What installation checks inspect.
     checks: checks::CheckSettings,
+    /// The effective configuration, which a chosen address is checked
+    /// against.
+    daemon: piqueld_config::DaemonConfig,
 }
 
 /// Audit records allowed to wait for the writer at once.
@@ -274,8 +300,10 @@ impl ApplicationService {
             notifier: notification_worker::Notifier::new()
                 .map_err(StartupError::NotificationClient)?,
             public_url: String::new(),
-            address_sources: startup::AddressSources::default(),
+            address_sources: AddressSources::default(),
             restart_requested: Arc::default(),
+            auth_initialized: Arc::default(),
+            setup_address_applying: Arc::default(),
             updates: Arc::new(updates::Updates::new().map_err(StartupError::UpdateClient)?),
         })
     }
@@ -296,7 +324,7 @@ impl ApplicationService {
 
     /// Records where `auth.public_url` and `ingress.mcp_hostname` come from.
     #[must_use]
-    pub(crate) const fn with_address_sources(mut self, sources: startup::AddressSources) -> Self {
+    pub const fn with_address_sources(mut self, sources: AddressSources) -> Self {
         self.address_sources = sources;
         self
     }
@@ -439,6 +467,7 @@ impl ApplicationService {
         self.configuration = Some(Arc::new(Configuration {
             view: config.view(),
             checks: checks::CheckSettings::from(config),
+            daemon: config.clone(),
         }));
         self.updates = Arc::new(self.updates.configured(config));
         self.dns_pinned = !config.dns.providers.is_empty();

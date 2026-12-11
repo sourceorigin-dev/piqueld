@@ -70,8 +70,9 @@ grants (`Grants::intersection`), so demoting an account demotes its tokens.
 Routes with an application `{id}` check the permission on it; routes without
 one (analytics, operations) need the permission on some application and
 narrow their results to `Grants::app_scope`. The OpenAPI document names each
-operation's requirement in its `x-piqueld-access` extension: `public`,
-`authenticated`, or one permission. `authenticated` operations check
+operation's requirement in its `x-piqueld-access` extension: `public`, `setup`
+(first-run onboarding routes, accepting only a setup session cookie or the host
+operator while no account exists), `authenticated`, or one permission. `authenticated` operations check
 permissions in their handlers: apply and plan, events and the event stream,
 diagnostics, notification destinations, the DNS provider listing
 (`GET /api/v1/system/dns/providers`, `system:read` or `settings:manage`), the

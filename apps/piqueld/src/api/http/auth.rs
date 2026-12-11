@@ -22,6 +22,11 @@ use std::{collections::HashMap, net::SocketAddr, sync::Arc};
 use utoipa::openapi::OpenApi;
 use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouter};
 
+/// Marks a request authenticated by a live first-run onboarding setup cookie.
+/// Never carries an [`Identity`], so it cannot reach normal authenticated routes.
+#[derive(Clone, Copy)]
+pub(super) struct SetupSession;
+
 /// Authentication boundary that every API router requires and applies itself.
 /// Daemon listeners use the passkey [`Auth`] service; tests may supply a fake.
 pub trait Authenticator: Clone + Send + Sync + 'static {
@@ -325,6 +330,7 @@ impl Auth {
             .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
             .map(|(_, token)| token);
         let session = self.request_cookie(request.headers(), AuthCookie::Session);
+        let setup = self.request_cookie(request.headers(), AuthCookie::Setup);
         let secret = bearer.or(session);
         let operator = (authorization.is_none() && !request.headers().contains_key(header::COOKIE))
             .then(|| super::UnixPeer::host_operator(request.extensions()))
@@ -335,7 +341,7 @@ impl Auth {
             .cross_site(
                 (request.method(), request.headers(), ceremony),
                 bearer,
-                session,
+                session.or(setup),
             )
             .await
         {
@@ -366,6 +372,14 @@ impl Auth {
                 Err(error) => return ApiError::from(error).into_response(),
             }
         }
+        let setup = setup.filter(|_| identity.is_none() && authorization.is_none());
+        let setup_session = match setup {
+            Some(setup) => match self.authenticate_setup(setup).await {
+                Ok(valid) => valid,
+                Err(error) => return ApiError::from(error).into_response(),
+            },
+            None => false,
+        };
         let source = TailnetSource::of(request.extensions());
         let fresh = match &identity {
             Some(resolved) => FreshTailnet::check(resolved, source.as_ref()).await,
@@ -391,6 +405,8 @@ impl Auth {
         }
         if let Some(identity) = &identity {
             request.extensions_mut().insert(identity.clone());
+        } else if setup_session {
+            request.extensions_mut().insert(SetupSession);
         }
         let mut response = next.run(request).await;
         if let Some(identity) = identity {
@@ -575,7 +591,7 @@ impl Auth {
     clippy::expect_used,
     reason = "Cookie names and attributes are ASCII and a `Secret` is base64url, so the header always parses."
 )]
-fn set_cookie(
+pub(super) fn set_cookie(
     response: &mut Response,
     auth: &Auth,
     cookie: AuthCookie,
@@ -732,6 +748,7 @@ pub(super) async fn me(Extension(identity): Extension<Identity>) -> Json<Session
 pub(super) async fn register_start(
     Extension(auth): Extension<Auth>,
     identity: Option<Extension<Identity>>,
+    setup: Option<Extension<SetupSession>>,
     ApiJson(input): ApiJson<RegistrationStart>,
 ) -> Result<Response, ApiError> {
     let binding = Secret::generate()?;
@@ -740,6 +757,7 @@ pub(super) async fn register_start(
             input,
             binding.as_str(),
             identity.as_ref().map(|Extension(identity)| identity),
+            setup.is_some(),
         )
         .await?;
     Ok(auth.challenge_response(ceremony, &binding))
@@ -755,6 +773,7 @@ pub(super) async fn register_start(
 pub(super) async fn register_finish(
     Extension(auth): Extension<Auth>,
     identity: Option<Extension<Identity>>,
+    setup: Option<Extension<SetupSession>>,
     audited: Audited,
     headers: HeaderMap,
     ApiJson(input): ApiJson<CeremonyFinish>,
@@ -764,7 +783,11 @@ pub(super) async fn register_finish(
     let (user, token) = auth
         .registration_finish(input, binding, caller, audited.request())
         .await?;
-    Ok(auth.session_response(user, token))
+    let mut response = auth.session_response(user, token);
+    if setup.is_some() {
+        set_cookie(&mut response, &auth, AuthCookie::Setup, None, 0);
+    }
+    Ok(response)
 }
 /// Starts a passkey sign-in.
 ///
@@ -941,7 +964,7 @@ fn limit_body<S: Clone + Send + Sync + 'static>(
 }
 /// Registers sign-in and passkey ceremony `routes` with the
 /// [`SIGN_IN_LIMIT_BYTES`] body limit.
-fn sign_in_route<S: Clone + Send + Sync + 'static>(
+pub(super) fn sign_in_route<S: Clone + Send + Sync + 'static>(
     routes: UtoipaMethodRouter<S>,
 ) -> UtoipaMethodRouter<S> {
     limit_body(routes, SIGN_IN_LIMIT_BYTES)
@@ -1047,6 +1070,7 @@ mod tests {
                     "POST /api/v1/auth/login/start",
                     "POST /api/v1/auth/reauthenticate/start",
                     "POST /api/v1/auth/register/start",
+                    "POST /api/v1/setup/session",
                 ]
                 .map(String::from)
             )
@@ -1060,6 +1084,7 @@ mod tests {
                     "POST /api/v1/auth/login/start",
                     "POST /api/v1/auth/register/finish",
                     "POST /api/v1/auth/register/start",
+                    "POST /api/v1/setup/session",
                 ]
                 .map(String::from)
             )

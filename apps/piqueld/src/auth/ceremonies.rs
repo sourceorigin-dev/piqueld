@@ -121,6 +121,7 @@ impl Auth {
         input: RegistrationStart,
         binding: &str,
         caller: Option<&Identity>,
+        setup_session: bool,
     ) -> Result<Ceremony> {
         Self::validate_passkey_name(&input.passkey_name)?;
         let (user, invitation) = match (input.user_id, input.invitation) {
@@ -128,6 +129,23 @@ impl Auth {
                 return Err(AuthError::Invalid(
                     "registration takes either a link or a signed-in account, not both",
                 ));
+            }
+            (None, None) if setup_session => {
+                let Some(hash) = self.0.store.setup_secret_hash().await? else {
+                    return Err(AuthError::SetupCompleted);
+                };
+                Self::validate_profile(&input.username, &input.display_name)?;
+                if self.0.store.username_taken(&input.username).await? {
+                    return Err(piqueld_store::StoreError::AlreadyExists.into());
+                }
+                (
+                    User {
+                        id: Self::id(),
+                        username: input.username,
+                        display_name: input.display_name,
+                    },
+                    Some(hash),
+                )
             }
             (None, None) => {
                 return Err(AuthError::Invalid(
@@ -256,6 +274,10 @@ impl Auth {
             } else {
                 AuthError::Unauthorized
             });
+        }
+        if redeemed && self.0.store.auth_initialized().await? {
+            self.clear_setup_sessions();
+            *self.0.setup_link.lock().await = None;
         }
         tracing::info!(
             user_id = %user.id,

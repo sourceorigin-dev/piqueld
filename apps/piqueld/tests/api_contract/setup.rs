@@ -1,0 +1,544 @@
+//! First-run onboarding sessions: isolation from normal endpoints, CSRF checks,
+//! address selection with setup-link rotation and restart, and automatic
+//! expiry once the first account exists.
+use super::*;
+use piqueld::api::AddressSources;
+use piqueld::auth::Auth;
+use piqueld::tailnet::TailnetControl;
+use piqueld_config::DaemonConfig;
+use piqueld_core::api::{SettingSource, TailnetStatus};
+use piqueld_core::manifest::Hostname;
+use piqueld_core::tailnet::BackendState;
+use serde_json::json;
+
+/// Origin used by the onboarding router fixtures.
+const SETUP_ORIGIN: &str = "http://localhost:7845";
+
+/// Addresses the configuration file sets.
+const CONFIGURED: AddressSources = AddressSources {
+    public_url: SettingSource::Configured,
+    mcp_hostname: SettingSource::Configured,
+};
+
+/// Builds an uninitialized daemon router backed by real passkey [`Auth`] with
+/// a prepared `setup-link` file, returning the router, service state, setup
+/// secret, and `setup-link` path.
+async fn onboarding_fixture(
+    temp: &TempDir,
+    tailnet: TailnetControl,
+    sources: AddressSources,
+) -> (axum::Router, ApiState, String, PathBuf) {
+    let store = open_store(temp).await;
+    let runtime = Arc::new(FakeRuntime::new(&store));
+    let state = api_state(temp, Arc::clone(&store), runtime)
+        .await
+        .with_public_url(SETUP_ORIGIN)
+        .with_configuration(&DaemonConfig::validated_default().expect("default config"))
+        .with_address_sources(sources)
+        .with_tailnet(tailnet);
+    let auth = Auth::new(&store, SETUP_ORIGIN).expect("auth builds");
+    let link_path = temp.path().join("setup-link");
+    auth.prepare_setup(&link_path)
+        .await
+        .expect("setup link prepares");
+    let link = std::fs::read_to_string(&link_path).expect("setup-link reads");
+    let secret = link
+        .trim()
+        .split_once("#invite=")
+        .expect("setup link carries #invite=")
+        .1
+        .to_owned();
+    let router = state
+        .clone()
+        .web_router(UiAssets::Embedded(TEST_BUNDLE), auth);
+    (router, state, secret, link_path)
+}
+
+/// Extracts the `name=value` cookie pair from `Set-Cookie` headers starting
+/// with `prefix`.
+fn cookie_pair(response: &Received, prefix: &str) -> Option<String> {
+    response
+        .headers
+        .get_all(http::header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .find_map(|header| {
+            let pair = header.split(';').next()?.trim();
+            pair.starts_with(prefix).then(|| pair.to_owned())
+        })
+}
+
+/// Sends a JSON request carrying `cookie` and optional `origin` to `router`.
+async fn send_json(
+    router: &axum::Router,
+    method: Method,
+    uri: &str,
+    cookie: Option<&str>,
+    origin: Option<&str>,
+    body: serde_json::Value,
+) -> Received {
+    let mut builder = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("host", "localhost:7845");
+    if let Some(cookie) = cookie {
+        builder = builder.header("cookie", cookie);
+    }
+    if let Some(origin) = origin {
+        builder = builder.header("origin", origin);
+    }
+    let request = if body.is_null() {
+        builder.body(Body::empty()).expect("request builds")
+    } else {
+        builder
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .expect("request builds")
+    };
+    router.send(request).await
+}
+
+/// Sends `GET /api/v1/setup` with optional `cookie`.
+async fn get_setup(router: &axum::Router, cookie: Option<&str>) -> Received {
+    send_json(
+        router,
+        Method::GET,
+        "/api/v1/setup",
+        cookie,
+        None,
+        json!(null),
+    )
+    .await
+}
+
+/// Redeems `secret` on `router` and returns the issued `piqueld_setup_*` cookie.
+async fn start_setup_cookie(router: &axum::Router, secret: &str) -> (Received, String) {
+    let started = send_json(
+        router,
+        Method::POST,
+        "/api/v1/setup/session",
+        None,
+        Some(SETUP_ORIGIN),
+        json!({ "secret": secret }),
+    )
+    .await;
+    assert_eq!(started.status, StatusCode::OK, "{}", started.text());
+    let cookie = cookie_pair(&started, "piqueld_setup_7845=").expect("setup cookie set");
+    (started, cookie)
+}
+
+/// A setup session is limited to setup endpoints + first-account registration,
+/// requires same-origin on mutations, and ends as soon as the first account
+/// exists.
+#[tokio::test]
+async fn setup_session_is_scoped_csrf_protected_and_ends_after_first_account() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let (control, _supervisor) = TailnetControl::connectable();
+    let (router, _state, secret, _link_path) =
+        onboarding_fixture(&temp, control, AddressSources::default()).await;
+
+    assert_eq!(
+        get_setup(&router, None).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        send_json(
+            &router,
+            Method::POST,
+            "/api/v1/setup/session",
+            None,
+            None,
+            json!({ "secret": secret }),
+        )
+        .await
+        .status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        send_json(
+            &router,
+            Method::POST,
+            "/api/v1/setup/session",
+            None,
+            Some(SETUP_ORIGIN),
+            json!({ "secret": "wrong" }),
+        )
+        .await
+        .status,
+        StatusCode::UNAUTHORIZED
+    );
+
+    let (started, cookie) = start_setup_cookie(&router, &secret).await;
+    let addresses = &started.json()["data"]["addresses"];
+    assert_eq!(addresses["public_url"], SETUP_ORIGIN);
+    assert_eq!(addresses["public_url_source"], "default");
+    assert_eq!(addresses["mcp_hostname_source"], "default");
+
+    for path in [
+        "/api/v1/auth/me",
+        "/api/v1/applications",
+        "/api/v1/system/tailnet",
+        "/api/v1/system/dns/providers",
+        "/api/v1/system/configuration",
+    ] {
+        let refused = send_json(&router, Method::GET, path, Some(&cookie), None, json!(null)).await;
+        assert_eq!(refused.status, StatusCode::UNAUTHORIZED, "{path}");
+    }
+
+    let csrf = send_json(
+        &router,
+        Method::PUT,
+        "/api/v1/setup/tailnet",
+        Some(&cookie),
+        None,
+        json!({ "hostname": "piqueld" }),
+    )
+    .await;
+    csrf.assert_error(StatusCode::FORBIDDEN, "origin_mismatch");
+
+    let connected = send_json(
+        &router,
+        Method::PUT,
+        "/api/v1/setup/tailnet",
+        Some(&cookie),
+        Some(SETUP_ORIGIN),
+        json!({ "hostname": "piqueld" }),
+    )
+    .await;
+    assert_eq!(connected.status, StatusCode::OK, "{}", connected.text());
+    assert_eq!(connected.json()["data"]["enabled"], true);
+
+    let ceremony = send_json(
+        &router,
+        Method::POST,
+        "/api/v1/auth/register/start",
+        Some(&cookie),
+        Some(SETUP_ORIGIN),
+        json!({ "username": "alice", "display_name": "Alice", "passkey_name": "Laptop" }),
+    )
+    .await;
+    assert_eq!(ceremony.status, StatusCode::OK, "{}", ceremony.text());
+
+    execute(
+        &database(&temp),
+        "UPDATE auth_setup SET initialized=1 WHERE singleton=1",
+    )
+    .await;
+    assert_eq!(
+        get_setup(&router, Some(&cookie)).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    send_json(
+        &router,
+        Method::POST,
+        "/api/v1/setup/session",
+        None,
+        Some(SETUP_ORIGIN),
+        json!({ "secret": secret }),
+    )
+    .await
+    .assert_error(StatusCode::CONFLICT, "setup_completed");
+}
+
+/// Choosing the tailnet address checks readiness, saves the new URL, rotates
+/// the setup link for the new origin, clears setup sessions, and requests a
+/// daemon restart.
+#[tokio::test]
+async fn choosing_tailnet_address_saves_url_rotates_setup_link_and_requests_restart() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let (tx, rx) = tokio::sync::watch::channel(TailnetStatus {
+        enabled: true,
+        source: SettingSource::Changed,
+        healthy: false,
+        state: BackendState::NeedsLogin,
+        ..TailnetStatus::default()
+    });
+    let (router, state, secret, link_path) =
+        onboarding_fixture(&temp, TailnetControl::pinned(rx), AddressSources::default()).await;
+    let (_, cookie) = start_setup_cookie(&router, &secret).await;
+
+    let current = send_json(
+        &router,
+        Method::POST,
+        "/api/v1/setup/address",
+        Some(&cookie),
+        Some(SETUP_ORIGIN),
+        json!({ "address": { "kind": "current" } }),
+    )
+    .await;
+    assert_eq!(current.status, StatusCode::OK);
+    assert_eq!(current.json()["data"]["restart"], false);
+    assert!(!state.restart_requested());
+
+    let not_ready = send_json(
+        &router,
+        Method::POST,
+        "/api/v1/setup/address",
+        Some(&cookie),
+        Some(SETUP_ORIGIN),
+        json!({ "address": { "kind": "tailnet" } }),
+    )
+    .await;
+    not_ready.assert_error(StatusCode::CONFLICT, "setup_address_not_ready");
+
+    tx.send_replace(TailnetStatus {
+        enabled: true,
+        source: SettingSource::Changed,
+        healthy: true,
+        state: BackendState::Running,
+        dns_name: Some("piqueld.tail.ts.net.".into()),
+        url: Some("https://piqueld.tail.ts.net".into()),
+        ..TailnetStatus::default()
+    });
+    let colliding = send_json(
+        &router,
+        Method::POST,
+        "/api/v1/setup/address",
+        Some(&cookie),
+        Some(SETUP_ORIGIN),
+        json!({ "address": { "kind": "tailnet" }, "mcp_hostname": "piqueld.tail.ts.net" }),
+    )
+    .await;
+    colliding.assert_error(StatusCode::CONFLICT, "hostname_conflict");
+    let switched = send_json(
+        &router,
+        Method::POST,
+        "/api/v1/setup/address",
+        Some(&cookie),
+        Some(SETUP_ORIGIN),
+        json!({ "address": { "kind": "tailnet" }, "mcp_hostname": "mcp.example.com" }),
+    )
+    .await;
+    assert_eq!(switched.status, StatusCode::OK, "{}", switched.text());
+    let data = &switched.json()["data"];
+    assert_eq!(data["url"], "https://piqueld.tail.ts.net");
+    assert_eq!(data["restart"], true);
+    let onboarding_url = data["onboarding_url"]
+        .as_str()
+        .expect("fresh onboarding URL returned");
+    assert!(onboarding_url.starts_with("https://piqueld.tail.ts.net/dashboard/auth#invite="));
+    assert_ne!(
+        onboarding_url.split_once("#invite=").map(|(_, s)| s),
+        Some(secret.as_str())
+    );
+    assert_eq!(
+        std::fs::read_to_string(&link_path)
+            .expect("setup-link")
+            .trim(),
+        onboarding_url
+    );
+    assert!(state.restart_requested());
+    assert_eq!(
+        open_store(&temp).await.addresses().await.expect("read"),
+        piqueld_store::Addresses {
+            public_url: Some("https://piqueld.tail.ts.net".into()),
+            mcp_hostname: Some(Hostname::parse("mcp.example.com").expect("hostname")),
+        }
+    );
+    assert_eq!(
+        get_setup(&router, Some(&cookie)).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+/// When the configuration file pins `auth.public_url` and
+/// `ingress.mcp_hostname`, changing either is refused with 409
+/// `integration_pinned`.
+#[tokio::test]
+async fn pinned_addresses_refuse_changes() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let (_tx, rx) = tokio::sync::watch::channel(TailnetStatus {
+        enabled: true,
+        source: SettingSource::Configured,
+        healthy: true,
+        state: BackendState::Running,
+        dns_name: Some("piqueld.tail.ts.net.".into()),
+        url: Some("https://piqueld.tail.ts.net".into()),
+        ..TailnetStatus::default()
+    });
+    let (router, _state, secret, _) =
+        onboarding_fixture(&temp, TailnetControl::pinned(rx), CONFIGURED).await;
+    let (_, cookie) = start_setup_cookie(&router, &secret).await;
+    for request in [
+        json!({ "address": { "kind": "tailnet" } }),
+        json!({ "address": { "kind": "current" }, "mcp_hostname": "mcp.example.com" }),
+    ] {
+        let pinned = send_json(
+            &router,
+            Method::POST,
+            "/api/v1/setup/address",
+            Some(&cookie),
+            Some(SETUP_ORIGIN),
+            request,
+        )
+        .await;
+        pinned.assert_error(StatusCode::CONFLICT, "integration_pinned");
+    }
+}
+
+/// An invalid `Authorization: Bearer` header keeps its precedence and must
+/// neither bypass the missing-`Origin` CSRF check nor fall back to
+/// `AuthCookie::Setup`, while a stale `piqueld_session_*` cookie from a
+/// previous installation on the same origin is cleared by `start_session` and
+/// never breaks a live setup session.
+#[tokio::test]
+async fn bearer_header_does_not_fall_back_to_setup_cookie_or_bypass_csrf() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let (router, _state, secret, _) = onboarding_fixture(
+        &temp,
+        TailnetControl::pinned(tokio::sync::watch::channel(TailnetStatus::default()).1),
+        AddressSources::default(),
+    )
+    .await;
+    let (started, cookie) = start_setup_cookie(&router, &secret).await;
+    assert_eq!(
+        cookie_pair(&started, "piqueld_session_7845=").as_deref(),
+        Some("piqueld_session_7845="),
+        "start_session clears any stale session cookie"
+    );
+
+    let stale_jar = format!("piqueld_session_7845=stale-previous-install; {cookie}");
+    assert_eq!(
+        get_setup(&router, Some(&stale_jar)).await.status,
+        StatusCode::OK
+    );
+    let register = send_json(
+        &router,
+        Method::POST,
+        "/api/v1/auth/register/start",
+        Some(&stale_jar),
+        Some(SETUP_ORIGIN),
+        json!({ "username": "alice", "display_name": "Alice", "passkey_name": "Laptop" }),
+    )
+    .await;
+    assert_eq!(register.status, StatusCode::OK, "{}", register.text());
+
+    let response = router
+        .send(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/setup/address")
+                .header("host", "localhost:7845")
+                .header("cookie", &cookie)
+                .header("authorization", "Bearer bogus")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"address":{"kind":"current"}}"#))
+                .expect("request"),
+        )
+        .await;
+    assert_eq!(response.status, StatusCode::UNAUTHORIZED);
+}
+
+/// If writing the rotated `setup-link` file fails, `apply_setup_address` must
+/// leave SQLite (`public_url` and `auth_setup.secret_hash`) untouched so the
+/// existing setup secret keeps working and no split-brain URL is committed.
+#[tokio::test]
+async fn setup_link_write_failure_does_not_commit_public_url_or_rotate_secret() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let (_tx, rx) = tokio::sync::watch::channel(TailnetStatus {
+        enabled: true,
+        source: SettingSource::Changed,
+        healthy: true,
+        state: BackendState::Running,
+        dns_name: Some("piqueld.tail.ts.net.".into()),
+        url: Some("https://piqueld.tail.ts.net".into()),
+        ..TailnetStatus::default()
+    });
+    let (router, state, secret, link_path) =
+        onboarding_fixture(&temp, TailnetControl::pinned(rx), AddressSources::default()).await;
+    let (_, cookie) = start_setup_cookie(&router, &secret).await;
+
+    std::fs::remove_file(&link_path).expect("remove setup-link file");
+    std::fs::create_dir(&link_path).expect("replace setup-link with directory");
+
+    let failed = send_json(
+        &router,
+        Method::POST,
+        "/api/v1/setup/address",
+        Some(&cookie),
+        Some(SETUP_ORIGIN),
+        json!({ "address": { "kind": "tailnet" } }),
+    )
+    .await;
+    assert_eq!(failed.status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(!state.restart_requested());
+    assert_eq!(
+        open_store(&temp).await.addresses().await.expect("read"),
+        piqueld_store::Addresses::default()
+    );
+
+    let (restarted_session, _) = start_setup_cookie(&router, &secret).await;
+    assert_eq!(restarted_session.status, StatusCode::OK);
+}
+
+/// While setup is open, the dashboard CSP permits probing the newly chosen
+/// origin and `/health` permits cross-origin reads; both tighten immediately
+/// once the first account exists.
+#[tokio::test]
+async fn onboarding_csp_and_health_cors_tighten_once_initialized() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let (router, _state, _secret, _) = onboarding_fixture(
+        &temp,
+        TailnetControl::pinned(tokio::sync::watch::channel(TailnetStatus::default()).1),
+        AddressSources::default(),
+    )
+    .await;
+
+    let shell = router
+        .send(
+            Request::builder()
+                .uri("/dashboard/auth")
+                .header("host", "localhost:7845")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await;
+    assert_eq!(shell.status, StatusCode::OK);
+    let open_csp = shell.header("content-security-policy").expect("CSP header");
+    assert!(
+        open_csp.contains("connect-src 'self' https: http://localhost:*;"),
+        "{open_csp}"
+    );
+    let open_health = router
+        .send(
+            Request::builder()
+                .uri("/health")
+                .header("host", "localhost:7845")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await;
+    assert_eq!(open_health.status, StatusCode::OK);
+    assert_eq!(open_health.header("access-control-allow-origin"), Some("*"));
+
+    execute(
+        &database(&temp),
+        "UPDATE auth_setup SET initialized=1 WHERE singleton=1",
+    )
+    .await;
+
+    let closed_shell = router
+        .send(
+            Request::builder()
+                .uri("/dashboard/auth")
+                .header("host", "localhost:7845")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await;
+    let closed_csp = closed_shell
+        .header("content-security-policy")
+        .expect("CSP header");
+    assert!(closed_csp.contains("connect-src 'self';"), "{closed_csp}");
+    let closed_health = router
+        .send(
+            Request::builder()
+                .uri("/health")
+                .header("host", "localhost:7845")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await;
+    assert_eq!(closed_health.status, StatusCode::OK);
+    assert_eq!(closed_health.header("access-control-allow-origin"), None);
+}

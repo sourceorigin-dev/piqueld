@@ -687,74 +687,75 @@ impl From<ApplicationError> for ApiError {
     /// Maps application service failures, delegating storage and runtime
     /// errors to their dedicated conversions.
     fn from(error: ApplicationError) -> Self {
+        use ApplicationError as E;
+        let bad = |code, message: &str| Self::new(StatusCode::BAD_REQUEST, code, message);
+        let conflict = |code, message: String| Self::new(StatusCode::CONFLICT, code, message);
+        let unavailable =
+            |code, message: &str| Self::new(StatusCode::SERVICE_UNAVAILABLE, code, message);
         match error {
-            ApplicationError::PreconditionRequired => Self::new(
-                StatusCode::BAD_REQUEST,
+            E::PreconditionRequired => bad(
                 ApiErrorCode::PreconditionRequired,
                 "Supply the inspected revision and application identity, or explicitly set force=true",
             ),
-            ApplicationError::InvalidPagination => Self::new(
-                StatusCode::BAD_REQUEST,
+            E::InvalidPagination => bad(
                 ApiErrorCode::PaginationInvalid,
                 "pagination parameters are invalid",
             ),
-            ApplicationError::InvalidLogQuery => Self::new(
-                StatusCode::BAD_REQUEST,
+            E::InvalidLogQuery => bad(
                 ApiErrorCode::LogsQueryInvalid,
                 "Tail must be 1–1000 and time window 1–86400 seconds",
             ),
-            ApplicationError::InvalidTrafficQuery => Self::new(
-                StatusCode::BAD_REQUEST,
+            E::InvalidTrafficQuery => bad(
                 ApiErrorCode::TrafficQueryInvalid,
                 "The window must start at or after Unix ms 0, end after it starts, and span at most 400 days",
             ),
-            ApplicationError::ServiceNotRunning => Self::new(
-                StatusCode::CONFLICT,
+            E::ServiceNotRunning => conflict(
                 ApiErrorCode::ServiceNotRunning,
-                "Service has no running task; deploy it or check its health",
+                "Service has no running task; deploy it or check its health".into(),
             ),
-            ApplicationError::ConfigurationUnavailable => Self::new(
-                StatusCode::SERVICE_UNAVAILABLE,
+            E::ConfigurationUnavailable => unavailable(
                 ApiErrorCode::ConfigurationUnavailable,
                 "Effective host configuration is unavailable",
             ),
-            ApplicationError::ManifestSerialization(error) => Self::internal(
-                &error,
-                "serialize saved manifest",
-                ApiErrorCode::ManifestSerializationFailed,
-                "Could not render saved configuration",
+            E::Busy(_) => unavailable(
+                ApiErrorCode::ServerBusy,
+                "Too many requests like this one are running; try again shortly",
             ),
-            ApplicationError::Store(error) => error.into(),
-            ApplicationError::Github(error) => error.into(),
-            ApplicationError::Runtime(error) => error.into(),
-            ApplicationError::PlanBlocked(diagnostics) => Self::new(
-                StatusCode::CONFLICT,
+            E::Store(error) => error.into(),
+            E::Github(error) => error.into(),
+            E::Runtime(error) => error.into(),
+            E::Auth(error) => error.into(),
+            E::Snapshot(error) => error.into(),
+            E::PlanBlocked(diagnostics) => conflict(
                 ApiErrorCode::PlanBlocked,
-                "runtime plan contains blocking conflicts",
+                "runtime plan contains blocking conflicts".into(),
             )
             .details(json!({"diagnostics":diagnostics})),
-            ApplicationError::RepositoryUnavailable { reason } => Self::new(
+            E::RepositoryUnavailable { reason } => Self::new(
                 StatusCode::BAD_GATEWAY,
                 ApiErrorCode::RepositoryUnavailable,
                 format!(
                     "The manifest repository could not be read ({reason}); no preview was deleted"
                 ),
             ),
-            ApplicationError::Snapshot(error) => error.into(),
-            ApplicationError::Busy(_) => Self::new(
-                StatusCode::SERVICE_UNAVAILABLE,
-                ApiErrorCode::ServerBusy,
-                "Too many requests like this one are running; try again shortly",
-            ),
-            ApplicationError::UpdateUnavailable(why) => {
-                Self::new(StatusCode::CONFLICT, ApiErrorCode::UpdateUnavailable, why)
+            E::UpdateUnavailable(why) => conflict(ApiErrorCode::UpdateUnavailable, why),
+            E::SetupAddressNotReady(why) => {
+                conflict(ApiErrorCode::SetupAddressNotReady, why.into())
             }
-            error @ ApplicationError::IntegrationPinned(_) => Self::new(
-                StatusCode::CONFLICT,
-                ApiErrorCode::IntegrationPinned,
-                error.to_string(),
+            error @ E::IntegrationPinned(_) => {
+                conflict(ApiErrorCode::IntegrationPinned, error.to_string())
+            }
+            E::McpHostnameConflict(error) => {
+                conflict(ApiErrorCode::HostnameConflict, error.to_string())
+            }
+            error @ E::SetupRestarting => {
+                conflict(ApiErrorCode::SetupRestarting, error.to_string())
+            }
+            E::UpdateRunning => conflict(
+                ApiErrorCode::UpdateRunning,
+                "an update or rollback is running; wait for it to finish".into(),
             ),
-            ApplicationError::DnsProviderCheck(error) => Self::new(
+            E::DnsProviderCheck(error) => Self::new(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 ApiErrorCode::DnsProviderCheckFailed,
                 format!(
@@ -762,30 +763,61 @@ impl From<ApplicationError> for ApiError {
                     piqueld_core::ErrorChain::chain(&error)
                 ),
             ),
-            error @ ApplicationError::DnsProviderChange(_) => Self::internal(
-                &error,
+            E::ManifestSerialization(error) => Self::internal_kind(&error, InternalKind::Manifest),
+            error @ E::DnsProviderChange(_) => Self::internal_kind(&error, InternalKind::Dns),
+            error @ E::TailnetChange(_) => Self::internal_kind(&error, InternalKind::Tailnet),
+            error @ E::SetupChange(_) => Self::internal_kind(&error, InternalKind::Setup),
+            error @ E::UpdateFile { .. } => Self::internal_kind(&error, InternalKind::Update),
+        }
+    }
+}
+
+/// Which sanitized 500 response an internal [`ApplicationError`] produces.
+#[derive(Clone, Copy)]
+enum InternalKind {
+    /// Failed to serialize a saved manifest.
+    Manifest,
+    /// Detached DNS provider change stopped before finishing.
+    Dns,
+    /// Detached tailnet change stopped before finishing.
+    Tailnet,
+    /// Detached onboarding change stopped before finishing.
+    Setup,
+    /// Could not write the updater request file.
+    Update,
+}
+
+impl ApiError {
+    /// Logs `error` and builds the sanitized 500 response for `kind`.
+    fn internal_kind(error: &(impl std::error::Error + 'static), kind: InternalKind) -> Self {
+        let (log, code, message) = match kind {
+            InternalKind::Manifest => (
+                "serialize saved manifest",
+                ApiErrorCode::ManifestSerializationFailed,
+                "Could not render saved configuration",
+            ),
+            InternalKind::Dns => (
                 "DNS provider change failed",
                 ApiErrorCode::DnsProviderChangeFailed,
                 "the DNS provider change stopped before it finished; see the daemon's log",
             ),
-            error @ ApplicationError::TailnetChange(_) => Self::internal(
-                &error,
+            InternalKind::Tailnet => (
                 "tailnet change failed",
                 ApiErrorCode::TailnetChangeFailed,
                 "the tailnet change stopped before it finished; see the daemon's log",
             ),
-            ApplicationError::UpdateRunning => Self::new(
-                StatusCode::CONFLICT,
-                ApiErrorCode::UpdateRunning,
-                "an update or rollback is running; wait for it to finish",
+            InternalKind::Setup => (
+                "setup change failed",
+                ApiErrorCode::SetupChangeFailed,
+                "the setup change stopped before it finished; see the daemon's log",
             ),
-            error @ ApplicationError::UpdateFile { .. } => Self::internal(
-                &error,
+            InternalKind::Update => (
                 "couldn't ask the updater",
                 ApiErrorCode::UpdateRequestFailed,
                 "couldn't ask the updater; see the daemon's log",
             ),
-        }
+        };
+        Self::internal(error, log, code, message)
     }
 }
 
