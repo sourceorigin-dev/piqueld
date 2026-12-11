@@ -37,11 +37,8 @@ async fn deliver(
         .status()
 }
 
-#[tokio::test]
-async fn only_signed_pushes_to_the_repository_hint_sync_which_deploys_the_head_it_lists() {
-    let fixture = Fixture::new("{mode='webhook'}").await;
-    let production = fixture.production().await;
-    let secret = "app secret";
+/// Connects a test GitHub App whose webhook deliveries are signed with `secret`.
+async fn connect_app(fixture: &Fixture, secret: &str) {
     fixture
         .service
         .store
@@ -60,6 +57,14 @@ async fn only_signed_pushes_to_the_repository_hint_sync_which_deploys_the_head_i
         )
         .await
         .expect("the GitHub App connects");
+}
+
+#[tokio::test]
+async fn only_signed_pushes_to_the_repository_hint_sync_which_deploys_the_head_it_lists() {
+    let fixture = Fixture::new("{mode='webhook'}").await;
+    let production = fixture.production().await;
+    let secret = "app secret";
+    connect_app(&fixture, secret).await;
     let router = fixture.service.clone().webhook_router();
     let forged = "dddddddddddddddddddddddddddddddddddddddd";
     let push = |repository: &str| {
@@ -129,6 +134,44 @@ async fn only_signed_pushes_to_the_repository_hint_sync_which_deploys_the_head_i
     assert_eq!(
         fixture.synced(&production).await,
         vec![(NEW.to_owned(), "sync:webhook".to_owned())]
+    );
+}
+
+#[tokio::test]
+async fn pushes_do_not_hint_poll_mode_applications() {
+    let fixture = Fixture::new("{mode='poll',interval_seconds=3600}").await;
+    let production = fixture.production().await;
+    let secret = "app secret";
+    connect_app(&fixture, secret).await;
+    let router = fixture.service.clone().webhook_router();
+    let body = br#"{"ref":"refs/heads/main","repository":{"full_name":"Example/notes"}}"#.to_vec();
+    let valid = sign(secret.as_bytes(), &body);
+    let lister = Fake::with(vec![("main", OLD)]);
+    let mut schedule = Schedule::default();
+    let start = tokio::time::Instant::now();
+    fixture
+        .service
+        .sync_due(&lister, &mut schedule, start)
+        .await;
+    assert_eq!(lister.listings(), 1);
+
+    *lister.heads.lock() = Some(vec![("main", NEW)]);
+    assert_eq!(
+        deliver(&router, WEBHOOK_PATH, Some(&valid), body).await,
+        http::StatusCode::NO_CONTENT
+    );
+    fixture
+        .service
+        .sync_due(
+            &lister,
+            &mut schedule,
+            start + std::time::Duration::from_secs(60),
+        )
+        .await;
+    assert_eq!(lister.listings(), 1);
+    assert_eq!(
+        fixture.synced(&production).await,
+        Vec::<(String, String)>::new()
     );
 }
 

@@ -141,7 +141,10 @@ impl ApplicationService {
             .await
             .map_err(ApplicationError::from)?
         {
-            if Repository::parse(&application.connection.repository.url)
+            if matches!(
+                application.connection.sync,
+                piqueld_core::sync::RepositorySync::Webhook
+            ) && Repository::parse(&application.connection.repository.url)
                 .is_some_and(|repository| repository.key() == pushed)
             {
                 self.hints.hint(application.id);
