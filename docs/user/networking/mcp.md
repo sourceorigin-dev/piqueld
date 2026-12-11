@@ -194,12 +194,13 @@ piqueld signs clients in with OAuth 2.1's authorization code flow:
   address it was issued for. Elsewhere it gets 401
   `token_audience_mismatch`.
 - A refresh token gets a new access token, and is replaced by a new refresh
-  token each time. Only a leaked refresh token is used twice, so using one
-  again revokes the agent and ends all its tokens. So does a code sent back
-  with the wrong client, redirect address or PKCE verifier. Connect the app
-  again to get a new agent.
-- Each address may make about 30 token requests a minute, shared with
-  sign-ins; past that, it gets 429 and waits a minute.
+  token each time. Only a leaked refresh token or authorization code is used
+  twice, so reusing either revokes the agent and ends all its tokens. So does
+  a code sent back with the wrong client, redirect address or PKCE verifier.
+  Connect the app again to get a new agent.
+- Each address may make about 30 token requests a minute, on a rate limit
+  separate from interactive sign-ins; past that, it gets 429 and waits a
+  minute.
 - Both stop working when the agent expires or is revoked.
 
 ## Behind your own reverse proxy

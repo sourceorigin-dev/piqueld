@@ -397,7 +397,6 @@ async fn claude_connects_with_oauth_until_a_refresh_token_is_reused() {
     assert_eq!(issued.status, StatusCode::OK, "{}", issued.text());
     assert_eq!(issued.header("cache-control"), Some("no-store"));
     let issued = issued.json();
-    assert_eq!(o.token(&exchange).await.json()["error"], "invalid_grant");
 
     let access = issued["access_token"].as_str().expect("an access token");
     let get_blog = call("get_application", &json!({"id": o.f.blog}));
@@ -574,4 +573,51 @@ async fn oauth_token_endpoint_isolates_issuers_and_throttles_separately_from_sig
         .insert(axum::extract::ConnectInfo(peer));
     let login = website.send(login).await;
     assert_eq!(login.status, StatusCode::OK, "{}", login.text());
+}
+
+/// Replaying an already-redeemed authorization code returns `invalid_grant`
+/// and revokes the agent along with every token issued from it (RFC 6749 §4.1.2).
+#[tokio::test]
+async fn reusing_an_authorization_code_revokes_its_agent() {
+    let o = OAuthFixture::new().await;
+    let verifier = "replay-verifier-0123456789-abcdefghijklmnopqrstuvwxyz";
+    let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier));
+    let code = o.approve(&o.authorize(&challenge).await).await;
+    let exchange = [
+        ("grant_type", "authorization_code"),
+        ("code", code.as_str()),
+        ("client_id", CLAUDE),
+        ("redirect_uri", CALLBACK),
+        ("code_verifier", verifier),
+        ("resource", RESOURCE),
+    ];
+    let issued = o.token(&exchange).await;
+    assert_eq!(issued.status, StatusCode::OK, "{}", issued.text());
+    let issued = issued.json();
+    let access = issued["access_token"].as_str().expect("an access token");
+    let refresh = issued["refresh_token"].as_str().expect("a refresh token");
+    let get_blog = call("get_application", &json!({"id": o.f.blog}));
+    assert_eq!(
+        mcp(&o.public, "mcp.example.com", access, &get_blog)
+            .await
+            .status,
+        StatusCode::OK
+    );
+
+    let replay = o.token(&exchange).await;
+    assert_eq!(replay.status, StatusCode::BAD_REQUEST);
+    assert_eq!(replay.json()["error"], "invalid_grant");
+
+    assert_eq!(
+        mcp(&o.public, "mcp.example.com", access, &get_blog)
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
+    let rotate = [
+        ("grant_type", "refresh_token"),
+        ("refresh_token", refresh),
+        ("client_id", CLAUDE),
+    ];
+    assert_eq!(o.token(&rotate).await.json()["error"], "invalid_grant");
 }

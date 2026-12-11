@@ -88,13 +88,12 @@ interactive sign-in ceremonies), past which it gets 429. It binds every lookup
 to the request's origin (`Issuer`), so each origin only redeems or rotates
 grants issued for its own resource; a code or refresh token the store doesn't
 know for that resource is refused from a read, without the write lock or
-affecting another origin's agent. An `authorization_code` grant deletes the
-code whatever the outcome, then checks its client, redirect URI, resource and
-PKCE verifier.
+affecting another origin's agent. An `authorization_code` grant checks its client, redirect URI, resource and
+PKCE verifier, and marks a redeemed code `spent` for the agent's lifetime.
 A `refresh_token` grant needs the agent's client and marks the refresh token
-`spent`. A code that fails its checks, or a spent refresh token, revokes the
-agent (`Store::revoke_compromised`), with an audit record by the daemon,
-since only someone who shouldn't hold it presents it so. Both grants store a
+`spent`. A code that fails its checks, or a spent code or refresh token,
+revokes the agent (`Store::revoke_compromised`), with an audit record by the
+daemon, since only someone who shouldn't hold it presents it so. Both grants store a
 new access token (1 hour) and refresh token (the agent's lifetime) in
 `auth_oauth_tokens`, hashed, tied to the agent's credential and resource, and
 return them. Any mismatch is 400 `invalid_grant`.

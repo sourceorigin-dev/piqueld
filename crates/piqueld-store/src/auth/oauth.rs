@@ -106,12 +106,12 @@ impl NewTokens<'_> {
 
 impl Store {
     /// Redeems the authorization code hashed `code_hash` for `resource` and
-    /// `tokens`, if it is unexpired, its agent is live, and `accept` accepts
-    /// it. Codes are single-use: an attempt for its resource consumes the code
-    /// even when `accept` refuses it, and a refusal revokes the agent, since
-    /// only someone who should not hold the code presents it with the wrong
-    /// client, redirect URI, resource or PKCE verifier. Returns whether the
-    /// tokens were stored.
+    /// `tokens`, if it is unexpired, unspent, its agent is live, and `accept`
+    /// accepts it. Codes are single-use: redeeming one marks it spent for the
+    /// agent's lifetime, and presenting a spent code again revokes the agent
+    /// and all its tokens (RFC 6749 §4.1.2). A refusal by `accept` also
+    /// consumes the code and revokes the agent. Returns whether the tokens
+    /// were stored.
     ///
     /// # Errors
     /// Returns a storage error.
@@ -128,7 +128,7 @@ impl Store {
         let now = now_secs();
         let mut tx = self.begin_immediate().await?;
         let row = sqlx::query!(
-            r#"SELECT o.credential_id,o.client_id,o.redirect_uri,o.code_challenge,o.resource FROM auth_oauth_codes o JOIN auth_credentials c ON c.id=o.credential_id WHERE o.code_hash=?1 AND o.resource=?2 AND o.expires_at>?3 AND c.expires_at>?3"#,
+            r#"SELECT o.credential_id,o.client_id,o.redirect_uri,o.code_challenge,o.resource,o.spent FROM auth_oauth_codes o JOIN auth_credentials c ON c.id=o.credential_id WHERE o.code_hash=?1 AND o.resource=?2 AND o.expires_at>?3 AND c.expires_at>?3"#,
             code_hash,
             resource,
             now
@@ -136,18 +136,23 @@ impl Store {
         .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::database)?;
-        sqlx::query!(
-            "DELETE FROM auth_oauth_codes WHERE code_hash=?1 AND resource=?2",
-            code_hash,
-            resource
-        )
-        .execute(&mut *tx)
-        .await
-        .map_err(StoreError::database)?;
         let Some(row) = row else {
+            sqlx::query!(
+                "DELETE FROM auth_oauth_codes WHERE code_hash=?1 AND resource=?2",
+                code_hash,
+                resource
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::database)?;
             tx.commit().await.map_err(StoreError::database)?;
             return Ok(false);
         };
+        if row.spent != 0 {
+            let why = "its authorization code was presented a second time";
+            self.revoke_compromised(tx, &row.credential_id, why).await?;
+            return Ok(false);
+        }
         let code = AuthorizationCode {
             client_id: row.client_id,
             redirect_uri: row.redirect_uri,
@@ -159,6 +164,15 @@ impl Store {
             self.revoke_compromised(tx, &row.credential_id, why).await?;
             return Ok(false);
         }
+        sqlx::query!(
+            "UPDATE auth_oauth_codes SET spent=1, expires_at=(SELECT expires_at FROM auth_credentials WHERE id=?3) WHERE code_hash=?1 AND resource=?2",
+            code_hash,
+            resource,
+            row.credential_id
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
         tokens
             .insert(&mut tx, &row.credential_id, &code.resource)
             .await?;
@@ -260,8 +274,9 @@ impl Store {
             .await
     }
 
-    /// Deletes expired authorization codes and access tokens. Refresh
-    /// tokens, spent or not, go with their agent.
+    /// Deletes expired unredeemed authorization codes and access tokens.
+    /// Spent codes and refresh tokens stay until their agent expires or is
+    /// revoked.
     pub(super) async fn prune_oauth_on(
         db: &mut SqliteConnection,
         now: i64,
