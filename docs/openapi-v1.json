@@ -568,6 +568,8 @@
           "destination_url_invalid",
           "destination_application_unknown",
           "delivery_not_retryable",
+          "dns_provider_credentials_required",
+          "dns_provider_credential_empty",
           "configuration_unavailable",
           "server_busy",
           "builder_not_configured",
@@ -6782,6 +6784,11 @@
                 "format": "int64",
                 "type": "integer"
               },
+              "deleted_dns_providers": {
+                "description": "DNS provider accounts stored in the database deleted, since their\ncredentials were encrypted.",
+                "format": "int64",
+                "type": "integer"
+              },
               "discarded_versions": {
                 "description": "Stored and generated versions discarded; already unavailable versions\nare excluded.",
                 "format": "int64",
@@ -12988,6 +12995,11 @@
           },
           "deleted_destinations": {
             "description": "Notification destinations deleted, since their URLs were encrypted.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "deleted_dns_providers": {
+            "description": "DNS provider accounts stored in the database deleted, since their\ncredentials were encrypted.",
             "format": "int64",
             "type": "integer"
           },

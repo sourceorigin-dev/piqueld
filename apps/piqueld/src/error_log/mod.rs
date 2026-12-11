@@ -193,6 +193,7 @@ impl Carrier for StoreError {
             | Self::RepositoryManaged
             | Self::Promotion(_)
             | Self::Destination(_)
+            | Self::DnsProvider(_)
             | Self::Setting(_)
             | Self::Retry(_)
             | Self::Restore(_)

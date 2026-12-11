@@ -756,7 +756,8 @@ impl Timeline {
             | EventKind::OperatorSignInIssued
             | EventKind::CredentialNewAddress
             | EventKind::SecretKeyRecovered
-            | EventKind::NotificationDestinationChanged => {}
+            | EventKind::NotificationDestinationChanged
+            | EventKind::DnsProviderChanged => {}
         }
     }
 

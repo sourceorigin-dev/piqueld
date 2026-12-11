@@ -140,7 +140,8 @@ impl Journal {
             | EventKind::OperatorSignInIssued
             | EventKind::CredentialNewAddress
             | EventKind::SecretKeyRecovered
-            | EventKind::NotificationDestinationChanged => return None,
+            | EventKind::NotificationDestinationChanged
+            | EventKind::DnsProviderChanged => return None,
         })
     }
 

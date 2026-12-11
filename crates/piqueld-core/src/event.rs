@@ -216,6 +216,9 @@ string_enum! {
         SecretKeyRecovered => "secret_key_recovered",
         /// A notification destination was created, changed or deleted.
         NotificationDestinationChanged => "notification_destination_changed",
+        /// A DNS provider account stored in the database was created,
+        /// changed or deleted.
+        DnsProviderChanged => "dns_provider_changed",
     }
 }
 

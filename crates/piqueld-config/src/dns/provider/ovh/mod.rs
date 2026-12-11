@@ -6,7 +6,7 @@
 //! ```text
 //! X-Ovh-Signature: "$1$" + hex(sha1(secret + "+" + consumer + "+" + METHOD + "+" + url + "+" + body + "+" + time))
 //! ```
-use super::{ApiError, Found, Provider, Record, RecordId, Zone, send};
+use super::{ApiError, Found, OvhEndpoint, Provider, Record, RecordId, Zone, send};
 use crate::{Credential, CredentialFile, schema_from_raw};
 use piqueld_core::ErrorChain as _;
 use piqueld_core::manifest::Hostname;
@@ -22,40 +22,6 @@ use std::{
 const CLOCK: Duration = Duration::from_hours(1);
 /// The record types an apex read lists one at a time.
 const APEX_TYPES: [&str; 4] = ["A", "AAAA", "CNAME", "TXT"];
-
-/// An OVH API region.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, utoipa::ToSchema)]
-#[serde(rename_all = "kebab-case")]
-pub enum OvhEndpoint {
-    /// OVH Europe.
-    OvhEu,
-    /// OVH Canada.
-    OvhCa,
-    /// OVH US.
-    OvhUs,
-}
-
-impl OvhEndpoint {
-    /// API base URL of the region.
-    fn url(self) -> &'static str {
-        match self {
-            Self::OvhEu => "https://eu.api.ovh.com/1.0",
-            Self::OvhCa => "https://ca.api.ovh.com/1.0",
-            Self::OvhUs => "https://api.us.ovhcloud.com/1.0",
-        }
-    }
-}
-
-/// `ovh-eu`, as written in daemon TOML.
-impl std::fmt::Display for OvhEndpoint {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::OvhEu => "ovh-eu",
-            Self::OvhCa => "ovh-ca",
-            Self::OvhUs => "ovh-us",
-        })
-    }
-}
 
 /// One OVH account, configured as:
 ///

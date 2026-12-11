@@ -248,6 +248,10 @@ string_enum! {
         DestinationApplicationUnknown => "destination_application_unknown",
         /// 409: the delivery can't be retried.
         DeliveryNotRetryable => "delivery_not_retryable",
+        /// 400: a new DNS provider account needs its credentials.
+        DnsProviderCredentialsRequired => "dns_provider_credentials_required",
+        /// 400: a DNS provider credential is empty.
+        DnsProviderCredentialEmpty => "dns_provider_credential_empty",
 
         /// 503: the effective host configuration is unavailable.
         ConfigurationUnavailable => "configuration_unavailable",

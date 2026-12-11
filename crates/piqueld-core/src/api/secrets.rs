@@ -272,4 +272,8 @@ pub struct SecretKeyRecovery {
     /// Notification destinations deleted, since their URLs were encrypted.
     #[serde(default)]
     pub deleted_destinations: i64,
+    /// DNS provider accounts stored in the database deleted, since their
+    /// credentials were encrypted.
+    #[serde(default)]
+    pub deleted_dns_providers: i64,
 }

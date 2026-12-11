@@ -1132,7 +1132,8 @@ async fn requested_secret_deletions_and_recovery_record_each_committed_stage() {
             format!("{route} secret \"stripe\" deletion {stripe} completed"),
             format!(
                 "{route} secret key recovery discarded 1 values across 0 environments \
-                and 1 applications, 0 webhook secrets, and 0 notification destinations"
+                and 1 applications, 0 webhook secrets, 0 notification destinations, \
+                and 0 DNS provider accounts"
             ),
         ]
     );
@@ -1141,7 +1142,7 @@ async fn requested_secret_deletions_and_recovery_record_each_committed_stage() {
 /// Key recovery records the webhook secrets it deletes, even when they are
 /// all it discards.
 #[tokio::test]
-async fn key_recovery_records_the_webhook_secrets_it_deletes() {
+async fn key_recovery_records_the_webhook_secrets_and_dns_providers_it_deletes() {
     let temp = tempfile::tempdir().expect("a temporary directory is created");
     let store = Store::open_unsynced(temp.path().join("db"))
         .await
@@ -1155,6 +1156,19 @@ async fn key_recovery_records_the_webhook_secrets_it_deletes() {
         .generate_webhook_secret(Daemon, app.id())
         .await
         .expect("the webhook secret is generated");
+    let cloudflare =
+        piqueld_core::api::DnsProviderName::parse("cloudflare").expect("the name parses");
+    let credentials = piqueld_core::api::DnsCredentials::Cloudflare {
+        api_token: "token".into(),
+    };
+    let request = piqueld_core::api::DnsProviderRequest {
+        credentials: Some(credentials),
+        manage_records: None,
+    };
+    store
+        .put_dns_provider(Daemon, &cloudflare, request)
+        .await
+        .expect("the DNS provider is stored");
     std::fs::write(temp.path().join("secrets.key"), [42; 32]).expect("the lost key is written");
     let route = "POST /api/v1/system/secrets/recover-key";
     let request = crate::testing::audit_request(route);
@@ -1170,7 +1184,12 @@ async fn key_recovery_records_the_webhook_secrets_it_deletes() {
         store.audit_actions().await,
         [format!(
             "{route} secret key recovery discarded 0 values across 0 environments \
-            and 0 applications, 1 webhook secrets, and 0 notification destinations"
+            and 0 applications, 1 webhook secrets, 0 notification destinations, \
+            and 1 DNS provider accounts"
         )]
+    );
+    assert_eq!(
+        store.dns_providers().await.expect("the store lists them"),
+        []
     );
 }

@@ -11,6 +11,7 @@ mod backup;
 mod build;
 mod cause;
 mod deployment;
+pub mod dns;
 mod environment;
 pub use cause::{CorruptCause, InputCause, SchemaCause};
 pub use environment::EnvironmentError;
@@ -168,6 +169,9 @@ pub enum StoreError {
     /// A notification destination change was refused.
     #[error(transparent)]
     Destination(#[from] DestinationError),
+    /// A DNS provider account change was refused.
+    #[error(transparent)]
+    DnsProvider(#[from] dns::DnsProviderError),
     /// A daemon setting change was refused.
     #[error(transparent)]
     Setting(#[from] piqueld_core::settings::SettingError),

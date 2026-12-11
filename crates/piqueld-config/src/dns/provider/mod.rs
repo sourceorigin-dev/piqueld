@@ -14,7 +14,8 @@ pub mod challtestsrv;
 pub mod test_provider;
 
 pub use cloudflare::Cloudflare;
-pub use ovh::{Ovh, OvhEndpoint};
+pub use ovh::Ovh;
+pub use piqueld_core::api::OvhEndpoint;
 
 use piqueld_core::manifest::Hostname;
 use reqwest::StatusCode;
