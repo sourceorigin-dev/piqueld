@@ -284,14 +284,7 @@ impl DaemonConfig {
         }
         self.tailscale.validate()?;
         self.ingress.validate(&self.settings)?;
-        let website = (self.auth.public_url.as_deref())
-            .and_then(|url| url::Url::parse(url).ok())
-            .and_then(|url| url.host_str().map(str::to_owned));
-        ConfigError::require(
-            (self.ingress.mcp_hostname.as_ref())
-                .is_none_or(|mcp| website.as_deref() != Some(mcp.to_string().as_str())),
-            "ingress.mcp_hostname must differ from auth.public_url's host",
-        )?;
+        self.check_mcp_hostname()?;
         ConfigError::require(
             !self.tailscale.enabled
                 || self.tailscale.socket.is_some()
@@ -323,6 +316,34 @@ impl DaemonConfig {
             .public_url
             .as_deref()
             .unwrap_or("http://localhost:7845")
+    }
+
+    /// Checks that `ingress.mcp_hostname`, when set, differs from
+    /// `auth.public_url`'s host, `ingress.webhook_hostname` and
+    /// `ingress.private.dashboard_hostname`. Runs on loading, and again on a
+    /// stored MCP hostname before it applies.
+    ///
+    /// # Errors
+    /// Names the hostname it collides with.
+    pub fn check_mcp_hostname(&self) -> Result<(), ConfigError> {
+        let Some(mcp) = &self.ingress.mcp_hostname else {
+            return Ok(());
+        };
+        let website = (self.auth.public_url.as_deref())
+            .and_then(|url| url::Url::parse(url).ok())
+            .and_then(|url| url.host_str().map(str::to_owned));
+        ConfigError::require(
+            website.as_deref() != Some(mcp.as_str()),
+            "ingress.mcp_hostname must differ from auth.public_url's host",
+        )?;
+        ConfigError::require(
+            self.ingress.webhook_hostname.as_ref() != Some(mcp),
+            "ingress.mcp_hostname must differ from ingress.webhook_hostname",
+        )?;
+        ConfigError::require(
+            self.ingress.private.dashboard_hostname.as_ref() != Some(mcp),
+            "ingress.private.dashboard_hostname must differ from ingress.mcp_hostname",
+        )
     }
 }
 
@@ -496,21 +517,11 @@ pub struct IngressConfig {
 
 impl IngressConfig {
     /// Checks the ACME account, the apps node's name, that the dashboard
-    /// hostname has private ingress to serve it, and that the webhook, MCP
-    /// and dashboard hostnames all differ.
+    /// hostname has private ingress to serve it, and that the webhook and
+    /// dashboard hostnames differ.
     fn validate(&self, settings: &ConfiguredSettings) -> Result<(), ConfigError> {
         self.acme.validate()?;
         dns_label("ingress.private.hostname", &self.private.hostname)?;
-        if let Some(mcp) = &self.mcp_hostname {
-            ConfigError::require(
-                self.webhook_hostname.as_ref() != Some(mcp),
-                "ingress.mcp_hostname must differ from ingress.webhook_hostname",
-            )?;
-            ConfigError::require(
-                self.private.dashboard_hostname.as_ref() != Some(mcp),
-                "ingress.private.dashboard_hostname must differ from ingress.mcp_hostname",
-            )?;
-        }
         if let Some(dashboard) = &self.private.dashboard_hostname {
             ConfigError::require(
                 settings.enabled("ingress.enabled") && settings.enabled("ingress.private_enabled"),

@@ -38,11 +38,15 @@ pub enum SecurityEvent {
     /// The Tailscale Services API integration was connected, changed or
     /// disconnected, which changes who manages Tailscale Services.
     TailnetServicesChanged,
+    /// A stored address was changed or cleared: the dashboard's, which
+    /// changes the origin passkeys bind to, or the MCP endpoint's, which
+    /// changes where agents on the internet sign in.
+    AddressesChanged,
 }
 
 impl SecurityEvent {
     /// Every security event.
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 13] = [
         Self::AdminGranted,
         Self::PrivilegedToken,
         Self::DenialBurst,
@@ -55,6 +59,7 @@ impl SecurityEvent {
         Self::GithubAppChanged,
         Self::TailnetNodeChanged,
         Self::TailnetServicesChanged,
+        Self::AddressesChanged,
     ];
 
     /// Event kind in daemon history.
@@ -73,6 +78,7 @@ impl SecurityEvent {
             Self::GithubAppChanged => EventKind::GithubAppChanged,
             Self::TailnetNodeChanged => EventKind::TailnetNodeChanged,
             Self::TailnetServicesChanged => EventKind::TailnetServicesChanged,
+            Self::AddressesChanged => EventKind::AddressesChanged,
         }
     }
 
