@@ -473,8 +473,8 @@ fn readiness_rows(status: &ReadinessStatus) -> AnyView {
     .into_any()
 }
 
-/// Row for one DNS provider: its kind, discovered zones, health and whether
-/// it manages route records.
+/// Row for one DNS provider: its name and kind, discovered zones, health and
+/// whether it manages route records.
 fn dns_provider_row(provider: &DnsProviderStatus) -> AnyView {
     let zones = if provider.zones.is_empty() {
         "no zones".to_owned()
@@ -482,7 +482,10 @@ fn dns_provider_row(provider: &DnsProviderStatus) -> AnyView {
         provider.zones.join(", ")
     };
     health_row(
-        format!("DNS provider ({})", provider.kind),
+        match &provider.name {
+            Some(name) => format!("DNS provider {name} ({})", provider.kind),
+            None => format!("DNS provider ({})", provider.kind),
+        },
         provider.healthy,
         format!(
             "{zones}. {}. {}",

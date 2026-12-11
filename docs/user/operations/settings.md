@@ -5,9 +5,16 @@ audit trail are kept, how many previews may exist, how often piqueld checks
 for drift. Change them from the dashboard or `piquelctl`, and they apply at
 once, without restarting the daemon.
 
-The daemon's other settings describe its host, such as its listeners, its
-Docker socket and its DNS provider accounts. Those only change in its
+The daemon's other settings describe its host, such as its listeners and its
+Docker socket. Those only change in its
 [configuration file](../reference/configuration.md), with a restart. The
+**Settings** page also lists the DNS provider accounts stored in piqueld, and
+adds and changes them without a restart; see
+[Cloudflare](../networking/cloudflare.md#set-it-up) and
+[OVH](../networking/ovh.md#set-it-up). When the configuration file lists
+`[[dns.providers]]`, piqueld uses those instead and ignores any stored
+accounts, which the card marks as unused rather than listing the file's
+providers. The
 configuration file can also pin a daemon setting; see
 [pin a setting in the configuration file](#pin-a-setting-in-the-configuration-file).
 

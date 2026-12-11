@@ -1,8 +1,9 @@
-import { register, call, card, environmentTab, webManifest } from '../fixtures.js';
+import { register, call, card, environmentTab, rewrite, webManifest } from '../fixtures.js';
 import { test, environment, manifest, Piquelctl, routes, shoot, source } from './docs.js';
 
 // docs/user/networking: hello from the first application, with the route its
-// guide adds, then notes, an application that deploys on push with a webhook.
+// guide adds, then notes, an application that deploys on push with a webhook,
+// and the dialog adding a DNS provider.
 test('networking', async ({ page, daemon, cli, passkeys }) => {
   void passkeys;
   await register(page, daemon.setup, 'alice');
@@ -29,4 +30,13 @@ test('networking', async ({ page, daemon, cli, passkeys }) => {
   });
   await source(page, 'notes');
   await shoot(page, 'networking/webhook-card', card(page, 'GitHub webhook'));
+
+  // Under the dialog, the host's settings name this run's directories and
+  // port, never the same: leave them out.
+  await rewrite(page, '/api/v1/system/configuration', data => { data.groups = {}; });
+  await page.goto('/dashboard/settings');
+  await card(page, 'DNS providers').getByRole('button', { name: 'Add provider' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add DNS provider' });
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('cloudflare');
+  await shoot(page, 'networking/dns-provider');
 });

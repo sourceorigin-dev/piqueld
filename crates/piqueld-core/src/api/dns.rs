@@ -29,7 +29,29 @@ string_enum! {
     }
 }
 
+impl DnsProviderKind {
+    /// The provider's name, for people: `Cloudflare`.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Cloudflare => "Cloudflare",
+            Self::Ovh => "OVH",
+        }
+    }
+}
+
 impl OvhEndpoint {
+    /// The region of the OVH accounts the endpoint serves, for people:
+    /// `Europe`.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::OvhEu => "Europe",
+            Self::OvhCa => "Canada",
+            Self::OvhUs => "United States",
+        }
+    }
+
     /// The region's API base URL.
     #[must_use]
     pub const fn url(self) -> &'static str {
