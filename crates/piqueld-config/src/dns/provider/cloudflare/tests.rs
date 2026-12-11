@@ -166,17 +166,17 @@ async fn discovery_is_reused_for_an_hour_and_failures_back_off() {
     assert_eq!(calls().await, (1, 1));
     dns.discover().await;
     assert_eq!(calls().await, (1, 1));
-    dns.providers[0] = provider(failing.url.clone()).into();
+    dns.accounts.get_mut()[0].config = std::sync::Arc::new(provider(failing.url.clone()).into());
     dns.discover().await;
     let status = &dns.status().await[0];
     assert!(
         !status.healthy && status.zones == ["piquel.fr"],
         "{status:?}"
     );
-    dns.providers[0] = provider(working.url.clone()).into();
+    dns.accounts.get_mut()[0].config = std::sync::Arc::new(provider(working.url.clone()).into());
     dns.refresh().await;
     assert_eq!(calls().await, (0, 2));
-    dns.discovered.write().await[0].due = Some(std::time::Instant::now());
+    dns.accounts.write().await[0].discovery.due = Some(std::time::Instant::now());
     dns.refresh().await;
     assert_eq!(calls().await, (1, 0));
     assert!(dns.status().await[0].healthy);

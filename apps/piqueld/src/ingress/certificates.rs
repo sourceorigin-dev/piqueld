@@ -36,7 +36,7 @@ use piqueld_config::AcmeConfig;
 use piqueld_config::directories::PrivateFile;
 use piqueld_config::dns::{
     Dns, ZoneError,
-    provider::{Record, RecordId, Zone},
+    provider::{DnsProviderConfig, Record, RecordId, Zone},
 };
 use piqueld_core::ErrorChain as _;
 use piqueld_core::Phase;
@@ -50,6 +50,7 @@ use rcgen::{CertificateParams, DistinguishedName, KeyPair, PKCS_ECDSA_P384_SHA38
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
+    sync::Arc,
     time::Duration,
 };
 use tokio_util::sync::CancellationToken;
@@ -238,8 +239,8 @@ impl Stored {
 struct Due {
     /// Name the certificate is issued for.
     name: CertificateName,
-    /// Index of the DNS provider that owns the zone.
-    provider: usize,
+    /// The DNS provider that owns the zone.
+    provider: Arc<DnsProviderConfig>,
     /// Zone the DNS challenge records go in.
     zone: Zone,
     /// A stored certificate is being replaced.
@@ -247,7 +248,7 @@ struct Due {
 }
 
 /// The provider and zone owning a hostname, or why there is none.
-type Owner = std::result::Result<(usize, Zone), ZoneError>;
+type Owner = std::result::Result<(Arc<DnsProviderConfig>, Zone), ZoneError>;
 
 /// What piqueld knows about one certificate name.
 #[derive(Default)]
@@ -700,7 +701,7 @@ impl Ingress {
         let deleted = async {
             match self.store.acme_challenge(&name).await? {
                 Some(challenge) => {
-                    let owner = (due.provider, due.zone.clone());
+                    let owner = (Arc::clone(&due.provider), due.zone.clone());
                     self.delete_challenge(journal, &challenge, owner).await
                 }
                 None => Ok(()),
@@ -779,7 +780,7 @@ impl Ingress {
     }
 
     /// Deletes and unpublishes a saved challenge record through its zone's
-    /// `owner` (provider index and zone) in the current journal action, then
+    /// `owner` (provider and zone) in the current journal action, then
     /// forgets it and its backoff. A record whose creation never returned its
     /// ID is found by its value, when the provider may list records. Retrying
     /// after a failed publish converges, since a record that is already gone
@@ -788,10 +789,10 @@ impl Ingress {
         &self,
         journal: &Journaled<'_>,
         challenge: &AcmeChallenge,
-        (provider, zone): (usize, Zone),
+        (provider, zone): (Arc<DnsProviderConfig>, Zone),
     ) -> Result<()> {
         let dns = &self.certificates.dns;
-        let provider = dns.provider(provider);
+        let provider = &provider.provider;
         let ids = if let Some(id) = &challenge.record_id {
             vec![RecordId(id.clone())]
         } else {
@@ -879,7 +880,7 @@ impl Ingress {
                     };
                     self.store.save_acme_challenge(&saved).await?;
                     journal.request().await?;
-                    let provider = dns.provider(*provider);
+                    let provider = &provider.provider;
                     let id = provider
                         .upsert(
                             dns.http(),

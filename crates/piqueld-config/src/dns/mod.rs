@@ -16,7 +16,8 @@ pub use propagation::PropagationError;
 pub use zones::ZoneError;
 
 use piqueld_core::{ErrorChain as _, api::DnsProviderStatus, manifest::Hostname};
-use provider::{DnsProvider, DnsProviderConfig, Zone};
+use provider::{DnsError, DnsProvider, DnsProviderConfig, Zone};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{Mutex, RwLock};
 use zones::Zones;
@@ -51,7 +52,7 @@ impl Discovery {
 
     /// Records a discovery that ended at `now`. A failure keeps the old
     /// zones and backs off before the next attempt.
-    fn record(&mut self, result: Result<Vec<Zone>, provider::DnsError>, now: Instant) {
+    fn record(&mut self, result: Result<Vec<Zone>, DnsError>, now: Instant) {
         match result {
             Ok(zones) => {
                 *self = Self {
@@ -69,26 +70,65 @@ impl Discovery {
             }
         }
     }
+}
 
-    /// Every provider's zones, from their `discoveries`.
-    fn zones(discoveries: &[Self]) -> Zones<'_> {
+/// The zones a provider's credentials reached when [`Dns::check`] checked
+/// them, which [`Dns::replace`] records as the provider's discovery.
+pub struct Checked {
+    /// The checked provider.
+    provider: DnsProvider,
+    /// The zones it listed.
+    zones: Vec<Zone>,
+}
+
+/// One configured provider and its latest zone discovery.
+struct Account {
+    /// The provider, shared with the owners [`Dns::zone_for`] hands out.
+    config: Arc<DnsProviderConfig>,
+    /// Its latest zone discovery.
+    discovery: Discovery,
+}
+
+impl Account {
+    /// The account for `config`, taken from `previous` when it lists the
+    /// same provider: the whole account when `config` is unchanged, so a
+    /// discovery in flight still lands, otherwise only its discovery.
+    fn reuse(config: DnsProviderConfig, previous: &mut Vec<Self>) -> Self {
+        let Some(index) = (previous.iter()).position(|old| old.config.provider == config.provider)
+        else {
+            return Self {
+                config: Arc::new(config),
+                discovery: Discovery::default(),
+            };
+        };
+        let old = previous.swap_remove(index);
+        if *old.config == config {
+            return old;
+        }
+        Self {
+            config: Arc::new(config),
+            discovery: old.discovery,
+        }
+    }
+
+    /// Every account's zones, in configuration order.
+    fn zones(accounts: &[Self]) -> Zones<'_> {
         Zones(
-            discoveries
+            accounts
                 .iter()
-                .map(|discovery| discovery.zones.as_slice())
+                .map(|account| account.discovery.zones.as_slice())
                 .collect(),
         )
     }
 }
 
-/// Configured providers with their discovered zones.
+/// Configured providers with their discovered zones. [`Self::replace`]
+/// changes the providers while the daemon runs.
 pub struct Dns {
-    /// The configured providers.
-    providers: Vec<DnsProviderConfig>,
+    /// One entry per provider, in configuration order.
+    accounts: RwLock<Vec<Account>>,
     /// Shared client for provider APIs; never follows redirects or proxies.
     http: reqwest::Client,
-    /// One entry per provider, in configuration order.
-    discovered: RwLock<Vec<Discovery>>,
     /// Held for a whole discovery, so discoveries never overlap and an older
     /// one cannot overwrite a newer result.
     discovering: Mutex<()>,
@@ -108,8 +148,15 @@ impl Dns {
     /// Returns HTTP client initialization failures.
     pub fn new(providers: Vec<DnsProviderConfig>) -> reqwest::Result<Self> {
         Ok(Self {
-            discovered: RwLock::new(providers.iter().map(|_| Discovery::default()).collect()),
-            providers,
+            accounts: RwLock::new(
+                providers
+                    .into_iter()
+                    .map(|config| Account {
+                        config: Arc::new(config),
+                        discovery: Discovery::default(),
+                    })
+                    .collect(),
+            ),
             http: reqwest::Client::builder()
                 .timeout(Self::REQUEST_TIMEOUT)
                 .redirect(reqwest::redirect::Policy::none())
@@ -121,24 +168,55 @@ impl Dns {
         })
     }
 
+    /// Replaces the providers with `providers`, in their order. A provider
+    /// with the same account and credentials as before keeps its discovered
+    /// zones; the next [`Self::refresh`] discovers the others. The provider
+    /// `checked` names takes its zones as a discovery made now instead.
+    /// Owners that [`Self::zone_for`] handed out before keep their provider.
+    ///
+    /// Returns whether the providers changed, other than in
+    /// `manage_records`, or took freshly checked credentials.
+    pub async fn replace(
+        &self,
+        providers: Vec<DnsProviderConfig>,
+        checked: Option<Checked>,
+    ) -> bool {
+        let mut accounts = self.accounts.write().await;
+        let mut previous = std::mem::take(&mut *accounts);
+        let mut changed = !(previous.iter().map(|account| &account.config.provider))
+            .eq(providers.iter().map(|config| &config.provider));
+        for config in providers {
+            let mut account = Account::reuse(config, &mut previous);
+            if let Some(checked) =
+                (checked.as_ref()).filter(|checked| checked.provider == account.config.provider)
+            {
+                account.config = Arc::new((*account.config).clone());
+                (account.discovery).record(Ok(checked.zones.clone()), Instant::now());
+                changed = true;
+            }
+            accounts.push(account);
+        }
+        changed
+    }
+
+    /// Lists the zones `provider` can manage, which checks its credentials,
+    /// for [`Self::replace`] to use once it applies the provider.
+    ///
+    /// # Errors
+    /// Returns the provider's refusal or API failure.
+    pub async fn check(&self, provider: DnsProvider) -> Result<Checked, DnsError> {
+        let zones = provider.zones(&self.http).await?;
+        Ok(Checked { provider, zones })
+    }
+
     /// The client used for provider APIs.
     pub fn http(&self) -> &reqwest::Client {
         &self.http
     }
 
-    /// The configured provider at `index`.
-    pub fn provider(&self, index: usize) -> &DnsProvider {
-        &self.providers[index].provider
-    }
-
     /// Whether any provider manages routes' records.
-    pub fn manages_any_records(&self) -> bool {
-        self.providers.iter().any(|config| config.manage_records)
-    }
-
-    /// Whether the provider at `index` manages routes' records.
-    pub fn manages_records(&self, index: usize) -> bool {
-        self.providers[index].manage_records
+    pub async fn manages_any_records(&self) -> bool {
+        (self.accounts.read().await.iter()).any(|account| account.config.manage_records)
     }
 
     /// Rediscovers each provider's zones that are older than an hour, or
@@ -150,45 +228,53 @@ impl Dns {
 
     /// Lists every provider's zones now, which also checks their credentials.
     /// Failures are kept per provider for status, and their old zones stay in
-    /// use. Credential files are only read at startup.
+    /// use.
     pub async fn discover(&self) {
         self.discover_where(|_, _| true).await;
     }
 
     /// Discovers the zones of the providers `wanted` selects, one at a time.
+    /// A provider replaced meanwhile drops its result.
     async fn discover_where(&self, wanted: impl Fn(&Discovery, Instant) -> bool) {
         let _discovering = self.discovering.lock().await;
         let now = Instant::now();
-        let wanted: Vec<usize> = (self.discovered.read().await.iter().enumerate())
-            .filter(|(_, discovery)| wanted(discovery, now))
-            .map(|(index, _)| index)
+        let wanted: Vec<Arc<DnsProviderConfig>> = (self.accounts.read().await.iter())
+            .filter(|account| wanted(&account.discovery, now))
+            .map(|account| Arc::clone(&account.config))
             .collect();
-        for index in wanted {
-            let result = self.providers[index].provider.zones(&self.http).await;
-            self.discovered.write().await[index].record(result, Instant::now());
+        for config in wanted {
+            let result = config.provider.zones(&self.http).await;
+            let mut accounts = self.accounts.write().await;
+            if let Some(account) =
+                (accounts.iter_mut()).find(|account| Arc::ptr_eq(&account.config, &config))
+            {
+                account.discovery.record(result, Instant::now());
+            }
         }
     }
 
-    /// The provider (by index) and zone that own `hostname`.
+    /// The provider and zone that own `hostname`.
     ///
     /// # Errors
     /// No zone contains it, or its longest matching zone has two providers.
-    pub async fn zone_for(&self, hostname: &Hostname) -> Result<(usize, Zone), ZoneError> {
-        let discovered = self.discovered.read().await;
-        Discovery::zones(&discovered)
+    pub async fn zone_for(
+        &self,
+        hostname: &Hostname,
+    ) -> Result<(Arc<DnsProviderConfig>, Zone), ZoneError> {
+        let accounts = self.accounts.read().await;
+        Account::zones(&accounts)
             .owner(hostname)
-            .map(|(index, zone)| (index, zone.clone()))
+            .map(|(index, zone)| (Arc::clone(&accounts[index].config), zone.clone()))
     }
 
     /// Per-provider kind, zones and discovery health.
     pub async fn status(&self) -> Vec<DnsProviderStatus> {
-        let discovered = self.discovered.read().await;
-        let zones = Discovery::zones(&discovered);
-        self.providers
+        let accounts = self.accounts.read().await;
+        let zones = Account::zones(&accounts);
+        accounts
             .iter()
-            .zip(discovered.iter())
             .enumerate()
-            .map(|(index, (config, discovery))| {
+            .map(|(index, Account { config, discovery })| {
                 let conflicts = zones.conflicts(index);
                 let message = match (&discovery.error, conflicts.is_empty()) {
                     (Some(error), _) => format!("Zone discovery failed: {error}"),
@@ -210,3 +296,6 @@ impl Dns {
             .collect()
     }
 }
+
+#[cfg(test)]
+mod tests;
