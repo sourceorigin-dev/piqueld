@@ -1,8 +1,9 @@
 //! Embedded dashboard assets and client-side route fallback handling.
 
+use super::ApiState;
 use axum::{
     body::Body,
-    extract::Request,
+    extract::{Request, State},
     http::{Method, StatusCode, header},
     middleware::Next,
     response::{IntoResponse, Response},
@@ -16,34 +17,59 @@ pub(super) type EmbeddedFile = (&'static str, &'static [u8]);
 /// The complete set of dashboard files compiled into the daemon binary.
 pub type EmbeddedBundle = [EmbeddedFile];
 
-/// Content-Security-Policy for every dashboard response, including redirects.
+/// Content-Security-Policy for every dashboard response once the first account
+/// exists.
 ///
-/// The shell loads only same-origin script files and has no inline scripts,
-/// so the policy is constant. Compiling the dashboard's WebAssembly needs
-/// `'wasm-unsafe-eval'`, and creating the GitHub App posts a form to
-/// GitHub; everything else stays same-origin.
+/// The shell loads only same-origin script files and has no inline scripts.
+/// Compiling the dashboard's WebAssembly needs `'wasm-unsafe-eval'`, and
+/// creating the GitHub App posts a form to GitHub; everything else stays
+/// same-origin.
 const DASHBOARD_CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; \
      style-src 'self'; img-src 'self' data:; font-src 'self'; \
      connect-src 'self'; object-src 'none'; base-uri 'none'; \
      form-action https://github.com; frame-ancestors 'none'";
 
-/// Hardening headers added to dashboard responses by `security_headers`.
-const SECURITY_HEADERS: [(&str, &str); 3] = [
+/// Content-Security-Policy while first-run onboarding is open: identical to
+/// [`DASHBOARD_CONTENT_SECURITY_POLICY`] except `connect-src` allows probing
+/// the newly chosen origin's `/health` after an address switch and restart.
+const ONBOARDING_CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; \
+     style-src 'self'; img-src 'self' data:; font-src 'self'; \
+     connect-src 'self' https: http://localhost:*; object-src 'none'; base-uri 'none'; \
+     form-action https://github.com; frame-ancestors 'none'";
+
+/// Hardening headers added to dashboard responses besides CSP.
+const SECURITY_HEADERS: [(&str, &str); 2] = [
     ("x-content-type-options", "nosniff"),
     ("referrer-policy", "no-referrer"),
-    ("content-security-policy", DASHBOARD_CONTENT_SECURITY_POLICY),
 ];
 
 /// Applies dashboard headers once, including router-generated errors.
 /// API and liveness responses retain their own response policy. Headers the
 /// inner response already set are left untouched.
-pub(super) async fn security_headers(request: Request, next: Next) -> Response {
+pub(super) async fn security_headers(
+    State(state): State<ApiState>,
+    request: Request,
+    next: Next,
+) -> Response {
     let dashboard = matches!(
         Route::from(request.uri().path()),
         Route::Dashboard(_) | Route::Other
     );
     let mut response = next.run(request).await;
     if dashboard {
+        let onboarding = state
+            .auth_initialized()
+            .await
+            .is_ok_and(|initialized| !initialized);
+        let csp = if onboarding {
+            ONBOARDING_CONTENT_SECURITY_POLICY
+        } else {
+            DASHBOARD_CONTENT_SECURITY_POLICY
+        };
+        response
+            .headers_mut()
+            .entry(header::CONTENT_SECURITY_POLICY)
+            .or_insert(header::HeaderValue::from_static(csp));
         for (name, value) in SECURITY_HEADERS {
             response
                 .headers_mut()

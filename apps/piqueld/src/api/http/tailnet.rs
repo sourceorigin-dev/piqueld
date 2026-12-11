@@ -9,7 +9,7 @@ use piqueld_core::api::{
 };
 
 use super::access::Audited;
-use super::{ApiError, ApiJson, ApiState, ok, openapi::ApiErrors};
+use super::{ApiError, ApiJson, ApiState, detached, ok, openapi::ApiErrors};
 
 /// Reports piqueld's tailnet node: whether it is connected, the URL that
 /// logs it in while it waits for one (`settings:manage` only), and its
@@ -46,7 +46,7 @@ pub(super) async fn connect(
     ApiJson(request): ApiJson<TailnetNodeRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
     let change = async move { (state.connect_tailnet(audited.author(&identity), request)).await };
-    Ok(ok(detached(change).await?))
+    Ok(ok(detached(change, ApplicationError::TailnetChange).await?))
 }
 
 /// Disconnects piqueld's tailnet node and stops it.
@@ -61,7 +61,7 @@ pub(super) async fn disconnect(
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
     let change = async move { (state.disconnect_tailnet(audited.author(&identity))).await };
-    Ok(ok(detached(change).await?))
+    Ok(ok(detached(change, ApplicationError::TailnetChange).await?))
 }
 
 /// Reports the Tailscale Services API integration: whether OAuth credentials
@@ -103,7 +103,7 @@ pub(super) async fn put_services(
 ) -> Result<impl IntoResponse, ApiError> {
     let change =
         async move { (state.put_tailnet_services(audited.author(&identity), request)).await };
-    Ok(ok(detached(change).await?))
+    Ok(ok(detached(change, ApplicationError::TailnetChange).await?))
 }
 
 /// Removes the stored Tailscale Services OAuth credentials at once.
@@ -118,17 +118,5 @@ pub(super) async fn delete_services(
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
     let change = async move { (state.delete_tailnet_services(audited.author(&identity))).await };
-    Ok(ok(detached(change).await?))
-}
-
-/// Runs `change` in its own task, which a client disconnecting doesn't
-/// stop, so a stored change is always applied, and returns its result.
-///
-/// # Errors
-/// Returns `change`'s error, or [`ApplicationError::TailnetChange`] when
-/// its task panicked or was cancelled.
-async fn detached<T: Send + 'static>(
-    change: impl Future<Output = Result<T, ApplicationError>> + Send + 'static,
-) -> Result<T, ApplicationError> {
-    (tokio::spawn(change).await).map_err(ApplicationError::TailnetChange)?
+    Ok(ok(detached(change, ApplicationError::TailnetChange).await?))
 }

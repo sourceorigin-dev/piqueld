@@ -17,7 +17,7 @@ fn node(name: &str) -> TailnetNodeRequest {
 }
 
 /// A `PATH` of `dir` holding `programs` as executable stand-ins.
-fn programs(dir: &Path, programs: &[TailscaleProgram]) -> ProgramPath {
+pub(super) fn programs(dir: &Path, programs: &[TailscaleProgram]) -> ProgramPath {
     for program in programs {
         let file = dir.join(program.as_str());
         fs::write(&file, "#!/bin/sh\n").expect("the stand-in is written");
@@ -25,6 +25,54 @@ fn programs(dir: &Path, programs: &[TailscaleProgram]) -> ProgramPath {
             .expect("the stand-in is made executable");
     }
     ProgramPath(vec![dir.to_owned()])
+}
+
+/// The saved dashboard address still needs its node while it reconnects.
+#[tokio::test]
+async fn the_dashboard_node_can_be_retried_but_not_removed_or_replaced() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let store = open_store(&temp).await;
+    let config = DaemonConfig::default();
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
+    let (control, _supervisor) =
+        TailnetControl::connectable(programs(temp.path(), &TailscaleProgram::ALL));
+    let url = "https://home.tail.ts.net";
+    let saved = piqueld_store::Addresses {
+        public_url: Some(url.into()),
+        ..Default::default()
+    };
+    store
+        .put_tailnet_node(Daemon, &node("home"))
+        .await
+        .expect("save node");
+    store
+        .set_addresses(Daemon, &saved, None)
+        .await
+        .expect("save address");
+    let state = state
+        .with_configuration(&config)
+        .with_tailnet(control)
+        .with_public_url(url)
+        .with_address_sources(piqueld::api::AddressSources {
+            public_url: SettingSource::Changed,
+            ..Default::default()
+        });
+    let server = Server::tcp(state.router(FakeAuth)).await;
+    let client = server.client();
+    client.connect_tailnet(&node("home")).await.expect("retry");
+    for result in [
+        client.connect_tailnet(&node("away")).await,
+        client.disconnect_tailnet().await,
+    ] {
+        assert_eq!(
+            api_error(result.expect_err("the node is in use")).status,
+            409
+        );
+    }
+    assert_eq!(
+        store.tailnet_node().await.expect("node"),
+        Some(node("home"))
+    );
 }
 
 /// Connecting stores the name and starts the node, connecting again renames

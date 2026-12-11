@@ -10,7 +10,7 @@ use piqueld_core::api::{
 
 use super::access::Audited;
 
-use super::{ApiError, ApiJson, ApiPath, ApiState, ok, openapi::ApiErrors};
+use super::{ApiError, ApiJson, ApiPath, ApiState, detached, ok, openapi::ApiErrors};
 
 /// Lists the DNS provider accounts piqueld stores, without credentials.
 ///
@@ -47,7 +47,9 @@ pub(super) async fn put_provider(
 ) -> Result<impl IntoResponse, ApiError> {
     let change =
         async move { (state.put_dns_provider(audited.author(&identity), &name, request)).await };
-    Ok(ok(detached(change).await?))
+    Ok(ok(
+        detached(change, ApplicationError::DnsProviderChange).await?
+    ))
 }
 
 /// Deletes a stored DNS provider account.
@@ -63,18 +65,6 @@ pub(super) async fn delete_provider(
     ApiPath(name): ApiPath<DnsProviderName>,
 ) -> Result<impl IntoResponse, ApiError> {
     let change = async move { (state.delete_dns_provider(audited.author(&identity), &name)).await };
-    detached(change).await?;
+    detached(change, ApplicationError::DnsProviderChange).await?;
     Ok(ok(true))
-}
-
-/// Runs `change` in its own task, which a client disconnecting doesn't
-/// stop, so a stored change is always applied, and returns its result.
-///
-/// # Errors
-/// Returns `change`'s error, or [`ApplicationError::DnsProviderChange`]
-/// when its task panicked or was cancelled.
-async fn detached<T: Send + 'static>(
-    change: impl Future<Output = Result<T, ApplicationError>> + Send + 'static,
-) -> Result<T, ApplicationError> {
-    (tokio::spawn(change).await).map_err(ApplicationError::DnsProviderChange)?
 }

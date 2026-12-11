@@ -1301,6 +1301,7 @@ mod openapi;
 mod previews;
 mod secrets;
 mod settings;
+mod setup;
 mod streams;
 mod tailnet;
 mod transport;

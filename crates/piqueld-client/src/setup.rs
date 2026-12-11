@@ -1,0 +1,103 @@
+//! First-run onboarding endpoints: exchanging the setup link for a setup
+//! session, configuring Tailscale and DNS providers, and choosing the
+//! dashboard's and the MCP endpoint's addresses before creating the first
+//! account.
+pub use piqueld_core::DEFAULT_PUBLIC_URL;
+pub use piqueld_core::api::{
+    Addresses, SetupAddress, SetupAddressRequest, SetupAddressResult, SetupSessionRequest,
+    SetupStatus,
+};
+pub use piqueld_core::manifest::Hostname;
+
+use crate::{
+    Client, ClientError,
+    client::{EnvelopedCall, GeneratedCall},
+    system::{DnsProviderAccount, DnsProviderRequest, TailnetNodeRequest, TailnetStatus},
+};
+
+impl Client {
+    /// Exchanges the `piquelctl setup` secret for a short-lived setup session
+    /// cookie and returns the current onboarding status.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, credentials, or API response
+    /// handling fails.
+    pub async fn setup_start_session(&self, secret: &str) -> Result<SetupStatus, ClientError> {
+        let request = SetupSessionRequest {
+            secret: secret.to_owned(),
+        };
+        self.generated.setup_start_session(&request).data().await
+    }
+
+    /// Reads the current onboarding state while first-account setup is open.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API response
+    /// handling fails.
+    pub async fn setup_status(&self) -> Result<SetupStatus, ClientError> {
+        self.generated.setup_status().data().await
+    }
+
+    /// Connects or renames piqueld's tailnet node during onboarding.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API response
+    /// handling fails.
+    pub async fn setup_connect_tailnet(
+        &self,
+        request: &TailnetNodeRequest,
+    ) -> Result<TailnetStatus, ClientError> {
+        self.generated.setup_connect_tailnet(request).data().await
+    }
+
+    /// Disconnects piqueld's tailnet node during onboarding.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API response
+    /// handling fails.
+    pub async fn setup_disconnect_tailnet(&self) -> Result<TailnetStatus, ClientError> {
+        self.generated.setup_disconnect_tailnet().data().await
+    }
+
+    /// Creates or changes a stored DNS provider account during onboarding.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API response
+    /// handling fails.
+    pub async fn setup_put_dns_provider(
+        &self,
+        name: &str,
+        request: &DnsProviderRequest,
+    ) -> Result<DnsProviderAccount, ClientError> {
+        self.generated
+            .setup_put_dns_provider(name, request)
+            .data()
+            .await
+    }
+
+    /// Deletes a stored DNS provider account during onboarding.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API response
+    /// handling fails.
+    pub async fn setup_delete_dns_provider(&self, name: &str) -> Result<(), ClientError> {
+        self.generated
+            .setup_delete_dns_provider(name)
+            .payload()
+            .await
+            .map(|_| ())
+    }
+
+    /// Chooses the dashboard's address, and the MCP hostname, during
+    /// onboarding.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, readiness, or API
+    /// response handling fails.
+    pub async fn setup_set_address(
+        &self,
+        request: &SetupAddressRequest,
+    ) -> Result<SetupAddressResult, ClientError> {
+        self.generated.setup_set_address(request).data().await
+    }
+}

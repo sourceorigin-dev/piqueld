@@ -251,6 +251,12 @@ impl Carrier for ApplicationError {
             | Self::TailnetChange(_)
             | Self::TailscaleMissing(_)
             | Self::TailnetServicesCheck(_)
+            | Self::DashboardInUse(_)
+            | Self::SetupAddressNotReady(_)
+            | Self::SetupRestarting
+            | Self::McpHostnameConflict(_)
+            | Self::SetupChange(_)
+            | Self::Auth(_)
             | Self::UpdateFile { .. }
             | Self::Github(_) => FreeText::NONE,
         }
