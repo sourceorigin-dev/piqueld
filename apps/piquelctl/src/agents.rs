@@ -145,6 +145,8 @@ impl AgentCommand {
                     days: *days,
                     tailnet: tailnet.clone(),
                 };
+                let public_url = client.auth_status().await?.public_url;
+                let mcp_url = format!("{}/api/v1/mcp", public_url.trim_end_matches('/'));
                 let action = SensitiveAction::CreateAgent;
                 let managed =
                     confirmed(client, console, action, || client.auth_manage(&create)).await?;
@@ -152,8 +154,6 @@ impl AgentCommand {
                     CliError::new(ErrorKind::General, "the daemon returned no token")
                         .invalid_response()
                 })?;
-                let public_url = client.auth_status().await?.public_url;
-                let mcp_url = format!("{}/api/v1/mcp", public_url.trim_end_matches('/'));
                 console.emit(&AgentReport { token, mcp_url })
             }
             Self::List { user } => {
