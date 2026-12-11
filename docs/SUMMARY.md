@@ -28,6 +28,7 @@
 - [Managing accounts](user/accounts/accounts.md)
 - [Permissions](user/accounts/permissions.md)
 - [Signing in from the CLI and automation](user/accounts/cli-and-tokens.md)
+- [Agents](user/accounts/agents.md)
 - [Recovering access](user/accounts/recovery.md)
 - [Dashboard](user/dashboard.md)
 - [Serving an application over HTTPS](user/networking/routes.md)

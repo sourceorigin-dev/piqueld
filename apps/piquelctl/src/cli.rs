@@ -365,6 +365,13 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: crate::accounts::TokenCommand,
     },
+    /// Create agents, the API tokens AI agents act with, change their access,
+    /// pause, resume and revoke them, and read what they did.
+    Agent {
+        /// The agent operation to run.
+        #[command(subcommand)]
+        command: crate::agents::AgentCommand,
+    },
     /// Read the audit trail of API requests, newest first.
     ///
     /// Each line is one request: when it was made, its outcome and status, what

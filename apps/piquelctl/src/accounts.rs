@@ -15,7 +15,7 @@ use crate::{
 use clap::{Args, Subcommand};
 use piqueld_client::{
     ApplicationId, Client, Page,
-    access::{Grants, Permission, Preset, Scope},
+    access::{AgentGrants, Grants, Permission, Preset, Scope},
     audit::{AuditEvent, AuditFilter, AuditLink, AuditOutcome, AuditVerification},
     auth::{
         Account, CredentialView, Directory, InvitationView, Manage, OperatorSessionView,
@@ -249,12 +249,57 @@ impl GrantArgs {
 
     /// Resolves `--app` names through the daemon and builds the selected grants.
     async fn grants(&self, client: &Client) -> Result<Grants> {
+        self.resolve(client, |_| true).await
+    }
+
+    /// Resolves `--app` names through the daemon and builds the selected
+    /// grants an agent may hold. A preset's permissions agents can't hold are
+    /// dropped, with a warning naming them; an explicit `--permission` agents
+    /// can't hold is refused before contacting the daemon.
+    pub(crate) async fn agent_grants(
+        &self,
+        client: &Client,
+        console: &mut Console,
+    ) -> Result<AgentGrants> {
+        if let Some(permission) = self.permissions.iter().find(|p| !p.for_agents()) {
+            return Err(CliError::new(
+                ErrorKind::Input,
+                format!("agents cannot hold `{permission}`"),
+            ));
+        }
+        if let Some(preset) = self.preset {
+            let dropped = preset
+                .permissions(self.applications.is_empty())
+                .filter(|permission| !permission.for_agents())
+                .map(Permission::as_str)
+                .collect::<Vec<_>>();
+            if !dropped.is_empty() {
+                console.warning(format_args!(
+                    "agents cannot hold {}, so the agent gets the rest of the {preset} preset",
+                    dropped.join(", ")
+                ))?;
+            }
+        }
+        let grants = self.resolve(client, Permission::for_agents).await?;
+        if grants.is_empty() {
+            return Err(CliError::new(
+                ErrorKind::Input,
+                "the selection grants nothing agents can hold; choose another --preset or --permission",
+            ));
+        }
+        AgentGrants::try_from(grants)
+            .map_err(|error| CliError::new(ErrorKind::Input, error.to_string()))
+    }
+
+    /// Resolves `--app` names through the daemon and builds the selected
+    /// grants, keeping only the permissions `keep` allows.
+    async fn resolve(&self, client: &Client, keep: fn(Permission) -> bool) -> Result<Grants> {
         let mut ids = std::collections::BTreeSet::new();
         for application in &self.applications {
             let view = crate::commands::resolve_application(client, application).await?;
             ids.insert(view.application.id().clone());
         }
-        self.build(ids)
+        self.build(ids, keep)
     }
 
     /// Builds the selected grants with `--app` values taken as application
@@ -272,11 +317,16 @@ impl GrantArgs {
                 })
             })
             .collect::<Result<_>>()?;
-        self.build(ids)
+        self.build(ids, |_| true)
     }
 
-    /// Builds the selected grants on `ids`, or every application when empty.
-    fn build(&self, ids: std::collections::BTreeSet<ApplicationId>) -> Result<Grants> {
+    /// Builds the selected grants on `ids`, or every application when empty,
+    /// keeping only the permissions `keep` allows.
+    fn build(
+        &self,
+        ids: std::collections::BTreeSet<ApplicationId>,
+        keep: fn(Permission) -> bool,
+    ) -> Result<Grants> {
         if self.preset.is_none() && self.permissions.is_empty() {
             return Err(CliError::new(
                 ErrorKind::Input,
@@ -288,11 +338,15 @@ impl GrantArgs {
         } else {
             Scope::Only(ids)
         };
-        let mut grants = self
+        let preset = self
             .preset
-            .map_or_else(Grants::default, |preset| preset.grants(&scope));
-        for permission in &self.permissions {
-            grants.grant_within(*permission, &scope);
+            .into_iter()
+            .flat_map(|preset| preset.permissions(scope == Scope::All));
+        let mut grants = Grants::default();
+        for permission in preset.chain(self.permissions.iter().copied()) {
+            if keep(permission) {
+                grants.grant_within(permission, &scope);
+            }
         }
         Ok(grants)
     }
@@ -662,7 +716,11 @@ impl InvitationCommand {
 
 /// The account `--user` names, or the caller's own; the host operator has
 /// none, so it must name one.
-async fn owner(client: &Client, directory: &Directory, user: Option<&str>) -> Result<User> {
+pub(crate) async fn owner(
+    client: &Client,
+    directory: &Directory,
+    user: Option<&str>,
+) -> Result<User> {
     if let Some(user) = user {
         return Ok(find(directory, user)?.user);
     }
@@ -692,7 +750,7 @@ pub(crate) struct CascadeArg {
 
 /// How many things a command names, for how [`CascadeArg`] words its cascade.
 #[derive(Clone, Copy, Debug)]
-enum Named {
+pub(crate) enum Named {
     /// One credential, passkey or account: "and what it issued".
     One,
     /// Several, like every credential of an account: "and what they issued".
@@ -701,14 +759,14 @@ enum Named {
 
 impl CascadeArg {
     /// Whether to ask the daemon to revoke what was issued too.
-    const fn enabled(self) -> bool {
+    pub(crate) const fn enabled(self) -> bool {
         !self.no_cascade
     }
 
     /// How a prompt or result line about what was `named` mentions the
     /// cascade, as in `revoked <id> and what it issued`; empty with
     /// `--no-cascade`.
-    const fn suffix(self, named: Named) -> &'static str {
+    pub(crate) const fn suffix(self, named: Named) -> &'static str {
         match (self.no_cascade, named) {
             (true, _) => "",
             (false, Named::One) => " and what it issued",
@@ -904,7 +962,7 @@ pub(crate) struct AuditArgs {
 }
 
 /// Parses a `--tailnet` value, returning the parse error's message on failure.
-fn parse_tailnet(value: &str) -> std::result::Result<TailnetBinding, String> {
+pub(crate) fn parse_tailnet(value: &str) -> std::result::Result<TailnetBinding, String> {
     TailnetBinding::parse(value).map_err(str::to_owned)
 }
 
@@ -960,8 +1018,18 @@ impl AuditArgs {
             credential_kind: self.kind.clone(),
             outcome: self.outcome,
         };
+        Self::print(client, console, &filter, &self.page).await
+    }
+
+    /// Prints the `page` of the audit records `filter` selects.
+    pub(crate) async fn print(
+        client: &Client,
+        console: &mut Console,
+        filter: &AuditFilter,
+        page: &crate::support::PageArgs,
+    ) -> Result<()> {
         let page = client
-            .audit_events(&filter, self.page.cursor.as_deref(), self.page.limit)
+            .audit_events(filter, page.cursor.as_deref(), page.limit)
             .await?;
         console.emit(&page)
     }
@@ -1037,12 +1105,12 @@ struct TokenReport {
 }
 report!(once TokenReport, self, out, { out.line(&self.token) });
 
-/// The caller's sessions and tokens with their limits.
-struct CredentialsReport {
-    /// The caller's sessions and API tokens.
-    credentials: Vec<CredentialView>,
+/// Sessions, API tokens and agents with their limits.
+pub(crate) struct CredentialsReport {
+    /// The credentials to print.
+    pub(crate) credentials: Vec<CredentialView>,
     /// Application names, for human output.
-    names: Names,
+    pub(crate) names: Names,
 }
 report!(
     CredentialsReport as [CredentialView] = credentials,
@@ -1054,8 +1122,9 @@ report!(
                 || "never expires".into(),
                 |at| format!("expires at {}", Timestamp::from_secs(at)),
             );
+            let paused = if credential.paused { "paused, " } else { "" };
             out.line(format_args!(
-                "{} {} {} ({expires})",
+                "{} {} {} ({paused}{expires})",
                 credential.id, credential.kind, credential.name
             ))?;
             match &credential.grants {

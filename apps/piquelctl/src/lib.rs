@@ -3,6 +3,7 @@
 //! `just generate` renders into the command reference.
 
 mod accounts;
+mod agents;
 mod analytics;
 mod auth;
 mod cli;
@@ -94,6 +95,7 @@ pub async fn run() -> ExitCode {
             | cli::Command::Whoami
             | cli::Command::Account { .. }
             | cli::Command::Token { .. }
+            | cli::Command::Agent { .. }
             | cli::Command::Audit(_)
             | cli::Command::RecoverAdmin
             | cli::Command::SignInLink
