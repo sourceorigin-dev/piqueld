@@ -16,7 +16,9 @@ async fn service(directory: &Path) -> (ApplicationService, Arc<Ingress>) {
     );
     let docker =
         Arc::new(piqueld_docker::BollardDocker::connect(&socket).expect("the client builds"));
-    let sources = Arc::new((crate::git::Sources::open(directory).await).expect("the sources open"));
+    let sources = Arc::new(
+        (crate::git::Sources::open(directory, Arc::clone(&store)).await).expect("the sources open"),
+    );
     let controller =
         crate::reconcile::Controller::new(docker, Arc::clone(&store), Arc::clone(&sources));
     let service = ApplicationService::new(store, controller.runtime(Arc::default()), sources)

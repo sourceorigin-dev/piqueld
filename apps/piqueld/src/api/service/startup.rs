@@ -53,9 +53,8 @@ impl ApplicationService {
             Arc::clone(&store),
         )?);
         let sources = Arc::new(
-            crate::git::Sources::open(&config.server.data_dir)
-                .await
-                .map_err(StartupError::PrepareSources)?
+            crate::git::Sources::open(&config.server.data_dir, Arc::clone(&store))
+                .await?
                 .configured(config),
         );
         let wake = Arc::new(Notify::new());

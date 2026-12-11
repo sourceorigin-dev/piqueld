@@ -26,10 +26,22 @@ pub struct ModeError {
     pub(super) source: io::Error,
 }
 
+/// Why the Git sources could not be opened.
+#[derive(Debug, Error)]
+pub enum SourcesError {
+    /// The checkouts or snapshots directory could not be prepared.
+    #[error("failed to prepare the Git checkouts and snapshots directories")]
+    Directory(#[from] io::Error),
+    /// The GitHub API client could not be built.
+    #[error("initialize the GitHub API client")]
+    GithubClient(#[from] reqwest::Error),
+}
+
 /// Why a Git listing, checkout or build failed.
 #[derive(Debug, Error)]
 pub enum GitError {
-    /// `git ls-remote` outlived [`Heads::TIMEOUT`](super::Heads).
+    /// `git ls-remote`, with the GitHub App's token, outlived
+    /// [`Heads::TIMEOUT`](super::Heads).
     #[error("git ls-remote timed out")]
     ListTimedOut(#[source] Elapsed),
     /// `git ls-remote` exited unsuccessfully. Git's output, which can name

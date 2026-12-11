@@ -11,8 +11,9 @@ deploy every push to a branch.
   where `piquelctl` is signed in. On another machine, keep `PIQUELD_URL` set,
   as when you
   [signed it in](../getting-started/first-account.md#sign-piquelctl-in).
-- The host can read the repository. For a private one, give the daemon's user
-  [an SSH key](git-builds.md#build-from-a-private-repository).
+- The host can read the repository. For a private one, install the
+  [GitHub App](github.md) on it, or give the daemon's user an SSH key; see
+  [building from a private repository](git-builds.md#build-from-a-private-repository).
 - Creating the application needs `apps:create`. Connecting it, and
   generating its webhook secret, need `apps:write` on it. Deploying it, and
   turning on deploying on push, need `apps:deploy` too; see

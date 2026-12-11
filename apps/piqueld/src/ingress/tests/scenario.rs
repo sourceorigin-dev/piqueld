@@ -65,7 +65,7 @@ impl Scenario {
             .expect("the listener is enabled");
         let counter = tokio::spawn(traffic.run(counting.clone()));
         let sources = Arc::new(
-            Sources::open(directory.path())
+            Sources::open(directory.path(), Arc::clone(&store))
                 .await
                 .expect("the store opens"),
         );

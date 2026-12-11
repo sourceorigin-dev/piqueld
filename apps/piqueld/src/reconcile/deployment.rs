@@ -234,7 +234,9 @@ impl<D: DockerApi> Controller<D> {
         {
             Some(checkout.commit.to_string())
         } else {
-            crate::git::Heads::list(&url)
+            self.sources
+                .checkouts()
+                .heads(&url)
                 .await
                 .map_err(|error| {
                     log_error!(ERROR, error, "listing the tracked branch failed");

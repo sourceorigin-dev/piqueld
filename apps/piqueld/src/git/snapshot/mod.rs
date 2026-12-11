@@ -198,7 +198,8 @@ impl Snapshots {
         let repository = Staged::in_staging(staging.path());
         repository.init().await?;
         if !header.prerequisites.is_empty() {
-            let fetch = repository.fetch(url, &header.prerequisites);
+            let access = checkouts.access(url).await;
+            let fetch = repository.fetch(url, &access, &header.prerequisites);
             Checkouts::bounded(staging.path(), checkouts.max_bytes(), fetch).await?;
         }
         repository.unbundle(&bundle, &header).await?;
@@ -368,9 +369,14 @@ impl Staged {
             .map_err(SnapshotError::internal)
     }
 
-    /// Fetches `prerequisites` and their history from `url`, under refs so
-    /// that `git bundle verify` finds them.
-    async fn fetch(&self, url: &str, prerequisites: &[String]) -> Result<(), SnapshotError> {
+    /// Fetches `prerequisites` and their history from `url` with `access`,
+    /// under refs so that `git bundle verify` finds them.
+    async fn fetch(
+        &self,
+        url: &str,
+        access: &crate::github::GitAccess,
+        prerequisites: &[String],
+    ) -> Result<(), SnapshotError> {
         let refspecs = prerequisites
             .iter()
             .map(|commit| format!("{commit}:refs/prerequisites/{commit}"))
@@ -384,9 +390,16 @@ impl Staged {
             url,
         ];
         arguments.extend(refspecs.iter().map(String::as_str));
+        let mut command = Checkout::command_in(&self.0);
+        access.apply(&mut command);
+        command.args(&arguments);
         let fetched = tokio::time::timeout(
             Self::FETCH_TIMEOUT,
-            self.git("fetch snapshot prerequisites", &arguments),
+            LoggedCommand::output(
+                &mut command,
+                "fetch snapshot prerequisites",
+                Self::OUTPUT_LIMIT,
+            ),
         )
         .await;
         match fetched {

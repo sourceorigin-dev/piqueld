@@ -35,7 +35,8 @@ impl ApplicationService {
             .as_ref()
             .map(|hostname| format!("https://{hostname}{WEBHOOK_PATH}"));
         Ok(self
-            .github
+            .sources
+            .github()
             .start(start, &self.public_url, webhook.as_deref())?)
     }
 
@@ -54,7 +55,7 @@ impl ApplicationService {
     ) -> Result<GithubApp, ApplicationError> {
         self.require_no_github_app().await?;
         self.store.require_secret_key().await?;
-        let app = self.github.finish(code).await?;
+        let app = self.sources.github().finish(code).await?;
         Ok(self.store.connect_github_app(author, app).await?)
     }
 

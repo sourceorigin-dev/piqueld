@@ -466,21 +466,22 @@ async fn contract_state(
 ) -> (Arc<FakeRuntime>, ApiState) {
     seed_account(&database(temp), "contract-admin", &[("admin", None)]).await;
     let runtime = Arc::new(FakeRuntime::new(&store));
-    let sources = sources(temp, config).await;
+    let sources = sources(temp, Arc::clone(&store), config).await;
     let state = ApiState::new(store, runtime.clone(), sources).expect("the api state builds");
     (runtime, state)
 }
 
 /// The API service over `store` and `runtime`, with its Git sources in `temp`.
 async fn api_state(temp: &TempDir, store: Arc<Store>, runtime: Arc<FakeRuntime>) -> ApiState {
-    let sources = sources(temp, &DaemonConfig::default()).await;
+    let sources = sources(temp, Arc::clone(&store), &DaemonConfig::default()).await;
     ApiState::new(store, runtime, sources).expect("the api state builds")
 }
 
-/// The Git sources in `temp`, limited by `config`.
-async fn sources(temp: &TempDir, config: &DaemonConfig) -> Arc<Sources> {
+/// The Git sources in `temp`, limited by `config`, with the GitHub App
+/// connected in `store`.
+async fn sources(temp: &TempDir, store: Arc<Store>, config: &DaemonConfig) -> Arc<Sources> {
     Arc::new(
-        Sources::open(temp.path())
+        Sources::open(temp.path(), store)
             .await
             .expect("the sources open")
             .configured(config),

@@ -185,8 +185,6 @@ pub struct ApplicationService {
     public_url: String,
     /// Checks for newer builds on the release channel.
     updates: Arc<updates::Updates>,
-    /// Talks to GitHub as the daemon's GitHub App.
-    github: Arc<crate::github::Github>,
 }
 
 /// Effective host settings, as attached by
@@ -233,6 +231,7 @@ impl ApplicationService {
         runtime: Arc<dyn RuntimeBoundary>,
         sources: Arc<crate::git::Sources>,
     ) -> Result<Self, StartupError> {
+        let listings = Arc::new(crate::git::Listings::new(Arc::clone(sources.checkouts())));
         Ok(Self {
             store,
             runtime,
@@ -253,13 +252,12 @@ impl ApplicationService {
             webhook_hostname: None,
             shutdown: tokio_util::sync::CancellationToken::new(),
             connection_timing: crate::api::http::ConnectionTiming::default(),
-            listings: Arc::default(),
+            listings,
             admission: Arc::default(),
             notifier: notification_worker::Notifier::new()
                 .map_err(StartupError::NotificationClient)?,
             public_url: String::new(),
             updates: Arc::new(updates::Updates::new().map_err(StartupError::UpdateClient)?),
-            github: Arc::new(crate::github::Github::new().map_err(StartupError::GithubClient)?),
         })
     }
 
@@ -658,7 +656,7 @@ impl ApplicationService {
                 .expect("the connection opens"),
         );
         let sources = Arc::new(
-            crate::git::Sources::open(dir)
+            crate::git::Sources::open(dir, Arc::clone(&store))
                 .await
                 .expect("the store opens"),
         );

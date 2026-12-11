@@ -21,7 +21,7 @@ impl Harness {
                 .expect("the store opens"),
         );
         let sources = Arc::new(
-            crate::git::Sources::open(directory.path())
+            crate::git::Sources::open(directory.path(), Arc::clone(&store))
                 .await
                 .expect("the sources open"),
         );
