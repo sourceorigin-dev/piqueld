@@ -221,9 +221,10 @@ next to the `[telemetry]` endpoint.
 `app show` reports the setting and the last check of the repository, with its
 error; `env show`, `preview show`, and `preview list` report whether each one
 follows pushes (`following`, `off`, `off (pinned)`, `off (not opted in)`,
-`off (stopped)`, `off (waiting for a deployment)`) and the branch head of its last deployment. `github show` says whether the
-GitHub App was configured at creation time to report pushes. `event` names sync deployments' actor, `sync:poll` or
-`sync:webhook`.
+`off (stopped)`, `off (waiting for a deployment)`) and the branch head of its
+last deployment. `github show` says whether the GitHub App was configured at
+creation time to report pushes. `event` names sync deployments' actor,
+`sync:poll` or `sync:webhook`.
 
 The manifest is shared; values that differ between environments come from
 [manifest variables](manifest.md#variables). Environments that render

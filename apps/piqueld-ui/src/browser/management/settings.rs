@@ -287,7 +287,21 @@ fn sync_fields(form: RwSignal<RepositoryDraft>) -> impl IntoView {
 /// repositories and manage the connection in Settings.
 #[component]
 fn GithubWebhookStatus() -> impl IntoView {
+    let context = editor();
     let readable = can(Permission::Global(GlobalPermission::SystemRead));
+    let supported = move || {
+        context.saved.with(|saved| {
+            saved
+                .application
+                .spec()
+                .manifest
+                .as_ref()
+                .is_some_and(|manifest| {
+                    piqueld_client::github::GithubRepository::parse(&manifest.repository.url)
+                        .is_some()
+                })
+        })
+    };
     let status = LocalResource::new(move || {
         let readable = readable.get();
         async move {
@@ -306,75 +320,90 @@ fn GithubWebhookStatus() -> impl IntoView {
         }
     };
     move || {
-        match status.get().flatten() {
-        Some(github) => match github.app {
-            Some(app) if app.webhook => view! {
+        if !supported() {
+            return view! {
                 <div class="integration-inline">
                     <div class="integration-inline-info">
                         {Icon::GitHub.view()}
                         <strong>"GitHub App"</strong>
-                        {Tone::Ok.badge("Active")}
-                        <code>{app.slug.clone()}</code>
-                    </div>
-                    <div class="btn-group">
-                        <a class="btn btn-sm" href={app.install_url()}>
-                            "Choose repositories"
-                        </a>
-                        {settings_link("Settings")}
-                    </div>
-                </div>
-            }
-            .into_any(),
-            Some(app) => view! {
-                <div class="integration-inline">
-                    <div class="integration-inline-info">
-                        {Icon::GitHub.view()}
-                        <strong>"GitHub App"</strong>
-                        {Tone::Warn.badge("No webhook")}
+                        {Tone::Warn.badge("Unsupported URL")}
                         <span class="muted">
-                            {format!(
-                                "{} was created without a webhook hostname.",
-                                app.slug
-                            )}
+                            "GitHub App webhooks only match https://github.com/<owner>/<repo> URLs. Switch to Poll or change the URL."
                         </span>
                     </div>
-                    {settings_link("Settings")}
                 </div>
             }
-            .into_any(),
+            .into_any();
+        }
+        match status.get().flatten() {
+            Some(github) => match github.app {
+                Some(app) if app.webhook => view! {
+                    <div class="integration-inline">
+                        <div class="integration-inline-info">
+                            {Icon::GitHub.view()}
+                            <strong>"GitHub App"</strong>
+                            {Tone::Ok.badge("Active")}
+                            <code>{app.slug.clone()}</code>
+                        </div>
+                        <div class="btn-group">
+                            <a class="btn btn-sm" href={app.install_url()}>
+                                "Choose repositories"
+                            </a>
+                            {settings_link("Settings")}
+                        </div>
+                    </div>
+                }
+                .into_any(),
+                Some(app) => view! {
+                    <div class="integration-inline">
+                        <div class="integration-inline-info">
+                            {Icon::GitHub.view()}
+                            <strong>"GitHub App"</strong>
+                            {Tone::Warn.badge("No webhook")}
+                            <span class="muted">
+                                {format!(
+                                    "{} was created without a webhook hostname.",
+                                    app.slug
+                                )}
+                            </span>
+                        </div>
+                        {settings_link("Settings")}
+                    </div>
+                }
+                .into_any(),
+                None => view! {
+                    <div class="integration-inline">
+                        <div class="integration-inline-info">
+                            {Icon::GitHub.view()}
+                            <strong>"GitHub App"</strong>
+                            {Tone::Warn.badge("Not connected")}
+                            <span class="muted">"Connect GitHub to deploy on push."</span>
+                        </div>
+                        {settings_link("Connect in Settings")}
+                    </div>
+                }
+                .into_any(),
+            },
             None => view! {
                 <div class="integration-inline">
                     <div class="integration-inline-info">
                         {Icon::GitHub.view()}
                         <strong>"GitHub App"</strong>
-                        {Tone::Warn.badge("Not connected")}
-                        <span class="muted">"Connect GitHub to deploy on push."</span>
+                        <span class="muted">
+                            {move || {
+                                if readable.get() {
+                                    "Delivers pushes once connected and installed on this repository."
+                                } else {
+                                    "Delivers pushes once an administrator connects and installs it on this repository."
+                                }
+                            }}
+                        </span>
                     </div>
-                    {settings_link("Connect in Settings")}
+                    <Show when={move || readable.get()}>{settings_link("Settings")}</Show>
                 </div>
             }
             .into_any(),
-        },
-        None => view! {
-            <div class="integration-inline">
-                <div class="integration-inline-info">
-                    {Icon::GitHub.view()}
-                    <strong>"GitHub App"</strong>
-                    <span class="muted">
-                        {move || {
-                            if readable.get() {
-                                "Delivers pushes once connected and installed on this repository."
-                            } else {
-                                "Delivers pushes once an administrator connects and installs it on this repository."
-                            }
-                        }}
-                    </span>
-                </div>
-                <Show when={move || readable.get()}>{settings_link("Settings")}</Show>
-            </div>
         }
-        .into_any(),
-    }
     }
 }
 

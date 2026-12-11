@@ -354,7 +354,7 @@ Type: `"off"`, `"poll"` or `"webhook"`. Required.
 
 - `"off"`: Deploy only when asked.
 - `"poll"`: List the repository's branch heads every `interval_seconds`.
-- `"webhook"`: List the branch heads when the GitHub App reports a push.
+- `"webhook"`: List the branch heads when the GitHub App reports a push. Requires an `https://github.com/<owner>/<repo>` repository URL.
 
 ### `spec.manifest.sync.interval_seconds`
 

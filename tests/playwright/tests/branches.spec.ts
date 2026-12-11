@@ -363,6 +363,7 @@ test('an application deploys on push by polling or webhook, and an environment o
   await expect(save).toBeHidden();
   await expect(page.getByText('Last sync check', { exact: true })).toBeVisible();
 
+  await page.getByLabel('Repository', { exact: true }).fill('https://github.com/example/notes.git');
   await mode.selectOption('webhook');
   request = saved();
   await save.click();

@@ -470,6 +470,7 @@ impl Store {
                 let current =
                     Self::find_by_name_on(tx, application.metadata().name.as_str()).await?;
                 Self::check_save(current.as_ref(), expected)?;
+                Self::check_webhook_url(current.as_ref(), &application)?;
                 let application = application.with_id(Self::application_identity(
                     current.as_ref(),
                     expected_application_id.as_ref(),
@@ -904,6 +905,17 @@ impl Store {
         let id = current.application.id().clone();
         let mut manifest = current.application.to_manifest();
         edit.clone().apply(&mut manifest)?;
+        if matches!(
+            edit,
+            ApplicationEdit::Repository(_)
+                | ApplicationEdit::RepositoryUrl(_)
+                | ApplicationEdit::RepositorySync(_)
+        ) && let Some(repository) = &manifest.spec.manifest
+        {
+            repository
+                .sync
+                .validate_webhook_url(&repository.repository.url, "spec.manifest.sync")?;
+        }
         Self::declare_edited_on(
             tx,
             &id,
@@ -1000,6 +1012,29 @@ impl Store {
             wake: deploy || !saved.deletions.is_empty(),
             response: MutationResponse::Saved(saved),
         })
+    }
+
+    /// Refuses a new or changed `webhook` sync on a repository URL outside
+    /// `https://github.com/<owner>/<repo>`, while leaving pre-existing stored
+    /// connections deployable and re-appliable.
+    fn check_webhook_url(
+        current: Option<&StoredApplication>,
+        application: &piqueld_core::manifest::ApplicationTemplate,
+    ) -> Result<(), StoreError> {
+        let Some(manifest) = &application.spec().manifest else {
+            return Ok(());
+        };
+        let unchanged = current
+            .and_then(|current| current.application.spec().manifest.as_ref())
+            .is_some_and(|existing| {
+                existing.sync == manifest.sync && existing.repository.url == manifest.repository.url
+            });
+        if !unchanged {
+            manifest
+                .sync
+                .validate_webhook_url(&manifest.repository.url, "spec.manifest.sync")?;
+        }
+        Ok(())
     }
 
     /// Checks saving over `current`, the application that has the saved

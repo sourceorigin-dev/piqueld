@@ -9,7 +9,7 @@
 
 use crate::ApiErrorCode;
 use crate::api::EnvironmentView;
-use crate::manifest::{RepositoryManifest, ValidationError};
+use crate::manifest::{RepositoryManifest, ValidationError, ValidationErrors};
 use crate::names::string_enum;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -30,7 +30,8 @@ pub enum RepositorySync {
         #[schema(default = RepositorySync::default_interval, maximum = 4_294_967_295_u32)]
         interval_seconds: u32,
     },
-    /// List the branch heads when the GitHub App reports a push.
+    /// List the branch heads when the GitHub App reports a push. Requires an
+    /// `https://github.com/<owner>/<repo>` repository URL.
     Webhook,
 }
 
@@ -68,6 +69,30 @@ impl RepositorySync {
                 ),
             ));
         }
+    }
+
+    /// Refuses `Webhook` sync when `repository_url` is outside
+    /// `https://github.com/<owner>/<repo>`.
+    ///
+    /// # Errors
+    /// Returns `git_repository_invalid` at `path` when `self` is
+    /// [`Self::Webhook`] and `repository_url` cannot be matched by a GitHub
+    /// App push delivery.
+    pub fn validate_webhook_url(
+        self,
+        repository_url: &str,
+        path: &str,
+    ) -> Result<(), ValidationErrors> {
+        if matches!(self, Self::Webhook)
+            && crate::github::GithubRepository::parse(repository_url).is_none()
+        {
+            return Err(ValidationErrors(vec![ValidationError::new(
+                ApiErrorCode::GitRepositoryInvalid,
+                path,
+                "webhook sync requires a GitHub HTTPS repository URL (https://github.com/<owner>/<repo>)",
+            )]));
+        }
+        Ok(())
     }
 }
 
