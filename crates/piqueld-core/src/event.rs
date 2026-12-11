@@ -142,7 +142,8 @@ string_enum! {
         ApplicationEdited => "application_edited",
         /// An application was renamed.
         ApplicationRenamed => "application_renamed",
-        /// An application's webhook secret was replaced.
+        /// An application's webhook secret was replaced, in the history of
+        /// daemons from before the GitHub App reported pushes.
         WebhookSecretGenerated => "webhook_secret_generated",
         /// An environment was created.
         EnvironmentCreated => "environment_created",

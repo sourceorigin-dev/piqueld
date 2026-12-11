@@ -37,7 +37,7 @@ outlive the accounts, credentials and applications they name.
 Routine reads, such as the dashboard refreshing a page, aren't recorded.
 
 A change to an application, environment, preview, secret, account,
-notification destination or webhook secret, or a retried notification, is
+notification destination or the GitHub App, or a retried notification, is
 saved together with its record, so a change piqueld made always has one.
 Its record also names what the change started, such as the application's
 new revision and the operation deploying it:
@@ -56,8 +56,8 @@ A secret's record names the secret, never its value, and what changed:
 Deleting a secret takes two records: one when piqueld reserves it for
 deletion, and one once its copies are removed and it is deleted. If removing
 them fails, the reservation's record stays, followed by the failed request.
-Recovering the secret key records how many values, webhook secrets and
-notification destinations it discarded.
+Recovering the secret key records how many values, notification
+destinations and GitHub Apps it discarded.
 
 An account change's record names what it changed and how it is now: an
 account's new name, its grants, a new token or link with its grants and
@@ -78,8 +78,8 @@ passkey and the session it opened. Issuing a recovery or host operator
 sign-in link records the link and its expiry, never its secret.
 
 A notification destination's record names it, how it changed, and the
-categories, applications and previews it now receives, never its URL. A
-webhook secret's record never holds the secret.
+categories, applications and previews it now receives, never its URL. The
+GitHub App's record never holds its credentials.
 
 Other records are written in the background. If too many wait at once, or one
 can't be written, it's lost: the next record written then follows a **Failed**

@@ -24,8 +24,6 @@ enum SecretRowKind {
     Environment,
     /// A value of an application's secret.
     Application,
-    /// A webhook's secret.
-    Webhook,
     /// A notification destination's URL.
     Destination,
 }
@@ -36,14 +34,13 @@ impl SecretRowKind {
         match value {
             "environment" => Some(Self::Environment),
             "application" => Some(Self::Application),
-            "webhook" => Some(Self::Webhook),
             "destination" => Some(Self::Destination),
             _ => None,
         }
     }
 }
 
-/// What a master key makes of the stored values and webhook secrets.
+/// What a master key makes of the stored secrets.
 enum Ciphertext {
     /// Nothing is stored.
     None,
@@ -245,7 +242,7 @@ impl Store {
     }
 
     /// What `cipher`, or a key that can't be loaded (`None`), makes of the
-    /// stored values and webhook secrets, stopping at the first it decrypts.
+    /// stored secrets, stopping at the first it decrypts.
     async fn probe_ciphertext_on(
         tx: &mut SqliteConnection,
         cipher: Option<&SecretCipher>,
@@ -255,7 +252,6 @@ impl Store {
         let mut rows = sqlx::query!(
             r#"SELECT 'environment' AS "kind!: String",environment_id AS "owner!",name AS "name!",generation AS "generation!",nonce AS "nonce!",ciphertext AS "ciphertext!" FROM secret_versions WHERE available=1
             UNION ALL SELECT 'application',application_id,name,generation,nonce,ciphertext FROM application_secret_versions WHERE available=1
-            UNION ALL SELECT 'webhook',application_id,'webhook',1,nonce,ciphertext FROM webhook_secrets
             UNION ALL SELECT 'destination',id,'url',1,nonce,ciphertext FROM notification_destinations"#
         )
         .fetch(&mut *tx);
@@ -277,14 +273,9 @@ impl Store {
                 SecretRowKind::Destination => {
                     decrypt(SecretOwner::NotificationDestination(&row.owner)).is_ok()
                 }
-                kind @ (SecretRowKind::Application | SecretRowKind::Webhook) => {
+                SecretRowKind::Application => {
                     let id = ApplicationId::parse(row.owner).map_err(StoreError::corrupt)?;
-                    let owner = if kind == SecretRowKind::Webhook {
-                        SecretOwner::Webhook(&id)
-                    } else {
-                        SecretOwner::Application(&id)
-                    };
-                    decrypt(owner).is_ok()
+                    decrypt(SecretOwner::Application(&id)).is_ok()
                 }
             };
             if decrypted {
@@ -388,9 +379,9 @@ impl Store {
         Ok(probed)
     }
 
-    /// Recovers from a lost master key: discards stored secrets, webhook secrets,
-    /// notification destinations (cancelling pending deliveries), stored DNS providers
-    /// and the GitHub App, moving the old key aside. Needs `system:operate` and a
+    /// Recovers from a lost master key: discards stored secrets, notification
+    /// destinations (cancelling pending deliveries), stored DNS providers and
+    /// the GitHub App, moving the old key aside. Needs `system:operate` and a
     /// recent passkey sign-in ([`crate::Actor::require_fresh`]).
     ///
     /// # Errors
@@ -439,7 +430,7 @@ impl Store {
         }
     }
 
-    /// Discards every stored value and webhook secret in `tx`, the key
+    /// Discards every stored secret in `tx`, the key
     /// recovery `author` requested, and moves the lost key aside once
     /// committed, still holding the writer's turn, so no other writer loads
     /// the lost key in between and encrypts with it.
@@ -472,11 +463,6 @@ impl Store {
         .execute(&mut *tx)
         .await
         .map_err(StoreError::database)?;
-        let webhooks = sqlx::query!("DELETE FROM webhook_secrets")
-            .execute(&mut *tx)
-            .await
-            .map_err(StoreError::database)?
-            .rows_affected();
         let destinations = sqlx::query_scalar!("SELECT COUNT(*) FROM notification_destinations")
             .fetch_one(&mut *tx)
             .await
@@ -512,7 +498,7 @@ impl Store {
             .map_err(StoreError::database)?;
         let discarded = usage.versions + stored.versions;
         let counts = format!(
-            "{discarded} values across {} environments and {} applications, {webhooks} webhook secrets, {destinations} notification destinations, {dns_providers} DNS provider accounts, and {github_apps} GitHub Apps",
+            "{discarded} values across {} environments and {} applications, {destinations} notification destinations, {dns_providers} DNS provider accounts, and {github_apps} GitHub Apps",
             usage.environments, stored.applications
         );
         let message = format!("Recovered the secret master key; discarded {counts}");

@@ -135,8 +135,6 @@ when the complete normalized manifest is needed.
 | PUT | `/api/v1/environments/{id}/branch` | Follow another branch, or pin or unpin a commit, without redeploying: `{ "branch": "release", "commit": null, "expected_generation": 3 }`; 409 `environment_promoted` for a promoted environment |
 | PUT | `/api/v1/environments/{id}/telemetry` | Grant or revoke an environment's [telemetry](../operations/telemetry.md#receive-telemetry-in-an-application): `{ "granted": true }`; needs `telemetry:grant` and no `expected_generation`. Revoking stops export at once. 404 for previews, which are never granted |
 | PUT | `/api/v1/environments/{id}/sync` | Opt an environment into or out of its application's sync: `{ "enabled": true }`; needs no `expected_generation`, and opting in while it syncs needs `apps:deploy` too. 404 for previews, which follow their application |
-| GET | `/api/v1/applications/{id}/webhook` | `WebhookView`: the payload URL to configure in GitHub (absent until the daemon sets `ingress.webhook_hostname`) and when the secret was generated |
-| POST | `/api/v1/applications/{id}/webhook/secret` | Generate a new webhook secret, replacing the previous one (`apps:write`); the `WebhookSecret` response is the only time it is shown |
 | PUT | `/api/v1/environments/{id}/source` | Make the environment promoted, `{ "promote_from": "env-...", "expected_generation": 3 }`, or, with `promote_from` null, track the saved manifest or the branch `spec.manifest` names again; deploys nothing |
 | POST | `/api/v1/environments/{id}/promote` | Promote a release into a promoted environment: `{ "deployment": null, "release": null, "expected_generation": 3 }`; 202 with `AcceptedPromotion` |
 | POST | `/api/v1/environments/{id}/promote/plan` | Plan that promotion, or an earlier `release` for any environment, without changing anything; `PlanView` with `release` |
@@ -522,7 +520,7 @@ for each missing image, since promoting it would fail. Plans of an earlier
 
 Mutations of applications, environments and previews accept an optional
 `Idempotency-Key` (1–128 ASCII letters, digits, `-`, `_`, `.`, or `:`; 400
-`invalid_request` otherwise), except those of secrets, the webhook secret,
+`invalid_request` otherwise), except those of secrets,
 volume attachments and `preview prune`. The CLI generates one UUID per command, or
 sends `--request-id`, and reuses it for transport retries. The daemon atomically
 stores the accepted response and a fingerprint of the normalized request for
@@ -1102,28 +1100,28 @@ passkey sign-in within the last 2 minutes. It recovers from a lost master key by
 discarding stored and generated values for **all applications and
 environments**. A key is lost, and recovered, only when something is
 encrypted (the database's key verifier, a stored or generated value, a
-webhook secret, a notification destination's URL, or a stored DNS provider account's credentials) and `secrets.key` is missing, does not hold exactly 32 bytes,
+notification destination's URL, a stored DNS provider account's credentials, or the GitHub App's private key) and `secrets.key` is missing, does not hold exactly 32 bytes,
 or decrypts none of it. It returns 409 `secret_key_usable` while the key
 decrypts the verifier, when there is no verifier but the key decrypts a
-stored value or webhook secret, or when nothing is encrypted and the key file
+stored value or the GitHub App's key, or when nothing is encrypted and the key file
 is missing or loads. When nothing is encrypted but the key file does not hold
 32 bytes, it moves that file aside and returns 200 with nothing discarded, so
 the next value write generates a new key. It returns 503
 `secret_storage_unavailable`, discarding nothing, when the key decrypts a
-stored value or webhook secret but not a corrupt verifier (restore the
+stored value or the GitHub App's key but not a corrupt verifier (restore the
 database from backup), or can't be read for another reason, such as an I/O
 error or a key file that is not private to the daemon user (fix the host and
 retry the request that failed). Discarded versions are
 marked unavailable; metadata, running Docker services and their secrets are
-preserved. Every application's [webhook secret](../networking/webhooks.md) is deleted
-too; generate a new one. So is every [notification destination](../operations/notifications.md),
-and every DNS provider account piqueld stores, but not those in the configuration file;
-create them again. Supplying replacement stored values creates new versions, and an
+preserved. Every [notification destination](../operations/notifications.md) is deleted
+too, and so is every DNS provider account piqueld stores, but not those in the
+configuration file; create them again. The [GitHub App](../applications/github.md) is
+disconnected; connect a new one. Supplying replacement stored values creates new versions, and an
 explicit new deployment is required to adopt them; that deployment also generates
 new values for discarded generated secrets it mounts. Deployments that need
 discarded stored values fail with `secret_unavailable` and the logical names. The response contains
 `affected_environments`, `affected_applications`, `affected_secrets`,
-`discarded_versions`, `deleted_destinations` and `deleted_dns_providers`; no key or
+`discarded_versions`, `deleted_destinations`, `deleted_dns_providers` and `disconnected_github_app`; no key or
 secret value is returned. Repeating the request after a lost response returns
 `secret_key_usable`, because no stored value then needs the old key; it never
 creates a key.

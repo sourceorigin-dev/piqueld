@@ -24,7 +24,8 @@ use super::{
     traffic::{ACCESS_LOGGER, TRAFFIC_SOCKET},
     tunnel::TUNNEL_PORT,
 };
-use crate::api::{WEBHOOK_BODY_LIMIT, WEBHOOK_PATH};
+use crate::api::WEBHOOK_BODY_LIMIT;
+use crate::github::WEBHOOK_PATH;
 use piqueld_core::{
     DockerServiceName, EnvironmentId,
     manifest::{Hostname, RouteHostname, RouteTarget, ValidatedRoute, Visibility},
@@ -148,7 +149,7 @@ impl Ingress {
         if let Some(host) = self.webhook_hostname() {
             let host = RouteHostname::from(host.clone());
             public.serve(&host, &matcher(&host), [json!({
-                "match":[{"host":[host],"path":[format!("{WEBHOOK_PATH}*")]}],
+                "match":[{"host":[host],"path":[WEBHOOK_PATH]}],
                 "handle":[
                     {"handler":"request_body","max_size":WEBHOOK_BODY_LIMIT},
                     {"handler":"reverse_proxy","upstreams":[{"dial":Self::control_dial(WEBHOOK_SOCKET)}]}

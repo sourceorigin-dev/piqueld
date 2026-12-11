@@ -1,16 +1,15 @@
 //! Deploying repository-backed applications on push.
 //!
 //! The application's repository connection (`spec.manifest.sync`) says how
-//! piqueld learns that branches moved: by polling them, or when GitHub sends a
-//! push webhook. Either way piqueld lists the branch heads itself, with one
+//! piqueld learns that branches moved: by polling them, or when the GitHub App
+//! reports a push. Either way piqueld lists the branch heads itself, with one
 //! `git ls-remote` per repository, and deploys every environment and preview
 //! whose branch head moved past the commit it last synced. A webhook only
 //! hints that something moved; its payload is never trusted.
 
 use crate::ApiErrorCode;
 use crate::api::EnvironmentView;
-use crate::auth::redacted_debug;
-use crate::manifest::{RepositoryManifest, ValidationError};
+use crate::manifest::{RepositoryManifest, ValidationError, ValidationErrors};
 use crate::names::string_enum;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -31,7 +30,8 @@ pub enum RepositorySync {
         #[schema(default = RepositorySync::default_interval, maximum = 4_294_967_295_u32)]
         interval_seconds: u32,
     },
-    /// List the branch heads when GitHub reports a push.
+    /// List the branch heads when the GitHub App reports a push. Requires an
+    /// `https://github.com/<owner>/<repo>` repository URL.
     Webhook,
 }
 
@@ -69,6 +69,30 @@ impl RepositorySync {
                 ),
             ));
         }
+    }
+
+    /// Refuses `Webhook` sync when `repository_url` is outside
+    /// `https://github.com/<owner>/<repo>`.
+    ///
+    /// # Errors
+    /// Returns `git_repository_invalid` at `path` when `self` is
+    /// [`Self::Webhook`] and `repository_url` cannot be matched by a GitHub
+    /// App push delivery.
+    pub fn validate_webhook_url(
+        self,
+        repository_url: &str,
+        path: &str,
+    ) -> Result<(), ValidationErrors> {
+        if matches!(self, Self::Webhook)
+            && crate::github::GithubRepository::parse(repository_url).is_none()
+        {
+            return Err(ValidationErrors(vec![ValidationError::new(
+                ApiErrorCode::GitRepositoryInvalid,
+                path,
+                "webhook sync requires a GitHub HTTPS repository URL (https://github.com/<owner>/<repo>)",
+            )]));
+        }
+        Ok(())
     }
 }
 
@@ -178,32 +202,6 @@ pub struct SyncCheck {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
-
-/// Where GitHub sends an application's push webhooks, and its secret.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
-pub struct WebhookView {
-    /// Payload URL to configure in GitHub; absent until the daemon sets
-    /// `ingress.webhook_hostname`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub url: Option<String>,
-    /// When the current secret was generated; absent until one is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub secret_created_at_ms: Option<i64>,
-}
-
-/// A newly generated webhook secret. It is shown only in this response.
-#[derive(Clone, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
-pub struct WebhookSecret {
-    /// Payload URL to configure in GitHub, when exposed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub url: Option<String>,
-    /// Secret to configure in GitHub, which signs each delivery with it.
-    pub secret: String,
-    /// When it was generated, in Unix milliseconds.
-    pub created_at_ms: i64,
-}
-
-redacted_debug!(WebhookSecret { url, created_at_ms } secret { secret });
 
 /// Opts one environment into or out of its application's sync.
 #[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]

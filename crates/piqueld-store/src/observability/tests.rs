@@ -1922,44 +1922,6 @@ async fn requested_notification_changes_commit_with_their_audit_record() {
     );
 }
 
-/// A requested webhook secret rotation commits with its audit record, which
-/// never holds the secret: a failed append keeps the previous secret.
-#[tokio::test]
-async fn requested_webhook_secret_rotations_commit_with_their_audit_record() {
-    let (_temp, store) = Store::temporary().await;
-    let op = application(&store).await;
-    let application = application_of(&store, &op).await;
-    let route = "POST /api/v1/applications/{id}/webhook/secret";
-    let request = testing::audit_request(route);
-    let author = Author {
-        actor: Actor::Daemon,
-        request: Some(&request),
-    };
-    let rotate = async || {
-        let (secret, _) = store.generate_webhook_secret(author, &application).await?;
-        Ok::<_, StoreError>(secret)
-    };
-    let kept = rotate().await.expect("the webhook secret is generated");
-    store.refuse_audit(true).await;
-    rotate().await.expect_err("`rotate` should be rejected");
-    store.refuse_audit(false).await;
-    let webhook = store
-        .webhook_secret(&application)
-        .await
-        .expect("the webhook secret is read")
-        .expect("the application has a webhook secret");
-    assert_eq!(webhook.as_slice(), kept.as_bytes());
-    let secret = rotate().await.expect("the webhook secret is rotated");
-    let actions = store.audit_actions().await;
-    let generated = format!("{route} webhook secret generated");
-    assert_eq!(actions, [generated.clone(), generated]);
-    assert!(
-        !actions
-            .iter()
-            .any(|action| { action.contains(kept.as_str()) || action.contains(secret.as_str()) })
-    );
-}
-
 /// Statistics count the writes that waited for their turn and how long, and
 /// how long the oldest queued operation, which a deploy queues once the held
 /// turn is released, has waited.

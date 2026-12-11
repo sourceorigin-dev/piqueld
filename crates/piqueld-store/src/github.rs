@@ -61,6 +61,29 @@ impl Store {
         }))
     }
 
+    /// The secret the connected GitHub App's webhook deliveries are signed
+    /// with, decrypted, if an app is connected and GitHub reports its pushes.
+    ///
+    /// # Errors
+    /// Returns secret storage or database errors.
+    pub async fn github_webhook_secret(&self) -> Result<Option<Zeroizing<Vec<u8>>>, StoreError> {
+        let Some(row) = sqlx::query!(
+            r#"SELECT webhook_nonce AS "nonce!",webhook_ciphertext AS "ciphertext!" FROM github_app WHERE webhook_nonce IS NOT NULL"#
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(StoreError::database)?
+        else {
+            return Ok(None);
+        };
+        let envelope = Envelope {
+            nonce: row.nonce,
+            ciphertext: row.ciphertext,
+        };
+        self.decrypt(SecretOwner::GithubApp, "webhook_secret", 1, &envelope)
+            .map(Some)
+    }
+
     /// The connected GitHub App, if one is.
     ///
     /// # Errors

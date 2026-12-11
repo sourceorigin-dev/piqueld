@@ -10,19 +10,6 @@ fn short_commit_keeps_twelve_characters() {
     assert_eq!(short_commit(&"é".repeat(13)), "é".repeat(12));
 }
 
-#[test]
-fn webhook_secret_debug_output_redacts_the_secret() {
-    let secret = WebhookSecret {
-        url: None,
-        secret: "whsec".into(),
-        created_at_ms: 1,
-    };
-    assert_eq!(
-        format!("{secret:?}"),
-        "WebhookSecret { url: None, created_at_ms: 1, secret: <redacted> }"
-    );
-}
-
 fn view(commit: Option<&str>, sync: bool, synced: bool) -> EnvironmentView {
     EnvironmentView {
         id: EnvironmentId::parse("env-0000000001").expect("the environment id is valid"),
@@ -98,4 +85,20 @@ fn sync_settings_decode_with_a_default_interval_and_validate_its_range() {
     }
     .validate("spec.manifest.sync", &mut errors);
     assert_eq!(errors[0].path, "spec.manifest.sync.interval_seconds");
+    assert_eq!(
+        RepositorySync::Webhook
+            .validate_webhook_url("https://github.com/example/notes.git", "spec.manifest.sync",),
+        Ok(())
+    );
+    for unsupported in [
+        "git@github.com:example/notes.git",
+        "https://gitea.example.com/example/notes.git",
+    ] {
+        let errors = RepositorySync::Webhook
+            .validate_webhook_url(unsupported, "spec.manifest.sync")
+            .expect_err("non-GitHub HTTPS URLs are rejected for webhook sync");
+        assert_eq!(errors.0.len(), 1, "{unsupported}");
+        assert_eq!(errors.0[0].code, ApiErrorCode::GitRepositoryInvalid);
+        assert_eq!(errors.0[0].path, "spec.manifest.sync");
+    }
 }

@@ -1,26 +1,21 @@
-//! GitHub push webhooks: their payload URL and secret in the API, and the
-//! webhook listener receiving deliveries.
+//! The webhook listener receiving the GitHub App's deliveries.
 //!
 //! The listener is its own router, served on a Unix socket only the gateway
-//! reaches, with nothing but `POST /hooks/github/{id}`. It shares no
-//! middleware with the API: deliveries carry no credentials, only GitHub's
-//! signature, and every other path is a 404.
-use super::access::Audited;
-use super::{ApiError, ApiPath, ApiState, ok, openapi::ApiErrors};
-use crate::api::{Delivery, WEBHOOK_BODY_LIMIT, WEBHOOK_PATH, WebhookError};
-use crate::auth::Identity;
+//! reaches, with nothing but `POST /hooks/github`. It shares no middleware
+//! with the API: deliveries carry no credentials, only GitHub's signature,
+//! and every other path is a 404.
+use super::ApiState;
+use crate::api::{Delivery, WEBHOOK_BODY_LIMIT, WebhookError};
+use crate::github::WEBHOOK_PATH;
 use axum::{
-    Extension, Router,
+    Router,
     body::Bytes,
-    extract::{DefaultBodyLimit, Path, Request, State},
+    extract::{DefaultBodyLimit, Request, State},
     http::{HeaderMap, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::post,
 };
-use piqueld_core::ApplicationId;
-use piqueld_core::api::Envelope;
-use piqueld_core::sync::{WebhookSecret, WebhookView};
 use std::{sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
 
@@ -35,7 +30,7 @@ impl ApiState {
     pub fn webhook_router(self) -> Router {
         let slots = Arc::new(Semaphore::new(CONCURRENCY));
         Router::new()
-            .route(&format!("{WEBHOOK_PATH}{{id}}"), post(receive))
+            .route(WEBHOOK_PATH, post(receive))
             .layer(DefaultBodyLimit::max(WEBHOOK_BODY_LIMIT))
             .layer(middleware::from_fn(move |request: Request, next: Next| {
                 let slots = Arc::clone(&slots);
@@ -52,22 +47,12 @@ impl ApiState {
     }
 }
 
-/// Receives a GitHub delivery for application `id`: 204 once its signature
-/// verifies, whatever its event, and 401 otherwise, including for unknown
-/// applications.
-async fn receive(
-    State(state): State<ApiState>,
-    Path(id): Path<String>,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Response {
-    let Ok(application) = ApplicationId::parse(id) else {
-        return StatusCode::UNAUTHORIZED.into_response();
-    };
+/// Receives a delivery from the GitHub App: 204 once its signature
+/// verifies, whatever its event, and 401 otherwise.
+async fn receive(State(state): State<ApiState>, headers: HeaderMap, body: Bytes) -> Response {
     let header = |name| headers.get(name).and_then(|value| value.to_str().ok());
     let delivery = state
         .receive_webhook(
-            &application,
             header("x-hub-signature-256"),
             headers
                 .get("x-github-event")
@@ -77,54 +62,18 @@ async fn receive(
         .await;
     match delivery {
         Ok(Delivery::Push) => {
-            tracing::info!(%application, "webhook reported a push");
+            tracing::info!("webhook reported a push");
             StatusCode::NO_CONTENT
         }
         Ok(Delivery::Ignored) => StatusCode::NO_CONTENT,
         Err(WebhookError::Unauthorized) => {
-            tracing::warn!(%application, "webhook delivery refused: its signature does not verify");
+            tracing::warn!("webhook delivery refused: its signature does not verify");
             StatusCode::UNAUTHORIZED
         }
         Err(WebhookError::Unavailable(error)) => {
-            log_error!(ERROR, error, %application, "webhook delivery could not be verified");
+            log_error!(ERROR, error, "webhook delivery could not be verified");
             StatusCode::SERVICE_UNAVAILABLE
         }
     }
     .into_response()
-}
-
-/// Gets an application's webhook payload URL.
-///
-/// The URL to configure in GitHub, absent until the daemon serves
-/// `ingress.webhook_hostname`, and when the current secret was generated.
-/// The secret itself is only shown when generated.
-#[utoipa::path(get,path="/api/v1/applications/{id}/webhook",operation_id="getWebhook",
-    params(("id"=String,Path)),
-    responses((status=200,description="Success",body=Envelope<WebhookView>),
-    ApiErrors<400, 404, 500, 503>))]
-pub(super) async fn get(
-    State(state): State<ApiState>,
-    ApiPath(id): ApiPath<ApplicationId>,
-) -> Result<impl IntoResponse, ApiError> {
-    Ok(ok(state.webhook(&id).await?))
-}
-
-/// Generates an application's webhook secret.
-///
-/// Replaces the previous secret, which stops verifying at once, and returns
-/// the new one. It is never shown again: configure it in GitHub as the
-/// webhook's secret, with content type `application/json`.
-#[utoipa::path(post,path="/api/v1/applications/{id}/webhook/secret",operation_id="generateWebhookSecret",
-    params(("id"=String,Path)),
-    responses((status=200,description="Secret generated",body=Envelope<WebhookSecret>),
-    ApiErrors<400, 404, 409, 500, 503>))]
-pub(super) async fn generate_secret(
-    State(state): State<ApiState>,
-    Extension(identity): Extension<Identity>,
-    audited: Audited,
-    ApiPath(application): ApiPath<ApplicationId>,
-) -> Result<impl IntoResponse, ApiError> {
-    Ok(ok(state
-        .generate_webhook_secret(audited.author(&identity), &application)
-        .await?))
 }

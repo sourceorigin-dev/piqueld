@@ -350,15 +350,6 @@ pub fn exec_environment_command(id: &str) -> String {
     format!("/api/v1/environments/{id}/exec", id = encode_path(id))
 }
 
-/// `POST /api/v1/applications/{id}/webhook/secret`
-#[must_use]
-pub fn generate_webhook_secret(id: &str) -> String {
-    format!(
-        "/api/v1/applications/{id}/webhook/secret",
-        id = encode_path(id)
-    )
-}
-
 /// `GET /api/v1/applications/{id}`
 #[must_use]
 pub fn get_application(id: &str) -> String {
@@ -415,12 +406,6 @@ pub fn get_preview(id: &str) -> String {
 #[must_use]
 pub fn get_volume(volume: &str) -> String {
     format!("/api/v1/volumes/{volume}", volume = encode_path(volume))
-}
-
-/// `GET /api/v1/applications/{id}/webhook`
-#[must_use]
-pub fn get_webhook(id: &str) -> String {
-    format!("/api/v1/applications/{id}/webhook", id = encode_path(id))
 }
 
 /// `GET /api/v1/github`

@@ -1,7 +1,7 @@
-//! Editing repository-backed applications and their webhooks.
+//! Editing repository-backed applications.
 
 use super::{EditFlags, RepositoryPathArgs, RepositoryUrlArgs, SyncMode};
-use crate::{commands::resolve_application, error::Result, output::Console};
+use crate::{error::Result, output::Console};
 use clap::{Args, Subcommand};
 use piqueld_client::{
     Client, GitRepository, RepositoryManifest, edit::ApplicationEdit, sync::RepositorySync,
@@ -77,12 +77,6 @@ pub(crate) enum RepositoryCommand {
     /// `app show` lists the edits. Deployments of the connection's branch
     /// then deploy the manifest as read, until a push changes it.
     Reset(RepositoryTarget),
-    /// Show the GitHub webhook that reports pushes, or generate its secret.
-    Webhook {
-        /// The webhook operation to run.
-        #[command(subcommand)]
-        command: WebhookCommand,
-    },
 }
 
 /// Flags that choose how `connect` detects pushes.
@@ -125,30 +119,6 @@ crate::cli::parsed_args!(SyncSetting, SyncFlags, |flags: SyncFlags| {
     flags.mode.with_interval(flags.interval).map(SyncSetting)
 });
 
-/// `piquelctl app repository webhook` subcommands.
-#[derive(Debug, Subcommand)]
-pub(crate) enum WebhookCommand {
-    /// Show the payload URL to configure in GitHub, and when the secret was
-    /// generated.
-    ///
-    /// The URL appears once the daemon sets `ingress.webhook_hostname`.
-    Show {
-        /// Application name or stable ID.
-        app: String,
-    },
-    /// Generate a new webhook secret, replacing the previous one, and print
-    /// it.
-    ///
-    /// The previous secret stops working at once. The new one is shown only
-    /// this time.
-    Rotate {
-        /// Application name or stable ID.
-        app: String,
-        /// Skip the confirmation prompt. You need it when not on a terminal.
-        #[arg(long, short)]
-        yes: bool,
-    },
-}
 impl RepositoryCommand {
     /// Saves a manifest repository connection, disconnection, or single-field change.
     pub(crate) async fn run(&self, client: &Client, console: &mut Console) -> Result<()> {
@@ -176,7 +146,6 @@ impl RepositoryCommand {
                 target,
                 sync: SyncSetting(sync),
             } => (target, ApplicationEdit::RepositorySync(*sync)),
-            Self::Webhook { command } => return command.run(client, console).await,
             Self::Reset(target) => return target.flags.reset(client, console, &target.app).await,
             Self::Disconnect(target) => (target, ApplicationEdit::Repository(None)),
             Self::Url(args) => (
@@ -189,35 +158,5 @@ impl RepositoryCommand {
             ),
         };
         target.flags.save(client, console, &target.app, &edit).await
-    }
-}
-
-impl WebhookCommand {
-    /// Shows the webhook, or confirms and generates a new secret.
-    async fn run(&self, client: &Client, console: &mut Console) -> Result<()> {
-        match self {
-            Self::Show { app } => {
-                let application = resolve_application(client, app).await?;
-                console.emit(
-                    &client
-                        .webhook(application.application.id().as_str())
-                        .await?,
-                )
-            }
-            Self::Rotate { app, yes } => {
-                let application = resolve_application(client, app).await?;
-                console
-                    .confirm(
-                        *yes,
-                        &format!(
-                            "Generate a new webhook secret for application {:?}? The current one stops verifying at once.",
-                            application.application.metadata().name
-                        ),
-                    )
-                    .await?;
-                let id = application.application.id().as_str();
-                console.emit(&client.generate_webhook_secret(id).await?)
-            }
-        }
     }
 }

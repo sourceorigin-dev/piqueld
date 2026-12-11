@@ -653,10 +653,11 @@ unpinned branch, redeploys when its branch moves:
 - **`poll`** lists the repository's branch heads every `interval_seconds`
   (60–86400, 300 by default) with one `git ls-remote`, however many
   applications, environments, and previews read it.
-- **`webhook`** lists them when GitHub reports a push, and once after the
-  daemon starts, since pushes reported while it was down may not have
-  deployed. See [webhooks](../networking/webhooks.md) for exposing the
-  endpoint and `piquelctl app repository webhook` for its URL and secret. A
+- **`webhook`** lists them when the [GitHub App](../applications/github.md)
+  reports a push to the repository, and once after the daemon starts, since
+  pushes reported while it was down may not have deployed. The repository's
+  `url` must be its `https://github.com/` URL. See
+  [webhooks](../networking/webhooks.md) for exposing the endpoint. A
   delivery only says that something moved: piqueld lists the branches itself
   and never deploys a commit a payload names. A missed delivery waits for
   the next push, or a deployment by hand.

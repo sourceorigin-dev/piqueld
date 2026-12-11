@@ -1,22 +1,17 @@
 //! What sync needs and records: the applications that sync, the branch head
-//! each environment and preview last synced, each application's last branch
-//! listing, and webhook secrets.
+//! each environment and preview last synced, and each application's last
+//! branch listing.
 use super::acceptance::Accepted;
-use super::{Author, Store, StoreError, StoredEnvironment, now_ms};
-use crate::secrets::{Envelope, Generate, SecretOwner};
+use super::{Store, StoreError, StoredEnvironment, now_ms};
 use crate::{ListedHead, MutationResponse, SyncOutcome, decode_json};
 use piqueld_core::EventKind;
 use piqueld_core::{
     ApplicationId, EnvironmentId,
-    access::{AppPermission, Permission},
     api::{AcceptedOperation, EnvironmentView},
-    manifest::{
-        ApplicationTemplate, ManifestRevision, RepositoryManifest, SecretEncoding, SecretGenerator,
-    },
+    manifest::{ApplicationTemplate, ManifestRevision, RepositoryManifest},
     sync::SyncCheck,
 };
 use sqlx::SqliteConnection;
-use zeroize::Zeroizing;
 
 /// The head of the branch an environment or preview tracks, as one of its
 /// deployments found it while fetching: what sync follows from.
@@ -363,132 +358,6 @@ impl Store {
                 error: row.sync_error,
             })
         }))
-    }
-
-    /// Generates a new secret for `application`'s push webhooks, replacing
-    /// any previous one, and records `webhook_secret_generated`. Returns the
-    /// secret, 32 random bytes as hex, and when it was generated. The
-    /// author's actor needs `apps:write` on the application, checked in the
-    /// transaction, which also records the request's rotation, never the
-    /// secret.
-    ///
-    /// # Errors
-    /// Returns refusal, absence, `Busy` during deletion, secret storage, or
-    /// database errors.
-    pub async fn generate_webhook_secret(
-        &self,
-        author: impl Into<Author<'_>>,
-        application: &ApplicationId,
-    ) -> Result<(Zeroizing<String>, i64), StoreError> {
-        let author = author.into();
-        let actor = author.actor;
-        let mut tx = self.begin_immediate().await?;
-        actor
-            .require_on(
-                &mut tx,
-                Permission::App(AppPermission::Write),
-                Some(application),
-            )
-            .await?;
-        let current = Self::existing_application_on(&mut tx, application).await?;
-        if current.delete_intent {
-            return Err(StoreError::Busy);
-        }
-        let mut generated = SecretGenerator::Random {
-            bytes: 32,
-            encoding: SecretEncoding::Hex,
-        }
-        .generate()
-        .map_err(StoreError::secret)?;
-        let secret = Zeroizing::new(
-            String::from_utf8(std::mem::take(&mut *generated)).map_err(StoreError::corrupt)?,
-        );
-        let envelope = self
-            .verified_secret_cipher(&mut tx)
-            .await?
-            .encrypt(
-                SecretOwner::Webhook(application),
-                "webhook",
-                1,
-                secret.as_bytes(),
-            )
-            .map_err(StoreError::secret)?;
-        let (id, now) = (application.as_str(), now_ms());
-        sqlx::query!(
-            "INSERT INTO webhook_secrets(application_id,nonce,ciphertext,created_at_ms) VALUES(?1,?2,?3,?4) ON CONFLICT(application_id) DO UPDATE SET nonce=excluded.nonce,ciphertext=excluded.ciphertext,created_at_ms=excluded.created_at_ms",
-            id,
-            envelope.nonce,
-            envelope.ciphertext,
-            now
-        )
-        .execute(&mut *tx)
-        .await
-        .map_err(StoreError::database)?;
-        let by = actor.attribution();
-        let operator = by.operator_uid();
-        let event_kind = EventKind::WebhookSecretGenerated.as_str();
-        sqlx::query!(
-            "INSERT INTO events(application_id,kind,message,created_at_ms,actor_user_id,actor_credential_id,actor_operator_uid) VALUES(?1,?6,'Generated a new webhook secret; the previous one no longer verifies',?2,?3,?4,?5)",
-            id,
-            now,
-            by.user_id,
-            by.credential_id,
-            operator,
-            event_kind,
-        )
-        .execute(&mut *tx)
-        .await
-        .map_err(StoreError::database)?;
-        let change = "webhook secret generated";
-        author
-            .commit_recorded(tx, Some(change), (Some(id), None))
-            .await?;
-        Ok((secret, now))
-    }
-
-    /// When `application`'s webhook secret was generated, if it has one.
-    ///
-    /// # Errors
-    /// Returns a storage error.
-    pub async fn webhook_secret_created(
-        &self,
-        application: &ApplicationId,
-    ) -> Result<Option<i64>, StoreError> {
-        let id = application.as_str();
-        sqlx::query_scalar!(
-            "SELECT created_at_ms FROM webhook_secrets WHERE application_id=?1",
-            id
-        )
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(StoreError::database)
-    }
-
-    /// Decrypts `application`'s webhook secret, if it has one.
-    ///
-    /// # Errors
-    /// Returns secret storage or database errors.
-    pub async fn webhook_secret(
-        &self,
-        application: &ApplicationId,
-    ) -> Result<Option<Zeroizing<Vec<u8>>>, StoreError> {
-        let id = application.as_str();
-        let Some(row) = sqlx::query!(
-            "SELECT nonce,ciphertext FROM webhook_secrets WHERE application_id=?1",
-            id
-        )
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(StoreError::database)?
-        else {
-            return Ok(None);
-        };
-        let envelope = Envelope {
-            nonce: row.nonce,
-            ciphertext: row.ciphertext,
-        };
-        self.decrypt(SecretOwner::Webhook(application), "webhook", 1, &envelope)
-            .map(Some)
     }
 }
 

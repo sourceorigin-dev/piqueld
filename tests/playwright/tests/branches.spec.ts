@@ -363,66 +363,15 @@ test('an application deploys on push by polling or webhook, and an environment o
   await expect(save).toBeHidden();
   await expect(page.getByText('Last sync check', { exact: true })).toBeVisible();
 
+  await page.getByLabel('Repository', { exact: true }).fill('https://github.com/example/notes.git');
   await mode.selectOption('webhook');
   request = saved();
   await save.click();
   expect((await request).postDataJSON().value.sync).toEqual({ mode: 'webhook' });
-  const webhook = card(page, 'GitHub webhook');
-  // The fixture daemon sets no `ingress.webhook_hostname`.
-  await expect(webhook).toContainText('set ingress.webhook_hostname');
-  await expect(webhook).toContainText('None yet');
-  // Generating rotates the secret, so a request whose outcome is unknown is not retried.
-  let attempts = 0;
-  await page.route(`**/applications/${app}/webhook/secret`, route => { attempts += 1; return route.abort(); });
-  await webhook.getByRole('button', { name: 'Generate secret', exact: true }).click();
-  await expect(page.getByText('The request outcome is unknown', { exact: false }).locator('visible=true')).toBeVisible();
-  expect(attempts).toBe(1);
-  await page.unroute(`**/applications/${app}/webhook/secret`);
-  await page.getByRole('button', { name: 'Reload saved configuration', exact: true }).click();
-  // Read through a route: Chromium may drop a response body before
-  // `waitForResponse` gets to read it.
-  let generated!: (secret: string) => void;
-  const received = new Promise<string>(resolve => { generated = resolve; });
-  await page.route(`**/applications/${app}/webhook/secret`, async route => {
-    const response = await route.fetch();
-    generated((await response.json()).data.secret);
-    await route.fulfill({ response });
-  });
-  await webhook.getByRole('button', { name: 'Generate secret', exact: true }).click();
-  const secret = await received;
-  await page.unroute(`**/applications/${app}/webhook/secret`);
-  await expect(webhook.locator('.secret-box')).toHaveText(secret);
-  // Only that it was generated is announced, never the secret itself.
-  await expect(webhook.locator('[role=status]', { hasText: secret })).toHaveCount(0);
-  // It copies to the clipboard in one click.
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  const copy = webhook.getByRole('button', { name: 'Copy secret', exact: true });
-  await copy.click();
-  await expect(copy).toHaveText('Copied');
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(secret);
-  await expect(webhook.getByRole('button', { name: 'Rotate secret', exact: true })).toBeVisible();
-  // Done removes it from the page.
-  await webhook.getByRole('button', { name: 'Done', exact: true }).click();
-  await expect(webhook.locator('.secret-box')).toHaveCount(0);
-  // A secret arriving after the Settings tab was left is not kept in the hidden tab.
-  let release!: () => void;
-  const held = new Promise<void>(resolve => { release = resolve; });
-  await page.route(`**/applications/${app}/webhook/secret`, async route => { await held; await route.continue(); });
-  await webhook.getByRole('button', { name: 'Rotate secret', exact: true }).click();
-  await confirmDialog(page, 'Rotate secret');
-  await applicationTab(page, 'Overview').click();
-  const reloaded = page.waitForResponse(response => response.request().method() === 'GET' && response.url().endsWith(`/applications/${app}/webhook`));
-  release();
-  await reloaded;
-  await expect(page.locator('.secret-box')).toHaveCount(0);
-  await page.unroute(`**/applications/${app}/webhook/secret`);
-  await applicationTab(page, 'Settings').click();
-  await webhook.getByRole('button', { name: 'Done', exact: true }).click();
-  await expect(webhook.locator('.secret-box')).toHaveCount(0);
-  // It is shown only once.
-  await page.reload();
-  await expect(webhook).toContainText('Generated');
-  await expect(webhook.locator('.secret-box')).toHaveCount(0);
+  // The GitHub App reports pushes: the card shows its status and links to Settings.
+  const status = page.locator('.integration-inline');
+  await expect(status).toContainText('Not connected');
+  await expect(status.getByRole('link', { name: 'Connect in Settings', exact: true })).toHaveAttribute('href', '/dashboard/settings');
 
   await page.goto(`/dashboard/applications/${app}`);
   await page.getByRole('list', { name: 'Environments' }).getByRole('link', { name: 'production' }).click();

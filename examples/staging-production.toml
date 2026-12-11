@@ -18,7 +18,7 @@ path = "infra/piqueld.toml"
 sync = { mode = "webhook" }
 
 [spec.manifest.repository]
-url = "https://example.com/team/notes.git"
+url = "https://github.com/example/notes.git"
 branch = "main"
 
 [spec.environments.staging]

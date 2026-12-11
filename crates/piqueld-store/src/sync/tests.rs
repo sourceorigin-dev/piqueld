@@ -1,6 +1,7 @@
 use super::*;
 use crate::testing::template;
 use crate::{Actor, Mutation, MutationResponse};
+use piqueld_core::access::{AppPermission, Permission};
 use piqueld_core::sync::{RepositorySync, SyncedHead};
 
 const A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";

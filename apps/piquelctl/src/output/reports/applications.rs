@@ -6,7 +6,6 @@ use crate::support::join_or;
 use piqueld_client::{
     ApplicationSummary, ApplicationView, Export, FileSource, Import, Page, PlanView, RouteUrl,
     SecretDeclaration, SecretGenerator, SecretMount, ServiceFile, Source, Template,
-    sync::{WebhookSecret, WebhookView},
     system::{RouteState, RouteStatus},
 };
 use serde::Serialize;
@@ -248,34 +247,6 @@ report!(Vec<RouteUrl> as [RouteUrl], self, out, {
         return out.line("No routes.");
     }
     out.urls(self)
-});
-
-report!(WebhookView, self, out, {
-    match &self.url {
-        Some(url) => out.label("Payload URL", url)?,
-        None => out.label(
-            "Payload URL",
-            "not served; set ingress.webhook_hostname on the daemon",
-        )?,
-    }
-    out.label("Content type", "application/json")?;
-    out.label("Events", "push")?;
-    match self.secret_created_at_ms {
-        Some(_) => out.label("Secret", "generated; rotate it to see a new one")?,
-        None => out.label(
-            "Secret",
-            "none; generate one with `app repository webhook rotate`",
-        )?,
-    }
-    Ok(())
-});
-
-report!(once WebhookSecret, self, out, {
-    if let Some(url) = &self.url {
-        out.label("Payload URL", url)?;
-    }
-    out.label("Secret", &self.secret)?;
-    out.line("Configure this secret in GitHub now; piqueld never shows it again.")
 });
 
 /// Local `app validate` success; JSON carries the manifest's application name.

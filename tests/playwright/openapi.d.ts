@@ -1198,50 +1198,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/applications/{id}/webhook": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Gets an application's webhook payload URL.
-         * @description The URL to configure in GitHub, absent until the daemon serves
-         *     `ingress.webhook_hostname`, and when the current secret was generated.
-         *     The secret itself is only shown when generated.
-         */
-        get: operations["getWebhook"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/applications/{id}/webhook/secret": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Generates an application's webhook secret.
-         * @description Replaces the previous secret, which stops verifying at once, and returns
-         *     the new one. It is never shown again: configure it in GitHub as the
-         *     webhook's secret, with content type `application/json`.
-         */
-        post: operations["generateWebhookSecret"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/audit": {
         parameters: {
             query?: never;
@@ -3047,9 +3003,9 @@ export interface paths {
         put?: never;
         /**
          * Recovers from a lost secret master key.
-         * @description Discards every stored and generated secret value and the repository webhook
-         *     secrets, and deletes the notification destinations, whose URLs the key
-         *     encrypts; metadata and running services are kept. Only a lost key is
+         * @description Discards every stored and generated secret value, deletes the notification
+         *     destinations, whose URLs the key encrypts, and disconnects the GitHub App,
+         *     whose key it encrypts; metadata and running services are kept. Only a lost key is
          *     recovered: while something is encrypted, one that is missing, not 32 bytes, or
          *     decrypts none of it. Fails with 409 otherwise, and with 503
          *     `secret_storage_unavailable`, discarding nothing, when the key cannot be read.
@@ -6657,37 +6613,6 @@ export interface components {
                 size_bytes?: number | null;
                 /** @description Whether an environment binds a name to it. */
                 state: components["schemas"]["VolumeState"];
-            };
-        };
-        /** @description Successful API response envelope. */
-        Envelope_WebhookSecret: {
-            /** @description A newly generated webhook secret. It is shown only in this response. */
-            data: {
-                /**
-                 * Format: int64
-                 * @description When it was generated, in Unix milliseconds.
-                 */
-                created_at_ms: number;
-                /** @description Secret to configure in GitHub, which signs each delivery with it. */
-                secret: string;
-                /** @description Payload URL to configure in GitHub, when exposed. */
-                url?: string | null;
-            };
-        };
-        /** @description Successful API response envelope. */
-        Envelope_WebhookView: {
-            /** @description Where GitHub sends an application's push webhooks, and its secret. */
-            data: {
-                /**
-                 * Format: int64
-                 * @description When the current secret was generated; absent until one is.
-                 */
-                secret_created_at_ms?: number | null;
-                /**
-                 * @description Payload URL to configure in GitHub; absent until the daemon sets
-                 *     `ingress.webhook_hostname`.
-                 */
-                url?: string | null;
             };
         };
         /** @description Successful API response envelope. */
@@ -10460,31 +10385,6 @@ export interface components {
         VolumesValue: {
             /** @description New value; null explicitly clears an optional setting. */
             value: components["schemas"]["Volume"][];
-        };
-        /** @description A newly generated webhook secret. It is shown only in this response. */
-        WebhookSecret: {
-            /**
-             * Format: int64
-             * @description When it was generated, in Unix milliseconds.
-             */
-            created_at_ms: number;
-            /** @description Secret to configure in GitHub, which signs each delivery with it. */
-            secret: string;
-            /** @description Payload URL to configure in GitHub, when exposed. */
-            url?: string | null;
-        };
-        /** @description Where GitHub sends an application's push webhooks, and its secret. */
-        WebhookView: {
-            /**
-             * Format: int64
-             * @description When the current secret was generated; absent until one is.
-             */
-            secret_created_at_ms?: number | null;
-            /**
-             * @description Payload URL to configure in GitHub; absent until the daemon sets
-             *     `ingress.webhook_hostname`.
-             */
-            url?: string | null;
         };
     };
     responses: never;
@@ -19908,149 +19808,6 @@ export interface operations {
             };
             /** @description Structured, sanitized error */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Structured, sanitized error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Structured, sanitized error */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    getWebhook: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Envelope_WebhookView"];
-                };
-            };
-            /** @description Structured, sanitized error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description TCP authority or browser origin is not trusted */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Structured, sanitized error */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Structured, sanitized error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Structured, sanitized error */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    generateWebhookSecret: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Secret generated */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Envelope_WebhookSecret"];
-                };
-            };
-            /** @description Structured, sanitized error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description TCP authority or browser origin is not trusted */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Structured, sanitized error */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Structured, sanitized error */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

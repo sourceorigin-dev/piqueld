@@ -339,7 +339,7 @@ async fn the_webhook_hostname_forwards_only_its_webhook_path_to_the_daemon() {
     assert_eq!(routes.len(), 2);
     assert_eq!(
         routes[0]["match"],
-        json!([{"host":[hooks.as_str()],"path":["/hooks/github/*"]}])
+        json!([{"host":[hooks.as_str()],"path":["/hooks/github"]}])
     );
     assert_eq!(
         routes[0]["handle"],

@@ -473,17 +473,10 @@ repository or path (`manifest_connection_ignored`); that section is ignored.
 
 **Deploy on push** in the repository settings selects how the application
 [follows pushes](reference/manifest.md#deploying-on-push): off, polling every
-given number of seconds, or GitHub webhooks. While it is on, the card shows the
-last check of the repository's branches and why it failed. With webhooks, a
-**GitHub webhook** card shows the payload URL to configure (or that the daemon
-must set `ingress.webhook_hostname`), the content type and event, and whether a
-secret exists. **Generate secret** creates one and shows it once, with a
-**Copy** button, as the payload URL has (browsers offer no clipboard on plain
-HTTP origins, so there the text is only selectable), until **Done** or leaving
-the Settings tab;
-**Rotate secret** confirms first, since the previous secret stops verifying at
-once. Neither is retried automatically when its outcome is unknown, as a retry
-would rotate the secret again. On an environment's Settings tab, the **Source** card says
+given number of seconds, or the [GitHub App](applications/github.md)'s
+webhooks. While it is on, the card shows the last check of the repository's
+branches and why it failed. With webhooks, it links to the **Settings** page,
+where the GitHub App is connected. On an environment's Settings tab, the **Source** card says
 whether pushes deploy it (following, off, pinned, not opted in, stopped, or
 waiting for a deployment, with the reason) and the branch head of its last
 deployment ("Not pushed" when a local snapshot was deployed before its branch

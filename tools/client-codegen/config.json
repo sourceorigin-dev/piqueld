@@ -721,11 +721,6 @@
       "rustType": "piqueld_core::api::EnvironmentTelemetryRequest"
     },
     {
-      "schema": "Envelope_WebhookView",
-      "name": "EnvelopeWebhookView",
-      "rustType": "piqueld_core::api::Envelope<piqueld_core::sync::WebhookView>"
-    },
-    {
       "schema": "Envelope_GithubStatus",
       "name": "EnvelopeGithubStatus",
       "rustType": "piqueld_core::api::Envelope<piqueld_core::github::GithubStatus>"
@@ -749,11 +744,6 @@
       "schema": "GithubAppCode",
       "name": "GithubAppCode",
       "rustType": "piqueld_core::github::GithubAppCode"
-    },
-    {
-      "schema": "Envelope_WebhookSecret",
-      "name": "EnvelopeWebhookSecret",
-      "rustType": "piqueld_core::api::Envelope<piqueld_core::sync::WebhookSecret>"
     },
     {
       "schema": "Envelope_Vec_VolumeView",
