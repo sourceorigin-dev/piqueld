@@ -81,6 +81,7 @@ Commands:
 - [`piquelctl settings`](#piquelctl-settings): Show and change the daemon's settings.
 - [`piquelctl doctor`](#piquelctl-doctor): Check this CLI's connection and the installation's health.
 - [`piquelctl dns`](#piquelctl-dns): Check the daemon's DNS providers, and store their accounts.
+- [`piquelctl tailnet`](#piquelctl-tailnet): Connect piqueld to your tailnet, and show its node.
 - [`piquelctl builder`](#piquelctl-builder): Inspect the build machine images build on.
 - [`piquelctl update`](#piquelctl-update): Check for, install and roll back piqueld updates.
 - [`piquelctl app`](#piquelctl-app): Create, inspect, edit and deploy applications.
@@ -1030,6 +1031,58 @@ piquelctl dns provider delete [OPTIONS] <NAME>
 Arguments:
 
 - `<NAME>`: Account name.
+
+Options:
+
+- `-y, --yes`: Skip the confirmation prompt.
+
+## `piquelctl tailnet`
+
+Connect piqueld to your tailnet, and show its node.
+
+The node serves the dashboard and API on `https://<hostname>.<tailnet>.ts.net`, only to your tailnet.
+
+```text
+piquelctl tailnet [OPTIONS] <COMMAND>
+```
+
+Commands:
+
+- [`piquelctl tailnet status`](#piquelctl-tailnet-status): Show the node: its name on the tailnet, its state, and where its settings come from. Needs `system:read` or `settings:manage`.
+- [`piquelctl tailnet connect`](#piquelctl-tailnet-connect): Connect piqueld to your tailnet, or rename its node, without a restart.
+- [`piquelctl tailnet disconnect`](#piquelctl-tailnet-disconnect): Disconnect the node and stop it.
+
+## `piquelctl tailnet status`
+
+Show the node: its name on the tailnet, its state, and where its settings come from. Needs `system:read` or `settings:manage`.
+
+```text
+piquelctl tailnet status [OPTIONS]
+```
+
+## `piquelctl tailnet connect`
+
+Connect piqueld to your tailnet, or rename its node, without a restart.
+
+Warns with the URL that logs the node in, then waits until it runs and prints its address. Connecting again retries a node that failed. Refused while the configuration file's `[tailscale]` sets the node. Needs `settings:manage`.
+
+```text
+piquelctl tailnet connect [OPTIONS] [HOSTNAME]
+```
+
+Arguments:
+
+- `[HOSTNAME]`: The node's name, which becomes `<hostname>.<tailnet>.ts.net`. Default: `piqueld`.
+
+## `piquelctl tailnet disconnect`
+
+Disconnect the node and stop it.
+
+Its login stays in the daemon's data directory, so connecting it again needs no new login. Refused while the configuration file's `[tailscale]` sets the node. Needs `settings:manage`.
+
+```text
+piquelctl tailnet disconnect [OPTIONS]
+```
 
 Options:
 

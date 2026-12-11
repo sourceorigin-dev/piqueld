@@ -7,7 +7,8 @@ use piqueld_client::{
     observability::{Bytes, DaemonStats, Elapsed, Timestamp, Uptime},
     system::{
         BuilderCheck, BuilderStatus, DnsProviderAccount, DnsProviders, HostConfiguration,
-        IngressStatus, PublicIngressStatus, SystemCheck, UpdateStatus,
+        IngressStatus, PublicIngressStatus, SettingSource, SystemCheck, TailnetStatus,
+        UpdateStatus,
     },
 };
 use serde::Serialize;
@@ -47,22 +48,8 @@ report!(StatusReport<'_> as SystemStatus = status, self, out, {
         builder.render_human(out)?;
     }
     s.images.render_human(out)?;
-    let tailnet = &s.tailscale;
-    if tailnet.enabled {
-        out.label(
-            "Tailnet node",
-            format_args!(
-                "{} ({}, certificate expires at {})",
-                tailnet.dns_name.as_deref().unwrap_or("unknown"),
-                tailnet.state,
-                tailnet
-                    .certificate_expires_at_ms
-                    .map_or_else(|| "unknown".into(), |at| Timestamp(at).to_string()),
-            ),
-        )?;
-        if !tailnet.healthy || !tailnet.public_url_matches {
-            out.label("Tailnet problem", &tailnet.message)?;
-        }
+    if s.tailscale.enabled {
+        s.tailscale.render_human(out)?;
     }
     if let Some(ingress) = self.ingress.filter(|ingress| ingress.enabled) {
         out.label(
@@ -369,6 +356,42 @@ report!(DnsStatus, self, out, {
         if let Some(error) = &certificate.error {
             out.label("Certificate problem", error)?;
         }
+    }
+    Ok(())
+});
+
+report!(TailnetStatus, self, out, {
+    if !self.enabled {
+        return out.line("No tailnet node is connected.");
+    }
+    match &self.dns_name {
+        None => {
+            out.label(
+                "Tailnet node",
+                format_args!("{} ({})", self.message, self.state),
+            )?;
+            if let Some(url) = &self.login_url {
+                out.label("Login URL", url)?;
+            }
+        }
+        Some(name) => {
+            out.label(
+                "Tailnet node",
+                format_args!(
+                    "{} ({}, certificate expires at {})",
+                    self.url.as_deref().unwrap_or(name),
+                    self.state,
+                    self.certificate_expires_at_ms
+                        .map_or_else(|| "unknown".into(), |at| Timestamp(at).to_string()),
+                ),
+            )?;
+            if !self.healthy || !self.public_url_matches {
+                out.label("Tailnet problem", &self.message)?;
+            }
+        }
+    }
+    if self.source == SettingSource::Configured {
+        out.label("Set by", "the configuration file's [tailscale]")?;
     }
     Ok(())
 });

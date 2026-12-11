@@ -22,6 +22,7 @@ mod secrets;
 mod settings;
 mod snapshot;
 mod support;
+mod tailnet;
 mod traffic;
 mod volumes;
 
@@ -107,6 +108,7 @@ pub async fn run() -> ExitCode {
             | cli::Command::Resources
             | cli::Command::Settings { .. }
             | cli::Command::Dns { .. }
+            | cli::Command::Tailnet { .. }
             | cli::Command::Builder { .. }
             | cli::Command::Update { .. }
             | cli::Command::App { .. }

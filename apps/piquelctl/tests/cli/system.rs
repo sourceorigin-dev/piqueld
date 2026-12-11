@@ -360,3 +360,45 @@ fn dns_provider_set_refuses_pinned_providers_before_reading_credentials() {
     );
     assert_eq!(server.finish().len(), 1);
 }
+
+#[test]
+fn tailnet_connect_warns_with_the_login_url_and_waits_until_the_node_runs() {
+    let status = |state: &str, login_url: Option<&str>, dns_name: Option<&str>| {
+        json!({
+            "enabled": true, "healthy": dns_name.is_some(), "state": state,
+            "hostname": "home", "login_url": login_url, "dns_name": dns_name, "source": "changed",
+            "certificate_expires_at_ms": null, "public_url_matches": false, "message": "",
+        })
+    };
+    let url = "https://login.tailscale.com/a/abc";
+    let running = status("Running", None, Some("piqueld.example.ts.net"));
+    let replies = [
+        status("NeedsLogin", Some(url), None),
+        status("NeedsLogin", Some(url), None),
+        running.clone(),
+    ];
+    let mut reads = replies.into_iter();
+    let server = start_server(false, 4, move |request| {
+        match (request.method.as_str(), request.path.as_str()) {
+            ("PUT", "/api/v1/system/tailnet") => {
+                assert_eq!(
+                    serde_json::from_slice::<Value>(&request.body).expect("the body is JSON"),
+                    json!({"hostname": "home"})
+                );
+                Reply::json(status("Starting", None, None))
+            }
+            ("GET", "/api/v1/system/tailnet") => {
+                Reply::json(reads.next().expect("the CLI stops once the node runs"))
+            }
+            (method, path) => panic!("unexpected request {method} {path}"),
+        }
+    });
+    let output = run(&server, &["tailnet", "connect", "home"]);
+    assert_eq!(assert_json_success(&output), running);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr).trim(),
+        json!({"warning": {"message": format!("The node waits for a login: open {url}")}})
+            .to_string()
+    );
+    let _ = server.finish();
+}
