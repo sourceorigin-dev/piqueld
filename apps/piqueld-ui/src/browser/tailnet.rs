@@ -218,7 +218,7 @@ impl Card {
                     </a>
                 })
         } else if let Some(name) = status.dns_name.clone() {
-            running(&name, &status)
+            running(&name, &status, true)
         } else {
             Tone::Pending.notice(status.message)
         };
@@ -303,14 +303,16 @@ impl Card {
 }
 
 /// A running node: its address, state and certificate, and what is wrong
-/// with it, if anything.
-fn running(name: &str, status: &TailnetStatus) -> AnyView {
+/// with it, if anything. When `show_url_warning` is `false` (during
+/// onboarding, before choosing the dashboard address), an `auth.public_url`
+/// mismatch notice is omitted.
+pub(super) fn running(name: &str, status: &TailnetStatus, show_url_warning: bool) -> AnyView {
     let address = status
         .url
         .clone()
         .unwrap_or_else(|| format!("https://{}", name.trim_end_matches('.')));
     let tone = if status.healthy { Tone::Ok } else { Tone::Warn };
-    let problem = (!status.healthy || !status.public_url_matches)
+    let problem = (!status.healthy || (show_url_warning && !status.public_url_matches))
         .then(|| Tone::Warn.notice(status.message.clone()));
     view! {
         <dl class="kv">

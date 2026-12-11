@@ -8,12 +8,11 @@ leak.
 
 ## Before you start
 
-- piqueld is [installed](install.md), and you've chosen the
-  [address of its dashboard](install.md#choose-how-to-reach-the-dashboard).
+- piqueld is [installed](install.md).
 - Your browser can create passkeys: a device with a PIN or biometrics, a
   password manager with passkey support, or a security key.
 
-## Create the first account
+## Set up piqueld and create the first account
 
 1. On the piqueld host, start setup:
 
@@ -21,7 +20,7 @@ leak.
    piquelctl setup
    ```
 
-   It prints a link such as
+   It prints a link such as `http://localhost:7845/dashboard/auth#invite=…` or
    `https://piqueld.<tailnet>.ts.net/dashboard/auth#invite=…`. Add `--open` to
    also open it in the host's browser. Only root and members of the `piqueld`
    group can get the link, because it's only served on the host's socket.
@@ -36,19 +35,37 @@ leak.
    ssh -L 7845:localhost:7845 <host>
    ```
 
-2. Open the link in your browser. Choose a **Username**, and optionally a
-   display name. Under **Passkey name**, keep `My passkey` or name the device
-   that keeps it, such as `Laptop`.
+2. Open the link in your browser. It starts a short-lived setup session and opens
+   onboarding, which walks through four steps before creating your passkey.
+   Anything already set in the configuration file (`[tailscale]`,
+   `[[dns.providers]]`, `[auth] public_url` or `ingress.mcp_hostname`) is
+   pinned and shown as done:
 
-   ![The "Create your account" page, with the username alice, the display name Alice, and the passkey name Laptop](../../images/getting-started/create-account.png)
+   - **Tailscale (optional):** choose a node name and select **Connect
+     Tailscale**, then open **Log in to Tailscale** in a new tab and approve
+     the device. Onboarding waits until the node is running with HTTPS.
+   - **DNS providers (optional):** add Cloudflare or OVH accounts for wildcard
+     certificates and automatic route DNS records.
+   - **Dashboard address:** keep the current address, or switch to the tailnet
+     address once Tailscale is running. Under **Hosted AI agents**, you can
+     also enter an **MCP hostname**, such as `mcp.example.com`, for agents
+     that connect over the internet, such as Claude on claude.ai; see
+     [connecting agents](../networking/mcp.md). Changing either saves it,
+     restarts piqueld, and redirects your browser to the dashboard address
+     with a fresh onboarding link once it responds.
+   - **Create your account:** choose a **Username**, optionally a display name,
+     and keep `My passkey` or name the device under **Passkey name** (such as
+     `Laptop`).
+
+   ![The "Create your account" step of onboarding, with the username alice, the display name Alice, and the passkey name Laptop](../../images/getting-started/create-account.png)
 
 3. Select **Create account with a passkey**, and save the passkey when your
    browser asks.
 
 The dashboard opens, signed in. Your account has `admin` on every application.
-The link only works once: when the first account exists, setup is closed for
-good. Invite other people from the dashboard's **Accounts** page or with
-`piquelctl account invite`; see
+The setup session and link end once the first account exists, and setup is
+closed for good. Invite other people from the dashboard's **Accounts** page or
+with `piquelctl account invite`; see
 [invite someone](../accounts/accounts.md#invite-someone).
 
 To sign in later, open the dashboard and select **Sign in with a passkey**.

@@ -450,9 +450,13 @@
         overflow-wrap: anywhere;
     }
 
-    .notice a {
+    .notice a:not(.btn) {
         color: inherit;
         font-weight: 600;
+    }
+
+    .notice .btn {
+        justify-self: start;
     }
 
     .notice .btn-group {

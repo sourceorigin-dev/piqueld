@@ -348,7 +348,7 @@ fn zones(status: Option<DnsProviderStatus>) -> AnyView {
 }
 
 draft_form! {
-    DnsProviderForm(DnsProviderDraft from DnsProviderAccount) {
+    pub(super) DnsProviderForm(DnsProviderDraft from DnsProviderAccount) {
         name: String,
         existing: bool,
         replace_credentials: bool,
@@ -389,7 +389,7 @@ impl DnsProviderForm {
     /// Renders the form's fields: whether piqueld manages records, then the
     /// credentials of the chosen provider, behind a checkbox when the
     /// account already has some.
-    fn view(self) -> impl IntoView {
+    pub(super) fn view(self) -> impl IntoView {
         let secret = move |label: &'static str, value: RwSignal<String>| {
             view! {
                 <label class="field">

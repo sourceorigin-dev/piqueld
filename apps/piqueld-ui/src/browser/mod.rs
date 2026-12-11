@@ -12,6 +12,7 @@ mod logs;
 mod management;
 mod notifications;
 mod observability;
+mod onboarding;
 mod runtime;
 mod settings;
 mod stream;

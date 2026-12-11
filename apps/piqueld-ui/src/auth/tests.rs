@@ -307,3 +307,71 @@ fn agent_client_presets_produce_expected_setup_snippets() {
         "Bearer pqd_secret"
     );
 }
+
+#[test]
+fn onboarding_initial_step_and_tailnet_switch_url() {
+    use piqueld_client::setup::Addresses;
+    use piqueld_client::system::{DnsProviders, TailnetStatus};
+
+    let mut status = SetupStatus {
+        addresses: Addresses {
+            public_url: "http://localhost:7845".into(),
+            ..Addresses::default()
+        },
+        tailnet: TailnetStatus::default(),
+        dns_providers: DnsProviders {
+            pinned: false,
+            accounts: Vec::new(),
+        },
+    };
+    assert_eq!(
+        OnboardingStep::initial(&status, false),
+        OnboardingStep::Tailscale
+    );
+    assert_eq!(
+        OnboardingStep::initial(&status, true),
+        OnboardingStep::Account
+    );
+    assert_eq!(OnboardingStep::tailnet_switch_url(&status), None);
+
+    status.tailnet.enabled = true;
+    status.tailnet.healthy = true;
+    status.tailnet.state = BackendState::Running;
+    status.tailnet.url = Some("https://piqueld.tail.ts.net".into());
+    assert_eq!(
+        OnboardingStep::tailnet_switch_url(&status),
+        Some("https://piqueld.tail.ts.net")
+    );
+    assert!(!OnboardingStep::tailnet_is_current(&status));
+    assert_eq!(OnboardingStep::localhost_switch_url(&status), None);
+
+    status.addresses.public_url = "https://piqueld.tail.ts.net".into();
+    assert!(OnboardingStep::tailnet_is_current(&status));
+    assert_eq!(OnboardingStep::tailnet_switch_url(&status), None);
+    assert_eq!(
+        OnboardingStep::localhost_switch_url(&status),
+        Some(piqueld_client::setup::DEFAULT_PUBLIC_URL)
+    );
+
+    status.addresses.public_url_source = SettingSource::Configured;
+    assert_eq!(OnboardingStep::tailnet_switch_url(&status), None);
+    assert_eq!(OnboardingStep::localhost_switch_url(&status), None);
+    status.tailnet.source = SettingSource::Configured;
+    status.dns_providers.pinned = true;
+    assert_eq!(
+        OnboardingStep::initial(&status, false),
+        OnboardingStep::Account
+    );
+
+    assert_eq!(
+        OnboardingStep::account_redirect_url(
+            "https://piqueld.tail.ts.net/dashboard/auth#invite=abc"
+        ),
+        "https://piqueld.tail.ts.net/dashboard/auth?step=account#invite=abc"
+    );
+    assert_eq!(
+        OnboardingStep::from_query("?step=account"),
+        Some(OnboardingStep::Account)
+    );
+    assert_eq!(OnboardingStep::from_query("?other=1"), None);
+}
