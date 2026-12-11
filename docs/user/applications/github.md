@@ -111,7 +111,7 @@ piqueld reads an application's manifest from. See
 
 When the daemon has a webhook hostname, GitHub reports each push to the
 repositories the app is installed on. Applications whose **Deploy on push**
-is **Webhook** then deploy it within seconds. See
+is **GitHub App webhook** then deploy it within seconds. See
 [deploying on push with a GitHub webhook](deploy-on-push.md#deploy-on-push-with-a-github-webhook).
 
 ## Change the repositories it reads

@@ -222,7 +222,7 @@ next to the `[telemetry]` endpoint.
 error; `env show`, `preview show`, and `preview list` report whether each one
 follows pushes (`following`, `off`, `off (pinned)`, `off (not opted in)`,
 `off (stopped)`, `off (waiting for a deployment)`) and the branch head of its last deployment. `github show` says whether the
-GitHub App reports pushes. `event` names sync deployments' actor, `sync:poll` or
+GitHub App was configured at creation time to report pushes. `event` names sync deployments' actor, `sync:poll` or
 `sync:webhook`.
 
 The manifest is shared; values that differ between environments come from
@@ -1381,7 +1381,8 @@ The command requires confirmation (`--yes` for automation), refuses while the
 current key still works, and reports affected environment, secret and version
 counts. Running Docker services are left alone. `app secret APP list` and
 `env secret list APP` mark discarded values as unavailable; set replacement
-stored values using the same names, then Deploy explicitly, which also generates
-new values for discarded generated secrets. Then add the notification
-destinations again with `notification set`, and
-[connect a GitHub App](../applications/github.md) again.
+stored values using the same names,
+[connect and install a GitHub App](../applications/github.md) again (before
+deploying, if any application reads a private GitHub repository), then Deploy
+explicitly, which also generates new values for discarded generated secrets.
+Then add the notification destinations again with `notification set`.

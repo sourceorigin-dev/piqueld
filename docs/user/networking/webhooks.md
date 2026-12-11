@@ -193,8 +193,9 @@ your proxy gets the certificate.
   connect a new one.
 - **GitHub reports `204`, but nothing deploys.** The application's
   repository URL isn't the repository's `https://github.com/` URL, such as an
-  SSH URL, or its **Deploy on push** isn't **Webhook**, or the environment
-  isn't opted in. See [deploying on push](../applications/deploy-on-push.md#troubleshooting).
+  SSH URL, or its **Deploy on push** isn't **GitHub App webhook**, or the
+  environment isn't opted in. See
+  [deploying on push](../applications/deploy-on-push.md#troubleshooting).
 - **GitHub reports `401`.** The app connected to piqueld isn't the one
   sending the delivery, such as an app you disconnected but didn't delete on
   GitHub. Delete the old app on GitHub.

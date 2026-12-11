@@ -305,7 +305,8 @@ fn GithubWebhookStatus() -> impl IntoView {
             </A>
         }
     };
-    move || match status.get().flatten() {
+    move || {
+        match status.get().flatten() {
         Some(github) => match github.app {
             Some(app) if app.webhook => view! {
                 <div class="integration-inline">
@@ -360,13 +361,20 @@ fn GithubWebhookStatus() -> impl IntoView {
                     {Icon::GitHub.view()}
                     <strong>"GitHub App"</strong>
                     <span class="muted">
-                        "Delivers pushes once connected and installed on this repository."
+                        {move || {
+                            if readable.get() {
+                                "Delivers pushes once connected and installed on this repository."
+                            } else {
+                                "Delivers pushes once an administrator connects and installs it on this repository."
+                            }
+                        }}
                     </span>
                 </div>
-                {settings_link("Settings")}
+                <Show when={move || readable.get()}>{settings_link("Settings")}</Show>
             </div>
         }
         .into_any(),
+    }
     }
 }
 
