@@ -3,8 +3,8 @@
 use crate::form;
 use piqueld_client::{
     ApplicationId,
-    access::{Grants, Permission, Scope},
-    auth::{DeviceRequest, Manage, Session},
+    access::{AgentGrants, Grants, Permission, Scope},
+    auth::{CredentialView, DeviceRequest, Manage, Session},
     tailnet::TailnetBinding,
 };
 use std::{collections::BTreeSet, num::NonZeroU32};
@@ -186,36 +186,285 @@ pub struct TokenForm {
 }
 
 impl TokenForm {
-    /// The command creating this token with `grants`.
+    /// The command creating an API token with `grants`.
     ///
     /// # Errors
     ///
     /// Describes the first invalid field: the lifetime, then the tailnet
     /// binding.
     pub fn command(self, grants: Grants) -> Result<Manage, &'static str> {
-        let days = if self.days.is_empty() {
-            None
-        } else {
-            Some(
-                form::parse::<NonZeroU32, _>(
-                    &self.days,
-                    || "Enter a positive number of days, or leave blank",
-                )?
-                .get(),
-            )
-        };
-        let tailnet = self.tailnet.trim();
-        let tailnet = if tailnet.is_empty() {
-            None
-        } else {
-            Some(TailnetBinding::parse(tailnet)?)
-        };
         Ok(Manage::CreateToken {
+            days: self.days("Enter a positive number of days, or leave blank")?,
+            tailnet: self.tailnet()?,
             grants,
             name: self.name,
-            days,
-            tailnet,
         })
+    }
+
+    /// The command creating an agent with `grants`. Unlike a token's, an
+    /// agent's lifetime is required.
+    ///
+    /// # Errors
+    ///
+    /// Describes the first invalid field: the lifetime, then the tailnet
+    /// binding, then a permission agents never hold.
+    pub fn agent_command(self, grants: Grants) -> Result<Manage, String> {
+        const DAYS: &str = "Enter a positive number of days";
+        Ok(Manage::CreateAgent {
+            days: self.days(DAYS)?.ok_or(DAYS)?,
+            tailnet: self.tailnet()?,
+            grants: AgentGrants::try_from(grants).map_err(|error| error.to_string())?,
+            name: self.name,
+        })
+    }
+
+    /// The lifetime in days; `None` when blank, `invalid` when it is not a
+    /// positive number.
+    fn days(&self, invalid: &'static str) -> Result<Option<u32>, &'static str> {
+        if self.days.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(
+            form::parse::<NonZeroU32, _>(&self.days, || invalid)?.get(),
+        ))
+    }
+
+    /// The tailnet binding, trimmed; `None` when blank.
+    fn tailnet(&self) -> Result<Option<TailnetBinding>, &'static str> {
+        match self.tailnet.trim() {
+            "" => Ok(None),
+            binding => TailnetBinding::parse(binding).map(Some),
+        }
+    }
+}
+
+/// Whether an agent may act.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AgentStatus {
+    /// It acts within its grants.
+    Active,
+    /// Its owner paused it: every request it makes is refused.
+    Paused,
+    /// Its lifetime ended.
+    Expired,
+}
+
+impl AgentStatus {
+    /// `agent`'s status at `now`, in Unix seconds. An expired agent reads
+    /// as expired even while paused.
+    #[must_use]
+    pub fn at(agent: &CredentialView, now: i64) -> Self {
+        if agent.expires_at.is_some_and(|expiry| expiry <= now) {
+            Self::Expired
+        } else if agent.paused {
+            Self::Paused
+        } else {
+            Self::Active
+        }
+    }
+
+    /// The status as its badge shows it.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Active => "Active",
+            Self::Paused => "Paused",
+            Self::Expired => "Expired",
+        }
+    }
+}
+
+/// An OAuth-capable MCP client preset shown when connecting a new agent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AgentClient {
+    /// Claude on the web (`claude.ai`).
+    ClaudeWeb,
+    /// `ChatGPT` on the web (`chatgpt.com`).
+    ChatGpt,
+    /// Claude Code CLI.
+    ClaudeCode,
+    /// `OpenAI` Codex CLI.
+    Codex,
+    /// Any other OAuth-capable Streamable HTTP MCP client.
+    SomewhereElse,
+}
+
+/// External connector settings link for a hosted web client.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExternalAction {
+    /// Label of the button opening the client's connector settings.
+    pub label: &'static str,
+    /// Destination URL for configuring an MCP connector in the client.
+    pub url: &'static str,
+}
+
+/// What Step 2 displays to connect an [`AgentClient`] over OAuth.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClientConnect {
+    /// Step heading, e.g. `"Connect Claude"` or `"Connect another MCP client"`.
+    pub heading: &'static str,
+    /// Heading above the copyable box (`"MCP endpoint URL"` or `"Run in your terminal"`).
+    pub box_label: &'static str,
+    /// Copyable URL or CLI command(s).
+    pub snippet: String,
+    /// Label of the copy button.
+    pub copy_label: &'static str,
+    /// Ordered steps for completing OAuth sign-in.
+    pub steps: &'static [&'static str],
+    /// Optional external button opening the client's connector settings.
+    pub external: Option<ExternalAction>,
+    /// Whether this client runs in the cloud and requires a public HTTPS endpoint.
+    pub needs_public_url: bool,
+}
+
+impl AgentClient {
+    /// Hosted web clients shown in the top group.
+    pub const WEB: [Self; 2] = [Self::ClaudeWeb, Self::ChatGpt];
+
+    /// Local CLI and generic clients shown in the second group.
+    pub const OTHER: [Self; 3] = [Self::ClaudeCode, Self::Codex, Self::SomewhereElse];
+
+    /// Display name for the client picker.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::ClaudeWeb => "Claude",
+            Self::ChatGpt => "ChatGPT",
+            Self::ClaudeCode => "Claude Code",
+            Self::Codex => "Codex",
+            Self::SomewhereElse => "Somewhere else",
+        }
+    }
+
+    /// One-line description shown under the client name.
+    #[must_use]
+    pub const fn summary(self) -> &'static str {
+        match self {
+            Self::ClaudeWeb => "Connect from claude.ai",
+            Self::ChatGpt => "Connect from chatgpt.com",
+            Self::ClaudeCode => "Add piqueld to Claude Code and sign in",
+            Self::Codex => "Add piqueld to Codex and sign in",
+            Self::SomewhereElse => "Copy the MCP URL for any client that supports OAuth",
+        }
+    }
+
+    /// Whether this client connects from the public internet rather than the user's machine.
+    #[must_use]
+    pub const fn needs_public_url(self) -> bool {
+        matches!(self, Self::ClaudeWeb | Self::ChatGpt)
+    }
+
+    /// Builds the OAuth connection instructions for `self` targeting `endpoint`.
+    #[must_use]
+    pub fn connect(self, endpoint: &str) -> ClientConnect {
+        match self {
+            Self::ClaudeWeb => ClientConnect {
+                heading: "Connect Claude",
+                box_label: "MCP endpoint URL",
+                snippet: endpoint.to_owned(),
+                copy_label: "Copy URL",
+                steps: &[
+                    "Copy the MCP endpoint URL above.",
+                    "Open Connectors in claude.ai and add a custom connector with that URL.",
+                    "Select Connect, then choose the agent's access on piqueld's consent page.",
+                ],
+                external: Some(ExternalAction {
+                    label: "Open claude.ai connectors",
+                    url: "https://claude.ai/settings/connectors",
+                }),
+                needs_public_url: true,
+            },
+            Self::ChatGpt => ClientConnect {
+                heading: "Connect ChatGPT",
+                box_label: "MCP endpoint URL",
+                snippet: endpoint.to_owned(),
+                copy_label: "Copy URL",
+                steps: &[
+                    "Copy the MCP endpoint URL above.",
+                    "In ChatGPT Plugins, select + and choose Add custom MCP server, then paste that URL.",
+                    "Continue with OAuth and choose the agent's access on piqueld's consent page.",
+                ],
+                external: Some(ExternalAction {
+                    label: "Open ChatGPT Plugins",
+                    url: "https://chatgpt.com/plugins",
+                }),
+                needs_public_url: true,
+            },
+            Self::ClaudeCode => ClientConnect {
+                heading: "Connect Claude Code",
+                box_label: "Run in your terminal",
+                snippet: format!("claude mcp add --transport http piqueld {endpoint}"),
+                copy_label: "Copy command",
+                steps: &[
+                    "Run the command above where Claude Code runs.",
+                    "Run /mcp in Claude Code, select piqueld, and start sign-in.",
+                    "Approve the request and choose the agent's access on piqueld's consent page.",
+                ],
+                external: None,
+                needs_public_url: false,
+            },
+            Self::Codex => ClientConnect {
+                heading: "Connect Codex",
+                box_label: "Run in your terminal",
+                snippet: format!("codex mcp add piqueld --url {endpoint}\ncodex mcp login piqueld"),
+                copy_label: "Copy commands",
+                steps: &[
+                    "Run the commands above where Codex runs.",
+                    "Follow the browser prompt and choose the agent's access on piqueld's consent page.",
+                ],
+                external: None,
+                needs_public_url: false,
+            },
+            Self::SomewhereElse => ClientConnect {
+                heading: "Connect another MCP client",
+                box_label: "MCP endpoint URL",
+                snippet: endpoint.to_owned(),
+                copy_label: "Copy URL",
+                steps: &[
+                    "Copy the MCP endpoint URL above.",
+                    "Add it to your MCP client as a Streamable HTTP server.",
+                    "When your client starts OAuth sign-in, choose the agent's access on piqueld's consent page.",
+                ],
+                external: None,
+                needs_public_url: false,
+            },
+        }
+    }
+}
+
+/// How an MCP client reaches piqueld with a static bearer token: the daemon's
+/// `origin`, such as `https://piqueld.example.ts.net`, and the agent's token.
+#[derive(Clone, Copy, Debug)]
+pub struct McpSetup<'a> {
+    /// The dashboard's origin, without a trailing slash.
+    pub origin: &'a str,
+    /// The agent's bearer token.
+    pub token: &'a str,
+}
+
+impl McpSetup<'_> {
+    /// Full MCP Streamable HTTP endpoint URL for this origin.
+    #[must_use]
+    pub fn endpoint(self) -> String {
+        format!("{}/api/v1/mcp", self.origin)
+    }
+
+    /// Standard JSON MCP server configuration for Streamable HTTP clients
+    /// authenticating with a static bearer token.
+    #[must_use]
+    pub fn generic_json(self) -> String {
+        let value = serde_json::json!({
+            "mcpServers": {
+                "piqueld": {
+                    "type": "http",
+                    "url": self.endpoint(),
+                    "headers": {
+                        "Authorization": format!("Bearer {}", self.token),
+                    },
+                },
+            },
+        });
+        serde_json::to_string_pretty(&value).unwrap_or_default()
     }
 }
 

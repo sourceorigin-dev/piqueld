@@ -1177,20 +1177,11 @@ pub(super) fn AuditPage() -> impl IntoView {
     let outcome = RwSignal::new(None::<AuditOutcome>);
     let kind = RwSignal::new(None::<String>);
     let verified = RwSignal::new(None::<(Tone, String)>);
-    let data = LocalResource::new(move || {
-        let filter = AuditFilter {
-            credential_id: query.with(|query| query.get("credential")),
-            credential_kind: kind.get(),
-            outcome: outcome.get(),
-            ..AuditFilter::default()
-        };
-        let cursor = cursor.get();
-        async move {
-            Client::browser()
-                .audit_events(&filter, cursor.as_deref(), DEFAULT_PAGE_SIZE)
-                .await
-                .user_error()
-        }
+    let filter = Signal::derive(move || AuditFilter {
+        credential_id: query.with(|query| query.get("credential")),
+        credential_kind: kind.get(),
+        outcome: outcome.get(),
+        ..AuditFilter::default()
     });
     view! {
         <PageHeader
@@ -1225,42 +1216,60 @@ pub(super) fn AuditPage() -> impl IntoView {
         </PageHeader>
         <div class="stack">
             {move || verified.get().map(|(tone, message)| tone.notice(message))}
-            {loaded(
-                data,
-                "Loading audit trail…",
-                move |page| {
-                    view! {
-                        <div class="table-wrap">
-                            {if page.items.is_empty() {
-                                empty("No audited requests.")
-                            } else {
-                                view! {
-                                    <table class="table">
-                                        <thead>
-                                            <tr>
-                                                <th>"When"</th>
-                                                <th>"Outcome"</th>
-                                                <th>"Request"</th>
-                                                <th>"Account"</th>
-                                                <th>"Credential"</th>
-                                                <th>"From"</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {page.items.into_iter().map(audit_row).collect_view()}
-                                        </tbody>
-                                    </table>
-                                }
-                                    .into_any()
-                            }}
-                        </div>
-                        {older_page(cursor, page.next_cursor, "Older requests")}
-                    }
-                        .into_any()
-                },
-            )}
+            <AuditTrail filter={filter} cursor={cursor} />
         </div>
     }
+}
+
+/// The audited requests `filter` selects, newest first, a page at a time
+/// from `cursor`, with a button loading older ones. Reset `cursor` when the
+/// filter changes.
+#[component]
+pub(super) fn AuditTrail(
+    /// Which requests to show.
+    #[prop(into)]
+    filter: Signal<AuditFilter>,
+    /// Where the shown page starts; `None` for the newest requests.
+    cursor: RwSignal<Option<String>>,
+) -> impl IntoView {
+    let data = LocalResource::new(move || {
+        let filter = filter.get();
+        let cursor = cursor.get();
+        async move {
+            Client::browser()
+                .audit_events(&filter, cursor.as_deref(), DEFAULT_PAGE_SIZE)
+                .await
+                .user_error()
+        }
+    });
+    loaded(data, "Loading audit trail…", move |page| {
+        view! {
+            <div class="table-wrap">
+                {if page.items.is_empty() {
+                    empty("No audited requests.")
+                } else {
+                    view! {
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th>"When"</th>
+                                    <th>"Outcome"</th>
+                                    <th>"Request"</th>
+                                    <th>"Account"</th>
+                                    <th>"Credential"</th>
+                                    <th>"From"</th>
+                                </tr>
+                            </thead>
+                            <tbody>{page.items.into_iter().map(audit_row).collect_view()}</tbody>
+                        </table>
+                    }
+                        .into_any()
+                }}
+            </div>
+            {older_page(cursor, page.next_cursor, "Older requests")}
+        }
+        .into_any()
+    })
 }
 
 /// Table row for one audited request.

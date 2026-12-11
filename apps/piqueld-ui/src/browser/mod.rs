@@ -1,6 +1,7 @@
 //! Leptos client-side-rendered dashboard routes and shared data services.
 
 mod access;
+mod agents;
 mod auth;
 mod builds;
 mod dashboard;
@@ -418,6 +419,9 @@ fn App() -> impl IntoView {
                     <Route path={path!("accounts")} view={auth::AccountsPage} />
                     <Route path={path!("accounts/:id")} view={auth::AccountPage} />
                     <Route path={path!("oauth/authorize")} view={auth::OAuthConsentPage} />
+                    <Route path={path!("agents")} view={agents::AgentsPage} />
+                    <Route path={path!("agents/new")} view={agents::NewAgentPage} />
+                    <Route path={path!("agents/:id")} view={agents::AgentPage} />
                     <Route path={path!("builds")} view={builds::BuildsPage} />
                     <Route path={path!("events")} view={observability::HistoryPage} />
                     <Route path={path!("errors")} view={observability::ErrorsPage} />

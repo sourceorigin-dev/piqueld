@@ -61,7 +61,7 @@ extern "C" {
 
 /// Why a sign-in or account action failed; its notice shows the message.
 #[derive(Debug, thiserror::Error)]
-enum ActionError {
+pub(super) enum ActionError {
     /// The daemon refused the request, or could not be reached.
     #[error(transparent)]
     Client(#[from] ClientError),
@@ -240,27 +240,27 @@ impl Invite {
 
 /// What a successful action shows: a message (empty to show none), and a
 /// one-time secret to copy.
-type Shown = (String, Option<String>);
+pub(super) type Shown = (String, Option<String>);
 
 /// Outcome of the last asynchronous action: one busy flag, one error, one
 /// success message, and an optional one-time secret to copy.
 #[derive(Clone, Copy)]
-struct Feedback {
+pub(super) struct Feedback {
     /// Whether an action is running.
-    busy: RwSignal<bool>,
+    pub(super) busy: RwSignal<bool>,
     /// The last action's error; empty when there is none.
-    error: RwSignal<String>,
+    pub(super) error: RwSignal<String>,
     /// The last action's success message; empty when there is none.
     message: RwSignal<String>,
     /// The one-time secret the last action returned, to copy; `None` when there is none.
-    secret: RwSignal<Option<String>>,
+    pub(super) secret: RwSignal<Option<String>>,
     /// Counts successful actions, for views that reload when one finishes.
     revision: RwSignal<u32>,
 }
 
 impl Feedback {
     /// Creates idle feedback state.
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             busy: RwSignal::new(false),
             error: RwSignal::new(String::new()),
@@ -274,7 +274,7 @@ impl Feedback {
     /// message or error. `try_*` setters tolerate the owning view being
     /// unmounted. The task runs under the view's reactive owner, without being
     /// cancelled with it, so it can read context like [`StepUp`].
-    fn run(self, task: impl Future<Output = Result<Shown, ActionError>> + 'static) {
+    pub(super) fn run(self, task: impl Future<Output = Result<Shown, ActionError>> + 'static) {
         if self.busy.get_untracked() {
             return;
         }
@@ -299,12 +299,12 @@ impl Feedback {
 
     /// Sends an account management command and shows any one-time token or
     /// invitation link it returns.
-    fn manage(self, command: Manage) {
+    pub(super) fn manage(self, command: Manage) {
         self.run(manage(command));
     }
 
     /// Notice of the current error, if any.
-    fn error_view(self) -> impl IntoView {
+    pub(super) fn error_view(self) -> impl IntoView {
         move || (!self.error.get().is_empty()).then(|| Tone::Bad.notice(self.error.get()))
     }
 
@@ -319,7 +319,7 @@ impl Feedback {
     }
 
     /// Renders the current error, success message, and one-time secret.
-    fn view(self) -> impl IntoView {
+    pub(super) fn view(self) -> impl IntoView {
         view! {
             {self.error_view()}
             {self.outcome()}
@@ -327,14 +327,14 @@ impl Feedback {
     }
 
     /// The error as the form dialogs show it.
-    fn error_signal(self) -> Signal<Option<String>> {
+    pub(super) fn error_signal(self) -> Signal<Option<String>> {
         Signal::derive(move || Some(self.error.get()).filter(|error| !error.is_empty()))
     }
 }
 
 /// Sends an account management command, returning what to show: any
 /// one-time token or invitation link it returns.
-async fn manage(command: Manage) -> Result<Shown, ActionError> {
+pub(super) async fn manage(command: Manage) -> Result<Shown, ActionError> {
     let client = Client::browser();
     let result = confirmed(|| client.auth_manage(&command)).await?;
     Ok(if let Some(token) = result.token {
@@ -466,7 +466,7 @@ pub(super) fn signed_in() -> Signal<Option<Principal>> {
 
 /// Whether an account, rather than the host operator, is signed in. Only
 /// accounts own passkeys and tokens or issue links.
-fn account_session() -> Signal<bool> {
+pub(super) fn account_session() -> Signal<bool> {
     let session = session();
     Signal::derive(move || {
         session.with(|session| {
@@ -1125,7 +1125,7 @@ pub(super) fn Logout(
 
 /// The directory, read when the page opens and again after each action
 /// `feedbacks` report, with the error of a failed read on the first.
-fn directory(feedbacks: &[Feedback]) -> RwSignal<Option<Directory>> {
+pub(super) fn directory(feedbacks: &[Feedback]) -> RwSignal<Option<Directory>> {
     let directory = RwSignal::new(None::<Directory>);
     let feedbacks = feedbacks.to_vec();
     Effect::new(move |_| {
@@ -1144,7 +1144,7 @@ fn directory(feedbacks: &[Feedback]) -> RwSignal<Option<Directory>> {
 }
 
 /// Whether the signed-in principal is the account `id`.
-fn own_account(id: &str) -> bool {
+pub(super) fn own_account(id: &str) -> bool {
     session().get_untracked().is_some_and(|session| {
         session
             .principal
@@ -1590,6 +1590,7 @@ pub(super) fn AccountPage() -> impl IntoView {
     let adding = Feedback::new();
     let creating = Feedback::new();
     let directory = directory(&[feedback, adding, creating]);
+    let manage = can(Permission::Global(GlobalPermission::AccountsManage));
     let account = Memo::new(move |_| {
         directory.with(|data| {
             data.as_ref().map(|data| {
@@ -1717,8 +1718,15 @@ pub(super) fn AccountPage() -> impl IntoView {
                                             .map(|grants| {
                                                 view! {
                                                     <Access
-                                                        user={user_id.get_value()}
+                                                        description="What the account, and every token it creates, may do."
                                                         grants={grants}
+                                                        editable={manage}
+                                                        save={Callback::new(move |grants| {
+                                                            Ok(Manage::SetGrants {
+                                                                user_id: user_id.get_value(),
+                                                                grants,
+                                                            })
+                                                        })}
                                                         feedback={feedback}
                                                     />
                                                 }
@@ -1864,29 +1872,43 @@ fn Profile(
     }
 }
 
-/// The `user` account's `grants`, edited in place with `accounts:manage`.
+/// The **Access** card: `grants`, edited in place when `editable`, then
+/// saved with the command `save` makes of the new grants, or the message
+/// of why they cannot be saved.
 #[component]
-fn Access(
-    /// ID of the account.
-    user: String,
-    /// The account's current grants.
+pub(super) fn Access(
+    /// What the grants cover, under the card's heading.
+    description: &'static str,
+    /// The current grants.
     grants: Grants,
+    /// Whether the viewer may change them.
+    #[prop(into)]
+    editable: Signal<bool>,
+    /// The most the grants may hold, shown as the effective access while
+    /// editing; `None` for no limit.
+    #[prop(optional_no_strip)]
+    limit: Option<Grants>,
+    /// Whether the grants are an agent's, which offers only the permissions
+    /// agents may hold.
+    #[prop(optional)]
+    agent: bool,
+    /// The command saving the new grants.
+    save: Callback<Grants, Result<Manage, String>>,
     /// Reports the outcome of saving them.
     feedback: Feedback,
 ) -> impl IntoView {
-    let manage = can(Permission::Global(GlobalPermission::AccountsManage));
-    let id = StoredValue::new(user);
     let editing = RwSignal::new(false);
     let initial = StoredValue::new(grants.clone());
+    let limit = StoredValue::new(limit);
     let grants = RwSignal::new(grants);
     view! {
         <section class="card" aria-labelledby="access-heading">
             <header>
                 <div>
                     <h3 id="access-heading">"Access"</h3>
-                    <p>"What the account, and every token it creates, may do."</p>
+                    <p>{description}</p>
                 </div>
-                <Show when={move || manage.get() && !editing.get()}>
+                <Show when={move || editable.get() && !editing.get()}>
                     <button type="button" class="btn btn-sm" on:click={move |_| editing.set(true)}>
                         {Icon::Pencil.view()}
                         "Edit grants"
@@ -1894,18 +1916,24 @@ fn Access(
                 </Show>
             </header>
             <Show when={move || editing.get()} fallback={move || summary(&initial.get_value())}>
-                <GrantEditor initial={initial.get_value()} value={grants} />
+                <GrantEditor
+                    initial={initial.get_value()}
+                    value={grants}
+                    limit={limit.get_value()}
+                    agent={agent}
+                />
                 <div class="form-actions">
                     <button
                         type="button"
                         class="btn btn-primary"
                         on:click={move |_| {
-                            editing.set(false);
-                            feedback
-                                .manage(Manage::SetGrants {
-                                    user_id: id.get_value(),
-                                    grants: grants.get_untracked(),
-                                });
+                            match save.run(grants.get_untracked()) {
+                                Ok(command) => {
+                                    editing.set(false);
+                                    feedback.manage(command);
+                                }
+                                Err(problem) => feedback.error.set(problem),
+                            }
                         }}
                     >
                         "Save grants"
@@ -2312,7 +2340,7 @@ fn NewToken(
                             <GrantEditor
                                 initial={initial.get_value()}
                                 value={token_grants}
-                                limit={limit.get_value()}
+                                limit={Some(limit.get_value())}
                             />
                         }
                     })
@@ -2466,7 +2494,7 @@ fn OAuthConsent(
                         />
                     </label>
                 </div>
-                <GrantEditor initial={initial} value={grants} limit={limit} agent=true />
+                <GrantEditor initial={initial} value={grants} limit={Some(limit)} agent=true />
                 <div class="form-actions">
                     <button type="button" class="btn btn-primary" on:click={approve}>
                         "Approve"

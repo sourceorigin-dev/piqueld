@@ -47,6 +47,9 @@ pub struct SystemStatus {
     /// caller has `system:read`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub builder: Option<BuilderStatus>,
+    /// Public MCP endpoint URL when `ingress.mcp_hostname` is configured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_url: Option<String>,
 }
 
 /// A build machine: where it is, and whether its `BuildKit` daemon and its

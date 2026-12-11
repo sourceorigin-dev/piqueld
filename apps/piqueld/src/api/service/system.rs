@@ -47,6 +47,10 @@ impl ApplicationService {
             }),
             telemetry: self.telemetry_status(readable).await,
             builder: self.builder.as_ref().map(|builder| builder.status()),
+            mcp_url: self
+                .mcp_hostname
+                .as_ref()
+                .map(|hostname| format!("https://{hostname}/api/v1/mcp")),
         }
     }
 

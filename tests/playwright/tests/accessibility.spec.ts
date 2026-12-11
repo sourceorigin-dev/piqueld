@@ -52,6 +52,8 @@ test('the main dashboard pages have no serious accessibility violations', async 
     '/dashboard/builds',
     '/dashboard/accounts',
     `/dashboard/accounts/${account.id}`,
+    '/dashboard/agents',
+    '/dashboard/agents/new',
     '/dashboard/system',
   ]) {
     await scanPage(page, path);

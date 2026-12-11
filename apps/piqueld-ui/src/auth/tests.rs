@@ -194,3 +194,116 @@ fn token_form_validates_lifetime_before_tailnet() {
     };
     assert_eq!(days, Some(30));
 }
+
+#[test]
+fn agent_form_requires_a_lifetime_and_refuses_permissions_agents_never_hold() {
+    let form = |days: &str, grants: Grants| {
+        TokenForm {
+            name: "claude".into(),
+            days: days.into(),
+            tailnet: String::new(),
+        }
+        .agent_command(grants)
+    };
+    let days_error = "Enter a positive number of days";
+    assert_eq!(
+        form("", Grants::default()).expect_err("the lifetime is blank"),
+        days_error
+    );
+    assert_eq!(
+        form("0", Grants::default()).expect_err("the lifetime is zero"),
+        days_error
+    );
+    let mut admin = Grants::default();
+    admin.grant_within(Permission::Admin, &Scope::All);
+    assert_eq!(
+        form("30", admin).expect_err("agents never hold admin"),
+        "agents cannot hold `admin`"
+    );
+    let Ok(Manage::CreateAgent { days, .. }) = form("30", Grants::default()) else {
+        panic!("a positive lifetime and no grants are valid");
+    };
+    assert_eq!(days, 30);
+}
+
+#[test]
+fn an_expired_agent_reads_as_expired_even_while_paused() {
+    let agent = |expires_at, paused| CredentialView {
+        grants: None,
+        id: "agent".into(),
+        user_id: "alice".into(),
+        kind: "agent".into(),
+        name: "claude".into(),
+        last_used_at: 0,
+        expires_at,
+        tailnet: None,
+        paused,
+        client_name: None,
+        client_version: None,
+        oauth_client: None,
+    };
+    assert_eq!(
+        AgentStatus::at(&agent(Some(100), false), 50),
+        AgentStatus::Active
+    );
+    assert_eq!(
+        AgentStatus::at(&agent(Some(100), true), 50),
+        AgentStatus::Paused
+    );
+    assert_eq!(
+        AgentStatus::at(&agent(Some(100), true), 100),
+        AgentStatus::Expired
+    );
+}
+
+#[test]
+fn agent_client_presets_produce_expected_setup_snippets() {
+    let endpoint = "https://mcp.piqueld.example/api/v1/mcp";
+    let claude_web = AgentClient::ClaudeWeb.connect(endpoint);
+    assert_eq!(claude_web.snippet, endpoint);
+    assert!(claude_web.needs_public_url);
+    assert_eq!(
+        claude_web.external.map(|action| action.url),
+        Some("https://claude.ai/settings/connectors")
+    );
+
+    let chatgpt = AgentClient::ChatGpt.connect(endpoint);
+    assert_eq!(chatgpt.snippet, endpoint);
+    assert!(chatgpt.needs_public_url);
+    assert_eq!(
+        chatgpt.external.map(|action| action.url),
+        Some("https://chatgpt.com/plugins")
+    );
+
+    let claude_code = AgentClient::ClaudeCode.connect(endpoint);
+    assert_eq!(
+        claude_code.snippet,
+        "claude mcp add --transport http piqueld https://mcp.piqueld.example/api/v1/mcp"
+    );
+    assert!(!claude_code.needs_public_url);
+
+    let codex = AgentClient::Codex.connect(endpoint);
+    assert_eq!(
+        codex.snippet,
+        "codex mcp add piqueld --url https://mcp.piqueld.example/api/v1/mcp\ncodex mcp login piqueld"
+    );
+
+    let other = AgentClient::SomewhereElse.connect(endpoint);
+    assert_eq!(other.snippet, endpoint);
+    assert!(other.external.is_none());
+
+    let setup = McpSetup {
+        origin: "https://piqueld.example",
+        token: "pqd_secret",
+    };
+    let parsed: serde_json::Value =
+        serde_json::from_str(&setup.generic_json()).expect("valid JSON config");
+    assert_eq!(
+        parsed["mcpServers"]["piqueld"]["url"],
+        "https://piqueld.example/api/v1/mcp"
+    );
+    assert_eq!(
+        parsed["mcpServers"]["piqueld"]["headers"]["Authorization"],
+        "Bearer pqd_secret"
+    );
+}

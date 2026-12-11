@@ -81,7 +81,7 @@ pub(super) fn GrantEditor(
     /// The edited grants, written as the selection changes.
     value: RwSignal<Grants>,
     /// The most the result may grant; `None` for no limit.
-    #[prop(optional)]
+    #[prop(optional_no_strip)]
     limit: Option<Grants>,
     /// Whether the grants are an agent's.
     #[prop(optional)]

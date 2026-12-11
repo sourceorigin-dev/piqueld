@@ -1,7 +1,8 @@
 # Agents
 
 Let an AI agent, such as Claude Code, manage piqueld for you, with only the
-access you give it, and see everything it did.
+access you give it, and see everything it did. You manage agents on the
+dashboard's **Agents** page or with `piquelctl agent`.
 
 An agent is a credential that belongs to your account, like an
 [API token](cli-and-tokens.md#create-an-api-token), made for an AI agent to
@@ -30,14 +31,49 @@ its own credential.
 
 ## Before you start
 
-- You have [an account](../getting-started/first-account.md) with a passkey,
-  and `piquelctl` is [signed in](cli-and-tokens.md#sign-piquelctl-in) to it.
-  An API token or another agent can't create agents.
+- You have [an account](../getting-started/first-account.md) with a passkey.
+  The host operator, who isn't an account, an API token and another agent
+  can't create agents.
 - You hold every permission you give an agent.
-- The commands on this page run on your machine, with `PIQUELD_URL` set to
-  the dashboard's address.
+- The `piquelctl` commands on this page run on your machine, signed in to
+  your account as in [sign piquelctl in](cli-and-tokens.md#sign-piquelctl-in),
+  with `PIQUELD_URL` set to the dashboard's address.
+
+## The Agents page
+
+Open **Agents** in the dashboard's sidebar. It lists each agent with its
+access in a few words, its owner, its status and when it was last used. Its
+status is **Active**, **Paused** or **Expired**. Select an agent to open its
+page: the **Access** tab holds its details and grants, and the **Activity**
+tab what it did.
+
+![The Agents page: claude-code, with five grants on blog, active, and reviewer, read-only and paused](../../images/accounts/agents-page.png)
+
+Without `accounts:manage`, the page only shows your own agents. With it, the
+page lists every account's agents, and the tag on each row names its owner.
 
 ## Create an agent
+
+### In the dashboard
+
+1. On the **Agents** page, select **New agent**.
+2. Pick your client (**Claude**, **ChatGPT**, **Claude Code**, **Codex**, or
+   **Somewhere else**). Each option shows the MCP endpoint URL or CLI command
+   to start OAuth sign-in, and web apps include a direct link to their
+   connector settings. When your client connects, piqueld opens its consent
+   page so you can choose the agent's access with your passkey.
+3. For headless environments, CI, or clients that don't support OAuth, select
+   **Create a token manually** at the bottom of the client picker:
+   - **Access**: pick a **Preset**, then adjust permissions and applications.
+     Only permissions agents may hold are offered, and **Effective access**
+     shows the grants within your own access. Select **Continue**.
+   - **Details**: enter an **Agent name**, keep **Expires in days** at 30 (or
+     choose fewer days), optionally set a **Tailnet user or tag**, and select
+     **Create agent** (confirming with your passkey if needed).
+   - **Token**: copy the one-time token, MCP endpoint URL, or JSON snippet,
+     then select **Done**.
+
+![The New agent access step: the developer preset on blog, which agents hold without apps:exec and secrets:write](../../images/accounts/new-agent.png)
 
 ### With piquelctl
 
@@ -70,7 +106,8 @@ lists all its options.
 ## Connect Claude Code to piqueld
 
 piqueld serves an MCP endpoint at `/api/v1/mcp` on the dashboard's address.
-Run the command `agent create` printed, on the machine where you use Claude
+Run the command **New agent** showed (for OAuth sign-in), or the bearer-token
+command `piquelctl agent create` printed, on the machine where you use Claude
 Code:
 
 ```console
@@ -80,6 +117,14 @@ claude mcp add --transport http piqueld https://piqueld.<tailnet>.ts.net/api/v1/
 Claude Code then reaches piqueld as the agent, with the agent's access.
 
 ## Change an agent's access
+
+### In the dashboard
+
+1. On the **Agents** page, select the agent. Its **Access** tab opens.
+2. In the **Access** card, select **Edit grants**.
+3. Change the permissions or applications, then select **Save grants**.
+
+![An agent's Access tab: its owner, expiry and last use, and its grants](../../images/accounts/agent-access.png)
 
 ### With piquelctl
 
@@ -103,6 +148,11 @@ hold needs a recent passkey sign-in, as creating it does.
 Pausing an agent stops it at once, without losing it: piqueld refuses its
 requests until you resume it, and ends its open streams, such as logs it was
 following.
+
+### In the dashboard
+
+On the **Agents** page, select the agent, then **Pause**. Its status becomes
+**Paused**. To let it act again, select **Resume**.
 
 ### With piquelctl
 
@@ -129,6 +179,15 @@ $ piquelctl agent list
 
 ## See what an agent did
 
+### In the dashboard
+
+On the **Agents** page, select the agent, then open its **Activity** tab. It
+lists the agent's part of the [audit trail](../operations/audit.md), newest
+first: each request, its outcome and status, and what it was about. Select
+**Older requests** to read further back.
+
+![An agent's Activity tab: a service it added to blog, and an application it was refused to create](../../images/accounts/agent-activity.png)
+
 ### With piquelctl
 
 ```console
@@ -147,6 +206,12 @@ requests. Your own agents' requests need no `audit:read`.
 
 Revoking an agent can't be undone: its token stops working for good.
 
+### In the dashboard
+
+On the **Agents** page, select the agent, then **Revoke**, and **Revoke
+agent** to confirm. The dashboard returns to the **Agents** page, which no
+longer lists it.
+
 ### With piquelctl
 
 ```console
@@ -162,8 +227,8 @@ usually nothing.
 
 - **An agent's requests are refused with `agent_paused`.** The agent is
   paused. [Resume it](#pause-or-resume-an-agent).
-- **"agent lifetime exceeds this installation's auth.max_agent_days".** Pass a
-  `--days` within the daemon's
+- **"agent lifetime exceeds this installation's auth.max_agent_days".** Choose
+  fewer days in **Expires in days**, or pass a `--days` within the daemon's
   [`auth.max_agent_days`](../reference/daemon-settings.md#authmax_agent_days).
   The limit also applies to the default 30 days.
 - **"agents cannot hold `apps:exec`"**, or another permission. Agents never
@@ -178,3 +243,5 @@ usually nothing.
 - **An agent is refused with `permission_denied` for something it was
   granted.** Your own account no longer holds that access, and agents never
   exceed it.
+- **An agent stopped working and isn't listed anymore.** It expired, or
+  someone revoked it. Create a new one.

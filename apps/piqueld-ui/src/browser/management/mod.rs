@@ -411,6 +411,7 @@ impl EditorContext {
             | Tab::Attempts
             | Tab::Profile
             | Tab::Access
+            | Tab::Activity
             | Tab::Section(_) => false,
         }
     }

@@ -7534,6 +7534,11 @@
                 "description": "Control-plane instance identifier.",
                 "type": "string"
               },
+              "mcp_url": {
+                "description": "Public MCP endpoint URL when `ingress.mcp_hostname` is configured.",
+                "nullable": true,
+                "type": "string"
+              },
               "previews": {
                 "oneOf": [
                   {
@@ -15015,6 +15020,11 @@
           },
           "instance_id": {
             "description": "Control-plane instance identifier.",
+            "type": "string"
+          },
+          "mcp_url": {
+            "description": "Public MCP endpoint URL when `ingress.mcp_hostname` is configured.",
+            "nullable": true,
             "type": "string"
           },
           "previews": {

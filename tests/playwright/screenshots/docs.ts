@@ -598,3 +598,47 @@ export async function audit(page: Page) {
   await page.getByRole('button', { name: 'Verify integrity', exact: true }).click();
   await expect(page.getByText(/^Intact:/)).toBeVisible();
 }
+
+/** The Agents page, once it lists `count` agents. */
+export async function agents(page: Page, count: number) {
+  await page.goto('/dashboard/agents');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Agents');
+  await expect(page.getByRole('list', { name: 'Agents' }).getByRole('listitem')).toHaveCount(count);
+}
+
+/** Agent `name`'s page, on its `tab`, once its details or its audit trail
+ * loaded. */
+export async function agent(page: Page, name: string, tab: 'Access' | 'Activity') {
+  await page.goto('/dashboard/agents');
+  await page.getByRole('list', { name: 'Agents' }).getByRole('link', { name, exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+  await page.getByRole('tablist', { name: 'Agent sections' }).getByRole('tab', { name: tab, exact: true }).click();
+  const loaded = tab === 'Access' ? card(page, 'Details') : page.getByRole('region', { name: 'Activity' }).getByRole('table');
+  await expect(loaded).toBeVisible();
+}
+
+/** The "New agent" manual token flow on its Access step, with `preset` on
+ * `applications` chosen. */
+export async function newAgent(page: Page, preset: string, applications: string[] = []): Promise<Locator> {
+  await page.goto('/dashboard/agents');
+  await page.getByRole('link', { name: 'New agent', exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard\/agents\/new$/);
+  await page.getByRole('button', { name: 'Create a token manually', exact: true }).click();
+  const wizard = page.locator('.wizard-card');
+  await chooseGrants(wizard, preset, applications);
+  return wizard;
+}
+
+/** Creates agent `name` through the manual token flow and returns the token
+ * shown once on its final step. */
+export async function createAgent(page: Page, name: string, preset: string, applications: string[] = []): Promise<string> {
+  const wizard = await newAgent(page, preset, applications);
+  await wizard.getByRole('button', { name: 'Continue', exact: true }).click();
+  await wizard.getByLabel('Agent name', { exact: true }).fill(name);
+  await wizard.getByRole('button', { name: 'Create agent', exact: true }).click();
+  await expect(wizard.getByRole('heading', { name: 'Agent token created' })).toBeVisible();
+  const token = (await wizard.locator('.secret-box').first().innerText()).trim();
+  await wizard.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard\/agents$/);
+  return token;
+}
