@@ -272,6 +272,10 @@ pub struct CredentialView {
     pub expires_at: Option<i64>,
     /// Tailnet user or tag this token is bound to, if any.
     pub tailnet: Option<crate::tailnet::TailnetBinding>,
+    /// Whether this agent is paused, refusing every request until resumed;
+    /// always false for other kinds.
+    #[serde(default)]
+    pub paused: bool,
 }
 
 /// A live host operator browser session, opened with a sign-in link.
@@ -446,6 +450,27 @@ pub enum Manage {
         #[serde(default)]
         tailnet: Option<crate::tailnet::TailnetBinding>,
     },
+    /// Pause an agent: every request it makes is refused with 401
+    /// `agent_paused`, and its open streams end, until it is resumed.
+    /// Whoever may revoke it may pause it, except a scoped credential.
+    PauseAgent {
+        /// Agent credential identifier.
+        id: String,
+    },
+    /// Resume a paused agent, under the same rules as pausing it.
+    ResumeAgent {
+        /// Agent credential identifier.
+        id: String,
+    },
+    /// Replace an agent's grants, under the same rules as pausing it. The
+    /// caller must hold the new grants, and granting anything the agent did
+    /// not hold needs a recent passkey sign-in.
+    SetAgentGrants {
+        /// Agent credential identifier.
+        id: String,
+        /// Complete new grant list.
+        grants: AgentGrants,
+    },
 }
 
 impl Manage {
@@ -495,6 +520,9 @@ impl Manage {
             Self::CreateAgent { grants, name, .. } => {
                 format!("create_agent {name:?} ({grants})")
             }
+            Self::PauseAgent { id } => format!("pause_agent {id:?}"),
+            Self::ResumeAgent { id } => format!("resume_agent {id:?}"),
+            Self::SetAgentGrants { id, grants } => format!("set_agent_grants {id:?} ({grants})"),
         }
     }
 }

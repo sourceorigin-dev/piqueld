@@ -41,6 +41,18 @@ pub struct Identity {
     pub tailnet: Option<piqueld_core::tailnet::TailnetBinding>,
 }
 
+/// A credential's secret resolved by [`Auth::identify`].
+pub(crate) struct Identified {
+    /// The caller.
+    pub(crate) identity: Identity,
+    /// Last recorded use, in Unix seconds; now for host operator sessions,
+    /// which have no idle timeout.
+    pub(crate) last_used_at: i64,
+    /// Whether the credential is a paused agent, which
+    /// [`Auth::authenticate`] refuses.
+    pub(crate) paused: bool,
+}
+
 /// What authenticated a request.
 #[derive(Clone)]
 pub enum Credential {
@@ -364,7 +376,14 @@ impl Auth {
     /// An account credential's last-used time is refreshed at most once per
     /// minute.
     pub(crate) async fn authenticate(&self, secret: &str) -> Result<Identity> {
-        let (identity, last_used_at) = self.identify(secret).await?;
+        let Identified {
+            identity,
+            last_used_at,
+            paused,
+        } = self.identify(secret).await?;
+        if paused {
+            return Err(AuthError::AgentPaused);
+        }
         if let Credential::Account { id, .. } = &identity.credential
             && last_used_at <= now_secs() - TOUCH_INTERVAL
             && self.claim_touch(id)
@@ -391,11 +410,10 @@ impl Auth {
         touched.insert(id.to_owned(), now);
         true
     }
-    /// Resolves a live credential's secret to its caller and when it was last
-    /// used (now for host operator sessions, which have no idle timeout),
-    /// without refreshing it. Refused requests use this directly, so they are
-    /// attributed without keeping a session alive.
-    pub(crate) async fn identify(&self, secret: &str) -> Result<(Identity, i64)> {
+    /// Resolves a live credential's secret to its caller, without refreshing
+    /// it or refusing a paused agent. Refused requests use this directly, so
+    /// they are attributed without keeping a session alive.
+    pub(crate) async fn identify(&self, secret: &str) -> Result<Identified> {
         #[cfg_attr(
             dylint_lib = "standard_lints",
             expect(
@@ -416,7 +434,11 @@ impl Auth {
                 .operator_session(&hash)
                 .await?
                 .ok_or(AuthError::Unauthorized)?;
-            return Ok((Identity::operator(operator, Some(session)), now_secs()));
+            return Ok(Identified {
+                identity: Identity::operator(operator, Some(session)),
+                last_used_at: now_secs(),
+                paused: false,
+            });
         };
         let identity = Identity {
             credential: Credential::Account {
@@ -428,7 +450,11 @@ impl Auth {
             scoped: owner.scoped,
             tailnet: owner.tailnet,
         };
-        Ok((identity, owner.last_used_at))
+        Ok(Identified {
+            identity,
+            last_used_at: owner.last_used_at,
+            paused: owner.paused,
+        })
     }
     /// Revokes the credential or host operator session used for the current
     /// request; the host operator over the Unix socket has none. One revoked

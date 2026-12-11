@@ -249,8 +249,8 @@ pub struct Caller<'a> {
 }
 
 impl Caller<'_> {
-    /// Reads what the caller may do now. A credential revoked or expired
-    /// since authentication is `CredentialRevoked`.
+    /// Reads what the caller may do now. A credential revoked, expired or
+    /// paused since authentication is `CredentialRevoked`.
     ///
     /// # Errors
     /// Returns a storage error.
@@ -258,7 +258,7 @@ impl Caller<'_> {
         let now = now_secs();
         let idle = now - super::SESSION_IDLE_SECS;
         let row = sqlx::query!(
-            r#"SELECT user_id,kind,authenticated_at,scoped AS "scoped: bool" FROM auth_credentials WHERE id=?1 AND (expires_at IS NULL OR expires_at>?2) AND (kind!='browser' OR last_used_at>?3)"#,
+            r#"SELECT user_id,kind,authenticated_at,scoped AS "scoped: bool" FROM auth_credentials WHERE id=?1 AND paused_at IS NULL AND (expires_at IS NULL OR expires_at>?2) AND (kind!='browser' OR last_used_at>?3)"#,
             self.credential_id,
             now,
             idle

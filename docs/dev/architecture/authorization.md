@@ -107,8 +107,8 @@ passkeys, tokens, application mutations, secrets, key recovery, notification
 destinations and retries, DNS provider accounts, the tailnet node) also re-reads the caller's credential and grants
 inside its transaction, so a request that authenticated just before a
 demotion, revocation, or expiry cannot use the access it lost. Revoking a
-credential, setting grants, removing a passkey, deleting an account and
-pruning expired credentials commit through
+credential, setting grants, pausing, resuming or changing an agent, removing
+a passkey, deleting an account and pruning expired credentials commit through
 `commit_access_change`, which notifies long-lived connections.
 
 ## Long-lived connections
@@ -185,6 +185,28 @@ choosing there, which can read that application's secrets, as
 [permissions](../../user/accounts/permissions.md) says of `developer`. It always
 expires, after at most `auth.max_agent_days` days; the `auth_credentials`
 table's CHECK refuses an agent row that is unlimited or never expires.
+
+Whoever may revoke an agent may change it, through `Store::check_agent_on`:
+its owner, or a holder of `accounts:manage` whose access covers the owner's
+(see `check_account_on`). A scoped credential never may, so no agent changes
+itself or another agent (403 `credential_scoped`). An ID that names no agent
+is refused like an unknown one.
+
+- `Manage::PauseAgent` sets the credential's `paused_at`, and
+  `Manage::ResumeAgent` clears it; the column's CHECK refuses it on any other
+  kind. Authentication refuses a paused agent with 401 `agent_paused`
+  (`AuthError::AgentPaused`), and the audit trail records the refusal under
+  the agent's credential, as `Auth::identify` still resolves it.
+  `Caller::load` treats it like a revoked credential, so a write that
+  authenticated before the pause is refused too.
+- `Manage::SetAgentGrants` replaces the agent's grants
+  (`Store::set_agent_grants`). The caller must hold the new grants, and
+  granting anything the agent did not hold (`Grants::covers`) needs a recent
+  passkey sign-in; narrowing never does.
+
+Both commit through `commit_access_change`, so pausing ends the agent's open
+streams (see [long-lived connections](#long-lived-connections)). The
+directory lists each credential's `paused` state.
 
 ## Creator grants
 
