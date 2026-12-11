@@ -283,12 +283,14 @@ fn sync_fields(form: RwSignal<RepositoryDraft>) -> impl IntoView {
 
 /// Inline GitHub App status bar shown while an application deploys on push
 /// through webhooks: reports whether an app is connected and receiving pushes
-/// when the caller holds `system:read`, with direct links to choose
-/// repositories and manage the connection in Settings.
+/// when the caller holds `system:read` or `settings:manage`, with direct links
+/// to choose repositories and manage the connection in Settings.
 #[component]
 fn GithubWebhookStatus() -> impl IntoView {
     let context = editor();
-    let readable = can(Permission::Global(GlobalPermission::SystemRead));
+    let system_read = can(Permission::Global(GlobalPermission::SystemRead));
+    let settings_manage = can(Permission::Global(GlobalPermission::SettingsManage));
+    let readable = move || system_read.get() || settings_manage.get();
     let supported = move || {
         context.saved.with(|saved| {
             saved
@@ -303,7 +305,7 @@ fn GithubWebhookStatus() -> impl IntoView {
         })
     };
     let status = LocalResource::new(move || {
-        let readable = readable.get();
+        let readable = readable();
         async move {
             if readable {
                 Client::browser().github().await.ok()
@@ -391,7 +393,7 @@ fn GithubWebhookStatus() -> impl IntoView {
                         <strong>"GitHub App"</strong>
                         <span class="muted">
                             {move || {
-                                if readable.get() {
+                                if readable() {
                                     "Delivers pushes once connected and installed on this repository."
                                 } else {
                                     "Delivers pushes once an administrator connects and installs it on this repository."
@@ -399,7 +401,7 @@ fn GithubWebhookStatus() -> impl IntoView {
                             }}
                         </span>
                     </div>
-                    <Show when={move || readable.get()}>{settings_link("Settings")}</Show>
+                    <Show when={readable}>{settings_link("Settings")}</Show>
                 </div>
             }
             .into_any(),
