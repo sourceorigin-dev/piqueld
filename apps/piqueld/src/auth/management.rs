@@ -7,8 +7,42 @@
 //! change's transaction.
 use super::{Auth, AuthError, CredentialKind, DAY, Identity, Result, Secret, now_secs};
 use piqueld_core::access::GlobalPermission;
+use piqueld_core::access::Grants;
 use piqueld_core::auth::{Directory, HostOperator, Manage, Managed, OperatorLink};
-use piqueld_store::{AuditRequest, Author, DirectoryView, NewInvitation};
+use piqueld_core::settings::AuthSettings;
+use piqueld_core::tailnet::TailnetBinding;
+use piqueld_store::{AuditRequest, Author, Caller, DirectoryView, NewInvitation};
+
+/// An API token or agent to create, limited to `grants`.
+struct Bearer<'a> {
+    /// `token` or `agent`.
+    kind: CredentialKind,
+    /// Its label.
+    name: &'a str,
+    /// Lifetime in days; `None` never expires.
+    days: Option<u32>,
+    /// Grants it is limited to, which the caller must hold.
+    grants: &'a Grants,
+    /// Tailnet user or tag it is bound to.
+    tailnet: Option<&'a TailnetBinding>,
+}
+
+impl Bearer<'_> {
+    /// Why its lifetime exceeds what `settings` allow, if it does.
+    fn exceeds(&self, settings: &AuthSettings) -> Option<&'static str> {
+        match self.kind {
+            CredentialKind::Agent => self
+                .days
+                .is_none_or(|days| days > settings.max_agent_days)
+                .then_some("agent lifetime exceeds this installation's auth.max_agent_days"),
+            CredentialKind::Token | CredentialKind::Browser | CredentialKind::Cli => settings
+                .max_token_days
+                .filter(|limit| self.days.is_none_or(|days| days > *limit))
+                .map(|_| "token lifetime exceeds this installation's auth.max_token_days"),
+        }
+    }
+}
+
 impl Auth {
     /// Lists the accounts `viewer` may see: every account, invitation, and
     /// host operator session with `accounts:manage`, otherwise only its own
@@ -112,30 +146,29 @@ impl Auth {
                 days,
                 tailnet,
             } => {
-                if name.is_empty() || name.len() > 200 || days == Some(0) {
-                    return Err(AuthError::Invalid(
-                        "token requires a name and a positive lifetime (or no expiry)",
-                    ));
-                }
-                if tailnet.is_some() && !self.0.tokens.tailnet {
-                    return Err(AuthError::Invalid(
-                        "tailnet bindings need the daemon's tailnet node (tailscale.enabled) or a dashboard hostname (ingress.private.dashboard_hostname)",
-                    ));
-                }
-                if let Some(limit) = store.settings().auth.max_token_days
-                    && days.is_none_or(|days| days > limit)
-                {
-                    return Err(AuthError::Invalid(
-                        "token lifetime exceeds this installation's auth.max_token_days",
-                    ));
-                }
-                let expires = days.map(|days| now_secs() + i64::from(days) * DAY);
-                let (token, credential) =
-                    Self::new_credential(CredentialKind::Token, &name, expires, Some(&grants))?;
-                store
-                    .create_token(caller()?, &credential, tailnet.as_ref())
-                    .await?;
-                result.token = Some(token.as_str().to_owned());
+                let bearer = Bearer {
+                    kind: CredentialKind::Token,
+                    name: &name,
+                    days,
+                    grants: &grants,
+                    tailnet: tailnet.as_ref(),
+                };
+                result.token = Some(self.create_bearer(caller()?, bearer).await?);
+            }
+            Manage::CreateAgent {
+                grants,
+                name,
+                days,
+                tailnet,
+            } => {
+                let bearer = Bearer {
+                    kind: CredentialKind::Agent,
+                    name: &name,
+                    days: Some(days),
+                    grants: grants.grants(),
+                    tailnet: tailnet.as_ref(),
+                };
+                result.token = Some(self.create_bearer(caller()?, bearer).await?);
             }
         }
         tracing::info!(
@@ -144,6 +177,37 @@ impl Auth {
             "account management action applied"
         );
         Ok(result)
+    }
+    /// Creates an API token or agent for `author`'s own account, returning
+    /// its secret. It needs a name of at most 200 bytes and a positive
+    /// lifetime, if any, within the installation's `auth.max_token_days` or
+    /// `auth.max_agent_days`, and a tailnet binding needs a way to check it.
+    async fn create_bearer(
+        &self,
+        author: Author<'_, Caller<'_>>,
+        bearer: Bearer<'_>,
+    ) -> Result<String> {
+        if bearer.name.is_empty() || bearer.name.len() > 200 || bearer.days == Some(0) {
+            return Err(AuthError::Invalid(
+                "a token or agent requires a name and a positive lifetime",
+            ));
+        }
+        if let Some(exceeded) = bearer.exceeds(&self.0.store.settings().auth) {
+            return Err(AuthError::Invalid(exceeded));
+        }
+        if bearer.tailnet.is_some() && !self.0.tokens.tailnet {
+            return Err(AuthError::Invalid(
+                "tailnet bindings need the daemon's tailnet node (tailscale.enabled) or a dashboard hostname (ingress.private.dashboard_hostname)",
+            ));
+        }
+        let expires = bearer.days.map(|days| now_secs() + i64::from(days) * DAY);
+        let (secret, credential) =
+            Self::new_credential(bearer.kind, bearer.name, expires, Some(bearer.grants))?;
+        self.0
+            .store
+            .create_token(author, &credential, bearer.tailnet)
+            .await?;
+        Ok(secret.as_str().to_owned())
     }
     /// Issues the one-time admin recovery link for `operator`. It is valid
     /// for a day, replaces any earlier link, and registers a new account with

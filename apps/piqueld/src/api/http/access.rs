@@ -670,7 +670,7 @@ impl From<Denied> for ApiError {
                         "This action needs a passkey sign-in within the last 2 minutes; confirm with your passkey, then retry"
                     }
                     Reauthenticate::Token => {
-                        "API tokens cannot do this; use a signed-in account, which confirms with its passkey, or the host operator"
+                        "API tokens and agents cannot do this; use a signed-in account, which confirms with its passkey, or the host operator"
                     }
                 },
             )

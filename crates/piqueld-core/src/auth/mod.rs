@@ -1,5 +1,5 @@
 //! Authentication contracts shared by the daemon, browser, and CLI.
-use crate::access::Grants;
+use crate::access::{AgentGrants, Grants};
 use crate::names::{compared_as_string, string_enum};
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -233,9 +233,25 @@ string_enum! {
         Cli => "cli",
         /// Named API token.
         Token => "token",
+        /// Token an AI agent acts with, limited to [`AgentGrants`] and
+        /// always expiring.
+        Agent => "agent",
     }
 }
 compared_as_string!(CredentialKind);
+
+impl CredentialKind {
+    /// Whether its holder can confirm with a passkey, which sensitive
+    /// actions need: browser sessions and CLI logins can, API tokens and
+    /// agents never.
+    #[must_use]
+    pub const fn confirms_with_passkey(self) -> bool {
+        match self {
+            Self::Browser | Self::Cli => true,
+            Self::Token | Self::Agent => false,
+        }
+    }
+}
 
 /// Revocable browser session, CLI session, or automation token metadata.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -247,7 +263,7 @@ pub struct CredentialView {
     pub id: String,
     /// Account identifier.
     pub user_id: String,
-    /// `browser`, `cli`, or `token`.
+    /// `browser`, `cli`, `token`, or `agent`.
     pub kind: String,
     /// Human-readable label.
     pub name: String,
@@ -416,6 +432,21 @@ pub enum Manage {
         #[serde(default)]
         tailnet: Option<crate::tailnet::TailnetBinding>,
     },
+    /// Create an agent for the caller's own account: a token an AI agent
+    /// acts with, limited to `grants` within the account's current access.
+    /// It cannot create credentials, and it always expires.
+    CreateAgent {
+        /// Grants the agent is limited to; the caller must hold them.
+        grants: AgentGrants,
+        /// Agent label.
+        name: String,
+        /// Lifetime in days, at most the installation's `auth.max_agent_days`.
+        days: u32,
+        /// Tailnet user or tag the agent is bound to; absent accepts it
+        /// from anywhere.
+        #[serde(default)]
+        tailnet: Option<crate::tailnet::TailnetBinding>,
+    },
 }
 
 impl Manage {
@@ -462,6 +493,9 @@ impl Manage {
             Self::CreateToken { grants, name, .. } => {
                 format!("create_token {name:?} ({grants})")
             }
+            Self::CreateAgent { grants, name, .. } => {
+                format!("create_agent {name:?} ({grants})")
+            }
         }
     }
 }
@@ -469,7 +503,7 @@ impl Manage {
 /// Management result. Secrets are disclosed only once.
 #[derive(Clone, Default, Serialize, Deserialize, ToSchema)]
 pub struct Managed {
-    /// Newly created automation token.
+    /// Newly created API token or agent token.
     pub token: Option<String>,
     /// Newly created invitation or enrollment link.
     pub invitation_url: Option<String>,

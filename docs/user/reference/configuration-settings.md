@@ -354,7 +354,7 @@ Every daemon setting's value, by section. The configuration file's `[settings]` 
 
 Type: table. Optional.
 
-API token lifetimes.
+API token and agent lifetimes.
 
 ### `settings.build`
 
@@ -414,7 +414,13 @@ Checks for newer piqueld builds, on the release channel's feed under `updates.fe
 
 ## `[settings.auth]` table
 
-API token lifetimes.
+API token and agent lifetimes.
+
+### `settings.auth.max_agent_days`
+
+Type: integer from 1 to 365. Default: `30`.
+
+The longest lifetime, in days, of new agents. Agents always expire. Existing agents keep theirs.
 
 ### `settings.auth.max_token_days`
 
