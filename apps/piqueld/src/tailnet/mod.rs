@@ -7,22 +7,26 @@
 //! node in and change its Serve configuration, which the `LocalAPI` can't do
 //! as simply. So the CLI (and `tailscaled`, unless shared) must be on `PATH`.
 
+mod control;
 mod error;
 mod node;
 mod proxy;
 mod whois;
 
+pub use control::{Supervisor, TailnetControl};
 pub use error::{CommandError, TailnetError};
 pub use node::{Node, NodeListener};
 pub use proxy::ProxyListener;
 pub use whois::{LookupTimedOut, TailnetLookup, Whois};
 
 use piqueld_config::tailscale::{LocalApi, LocalApiError, PortUse};
-use std::{io::ErrorKind, path::PathBuf, process::Stdio, time::Duration};
+use piqueld_core::api::TailnetStatus;
+use std::{convert::Infallible, io::ErrorKind, path::PathBuf, process::Stdio, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, BufReader},
     net::TcpStream,
     process::Command,
+    sync::watch,
 };
 
 /// Bounds `LocalAPI` reads and non-interactive commands, allowing certificate
@@ -30,6 +34,8 @@ use tokio::{
 const COMMAND_TIMEOUT: Duration = Duration::from_mins(2);
 /// A live loopback listener accepts at once; this only bounds a stuck one.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
+/// How often a node waiting for its login reports its state.
+const LOGIN_POLL: Duration = Duration::from_secs(1);
 
 /// The node's `tailscaled`: read through its `LocalAPI`, and changed with the
 /// `tailscale` CLI pointed at the same socket.
@@ -92,6 +98,39 @@ impl Tailscaled {
                 }
             }
             PortUse::Other => Err(TailnetError::PortServed { port }),
+        }
+    }
+
+    /// Publishes the node's state on `status` every [`LOGIN_POLL`], with the
+    /// URL that logs it in once `tailscaled` has one, until dropped.
+    async fn report_login(&self, status: &watch::Sender<TailnetStatus>) -> Infallible {
+        let mut ticker = piqueld_core::wait::ticks(LOGIN_POLL);
+        loop {
+            ticker.tick().await;
+            let backend = match self.api.status().await {
+                Ok(backend) => backend,
+                Err(error) => {
+                    log_error!(
+                        DEBUG,
+                        error,
+                        "reading the tailnet node's login state failed"
+                    );
+                    continue;
+                }
+            };
+            let login_url = Some(backend.auth_url).filter(|url| !url.is_empty());
+            let message = if login_url.is_some() {
+                "Waiting for a Tailscale login".into()
+            } else {
+                format!("Tailscale is {}", backend.backend_state)
+            };
+            status.send_replace(TailnetStatus {
+                enabled: true,
+                state: backend.backend_state.clone(),
+                login_url,
+                message,
+                ..TailnetStatus::default()
+            });
         }
     }
 

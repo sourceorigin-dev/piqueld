@@ -1300,4 +1300,5 @@ mod previews;
 mod secrets;
 mod settings;
 mod streams;
+mod tailnet;
 mod transport;

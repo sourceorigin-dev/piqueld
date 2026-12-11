@@ -9,7 +9,7 @@ use piqueld::auth::Auth;
 use piqueld::backup::{Backups, CompatibleRestore};
 use piqueld::cli::{Args, Command, DEFAULT_CONFIG_PATH};
 use piqueld::ingress::{DashboardSocket, Ingress};
-use piqueld::tailnet::{Node, TailnetError, TailnetLookup};
+use piqueld::tailnet::{Node, Supervisor, TailnetControl, TailnetError, TailnetLookup, Whois};
 use piqueld::telemetry::{Sockets, Telemetry};
 use piqueld_config::{ConfigError, DaemonConfig};
 use piqueld_core::wait;
@@ -171,20 +171,27 @@ async fn serve(mut config: DaemonConfig, telemetry: Telemetry) -> Result<()> {
     )? {
         info!(backup = %backup.display(), "backed up the data directory before migrating its database");
     }
-    let tailnet = Node::join(&mut config).await?;
+    let (control, tailnet) = if let Some(node) = Node::join(&mut config).await? {
+        let control = TailnetControl::pinned(node.status());
+        (control, Tailnet::Pinned(Box::new(node)))
+    } else {
+        let (control, supervisor) = TailnetControl::connectable();
+        (control, Tailnet::Connectable(supervisor))
+    };
 
     let cancellation = CancellationToken::new();
     let (state, auth, controller) =
         match ApplicationService::start(&config, telemetry.clone(), cancellation.clone()).await {
             Ok(started) => started,
             Err(error) => {
-                if let Some(node) = tailnet {
+                if let Tailnet::Pinned(node) = tailnet {
                     node.leave().await;
                 }
                 return Err(error.into());
             }
         };
-    let state = state.with_tailnet(tailnet.as_ref().map(Node::status));
+    let state = state.with_tailnet(control);
+    state.apply_tailnet_node().await;
 
     let signal_cancellation = cancellation.clone();
     let signal_task = tokio::spawn(async move {
@@ -216,14 +223,12 @@ async fn serve(mut config: DaemonConfig, telemetry: Telemetry) -> Result<()> {
                     result.context("reconciliation controller stopped unexpectedly")
                 }),
         );
-        if let Some(supervisor) = tailnet_supervisor {
-            results.push(
-                supervisor
-                    .await
-                    .context("tailnet supervisor failed")
-                    .and_then(|result| result.map_err(anyhow::Error::from)),
-            );
-        }
+        results.push(
+            tailnet_supervisor
+                .await
+                .context("tailnet supervisor failed")
+                .and_then(|result| result.map_err(anyhow::Error::from)),
+        );
         results.into_iter().collect::<Result<()>>()
     };
     let Ok(result) = tokio::time::timeout(SHUTDOWN_DEADLINE, shutdown).await else {
@@ -243,6 +248,14 @@ async fn serve(mut config: DaemonConfig, telemetry: Telemetry) -> Result<()> {
         Ok(())
     };
     signals.and(result)
+}
+
+/// The daemon's tailnet node.
+enum Tailnet {
+    /// The node `[tailscale]` sets, already logged in.
+    Pinned(Box<Node>),
+    /// The node the API connects, run by its supervisor.
+    Connectable(Supervisor),
 }
 
 /// Every endpoint the daemon serves, bound before it opens any state, so
@@ -279,18 +292,21 @@ impl Listeners {
         config: &DaemonConfig,
         state: ApiState,
         auth: Auth,
-        tailnet: Option<Node>,
+        tailnet: Tailnet,
         cancellation: &CancellationToken,
     ) -> (
         Vec<ApiTask>,
-        Option<tokio::task::JoinHandle<Result<(), TailnetError>>>,
+        tokio::task::JoinHandle<Result<(), TailnetError>>,
     ) {
         let ui_assets = UiAssets::resolve();
         log_ui_status(&ui_assets);
-        let web_router = |hosts| {
-            state
-                .clone()
-                .web_router_with_hosts(ui_assets, auth.clone(), hosts)
+        let make_router = {
+            let (state, auth) = (state.clone(), auth.clone());
+            move |hosts| {
+                state
+                    .clone()
+                    .web_router_with_hosts(ui_assets, auth.clone(), hosts)
+            }
         };
         let mut apis: Vec<_> = self
             .tcp
@@ -298,15 +314,18 @@ impl Listeners {
             .map(|listener| {
                 spawn_api::<_, SocketAddr>(
                     listener,
-                    web_router(config.server.allowed_hosts.clone()),
+                    make_router(config.server.allowed_hosts.clone()),
                     cancellation.clone(),
                 )
             })
             .collect();
-        let tailnet_router = |host: String, whois: Arc<dyn TailnetLookup>| {
-            let mut hosts = config.server.allowed_hosts.clone();
-            hosts.push(host);
-            web_router(hosts).layer(axum::Extension(whois))
+        let tailnet_router = {
+            let hosts = config.server.allowed_hosts.clone();
+            move |host: String, whois: Arc<dyn TailnetLookup>| {
+                let mut hosts = hosts.clone();
+                hosts.push(host);
+                make_router(hosts).layer(axum::Extension(whois))
+            }
         };
         if let Some(dashboard) = self.dashboard {
             let router = tailnet_router(dashboard.hostname.to_string(), dashboard.whois);
@@ -316,16 +335,28 @@ impl Listeners {
                 cancellation.clone(),
             ));
         }
-        let supervisor = tailnet.map(|node| {
-            let router = tailnet_router(node.dns_name().to_owned(), node.whois());
-            let (listener, supervisor) = node.listener(cancellation.clone());
-            apis.push(spawn_api::<_, SocketAddr>(
-                listener,
-                router,
-                cancellation.clone(),
-            ));
-            supervisor
-        });
+        let supervisor = match tailnet {
+            Tailnet::Pinned(node) => {
+                let router = tailnet_router(node.dns_name().to_owned(), node.whois());
+                let (listener, supervisor) = node.listener(cancellation.clone());
+                apis.push(spawn_api::<_, SocketAddr>(
+                    listener,
+                    router,
+                    cancellation.clone(),
+                ));
+                supervisor
+            }
+            Tailnet::Connectable(supervisor) => {
+                let serve = move |host, whois: Arc<Whois>, listener, token| {
+                    spawn_api::<_, SocketAddr>(listener, tailnet_router(host, whois), token)
+                };
+                let (config, cancellation) = (config.clone(), cancellation.clone());
+                tokio::spawn(async move {
+                    supervisor.run(config, cancellation, serve).await;
+                    Ok(())
+                })
+            }
+        };
         apis.push(spawn_api::<_, UnixPeer>(
             self.unix,
             state.api_router(auth),

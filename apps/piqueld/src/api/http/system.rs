@@ -10,8 +10,8 @@ use axum::{
 use piqueld_core::ApiErrorCode;
 use piqueld_core::access::{AppPermission, GlobalPermission};
 use piqueld_core::api::{
-    BuilderCheck, DnsStatus, Envelope, RestoreBackupRequest, SystemStatus, UpdateAction,
-    UpdateStatus,
+    BuilderCheck, DnsStatus, Envelope, RestoreBackupRequest, SystemStatus, TailnetStatus,
+    UpdateAction, UpdateStatus,
 };
 
 use super::access::Audited;
@@ -50,6 +50,16 @@ impl Identity {
         if !self.grants.has_global(GlobalPermission::SystemRead) {
             status.dns = DnsStatus::default();
             status.builder = None;
+        }
+        self.redact_tailnet(&mut status.tailscale);
+    }
+
+    /// Clears the tailnet node's login URL without `settings:manage`, so
+    /// callers who can't manage the node can't enroll it in their own
+    /// tailnet.
+    pub(super) fn redact_tailnet(&self, status: &mut TailnetStatus) {
+        if !self.grants.has_global(GlobalPermission::SettingsManage) {
+            status.login_url = None;
         }
     }
 }

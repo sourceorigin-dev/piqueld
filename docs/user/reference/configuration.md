@@ -493,6 +493,27 @@ the login state, certificate expiry, and whether `auth.public_url` matches. If
 `listen_mode` is independent and remains available for installations without a
 dedicated node.
 
+### Connecting the node without the configuration file
+
+Instead of `[tailscale]`, you can connect the node while piqueld runs, with
+`PUT /api/v1/system/tailnet` and the node's name. piqueld starts its own
+`tailscaled`, and the status (`GET /api/v1/system/tailnet`) shows the URL
+that logs it in, so no auth key is needed. Once you approve the node, it
+serves the website at `https://<hostname>.<tailnet>.ts.net`.
+`DELETE /api/v1/system/tailnet` stops it. piqueld stores the name and
+connects the node again at every start.
+
+A node connected this way differs from `[tailscale]` in a few ways:
+
+- It doesn't change `auth.public_url`, so passkeys keep working at the
+  address you created them on.
+- If it fails, piqueld keeps running and its status says why. Connect it
+  again to retry.
+- API tokens can't be bound to tailnet devices through it.
+
+While the configuration file sets `[tailscale]`, piqueld uses that node, and
+refuses to connect or disconnect one with 409 `integration_pinned`.
+
 ### Sharing a tailscaled
 
 `socket` makes piqueld use a `tailscaled` that is already logged in instead of

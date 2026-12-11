@@ -265,10 +265,7 @@ impl ApplicationService {
     /// Reports the tailnet node's login and certificate from its latest
     /// status, and whether `auth.public_url` is its origin.
     fn tailnet_check(&self) -> SystemCheck {
-        let status = self
-            .tailnet
-            .as_ref()
-            .map_or_default(|status| status.borrow().clone());
+        let status = self.tailnet_status();
         let check =
             |status, message: &str| SystemCheck::new(SystemCheckId::Tailnet, status, message);
         let TailnetStatus {
@@ -278,13 +275,24 @@ impl ApplicationService {
             ..
         } = status;
         match (enabled, healthy, public_url_matches) {
-            (false, ..) => check(CheckStatus::Skip, "[tailscale] is disabled"),
+            (false, ..) => check(CheckStatus::Skip, "no tailnet node is connected"),
             (true, false, _) => check(CheckStatus::Fail, &status.message).next_step(
                 "Log the node in and make sure HTTPS certificates are enabled for the tailnet; daemon logs have details.",
             ),
-            (true, true, false) => check(CheckStatus::Warn, &status.message).next_step(
-                "Unset auth.public_url to use the node's origin, or keep it if passkeys belong to another origin.",
-            ),
+            (true, true, false) => {
+                let step = if status.source == piqueld_core::api::SettingSource::Configured {
+                    "Unset auth.public_url to use the node's origin, or keep it if passkeys belong to another origin.".to_owned()
+                } else {
+                    let origin = status
+                        .url
+                        .as_deref()
+                        .unwrap_or("the node's HTTPS origin");
+                    format!(
+                        "Set auth.public_url to {origin} and restart to sign in on the tailnet, or keep it if passkeys belong to another origin."
+                    )
+                };
+                check(CheckStatus::Warn, &status.message).next_step(&step)
+            }
             (true, true, true) => check(
                 CheckStatus::Pass,
                 &format!(

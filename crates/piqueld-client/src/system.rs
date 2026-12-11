@@ -1,14 +1,15 @@
 //! Control-plane status, configuration, and readiness.
 pub use piqueld_core::api::{
-    BuilderCheck, BuilderStatus, BuiltOn, CertificateStatus, CheckStatus, DatabaseBackup,
-    DependencyStatus, DnsCredentials, DnsProviderAccount, DnsProviderKind, DnsProviderName,
-    DnsProviderNameError, DnsProviderRequest, DnsProviderStatus, DnsProviders, DnsRecordState,
-    DnsRecords, DnsStatus, HostConfiguration, ImageStatus, IngressStatus, InstallMethod,
-    InstalledBuild, OvhEndpoint, PrivateIngressStatus, Pruning, PublicIngressStatus,
+    BackendState, BuilderCheck, BuilderStatus, BuiltOn, CertificateStatus, CheckStatus,
+    DatabaseBackup, DependencyStatus, DnsCredentials, DnsProviderAccount, DnsProviderKind,
+    DnsProviderName, DnsProviderNameError, DnsProviderRequest, DnsProviderStatus, DnsProviders,
+    DnsRecordState, DnsRecords, DnsStatus, HostConfiguration, ImageStatus, IngressStatus,
+    InstallMethod, InstalledBuild, OvhEndpoint, PrivateIngressStatus, Pruning, PublicIngressStatus,
     ReadinessStatus, RegistryImageStatus, RestoreBackupRequest, RouteState, RouteStatus, Setting,
     SettingChange, SettingKind, SettingSource, SnapshotLimits, SystemCheck, SystemCheckId,
-    SystemChecks, SystemStatus, TailnetStatus, TelemetryDestinationStatus, TelemetryReceiver,
-    TelemetryStatus, UpdateAction, UpdateRun, UpdateRunState, UpdateStatus,
+    SystemChecks, SystemStatus, TailnetHostname, TailnetHostnameError, TailnetNodeRequest,
+    TailnetStatus, TelemetryDestinationStatus, TelemetryReceiver, TelemetryStatus, UpdateAction,
+    UpdateRun, UpdateRunState, UpdateStatus,
 };
 
 use crate::{
@@ -69,6 +70,39 @@ impl Client {
             .payload()
             .await
             .map(|_| ())
+    }
+
+    /// Reports piqueld's tailnet node: whether it is connected, the URL that
+    /// logs it in while it waits for one, and its address once it runs.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
+    pub async fn tailnet(&self) -> Result<TailnetStatus, ClientError> {
+        self.generated.tailnet().data().await
+    }
+
+    /// Connects piqueld's tailnet node as `hostname`, or renames it. It
+    /// starts in the background: poll [`Client::tailnet`] for its login URL,
+    /// then its address. Fails with `integration_pinned` while the
+    /// configuration file sets `[tailscale]`.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
+    pub async fn connect_tailnet(
+        &self,
+        request: &TailnetNodeRequest,
+    ) -> Result<TailnetStatus, ClientError> {
+        self.generated.connect_tailnet(request).data().await
+    }
+
+    /// Disconnects piqueld's tailnet node and stops it. Fails with
+    /// `not_found` when it isn't connected, and `integration_pinned` while
+    /// the configuration file sets `[tailscale]`.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
+    pub async fn disconnect_tailnet(&self) -> Result<TailnetStatus, ClientError> {
+        self.generated.disconnect_tailnet().data().await
     }
 
     /// Checks the build machine's `BuildKit` daemon and its build registry

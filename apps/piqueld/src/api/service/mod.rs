@@ -18,6 +18,7 @@ mod startup;
 mod startup_error;
 mod sync;
 mod system;
+mod tailnet;
 mod telemetry;
 mod updates;
 mod views;
@@ -106,6 +107,10 @@ pub enum ApplicationError {
     /// stopped it while shutting down.
     #[error("the DNS provider change stopped before it finished")]
     DnsProviderChange(#[source] tokio::task::JoinError),
+    /// The task changing the tailnet node panicked, or the daemon stopped it
+    /// while shutting down.
+    #[error("the tailnet change stopped before it finished")]
+    TailnetChange(#[source] tokio::task::JoinError),
     /// The updater's request or run file, `path`, couldn't be written.
     #[error("couldn't ask the updater: write {}", path.display())]
     UpdateFile {
@@ -142,8 +147,12 @@ pub struct ApplicationService {
     /// Held from reading the stored DNS providers until the ingress uses
     /// them, so concurrent changes apply in the order they were stored.
     dns_applying: Arc<tokio::sync::Mutex<()>>,
-    /// Tailnet node's status, if the daemon has a tailnet node.
-    tailnet: Option<tokio::sync::watch::Receiver<piqueld_core::api::TailnetStatus>>,
+    /// The tailnet node: its status, and connecting it unless the
+    /// configuration file pins it.
+    tailnet: Option<crate::tailnet::TailnetControl>,
+    /// Held from reading the stored tailnet node until the supervisor sees it,
+    /// so concurrent changes apply in the order they were stored.
+    tailnet_applying: Arc<tokio::sync::Mutex<()>>,
     /// The built images as of the last cleanup; `None` without a controller.
     images: Option<tokio::sync::watch::Receiver<piqueld_core::api::ImageStatus>>,
     /// The build machine images build on, if the host has one.
@@ -241,6 +250,7 @@ impl ApplicationService {
             dns_pinned: false,
             dns_applying: Arc::default(),
             tailnet: None,
+            tailnet_applying: Arc::default(),
             images: None,
             builder: None,
             telemetry: crate::telemetry::Telemetry::default(),
@@ -328,13 +338,11 @@ impl ApplicationService {
         self
     }
 
-    /// Reports the tailnet node's latest status, when the daemon runs one.
+    /// Reports, and connects unless pinned, the tailnet node through
+    /// `control`.
     #[must_use]
-    pub fn with_tailnet(
-        mut self,
-        status: Option<tokio::sync::watch::Receiver<piqueld_core::api::TailnetStatus>>,
-    ) -> Self {
-        self.tailnet = status;
+    pub fn with_tailnet(mut self, control: crate::tailnet::TailnetControl) -> Self {
+        self.tailnet = Some(control);
         self
     }
 

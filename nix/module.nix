@@ -496,11 +496,12 @@ in
         pkgs.git
         pkgs.openssh
         pkgs.docker-client
-      ]
-      # The tailnet node runs its own tailscaled, unless shared, and the CLI
-      # logs it in and changes its Serve configuration. piqueld reads every
-      # tailscaled's state, and identifies tailnet clients, through its socket.
-      ++ lib.optional cfg.settings.tailscale.enabled config.services.tailscale.package;
+        # The tailnet node runs its own tailscaled, whether enabled in the
+        # configuration file or connected through the API, and the CLI logs it
+        # in and changes its Serve configuration. piqueld reads every
+        # tailscaled's state, and identifies tailnet clients, through its socket.
+        config.services.tailscale.package
+      ];
       serviceConfig = {
         ExecStart = "${daemon} --config ${configuration}";
         # As the service user, not root (`+`): the data directory must

@@ -30,10 +30,7 @@ impl ApplicationService {
             daemon_version: piqueld_core::version::NUMBER.into(),
             version: Some(piqueld_core::version::Version::current()),
             instance_id: self.store.instance_id().to_string(),
-            tailscale: self
-                .tailnet
-                .as_ref()
-                .map_or_default(|status| status.borrow().clone()),
+            tailscale: self.tailnet_status(),
             dns: match &self.ingress {
                 Some(ingress) => ingress.dns_status().await,
                 None => DnsStatus::default(),

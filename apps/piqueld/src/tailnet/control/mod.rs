@@ -1,0 +1,286 @@
+//! piqueld's tailnet node, connected and disconnected through the API while
+//! the daemon runs: the API sets the name it should run as, and the
+//! [`Supervisor`] starts, renames or stops the node to match.
+
+use super::{Node, NodeListener, TailnetError, Whois};
+use parking_lot::Mutex;
+use piqueld_config::DaemonConfig;
+use piqueld_core::api::{SettingSource, TailnetStatus};
+use piqueld_core::names::TailnetHostname;
+use piqueld_core::tailnet::BackendState;
+use std::future::Future;
+use std::sync::Arc;
+use tokio::{sync::watch, task::JoinHandle};
+use tokio_util::sync::CancellationToken;
+
+/// The API's handle on the tailnet node: its status, and, unless the
+/// configuration file pins it, the name it should run as.
+#[derive(Clone)]
+pub struct TailnetControl {
+    /// The node's latest status.
+    status: watch::Receiver<TailnetStatus>,
+    /// Connects and disconnects the node; `None` while `[tailscale]` pins it.
+    connection: Option<Connection>,
+}
+
+/// Where the API asks for the node it wants.
+#[derive(Clone)]
+struct Connection {
+    /// Generation and the name the node should run as, or `None` for no node.
+    desired: watch::Sender<(u64, Option<TailnetHostname>)>,
+    /// The node's status, which a change resets until the new node reports.
+    status: StatusSlot,
+}
+
+/// Publishes node status only while the publisher's generation is still
+/// current, so a stopping node can't overwrite a newer connection or
+/// disconnect.
+#[derive(Clone)]
+struct StatusSlot {
+    /// Current generation and the status channel it owns.
+    inner: Arc<Mutex<(u64, watch::Sender<TailnetStatus>)>>,
+}
+
+impl StatusSlot {
+    /// Creates a slot holding `initial` at generation 0.
+    fn new(initial: TailnetStatus) -> (Self, watch::Receiver<TailnetStatus>) {
+        let sender = watch::Sender::new(initial);
+        let receiver = sender.subscribe();
+        let slot = Self {
+            inner: Arc::new(Mutex::new((0, sender))),
+        };
+        (slot, receiver)
+    }
+
+    /// Advances the generation and replaces the status with `next`.
+    fn advance(&self, next: TailnetStatus) -> u64 {
+        let mut inner = self.inner.lock();
+        inner.0 += 1;
+        inner.1.send_replace(next);
+        inner.0
+    }
+
+    /// Replaces the status with `next` if `generation` is still current.
+    fn publish(&self, generation: u64, next: TailnetStatus) {
+        let inner = self.inner.lock();
+        if inner.0 == generation {
+            inner.1.send_replace(next);
+        }
+    }
+}
+
+impl TailnetControl {
+    /// A node the configuration file's `[tailscale]` sets, reporting on
+    /// `status`.
+    #[must_use]
+    pub fn pinned(status: watch::Receiver<TailnetStatus>) -> Self {
+        Self {
+            status,
+            connection: None,
+        }
+    }
+
+    /// A node the API connects, disconnected until [`Self::connect`], and
+    /// the supervisor that runs it.
+    #[must_use]
+    pub fn connectable() -> (Self, Supervisor) {
+        let (desired, desired_rx) = watch::channel((0, None));
+        let (status, status_rx) = StatusSlot::new(Self::disconnected());
+        let control = Self {
+            status: status_rx,
+            connection: Some(Connection {
+                desired,
+                status: status.clone(),
+            }),
+        };
+        (
+            control,
+            Supervisor {
+                desired: desired_rx,
+                status,
+            },
+        )
+    }
+
+    /// The node's latest status.
+    #[must_use]
+    pub fn status(&self) -> TailnetStatus {
+        let hostname = self
+            .connection
+            .as_ref()
+            .and_then(|connection| connection.desired.borrow().1.clone());
+        let source = match (&self.connection, &hostname) {
+            (None, _) => SettingSource::Configured,
+            (Some(_), Some(_)) => SettingSource::Changed,
+            (Some(_), None) => SettingSource::Default,
+        };
+        TailnetStatus {
+            source,
+            hostname,
+            ..self.status.borrow().clone()
+        }
+    }
+
+    /// Whether the configuration file pins the node.
+    #[must_use]
+    pub fn is_pinned(&self) -> bool {
+        self.connection.is_none()
+    }
+
+    /// Connects the node as `hostname`, or disconnects it with `None`. The
+    /// node starts, renames or stops in the background; a pinned node is
+    /// left alone. Repeating the same name while the node is already running
+    /// or connecting leaves it alone; connecting again retries a failed node.
+    pub fn connect(&self, hostname: Option<TailnetHostname>) {
+        let Some(connection) = &self.connection else {
+            return;
+        };
+        if connection.desired.borrow().1 == hostname
+            && (hostname.is_none() || self.status.borrow().state != BackendState::Failed)
+        {
+            return;
+        }
+        let generation = connection.status.advance(match &hostname {
+            Some(hostname) => TailnetStatus {
+                enabled: true,
+                state: BackendState::Starting,
+                message: format!("Connecting to the tailnet as {hostname}"),
+                ..TailnetStatus::default()
+            },
+            None => Self::disconnected(),
+        });
+        connection.desired.send_replace((generation, hostname));
+    }
+
+    /// The status of no node.
+    fn disconnected() -> TailnetStatus {
+        TailnetStatus {
+            state: BackendState::Stopped,
+            message: "Not connected to a tailnet".into(),
+            ..TailnetStatus::default()
+        }
+    }
+}
+
+/// Runs the node the API asks for, one at a time.
+pub struct Supervisor {
+    /// Generation and the name the node should run as.
+    desired: watch::Receiver<(u64, Option<TailnetHostname>)>,
+    /// Where the node's status is published.
+    status: StatusSlot,
+}
+
+impl Supervisor {
+    /// Runs the node the API asks for until `cancellation`, stopping it
+    /// before starting another. `serve` serves the website on a running
+    /// node's listener, given its `MagicDNS` name and peer lookup, until
+    /// the token it gets is cancelled. A node that fails publishes why and
+    /// stays down until the API asks again.
+    pub async fn run<R>(
+        self,
+        config: DaemonConfig,
+        cancellation: CancellationToken,
+        serve: impl Fn(String, Arc<Whois>, NodeListener, CancellationToken) -> JoinHandle<R>,
+    ) {
+        self.run_with(cancellation, |hostname, status, run| {
+            let config = &config;
+            let serve = &serve;
+            async move {
+                let Some(node) = Node::connect(config, &hostname, status, &run).await? else {
+                    return Ok(());
+                };
+                let (dns_name, whois) = (node.dns_name().to_owned(), node.whois());
+                let (listener, monitor) = node.listener(run.clone());
+                let api = serve(dns_name, whois, listener, run.clone());
+                let result = monitor.await;
+                run.cancel();
+                drop(api.await);
+                result.unwrap_or_else(|error| Err(TailnetError::Supervisor(error)))
+            }
+        })
+        .await;
+    }
+
+    /// Runs `run_node` for each requested hostname until `cancellation`,
+    /// cancelling the current node before starting another.
+    async fn run_with<F, Fut>(mut self, cancellation: CancellationToken, run_node: F)
+    where
+        F: Fn(TailnetHostname, watch::Sender<TailnetStatus>, CancellationToken) -> Fut,
+        Fut: Future<Output = Result<(), TailnetError>>,
+    {
+        loop {
+            let (generation, hostname) = self.desired.borrow_and_update().clone();
+            let stop = cancellation.child_token();
+            let run = Self::node(&self.status, generation, hostname, stop.clone(), &run_node);
+            tokio::pin!(run);
+            tokio::select! {
+                () = &mut run => {
+                    tokio::select! {
+                        () = cancellation.cancelled() => return,
+                        changed = self.desired.changed() => if changed.is_err() { return },
+                    }
+                }
+                () = cancellation.cancelled() => {
+                    stop.cancel();
+                    run.await;
+                    return;
+                }
+                changed = self.desired.changed() => {
+                    stop.cancel();
+                    run.await;
+                    if changed.is_err() {
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Runs the node as `hostname` until `stop` is cancelled or it fails,
+    /// then waits for it to stop. A failure while `stop` is not cancelled is
+    /// published on `status`. No node runs for `None`.
+    async fn node<F, Fut>(
+        status: &StatusSlot,
+        generation: u64,
+        hostname: Option<TailnetHostname>,
+        stop: CancellationToken,
+        run_node: &F,
+    ) where
+        F: Fn(TailnetHostname, watch::Sender<TailnetStatus>, CancellationToken) -> Fut,
+        Fut: Future<Output = Result<(), TailnetError>>,
+    {
+        let Some(hostname) = hostname else {
+            return;
+        };
+        let (node_status, mut updates) = watch::channel(TailnetStatus::default());
+        let slot = status.clone();
+        let relay = tokio::spawn(async move {
+            while updates.changed().await.is_ok() {
+                let next = updates.borrow_and_update().clone();
+                slot.publish(generation, next);
+            }
+        });
+        let run = stop.child_token();
+        let result = run_node(hostname.clone(), node_status, run.clone()).await;
+        run.cancel();
+        drop(relay.await);
+        if stop.is_cancelled() {
+            return;
+        }
+        if let Err(error) = result {
+            log_error!(ERROR, error, %hostname, "the tailnet node failed");
+            status.publish(
+                generation,
+                TailnetStatus {
+                    enabled: true,
+                    state: BackendState::Failed,
+                    message: format!("The tailnet node failed: {error}"),
+                    ..TailnetStatus::default()
+                },
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

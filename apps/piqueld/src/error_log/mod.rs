@@ -246,6 +246,7 @@ impl Carrier for ApplicationError {
             | Self::IntegrationPinned(_)
             | Self::DnsProviderCheck(_)
             | Self::DnsProviderChange(_)
+            | Self::TailnetChange(_)
             | Self::UpdateFile { .. }
             | Self::Github(_) => FreeText::NONE,
         }
@@ -313,7 +314,8 @@ impl Carrier for TailnetError {
             | Self::ExitedDuringStartup(_)
             | Self::StartupTimedOut { .. }
             | Self::Process(_)
-            | Self::Exited(_) => FreeText::NONE,
+            | Self::Exited(_)
+            | Self::Supervisor(_) => FreeText::NONE,
         }
     }
 }
