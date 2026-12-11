@@ -87,6 +87,8 @@ hyper-util = { version = "0.1.14", features = ["tokio"] }
 # The P-384 key and CSR of a DNS-01 order, on the crypto provider instant-acme
 # selects: instant-acme's own are P-256 only.
 rcgen = { version = "0.14.10", default-features = false, features = ["pem"] }
+# The MCP endpoint agents call: its stateless Streamable HTTP server only.
+rmcp = { version = "3.13.0", default-features = false, features = ["server", "transport-streamable-http-server"] }
 # Writes the manual pages `just generate` renders.
 roff = "1.1.1"
 rustix = { version = "1.1.6", features = ["fs", "process"] }

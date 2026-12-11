@@ -1013,8 +1013,12 @@ report!(Page<AuditEvent>, self, out, {
             .tailnet
             .as_deref()
             .map_or_else(String::new, |who| format!(" ({who})"));
+        let tool = event
+            .tool
+            .as_deref()
+            .map_or_else(String::new, |tool| format!(" through MCP tool {tool}"));
         out.line(format_args!(
-            "{}  {}  {} {}{target}  {who}{credential}  {}{tailnet}{missing}",
+            "{}  {}  {} {}{tool}{target}  {who}{credential}  {}{tailnet}{missing}",
             Timestamp(event.created_at_ms),
             event.outcome.as_str(),
             event.status,
@@ -1060,6 +1064,12 @@ report!(
             }
             if let Some(tailnet) = &credential.tailnet {
                 out.line(format_args!("  only from tailnet {tailnet}"))?;
+            }
+            if let Some(client) = &credential.client_name {
+                let version = credential.client_version.as_deref().unwrap_or_default();
+                out.line(format_args!(
+                    "  last connected with MCP client {client} {version}"
+                ))?;
             }
         }
         Ok(())

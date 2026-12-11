@@ -175,6 +175,21 @@ impl ApplicationService {
             self.known_addresses.forget(&pair);
         }
     }
+    /// Records the MCP client agent `credential_id` connected with: its
+    /// `name` and `version`. Other credentials are left unchanged.
+    /// # Errors
+    /// Returns storage failures.
+    pub(crate) async fn note_agent_client(
+        &self,
+        credential_id: &str,
+        name: &str,
+        version: &str,
+    ) -> Result<(), ApplicationError> {
+        Ok(self
+            .store
+            .note_agent_client(credential_id, name, version)
+            .await?)
+    }
     /// Runs `write` in the background under the audit backlog, or drops it
     /// with a log when the backlog is full, returning whether it was
     /// accepted. `what` names it in logs; `held`, like an anonymous backlog

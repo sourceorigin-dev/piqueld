@@ -208,6 +208,10 @@ Both commit through `commit_access_change`, so pausing ends the agent's open
 streams (see [long-lived connections](#long-lived-connections)). The
 directory lists each credential's `paused` state.
 
+Agents call the API through its MCP endpoint, whose tools make ordinary API
+requests as the agent, so they meet the checks on this page and no others:
+see [agents](agents.md).
+
 ## Creator grants
 
 Creating an application requires `apps:create`. `Grants::for_created_application`

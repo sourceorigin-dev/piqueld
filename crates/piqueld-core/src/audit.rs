@@ -48,7 +48,7 @@ pub struct AuditEvent {
     pub username: Option<String>,
     /// Credential that authenticated the request.
     pub credential_id: Option<String>,
-    /// `browser`, `cli`, or `token`.
+    /// `browser`, `cli`, `token`, or `agent`.
     pub credential_kind: Option<String>,
     /// Whether that credential was limited to its own grants.
     pub scoped: Option<bool>,
@@ -69,6 +69,10 @@ pub struct AuditEvent {
     /// The host operator, when it made the request instead of an account.
     #[serde(default)]
     pub operator: Option<crate::auth::HostOperator>,
+    /// The MCP tool an agent called, when the request came through the MCP
+    /// endpoint, e.g. `deploy_environment`.
+    #[serde(default)]
+    pub tool: Option<String>,
 }
 
 impl AuditEvent {

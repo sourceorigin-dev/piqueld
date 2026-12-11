@@ -118,6 +118,9 @@ string_enum! {
         /// 403: a credential with limited access, like an API token, tried to
         /// create a credential or change its account.
         CredentialScoped => "credential_scoped",
+        /// 403: the MCP endpoint was called with a credential other than an
+        /// agent's.
+        AgentRequired => "agent_required",
         /// 403: the action needs a recent passkey sign-in.
         ReauthenticationRequired => "reauthentication_required",
 

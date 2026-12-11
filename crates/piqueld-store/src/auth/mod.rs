@@ -996,6 +996,31 @@ impl Store {
         }))
     }
 
+    /// Records the MCP client agent `credential_id` connected with, as its
+    /// `initialize` request named it: `name` and `version`. Credentials of
+    /// other kinds are left unchanged.
+    ///
+    /// # Errors
+    /// Returns a storage error.
+    pub async fn note_agent_client(
+        &self,
+        credential_id: &str,
+        name: &str,
+        version: &str,
+    ) -> Result<(), StoreError> {
+        let mut tx = self.begin_immediate().await?;
+        sqlx::query!(
+            "UPDATE auth_credentials SET client_name=?2,client_version=?3 WHERE id=?1 AND kind='agent'",
+            credential_id,
+            name,
+            version
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
+        tx.commit().await.map_err(StoreError::database)
+    }
+
     /// Records use of a live credential. It queues behind other writers and
     /// judges liveness once it holds the writer lock, so a revocation or expiry
     /// that lands while it waits wins. Returns `false` when the credential was
@@ -1215,7 +1240,7 @@ impl Store {
         let now = now_secs();
         let (user, credential) = view.limits();
         let rows = sqlx::query!(
-            r#"SELECT id AS "id!",user_id,kind,name,last_used_at,expires_at,scoped AS "scoped: bool",tailnet,paused_at IS NOT NULL AS "paused!: bool" FROM auth_credentials WHERE (expires_at IS NULL OR expires_at>?1) AND (kind!='browser' OR last_used_at>?1-?2) AND (?3 IS NULL OR user_id=?3) AND (?4 IS NULL OR id=?4) ORDER BY created_at"#,
+            r#"SELECT id AS "id!",user_id,kind,name,last_used_at,expires_at,scoped AS "scoped: bool",tailnet,paused_at IS NOT NULL AS "paused!: bool",client_name,client_version FROM auth_credentials WHERE (expires_at IS NULL OR expires_at>?1) AND (kind!='browser' OR last_used_at>?1-?2) AND (?3 IS NULL OR user_id=?3) AND (?4 IS NULL OR id=?4) ORDER BY created_at"#,
             now,
             SESSION_IDLE_SECS,
             user,
@@ -1241,6 +1266,8 @@ impl Store {
                 grants,
                 tailnet: binding(row.tailnet)?,
                 paused: row.paused,
+                client_name: row.client_name,
+                client_version: row.client_version,
             });
         }
         Ok(credentials)

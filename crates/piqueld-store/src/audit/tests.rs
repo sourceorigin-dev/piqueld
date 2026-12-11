@@ -43,6 +43,7 @@ async fn the_audit_chain_detects_alteration_and_survives_pruning() {
         event.origin.tailnet = (peer == "d").then(|| "tag:ci on runner".into());
         event.origin.operator =
             (peer == "d").then_some(piqueld_core::auth::HostOperator { uid: 1000 });
+        event.origin.tool = (peer == "c").then_some("deploy_environment");
         store
             .record_audit_at(&event, at)
             .await
@@ -131,6 +132,9 @@ async fn the_audit_chain_detects_alteration_and_survives_pruning() {
     let edited = run("UPDATE audit_events SET environment_id='env-other' WHERE peer='c'").await;
     assert_eq!(edited.broken_at, Some(3));
     run("UPDATE audit_events SET environment_id=NULL WHERE peer='c'").await;
+    let retooled = run("UPDATE audit_events SET tool='delete_preview' WHERE peer='c'").await;
+    assert_eq!(retooled.broken_at, Some(3));
+    run("UPDATE audit_events SET tool='deploy_environment' WHERE peer='c'").await;
     let renumbered = run("UPDATE audit_events SET id=9223372036854775807 WHERE peer='d'").await;
     assert_eq!(renumbered.broken_at, Some(i64::MAX));
     assert!(matches!(
