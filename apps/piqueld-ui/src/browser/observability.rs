@@ -84,13 +84,16 @@ impl Refresh {
     }
 
     /// Starts an interval of `period`, cleared when the owning view unmounts.
-    /// Must be called under `DashboardLayout`.
+    /// Under `DashboardLayout`, it pauses while an update restarts the daemon.
     pub(super) fn every(period: Duration) -> Self {
         let revision = RwSignal::new(0_u64);
-        let updating = dashboard_context().signals.updating;
+        let updating =
+            use_context::<super::DashboardContext>().map(|context| context.signals.updating);
         if let Ok(handle) = set_interval_with_handle(
             move || {
-                if !super::document_hidden() && !updating.get_untracked() {
+                if !super::document_hidden()
+                    && !updating.is_some_and(|updating| updating.get_untracked())
+                {
                     revision.update(|r| *r = r.wrapping_add(1));
                 }
             },
