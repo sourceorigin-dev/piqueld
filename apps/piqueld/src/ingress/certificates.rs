@@ -35,8 +35,8 @@ use instant_acme::{
 use piqueld_config::AcmeConfig;
 use piqueld_config::directories::PrivateFile;
 use piqueld_config::dns::{
-    Dns, ZoneError,
-    provider::{DnsProviderConfig, Record, RecordId, Zone},
+    Checked, Dns, ZoneError,
+    provider::{DnsError, DnsProvider, DnsProviderConfig, Record, RecordId, Zone},
 };
 use piqueld_core::ErrorChain as _;
 use piqueld_core::Phase;
@@ -418,6 +418,17 @@ impl Certificates {
         due
     }
 
+    /// Replaces the DNS providers as [`Ingress::replace_dns`] describes.
+    async fn replace_dns(&self, providers: Vec<DnsProviderConfig>, checked: Option<Checked>) {
+        if !self.dns.replace(providers, checked).await {
+            return;
+        }
+        for entry in self.entries.write().values_mut() {
+            entry.backoff = Backoff::default();
+        }
+        self.challenge_backoff.lock().clear();
+    }
+
     /// The stored certificate covering `hostname`: its parent's wildcard or
     /// its exact name. Without one, its exact name. A wildcard route has only
     /// its own wildcard.
@@ -493,6 +504,23 @@ impl Ingress {
             providers: self.certificates.dns.status().await,
             certificates: self.certificates.status(),
         }
+    }
+
+    /// Replaces the DNS providers with `providers`, the one `checked` names
+    /// with the zones its check listed. The certificate and records loops
+    /// discover the zones of the others that changed. When the providers
+    /// change, such as by new credentials, failed certificates and leftover
+    /// challenge records are retried at once.
+    pub async fn replace_dns(&self, providers: Vec<DnsProviderConfig>, checked: Option<Checked>) {
+        self.certificates.replace_dns(providers, checked).await;
+    }
+
+    /// Lists the zones `provider` can manage, which checks its credentials.
+    ///
+    /// # Errors
+    /// Returns the provider's refusal or API failure.
+    pub async fn check_dns(&self, provider: DnsProvider) -> std::result::Result<Checked, DnsError> {
+        self.certificates.dns.check(provider).await
     }
 
     /// Checks every DNS provider's credentials and zones now instead of at
@@ -1145,5 +1173,48 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn new_dns_credentials_retry_failed_certificates_at_once() {
+        use piqueld_config::dns::provider::test_provider::TestProvider;
+        let provider =
+            |zone| DnsProviderConfig::from(DnsProvider::Test(TestProvider::new(&[zone])));
+        let directory = tempfile::tempdir().expect("the temp dir is created");
+        let old = provider("piquel.fr");
+        let certificates = Certificates::new(
+            Dns::new(vec![old.clone()]).expect("the client builds"),
+            AcmeConfig::default(),
+            directory.path().into(),
+        );
+        let mut failed = Backoff::default();
+        failed.fail(ISSUANCE_BACKOFF, 0);
+        let entry = Entry {
+            backoff: failed,
+            ..Entry::default()
+        };
+        let name = CertificateName::Wildcard(host("piquel.fr"));
+        certificates.entries.write().insert(name.clone(), entry);
+        let challenge = name.challenge();
+        certificates
+            .challenge_backoff
+            .lock()
+            .insert(challenge, failed);
+        let desired = [route("admin.piquel.fr")].into();
+        let due = async || {
+            let due = certificates.due(&desired, 0).await;
+            due.into_iter().map(|due| due.name).collect::<Vec<_>>()
+        };
+        assert_eq!(due().await, []);
+
+        certificates.replace_dns(vec![old], None).await;
+        assert_eq!(due().await, [], "the same credentials wait out the failure");
+        assert_eq!(certificates.challenge_backoff.lock().len(), 1);
+
+        certificates
+            .replace_dns(vec![provider("piquel.fr")], None)
+            .await;
+        assert_eq!(due().await, [name], "new credentials retry at once");
+        assert!(certificates.challenge_backoff.lock().is_empty());
     }
 }

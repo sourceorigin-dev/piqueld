@@ -252,6 +252,15 @@ string_enum! {
         DnsProviderCredentialsRequired => "dns_provider_credentials_required",
         /// 400: a DNS provider credential is empty.
         DnsProviderCredentialEmpty => "dns_provider_credential_empty",
+        /// 422: the DNS provider refused the credentials, or couldn't be
+        /// reached to check them.
+        DnsProviderCheckFailed => "dns_provider_check_failed",
+        /// 500: a DNS provider change stopped in the daemon before it
+        /// finished.
+        DnsProviderChangeFailed => "dns_provider_change_failed",
+        /// 409: the configuration file sets this integration, so the API
+        /// can't change it.
+        IntegrationPinned => "integration_pinned",
 
         /// 503: the effective host configuration is unavailable.
         ConfigurationUnavailable => "configuration_unavailable",

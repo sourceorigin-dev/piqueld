@@ -133,14 +133,9 @@ pub(super) async fn destinations(
     State(state): State<ApiState>,
     Extension(identity): Extension<Identity>,
 ) -> Result<impl IntoResponse, ApiError> {
-    if !identity
+    identity
         .grants
-        .has_global(GlobalPermission::NotificationsManage)
-    {
-        identity
-            .grants
-            .require(Permission::Global(GlobalPermission::SystemRead))?;
-    }
+        .require_global_or_read(GlobalPermission::NotificationsManage)?;
     Ok(ok(state.notification_destinations().await?))
 }
 /// Creates or replaces a notification destination.

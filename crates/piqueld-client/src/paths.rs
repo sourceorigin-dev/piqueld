@@ -217,6 +217,15 @@ pub fn delete_application_secret(id: &str, name: &str) -> String {
     )
 }
 
+/// `DELETE /api/v1/system/dns/providers/{name}`
+#[must_use]
+pub fn delete_dns_provider(name: &str) -> String {
+    format!(
+        "/api/v1/system/dns/providers/{name}",
+        name = encode_path(name)
+    )
+}
+
 /// `DELETE /api/v1/environments/{id}`
 #[must_use]
 pub fn delete_environment(id: &str) -> String {
@@ -285,6 +294,12 @@ pub fn deployment_analytics() -> String {
 #[must_use]
 pub fn disconnect_manifest_repository(id: &str) -> String {
     format!("/api/v1/applications/{id}/repository", id = encode_path(id))
+}
+
+/// `GET /api/v1/system/dns/providers`
+#[must_use]
+pub fn dns_providers() -> String {
+    String::from("/api/v1/system/dns/providers")
 }
 
 /// `GET /api/v1/applications/{id}/manifest`
@@ -523,6 +538,15 @@ pub fn put_application_secret(id: &str, name: &str) -> String {
     format!(
         "/api/v1/applications/{id}/secrets/{name}",
         id = encode_path(id),
+        name = encode_path(name)
+    )
+}
+
+/// `PUT /api/v1/system/dns/providers/{name}`
+#[must_use]
+pub fn put_dns_provider(name: &str) -> String {
+    format!(
+        "/api/v1/system/dns/providers/{name}",
         name = encode_path(name)
     )
 }

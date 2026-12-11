@@ -1291,6 +1291,7 @@ mod audit;
 mod authentication;
 mod authorization;
 mod dashboard;
+mod dns;
 mod environments;
 mod field_edits;
 mod openapi;

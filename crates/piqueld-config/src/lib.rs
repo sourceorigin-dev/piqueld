@@ -627,7 +627,8 @@ impl AcmeConfig {
 #[serde(deny_unknown_fields)]
 pub struct DnsConfig {
     /// DNS provider accounts, one `[[dns.providers]]` table each, selected by
-    /// `kind`.
+    /// `kind`. Listing any replaces the accounts stored in piqueld, which
+    /// can only be deleted while this is set.
     #[serde(default)]
     #[schema(default = json!([]))]
     pub providers: Vec<dns::provider::DnsProviderConfig>,

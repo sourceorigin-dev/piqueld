@@ -30,6 +30,7 @@ pub use auth::Authenticator;
 mod browser;
 mod builds;
 mod deployments;
+mod dns;
 mod editing;
 mod environments;
 mod error;
@@ -310,6 +311,8 @@ pub(crate) fn documented_router() -> OpenApiRouter<ApiState> {
         .routes(granted!(Global(SettingsManage) => system::put_setting, system::reset_setting))
         .routes(granted!(Global(SystemRead) => system::checks))
         .routes(granted!(Global(SystemOperate) => system::refresh_dns))
+        .routes(authenticated!(dns::providers))
+        .routes(granted!(Global(SettingsManage) => dns::put_provider, dns::delete_provider))
         .routes(granted!(Global(SystemOperate) => system::check_builder))
         .routes(granted!(Global(SystemRead) => system::updates))
         .routes(granted!(Global(SystemOperate) => system::check_for_updates))

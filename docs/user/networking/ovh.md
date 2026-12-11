@@ -90,6 +90,12 @@ doesn't expire, or replace the keys before they do.
    sudo systemctl restart piqueld
    ```
 
+Instead of steps 1 to 3, you can store the keys in piqueld with
+[`PUT /api/v1/system/dns/providers/{name}`](../reference/api.md), which
+encrypts them and uses them at once, without a restart. piqueld
+ignores stored accounts while the configuration file lists any
+`[[dns.providers]]`.
+
 ## Check that it works
 
 Ask piqueld to list your zones now. In the dashboard, select **Check DNS

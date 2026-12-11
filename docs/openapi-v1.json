@@ -570,6 +570,9 @@
           "delivery_not_retryable",
           "dns_provider_credentials_required",
           "dns_provider_credential_empty",
+          "dns_provider_check_failed",
+          "dns_provider_change_failed",
+          "integration_pinned",
           "configuration_unavailable",
           "server_busy",
           "builder_not_configured",
@@ -3801,6 +3804,163 @@
         ],
         "type": "object"
       },
+      "DnsCredentials": {
+        "description": "A DNS provider account's credentials, selected by `kind`. The API takes\nthem but never returns them. Surrounding whitespace is removed.",
+        "oneOf": [
+          {
+            "description": "A Cloudflare account.",
+            "properties": {
+              "api_token": {
+                "description": "An API token scoped to Zone:Read and DNS:Edit on the zones\npiqueld may use.",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "cloudflare"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "api_token",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "An OVH account. The consumer key needs `GET` on `/domain/zone`, and\n`POST` and `DELETE` on `/domain/zone/*`; to manage records, also\n`GET` and `PUT` on `/domain/zone/*`.",
+            "properties": {
+              "application_key": {
+                "description": "The application key, which identifies the application.",
+                "type": "string"
+              },
+              "application_secret": {
+                "description": "The application secret, which signs requests.",
+                "type": "string"
+              },
+              "consumer_key": {
+                "description": "The consumer key, which authorizes the application on the\naccount.",
+                "type": "string"
+              },
+              "endpoint": {
+                "$ref": "#/components/schemas/OvhEndpoint",
+                "description": "The account's API region."
+              },
+              "kind": {
+                "enum": [
+                  "ovh"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "endpoint",
+              "application_key",
+              "application_secret",
+              "consumer_key",
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "DnsProviderAccount": {
+        "description": "A DNS provider account stored in the database, without its credentials.",
+        "properties": {
+          "created_at_ms": {
+            "description": "When it was created, in Unix milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "endpoint": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/OvhEndpoint"
+                  }
+                ],
+                "description": "The API region of an OVH account; absent for others."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DnsProviderKind",
+            "description": "The API it speaks."
+          },
+          "manage_records": {
+            "description": "piqueld manages routes' DNS records in its zones.",
+            "type": "boolean"
+          },
+          "name": {
+            "$ref": "#/components/schemas/DnsProviderName",
+            "description": "Its unique name."
+          },
+          "updated_at_ms": {
+            "description": "When it last changed, in Unix milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "manage_records",
+          "created_at_ms",
+          "updated_at_ms"
+        ],
+        "type": "object"
+      },
+      "DnsProviderKind": {
+        "description": "The API a DNS provider account speaks.",
+        "enum": [
+          "cloudflare",
+          "ovh"
+        ],
+        "type": "string"
+      },
+      "DnsProviderName": {
+        "description": "Unique name of a DNS provider account stored in the database, such\nas `cloudflare`.",
+        "type": "string"
+      },
+      "DnsProviderRequest": {
+        "additionalProperties": false,
+        "description": "Creates or changes a DNS provider account stored in the database.",
+        "properties": {
+          "credentials": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DnsCredentials"
+                  }
+                ],
+                "description": "The account's credentials. Required to create an account; omitted,\nan existing one keeps its credentials."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
+          "manage_records": {
+            "description": "Create, update and delete routes' A, AAAA and CNAME records in the\naccount's zones. Omitted, an existing account keeps its setting, and\na new one leaves its zones manual.",
+            "nullable": true,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "DnsProviderStatus": {
         "description": "Zone discovery state of one configured DNS provider.",
         "properties": {
@@ -3820,6 +3980,25 @@
             "description": "Safe diagnostic: the discovery error or the conflicting zones.",
             "type": "string"
           },
+          "name": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DnsProviderName"
+                  }
+                ],
+                "description": "The name of an account stored in the database; absent for one in\nthe configuration file."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
           "zones": {
             "description": "Zones discovered through the provider's API, including conflicting ones.",
             "items": {
@@ -3833,6 +4012,27 @@
           "zones",
           "healthy",
           "message"
+        ],
+        "type": "object"
+      },
+      "DnsProviders": {
+        "description": "The DNS provider accounts stored in the database, and whether the\nconfiguration file's `[[dns.providers]]` replaces them.",
+        "properties": {
+          "accounts": {
+            "description": "The stored accounts, by name.",
+            "items": {
+              "$ref": "#/components/schemas/DnsProviderAccount"
+            },
+            "type": "array"
+          },
+          "pinned": {
+            "description": "The configuration file lists DNS providers, which piqueld uses\ninstead of these, and which the API can't change.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pinned",
+          "accounts"
         ],
         "type": "object"
       },
@@ -3917,7 +4117,7 @@
         ]
       },
       "DnsStatus": {
-        "description": "DNS providers from daemon TOML and the DNS-01 certificates piqueld issues\nthrough them.",
+        "description": "The DNS providers piqueld uses, from the configuration file or stored in\nthe database, and the DNS-01 certificates it issues through them.",
         "properties": {
           "certificates": {
             "description": "Certificates that routes need, or that are kept until they expire.",
@@ -3927,7 +4127,7 @@
             "type": "array"
           },
           "providers": {
-            "description": "Configured providers, in configuration order.",
+            "description": "Providers, in configuration order, or by name when stored in the\ndatabase.",
             "items": {
               "$ref": "#/components/schemas/DnsProviderStatus"
             },
@@ -4790,11 +4990,104 @@
         ],
         "type": "object"
       },
+      "Envelope_DnsProviderAccount": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "A DNS provider account stored in the database, without its credentials.",
+            "properties": {
+              "created_at_ms": {
+                "description": "When it was created, in Unix milliseconds.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "endpoint": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/OvhEndpoint"
+                      }
+                    ],
+                    "description": "The API region of an OVH account; absent for others."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              },
+              "kind": {
+                "$ref": "#/components/schemas/DnsProviderKind",
+                "description": "The API it speaks."
+              },
+              "manage_records": {
+                "description": "piqueld manages routes' DNS records in its zones.",
+                "type": "boolean"
+              },
+              "name": {
+                "$ref": "#/components/schemas/DnsProviderName",
+                "description": "Its unique name."
+              },
+              "updated_at_ms": {
+                "description": "When it last changed, in Unix milliseconds.",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "name",
+              "kind",
+              "manage_records",
+              "created_at_ms",
+              "updated_at_ms"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_DnsProviders": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "The DNS provider accounts stored in the database, and whether the\nconfiguration file's `[[dns.providers]]` replaces them.",
+            "properties": {
+              "accounts": {
+                "description": "The stored accounts, by name.",
+                "items": {
+                  "$ref": "#/components/schemas/DnsProviderAccount"
+                },
+                "type": "array"
+              },
+              "pinned": {
+                "description": "The configuration file lists DNS providers, which piqueld uses\ninstead of these, and which the API can't change.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "pinned",
+              "accounts"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "Envelope_DnsStatus": {
         "description": "Successful API response envelope.",
         "properties": {
           "data": {
-            "description": "DNS providers from daemon TOML and the DNS-01 certificates piqueld issues\nthrough them.",
+            "description": "The DNS providers piqueld uses, from the configuration file or stored in\nthe database, and the DNS-01 certificates it issues through them.",
             "properties": {
               "certificates": {
                 "description": "Certificates that routes need, or that are kept until they expire.",
@@ -4804,7 +5097,7 @@
                 "type": "array"
               },
               "providers": {
-                "description": "Configured providers, in configuration order.",
+                "description": "Providers, in configuration order, or by name when stored in the\ndatabase.",
                 "items": {
                   "$ref": "#/components/schemas/DnsProviderStatus"
                 },
@@ -10877,6 +11170,15 @@
           "value"
         ],
         "type": "object"
+      },
+      "OvhEndpoint": {
+        "description": "An OVH API region.",
+        "enum": [
+          "ovh-eu",
+          "ovh-ca",
+          "ovh-us"
+        ],
+        "type": "string"
       },
       "Page_DeploymentSummary": {
         "description": "Cursor-paginated API response.",
@@ -35358,6 +35660,224 @@
         },
         "summary": "Gets the daemon's settings.",
         "x-piqueld-access": "system:read"
+      }
+    },
+    "/api/v1/system/dns/providers": {
+      "get": {
+        "description": "Needs `system:read` or `settings:manage`. `pinned` is set while the\nconfiguration file lists DNS providers: piqueld uses those instead, and\nthe accounts here can only be deleted.",
+        "operationId": "dnsProviders",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_DnsProviders"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Lists the DNS provider accounts piqueld stores, without credentials.",
+        "x-piqueld-access": "authenticated"
+      }
+    },
+    "/api/v1/system/dns/providers/{name}": {
+      "delete": {
+        "description": "piqueld stops using it at once. Records it created stay in its zones.\nWhile the configuration file lists DNS providers, deleting one only\nremoves its stored credentials.",
+        "operationId": "deleteDnsProvider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_bool"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Deletes a stored DNS provider account.",
+        "x-piqueld-access": "settings:manage"
+      },
+      "put": {
+        "description": "Creating one requires `credentials`; omitted, an existing account keeps\nits own. New credentials are checked by listing the zones they reach:\n422 `dns_provider_check_failed` when the provider refuses them. The\nchange applies at once, without a restart. Fails with 409\n`integration_pinned` while the configuration file lists DNS providers,\nand 400 `dns_provider_credentials_required` or\n`dns_provider_credential_empty` for missing or empty credentials.",
+        "operationId": "putDnsProvider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DnsProviderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_DnsProviderAccount"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Creates or changes a stored DNS provider account.",
+        "x-piqueld-access": "settings:manage"
       }
     },
     "/api/v1/system/dns/refresh": {

@@ -736,6 +736,12 @@ minutes. To check now, for example after changing a token's
 permissions or adding a zone, run `piquelctl dns refresh`, press **Check DNS
 providers** in the dashboard's System status panel, or call
 `POST /api/v1/system/dns/refresh`. Replacing a credential file needs a restart.
+
+Instead of listing providers here, you can store them in piqueld with
+`PUT /api/v1/system/dns/providers/{name}`, which encrypts their credentials
+and applies at once. While this file lists any `[[dns.providers]]`, piqueld
+uses only those, and refuses to change stored accounts with 409
+`integration_pinned`.
 A hostname belongs to the provider with the longest matching
 zone; a zone claimed by two providers is a conflict and is not used. See
 [DNS-01 certificates](../networking/wildcards.md#dns-01-certificates) for issuance and renewal.

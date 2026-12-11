@@ -2,6 +2,7 @@
 
 mod admission;
 mod checks;
+mod dns;
 mod exec;
 mod history;
 mod live_logs;
@@ -89,6 +90,18 @@ pub enum ApplicationError {
     /// An update or rollback hasn't finished.
     #[error("an update or rollback is running")]
     UpdateRunning,
+    /// The configuration file sets this integration, so the API can't
+    /// change it.
+    #[error("{0} are set in the configuration file, so the API can't change them")]
+    IntegrationPinned(&'static str),
+    /// The DNS provider refused the credentials, or couldn't be reached to
+    /// check them.
+    #[error("the DNS provider's credentials could not be checked")]
+    DnsProviderCheck(#[source] piqueld_config::dns::provider::DnsError),
+    /// The task changing a DNS provider account panicked, or the daemon
+    /// stopped it while shutting down.
+    #[error("the DNS provider change stopped before it finished")]
+    DnsProviderChange(#[source] tokio::task::JoinError),
     /// The updater's request or run file, `path`, couldn't be written.
     #[error("couldn't ask the updater: write {}", path.display())]
     UpdateFile {
@@ -119,6 +132,12 @@ pub use piqueld_store::{
 pub struct ApplicationService {
     /// Managed ingress state, reported by readiness and used by plan previews.
     ingress: Option<Arc<crate::ingress::Ingress>>,
+    /// The configuration file lists DNS providers, which replace the stored
+    /// ones and can't be changed through the API.
+    dns_pinned: bool,
+    /// Held from reading the stored DNS providers until the ingress uses
+    /// them, so concurrent changes apply in the order they were stored.
+    dns_applying: Arc<tokio::sync::Mutex<()>>,
     /// Tailnet node's status, if the daemon has a tailnet node.
     tailnet: Option<tokio::sync::watch::Receiver<piqueld_core::api::TailnetStatus>>,
     /// The built images as of the last cleanup; `None` without a controller.
@@ -214,6 +233,8 @@ impl ApplicationService {
             sources,
             configuration: None,
             ingress: None,
+            dns_pinned: false,
+            dns_applying: Arc::default(),
             tailnet: None,
             images: None,
             builder: None,
@@ -358,6 +379,7 @@ impl ApplicationService {
             checks: checks::CheckSettings::from(config),
         }));
         self.updates = Arc::new(self.updates.configured(config));
+        self.dns_pinned = !config.dns.providers.is_empty();
         self
     }
 
@@ -370,7 +392,9 @@ impl ApplicationService {
         &self,
         author: impl Into<Author<'_>>,
     ) -> Result<piqueld_core::api::SecretKeyRecovery, ApplicationError> {
-        Ok(self.store.recover_secret_key(author).await?)
+        let recovery = self.store.recover_secret_key(author).await?;
+        self.apply_dns_providers(None).await;
+        Ok(recovery)
     }
 
     /// Lists an environment's generated secrets without exposing their values.

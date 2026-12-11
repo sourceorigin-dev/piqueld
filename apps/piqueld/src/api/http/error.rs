@@ -599,6 +599,7 @@ invalid_input! {
     VolumeIdError => ApiErrorCode::VolumeIdInvalid, |_| "volume ID is invalid";
     VolumeNameError => ApiErrorCode::NameInvalid, |error| error.to_string();
     piqueld_core::observability::DestinationNameError => ApiErrorCode::DestinationNameInvalid, |error| error.to_string();
+    piqueld_core::api::DnsProviderNameError => ApiErrorCode::NameInvalid, |error| error.to_string();
 }
 
 impl From<piqueld_core::ValidationErrors> for ApiError {
@@ -731,6 +732,27 @@ impl From<ApplicationError> for ApiError {
             ),
             ApplicationError::UpdateUnavailable(why) => {
                 Self::new(StatusCode::CONFLICT, ApiErrorCode::UpdateUnavailable, why)
+            }
+            error @ ApplicationError::IntegrationPinned(_) => Self::new(
+                StatusCode::CONFLICT,
+                ApiErrorCode::IntegrationPinned,
+                error.to_string(),
+            ),
+            ApplicationError::DnsProviderCheck(error) => Self::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                ApiErrorCode::DnsProviderCheckFailed,
+                format!(
+                    "the DNS provider could not list the account's zones: {}",
+                    piqueld_core::ErrorChain::chain(&error)
+                ),
+            ),
+            error @ ApplicationError::DnsProviderChange(_) => {
+                log_error!(ERROR, error, "DNS provider change failed");
+                Self::new(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    ApiErrorCode::DnsProviderChangeFailed,
+                    "the DNS provider change stopped before it finished; see the daemon's log",
+                )
             }
             ApplicationError::UpdateRunning => Self::new(
                 StatusCode::CONFLICT,

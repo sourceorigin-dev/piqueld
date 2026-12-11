@@ -27,7 +27,7 @@ const BACKGROUND: [(&str, &str); 16] = [
 /// Write routes outside the typed application edits whose changes append
 /// their record in the transaction committing them: acceptance, secrets,
 /// notifications, daemon settings, volumes, webhooks, accounts and sign-ins.
-const COMMITTED: [(&str, &str); 45] = [
+const COMMITTED: [(&str, &str); 47] = [
     ("POST", "/api/v1/applications"),
     ("POST", "/api/v1/applications/apply"),
     ("DELETE", "/api/v1/applications/{id}"),
@@ -64,6 +64,8 @@ const COMMITTED: [(&str, &str); 45] = [
     ("PUT", "/api/v1/notifications/destinations/{name}"),
     ("DELETE", "/api/v1/notifications/destinations/{name}"),
     ("POST", "/api/v1/system/secrets/recover-key"),
+    ("PUT", "/api/v1/system/dns/providers/{name}"),
+    ("DELETE", "/api/v1/system/dns/providers/{name}"),
     ("PUT", "/api/v1/system/settings/{key}"),
     ("DELETE", "/api/v1/system/settings/{key}"),
     ("DELETE", "/api/v1/volumes/{volume}"),

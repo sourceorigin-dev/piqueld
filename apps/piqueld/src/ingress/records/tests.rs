@@ -65,6 +65,7 @@ impl Harness {
                     providers: vec![DnsProviderConfig {
                         provider: DnsProvider::Test(provider.clone()),
                         manage_records,
+                        name: None,
                     }],
                 },
                 &piqueld_config::AcmeConfig::default(),

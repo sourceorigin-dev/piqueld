@@ -469,8 +469,8 @@ fn terminal_progress_is_suspended_for_every_role_and_cleared_on_final_drop() {
 #[test]
 fn status_and_dns_refresh_list_images_dns_providers_certificate_failures_and_preview_overage() {
     use piqueld_client::{
-        ApplicationPreviews, CertificateStatus, DnsProviderStatus, DnsStatus, PreviewLimits,
-        PreviewUsage, SystemStatus,
+        ApplicationId, ApplicationPreviews, CertificateStatus, DnsProviderStatus, DnsStatus,
+        PreviewLimits, PreviewUsage, SystemStatus,
     };
     let status = SystemStatus {
         status: "running".into(),
@@ -479,6 +479,7 @@ fn status_and_dns_refresh_list_images_dns_providers_certificate_failures_and_pre
         instance_id: "instance".into(),
         dns: DnsStatus {
             providers: vec![DnsProviderStatus {
+                name: None,
                 kind: "ovh".into(),
                 manage_records: true,
                 zones: vec!["piquel.fr".into()],
@@ -499,8 +500,7 @@ fn status_and_dns_refresh_list_images_dns_providers_certificate_failures_and_pre
             },
             total: 3,
             applications: vec![ApplicationPreviews {
-                id: piqueld_client::ApplicationId::parse("app-notes")
-                    .expect("the application id parses"),
+                id: ApplicationId::parse("app-notes").expect("the application id parses"),
                 name: "notes".into(),
                 previews: 3,
             }],

@@ -156,6 +156,21 @@
       "rustType": "piqueld_core::api::Envelope<piqueld_core::api::DnsStatus>"
     },
     {
+      "schema": "Envelope_DnsProviders",
+      "name": "EnvelopeDnsProviders",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::DnsProviders>"
+    },
+    {
+      "schema": "Envelope_DnsProviderAccount",
+      "name": "EnvelopeDnsProviderAccount",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::DnsProviderAccount>"
+    },
+    {
+      "schema": "DnsProviderRequest",
+      "name": "DnsProviderRequest",
+      "rustType": "piqueld_core::api::DnsProviderRequest"
+    },
+    {
       "schema": "Envelope_BuilderCheck",
       "name": "EnvelopeBuilderCheck",
       "rustType": "piqueld_core::api::Envelope<piqueld_core::api::BuilderCheck>"

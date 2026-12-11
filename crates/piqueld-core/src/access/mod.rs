@@ -144,7 +144,8 @@ permissions! {
         /// receive notifications about every application.
         NotificationsManage => "notifications:manage", "Manage notification destinations",
         /// Change and reset daemon settings, such as how long history and the
-        /// audit trail are kept.
+        /// audit trail are kept, and add, change and remove stored DNS
+        /// providers.
         SettingsManage => "settings:manage", "Change daemon settings",
     }
 }
@@ -633,6 +634,18 @@ impl Grants {
     #[must_use]
     pub fn has_global(&self, permission: GlobalPermission) -> bool {
         self.is_superuser() || self.global.contains(&permission)
+    }
+
+    /// Checks that `permission` or `system:read` is held, as listing what
+    /// `permission` manages needs.
+    ///
+    /// # Errors
+    /// Returns [`Denied::Missing`] naming `system:read` when neither is held.
+    pub fn require_global_or_read(&self, permission: GlobalPermission) -> Result<(), Denied> {
+        if self.has_global(permission) {
+            return Ok(());
+        }
+        self.require(Permission::Global(GlobalPermission::SystemRead))
     }
 
     /// Checks `permission` on one application. Applications the caller cannot

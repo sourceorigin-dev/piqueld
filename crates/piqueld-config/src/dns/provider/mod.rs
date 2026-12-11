@@ -17,6 +17,8 @@ pub use cloudflare::Cloudflare;
 pub use ovh::Ovh;
 pub use piqueld_core::api::OvhEndpoint;
 
+use piqueld_core::api::{DnsCredentials, DnsProviderName};
+
 use piqueld_core::manifest::Hostname;
 use reqwest::StatusCode;
 use serde::{Deserialize, de::DeserializeOwned};
@@ -110,6 +112,10 @@ pub struct DnsProviderConfig {
     #[serde(default)]
     #[schema(default = false)]
     pub manage_records: bool,
+    /// The name of an account stored in the database; `None` for one in
+    /// the configuration file.
+    #[serde(skip)]
+    pub name: Option<DnsProviderName>,
 }
 
 /// A provider whose zones stay manual.
@@ -119,6 +125,29 @@ impl From<DnsProvider> for DnsProviderConfig {
         Self {
             provider,
             manage_records: false,
+            name: None,
+        }
+    }
+}
+
+/// The account the credentials authorize.
+impl From<DnsCredentials> for DnsProvider {
+    fn from(credentials: DnsCredentials) -> Self {
+        match credentials {
+            DnsCredentials::Cloudflare { api_token } => {
+                Self::Cloudflare(Cloudflare::new(api_token))
+            }
+            DnsCredentials::Ovh {
+                endpoint,
+                application_key,
+                application_secret,
+                consumer_key,
+            } => Self::Ovh(Ovh::new(
+                endpoint,
+                application_key,
+                application_secret,
+                consumer_key,
+            )),
         }
     }
 }

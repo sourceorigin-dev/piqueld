@@ -73,8 +73,10 @@ narrow their results to `Grants::app_scope`. The OpenAPI document names each
 operation's requirement in its `x-piqueld-access` extension: `public`,
 `authenticated`, or one permission. `authenticated` operations check
 permissions in their handlers: apply and plan, events and the event stream,
-diagnostics, notification destinations, the audit trail, builds, and the
-account directory, management and device approval. The extension names a
+diagnostics, notification destinations, the DNS provider listing
+(`GET /api/v1/system/dns/providers`, `system:read` or `settings:manage`), the
+audit trail, builds, and the account directory, management and device
+approval. The extension names a
 single permission, so it omits combined checks: granting telemetry also needs
 `apps:read`, and saving with `deploy=true` also needs `apps:deploy`.
 
@@ -100,7 +102,7 @@ destinations, and a destination may select any application ID.
 
 Grants are read at every authentication. Every write (account changes,
 passkeys, tokens, application mutations, secrets, key recovery, notification
-destinations and retries) also re-reads the caller's credential and grants
+destinations and retries, DNS provider accounts) also re-reads the caller's credential and grants
 inside its transaction, so a request that authenticated just before a
 demotion, revocation, or expiry cannot use the access it lost. Revoking a
 credential, setting grants, removing a passkey, deleting an account and

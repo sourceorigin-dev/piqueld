@@ -150,3 +150,14 @@ pub struct DnsProviderAccount {
     /// When it last changed, in Unix milliseconds.
     pub updated_at_ms: i64,
 }
+
+/// The DNS provider accounts stored in the database, and whether the
+/// configuration file's `[[dns.providers]]` replaces them.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct DnsProviders {
+    /// The configuration file lists DNS providers, which piqueld uses
+    /// instead of these, and which the API can't change.
+    pub pinned: bool,
+    /// The stored accounts, by name.
+    pub accounts: Vec<DnsProviderAccount>,
+}

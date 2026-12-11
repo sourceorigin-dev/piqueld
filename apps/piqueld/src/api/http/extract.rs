@@ -17,6 +17,7 @@ use axum::{
     response::Response,
 };
 use piqueld_core::ApiErrorCode;
+use piqueld_core::api::DnsProviderName;
 use piqueld_core::api::{ApplyApplicationRequest, PromotionSelection};
 use piqueld_core::manifest::ValidatedTemplate;
 use piqueld_core::observability::DestinationName;
@@ -284,7 +285,8 @@ path_strings!(
     EnvironmentId,
     VolumeId,
     VolumeName,
-    DestinationName
+    DestinationName,
+    DnsProviderName
 );
 
 /// Implements [`PathParam`] for tuples of parameters, parsed in order.
