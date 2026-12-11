@@ -6509,6 +6509,8 @@ export interface components {
                 images?: components["schemas"]["ImageStatus"];
                 /** @description Control-plane instance identifier. */
                 instance_id: string;
+                /** @description Public MCP endpoint URL when `ingress.mcp_hostname` is configured. */
+                mcp_url?: string | null;
                 previews?: components["schemas"]["PreviewUsage"] | (null);
                 snapshots?: components["schemas"]["SnapshotLimits"] | (null);
                 /** @description Machine-readable service status. */
@@ -9796,6 +9798,8 @@ export interface components {
             images?: components["schemas"]["ImageStatus"];
             /** @description Control-plane instance identifier. */
             instance_id: string;
+            /** @description Public MCP endpoint URL when `ingress.mcp_hostname` is configured. */
+            mcp_url?: string | null;
             previews?: components["schemas"]["PreviewUsage"] | (null);
             snapshots?: components["schemas"]["SnapshotLimits"] | (null);
             /** @description Machine-readable service status. */

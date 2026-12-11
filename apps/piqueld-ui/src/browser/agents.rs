@@ -1,17 +1,19 @@
-//! The Agents panel: every agent the viewer may see, a dialog creating one
-//! and connecting it to an MCP client, and each agent's page, where its
-//! access changes and its audit trail shows.
+//! The Agents panel: every agent the viewer may see, a multi-step flow
+//! creating or connecting one to an MCP client, and each agent's page, where
+//! its access changes and its audit trail shows.
 use super::access::{GrantEditor, grants as session_grants, short_summary};
 use super::auth::{Access, Feedback, account_session, directory, manage, own_account};
+use super::dashboard_context;
 use super::format::now_ms;
 use super::management::remember_tab;
 use super::observability::AuditTrail;
 use super::ui::{
-    FormModal, Icon, Modal, PageHeader, TabSet, Tone, confirm, copy_button, empty, key_values,
-    loading, text_field, when,
+    Icon, PageHeader, TabSet, Tone, confirm, copy_button, empty, focus, key_values, loading,
+    text_field, when,
 };
 use crate::application::{Tab, named_tab};
-use crate::auth::{AgentStatus, McpSetup, TokenForm};
+use crate::auth::{AgentClient, AgentStatus, McpSetup, TokenForm};
+use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos_router::NavigateOptions;
 use leptos_router::components::A;
@@ -27,6 +29,49 @@ const DEFAULT_DAYS: &str = "30";
 
 /// Tabs of an agent's page.
 const AGENT_TABS: [Tab; 2] = [Tab::Access, Tab::Activity];
+
+/// Current step of [`NewAgentPage`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WizardStep {
+    /// Pick an OAuth client preset, or switch to manual token creation.
+    Client,
+    /// Connect the chosen OAuth client with its URL, command, or connector link.
+    OAuth(AgentClient),
+    /// Manual token step 1: choose the agent's scoped grants.
+    Access,
+    /// Manual token step 2: name, lifetime, and optional tailnet binding.
+    Details,
+    /// Manual token step 3: show the one-time token and generic MCP config.
+    Token,
+}
+
+impl WizardStep {
+    /// Zero-based index of the current step in its branch.
+    const fn index(self) -> usize {
+        match self {
+            Self::Client | Self::Access => 0,
+            Self::OAuth(_) | Self::Details => 1,
+            Self::Token => 2,
+        }
+    }
+
+    /// Labels shown in the step indicator for this step's branch.
+    const fn labels(self) -> &'static [&'static str] {
+        match self {
+            Self::Client | Self::OAuth(_) => &["Client", "Connect"],
+            Self::Access | Self::Details | Self::Token => &["Access", "Details", "Token"],
+        }
+    }
+
+    /// Target step when clicking completed step `index`, or `None` when locked.
+    const fn jump(self, index: usize) -> Option<Self> {
+        match (self, index) {
+            (Self::OAuth(_), 0) => Some(Self::Client),
+            (Self::Details, 0) => Some(Self::Access),
+            _ => None,
+        }
+    }
+}
 
 impl AgentStatus {
     /// The status as a badge.
@@ -70,12 +115,11 @@ impl AgentDirectory for Directory {
 
 /// Agents page, `/agents`: every agent the viewer may see, their own or,
 /// with `accounts:manage`, every account's, each opening its own page. An
-/// account creates agents of its own with **New agent**.
+/// account connects new agents via **New agent**.
 #[component]
 pub(super) fn AgentsPage() -> impl IntoView {
     let feedback = Feedback::new();
-    let creating = Feedback::new();
-    let directory = directory(&[feedback, creating]);
+    let directory = directory(&[feedback]);
     let account = account_session();
     view! {
         <PageHeader
@@ -83,10 +127,12 @@ pub(super) fn AgentsPage() -> impl IntoView {
             description="AI agents that manage piqueld over MCP for an account. Each acts within its grants and its owner's access, and expires."
         >
             <Show when={move || account.get()}>
-                <NewAgent creating={creating} />
+                <A href="/dashboard/agents/new" attr:class="btn btn-primary btn-sm">
+                    {Icon::Plus.view()}
+                    "New agent"
+                </A>
             </Show>
         </PageHeader>
-        <ConnectAgent token={creating.secret} />
         <div class="stack">
             {feedback.error_view()}
             <section class="card card-flush" aria-labelledby="agents-heading">
@@ -162,21 +208,413 @@ fn agent_row(agent: CredentialView, owner: String) -> AnyView {
     .into_any()
 }
 
-/// **New agent** and its dialog, creating an agent of the signed-in account
-/// limited to that account's access; new agents start read-only, for 30
-/// days. The token it returns lands in `creating`'s secret.
+/// Focuses the active wizard step's heading whenever `step` changes after the
+/// initial mount.
+fn focus_on_step_change(step: RwSignal<WizardStep>, card: NodeRef<leptos::html::Section>) {
+    Effect::new(move |previous: Option<WizardStep>| {
+        let current = step.get();
+        if previous.is_some_and(|prev| prev != current) {
+            request_animation_frame(move || {
+                if let Some(section) = card.try_get_untracked().flatten()
+                    && let Ok(Some(heading)) = section.query_selector(".wizard-head h2")
+                {
+                    focus(&heading);
+                }
+            });
+        }
+        current
+    });
+}
+
+/// Multi-step agent setup page, `/agents/new`: OAuth-first 2-step flow
+/// (`Client` -> `Connect`), with a secondary 3-step manual token flow
+/// (`Access` -> `Details` -> `Token`) for headless or non-OAuth clients.
 #[component]
-fn NewAgent(
-    /// Reports the outcome of creating the agent.
-    creating: Feedback,
-) -> impl IntoView {
-    let opened = RwSignal::new(false);
+pub(super) fn NewAgentPage() -> impl IntoView {
+    let account = account_session();
+    let limit = session_grants();
+    let initial_grants = Preset::ReadOnly
+        .grants(&Scope::All)
+        .intersection(&limit.get_untracked());
+    let step = RwSignal::new(WizardStep::Client);
+    let grants = RwSignal::new(initial_grants);
     let name = RwSignal::new(String::new());
     let days = RwSignal::new(DEFAULT_DAYS.to_owned());
     let tailnet = RwSignal::new(String::new());
-    let grants = RwSignal::new(Grants::default());
-    let limit = session_grants();
-    let create = move |()| {
+    let creating = Feedback::new();
+    let card = NodeRef::<leptos::html::Section>::new();
+    focus_on_step_change(step, card);
+    let select_client = Callback::new(move |client: AgentClient| {
+        creating.error.set(String::new());
+        step.set(WizardStep::OAuth(client));
+    });
+    let start_manual = Callback::new(move |()| {
+        name.set(String::new());
+        days.set(DEFAULT_DAYS.to_owned());
+        tailnet.set(String::new());
+        creating.error.set(String::new());
+        step.set(WizardStep::Access);
+    });
+    let to_client = Callback::new(move |()| step.set(WizardStep::Client));
+    let to_access = Callback::new(move |()| step.set(WizardStep::Access));
+    let to_details = Callback::new(move |()| {
+        creating.error.set(String::new());
+        step.set(WizardStep::Details);
+    });
+    view! {
+        {breadcrumb("New agent")}
+        <PageHeader
+            title="New agent"
+            description="Connect an AI client to piqueld over MCP with scoped access."
+        />
+        {move || {
+            if !account.get() {
+                return Tone::Warn
+                    .notice(
+                        "The host operator cannot create agents: each agent belongs to an account. Sign in with an account instead.",
+                    );
+            }
+            view! {
+                <div class="wizard-shell stack">
+                    <WizardSteps step={step} disabled={creating.busy} />
+                    <section class="card wizard-card" node_ref={card}>
+                        {move || match step.get() {
+                            WizardStep::Client => {
+                                view! { <ChooseClient on_select={select_client} on_manual={start_manual} /> }
+                                    .into_any()
+                            }
+                            WizardStep::OAuth(client) => {
+                                view! { <OAuthSetupStep client={client} on_back={to_client} /> }.into_any()
+                            }
+                            WizardStep::Access => {
+                                view! {
+                                    <AccessStep
+                                        initial={grants.get_untracked()}
+                                        limit={limit.get_untracked()}
+                                        grants={grants}
+                                        on_back={to_client}
+                                        on_continue={to_details}
+                                    />
+                                }
+                                    .into_any()
+                            }
+                            WizardStep::Details => {
+                                view! {
+                                    <DetailsStep
+                                        step={step}
+                                        grants={grants}
+                                        name={name}
+                                        days={days}
+                                        tailnet={tailnet}
+                                        creating={creating}
+                                        on_back={to_access}
+                                    />
+                                }
+                                    .into_any()
+                            }
+                            WizardStep::Token => {
+                                view! { <TokenStep token={creating.secret} /> }.into_any()
+                            }
+                        }}
+                    </section>
+                </div>
+            }
+                .into_any()
+        }}
+    }
+}
+
+/// Ordered progress indicator for [`NewAgentPage`]; completed steps can be
+/// clicked to jump back before a token is issued.
+#[component]
+fn WizardSteps(
+    /// Current step signal, updated when jumping back to a completed step.
+    step: RwSignal<WizardStep>,
+    /// Disables jumping between steps while a request is in flight.
+    disabled: RwSignal<bool>,
+) -> impl IntoView {
+    view! {
+        <nav aria-label="Setup steps">
+            <ol class="wizard-steps">
+                {move || {
+                    let current = step.get();
+                    let active = current.index();
+                    current
+                        .labels()
+                        .iter()
+                        .enumerate()
+                        .map(|(index, label)| {
+                            let state = match index.cmp(&active) {
+                                std::cmp::Ordering::Less => "done",
+                                std::cmp::Ordering::Equal => "current",
+                                std::cmp::Ordering::Greater => "upcoming",
+                            };
+                            let target = current.jump(index);
+                            let number = index + 1;
+                            view! {
+                                <li
+                                    class="wizard-step"
+                                    data-state={state}
+                                    aria-current={(index == active).then_some("step")}
+                                >
+                                    {match target {
+                                        Some(destination) => {
+                                            view! {
+                                                <button
+                                                    type="button"
+                                                    class="wizard-step-btn"
+                                                    disabled={move || disabled.get()}
+                                                    on:click={move |_| step.set(destination)}
+                                                >
+                                                    <span class="wizard-step-num">{number}</span>
+                                                    <span>{*label}</span>
+                                                </button>
+                                            }
+                                                .into_any()
+                                        }
+                                        None => {
+                                            view! {
+                                                <span class="wizard-step-label">
+                                                    <span class="wizard-step-num">{number}</span>
+                                                    <span>{*label}</span>
+                                                </span>
+                                            }
+                                                .into_any()
+                                        }
+                                    }}
+                                </li>
+                            }
+                        })
+                        .collect_view()
+                }}
+            </ol>
+        </nav>
+    }
+}
+
+/// Step 1: pick where to connect over OAuth, with a secondary option to create
+/// a static token manually.
+#[component]
+fn ChooseClient(
+    /// Called when the user selects an OAuth client preset.
+    on_select: Callback<AgentClient>,
+    /// Called when the user switches to manual token creation.
+    on_manual: Callback<()>,
+) -> impl IntoView {
+    let option = move |client: AgentClient, wide: bool| {
+        view! {
+            <button
+                type="button"
+                class="client-option"
+                class:client-option-wide={wide}
+                on:click={move |_| on_select.run(client)}
+            >
+                <span class="client-option-body">
+                    <strong>{client.label()}</strong>
+                    <span class="muted">{client.summary()}</span>
+                </span>
+                <span class="chevron" aria-hidden="true">
+                    {Icon::ChevronRight.view()}
+                </span>
+            </button>
+        }
+    };
+    view! {
+        <div class="stack">
+            <header class="wizard-head">
+                <h2 tabindex="-1">"Where do you want to connect?"</h2>
+                <p class="hint">
+                    "Pick your client to start OAuth sign-in. You'll choose the agent's access on piqueld's consent page."
+                </p>
+            </header>
+            <div class="client-group">
+                <h3>"Web apps"</h3>
+                <div class="client-grid">
+                    {AgentClient::WEB
+                        .into_iter()
+                        .map(|client| option(client, false))
+                        .collect_view()}
+                </div>
+            </div>
+            <div class="client-group">
+                <h3>"CLI and other clients"</h3>
+                <div class="client-grid">
+                    {AgentClient::OTHER
+                        .into_iter()
+                        .map(|client| option(client, client == AgentClient::SomewhereElse))
+                        .collect_view()}
+                </div>
+            </div>
+            <div class="wizard-fallback">
+                <div>
+                    <strong>"Need a static token instead?"</strong>
+                    <p class="hint">
+                        "For headless environments, CI, or clients that don't support OAuth."
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    class="btn btn-sm"
+                    on:click={move |_| on_manual.run(())}
+                >
+                    "Create a token manually"
+                </button>
+            </div>
+        </div>
+    }
+}
+
+/// Step 2 (OAuth flow): show the copyable URL or CLI command, short setup
+/// steps, and optional link to a web app's connector settings.
+#[component]
+fn OAuthSetupStep(
+    /// Chosen OAuth client preset.
+    client: AgentClient,
+    /// Returns to Step 1.
+    on_back: Callback<()>,
+) -> impl IntoView {
+    let origin = window().location().origin().unwrap_or_default();
+    let system = dashboard_context().signals.system;
+    let public_mcp = Signal::derive(move || system.get().and_then(|status| status.mcp_url));
+    let info = Signal::derive(move || {
+        let endpoint = public_mcp
+            .get()
+            .unwrap_or_else(|| format!("{origin}/api/v1/mcp"));
+        client.connect(&endpoint)
+    });
+    view! {
+        {move || {
+            let info = info.get();
+            view! {
+                <div class="stack">
+                    <header class="wizard-head">
+                        <h2 tabindex="-1">{info.heading}</h2>
+                        <p class="hint">
+                            "No static token needed. When your client signs in, piqueld opens its consent page so you can choose this agent's grants."
+                        </p>
+                    </header>
+                    {(info.needs_public_url && public_mcp.get().is_none())
+                        .then(|| {
+                            Tone::Info.notice(
+                                "Hosted web apps need a public HTTPS endpoint. If your dashboard is only on a tailnet or private network, configure ingress.mcp_hostname in piqueld.toml first.",
+                            )
+                        })}
+                    <div class="stack-sm">
+                        <h3>{info.box_label}</h3>
+                        <pre class="secret-box">{info.snippet.clone()}</pre>
+                        <div class="btn-group">
+                            {copy_button(info.copy_label, info.snippet)}
+                        </div>
+                    </div>
+                    <ol class="wizard-guide">
+                        {info
+                            .steps
+                            .iter()
+                            .map(|instruction| view! { <li>{*instruction}</li> })
+                            .collect_view()}
+                    </ol>
+                    <div class="wizard-actions">
+                        <button type="button" class="btn" on:click={move |_| on_back.run(())}>
+                            {Icon::ArrowLeft.view()}
+                            "Back"
+                        </button>
+                        <div class="btn-group">
+                            {match info.external {
+                                Some(action) => {
+                                    view! {
+                                        <A href="/dashboard/agents" attr:class="btn">
+                                            "Done"
+                                        </A>
+                                        <a
+                                            class="btn btn-primary"
+                                            href={action.url}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                        >
+                                            {action.label}
+                                            {Icon::ExternalLink.view()}
+                                        </a>
+                                    }
+                                        .into_any()
+                                }
+                                None => {
+                                    view! {
+                                        <A href="/dashboard/agents" attr:class="btn btn-primary">
+                                            "Done"
+                                        </A>
+                                    }
+                                        .into_any()
+                                }
+                            }}
+                        </div>
+                    </div>
+                </div>
+            }
+        }}
+    }
+}
+
+/// Manual token step 1: choose the agent's scoped permissions.
+#[component]
+fn AccessStep(
+    /// Starting grants (defaults to read-only, or preserves previous edits).
+    initial: Grants,
+    /// Upper bound from the signed-in account's own grants.
+    limit: Grants,
+    /// Updated as the user edits grants.
+    grants: RwSignal<Grants>,
+    /// Returns to the client picker.
+    on_back: Callback<()>,
+    /// Proceeds to the agent details step.
+    on_continue: Callback<()>,
+) -> impl IntoView {
+    view! {
+        <div class="stack">
+            <header class="wizard-head">
+                <h2 tabindex="-1">"Choose access"</h2>
+                <p class="hint">
+                    "Pick what this token may read or change. Agents never hold admin, secrets:write, apps:exec, or installation-wide permissions other than apps:create and system:read."
+                </p>
+            </header>
+            <GrantEditor initial={initial} value={grants} limit={Some(limit)} agent=true />
+            <div class="wizard-actions">
+                <button type="button" class="btn" on:click={move |_| on_back.run(())}>
+                    {Icon::ArrowLeft.view()}
+                    "Back"
+                </button>
+                <button
+                    type="button"
+                    class="btn btn-primary"
+                    on:click={move |_| on_continue.run(())}
+                >
+                    "Continue"
+                </button>
+            </div>
+        </div>
+    }
+}
+
+/// Manual token step 2: name the agent, set its expiry and optional tailnet
+/// binding, and create the credential.
+#[component]
+fn DetailsStep(
+    /// Wizard step signal, moved to [`WizardStep::Token`] once creation succeeds.
+    step: RwSignal<WizardStep>,
+    /// Grants selected in Step 1.
+    grants: RwSignal<Grants>,
+    /// Agent name input.
+    name: RwSignal<String>,
+    /// Lifetime in days input.
+    days: RwSignal<String>,
+    /// Optional tailnet user or tag input.
+    tailnet: RwSignal<String>,
+    /// Tracks submission busy state, errors, and the created token.
+    creating: Feedback,
+    /// Returns to the access step.
+    on_back: Callback<()>,
+) -> impl IntoView {
+    let submit = move |event: SubmitEvent| {
+        event.prevent_default();
         let form = TokenForm {
             name: name.get_untracked(),
             days: days.get_untracked(),
@@ -185,132 +623,139 @@ fn NewAgent(
         match form.agent_command(grants.get_untracked()) {
             Ok(command) => creating.run(async move {
                 let shown = manage(command).await?;
-                opened.set(false);
+                step.try_set(WizardStep::Token);
                 Ok(shown)
             }),
             Err(problem) => creating.error.set(problem),
         }
     };
     view! {
-        <button
-            type="button"
-            class="btn btn-primary btn-sm"
-            on:click={move |_| {
-                name.set(String::new());
-                days.set(DEFAULT_DAYS.into());
-                tailnet.set(String::new());
-                creating.error.set(String::new());
-                opened.set(true);
-            }}
-        >
-            {Icon::Plus.view()}
-            "New agent"
-        </button>
-        <FormModal
-            title="New agent"
-            opened={opened}
-            busy={creating.busy}
-            error={creating.error_signal()}
-            submit="Create agent"
-            on_submit={Callback::new(create)}
-            wide=true
-        >
-            <p class="hint">
-                "The agent acts with these grants, limited by your access. Agents never hold admin, secrets:write, apps:exec or installation-wide permissions other than apps:create and system:read."
-            </p>
-            {move || {
-                opened
-                    .get()
-                    .then(|| {
-                        let limit = limit.get_untracked();
-                        view! {
-                            <GrantEditor
-                                initial={Preset::ReadOnly.grants(&Scope::All).intersection(&limit)}
-                                value={grants}
-                                limit={Some(limit)}
-                                agent=true
-                            />
-                        }
-                    })
-            }}
-            <div class="form-grid">
-                {text_field("Agent name", name)} <label class="field">
-                    <span>"Expires in days"</span>
-                    <input
-                        type="number"
-                        min="1"
-                        prop:value={days}
-                        on:input={move |e| days.set(event_target_value(&e))}
-                    />
-                </label> {text_field("Tailnet user or tag (optional, e.g. tag:ci)", tailnet)}
+        <form class="stack" on:submit={submit}>
+            <header class="wizard-head">
+                <h2 tabindex="-1">"Agent details"</h2>
+                <p class="hint">
+                    "Name the agent and choose how long its token stays valid."
+                </p>
+            </header>
+            <div class="wizard-summary">
+                <div>
+                    <span class="muted">"Access"</span>
+                    <span>{move || short_summary(&grants.get())}</span>
+                </div>
+                <button
+                    type="button"
+                    class="btn btn-ghost btn-sm"
+                    disabled={move || creating.busy.get()}
+                    on:click={move |_| on_back.run(())}
+                >
+                    "Edit access"
+                </button>
             </div>
-            <p class="hint">
-                "The daemon's auth.max_agent_days setting caps the lifetime, 30 days by default."
-            </p>
-        </FormModal>
+            {creating.error_view()}
+            <fieldset class="stack-sm" disabled={move || creating.busy.get()}>
+                <div class="form-grid">
+                    {text_field("Agent name", name)}
+                    <label class="field">
+                        <span>"Expires in days"</span>
+                        <input
+                            type="number"
+                            min="1"
+                            prop:value={days}
+                            on:input={move |e| days.set(event_target_value(&e))}
+                        />
+                    </label>
+                    {text_field("Tailnet user or tag (optional, e.g. tag:ci)", tailnet)}
+                </div>
+                <p class="hint">
+                    "The daemon's auth.max_agent_days setting caps the lifetime, 30 days by default."
+                </p>
+            </fieldset>
+            <div class="wizard-actions">
+                <button
+                    type="button"
+                    class="btn"
+                    disabled={move || creating.busy.get()}
+                    on:click={move |_| on_back.run(())}
+                >
+                    {Icon::ArrowLeft.view()}
+                    "Back"
+                </button>
+                <button
+                    type="submit"
+                    class="btn btn-primary"
+                    disabled={move || creating.busy.get()}
+                >
+                    "Create agent"
+                </button>
+            </div>
+        </form>
     }
 }
 
-/// Shows a new agent's `token` once, with the command connecting Claude
-/// Code to piqueld's MCP server with it. **Done**, or closing the dialog,
-/// clears `token`.
+/// Manual token step 3: show the one-time token with the MCP endpoint URL and
+/// standard Streamable HTTP JSON configuration.
 #[component]
-fn ConnectAgent(
-    /// The new agent's token; `None` closes the dialog.
+fn TokenStep(
+    /// Created token; cleared when leaving the page.
     token: RwSignal<Option<String>>,
 ) -> impl IntoView {
-    let opened = RwSignal::new(false);
-    Effect::new(move |_| opened.set(token.with(Option::is_some)));
     let origin = window().location().origin().unwrap_or_default();
+    let navigate = use_navigate();
+    let finish = move |_| {
+        token.set(None);
+        navigate("/dashboard/agents", NavigateOptions::default());
+    };
     view! {
-        <Modal
-            title="Connect your agent"
-            opened={opened}
-            on_close={Callback::new(move |()| token.set(None))}
-            wide=true
-        >
-            {move || {
-                token
-                    .get()
-                    .map(|secret| {
-                        let command = McpSetup {
-                            origin: &origin,
-                            token: &secret,
-                        }
-                            .claude_code();
-                        view! {
-                            <div class="stack connect-agent">
-                                {Tone::Warn
-                                    .notice(
-                                        "Copy the token now. It is shown only once: lose it and you need a new agent.",
-                                    )}
-                                <div class="stack-sm">
-                                    <h3>"Token"</h3>
-                                    <pre class="secret-box">{secret.clone()}</pre>
-                                    <div class="btn-group">{copy_button("Copy token", secret)}</div>
-                                </div>
-                                <div class="stack-sm">
-                                    <h3>"Claude Code"</h3>
-                                    <p class="hint">
-                                        "Run this where Claude Code runs, to add piqueld as an MCP server."
-                                    </p>
-                                    <pre class="secret-box">{command.clone()}</pre>
-                                    <div class="btn-group">{copy_button("Copy command", command)}</div>
-                                </div>
-                                <div class="form-actions">
-                                    <button
-                                        type="button"
-                                        class="btn btn-primary"
-                                        on:click={move |_| token.set(None)}
-                                    >
-                                        "Done"
-                                    </button>
-                                </div>
+        {move || {
+            token
+                .get()
+                .map(|secret| {
+                    let setup = McpSetup {
+                        origin: &origin,
+                        token: &secret,
+                    };
+                    let endpoint = setup.endpoint();
+                    let json = setup.generic_json();
+                    view! {
+                        <div class="stack connect-agent">
+                            <header class="wizard-head">
+                                <h2 tabindex="-1">"Agent token created"</h2>
+                                <p class="hint">
+                                    "Send this token in an Authorization Bearer header to the MCP endpoint below."
+                                </p>
+                            </header>
+                            {Tone::Warn
+                                .notice(
+                                    "Copy the token now. It is shown only once: lose it and you need a new agent.",
+                                )}
+                            <div class="stack-sm">
+                                <h3>"Token"</h3>
+                                <pre class="secret-box">{secret.clone()}</pre>
+                                <div class="btn-group">{copy_button("Copy token", secret)}</div>
                             </div>
-                        }
-                    })
-            }}
-        </Modal>
+                            <div class="stack-sm">
+                                <h3>"MCP endpoint URL"</h3>
+                                <pre class="secret-box">{endpoint.clone()}</pre>
+                                <div class="btn-group">{copy_button("Copy URL", endpoint)}</div>
+                            </div>
+                            <div class="stack-sm">
+                                <h3>"MCP client configuration"</h3>
+                                <pre class="secret-box">{json.clone()}</pre>
+                                <div class="btn-group">{copy_button("Copy JSON", json)}</div>
+                            </div>
+                            <div class="wizard-actions wizard-actions-end">
+                                <button
+                                    type="button"
+                                    class="btn btn-primary"
+                                    on:click={finish.clone()}
+                                >
+                                    "Done"
+                                </button>
+                            </div>
+                        </div>
+                    }
+                })
+        }}
     }
 }
 

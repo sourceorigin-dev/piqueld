@@ -19,9 +19,9 @@ test('agents', async ({ page, daemon, cli, passkeys }) => {
   const revoked = await cli.run(['logout'], admin);
   expect(revoked.code, revoked.stderr).toBe(0);
 
-  const dialog = await newAgent(page, 'claude-code', 'developer', ['blog']);
-  await expect(dialog.getByText('apps:write on blog', { exact: true })).toBeVisible();
-  await shoot(page, 'accounts/new-agent');
+  const wizard = await newAgent(page, 'developer', ['blog']);
+  await expect(wizard.getByText('apps:write on blog', { exact: true })).toBeVisible();
+  await shoot(page, 'accounts/new-agent', wizard);
   const claude = await createAgent(page, 'claude-code', 'developer', ['blog']);
   const reviewer = await createAgent(page, 'reviewer', 'read-only');
 

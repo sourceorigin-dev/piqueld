@@ -274,8 +274,166 @@ impl AgentStatus {
     }
 }
 
-/// How an MCP client reaches piqueld as an agent: the daemon's `origin`,
-/// such as `https://piqueld.example.ts.net`, and the agent's token.
+/// An OAuth-capable MCP client preset shown when connecting a new agent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AgentClient {
+    /// Claude on the web (`claude.ai`).
+    ClaudeWeb,
+    /// `ChatGPT` on the web (`chatgpt.com`).
+    ChatGpt,
+    /// Claude Code CLI.
+    ClaudeCode,
+    /// `OpenAI` Codex CLI.
+    Codex,
+    /// Any other OAuth-capable Streamable HTTP MCP client.
+    SomewhereElse,
+}
+
+/// External connector settings link for a hosted web client.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExternalAction {
+    /// Label of the button opening the client's connector settings.
+    pub label: &'static str,
+    /// Destination URL for configuring an MCP connector in the client.
+    pub url: &'static str,
+}
+
+/// What Step 2 displays to connect an [`AgentClient`] over OAuth.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClientConnect {
+    /// Step heading, e.g. `"Connect Claude"` or `"Connect another MCP client"`.
+    pub heading: &'static str,
+    /// Heading above the copyable box (`"MCP endpoint URL"` or `"Run in your terminal"`).
+    pub box_label: &'static str,
+    /// Copyable URL or CLI command(s).
+    pub snippet: String,
+    /// Label of the copy button.
+    pub copy_label: &'static str,
+    /// Ordered steps for completing OAuth sign-in.
+    pub steps: &'static [&'static str],
+    /// Optional external button opening the client's connector settings.
+    pub external: Option<ExternalAction>,
+    /// Whether this client runs in the cloud and requires a public HTTPS endpoint.
+    pub needs_public_url: bool,
+}
+
+impl AgentClient {
+    /// Hosted web clients shown in the top group.
+    pub const WEB: [Self; 2] = [Self::ClaudeWeb, Self::ChatGpt];
+
+    /// Local CLI and generic clients shown in the second group.
+    pub const OTHER: [Self; 3] = [Self::ClaudeCode, Self::Codex, Self::SomewhereElse];
+
+    /// Display name for the client picker.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::ClaudeWeb => "Claude",
+            Self::ChatGpt => "ChatGPT",
+            Self::ClaudeCode => "Claude Code",
+            Self::Codex => "Codex",
+            Self::SomewhereElse => "Somewhere else",
+        }
+    }
+
+    /// One-line description shown under the client name.
+    #[must_use]
+    pub const fn summary(self) -> &'static str {
+        match self {
+            Self::ClaudeWeb => "Connect from claude.ai",
+            Self::ChatGpt => "Connect from chatgpt.com",
+            Self::ClaudeCode => "Add piqueld to Claude Code and sign in",
+            Self::Codex => "Add piqueld to Codex and sign in",
+            Self::SomewhereElse => "Copy the MCP URL for any client that supports OAuth",
+        }
+    }
+
+    /// Whether this client connects from the public internet rather than the user's machine.
+    #[must_use]
+    pub const fn needs_public_url(self) -> bool {
+        matches!(self, Self::ClaudeWeb | Self::ChatGpt)
+    }
+
+    /// Builds the OAuth connection instructions for `self` targeting `endpoint`.
+    #[must_use]
+    pub fn connect(self, endpoint: &str) -> ClientConnect {
+        match self {
+            Self::ClaudeWeb => ClientConnect {
+                heading: "Connect Claude",
+                box_label: "MCP endpoint URL",
+                snippet: endpoint.to_owned(),
+                copy_label: "Copy URL",
+                steps: &[
+                    "Copy the MCP endpoint URL above.",
+                    "Open Connectors in claude.ai and add a custom connector with that URL.",
+                    "Select Connect, then choose the agent's access on piqueld's consent page.",
+                ],
+                external: Some(ExternalAction {
+                    label: "Open claude.ai connectors",
+                    url: "https://claude.ai/settings/connectors",
+                }),
+                needs_public_url: true,
+            },
+            Self::ChatGpt => ClientConnect {
+                heading: "Connect ChatGPT",
+                box_label: "MCP endpoint URL",
+                snippet: endpoint.to_owned(),
+                copy_label: "Copy URL",
+                steps: &[
+                    "Copy the MCP endpoint URL above.",
+                    "In ChatGPT Plugins, select + and choose Add custom MCP server, then paste that URL.",
+                    "Continue with OAuth and choose the agent's access on piqueld's consent page.",
+                ],
+                external: Some(ExternalAction {
+                    label: "Open ChatGPT Plugins",
+                    url: "https://chatgpt.com/plugins",
+                }),
+                needs_public_url: true,
+            },
+            Self::ClaudeCode => ClientConnect {
+                heading: "Connect Claude Code",
+                box_label: "Run in your terminal",
+                snippet: format!("claude mcp add --transport http piqueld {endpoint}"),
+                copy_label: "Copy command",
+                steps: &[
+                    "Run the command above where Claude Code runs.",
+                    "Run /mcp in Claude Code, select piqueld, and start sign-in.",
+                    "Approve the request and choose the agent's access on piqueld's consent page.",
+                ],
+                external: None,
+                needs_public_url: false,
+            },
+            Self::Codex => ClientConnect {
+                heading: "Connect Codex",
+                box_label: "Run in your terminal",
+                snippet: format!("codex mcp add piqueld --url {endpoint}\ncodex mcp login piqueld"),
+                copy_label: "Copy commands",
+                steps: &[
+                    "Run the commands above where Codex runs.",
+                    "Follow the browser prompt and choose the agent's access on piqueld's consent page.",
+                ],
+                external: None,
+                needs_public_url: false,
+            },
+            Self::SomewhereElse => ClientConnect {
+                heading: "Connect another MCP client",
+                box_label: "MCP endpoint URL",
+                snippet: endpoint.to_owned(),
+                copy_label: "Copy URL",
+                steps: &[
+                    "Copy the MCP endpoint URL above.",
+                    "Add it to your MCP client as a Streamable HTTP server.",
+                    "When your client starts OAuth sign-in, choose the agent's access on piqueld's consent page.",
+                ],
+                external: None,
+                needs_public_url: false,
+            },
+        }
+    }
+}
+
+/// How an MCP client reaches piqueld with a static bearer token: the daemon's
+/// `origin`, such as `https://piqueld.example.ts.net`, and the agent's token.
 #[derive(Clone, Copy, Debug)]
 pub struct McpSetup<'a> {
     /// The dashboard's origin, without a trailing slash.
@@ -285,13 +443,28 @@ pub struct McpSetup<'a> {
 }
 
 impl McpSetup<'_> {
-    /// The command adding piqueld's MCP server to Claude Code.
+    /// Full MCP Streamable HTTP endpoint URL for this origin.
     #[must_use]
-    pub fn claude_code(self) -> String {
-        format!(
-            "claude mcp add --transport http piqueld {}/api/v1/mcp --header \"Authorization: Bearer {}\"",
-            self.origin, self.token
-        )
+    pub fn endpoint(self) -> String {
+        format!("{}/api/v1/mcp", self.origin)
+    }
+
+    /// Standard JSON MCP server configuration for Streamable HTTP clients
+    /// authenticating with a static bearer token.
+    #[must_use]
+    pub fn generic_json(self) -> String {
+        let value = serde_json::json!({
+            "mcpServers": {
+                "piqueld": {
+                    "type": "http",
+                    "url": self.endpoint(),
+                    "headers": {
+                        "Authorization": format!("Bearer {}", self.token),
+                    },
+                },
+            },
+        });
+        serde_json::to_string_pretty(&value).unwrap_or_default()
     }
 }
 

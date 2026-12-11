@@ -1853,6 +1853,237 @@
 
     .grant-permissions .checkbox {
         white-space: normal;
+        align-items: baseline;
+    }
+
+    .grant-permissions .checkbox code {
+        white-space: nowrap;
+        flex: none;
+    }
+
+    /* Multi-step agent setup flow (/dashboard/agents/new) */
+    .wizard-shell {
+        max-width: 760px;
+    }
+
+    .wizard-steps {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 18px;
+        list-style: none;
+    }
+
+    .wizard-step {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+    }
+
+    .wizard-step:not(:last-child)::after {
+        content: "";
+        display: block;
+        width: 24px;
+        height: 1px;
+        background: var(--line-strong);
+    }
+
+    .wizard-step[data-state="done"]:not(:last-child)::after {
+        background: var(--accent-strong);
+    }
+
+    .wizard-step-label,
+    .wizard-step-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 2px;
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        font-size: 13px;
+        font-weight: 500;
+    }
+
+    .wizard-step-btn {
+        cursor: pointer;
+        color: var(--ink-soft);
+    }
+
+    .wizard-step-btn:hover {
+        color: var(--ink);
+    }
+
+    .wizard-step[data-state="current"] .wizard-step-label {
+        color: var(--ink);
+        font-weight: 600;
+    }
+
+    .wizard-step-num {
+        display: inline-grid;
+        place-items: center;
+        width: 22px;
+        height: 22px;
+        border: 1px solid var(--line-strong);
+        border-radius: 999px;
+        background: var(--surface-muted);
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 600;
+    }
+
+    .wizard-step[data-state="current"] .wizard-step-num {
+        border-color: var(--accent-strong);
+        background: var(--accent-bg);
+        color: var(--accent);
+    }
+
+    .wizard-step[data-state="done"] .wizard-step-num {
+        border-color: var(--accent-strong);
+        background: var(--accent-strong);
+        color: #fff;
+    }
+
+    .wizard-card {
+        padding: 22px;
+    }
+
+    .wizard-step-btn:disabled {
+        opacity: .5;
+        cursor: not-allowed;
+    }
+
+    .wizard-head {
+        display: grid;
+        gap: 4px;
+    }
+
+    .wizard-head h2:focus:not(:focus-visible) {
+        outline: none;
+    }
+
+    .client-group {
+        display: grid;
+        gap: 8px;
+    }
+
+    .client-group h3 {
+        color: var(--ink-soft);
+        font-size: 12.5px;
+        font-weight: 600;
+    }
+
+    .client-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .client-option {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        width: 100%;
+        padding: 14px 16px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--surface-muted);
+        color: var(--ink);
+        text-align: left;
+        cursor: pointer;
+        transition: border-color .12s, background .12s;
+    }
+
+    .client-option:hover {
+        border-color: var(--accent-strong);
+        background: var(--surface-hover);
+    }
+
+    .client-option-wide {
+        grid-column: 1 / -1;
+    }
+
+    .client-option-body {
+        display: grid;
+        gap: 3px;
+        min-width: 0;
+    }
+
+    .client-option-body strong {
+        font-size: 14px;
+        font-weight: 600;
+    }
+
+    .client-option-body .muted {
+        font-size: 12.5px;
+        line-height: 1.4;
+    }
+
+    .wizard-guide {
+        display: grid;
+        gap: 8px;
+        padding-left: 20px;
+        list-style: decimal;
+        color: var(--ink-soft);
+        font-size: 13.5px;
+    }
+
+    .wizard-summary {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px 24px;
+        padding: 12px 14px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-sm);
+        background: var(--surface-muted);
+        font-size: 13px;
+    }
+
+    .wizard-summary > div {
+        display: grid;
+        gap: 2px;
+    }
+
+    .wizard-summary > .btn {
+        margin-left: auto;
+    }
+
+    .wizard-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding-top: 14px;
+        border-top: 1px solid var(--line);
+    }
+
+    .wizard-actions-end {
+        justify-content: flex-end;
+    }
+
+    .wizard-fallback {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px 16px;
+        padding-top: 16px;
+        border-top: 1px solid var(--line);
+    }
+
+    .wizard-fallback strong {
+        display: block;
+        font-size: 13.5px;
+        font-weight: 600;
+    }
+
+    @media (max-width: 640px) {
+        .client-grid {
+            grid-template-columns: 1fr;
+        }
     }
 
     /* Operation timelines. Bars grow between the clock's one-second ticks

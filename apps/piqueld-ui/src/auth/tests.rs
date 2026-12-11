@@ -255,3 +255,55 @@ fn an_expired_agent_reads_as_expired_even_while_paused() {
         AgentStatus::Expired
     );
 }
+
+#[test]
+fn agent_client_presets_produce_expected_setup_snippets() {
+    let endpoint = "https://mcp.piqueld.example/api/v1/mcp";
+    let claude_web = AgentClient::ClaudeWeb.connect(endpoint);
+    assert_eq!(claude_web.snippet, endpoint);
+    assert!(claude_web.needs_public_url);
+    assert_eq!(
+        claude_web.external.map(|action| action.url),
+        Some("https://claude.ai/settings/connectors")
+    );
+
+    let chatgpt = AgentClient::ChatGpt.connect(endpoint);
+    assert_eq!(chatgpt.snippet, endpoint);
+    assert!(chatgpt.needs_public_url);
+    assert_eq!(
+        chatgpt.external.map(|action| action.url),
+        Some("https://chatgpt.com/plugins")
+    );
+
+    let claude_code = AgentClient::ClaudeCode.connect(endpoint);
+    assert_eq!(
+        claude_code.snippet,
+        "claude mcp add --transport http piqueld https://mcp.piqueld.example/api/v1/mcp"
+    );
+    assert!(!claude_code.needs_public_url);
+
+    let codex = AgentClient::Codex.connect(endpoint);
+    assert_eq!(
+        codex.snippet,
+        "codex mcp add piqueld --url https://mcp.piqueld.example/api/v1/mcp\ncodex mcp login piqueld"
+    );
+
+    let other = AgentClient::SomewhereElse.connect(endpoint);
+    assert_eq!(other.snippet, endpoint);
+    assert!(other.external.is_none());
+
+    let setup = McpSetup {
+        origin: "https://piqueld.example",
+        token: "pqd_secret",
+    };
+    let parsed: serde_json::Value =
+        serde_json::from_str(&setup.generic_json()).expect("valid JSON config");
+    assert_eq!(
+        parsed["mcpServers"]["piqueld"]["url"],
+        "https://piqueld.example/api/v1/mcp"
+    );
+    assert_eq!(
+        parsed["mcpServers"]["piqueld"]["headers"]["Authorization"],
+        "Bearer pqd_secret"
+    );
+}

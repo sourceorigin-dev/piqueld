@@ -57,26 +57,23 @@ page lists every account's agents, and the tag on each row names its owner.
 ### In the dashboard
 
 1. On the **Agents** page, select **New agent**.
-2. Choose what the agent may do: pick a **Preset**, then adjust the
-   permissions and applications, as when you
-   [give an account access](permissions.md#give-an-account-access). The form
-   only offers the permissions and presets agents may hold, and a preset
-   leaves out its permissions agents can't hold. **Effective access** shows
-   the grants the agent gets, within your own access.
-3. Enter an **Agent name**, such as the tool it runs in.
-4. Keep **Expires in days** at 30, or choose fewer days.
-5. To accept the agent's token only from a tailnet user's devices or tagged
-   devices, enter the user or tag in **Tailnet user or tag**.
-6. Select **Create agent**. If you signed in more than 2 minutes ago, the
-   dashboard first asks you to
-   [confirm with your passkey](accounts.md#confirm-with-your-passkey).
+2. Pick your client (**Claude**, **ChatGPT**, **Claude Code**, **Codex**, or
+   **Somewhere else**). Each option shows the MCP endpoint URL or CLI command
+   to start OAuth sign-in, and web apps include a direct link to their
+   connector settings. When your client connects, piqueld opens its consent
+   page so you can choose the agent's access with your passkey.
+3. For headless environments, CI, or clients that don't support OAuth, select
+   **Create a token manually** at the bottom of the client picker:
+   - **Access**: pick a **Preset**, then adjust permissions and applications.
+     Only permissions agents may hold are offered, and **Effective access**
+     shows the grants within your own access. Select **Continue**.
+   - **Details**: enter an **Agent name**, keep **Expires in days** at 30 (or
+     choose fewer days), optionally set a **Tailnet user or tag**, and select
+     **Create agent** (confirming with your passkey if needed).
+   - **Token**: copy the one-time token, MCP endpoint URL, or JSON snippet,
+     then select **Done**.
 
-![The New agent dialog: the developer preset on blog, which agents hold without apps:exec and secrets:write](../../images/accounts/new-agent.png)
-
-The **Connect your agent** dialog then shows the agent's token, and the
-command that [connects Claude Code](#connect-claude-code-to-piqueld) with it,
-each with a **Copy** button. Copy the token now: it isn't shown again. Select
-**Done** to close the dialog and clear the token from the page.
+![The New agent access step: the developer preset on blog, which agents hold without apps:exec and secrets:write](../../images/accounts/new-agent.png)
 
 ### With piquelctl
 
@@ -109,8 +106,9 @@ lists all its options.
 ## Connect Claude Code to piqueld
 
 piqueld serves an MCP endpoint at `/api/v1/mcp` on the dashboard's address.
-Run the command the **Connect your agent** dialog showed, or `agent create`
-printed, on the machine where you use Claude Code:
+Run the command **New agent** showed (for OAuth sign-in), or the bearer-token
+command `piquelctl agent create` printed, on the machine where you use Claude
+Code:
 
 ```console
 claude mcp add --transport http piqueld https://piqueld.<tailnet>.ts.net/api/v1/mcp --header "Authorization: Bearer pqd_7Hc2…"

@@ -420,6 +420,7 @@ fn App() -> impl IntoView {
                     <Route path={path!("accounts/:id")} view={auth::AccountPage} />
                     <Route path={path!("oauth/authorize")} view={auth::OAuthConsentPage} />
                     <Route path={path!("agents")} view={agents::AgentsPage} />
+                    <Route path={path!("agents/new")} view={agents::NewAgentPage} />
                     <Route path={path!("agents/:id")} view={agents::AgentPage} />
                     <Route path={path!("builds")} view={builds::BuildsPage} />
                     <Route path={path!("events")} view={observability::HistoryPage} />

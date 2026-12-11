@@ -617,24 +617,28 @@ export async function agent(page: Page, name: string, tab: 'Access' | 'Activity'
   await expect(loaded).toBeVisible();
 }
 
-/** The "New agent" dialog, opened from the Agents page, with `preset` on
- * `applications` chosen and the agent name `name` filled in. */
-export async function newAgent(page: Page, name: string, preset: string, applications: string[] = []): Promise<Locator> {
+/** The "New agent" manual token flow on its Access step, with `preset` on
+ * `applications` chosen. */
+export async function newAgent(page: Page, preset: string, applications: string[] = []): Promise<Locator> {
   await page.goto('/dashboard/agents');
-  await page.getByRole('button', { name: 'New agent', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'New agent' });
-  await chooseGrants(dialog, preset, applications);
-  await dialog.getByLabel('Agent name', { exact: true }).fill(name);
-  return dialog;
+  await page.getByRole('link', { name: 'New agent', exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard\/agents\/new$/);
+  await page.getByRole('button', { name: 'Create a token manually', exact: true }).click();
+  const wizard = page.locator('.wizard-card');
+  await chooseGrants(wizard, preset, applications);
+  return wizard;
 }
 
-/** Creates agent `name` as docs/user/accounts/agents.md does, and returns
- * the token its "Connect your agent" dialog shows once. */
+/** Creates agent `name` through the manual token flow and returns the token
+ * shown once on its final step. */
 export async function createAgent(page: Page, name: string, preset: string, applications: string[] = []): Promise<string> {
-  await (await newAgent(page, name, preset, applications)).getByRole('button', { name: 'Create agent', exact: true }).click();
-  const connect = page.getByRole('dialog', { name: 'Connect your agent' });
-  const token = (await connect.locator('.secret-box').first().innerText()).trim();
-  await connect.getByRole('button', { name: 'Done', exact: true }).click();
-  await expect(connect).toBeHidden();
+  const wizard = await newAgent(page, preset, applications);
+  await wizard.getByRole('button', { name: 'Continue', exact: true }).click();
+  await wizard.getByLabel('Agent name', { exact: true }).fill(name);
+  await wizard.getByRole('button', { name: 'Create agent', exact: true }).click();
+  await expect(wizard.getByRole('heading', { name: 'Agent token created' })).toBeVisible();
+  const token = (await wizard.locator('.secret-box').first().innerText()).trim();
+  await wizard.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard\/agents$/);
   return token;
 }
