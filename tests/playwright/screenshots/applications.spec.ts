@@ -249,3 +249,25 @@ test('restoring a deployment', async ({ page, daemon, cli, passkeys }) => {
   await rollback.getByLabel('When a rollout fails').selectOption('automatic');
   await shoot(page, 'applications/rollback', rollback, rollback);
 });
+
+// docs/user/applications/github.md: the GitHub card before and after the app
+// is connected. GitHub can't create an app for the test daemon, so the card
+// is shown connected to the app the guide names.
+test('connecting GitHub', async ({ page, account }) => {
+  void account;
+  // The host's settings, on the same page, name this run's directories and
+  // port, never the same: leave them out.
+  await rewrite(page, '/api/v1/system/configuration', data => { data.groups = {}; });
+  await page.goto('/dashboard/settings');
+  const github = card(page, 'GitHub');
+  await expect(github.getByRole('button', { name: 'Create GitHub App' })).toBeVisible();
+  await shoot(page, 'applications/github-create', github, github);
+
+  const connectedAt = Date.now() - 3 * 60_000;
+  await rewrite(page, '/api/v1/github', data => {
+    data.app = { id: 1048576, slug: 'piqueld-a1b2c3d4', name: 'piqueld-a1b2c3d4', owner: 'example', organization: true, webhook: true, connected_at_ms: connectedAt };
+  });
+  await page.reload();
+  await expect(github.getByRole('link', { name: 'Choose repositories' })).toBeVisible();
+  await shoot(page, 'applications/github-connected', github, github);
+});

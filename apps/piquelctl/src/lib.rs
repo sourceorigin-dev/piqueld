@@ -13,6 +13,7 @@ mod editing;
 mod environments;
 mod error;
 mod exec;
+mod github;
 mod notifications;
 mod output;
 mod previews;
@@ -99,6 +100,7 @@ pub async fn run() -> ExitCode {
             | cli::Command::Profiles
             | cli::Command::Completions { .. }
             | cli::Command::Secrets { .. }
+            | cli::Command::Github { .. }
             | cli::Command::Notification { .. }
             | cli::Command::Volume { .. }
             | cli::Command::Status

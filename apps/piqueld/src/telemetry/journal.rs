@@ -141,7 +141,8 @@ impl Journal {
             | EventKind::CredentialNewAddress
             | EventKind::SecretKeyRecovered
             | EventKind::NotificationDestinationChanged
-            | EventKind::DnsProviderChanged => return None,
+            | EventKind::DnsProviderChanged
+            | EventKind::GithubAppChanged => return None,
         })
     }
 

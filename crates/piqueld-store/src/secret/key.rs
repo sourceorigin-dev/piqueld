@@ -69,13 +69,38 @@ impl Store {
         })
     }
 
+    /// Checks without side effects, as [`Self::secret_key_check`] does, that a
+    /// secret write would find a usable master key.
+    ///
+    /// # Errors
+    /// [`StoreError::Secret`] with the key's failure, such as
+    /// [`KeyFailure::Missing`], or a storage error.
+    pub async fn require_secret_key(&self) -> Result<(), StoreError> {
+        let key = match std::fs::symlink_metadata(&self.secret_key_path) {
+            Ok(_) => Some(self.secret_key_path.as_path()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(source) => {
+                return Err(StoreError::secret(SecretError::Io {
+                    action: "inspect the secret key",
+                    source,
+                }));
+            }
+        };
+        let mut tx = self.snapshot().await?;
+        Self::key_binding_on(&mut tx, key)
+            .await?
+            .map(|_| ())
+            .map_err(StoreError::secret)
+    }
+
     /// [`Self::secret_key_check`]'s verdict, short of database errors.
     async fn inspect_secret_key(&self) -> Result<SystemCheck, StoreError> {
         let check =
             |status, message: String| SystemCheck::new(SystemCheckId::SecretKey, status, message);
         let path = self.secret_key_path.display();
-        let key = match self.secret_key_path.try_exists() {
-            Ok(present) => present.then_some(self.secret_key_path.as_path()),
+        let key = match std::fs::symlink_metadata(&self.secret_key_path) {
+            Ok(_) => Some(self.secret_key_path.as_path()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
             Err(error) => {
                 return Ok(check(
                     CheckStatus::Fail,
@@ -268,9 +293,55 @@ impl Store {
             probed = Ciphertext::Undecryptable;
         }
         drop(rows);
-        match Self::probe_dns_providers_on(tx, cipher).await? {
-            Ciphertext::None => Ok(probed),
-            other => Ok(other),
+        for extra in [
+            Self::probe_dns_providers_on(tx, cipher).await?,
+            Self::probe_github_app_on(tx, cipher).await?,
+        ] {
+            match extra {
+                Ciphertext::Decrypts => return Ok(Ciphertext::Decrypts),
+                Ciphertext::Undecryptable => probed = Ciphertext::Undecryptable,
+                Ciphertext::None => {}
+            }
+        }
+        Ok(probed)
+    }
+
+    /// Probes `github_app` when the table exists, so pre-migration backups
+    /// and older snapshots that predate migration 0016 still verify their key.
+    async fn probe_github_app_on(
+        tx: &mut SqliteConnection,
+        cipher: Option<&SecretCipher>,
+    ) -> Result<Ciphertext, StoreError> {
+        let exists = sqlx::query_scalar!(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='github_app')"
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
+        if exists == 0 {
+            return Ok(Ciphertext::None);
+        }
+        let Some(row) = sqlx::query!("SELECT key_nonce,key_ciphertext FROM github_app")
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(StoreError::database)?
+        else {
+            return Ok(Ciphertext::None);
+        };
+        let Some(cipher) = cipher else {
+            return Ok(Ciphertext::Undecryptable);
+        };
+        let envelope = Envelope {
+            nonce: row.key_nonce,
+            ciphertext: row.key_ciphertext,
+        };
+        if cipher
+            .decrypt(SecretOwner::GithubApp, "private_key", 1, &envelope)
+            .is_ok()
+        {
+            Ok(Ciphertext::Decrypts)
+        } else {
+            Ok(Ciphertext::Undecryptable)
         }
     }
 
@@ -317,16 +388,15 @@ impl Store {
         Ok(probed)
     }
 
-    /// Recovers from a lost master key: discards every stored secret value and webhook
-    /// secret, deletes the notification destinations, cancelling their pending
-    /// deliveries, deletes the DNS provider accounts, and moves the old key aside for the next value write to replace. The
-    /// key is lost when missing or the wrong length ([`KeyFailure::lost`]) while
-    /// something is encrypted, or when it decrypts nothing stored. The author needs
-    /// `system:operate` and a recent passkey sign-in ([`crate::Actor::require_fresh`]).
+    /// Recovers from a lost master key: discards stored secrets, webhook secrets,
+    /// notification destinations (cancelling pending deliveries), stored DNS providers
+    /// and the GitHub App, moving the old key aside. Needs `system:operate` and a
+    /// recent passkey sign-in ([`crate::Actor::require_fresh`]).
+    ///
     /// # Errors
     /// [`SecretFailure::KeyUsable`] for a usable key, [`KeyFailure::VerifierCorrupt`]
-    /// for a broken verifier, a key that fails to load though not lost, a permission or
-    /// freshness refusal, or storage errors.
+    /// for a broken verifier, a non-lost key load error, permission/freshness refusal,
+    /// or storage errors.
     pub async fn recover_secret_key(
         &self,
         author: impl Into<crate::Author<'_>>,
@@ -431,13 +501,18 @@ impl Store {
             .await
             .map_err(StoreError::database)?
             .rows_affected();
+        let github_apps = sqlx::query!("DELETE FROM github_app")
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::database)?
+            .rows_affected();
         sqlx::query!("DELETE FROM secret_key_verification")
             .execute(&mut *tx)
             .await
             .map_err(StoreError::database)?;
         let discarded = usage.versions + stored.versions;
         let counts = format!(
-            "{discarded} values across {} environments and {} applications, {webhooks} webhook secrets, {destinations} notification destinations, and {dns_providers} DNS provider accounts",
+            "{discarded} values across {} environments and {} applications, {webhooks} webhook secrets, {destinations} notification destinations, {dns_providers} DNS provider accounts, and {github_apps} GitHub Apps",
             usage.environments, stored.applications
         );
         let message = format!("Recovered the secret master key; discarded {counts}");
@@ -458,6 +533,7 @@ impl Store {
             discarded_versions: discarded,
             deleted_destinations: destinations,
             deleted_dns_providers: i64::try_from(dns_providers).map_err(StoreError::corrupt)?,
+            disconnected_github_app: github_apps > 0,
         })
     }
 }

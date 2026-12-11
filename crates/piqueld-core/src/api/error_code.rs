@@ -262,6 +262,16 @@ string_enum! {
         /// can't change it.
         IntegrationPinned => "integration_pinned",
 
+        /// 409: a GitHub App is already connected; disconnect it first.
+        GithubAppConnected => "github_app_connected",
+        /// 400: the GitHub App connection wasn't started by this daemon, has
+        /// expired or already finished, or its code is malformed.
+        GithubFlowUnknown => "github_flow_unknown",
+        /// 500: the daemon couldn't start connecting the GitHub App.
+        GithubStartFailed => "github_start_failed",
+        /// 502: GitHub couldn't be reached, or refused the request.
+        GithubUnavailable => "github_unavailable",
+
         /// 503: the effective host configuration is unavailable.
         ConfigurationUnavailable => "configuration_unavailable",
         /// 503: too many requests like this one are running.

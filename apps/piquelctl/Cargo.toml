@@ -18,6 +18,9 @@ include = ["/src", "/LICENSE"]
 
 [dependencies]
 anstream.workspace = true
+# The loopback page `github connect` sends a browser to GitHub from, and
+# GitHub returns it to.
+axum.workspace = true
 tempfile.workspace = true
 indicatif.workspace = true
 parking_lot.workspace = true

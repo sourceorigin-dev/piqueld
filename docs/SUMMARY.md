@@ -18,6 +18,7 @@
   - [Running jobs before a rollout](user/applications/jobs.md)
   - [Connecting applications](user/applications/links.md)
   - [Running commands in a container](user/applications/commands.md)
+  - [Connecting GitHub](user/applications/github.md)
   - [Building images from Git](user/applications/git-builds.md)
     - [Building on another machine](user/applications/build-machine.md)
   - [Deploying on push](user/applications/deploy-on-push.md)

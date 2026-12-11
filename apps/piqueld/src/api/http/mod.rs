@@ -37,6 +37,7 @@ mod error;
 mod events;
 mod exec;
 mod extract;
+mod github;
 mod lease;
 mod live;
 mod logs;
@@ -319,6 +320,9 @@ pub(crate) fn documented_router() -> OpenApiRouter<ApiState> {
         .routes(granted!(Global(SystemOperate) => system::apply_update))
         .routes(granted!(Global(SystemOperate) => system::rollback_update))
         .routes(granted!(Global(SystemOperate) => system::restore_backup))
+        .routes(authenticated!(github::status))
+        .routes(granted!(Global(SettingsManage) => github::start))
+        .routes(granted!(Global(SettingsManage) => github::connect, github::disconnect))
         .routes(authenticated!(openapi::openapi))
         .routes(authenticated!(applications::list))
         .routes(authenticated!(applications::apply))

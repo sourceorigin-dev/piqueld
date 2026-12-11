@@ -5,7 +5,7 @@ use super::*;
 /// Write routes that change no persistent state, such as a plan, a test
 /// send or an in-memory sign-in step, so they are recorded in the
 /// background.
-const BACKGROUND: [(&str, &str); 16] = [
+const BACKGROUND: [(&str, &str); 17] = [
     ("POST", "/api/v1/applications/plan"),
     ("POST", "/api/v1/environments/{id}/promote/plan"),
     ("POST", "/api/v1/auth/device/start"),
@@ -16,6 +16,7 @@ const BACKGROUND: [(&str, &str); 16] = [
     ("POST", "/api/v1/auth/register/start"),
     ("POST", "/api/v1/auth/reauthenticate/start"),
     ("POST", "/api/v1/notifications/destinations/{name}/test"),
+    ("POST", "/api/v1/github/app/form"),
     ("POST", "/api/v1/system/builder/check"),
     ("POST", "/api/v1/system/dns/refresh"),
     ("POST", "/api/v1/system/updates/check"),
@@ -26,8 +27,9 @@ const BACKGROUND: [(&str, &str); 16] = [
 
 /// Write routes outside the typed application edits whose changes append
 /// their record in the transaction committing them: acceptance, secrets,
-/// notifications, daemon settings, volumes, webhooks, accounts and sign-ins.
-const COMMITTED: [(&str, &str); 47] = [
+/// notifications, daemon settings, DNS providers, the GitHub App, volumes,
+/// webhooks, accounts and sign-ins.
+const COMMITTED: [(&str, &str); 49] = [
     ("POST", "/api/v1/applications"),
     ("POST", "/api/v1/applications/apply"),
     ("DELETE", "/api/v1/applications/{id}"),
@@ -63,6 +65,8 @@ const COMMITTED: [(&str, &str); 47] = [
     ("POST", "/api/v1/notifications/deliveries/{id}/retry"),
     ("PUT", "/api/v1/notifications/destinations/{name}"),
     ("DELETE", "/api/v1/notifications/destinations/{name}"),
+    ("POST", "/api/v1/github/app"),
+    ("DELETE", "/api/v1/github/app"),
     ("POST", "/api/v1/system/secrets/recover-key"),
     ("PUT", "/api/v1/system/dns/providers/{name}"),
     ("DELETE", "/api/v1/system/dns/providers/{name}"),

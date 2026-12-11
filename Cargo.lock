@@ -2643,6 +2643,7 @@ name = "piquelctl"
 version = "0.1.0"
 dependencies = [
  "anstream",
+ "axum",
  "clap",
  "clap_complete",
  "futures-util",

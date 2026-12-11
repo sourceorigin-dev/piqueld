@@ -540,9 +540,10 @@ async fn dns_providers_are_listed_by_their_managers_and_readers() {
     let manager = seed_account(&database, "manager", &[("settings:manage", None)]).await;
     let reader = seed_account(&database, "reader", &[("system:read", None)]).await;
     let notifier = seed_account(&database, "notifier", &[("notifications:manage", None)]).await;
-    let list = "/api/v1/system/dns/providers";
-    for (token, status) in [(&manager, 200), (&reader, 200), (&notifier, 403)] {
-        assert_eq!(f.router.status(token, "GET", list).await, status);
+    for path in ["/api/v1/system/dns/providers", "/api/v1/github"] {
+        for (token, status) in [(&manager, 200), (&reader, 200), (&notifier, 403)] {
+            assert_eq!(f.router.status(token, "GET", path).await, status, "{path}");
+        }
     }
 }
 

@@ -88,6 +88,8 @@ pub(crate) enum SecretOwner<'a> {
     NotificationDestination(&'a str),
     /// A DNS provider account's credentials, by account ID.
     DnsProvider(&'a str),
+    /// The GitHub App's private key and webhook secret.
+    GithubApp,
 }
 
 impl<'a> SecretOwner<'a> {
@@ -100,6 +102,7 @@ impl<'a> SecretOwner<'a> {
             Self::Webhook(id) => ("piqueld-webhook-secret-v1", id.as_str()),
             Self::NotificationDestination(id) => ("piqueld-notification-destination-v1", id),
             Self::DnsProvider(id) => ("piqueld-dns-provider-v1", id),
+            Self::GithubApp => ("piqueld-github-app-v1", "github"),
         }
     }
 }

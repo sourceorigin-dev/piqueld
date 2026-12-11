@@ -422,23 +422,7 @@ impl Cli {
             ))?;
         }
         if open {
-            let opener = if cfg!(target_os = "macos") {
-                "open"
-            } else {
-                "xdg-open"
-            };
-            std::process::Command::new(opener)
-                .arg(&setup.url)
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .spawn()
-                .map_err(|error| {
-                    CliError::new(
-                        ErrorKind::General,
-                        format!("could not open a browser with {opener}: {error}"),
-                    )
-                })?;
+            crate::support::open_in_browser(&setup.url)?;
         }
         Ok(())
     }

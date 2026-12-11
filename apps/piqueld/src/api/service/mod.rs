@@ -4,6 +4,7 @@ mod admission;
 mod checks;
 mod dns;
 mod exec;
+mod github;
 mod history;
 mod live_logs;
 mod notification_message;
@@ -66,6 +67,9 @@ pub enum ApplicationError {
     /// Persistence failed.
     #[error(transparent)]
     Store(#[from] StoreError),
+    /// Connecting the GitHub App failed.
+    #[error(transparent)]
+    Github(#[from] crate::github::GithubError),
     /// The runtime plan contains a known conflict.
     #[error("runtime plan contains blocking conflicts")]
     PlanBlocked(Vec<piqueld_core::PlanDiagnostic>),
@@ -181,6 +185,8 @@ pub struct ApplicationService {
     public_url: String,
     /// Checks for newer builds on the release channel.
     updates: Arc<updates::Updates>,
+    /// Talks to GitHub as the daemon's GitHub App.
+    github: Arc<crate::github::Github>,
 }
 
 /// Effective host settings, as attached by
@@ -253,6 +259,7 @@ impl ApplicationService {
                 .map_err(StartupError::NotificationClient)?,
             public_url: String::new(),
             updates: Arc::new(updates::Updates::new().map_err(StartupError::UpdateClient)?),
+            github: Arc::new(crate::github::Github::new().map_err(StartupError::GithubClient)?),
         })
     }
 

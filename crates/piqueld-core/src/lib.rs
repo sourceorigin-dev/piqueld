@@ -17,6 +17,7 @@ mod environment;
 mod error_chain;
 pub mod event;
 pub mod exec;
+pub mod github;
 mod identity;
 mod images;
 pub mod json_schema;

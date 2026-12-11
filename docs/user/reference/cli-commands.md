@@ -74,6 +74,7 @@ Commands:
 - [`piquelctl profiles`](#piquelctl-profiles): List your connection profiles and their endpoints.
 - [`piquelctl completions`](#piquelctl-completions): Print the completion script of a shell.
 - [`piquelctl secrets`](#piquelctl-secrets): Manage the daemon's encryption key for secrets.
+- [`piquelctl github`](#piquelctl-github): Show or disconnect the GitHub App piqueld reads repositories and receives pushes through.
 - [`piquelctl notification`](#piquelctl-notification): Manage notification destinations and their deliveries.
 - [`piquelctl status`](#piquelctl-status): Show whether the daemon responds, its version, and the health of its subsystems.
 - [`piquelctl resources`](#piquelctl-resources): Show the daemon process's resource usage, storage, retained history, and queues, measured at most every 5 seconds (requires system:read).
@@ -655,10 +656,63 @@ Commands:
 
 Recover from a lost secret key by discarding every value it encrypted.
 
-Use it only when the daemon's `secrets.key` is lost and you have no backup. It discards the stored and generated secret values of ALL applications and environments, the repository webhook secrets, and every notification destination. Afterwards, set the secrets and destinations again and deploy. Needs `system:operate`; a passkey sign-in older than 2 minutes asks you to confirm in a browser first.
+Use it only when the daemon's `secrets.key` is lost and you have no backup. It discards the stored and generated secret values of ALL applications and environments, the repository webhook secrets, and every notification destination, and disconnects the GitHub App. Afterwards, set the secrets and destinations again, connect a GitHub App again, and deploy. Needs `system:operate`; a passkey sign-in older than 2 minutes asks you to confirm in a browser first.
 
 ```text
 piquelctl secrets recover-key [OPTIONS]
+```
+
+Options:
+
+- `-y, --yes`: Skip the confirmation prompt.
+
+## `piquelctl github`
+
+Show or disconnect the GitHub App piqueld reads repositories and receives pushes through.
+
+```text
+piquelctl github [OPTIONS] <COMMAND>
+```
+
+Commands:
+
+- [`piquelctl github show`](#piquelctl-github-show): Show the connected GitHub App, and where to install it on repositories.
+- [`piquelctl github connect`](#piquelctl-github-connect): Create a GitHub App for piqueld on GitHub, and connect it.
+- [`piquelctl github disconnect`](#piquelctl-github-disconnect): Disconnect the GitHub App, deleting its credentials.
+
+## `piquelctl github show`
+
+Show the connected GitHub App, and where to install it on repositories.
+
+Needs `system:read`.
+
+```text
+piquelctl github show [OPTIONS]
+```
+
+## `piquelctl github connect`
+
+Create a GitHub App for piqueld on GitHub, and connect it.
+
+GitHub creates the app in a browser on this machine: piquelctl opens a page on a `127.0.0.1` port that continues to GitHub, and GitHub sends the browser back there once the app exists. Then install the app on repositories at the address it prints. Run it where a browser can open `127.0.0.1`; elsewhere, connect on the dashboard's Settings page. Needs `settings:manage`.
+
+```text
+piquelctl github connect [OPTIONS]
+```
+
+Options:
+
+- `--organization <ORGANIZATION>`: The organization to create the app in, such as `example`. By default, the account signed in to GitHub in the browser owns it.
+- `--no-open`: Print the page's address without opening a browser.
+
+## `piquelctl github disconnect`
+
+Disconnect the GitHub App, deleting its credentials.
+
+piqueld stops reading private repositories through it, and stops receiving its pushes. The app stays on GitHub: delete it on its settings page there. Needs `settings:manage`.
+
+```text
+piquelctl github disconnect [OPTIONS]
 ```
 
 Options:

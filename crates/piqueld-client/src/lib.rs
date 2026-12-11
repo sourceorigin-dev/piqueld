@@ -33,6 +33,8 @@ pub mod auth;
 pub mod environments;
 /// One-off commands in running service tasks.
 pub mod exec;
+/// The GitHub App piqueld reads repositories and receives pushes through.
+pub mod github;
 /// Durable history and observability controls.
 pub mod observability;
 /// Generated OpenAPI document retrieval.

@@ -20,11 +20,12 @@ pub type EmbeddedBundle = [EmbeddedFile];
 ///
 /// The shell loads only same-origin script files and has no inline scripts,
 /// so the policy is constant. Compiling the dashboard's WebAssembly needs
-/// `'wasm-unsafe-eval'`; everything else stays same-origin.
+/// `'wasm-unsafe-eval'`, and creating the GitHub App posts a form to
+/// GitHub; everything else stays same-origin.
 const DASHBOARD_CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; \
      style-src 'self'; img-src 'self' data:; font-src 'self'; \
      connect-src 'self'; object-src 'none'; base-uri 'none'; \
-     form-action 'none'; frame-ancestors 'none'";
+     form-action https://github.com; frame-ancestors 'none'";
 
 /// Hardening headers added to dashboard responses by `security_headers`.
 const SECURITY_HEADERS: [(&str, &str); 3] = [
