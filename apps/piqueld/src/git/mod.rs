@@ -372,15 +372,12 @@ impl Checkouts {
 
     /// What Git commands reaching `url` authenticate with (see
     /// [`Github::access`](crate::github::Github::access)).
-    ///
-    /// # Errors
-    /// Returns the GitHub App's failure to authenticate.
-    pub(crate) async fn access(&self, url: &str) -> Result<GitAccess, GitError> {
+    pub(crate) async fn access(&self, url: &str) -> GitAccess {
         let Some(github) = &self.github else {
-            return Ok(GitAccess::default());
+            return GitAccess::default();
         };
         let access: futures_util::future::BoxFuture<'_, _> = Box::pin(github.access(url));
-        Ok(access.await?)
+        access.await
     }
 
     /// Lists every branch of `url` with its head commit, within
@@ -389,7 +386,7 @@ impl Checkouts {
     /// when the repository answered.
     pub(crate) async fn heads(&self, url: &str) -> Result<Heads, GitError> {
         tokio::time::timeout(Heads::TIMEOUT, async {
-            Heads::list(url, &self.access(url).await?).await
+            Heads::list(url, &self.access(url).await).await
         })
         .await
         .map_err(GitError::ListTimedOut)?
@@ -567,7 +564,7 @@ impl Checkouts {
         root: &Path,
         log: Option<&dyn piqueld_docker::command::OutputLog>,
     ) -> Result<(), GitError> {
-        let access = self.access(&repository.url).await?;
+        let access = self.access(&repository.url).await;
         let mut clone = Checkout::command();
         access.apply(&mut clone);
         clone.args([

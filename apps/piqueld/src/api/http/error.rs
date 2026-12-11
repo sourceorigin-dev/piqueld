@@ -796,7 +796,6 @@ impl From<crate::github::GithubError> for ApiError {
                     "Couldn't start connecting the GitHub App; see the daemon's log",
                 )
             }
-            GithubError::Key(error) => error.into(),
             GithubError::Unreachable(_) | GithubError::Refused { .. } | GithubError::Sign(_) => {
                 log_error!(WARN, error, "GitHub request failed");
                 Self::new(

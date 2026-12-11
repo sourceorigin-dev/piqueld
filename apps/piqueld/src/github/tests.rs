@@ -36,13 +36,18 @@ async fn fake_github(
         .route(
             "/repos/{owner}/{name}/installation",
             get(|Path((owner, name)): Path<(String, String)>| async move {
-                if (owner.as_str(), name.as_str()) == ("Example", "private") {
-                    (StatusCode::OK, Json(serde_json::json!({ "id": 42 })))
-                } else {
-                    (
+                match (owner.as_str(), name.as_str()) {
+                    ("Example", "private") => {
+                        (StatusCode::OK, Json(serde_json::json!({ "id": 42 })))
+                    }
+                    ("Example", "unauthorized") => (
+                        StatusCode::UNAUTHORIZED,
+                        Json(serde_json::json!({ "message": "Bad credentials" })),
+                    ),
+                    _ => (
                         StatusCode::NOT_FOUND,
                         Json(serde_json::json!({ "message": "Not Found" })),
-                    )
+                    ),
                 }
             }),
         )
@@ -217,7 +222,6 @@ async fn git_reads_installed_repositories_with_a_reused_installation_token() {
         github
             .access(url)
             .await
-            .expect("the access is resolved")
             .authorization
             .map(|header| header.as_str().to_owned())
     };
@@ -249,6 +253,10 @@ async fn git_reads_installed_repositories_with_a_reused_installation_token() {
     assert_eq!(issued.load(Ordering::SeqCst), 1);
     assert_eq!(
         authorization("https://github.com/example/public").await,
+        None
+    );
+    assert_eq!(
+        authorization("https://github.com/Example/unauthorized").await,
         None
     );
     assert_eq!(

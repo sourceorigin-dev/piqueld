@@ -5,7 +5,7 @@
 
 use base64::Engine as _;
 use piqueld_core::github::{GITHUB_URL, GithubAppCode, GithubAppForm, GithubAppStart, GithubLogin};
-use piqueld_store::{GithubAppKey, NewGithubApp, Store, StoreError};
+use piqueld_store::{GithubAppKey, NewGithubApp, Store};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -66,9 +66,6 @@ pub enum GithubError {
         /// The message of its JSON error body.
         message: String,
     },
-    /// The app's private key could not be read.
-    #[error("read the GitHub App's private key")]
-    Key(#[source] StoreError),
     /// The app's private key could not sign a request.
     #[error("sign a request with the GitHub App's private key")]
     Sign(#[source] openssl::error::ErrorStack),
@@ -106,35 +103,7 @@ impl GitAccess {
     }
 }
 
-/// A repository on github.com.
-struct Repository<'a> {
-    /// The account or organization owning it.
-    owner: &'a str,
-    /// Its name.
-    name: &'a str,
-}
-
-impl<'a> Repository<'a> {
-    /// The repository `url` names, when it is `https://github.com/<owner>/<name>`,
-    /// with an optional `.git` or trailing slash.
-    fn parse(url: &'a str) -> Option<Self> {
-        let path = url.strip_prefix(GITHUB_URL)?.strip_prefix('/')?;
-        let path = path.strip_suffix('/').unwrap_or(path);
-        let path = path.strip_suffix(".git").unwrap_or(path);
-        let (owner, name) = path.split_once('/')?;
-        let valid_name = !name.is_empty()
-            && !matches!(name, "." | "..")
-            && name
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte));
-        (GithubLogin::parse(owner).is_ok() && valid_name).then_some(Self { owner, name })
-    }
-
-    /// Its name in the token cache: GitHub's names ignore case.
-    fn key(&self) -> String {
-        format!("{}/{}", self.owner, self.name).to_ascii_lowercase()
-    }
-}
+pub(crate) use piqueld_core::github::GithubRepository as Repository;
 
 /// The installation token the app last got for a repository.
 struct Grant {
@@ -250,23 +219,24 @@ impl Github {
 
     /// What a Git command reaching `url` authenticates with: an installation
     /// token when `url` is a github.com repository the connected app is
-    /// installed on, else nothing, so other repositories, and every one
-    /// while no app is connected, are read anonymously. Tokens are reused
-    /// for [`TOKEN_LIFETIME`].
-    ///
-    /// # Errors
-    /// The key can't be read or sign, or GitHub fails or refuses.
-    pub(crate) async fn access(&self, url: &str) -> Result<GitAccess, GithubError> {
+    /// installed on, else nothing, so other repositories, every repository
+    /// while no app is connected, and public repositories during key or GitHub
+    /// failures are read anonymously. Tokens are reused for [`TOKEN_LIFETIME`].
+    pub(crate) async fn access(&self, url: &str) -> GitAccess {
         let Some(repository) = Repository::parse(url) else {
-            return Ok(GitAccess::default());
+            return GitAccess::default();
         };
-        let Some(key) = self
-            .store
-            .github_app_key()
-            .await
-            .map_err(GithubError::Key)?
-        else {
-            return Ok(GitAccess::default());
+        let key = match self.store.github_app_key().await {
+            Ok(Some(key)) => key,
+            Ok(None) => return GitAccess::default(),
+            Err(error) => {
+                tracing::warn!(
+                    %error,
+                    repository = %repository.key(),
+                    "failed to read GitHub App private key; reading anonymously"
+                );
+                return GitAccess::default();
+            }
         };
         let name = repository.key();
         let now = Instant::now();
@@ -279,7 +249,17 @@ impl Github {
         let token = if let Some(token) = cached {
             token
         } else {
-            let token = self.token(&key, &repository).await?;
+            let token = match self.token(&key, &repository).await {
+                Ok(token) => token,
+                Err(error) => {
+                    tracing::warn!(
+                        %error,
+                        repository = %name,
+                        "failed to get GitHub App installation token; reading anonymously"
+                    );
+                    None
+                }
+            };
             let lifetime = match token {
                 Some(_) => TOKEN_LIFETIME,
                 None => UNINSTALLED_LIFETIME,
@@ -296,13 +276,13 @@ impl Github {
             );
             token
         };
-        Ok(GitAccess {
+        GitAccess {
             authorization: token.map(|token| {
                 let basic = base64::engine::general_purpose::STANDARD
                     .encode(format!("x-access-token:{}", token.as_str()));
                 Zeroizing::new(format!("Authorization: Basic {basic}"))
             }),
-        })
+        }
     }
 
     /// A new installation token reading only `repository`, or none when the

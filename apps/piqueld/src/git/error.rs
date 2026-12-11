@@ -61,9 +61,6 @@ pub enum GitError {
     /// A listing line has no tab between its commit and reference.
     #[error("parse git ls-remote output")]
     ParseListing,
-    /// The GitHub App could not authenticate Git to GitHub.
-    #[error("authenticate to GitHub as the GitHub App")]
-    Github(#[from] crate::github::GithubError),
     /// The application has no manifest repository to list.
     #[error("the application has no manifest repository")]
     NoManifestRepository,

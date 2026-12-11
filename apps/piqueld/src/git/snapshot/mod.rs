@@ -198,10 +198,7 @@ impl Snapshots {
         let repository = Staged::in_staging(staging.path());
         repository.init().await?;
         if !header.prerequisites.is_empty() {
-            let access = checkouts
-                .access(url)
-                .await
-                .map_err(SnapshotError::internal)?;
+            let access = checkouts.access(url).await;
             let fetch = repository.fetch(url, &access, &header.prerequisites);
             Checkouts::bounded(staging.path(), checkouts.max_bytes(), fetch).await?;
         }

@@ -149,3 +149,36 @@ pub struct GithubStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<GithubApp>,
 }
+
+/// A repository on `github.com` named by its HTTPS URL.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GithubRepository<'a> {
+    /// The account or organization owning it.
+    pub owner: &'a str,
+    /// Its repository name.
+    pub name: &'a str,
+}
+
+impl<'a> GithubRepository<'a> {
+    /// The repository `url` names when it is `https://github.com/<owner>/<name>`,
+    /// with an optional `.git` suffix or trailing slash.
+    #[must_use]
+    pub fn parse(url: &'a str) -> Option<Self> {
+        let path = url.strip_prefix(GITHUB_URL)?.strip_prefix('/')?;
+        let path = path.strip_suffix('/').unwrap_or(path);
+        let path = path.strip_suffix(".git").unwrap_or(path);
+        let (owner, name) = path.split_once('/')?;
+        let valid_name = !name.is_empty()
+            && !matches!(name, "." | "..")
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte));
+        (GithubLogin::parse(owner).is_ok() && valid_name).then_some(Self { owner, name })
+    }
+
+    /// Its `owner/name` key in lower case: GitHub's names ignore case.
+    #[must_use]
+    pub fn key(&self) -> String {
+        format!("{}/{}", self.owner, self.name).to_ascii_lowercase()
+    }
+}

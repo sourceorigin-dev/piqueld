@@ -1,7 +1,8 @@
 //! The GitHub App: what is connected, and connecting it through GitHub's
 //! app manifest flow.
 pub use piqueld_core::github::{
-    GITHUB_URL, GithubApp, GithubAppCode, GithubAppForm, GithubAppStart, GithubLogin, GithubStatus,
+    GITHUB_URL, GithubApp, GithubAppCode, GithubAppForm, GithubAppStart, GithubLogin,
+    GithubRepository, GithubStatus,
 };
 
 use crate::{Client, ClientError, client::EnvelopedCall};
