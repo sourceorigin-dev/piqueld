@@ -98,7 +98,7 @@ The website's origin.
 
 Type: string. Optional.
 
-The website's canonical origin, such as `https://piqueld.example.com`. Passkeys only work on this origin, and API mutations and WebSocket upgrades that send an `Origin` header must match it. It must be HTTPS, except `http://localhost` or a subdomain of it, such as `http://dev.localhost`, for development. When unset, it is `https://` followed by `ingress.private.dashboard_hostname` if that is set, otherwise the tailnet node's HTTPS URL if `tailscale.enabled` is set, otherwise `http://localhost:7845`.
+The website's canonical origin, such as `https://piqueld.example.com`. Passkeys only work on this origin, and API mutations and WebSocket upgrades that send an `Origin` header must match it. It must be HTTPS, except `http://localhost` or a subdomain of it, such as `http://dev.localhost`, for development. When unset, it is `https://` followed by `ingress.private.dashboard_hostname` if that is set, otherwise the tailnet node's HTTPS URL if `tailscale.enabled` is set, otherwise the address chosen during onboarding, otherwise `http://localhost:7845`.
 
 ## `[build]` table
 
@@ -227,7 +227,7 @@ Run the managed gateway and serve public routes on ports 80 and 443, or through 
 
 Type: [hostname](#hostname). Optional.
 
-A public hostname, such as `mcp.example.com`, that serves the MCP endpoint and its OAuth discovery and sign-in endpoints, and nothing else, so that MCP clients on the internet, such as claude.ai, can reach it, while `ingress.enabled` is set. No application may route it or its subdomains. Must differ from `ingress.webhook_hostname`, `ingress.private.dashboard_hostname` and `auth.public_url`'s host.
+A public hostname, such as `mcp.example.com`, that serves the MCP endpoint and its OAuth discovery and sign-in endpoints, and nothing else, so that MCP clients on the internet, such as claude.ai, can reach it, while `ingress.enabled` is set. No application may route it or its subdomains. Must differ from `ingress.webhook_hostname`, `ingress.private.dashboard_hostname` and `auth.public_url`'s host. When unset, the hostname chosen during onboarding or in the dashboard's Settings applies, after a restart.
 
 ### `ingress.private`
 

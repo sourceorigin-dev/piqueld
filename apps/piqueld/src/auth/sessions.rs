@@ -225,7 +225,7 @@ impl Identity {
     pub fn caller(&self) -> Result<Caller<'_>> {
         match self.actor() {
             Actor::Account(caller) => Ok(caller),
-            Actor::Daemon | Actor::Operator { .. } | Actor::System(_) => {
+            Actor::Daemon | Actor::Operator { .. } | Actor::System(_) | Actor::Setup => {
                 Err(AuthError::Invalid(NOT_AN_ACCOUNT))
             }
         }

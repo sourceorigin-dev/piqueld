@@ -35,11 +35,15 @@ pub enum SecurityEvent {
     /// piqueld's tailnet node was connected, renamed or disconnected,
     /// which changes who on the tailnet reaches the dashboard.
     TailnetNodeChanged,
+    /// A stored address was changed or cleared: the dashboard's, which
+    /// changes the origin passkeys bind to, or the MCP endpoint's, which
+    /// changes where agents on the internet sign in.
+    AddressesChanged,
 }
 
 impl SecurityEvent {
     /// Every security event.
-    const ALL: [Self; 11] = [
+    const ALL: [Self; 12] = [
         Self::AdminGranted,
         Self::PrivilegedToken,
         Self::DenialBurst,
@@ -51,6 +55,7 @@ impl SecurityEvent {
         Self::DnsProviderChanged,
         Self::GithubAppChanged,
         Self::TailnetNodeChanged,
+        Self::AddressesChanged,
     ];
 
     /// Event kind in daemon history.
@@ -68,6 +73,7 @@ impl SecurityEvent {
             Self::DnsProviderChanged => EventKind::DnsProviderChanged,
             Self::GithubAppChanged => EventKind::GithubAppChanged,
             Self::TailnetNodeChanged => EventKind::TailnetNodeChanged,
+            Self::AddressesChanged => EventKind::AddressesChanged,
         }
     }
 

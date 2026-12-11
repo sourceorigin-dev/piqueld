@@ -18,6 +18,13 @@ use tokio::net::{TcpListener, UnixListener};
 use tokio_util::sync::CancellationToken;
 use tracing::info;
 
+/// How [`serve`] ended once its tasks finished.
+enum Exit {
+    /// Stopped cleanly on a shutdown signal.
+    Stopped,
+    /// Stopped cleanly so the service manager restarts the daemon.
+    Restart,
+}
 /// A served listener, which ends after shutdown or on failure.
 type ApiTask = tokio::task::JoinHandle<Result<(), std::io::Error>>;
 /// Time open connections get to finish after shutdown is requested.
@@ -119,18 +126,26 @@ async fn main() -> Result<()> {
             )
             .await
         }
-        None => {
-            let config = load_config(args.config.as_deref(), DaemonConfig::load)?;
-            let telemetry =
-                Telemetry::new(&config.telemetry, Sockets::new(&config.server.data_dir))
-                    .context("failed to prepare telemetry export")?;
-            telemetry
-                .init_tracing(args.open_log_file()?)
-                .context("failed to initialize tracing")?;
-            let result = serve(config, telemetry.clone()).await;
-            telemetry.shutdown(TELEMETRY_GRACE).await;
-            result
-        }
+        None => run_daemon(&args).await,
+    }
+}
+
+/// Loads configuration, initializes tracing, serves the daemon, flushes
+/// telemetry, and exits with [`piqueld_core::RESTART_EXIT_CODE`] when the
+/// daemon requested a restart.
+async fn run_daemon(args: &Args) -> Result<()> {
+    let config = load_config(args.config.as_deref(), DaemonConfig::load)?;
+    let telemetry = Telemetry::new(&config.telemetry, Sockets::new(&config.server.data_dir))
+        .context("failed to prepare telemetry export")?;
+    telemetry
+        .init_tracing(args.open_log_file()?)
+        .context("failed to initialize tracing")?;
+    let result = serve(config, telemetry.clone()).await;
+    telemetry.shutdown(TELEMETRY_GRACE).await;
+    match result {
+        Ok(Exit::Stopped) => Ok(()),
+        Ok(Exit::Restart) => std::process::exit(i32::from(piqueld_core::RESTART_EXIT_CODE)),
+        Err(error) => Err(error),
     }
 }
 
@@ -144,7 +159,7 @@ async fn main() -> Result<()> {
 /// 3. Serves the dashboard/API over TCP and the Unix API socket.
 /// 4. After cancellation, waits up to `SHUTDOWN_DEADLINE` for every task, then
 ///    exits the process; a second shutdown signal exits at once.
-async fn serve(mut config: DaemonConfig, telemetry: Telemetry) -> Result<()> {
+async fn serve(mut config: DaemonConfig, telemetry: Telemetry) -> Result<Exit> {
     piqueld_config::directories::prepare_data_dir(&config.server.data_dir)
         .await
         .with_context(|| {
@@ -181,7 +196,8 @@ async fn serve(mut config: DaemonConfig, telemetry: Telemetry) -> Result<()> {
 
     let cancellation = CancellationToken::new();
     let (state, auth, controller) =
-        match ApplicationService::start(&config, telemetry.clone(), cancellation.clone()).await {
+        match ApplicationService::start(&mut config, telemetry.clone(), cancellation.clone()).await
+        {
             Ok(started) => started,
             Err(error) => {
                 if let Tailnet::Pinned(node) = tailnet {
@@ -192,6 +208,7 @@ async fn serve(mut config: DaemonConfig, telemetry: Telemetry) -> Result<()> {
         };
     let state = state.with_tailnet(control);
     state.apply_tailnet_node().await;
+    let listeners = listeners.with_mcp(&config).await?;
 
     let signal_cancellation = cancellation.clone();
     let signal_task = tokio::spawn(async move {
@@ -205,32 +222,7 @@ async fn serve(mut config: DaemonConfig, telemetry: Telemetry) -> Result<()> {
 
     piqueld::run_until_cancelled(cancellation).await;
 
-    let shutdown = async {
-        let mut results = Vec::new();
-        for api in apis {
-            results.push(
-                api.await
-                    .context("HTTP API task failed")
-                    .and_then(|served| served.context("HTTP API failed")),
-            );
-        }
-        audit.drain_audit(SHUTDOWN_GRACE).await;
-        results.push(
-            controller
-                .await
-                .context("reconciliation controller failed")
-                .and_then(|result| {
-                    result.context("reconciliation controller stopped unexpectedly")
-                }),
-        );
-        results.push(
-            tailnet_supervisor
-                .await
-                .context("tailnet supervisor failed")
-                .and_then(|result| result.map_err(anyhow::Error::from)),
-        );
-        results.into_iter().collect::<Result<()>>()
-    };
+    let shutdown = drain_tasks(apis, &audit, controller, tailnet_supervisor);
     let Ok(result) = tokio::time::timeout(SHUTDOWN_DEADLINE, shutdown).await else {
         tracing::error!(
             deadline_seconds = SHUTDOWN_DEADLINE.as_secs(),
@@ -247,7 +239,50 @@ async fn serve(mut config: DaemonConfig, telemetry: Telemetry) -> Result<()> {
     } else {
         Ok(())
     };
-    signals.and(result)
+    let restart = audit.restart_requested();
+    signals.and(result).map(|()| {
+        if restart {
+            info!(
+                exit_code = piqueld_core::RESTART_EXIT_CODE,
+                "exiting so the service manager restarts piqueld"
+            );
+            Exit::Restart
+        } else {
+            Exit::Stopped
+        }
+    })
+}
+
+/// Joins the HTTP listeners, drains pending audit records, and joins the
+/// reconciliation controller and tailnet supervisor.
+async fn drain_tasks(
+    apis: Vec<ApiTask>,
+    audit: &ApiState,
+    controller: tokio::task::JoinHandle<Result<(), piqueld_store::StoreError>>,
+    tailnet_supervisor: tokio::task::JoinHandle<Result<(), TailnetError>>,
+) -> Result<()> {
+    let mut results = Vec::new();
+    for api in apis {
+        results.push(
+            api.await
+                .context("HTTP API task failed")
+                .and_then(|served| served.context("HTTP API failed")),
+        );
+    }
+    audit.drain_audit(SHUTDOWN_GRACE).await;
+    results.push(
+        controller
+            .await
+            .context("reconciliation controller failed")
+            .and_then(|result| result.context("reconciliation controller stopped unexpectedly")),
+    );
+    results.push(
+        tailnet_supervisor
+            .await
+            .context("tailnet supervisor failed")
+            .and_then(|result| result.map_err(anyhow::Error::from)),
+    );
+    results.into_iter().collect()
 }
 
 /// The daemon's tailnet node.
@@ -259,7 +294,8 @@ enum Tailnet {
 }
 
 /// Every endpoint the daemon serves, bound before it opens any state, so
-/// misconfiguration fails before anything else starts.
+/// misconfiguration fails before anything else starts, except the MCP socket,
+/// whose hostname may be stored.
 struct Listeners {
     /// The website on `server.listen_mode`'s addresses.
     tcp: Vec<TcpListener>,
@@ -272,8 +308,8 @@ struct Listeners {
 }
 
 impl Listeners {
-    /// Binds the TCP listeners from `config`, the API socket in `runtime_dir`, and the dashboard
-    /// and MCP sockets.
+    /// Binds the TCP listeners from `config`, the API socket in `runtime_dir`,
+    /// and the dashboard socket.
     async fn bind(
         config: &DaemonConfig,
         runtime_dir: &piqueld_config::runtime_dir::RuntimeDir,
@@ -284,10 +320,17 @@ impl Listeners {
             dashboard: Ingress::bind_dashboard(config)
                 .await
                 .context("failed to bind the dashboard socket")?,
-            mcp: Ingress::bind_mcp(config)
-                .await
-                .context("failed to bind the MCP socket")?,
+            mcp: None,
         })
+    }
+
+    /// Binds the MCP socket when `config`, with the stored addresses applied,
+    /// sets an MCP hostname.
+    async fn with_mcp(mut self, config: &DaemonConfig) -> Result<Self> {
+        self.mcp = Ingress::bind_mcp(config)
+            .await
+            .context("failed to bind the MCP socket")?;
+        Ok(self)
     }
 
     /// Serves each listener, and the `tailnet` node's, with its router until

@@ -225,6 +225,10 @@ string_enum! {
         /// piqueld's tailnet node was connected, renamed or disconnected
         /// through the API.
         TailnetNodeChanged => "tailnet_node_changed",
+        /// A stored address piqueld serves itself at, the dashboard's
+        /// (`auth.public_url`) or the MCP endpoint's
+        /// (`ingress.mcp_hostname`), was changed or cleared.
+        AddressesChanged => "addresses_changed",
     }
 }
 

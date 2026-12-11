@@ -3,6 +3,17 @@
 //! This crate deliberately has no transport, persistence, container-runtime, or
 //! user-interface dependencies.
 
+/// Exit status the daemon uses when it shuts down to be started again by its
+/// service manager or `just dev`, for example after a change to the stored
+/// addresses. Its systemd units start it again on this status
+/// (`RestartForceExitStatus=75`) and record it as a clean exit
+/// (`SuccessExitStatus=75`).
+pub const RESTART_EXIT_CODE: u8 = 75;
+
+/// Default dashboard origin (`auth.public_url`) when neither the configuration
+/// file nor onboarding sets a different one.
+pub const DEFAULT_PUBLIC_URL: &str = "http://localhost:7845";
+
 pub mod access;
 pub mod api;
 pub mod audit;

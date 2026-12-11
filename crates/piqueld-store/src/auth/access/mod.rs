@@ -40,6 +40,10 @@ pub enum Actor<'a> {
     /// An automated actor of the daemon, such as sync; never restricted
     /// but recorded as itself.
     System(piqueld_core::sync::SystemActor),
+    /// A browser setup session before the first account exists; allowed only
+    /// while `auth_setup.initialized` is zero, re-checked in each writing
+    /// transaction.
+    Setup,
 }
 
 /// Who caused a record: an account and the credential it used, or the host
@@ -61,7 +65,7 @@ impl<'a> Actor<'a> {
     #[must_use]
     pub fn attribution(self) -> Attribution<'a> {
         match self {
-            Self::Daemon => Attribution::default(),
+            Self::Daemon | Self::Setup => Attribution::default(),
             Self::Operator { operator, session } => Attribution {
                 credential_id: session,
                 operator: Some(operator),
@@ -107,6 +111,19 @@ impl<'a> Actor<'a> {
                 .ok_or(StoreError::CredentialRevoked)
             }
             Self::Account(caller) => caller.load(db).await.map(Some),
+            Self::Setup => {
+                let initialized = sqlx::query_scalar!(
+                    r#"SELECT initialized AS "initialized: bool" FROM auth_setup WHERE singleton=1"#
+                )
+                .fetch_one(db)
+                .await
+                .map_err(StoreError::database)?;
+                if initialized {
+                    Err(StoreError::CredentialRevoked)
+                } else {
+                    Ok(None)
+                }
+            }
         }
     }
 
