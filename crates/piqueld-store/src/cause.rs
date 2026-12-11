@@ -60,6 +60,7 @@ causes! {
         GrantError(piqueld_core::access::GrantError),
         DestinationNameError(piqueld_core::names::DestinationNameError),
         DnsProviderNameError(piqueld_core::names::DnsProviderNameError),
+        TailnetHostnameError(piqueld_core::names::TailnetHostnameError),
         InvalidBuilderEndpoint(piqueld_core::build_machine::InvalidBuilderEndpoint),
         VolumeIdError(piqueld_core::VolumeIdError),
         VolumeNameError(piqueld_core::VolumeNameError),

@@ -758,7 +758,8 @@ impl Timeline {
             | EventKind::SecretKeyRecovered
             | EventKind::NotificationDestinationChanged
             | EventKind::DnsProviderChanged
-            | EventKind::GithubAppChanged => {}
+            | EventKind::GithubAppChanged
+            | EventKind::TailnetNodeChanged => {}
         }
     }
 

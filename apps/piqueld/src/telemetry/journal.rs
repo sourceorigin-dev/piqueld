@@ -142,7 +142,8 @@ impl Journal {
             | EventKind::SecretKeyRecovered
             | EventKind::NotificationDestinationChanged
             | EventKind::DnsProviderChanged
-            | EventKind::GithubAppChanged => return None,
+            | EventKind::GithubAppChanged
+            | EventKind::TailnetNodeChanged => return None,
         })
     }
 

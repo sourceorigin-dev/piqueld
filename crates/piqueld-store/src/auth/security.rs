@@ -32,11 +32,14 @@ pub enum SecurityEvent {
     /// The GitHub App was connected or disconnected, which changes the
     /// repositories the daemon can read.
     GithubAppChanged,
+    /// piqueld's tailnet node was connected, renamed or disconnected,
+    /// which changes who on the tailnet reaches the dashboard.
+    TailnetNodeChanged,
 }
 
 impl SecurityEvent {
     /// Every security event.
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 11] = [
         Self::AdminGranted,
         Self::PrivilegedToken,
         Self::DenialBurst,
@@ -47,6 +50,7 @@ impl SecurityEvent {
         Self::DestinationChanged,
         Self::DnsProviderChanged,
         Self::GithubAppChanged,
+        Self::TailnetNodeChanged,
     ];
 
     /// Event kind in daemon history.
@@ -63,6 +67,7 @@ impl SecurityEvent {
             Self::DestinationChanged => EventKind::NotificationDestinationChanged,
             Self::DnsProviderChanged => EventKind::DnsProviderChanged,
             Self::GithubAppChanged => EventKind::GithubAppChanged,
+            Self::TailnetNodeChanged => EventKind::TailnetNodeChanged,
         }
     }
 
