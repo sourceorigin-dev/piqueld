@@ -48,6 +48,8 @@ const DAY: i64 = 86_400;
 const WEBAUTHN_TIMEOUT: Duration = Duration::from_mins(5);
 /// Seconds a started passkey ceremony, and its binding cookie, stay redeemable.
 pub(crate) const CEREMONY_LIFETIME: i64 = 300;
+/// Seconds a browser setup session lasts during first-run onboarding.
+pub(crate) const SETUP_SESSION_LIFETIME: i64 = 3600;
 /// Seconds a passkey browser session lasts, unless a day passes unused.
 pub(crate) const BROWSER_SESSION_LIFETIME: i64 = 7 * DAY;
 /// Capacity of each in-memory pending map (ceremonies and device logins).
@@ -136,6 +138,9 @@ pub(crate) enum AuthCookie {
     Session,
     /// Ties a passkey ceremony's finish request to the browser that started it.
     Ceremony,
+    /// A short-lived first-run onboarding session, valid only before the first
+    /// account exists.
+    Setup,
 }
 
 impl AuthCookie {
@@ -144,6 +149,7 @@ impl AuthCookie {
         match self {
             Self::Session => "piqueld_session",
             Self::Ceremony => "piqueld_ceremony",
+            Self::Setup => "piqueld_setup",
         }
     }
 }
@@ -168,6 +174,9 @@ struct Inner {
     ceremonies: Mutex<HashMap<String, ceremonies::Pending>>,
     /// Pending CLI device logins keyed by the hash of their device code.
     devices: parking_lot::Mutex<HashMap<String, sessions::Device>>,
+    /// Active browser setup sessions keyed by the hash of their cookie secret,
+    /// mapping to their expiry in Unix seconds.
+    setup_sessions: parking_lot::Mutex<HashMap<String, i64>>,
     /// Limits how often one peer may start ceremonies.
     throttle: Mutex<throttle::Throttle>,
     /// Limits how often one peer may call `/oauth/token`, separate from
@@ -178,6 +187,8 @@ struct Inner {
     touched: parking_lot::Mutex<HashMap<String, i64>>,
     /// Link written by [`Auth::prepare_setup`] while the installation is unclaimed.
     setup_link: Mutex<Option<String>>,
+    /// Path of the `setup-link` file written by [`Auth::prepare_setup`].
+    setup_link_path: Mutex<Option<PathBuf>>,
     /// What new API tokens may be.
     tokens: TokenPolicy,
     /// OAuth clients' metadata documents.
@@ -267,10 +278,12 @@ impl Auth {
             port: origin.port(),
             ceremonies: Mutex::new(HashMap::new()),
             devices: parking_lot::Mutex::default(),
+            setup_sessions: parking_lot::Mutex::default(),
             throttle: Mutex::new(throttle::Throttle::default()),
             oauth_throttle: Mutex::new(throttle::Throttle::default()),
             touched: parking_lot::Mutex::default(),
             setup_link: Mutex::new(None),
+            setup_link_path: Mutex::new(None),
             tokens,
             clients: oauth::Clients::new().map_err(AuthError::OAuthClients)?,
         })))
@@ -314,7 +327,103 @@ impl Auth {
             .map_err(AuthError::WriteSetupLink)?;
         self.0.store.set_setup_secret(&Self::hash(&secret)).await?;
         *self.0.setup_link.lock().await = Some(link);
+        *self.0.setup_link_path.lock().await = Some(path.to_path_buf());
         Ok(())
+    }
+
+    /// Redeems the first-account setup `secret` to open a short-lived setup
+    /// session for this origin, returning the cookie secret to set.
+    ///
+    /// # Errors
+    /// Returns [`AuthError::SetupCompleted`] once the first account exists,
+    /// [`AuthError::Unauthorized`] when `secret` does not match, or
+    /// [`AuthError::Busy`] when the in-memory session table is full.
+    pub(crate) async fn start_setup_session(&self, secret: &str) -> Result<Secret> {
+        if self.0.store.auth_initialized().await? {
+            return Err(AuthError::SetupCompleted);
+        }
+        let expected = self.0.store.setup_secret_hash().await?;
+        if expected.as_deref() != Some(Self::hash(secret).as_str()) {
+            return Err(AuthError::Unauthorized);
+        }
+        let token = Secret::generate()?;
+        let now = now_secs();
+        let mut sessions = self.0.setup_sessions.lock();
+        sessions.retain(|_, expires| *expires > now);
+        if sessions.len() >= MAX_PENDING {
+            return Err(AuthError::Busy);
+        }
+        sessions.insert(Self::hash(token.as_str()), now + SETUP_SESSION_LIFETIME);
+        Ok(token)
+    }
+
+    /// Whether `secret` names a live setup session while first-account setup
+    /// is still open. Clears all setup sessions once the first account exists.
+    pub(crate) async fn authenticate_setup(&self, secret: &str) -> Result<bool> {
+        if secret.len() != 43 {
+            return Ok(false);
+        }
+        let live = {
+            let now = now_secs();
+            let sessions = self.0.setup_sessions.lock();
+            sessions
+                .get(&Self::hash(secret))
+                .is_some_and(|expires| *expires > now)
+        };
+        if !live {
+            return Ok(false);
+        }
+        if self.0.store.auth_initialized().await? {
+            self.clear_setup_sessions();
+            return Ok(false);
+        }
+        Ok(true)
+    }
+
+    /// Invalidates every in-memory setup session on this daemon.
+    pub(crate) fn clear_setup_sessions(&self) {
+        self.0.setup_sessions.lock().clear();
+    }
+
+    /// Generates a fresh setup secret and onboarding link targeting `origin`,
+    /// returning `(secret_hash, onboarding_url)` without modifying state yet.
+    ///
+    /// # Errors
+    /// Returns origin validation or entropy errors.
+    pub(crate) fn prepare_rotated_setup_link(origin: &str) -> Result<(String, String)> {
+        let parsed = piqueld_config::AuthConfig::validate_origin(origin)?;
+        let secret = Secret::generate()?;
+        let hash = Self::hash(secret.as_str());
+        let link = format!(
+            "{}/dashboard/auth#invite={}",
+            parsed.origin().ascii_serialization(),
+            secret.as_str()
+        );
+        Ok((hash, link))
+    }
+
+    /// Writes a rotated setup `link` to `setup-link` on disk (when
+    /// [`Self::prepare_setup`] recorded its path) before the database commits
+    /// its new secret hash, returning a handle that commits the in-memory link
+    /// on success or restores the previous file on failure.
+    ///
+    /// # Errors
+    /// Returns [`AuthError::WriteSetupLink`] if writing the file fails.
+    pub(crate) async fn stage_setup_link(&self, link: String) -> Result<StagedSetupLink> {
+        let path = self.0.setup_link_path.lock().await.clone();
+        let previous = self.0.setup_link.lock().await.clone();
+        if let Some(path) = &path {
+            piqueld_config::directories::PrivateFile::at(path)
+                .write(format!("{link}\n"))
+                .await
+                .map_err(AuthError::WriteSetupLink)?;
+        }
+        Ok(StagedSetupLink {
+            auth: self.clone(),
+            path,
+            previous,
+            link,
+        })
     }
 
     /// Returns the first-account setup link while setup is open.
@@ -461,5 +570,39 @@ impl Auth {
     /// Describes the live, unused setup secret or invitation matching `secret`.
     async fn invitation(&self, secret: &str) -> Result<Option<piqueld_store::Invitation>> {
         Ok(self.0.store.invitation(&Self::hash(secret)).await?)
+    }
+}
+
+/// A rotated `setup-link` file written on disk ahead of the matching database
+/// commit, so a database failure can restore the previous file cleanly.
+pub(crate) struct StagedSetupLink {
+    /// Auth handle whose in-memory setup link updates on commit.
+    auth: Auth,
+    /// On-disk `setup-link` path, when `prepare_setup` recorded one.
+    path: Option<PathBuf>,
+    /// Previously active setup link, restored on rollback.
+    previous: Option<String>,
+    /// Newly written setup link, published on commit.
+    link: String,
+}
+
+impl StagedSetupLink {
+    /// Publishes the staged link in memory after the database commit succeeds.
+    pub(crate) async fn commit(self) {
+        *self.auth.0.setup_link.lock().await = Some(self.link);
+    }
+
+    /// Restores the previous `setup-link` file contents when the database
+    /// commit fails or setup completed concurrently.
+    pub(crate) async fn rollback(self) {
+        let (Some(path), Some(previous)) = (self.path, self.previous) else {
+            return;
+        };
+        if let Err(error) = piqueld_config::directories::PrivateFile::at(&path)
+            .write(format!("{previous}\n"))
+            .await
+        {
+            tracing::warn!(%error, path = %path.display(), "could not restore previous setup-link after failed address change");
+        }
     }
 }

@@ -391,6 +391,21 @@ impl Store {
         Ok(())
     }
 
+    /// The active setup secret hash while the installation is unclaimed;
+    /// `None` once the first account exists or before one is written.
+    ///
+    /// # Errors
+    /// Returns a storage error.
+    pub async fn setup_secret_hash(&self) -> Result<Option<String>, StoreError> {
+        Ok(sqlx::query_scalar!(
+            "SELECT secret_hash FROM auth_setup WHERE singleton=1 AND initialized=0"
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(StoreError::database)?
+        .flatten())
+    }
+
     /// Replaces the admin recovery link with one for `hash`, valid until
     /// `expires_at`, and records that `operator` asked for it as a security
     /// event.

@@ -268,19 +268,18 @@ impl ApplicationService {
             .collect();
         Ok(hostnames.into_iter().collect())
     }
-
 }
 
 /// Where each address piqueld serves itself at comes from: the
 /// configuration file, the stored addresses, or the default.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) struct AddressSources {
+pub struct AddressSources {
     /// Where `auth.public_url` comes from. The configuration file sets it
     /// directly, through `ingress.private.dashboard_hostname`, or through
     /// `[tailscale]`.
-    pub(crate) public_url: SettingSource,
+    pub public_url: SettingSource,
     /// Where `ingress.mcp_hostname` comes from.
-    pub(crate) mcp_hostname: SettingSource,
+    pub mcp_hostname: SettingSource,
 }
 
 impl AddressSources {

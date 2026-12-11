@@ -463,6 +463,48 @@
           }
         ]
       },
+      "Addresses": {
+        "description": "The addresses piqueld serves itself at, and where each comes from. A\nchange applies when piqueld restarts.",
+        "properties": {
+          "mcp_hostname": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Hostname"
+                  }
+                ],
+                "description": "The public hostname serving the MCP endpoint\n(`ingress.mcp_hostname`), which agents on the internet, such as\nclaude.ai, connect to; none when unset."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
+          "mcp_hostname_source": {
+            "$ref": "#/components/schemas/SettingSource",
+            "description": "Where it comes from."
+          },
+          "public_url": {
+            "description": "The dashboard's origin (`auth.public_url`).",
+            "type": "string"
+          },
+          "public_url_source": {
+            "$ref": "#/components/schemas/SettingSource",
+            "description": "Where it comes from. The configuration file sets it directly, through\n`ingress.private.dashboard_hostname`, or through `[tailscale]`."
+          }
+        },
+        "required": [
+          "public_url",
+          "public_url_source",
+          "mcp_hostname_source"
+        ],
+        "type": "object"
+      },
       "AgentGrants": {
         "items": {
           "$ref": "#/components/schemas/Grant"
@@ -584,6 +626,9 @@
           "dns_provider_change_failed",
           "tailnet_change_failed",
           "integration_pinned",
+          "setup_address_not_ready",
+          "setup_restarting",
+          "setup_change_failed",
           "github_app_connected",
           "github_flow_unknown",
           "github_start_failed",
@@ -7434,6 +7479,70 @@
         ],
         "type": "object"
       },
+      "Envelope_SetupAddressResult": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "Result of choosing the addresses during onboarding.",
+            "properties": {
+              "onboarding_url": {
+                "description": "Fresh onboarding link on the new origin when `restart` is `true`.",
+                "nullable": true,
+                "type": "string"
+              },
+              "restart": {
+                "description": "Whether piqueld is restarting to apply the new addresses.",
+                "type": "boolean"
+              },
+              "url": {
+                "description": "The chosen dashboard origin.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "url",
+              "restart"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_SetupStatus": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "Everything onboarding shows before the first account exists.",
+            "properties": {
+              "addresses": {
+                "$ref": "#/components/schemas/Addresses",
+                "description": "The dashboard's and the MCP endpoint's addresses."
+              },
+              "dns_providers": {
+                "$ref": "#/components/schemas/DnsProviders",
+                "description": "Stored DNS provider accounts, and whether the configuration file pins\nits own instead."
+              },
+              "tailnet": {
+                "$ref": "#/components/schemas/TailnetStatus",
+                "description": "Status of piqueld's tailnet node, including its login URL while waiting."
+              }
+            },
+            "required": [
+              "addresses",
+              "tailnet",
+              "dns_providers"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "Envelope_StoredSecret": {
         "description": "Successful API response envelope.",
         "properties": {
@@ -10169,6 +10278,10 @@
           "uid"
         ],
         "type": "object"
+      },
+      "Hostname": {
+        "description": "A fully qualified public DNS name, such as `app.example.com`, in\nlowercase ASCII, without a scheme, port, path or wildcard. Write\nUnicode domains in their IDNA (Punycode) form.",
+        "type": "string"
       },
       "ImageReference": {
         "description": "A syntactically valid requested container image reference.\n\nIt is a lowercase repository path with an optional registry, tag, and\ncontent digest. Registry hostnames are case-insensitive and may include\na valid TCP port. Repository paths follow Docker naming rules,\ntags use Docker's 128-character format, and digests use a lowercase\nalgorithm name with an encoded value of at least 32 characters.\nURLs, credentials, IPv6 registry authorities, whitespace, and query or\nfragment suffixes are rejected.",
@@ -14571,6 +14684,109 @@
         ],
         "type": "string"
       },
+      "SetupAddress": {
+        "description": "Which address the dashboard should be reached from.",
+        "oneOf": [
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "current"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "tailnet"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "localhost"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "SetupAddressRequest": {
+        "additionalProperties": false,
+        "description": "Selects the dashboard's address, and the MCP hostname, during\nonboarding.",
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/SetupAddress",
+            "description": "The chosen dashboard address."
+          },
+          "mcp_hostname": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Hostname"
+                  }
+                ],
+                "description": "The public hostname to serve the MCP endpoint on; none serves it only\nat the dashboard's address. Refused when the configuration file sets\na different one."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "address"
+        ],
+        "type": "object"
+      },
+      "SetupAddressResult": {
+        "description": "Result of choosing the addresses during onboarding.",
+        "properties": {
+          "onboarding_url": {
+            "description": "Fresh onboarding link on the new origin when `restart` is `true`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "restart": {
+            "description": "Whether piqueld is restarting to apply the new addresses.",
+            "type": "boolean"
+          },
+          "url": {
+            "description": "The chosen dashboard origin.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "restart"
+        ],
+        "type": "object"
+      },
       "SetupLink": {
         "description": "First-account setup link, served only over the daemon's Unix socket.",
         "properties": {
@@ -14581,6 +14797,43 @@
         },
         "required": [
           "url"
+        ],
+        "type": "object"
+      },
+      "SetupSessionRequest": {
+        "additionalProperties": false,
+        "description": "Redeems the first-account setup secret to start a short-lived setup\nsession on this origin.",
+        "properties": {
+          "secret": {
+            "description": "The one-time secret from `piquelctl setup`'s `#invite=` link.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret"
+        ],
+        "type": "object"
+      },
+      "SetupStatus": {
+        "description": "Everything onboarding shows before the first account exists.",
+        "properties": {
+          "addresses": {
+            "$ref": "#/components/schemas/Addresses",
+            "description": "The dashboard's and the MCP endpoint's addresses."
+          },
+          "dns_providers": {
+            "$ref": "#/components/schemas/DnsProviders",
+            "description": "Stored DNS provider accounts, and whether the configuration file pins\nits own instead."
+          },
+          "tailnet": {
+            "$ref": "#/components/schemas/TailnetStatus",
+            "description": "Status of piqueld's tailnet node, including its login URL while waiting."
+          }
+        },
+        "required": [
+          "addresses",
+          "tailnet",
+          "dns_providers"
         ],
         "type": "object"
       },
@@ -36453,6 +36706,620 @@
         },
         "summary": "Restores an earlier deployment of a preview exactly.",
         "x-piqueld-access": "previews:deploy"
+      }
+    },
+    "/api/v1/setup": {
+      "get": {
+        "operationId": "setupStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_SetupStatus"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Gets the current onboarding state: dashboard address, whether it is pinned,\ntailnet node status (including login URL while waiting), and stored DNS\nproviders.",
+        "x-piqueld-access": "setup"
+      }
+    },
+    "/api/v1/setup/address": {
+      "post": {
+        "description": "When either differs from what the daemon serves, stores them as\n`auth.public_url` and `ingress.mcp_hostname`, rotates the onboarding link\nfor the dashboard's origin, returns that link, and triggers a graceful\nrestart so the daemon comes back serving them. Returns 409\n`hostname_conflict` for an MCP hostname another of the installation's\nhostnames uses.",
+        "operationId": "setupSetAddress",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupAddressRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_SetupAddressResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Chooses the dashboard's address, and the MCP hostname, during onboarding.",
+        "x-piqueld-access": "setup"
+      }
+    },
+    "/api/v1/setup/dns/providers/{name}": {
+      "delete": {
+        "operationId": "setupDeleteDnsProvider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_bool"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Deletes a stored DNS provider account during onboarding.",
+        "x-piqueld-access": "setup"
+      },
+      "put": {
+        "operationId": "setupPutDnsProvider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DnsProviderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_DnsProviderAccount"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Creates or changes a stored DNS provider account during onboarding.",
+        "x-piqueld-access": "setup"
+      }
+    },
+    "/api/v1/setup/session": {
+      "post": {
+        "description": "Public, throttled, and bound to this origin. Sets an `HttpOnly` setup cookie\nvalid only for `/api/v1/setup/*` and first-account registration, ending\nautomatically once the first account exists. Returns 401 for an unknown\nsecret and 409 `setup_completed` once an account exists.",
+        "operationId": "setupStartSession",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_SetupStatus"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "security": [],
+        "summary": "Starts a short-lived browser setup session from the `piquelctl setup` secret.",
+        "x-piqueld-access": "public",
+        "x-piqueld-ceremony": true,
+        "x-piqueld-throttled": true
+      }
+    },
+    "/api/v1/setup/tailnet": {
+      "delete": {
+        "operationId": "setupDisconnectTailnet",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TailnetStatus"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Disconnects piqueld's tailnet node during onboarding.",
+        "x-piqueld-access": "setup"
+      },
+      "put": {
+        "operationId": "setupConnectTailnet",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TailnetNodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TailnetStatus"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Connects or renames piqueld's tailnet node during onboarding.",
+        "x-piqueld-access": "setup"
       }
     },
     "/api/v1/system/builder/check": {

@@ -794,6 +794,26 @@
       "schema": "AttachVolumeRequest",
       "name": "AttachVolumeRequest",
       "rustType": "piqueld_core::api::AttachVolumeRequest"
+    },
+    {
+      "schema": "SetupSessionRequest",
+      "name": "SetupSessionRequest",
+      "rustType": "piqueld_core::api::SetupSessionRequest"
+    },
+    {
+      "schema": "Envelope_SetupStatus",
+      "name": "EnvelopeSetupStatus",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::SetupStatus>"
+    },
+    {
+      "schema": "SetupAddressRequest",
+      "name": "SetupAddressRequest",
+      "rustType": "piqueld_core::api::SetupAddressRequest"
+    },
+    {
+      "schema": "Envelope_SetupAddressResult",
+      "name": "EnvelopeSetupAddressResult",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::SetupAddressResult>"
     }
   ]
 }

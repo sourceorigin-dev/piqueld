@@ -165,6 +165,7 @@ impl Resolved {
     pub(super) fn offered_to(&self, grants: &Grants) -> bool {
         match self.access {
             Access::Public | Access::Authenticated => true,
+            Access::Setup => false,
             Access::Granted(permission) => grants.require(permission).is_ok(),
         }
     }
