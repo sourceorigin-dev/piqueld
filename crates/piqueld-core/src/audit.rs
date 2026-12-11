@@ -113,6 +113,10 @@ pub struct AuditFilter {
     pub username: Option<String>,
     /// Only requests made with this credential.
     pub credential_id: Option<String>,
+    /// Only requests made with this kind of credential, a
+    /// [`CredentialKind`](crate::auth::CredentialKind) string. A `String`, so
+    /// a client still names a kind a newer daemon adds.
+    pub credential_kind: Option<String>,
     /// Only requests with this outcome.
     pub outcome: Option<AuditOutcome>,
 }

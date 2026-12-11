@@ -200,6 +200,9 @@ pub(super) struct AuditQuery {
     /// Only requests made with this credential; scoped credentials without
     /// `audit:read` may only name themselves, which is also their default.
     credential_id: Option<String>,
+    /// Only requests made with this kind of credential, such as `browser`,
+    /// `cli`, or `token`.
+    credential_kind: Option<String>,
     /// Only requests with this outcome.
     outcome: Option<AuditOutcome>,
     /// `next_cursor` from a previous page.
@@ -226,6 +229,7 @@ pub(super) async fn audit(
         user_id: query.user_id,
         username: query.username,
         credential_id: query.credential_id,
+        credential_kind: query.credential_kind,
         outcome: query.outcome,
     };
     if !identity.grants.has_global(GlobalPermission::AuditRead) {

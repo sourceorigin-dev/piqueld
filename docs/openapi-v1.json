@@ -29651,6 +29651,15 @@
             }
           },
           {
+            "description": "Only requests made with this kind of credential, such as `browser`,\n`cli`, or `token`.",
+            "in": "query",
+            "name": "credential_kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "Only requests with this outcome.",
             "in": "query",
             "name": "outcome",

@@ -221,3 +221,31 @@ async fn audit_appends_commit_and_roll_back_with_their_transaction() {
     assert_eq!((verified.checked, verified.broken_at), (2, None));
     assert_eq!(verified.anchor.expect("the store can anchor").id, 1);
 }
+
+/// Filtering by credential kind keeps only the records made with that kind.
+#[tokio::test]
+async fn audit_events_filter_by_credential_kind() {
+    let (_temp, store) = Store::temporary().await;
+    for (peer, kind) in [("a", Some("token")), ("b", Some("browser")), ("c", None)] {
+        let mut event = refused(peer);
+        event.origin.credential_kind = kind;
+        store
+            .record_audit(&event)
+            .await
+            .expect("the store can record audit");
+    }
+    let filter = piqueld_core::audit::AuditFilter {
+        credential_kind: Some("token".into()),
+        ..Default::default()
+    };
+    let page = store
+        .audit_events(&filter, None, 10)
+        .await
+        .expect("the store can list audit events");
+    let peers: Vec<_> = page
+        .items
+        .iter()
+        .map(|event| event.peer.as_deref())
+        .collect();
+    assert_eq!(peers, [Some("a")]);
+}

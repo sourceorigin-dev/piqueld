@@ -559,6 +559,7 @@ Options:
 
   Accounts other than yours need `audit:read`. Unlike the global `--account`, it doesn't choose the login you read with.
 - `--credential <CREDENTIAL>`: Only show the requests made with this credential ID, from `token list`.
+- `--kind <KIND>`: Only show the requests made with this kind of credential: `browser` for dashboard sessions, `cli` for `piquelctl` logins, or `token` for API tokens.
 - `--outcome <OUTCOME>`: Only show the requests with this outcome.
   - `allowed`: Authorized, and succeeded.
   - `denied`: Refused: missing credentials or permission, or a target hidden from the caller.

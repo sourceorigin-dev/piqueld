@@ -684,6 +684,7 @@ impl Store {
             ("user_id", filter.user_id.as_deref(), ""),
             ("username", filter.username.as_deref(), " COLLATE NOCASE"),
             ("credential_id", filter.credential_id.as_deref(), ""),
+            ("credential_kind", filter.credential_kind.as_deref(), ""),
             ("outcome", filter.outcome.map(AuditOutcome::as_str), ""),
         ] {
             if let Some(value) = value {

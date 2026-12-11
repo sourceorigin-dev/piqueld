@@ -91,7 +91,9 @@ If there isn't, the daemon's log says how many records are missing.
 ## Read it
 
 The dashboard's **Audit** page lists the trail, newest first, and filters it
-by outcome. On the **Accounts** page, each session and token's **Activity**
+by outcome and by the kind of credential that made each request: `browser`
+for dashboard sessions, `cli` for `piquelctl` logins, or `token` for API
+tokens. On the **Accounts** page, each session and token's **Activity**
 link shows its requests.
 
 ![The Audit page: a green banner reports the chain intact with 7 records, above the requests that created an account, confirmed its passkey, created a token and deployed an application, with their outcome, account, credential and source](../../images/operations/audit.png)
@@ -106,11 +108,13 @@ $ piquelctl audit --limit 3
 Next cursor: v1:5
 ```
 
-To see only refused requests, or only those of one session or token:
+To see only refused requests, only those of one session or token, or only
+those made with one kind of credential:
 
 ```console
 piquelctl audit --outcome denied
 piquelctl audit --credential <credential-id>
+piquelctl audit --kind token
 ```
 
 `piquelctl token list` shows your own tokens' IDs. A request about an
