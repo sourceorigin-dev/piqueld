@@ -1,7 +1,7 @@
-//! Per-peer admission limits for public ceremony/device starts, shared by all
-//! listeners. There is deliberately no daemon-wide cap: one caller must not be
-//! able to block sign-in for everyone else. The daemon is never exposed to the
-//! internet; pending state stays bounded by the ceremony and device capacities.
+//! Per-peer admission limits for unauthenticated auth starts (ceremonies and
+//! devices, and a separate table for OAuth token exchanges). Each peer bucket
+//! has its own fixed window, and the table itself is capped at [`MAX_PEERS`] so
+//! internet traffic cannot grow it unboundedly.
 use super::{AuthError, Result};
 use std::{
     collections::HashMap,
@@ -13,6 +13,8 @@ use std::{
 const WINDOW: Duration = Duration::from_mins(1);
 /// Starts admitted per peer bucket within one window.
 const PER_PEER: u32 = 30;
+/// Most live peer buckets kept in one throttle table at once.
+const MAX_PEERS: usize = 4_096;
 
 /// Start count for one peer bucket since `started`.
 struct Window {
@@ -39,17 +41,19 @@ pub(super) struct Throttle {
 }
 impl Throttle {
     /// Counts one start for `peer`, failing with [`AuthError::Busy`] once its
-    /// window is full. Expired windows are dropped on every call.
+    /// window is full or the table is at [`MAX_PEERS`]. Expired windows are
+    /// dropped on every call.
     ///
     /// Unix sockets share the `None` bucket. Never trust caller-supplied
     /// forwarding headers.
     pub(super) fn admit(&mut self, peer: Option<IpAddr>, now: Instant) -> Result<()> {
         self.peers
             .retain(|_, window| now.duration_since(window.started) < WINDOW);
-        let window = self
-            .peers
-            .entry(peer.map(bucket))
-            .or_insert_with(|| Window::new(now));
+        let key = peer.map(bucket);
+        if !self.peers.contains_key(&key) && self.peers.len() >= MAX_PEERS {
+            return Err(AuthError::Busy);
+        }
+        let window = self.peers.entry(key).or_insert_with(|| Window::new(now));
         if window.count >= PER_PEER {
             return Err(AuthError::Busy);
         }

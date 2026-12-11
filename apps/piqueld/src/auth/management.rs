@@ -11,20 +11,22 @@ use piqueld_core::access::Grants;
 use piqueld_core::auth::{Directory, HostOperator, Manage, Managed, OperatorLink};
 use piqueld_core::settings::AuthSettings;
 use piqueld_core::tailnet::TailnetBinding;
-use piqueld_store::{AgentState, AuditRequest, Author, Caller, DirectoryView, NewInvitation};
+use piqueld_store::{
+    AgentState, AuditRequest, Author, Caller, DirectoryView, NewAuthorizationCode, NewInvitation,
+};
 
 /// An API token or agent to create, limited to `grants`.
-struct Bearer<'a> {
+pub(super) struct Bearer<'a> {
     /// `token` or `agent`.
-    kind: CredentialKind,
+    pub(super) kind: CredentialKind,
     /// Its label.
-    name: &'a str,
+    pub(super) name: &'a str,
     /// Lifetime in days; `None` never expires.
-    days: Option<u32>,
+    pub(super) days: Option<u32>,
     /// Grants it is limited to, which the caller must hold.
-    grants: &'a Grants,
+    pub(super) grants: &'a Grants,
     /// Tailnet user or tag it is bound to.
-    tailnet: Option<&'a TailnetBinding>,
+    pub(super) tailnet: Option<&'a TailnetBinding>,
 }
 
 impl Bearer<'_> {
@@ -176,7 +178,7 @@ impl Auth {
                     grants: &grants,
                     tailnet: tailnet.as_ref(),
                 };
-                result.token = Some(self.create_bearer(caller()?, bearer).await?);
+                result.token = Some(self.create_bearer(caller()?, bearer, None).await?);
             }
             Manage::CreateAgent {
                 grants,
@@ -191,7 +193,7 @@ impl Auth {
                     grants: grants.grants(),
                     tailnet: tailnet.as_ref(),
                 };
-                result.token = Some(self.create_bearer(caller()?, bearer).await?);
+                result.token = Some(self.create_bearer(caller()?, bearer, None).await?);
             }
         }
         Ok(result)
@@ -200,10 +202,13 @@ impl Auth {
     /// its secret. It needs a name of at most 200 bytes and a positive
     /// lifetime, if any, within the installation's `auth.max_token_days` or
     /// `auth.max_agent_days`, and a tailnet binding needs a way to check it.
-    async fn create_bearer(
+    /// An agent approved through OAuth is stored with its authorization
+    /// `code`, in the same transaction.
+    pub(super) async fn create_bearer(
         &self,
         author: Author<'_, Caller<'_>>,
         bearer: Bearer<'_>,
+        code: Option<&NewAuthorizationCode<'_>>,
     ) -> Result<String> {
         if bearer.name.is_empty() || bearer.name.len() > 200 || bearer.days == Some(0) {
             return Err(AuthError::Invalid(
@@ -223,7 +228,7 @@ impl Auth {
             Self::new_credential(bearer.kind, bearer.name, expires, Some(bearer.grants))?;
         self.0
             .store
-            .create_token(author, &credential, bearer.tailnet)
+            .create_token(author, &credential, bearer.tailnet, code)
             .await?;
         Ok(secret.as_str().to_owned())
     }

@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use utoipa::ToSchema;
 
+pub mod oauth;
+
 /// Whether `host` is `localhost` or a subdomain of it, such as a development
 /// instance's `<instance>.localhost`. Browsers resolve these names to loopback
 /// and treat them as secure contexts even over HTTP.
@@ -283,6 +285,11 @@ pub struct CredentialView {
     /// Version of that MCP client.
     #[serde(default)]
     pub client_version: Option<String>,
+    /// The OAuth client an agent was issued to, by its client ID, an
+    /// `https` URL such as `https://claude.ai/oauth/mcp-oauth-client-metadata`;
+    /// absent for agents created otherwise, and for other credentials.
+    #[serde(default)]
+    pub oauth_client: Option<String>,
 }
 
 /// A live host operator browser session, opened with a sign-in link.

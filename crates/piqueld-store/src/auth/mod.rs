@@ -8,8 +8,10 @@
 pub(super) mod access;
 mod agents;
 mod lineage;
+mod oauth;
 mod security;
 pub use agents::AgentState;
+pub use oauth::{AuthorizationCode, NewAuthorizationCode, NewTokens};
 pub use security::SecurityEvent;
 
 use super::{
@@ -356,6 +358,9 @@ pub struct CredentialOwner {
     pub tailnet: Option<TailnetBinding>,
     /// Whether it is a paused agent, which must be refused.
     pub paused: bool,
+    /// The MCP endpoint's URL, when the secret is an agent's OAuth access
+    /// token, which is valid only there.
+    pub resource: Option<String>,
 }
 
 impl Store {
@@ -942,7 +947,8 @@ impl Store {
         }))
     }
 
-    /// Finds the account for a live credential by its secret hash, with its
+    /// Finds the account for a live credential by its secret hash, or by
+    /// the hash of an unexpired OAuth access token of a live agent, with its
     /// effective grants read from the same snapshot. This is read-only, so
     /// authenticating never waits for writers.
     ///
@@ -956,7 +962,7 @@ impl Store {
         let idle = now - SESSION_IDLE_SECS;
         let mut tx = self.snapshot().await?;
         let row = sqlx::query!(
-            r#"SELECT c.id AS "credential_id!",c.kind,c.authenticated_at,c.last_used_at,c.scoped AS "scoped: bool",c.tailnet,c.paused_at IS NOT NULL AS "paused!: bool",u.id AS "id!",u.username,u.display_name FROM auth_credentials c JOIN auth_users u ON u.id=c.user_id WHERE c.secret_hash=?1 AND (c.expires_at IS NULL OR c.expires_at>?2) AND (c.kind!='browser' OR c.last_used_at>?3)"#,
+            r#"SELECT c.id AS "credential_id!",c.kind,c.authenticated_at,c.last_used_at,c.scoped AS "scoped: bool",c.tailnet,c.paused_at IS NOT NULL AS "paused!: bool",u.id AS "id!",u.username,u.display_name,t.resource AS "resource?" FROM auth_credentials c JOIN auth_users u ON u.id=c.user_id LEFT JOIN auth_oauth_tokens t ON t.token_hash=?1 AND t.kind='access' AND t.expires_at>?2 AND t.credential_id=c.id WHERE (c.secret_hash=?1 OR c.id=(SELECT credential_id FROM auth_oauth_tokens WHERE token_hash=?1 AND kind='access' AND expires_at>?2)) AND (c.expires_at IS NULL OR c.expires_at>?2) AND (c.kind!='browser' OR c.last_used_at>?3)"#,
             hash,
             now,
             idle
@@ -993,6 +999,7 @@ impl Store {
             last_used_at: row.last_used_at,
             tailnet: binding(row.tailnet)?,
             paused: row.paused,
+            resource: row.resource,
         }))
     }
 
@@ -1240,7 +1247,7 @@ impl Store {
         let now = now_secs();
         let (user, credential) = view.limits();
         let rows = sqlx::query!(
-            r#"SELECT id AS "id!",user_id,kind,name,last_used_at,expires_at,scoped AS "scoped: bool",tailnet,paused_at IS NOT NULL AS "paused!: bool",client_name,client_version FROM auth_credentials WHERE (expires_at IS NULL OR expires_at>?1) AND (kind!='browser' OR last_used_at>?1-?2) AND (?3 IS NULL OR user_id=?3) AND (?4 IS NULL OR id=?4) ORDER BY created_at"#,
+            r#"SELECT id AS "id!",user_id,kind,name,last_used_at,expires_at,scoped AS "scoped: bool",tailnet,paused_at IS NOT NULL AS "paused!: bool",client_name,client_version,oauth_client FROM auth_credentials WHERE (expires_at IS NULL OR expires_at>?1) AND (kind!='browser' OR last_used_at>?1-?2) AND (?3 IS NULL OR user_id=?3) AND (?4 IS NULL OR id=?4) ORDER BY created_at"#,
             now,
             SESSION_IDLE_SECS,
             user,
@@ -1268,6 +1275,7 @@ impl Store {
                 paused: row.paused,
                 client_name: row.client_name,
                 client_version: row.client_version,
+                oauth_client: row.oauth_client,
             });
         }
         Ok(credentials)
@@ -1627,7 +1635,8 @@ impl Store {
     /// Stores an API token or agent for the caller's own account, limited to
     /// grants the caller holds and optionally bound to a tailnet user or tag.
     /// Scoped callers cannot create either, and others need a recent passkey
-    /// sign-in (see [`Authority::require_fresh`]).
+    /// sign-in (see [`Authority::require_fresh`]). An agent approved through
+    /// OAuth comes with its authorization `code`, recording the client on it.
     ///
     /// # Errors
     /// Returns a storage error.
@@ -1636,6 +1645,7 @@ impl Store {
         author: impl Into<Author<'_, Caller<'_>>>,
         credential: &NewCredential<'_>,
         tailnet: Option<&TailnetBinding>,
+        code: Option<&NewAuthorizationCode<'_>>,
     ) -> Result<(), StoreError> {
         let author = author.into();
         let caller = author.actor;
@@ -1656,9 +1666,19 @@ impl Store {
         .execute(&mut *tx)
         .await
         .map_err(StoreError::database)?;
+        if let Some(code) = code {
+            code.insert(&mut tx, &credential.id).await?;
+        }
         let actor = Actor::Account(caller).attribution();
         Self::check_token_on(&mut tx, credential, actor).await?;
-        let change = credential.describe(tailnet);
+        let change = match code {
+            Some(code) => format!(
+                "{} oauth client {:?}",
+                credential.describe(tailnet),
+                code.client_id
+            ),
+            None => credential.describe(tailnet),
+        };
         author
             .commit_recorded(tx, Some(&change), (None, None))
             .await
@@ -1701,6 +1721,7 @@ impl Store {
         .execute(&mut *tx)
         .await
         .map_err(StoreError::database)?;
+        Self::prune_oauth_on(&mut tx, now).await?;
         Self::forget_lineage_on(&mut tx).await?;
         if credentials > 0 {
             self.commit_access_change(tx, Actor::Daemon, None).await

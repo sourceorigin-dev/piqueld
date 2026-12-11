@@ -247,6 +247,11 @@ pub(super) async fn enforce(
     let access = routes.get(matched.as_ref(), request.method());
     let owner = PathOwner::find(matched.as_ref(), params);
     let identity = request.extensions().get::<Identity>().cloned();
+    if let Some(identity) = &identity
+        && let Err(refused) = super::oauth::Issuer::admits(identity, &request, &state)
+    {
+        return refused.into_response();
+    }
     match state.refusal(access, identity.as_ref(), owner).await {
         None => next.run(request).await,
         Some(response) => response,

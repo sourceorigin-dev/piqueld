@@ -522,6 +522,8 @@
           "permission_exceeded",
           "credential_scoped",
           "agent_required",
+          "oauth_request_invalid",
+          "token_audience_mismatch",
           "reauthentication_required",
           "precondition_required",
           "generation_conflict",
@@ -1444,6 +1446,55 @@
         ],
         "type": "object"
       },
+      "AuthorizationParams": {
+        "description": "An OAuth authorization request's parameters (RFC 6749 with PKCE and\nRFC 8707 resource indicators), as the authorization endpoint received\nthem. The consent page passes them on unchanged; the daemon validates\nthem each time.",
+        "properties": {
+          "client_id": {
+            "default": "",
+            "description": "The client's ID: the `https` URL of its client ID metadata document.",
+            "type": "string"
+          },
+          "code_challenge": {
+            "default": "",
+            "description": "The PKCE code challenge: base64url SHA-256 of the client's verifier.",
+            "type": "string"
+          },
+          "code_challenge_method": {
+            "default": "",
+            "description": "`S256`, the only PKCE method.",
+            "type": "string"
+          },
+          "redirect_uri": {
+            "default": "",
+            "description": "Where the browser goes back to with the code.",
+            "type": "string"
+          },
+          "resource": {
+            "default": null,
+            "description": "The MCP endpoint's URL the tokens are for; the authorization\nendpoint's own when absent.",
+            "nullable": true,
+            "type": "string"
+          },
+          "response_type": {
+            "default": "",
+            "description": "`code`, the only response type.",
+            "type": "string"
+          },
+          "scope": {
+            "default": null,
+            "description": "Requested scopes, which piqueld ignores: the consent page chooses the\nagent's access.",
+            "nullable": true,
+            "type": "string"
+          },
+          "state": {
+            "default": null,
+            "description": "Opaque value the client gets back with the code.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "BoolValue": {
         "additionalProperties": false,
         "properties": {
@@ -2297,6 +2348,11 @@
           },
           "name": {
             "description": "Human-readable label.",
+            "type": "string"
+          },
+          "oauth_client": {
+            "description": "The OAuth client an agent was issued to, by its client ID, an\n`https` URL such as `https://claude.ai/oauth/mcp-oauth-client-metadata`;\nabsent for agents created otherwise, and for other credentials.",
+            "nullable": true,
             "type": "string"
           },
           "paused": {
@@ -11333,6 +11389,94 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "OAuthApproval": {
+        "description": "Approves an authorization request: creates an agent for the signed-in\naccount and an authorization code for the client.",
+        "properties": {
+          "days": {
+            "description": "The agent's lifetime in days, at most `auth.max_agent_days`.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "grants": {
+            "$ref": "#/components/schemas/AgentGrants",
+            "description": "What the agent may do: only permissions agents may hold, within the\naccount's own access."
+          },
+          "name": {
+            "description": "The agent's name.",
+            "type": "string"
+          },
+          "request": {
+            "$ref": "#/components/schemas/AuthorizationParams",
+            "description": "The request being approved, as the consent page received it."
+          }
+        },
+        "required": [
+          "request",
+          "name",
+          "days",
+          "grants"
+        ],
+        "type": "object"
+      },
+      "OAuthApproved": {
+        "description": "Where to send the browser after an approval: the client's redirect URI\nwith the authorization code.",
+        "properties": {
+          "redirect_url": {
+            "description": "The redirect URI with `code` and `state`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "redirect_url"
+        ],
+        "type": "object"
+      },
+      "OAuthClientView": {
+        "description": "The client asking for access, as its metadata document describes it,\nshown on the consent page.",
+        "properties": {
+          "client_id": {
+            "description": "The client's ID, the URL of its metadata document.",
+            "type": "string"
+          },
+          "client_name": {
+            "description": "Its name, from its metadata document, or its ID's host without one.",
+            "type": "string"
+          },
+          "deny_url": {
+            "description": "Where denying sends the browser: the redirect URI with\n`error=access_denied`.",
+            "type": "string"
+          },
+          "max_days": {
+            "description": "The longest lifetime the agent may have, in days:\n`auth.max_agent_days`.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "redirect_host": {
+            "description": "The redirect URI's host and port, if any, such as `claude.ai`.",
+            "type": "string"
+          },
+          "redirect_uri": {
+            "description": "Where approving or denying sends the browser back.",
+            "type": "string"
+          },
+          "resource": {
+            "description": "The MCP endpoint the agent's tokens are for.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_id",
+          "client_name",
+          "redirect_uri",
+          "redirect_host",
+          "resource",
+          "deny_url",
+          "max_days"
+        ],
         "type": "object"
       },
       "ObservedApplicationView": {
@@ -30610,6 +30754,126 @@
           }
         },
         "summary": "Gets who is signed in and what the current credential may do.",
+        "x-piqueld-access": "authenticated"
+      }
+    },
+    "/api/v1/auth/oauth/approve": {
+      "post": {
+        "description": "Creates an agent for the signed-in account with the given name, grants\nand lifetime, recorded with the client it was issued to, and a\nsingle-use authorization code that expires within a minute. Returns the\nclient's redirect URI with the code, for the browser to follow. Like\ncreating any agent, it needs a passkey sign-in within the last 2 minutes,\ngrants agents may hold within the account's own, and a lifetime within\n`auth.max_agent_days`.",
+        "operationId": "authOauthApprove",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthApproval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthApproved"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "`reauthentication_required`: the action needs a passkey sign-in within the last 2 minutes. When `details.step_up` is true, confirm with a passkey (`authReauthenticateStart`) and send the request again, except a refused registration finish, which consumed its ceremony: start again from `authRegistrationStart`. API tokens never can. Also returned when the TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          }
+        },
+        "summary": "Approves an MCP client's OAuth authorization request.",
+        "x-piqueld-access": "authenticated"
+      }
+    },
+    "/api/v1/auth/oauth/client": {
+      "post": {
+        "description": "Validates the request's parameters, as the authorization endpoint passed\nthem to the consent page, and fetches the client's metadata document,\nwhich must list the redirect URI. Returns the client's name, where it\nsends the browser back, and the longest lifetime an agent may have. 400\n`oauth_request_invalid` names what was refused. Only an account signed\nin with its full access, which alone can approve, may ask: others get\n403 `credential_scoped`.",
+        "operationId": "authOauthClient",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorizationParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthClientView"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          }
+        },
+        "summary": "Reviews an MCP client's OAuth authorization request.",
         "x-piqueld-access": "authenticated"
       }
     },

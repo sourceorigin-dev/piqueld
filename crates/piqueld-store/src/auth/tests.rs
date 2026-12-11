@@ -398,7 +398,7 @@ async fn account_changes_record_what_they_changed() {
         credential_id: "second",
         user_id: "alice",
     };
-    let created = store.create_token(through_second, &token, None).await;
+    let created = store.create_token(through_second, &token, None, None).await;
     created.expect("the token is created");
     let invitation = NewInvitation {
         id: "invitation".into(),
@@ -755,4 +755,88 @@ async fn agent_migration_keeps_credentials_grants_and_addresses() {
     .await
     .expect("fetch one succeeds");
     assert_eq!(addresses, 1);
+}
+
+/// A redeemed authorization code stays spent for its agent's lifetime (surviving
+/// pruning past the 60-second code window) so a late replay still revokes the
+/// agent and all issued tokens.
+#[tokio::test]
+async fn spent_authorization_code_survives_code_window_and_revokes_on_late_replay() {
+    let (_dir, store) = Store::temporary().await;
+    store.seed_auth_user(&user("alice"), &Grants::admin()).await;
+    let now = now_secs();
+    let agent_expires_at = now + 86_400;
+    let code_expires_at = now + 60;
+    let resource = "https://mcp.example.com/api/v1/mcp";
+    let grants = Grants::default();
+    let agent = NewCredential {
+        secret_hash: "agent-secret-hash".into(),
+        name: "claude",
+        grants: Some(&grants),
+        expires_at: Some(agent_expires_at),
+        ..credential("agent-1", CredentialKind::Agent)
+    };
+    store
+        .insert_credential("alice", &agent)
+        .await
+        .expect("agent credential inserted");
+    let code = NewAuthorizationCode {
+        code_hash: "code-hash",
+        client_id: "https://claude.ai/oauth/client.json",
+        redirect_uri: "https://claude.ai/api/mcp/auth_callback",
+        code_challenge: "challenge",
+        resource,
+        expires_at: code_expires_at,
+    };
+    let mut conn = store.pool.acquire().await.expect("connection acquired");
+    code.insert(&mut conn, "agent-1")
+        .await
+        .expect("authorization code inserted");
+    drop(conn);
+
+    let tokens = NewTokens {
+        access_hash: "access-hash-1",
+        access_expires_at: now + 3600,
+        refresh_hash: "refresh-hash-1",
+    };
+    let redeemed = store
+        .redeem_authorization_code("code-hash", resource, |_| true, &tokens)
+        .await
+        .expect("redeem succeeds");
+    assert!(redeemed);
+
+    let mut conn = store.pool.acquire().await.expect("connection acquired");
+    Store::prune_oauth_on(&mut conn, code_expires_at + 120)
+        .await
+        .expect("pruning past code expiry succeeds");
+    drop(conn);
+
+    assert!(
+        store
+            .credential_owner("access-hash-1")
+            .await
+            .expect("lookup succeeds")
+            .is_some(),
+        "access token remains valid before replay"
+    );
+
+    let replay_tokens = NewTokens {
+        access_hash: "access-hash-2",
+        access_expires_at: now + 3600,
+        refresh_hash: "refresh-hash-2",
+    };
+    let replayed = store
+        .redeem_authorization_code("code-hash", resource, |_| true, &replay_tokens)
+        .await
+        .expect("replay call completes");
+    assert!(!replayed);
+
+    assert!(
+        store
+            .credential_owner("access-hash-1")
+            .await
+            .expect("lookup succeeds")
+            .is_none(),
+        "late replay revokes agent and its access token"
+    );
 }

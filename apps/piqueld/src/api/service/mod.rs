@@ -180,6 +180,8 @@ pub struct ApplicationService {
     hints: Arc<sync::Hints>,
     /// Public hostname serving webhook deliveries, `ingress.webhook_hostname`.
     webhook_hostname: Option<piqueld_core::manifest::Hostname>,
+    /// Public hostname serving the MCP endpoint, `ingress.mcp_hostname`.
+    mcp_hostname: Option<piqueld_core::manifest::Hostname>,
     /// Cancelled when the daemon shuts down, ending long-lived connections.
     shutdown: tokio_util::sync::CancellationToken,
     /// How those long-lived connections are paced.
@@ -260,6 +262,7 @@ impl ApplicationService {
             known_addresses: Arc::default(),
             hints: Arc::default(),
             webhook_hostname: None,
+            mcp_hostname: None,
             shutdown: tokio_util::sync::CancellationToken::new(),
             connection_timing: crate::api::http::ConnectionTiming::default(),
             listings,
@@ -341,6 +344,19 @@ impl ApplicationService {
     ) -> Self {
         self.webhook_hostname = hostname;
         self
+    }
+
+    /// Names the public hostname serving the MCP endpoint, whose tokens the
+    /// website's consent page also issues.
+    #[must_use]
+    pub fn with_mcp_hostname(mut self, hostname: Option<piqueld_core::manifest::Hostname>) -> Self {
+        self.mcp_hostname = hostname;
+        self
+    }
+
+    /// The public hostname serving the MCP endpoint, if any.
+    pub(crate) const fn mcp_hostname(&self) -> Option<&piqueld_core::manifest::Hostname> {
+        self.mcp_hostname.as_ref()
     }
 
     /// Reports, and connects unless pinned, the tailnet node through

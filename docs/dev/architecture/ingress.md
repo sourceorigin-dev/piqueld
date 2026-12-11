@@ -313,19 +313,20 @@ daemon's user, which the gateway runs as: the three below, and
   `request_body` limit of 1 MiB. The daemon binds it whenever
   `ingress.webhook_hostname` is set, even with ingress disabled, without
   waiting for Swarm.
-- `mcp.sock` serves `ApiState::mcp_router` (`api/http/oauth.rs`), whose
-  only routes are `MCP_HOST_ROUTES`, the MCP endpoint and its OAuth
-  discovery (see [agents](agents.md#oauth-discovery)), each by its one
-  method; any other path gets 404, and another method 405. Each route
-  hands its request to the API router without the dashboard, trusting only
-  `ingress.mcp_hostname` as `Host`, through which tool calls also go. The
-  socket serves at most 32 requests at once, each within a minute, body
+- `mcp.sock` serves `ApiState::mcp_router` (`api/http/oauth/mod.rs`), whose
+  only routes are `MCP_HOST_ROUTES`: the MCP endpoint, its OAuth discovery
+  and the authorization server (see [agents](agents.md#discovery)), each by
+  its one method. Any other path gets 404, and another method 405. Each
+  route hands its request to the API router without the dashboard, trusting
+  only `ingress.mcp_hostname` as `Host`, which tool calls also go through.
+  The socket serves at most 32 requests at once, each within a minute, body
   included, like `webhooks.sock`'s 16 within 10 seconds (`Slots`): more get
   503, and a slower one 408. The public or tunnel listener forwards the
-  routes' paths, `MCP_HOST_PATHS`, of `https://<mcp_hostname>` to it, with Caddy's `request_body` limit at the
-  API's own, setting `X-Forwarded-For` to `{http.vars.client_ip}`, which
-  the socket's router trusts like the dashboard's. The daemon binds it
-  whenever `ingress.mcp_hostname` is set, even with ingress disabled.
+  routes' paths, `MCP_HOST_PATHS`, of `https://<mcp_hostname>` to it, with
+  Caddy's `request_body` limit at the API's own, setting `X-Forwarded-For`
+  to `{http.vars.client_ip}`, which the socket's router trusts like the
+  dashboard's. The daemon binds it whenever `ingress.mcp_hostname` is set,
+  even with ingress disabled.
 - `dashboard.sock` serves the same website as the daemon's TCP listeners. The
   private listener forwards every path of `ingress.private.dashboard_hostname`
   to it, setting `X-Forwarded-For` to the tailnet client. The daemon's gateway

@@ -1,7 +1,9 @@
 //! The MCP endpoint: agents call API operations as tools, with the API's own
 //! access checks and audit trail.
 use super::*;
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
 
 /// An account holding `admin` and its agent, limited to reading and
 /// deploying `blog`: the account's token and the agent's.
@@ -27,10 +29,12 @@ async fn agent(f: &GrantFixture) -> (String, String) {
     (owner, token.to_owned())
 }
 
-/// Sends the JSON-RPC `message` to the MCP endpoint as bearer `token`.
-async fn mcp(router: &axum::Router, token: &str, message: &Value) -> Received {
+/// Sends the JSON-RPC `message` to the MCP endpoint on `host` as bearer
+/// `token`.
+async fn mcp(router: &axum::Router, host: &str, token: &str, message: &Value) -> Received {
     let request = Request::post("/api/v1/mcp")
-        .header("host", "localhost")
+        .header("host", host)
+        .header("x-forwarded-for", "160.79.104.10")
         .header("authorization", format!("Bearer {token}"))
         .header("content-type", "application/json")
         .header("accept", "application/json, text/event-stream")
@@ -61,7 +65,7 @@ async fn agents_call_api_operations_as_tools_within_their_grants() {
             "clientInfo": {"name": "claude-code", "version": "2.1.0"},
         },
     });
-    let reply = mcp(&f.router, &token, &initialize).await;
+    let reply = mcp(&f.router, "localhost", &token, &initialize).await;
     assert_eq!(reply.status, 200, "{}", reply.text());
     assert_eq!(reply.json()["result"]["serverInfo"]["name"], "piqueld");
     let (_, directory) = f
@@ -79,7 +83,7 @@ async fn agents_call_api_operations_as_tools_within_their_grants() {
     );
 
     let list = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"});
-    let listed = mcp(&f.router, &token, &list).await.json();
+    let listed = mcp(&f.router, "localhost", &token, &list).await.json();
     let names: Vec<_> = listed["result"]["tools"]
         .as_array()
         .expect("tools")
@@ -101,7 +105,7 @@ async fn agents_call_api_operations_as_tools_within_their_grants() {
         let (status, direct) = f.router.call(&token, "GET", &uri, Value::Null).await;
         assert_eq!(status == 200, success);
         let message = call("get_application", &json!({"id": application}));
-        let result = mcp(&f.router, &token, &message).await.json()["result"].clone();
+        let result = mcp(&f.router, "localhost", &token, &message).await.json()["result"].clone();
         assert_eq!(result["isError"], !success, "{result}");
         let structured = &result["structuredContent"];
         if success {
@@ -136,7 +140,7 @@ async fn agents_call_api_operations_as_tools_within_their_grants() {
 async fn only_agents_may_call_the_mcp_endpoint() {
     let f = GrantFixture::new().await;
     let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
-    mcp(&f.router, &f.deployer, &list)
+    mcp(&f.router, "localhost", &f.deployer, &list)
         .await
         .assert_error(StatusCode::FORBIDDEN, "agent_required");
 }
@@ -212,4 +216,408 @@ async fn mcp_clients_discover_the_endpoints_metadata_on_each_origin() {
             "{method} {path}"
         );
     }
+}
+
+/// Claude's client ID, trusted without fetching its metadata document.
+const CLAUDE: &str = "https://claude.ai/oauth/mcp-oauth-client-metadata";
+/// Where Claude receives the code.
+const CALLBACK: &str = "https://claude.ai/api/mcp/auth_callback";
+/// The MCP endpoint on the public MCP hostname.
+const RESOURCE: &str = "https://mcp.example.com/api/v1/mcp";
+/// Its protected resource metadata.
+const RESOURCE_METADATA: &str =
+    "https://mcp.example.com/.well-known/oauth-protected-resource/api/v1/mcp";
+
+/// The value of `name` in the query of `url`.
+fn query_value(url: &str, name: &str) -> String {
+    let url = url::Url::parse(url).expect("the URL parses");
+    let value = url.query_pairs().find(|(key, _)| key == name);
+    value.map_or_else(|| panic!("{url} has no {name}"), |(_, v)| v.into_owned())
+}
+
+/// The token request that rotates `refresh`.
+fn rotation(refresh: &str) -> [(&str, &str); 3] {
+    [
+        ("grant_type", "refresh_token"),
+        ("refresh_token", refresh),
+        ("client_id", CLAUDE),
+    ]
+}
+
+/// A daemon serving the public MCP hostname `mcp.example.com` and the
+/// website `piqueld.example`, trusting Claude, with an `admin` account
+/// signed in with a passkey.
+struct OAuthFixture {
+    f: GrantFixture,
+    /// The MCP hostname's router.
+    public: axum::Router,
+    /// The website's API router.
+    website: axum::Router,
+    /// The account's session token.
+    owner: String,
+}
+
+impl OAuthFixture {
+    async fn new() -> Self {
+        let f = GrantFixture::new().await;
+        let hostname = piqueld_core::manifest::Hostname::parse("mcp.example.com")
+            .expect("the hostname parses");
+        let state = (f.state.clone())
+            .with_public_url("https://piqueld.example")
+            .with_mcp_hostname(Some(hostname.clone()));
+        f.auth
+            .trust_client(CLAUDE, "Claude", &[CALLBACK])
+            .expect("the client is valid");
+        let database = database(&f.temp);
+        let owner = seed_account(&database, "owner", &[("admin", None)]).await;
+        sign_in_with_passkey(&database, "owner").await;
+        Self {
+            public: state.clone().mcp_router(f.auth.clone(), &hostname),
+            website: state.api_router(f.auth.clone()),
+            owner,
+            f,
+        }
+    }
+
+    /// The ID of the agent Claude signed in as.
+    async fn agent(&self) -> Value {
+        let (_, directory) = (self.website)
+            .call(&self.owner, "GET", "/api/v1/auth/directory", Value::Null)
+            .await;
+        let credentials = directory["credentials"].as_array().expect("credentials");
+        let agent = credentials
+            .iter()
+            .find(|credential| credential["oauth_client"] == CLAUDE)
+            .expect("the agent is recorded with its client");
+        agent["id"].clone()
+    }
+
+    /// Sends `request` to the MCP hostname, from a public address.
+    async fn public(&self, request: http::request::Builder, body: Body) -> Received {
+        let request = request
+            .header("host", "mcp.example.com")
+            .header("x-forwarded-for", "160.79.104.10")
+            .body(body)
+            .expect("the request builds");
+        self.public.send(request).await
+    }
+
+    /// Posts the token request `form` to the token endpoint.
+    async fn token(&self, form: &[(&str, &str)]) -> Received {
+        let body = url::form_urlencoded::Serializer::new(String::new())
+            .extend_pairs(form)
+            .finish();
+        let request = Request::post("/oauth/token")
+            .header("content-type", "application/x-www-form-urlencoded");
+        self.public(request, Body::from(body)).await
+    }
+
+    /// Starts signing Claude in with `challenge`, returning the consent
+    /// page's query parameters.
+    async fn authorize(&self, challenge: &str) -> Value {
+        let authorize = url::form_urlencoded::Serializer::new("/oauth/authorize?".to_owned())
+            .extend_pairs([
+                ("response_type", "code"),
+                ("client_id", CLAUDE),
+                ("redirect_uri", CALLBACK),
+                ("code_challenge", challenge),
+                ("code_challenge_method", "S256"),
+                ("state", "opaque"),
+                ("resource", RESOURCE),
+            ])
+            .finish();
+        let sent = self.public(Request::get(authorize), Body::empty()).await;
+        assert_eq!(sent.status, StatusCode::SEE_OTHER, "{}", sent.text());
+        let consent = sent.header("location").expect("it redirects");
+        assert!(consent.starts_with("https://piqueld.example/dashboard/oauth/authorize?"));
+        let url = url::Url::parse(consent).expect("the consent URL parses");
+        url.query_pairs()
+            .map(|(key, value)| (key.into_owned(), Value::from(value.into_owned())))
+            .collect::<serde_json::Map<_, _>>()
+            .into()
+    }
+
+    /// Reviews and approves the consent page's `params` as the account,
+    /// returning the authorization code Claude receives.
+    async fn approve(&self, params: &Value) -> String {
+        let (status, client) = self
+            .website
+            .call(
+                &self.owner,
+                "POST",
+                "/api/v1/auth/oauth/client",
+                params.clone(),
+            )
+            .await;
+        assert_eq!((status, &client["client_name"]), (200, &json!("Claude")));
+        assert_eq!(client["redirect_host"], "claude.ai");
+        let approval = json!({
+            "request": params, "name": "claude.ai", "days": 1,
+            "grants": [{"permission": "apps:read", "applications": [self.f.blog]}],
+        });
+        let (status, approved) = self
+            .website
+            .call(&self.owner, "POST", "/api/v1/auth/oauth/approve", approval)
+            .await;
+        assert_eq!(status, 200, "{approved}");
+        let redirect = approved["redirect_url"].as_str().expect("a redirect URL");
+        assert!(redirect.starts_with(CALLBACK));
+        assert_eq!(query_value(redirect, "state"), "opaque");
+        query_value(redirect, "code")
+    }
+}
+
+/// claude.ai connects through the public MCP hostname: it discovers the
+/// authorization server, the account approves it on the dashboard, and its
+/// code becomes tokens that call the MCP endpoint there and nowhere else.
+/// Pausing the agent refuses its token until it is resumed. Refresh tokens
+/// rotate, and a reused one revokes the agent, ending every token. An agent
+/// made by hand works only on the website.
+#[tokio::test]
+async fn claude_connects_with_oauth_until_a_refresh_token_is_reused() {
+    let o = OAuthFixture::new().await;
+    let metadata = Request::get("/.well-known/oauth-authorization-server");
+    let server = o.public(metadata, Body::empty()).await.json();
+    assert_eq!(server["issuer"], "https://mcp.example.com");
+    assert_eq!(server["client_id_metadata_document_supported"], true);
+    assert_eq!(server["code_challenge_methods_supported"], json!(["S256"]));
+
+    let verifier = "claude-verifier-0123456789-abcdefghijklmnopqrstuvwxyz";
+    let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier));
+    let code = o.approve(&o.authorize(&challenge).await).await;
+    let exchange = [
+        ("grant_type", "authorization_code"),
+        ("code", code.as_str()),
+        ("client_id", CLAUDE),
+        ("redirect_uri", CALLBACK),
+        ("code_verifier", verifier),
+        ("resource", RESOURCE),
+    ];
+    let issued = o.token(&exchange).await;
+    assert_eq!(issued.status, StatusCode::OK, "{}", issued.text());
+    assert_eq!(issued.header("cache-control"), Some("no-store"));
+    let issued = issued.json();
+
+    let access = issued["access_token"].as_str().expect("an access token");
+    let get_blog = call("get_application", &json!({"id": o.f.blog}));
+    let reply = mcp(&o.public, "mcp.example.com", access, &get_blog).await;
+    assert_eq!(reply.json()["result"]["isError"], false, "{}", reply.text());
+    for (action, status) in [("pause_agent", 401), ("resume_agent", 200)] {
+        let change = json!({"action": action, "id": o.agent().await});
+        let (changed, body) = (o.website)
+            .call(&o.owner, "POST", "/api/v1/auth/manage", change)
+            .await;
+        assert_eq!(changed, 200, "{body}");
+        let reply = mcp(&o.public, "mcp.example.com", access, &get_blog).await;
+        assert_eq!(reply.status, status, "after {action}: {}", reply.text());
+    }
+    let uri = format!("/api/v1/applications/{}", o.f.blog);
+    let (status, direct) = o.website.call(access, "GET", &uri, Value::Null).await;
+    assert_eq!(
+        (status, &direct["code"]),
+        (401, &json!("token_audience_mismatch"))
+    );
+    mcp(&o.website, "localhost", access, &get_blog)
+        .await
+        .assert_error(StatusCode::UNAUTHORIZED, "token_audience_mismatch");
+
+    let refresh = issued["refresh_token"].as_str().expect("a refresh token");
+    let rotated = o.token(&rotation(refresh)).await;
+    assert_eq!(rotated.status, StatusCode::OK, "{}", rotated.text());
+    let reused = o.token(&rotation(refresh)).await;
+    assert_eq!(reused.status, StatusCode::BAD_REQUEST);
+    assert_eq!(reused.json()["error"], "invalid_grant");
+
+    let rotated = rotated.json();
+    let access = rotated["access_token"].as_str().expect("an access token");
+    mcp(&o.public, "mcp.example.com", access, &get_blog)
+        .await
+        .assert_error(StatusCode::UNAUTHORIZED, "authentication_required");
+    let refresh = rotated["refresh_token"].as_str().expect("a refresh token");
+    let ended = o.token(&rotation(refresh)).await;
+    assert_eq!(ended.json()["error"], "invalid_grant");
+
+    let create = json!({
+        "action": "create_agent",
+        "grants": [{"permission": "apps:read", "applications": [o.f.blog]}],
+        "name": "by hand",
+        "days": 1,
+    });
+    let (status, managed) = (o.website)
+        .call(&o.owner, "POST", "/api/v1/auth/manage", create)
+        .await;
+    assert_eq!(status, 200, "{managed}");
+    let by_hand = managed["token"].as_str().expect("the agent has a token");
+    let hand_made = mcp(&o.public, "mcp.example.com", by_hand, &get_blog).await;
+    hand_made.assert_error(StatusCode::UNAUTHORIZED, "token_audience_mismatch");
+    let metadata = format!("Bearer resource_metadata=\"{RESOURCE_METADATA}\"");
+    assert_eq!(
+        hand_made.header("www-authenticate"),
+        Some(metadata.as_str())
+    );
+    let params = o.authorize(&challenge).await;
+    let (status, review) = (o.website)
+        .call(by_hand, "POST", "/api/v1/auth/oauth/client", params)
+        .await;
+    assert_eq!(
+        (status, &review["code"]),
+        (403, &json!("credential_scoped"))
+    );
+}
+
+/// Each origin's `/oauth/token` only redeems or rotates grants issued for its
+/// own resource (leaving another origin's agent intact), and its throttle does
+/// not lock out interactive passkey sign-in from the same peer IP.
+#[tokio::test]
+async fn oauth_token_endpoint_isolates_issuers_and_throttles_separately_from_sign_in() {
+    let o = OAuthFixture::new().await;
+    let verifier = "website-verifier-0123456789-abcdefghijklmnopqrstuvwxyz";
+    let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier));
+    let website_resource = "https://piqueld.example/api/v1/mcp";
+    let website_params = json!({
+        "response_type": "code",
+        "client_id": CLAUDE,
+        "redirect_uri": CALLBACK,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        "state": "opaque",
+        "resource": website_resource,
+    });
+    let code = o.approve(&website_params).await;
+    let base = [
+        ("grant_type", "authorization_code"),
+        ("code", code.as_str()),
+        ("client_id", CLAUDE),
+        ("redirect_uri", CALLBACK),
+        ("code_verifier", verifier),
+    ];
+    let with_public = [
+        base[0],
+        base[1],
+        base[2],
+        base[3],
+        base[4],
+        ("resource", RESOURCE),
+    ];
+    for attempt in [base.as_slice(), with_public.as_slice()] {
+        assert_eq!(o.token(attempt).await.json()["error"], "invalid_grant");
+    }
+
+    let hostname =
+        piqueld_core::manifest::Hostname::parse("mcp.example.com").expect("the hostname parses");
+    let website = (o.f.state.clone())
+        .with_public_url("https://piqueld.example")
+        .with_mcp_hostname(Some(hostname))
+        .web_router_with_hosts(
+            UiAssets::Disabled,
+            o.f.auth.clone(),
+            vec!["piqueld.example".into()],
+        );
+
+    let form_body = url::form_urlencoded::Serializer::new(String::new())
+        .extend_pairs([
+            ("grant_type", "authorization_code"),
+            ("code", code.as_str()),
+            ("client_id", CLAUDE),
+            ("redirect_uri", CALLBACK),
+            ("code_verifier", verifier),
+            ("resource", website_resource),
+        ])
+        .finish();
+    let redeem = Request::post("/oauth/token")
+        .header("host", "piqueld.example")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(Body::from(form_body))
+        .expect("the request builds");
+    let issued = website.send(redeem).await;
+    assert_eq!(issued.status, StatusCode::OK, "{}", issued.text());
+    let refresh = issued.json()["refresh_token"]
+        .as_str()
+        .expect("a refresh token")
+        .to_owned();
+    assert_eq!(
+        o.token(&rotation(&refresh)).await.json()["error"],
+        "invalid_grant"
+    );
+
+    let peer: std::net::SocketAddr = "198.51.100.42:12345".parse().expect("socket addr");
+    let bogus = url::form_urlencoded::Serializer::new(String::new())
+        .extend_pairs(rotation("unknown-token"))
+        .finish();
+    let post_bogus = || {
+        Request::post("/oauth/token")
+            .header("host", "mcp.example.com")
+            .header("x-forwarded-for", "198.51.100.42")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(Body::from(bogus.clone()))
+            .expect("the request builds")
+    };
+    for _ in 0..30 {
+        assert_eq!(
+            o.public.send(post_bogus()).await.status,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    let limited = o.public.send(post_bogus()).await;
+    assert_eq!(limited.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(limited.header("retry-after"), Some("60"));
+
+    let mut login = Request::post("/api/v1/auth/login/start")
+        .header("host", "piqueld.example")
+        .header("origin", "https://piqueld.example")
+        .header("content-type", "application/json")
+        .body(Body::from("{}"))
+        .expect("the request builds");
+    login
+        .extensions_mut()
+        .insert(axum::extract::ConnectInfo(peer));
+    let login = website.send(login).await;
+    assert_eq!(login.status, StatusCode::OK, "{}", login.text());
+}
+
+/// Replaying an already-redeemed authorization code returns `invalid_grant`
+/// and revokes the agent along with every token issued from it (RFC 6749 §4.1.2).
+#[tokio::test]
+async fn reusing_an_authorization_code_revokes_its_agent() {
+    let o = OAuthFixture::new().await;
+    let verifier = "replay-verifier-0123456789-abcdefghijklmnopqrstuvwxyz";
+    let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier));
+    let code = o.approve(&o.authorize(&challenge).await).await;
+    let exchange = [
+        ("grant_type", "authorization_code"),
+        ("code", code.as_str()),
+        ("client_id", CLAUDE),
+        ("redirect_uri", CALLBACK),
+        ("code_verifier", verifier),
+        ("resource", RESOURCE),
+    ];
+    let issued = o.token(&exchange).await;
+    assert_eq!(issued.status, StatusCode::OK, "{}", issued.text());
+    let issued = issued.json();
+    let access = issued["access_token"].as_str().expect("an access token");
+    let refresh = issued["refresh_token"].as_str().expect("a refresh token");
+    let get_blog = call("get_application", &json!({"id": o.f.blog}));
+    assert_eq!(
+        mcp(&o.public, "mcp.example.com", access, &get_blog)
+            .await
+            .status,
+        StatusCode::OK
+    );
+
+    let replay = o.token(&exchange).await;
+    assert_eq!(replay.status, StatusCode::BAD_REQUEST);
+    assert_eq!(replay.json()["error"], "invalid_grant");
+
+    assert_eq!(
+        mcp(&o.public, "mcp.example.com", access, &get_blog)
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
+    let rotate = [
+        ("grant_type", "refresh_token"),
+        ("refresh_token", refresh),
+        ("client_id", CLAUDE),
+    ];
+    assert_eq!(o.token(&rotate).await.json()["error"], "invalid_grant");
 }

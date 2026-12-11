@@ -3,10 +3,10 @@
 use super::access::{GrantEditor, can, short_summary, summary};
 use super::management::remember_tab;
 use super::ui::{
-    FormModal, Icon, Modal, PageHeader, TabSet, Tone, checkbox, empty, loading, logo,
+    FormModal, Icon, Modal, PageHeader, TabSet, Tone, checkbox, empty, loaded, loading, logo,
     one_time_secret, row_actions, text_field, when,
 };
-use super::{BestEffort, ClientErrorExt, reload};
+use super::{BestEffort, ClientErrorExt, UserError as _, reload};
 use crate::application::{Tab, named_tab};
 use crate::auth::{DeviceRequestLabels, Invite, SignInPage, TokenForm};
 use leptos::ev;
@@ -14,13 +14,14 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::NavigateOptions;
 use leptos_router::components::A;
-use leptos_router::hooks::{use_navigate, use_params_map};
+use leptos_router::hooks::{use_navigate, use_params_map, use_query_map};
 use piqueld_client::{
     Client, ClientError,
-    access::{GlobalPermission, Grants, Permission, Preset, Scope},
+    access::{AgentGrants, GlobalPermission, Grants, Permission, Preset, Scope},
     auth::{
         Account, Ceremony, CeremonyFinish, CredentialView, DeviceRequest, Directory, Manage,
         PasskeyView, Principal, RegistrationStart, Session, User,
+        oauth::{AuthorizationParams, OAuthApproval, OAuthClientView},
     },
 };
 use wasm_bindgen::prelude::*;
@@ -1638,7 +1639,7 @@ pub(super) fn AccountPage() -> impl IntoView {
             })
         })
     });
-    let requested = leptos_router::hooks::use_query_map().with_untracked(|query| query.get("tab"));
+    let requested = use_query_map().with_untracked(|query| query.get("tab"));
     let tabs = TabSet::new(
         "Account sections",
         RwSignal::new(named_tab(&ACCOUNT_TABS, requested.as_deref())),
@@ -2153,7 +2154,14 @@ fn Credentials(
                 );
             view! {
                 <tr>
-                    <td>{credential.name}</td>
+                    <td>
+                        {credential.name}
+                        {credential
+                            .oauth_client
+                            .map(|client| {
+                                view! { <div class="muted">{format!("Connected by {client}")}</div> }
+                            })}
+                    </td>
                     <td>{Tone::Neutral.badge(credential.kind)}</td>
                     <td>
                         {access}
@@ -2321,5 +2329,153 @@ fn NewToken(
                 </label> {text_field("Tailnet user or tag (optional, e.g. tag:ci)", tailnet)}
             </div>
         </FormModal>
+    }
+}
+
+/// `/dashboard/oauth/authorize`: where an MCP client's OAuth authorization
+/// request lands, its parameters in the query. Checks the client, then lets
+/// an account approve it (see [`OAuthConsent`]); the host operator, who owns
+/// no agents, is told to sign in with an account.
+#[component]
+pub(super) fn OAuthConsentPage() -> impl IntoView {
+    let params = StoredValue::new(use_query_map().with_untracked(|query| {
+        let get = |key| query.get(key).unwrap_or_default();
+        AuthorizationParams {
+            response_type: get("response_type"),
+            client_id: get("client_id"),
+            redirect_uri: get("redirect_uri"),
+            code_challenge: get("code_challenge"),
+            code_challenge_method: get("code_challenge_method"),
+            state: query.get("state"),
+            resource: query.get("resource"),
+            scope: query.get("scope"),
+        }
+    }));
+    let client = LocalResource::new(move || {
+        let params = params.get_value();
+        async move {
+            Client::browser()
+                .auth_oauth_client(&params)
+                .await
+                .user_error()
+        }
+    });
+    let shown = loaded(client, "Checking the app…", move |client| {
+        view! { <OAuthConsent client={client} request={params.get_value()} /> }.into_any()
+    });
+    let account = account_session();
+    view! {
+        <PageHeader
+            title="Connect an app"
+            description="An app asks to use piqueld on your behalf, as an agent with the access you choose."
+        />
+        {move || {
+            if account.get() {
+                shown()
+            } else {
+                Tone::Warn
+                    .notice(
+                        "The host operator cannot connect apps: each app acts as an agent of an account. Sign in with an account instead.",
+                    )
+            }
+        }}
+    }
+}
+
+/// Reviews one checked authorization request: who asks, where approving
+/// sends the browser, and the agent to create. **Approve** creates the agent,
+/// asking for a passkey first when the sign-in is not recent, and follows the
+/// client's redirect with the code; **Deny** follows it with `access_denied`.
+#[component]
+fn OAuthConsent(
+    /// The client, as its metadata document describes it.
+    client: OAuthClientView,
+    /// The request's parameters, sent back with the approval.
+    request: AuthorizationParams,
+) -> impl IntoView {
+    let feedback = Feedback::new();
+    let name = RwSignal::new(client.client_name.clone());
+    let days = RwSignal::new(client.max_days.min(30).to_string());
+    let grants = RwSignal::new(Grants::default());
+    let limit = super::access::grants().get_untracked();
+    let initial = Preset::ReadOnly.grants(&Scope::All).intersection(&limit);
+    let max_days = client.max_days;
+    let request = StoredValue::new(request);
+    let approve = move |_| {
+        feedback.run(async move {
+            let grants = AgentGrants::try_from(grants.get_untracked())
+                .map_err(|error| ActionError::Message(error.to_string()))?;
+            let days = days
+                .get_untracked()
+                .trim()
+                .parse::<u32>()
+                .ok()
+                .filter(|days| (1..=max_days).contains(days))
+                .ok_or_else(|| {
+                    ActionError::Message(format!("Choose a lifetime from 1 to {max_days} days."))
+                })?;
+            let approval = OAuthApproval {
+                request: request.get_value(),
+                name: name.get_untracked().trim().to_owned(),
+                days,
+                grants,
+            };
+            let client = Client::browser();
+            let approved = confirmed(|| client.auth_oauth_approve(&approval)).await?;
+            navigate(&approved.redirect_url);
+            Ok(("Approved. Returning you to the app…".into(), None))
+        });
+    };
+    view! {
+        <section class="card oauth-consent">
+            <div class="oauth-client">
+                <h2>{client.client_name.clone()}</h2>
+                <p>
+                    "Approving returns you to " <strong class="oauth-host">{client.redirect_host.clone()}</strong>
+                </p>
+                <dl class="kv">
+                    <dt>"App"</dt>
+                    <dd>
+                        <code>{client.client_id.clone()}</code>
+                    </dd>
+                    <dt>"Returns to"</dt>
+                    <dd>
+                        <code>{client.redirect_uri.clone()}</code>
+                    </dd>
+                    <dt>"Endpoint"</dt>
+                    <dd>
+                        <code>{client.resource.clone()}</code>
+                    </dd>
+                </dl>
+            </div>
+            {Tone::Warn
+                .notice(
+                    "Approve only a request you started yourself, from the app named above. The app acts as you, within the access below, until the agent expires or you revoke it.",
+                )}
+            {feedback.error_view()}
+            <fieldset class="stack-sm" disabled={move || feedback.busy.get()}>
+                <div class="form-grid">
+                    {text_field("Agent name", name)} <label class="field">
+                        <span>{format!("Expires in days (at most {max_days})")}</span>
+                        <input
+                            type="number"
+                            min="1"
+                            max={max_days}
+                            prop:value={days}
+                            on:input={move |e| days.set(event_target_value(&e))}
+                        />
+                    </label>
+                </div>
+                <GrantEditor initial={initial} value={grants} limit={limit} agent=true />
+                <div class="form-actions">
+                    <button type="button" class="btn btn-primary" on:click={approve}>
+                        "Approve"
+                    </button>
+                    <a class="btn" href={client.deny_url.clone()}>
+                        "Deny"
+                    </a>
+                </div>
+            </fieldset>
+        </section>
     }
 }

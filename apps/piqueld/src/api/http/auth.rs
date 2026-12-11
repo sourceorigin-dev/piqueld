@@ -237,7 +237,8 @@ impl From<AuthError> for ApiError {
             | AuthError::Random(_)
             | AuthError::RemoveSetupLink(_)
             | AuthError::ReadSetupLink { .. }
-            | AuthError::WriteSetupLink(_)) => {
+            | AuthError::WriteSetupLink(_)
+            | AuthError::OAuthClients(_)) => {
                 log_error!(ERROR, error, "authentication operation failed");
                 Self::new(
                     StatusCode::INTERNAL_SERVER_ERROR,
@@ -280,6 +281,32 @@ async fn authenticate(
     auth.authorize(&rules, request, next).await
 }
 impl Auth {
+    /// Converts a throttle refusal into 429 with `Retry-After`.
+    fn throttled(result: Result<(), AuthError>) -> Option<Response> {
+        let error = result.err()?;
+        let mut response = ApiError::from(error).into_response();
+        response
+            .headers_mut()
+            .insert(header::RETRY_AFTER, header::HeaderValue::from_static("60"));
+        Some(response)
+    }
+
+    /// Charges `peer`'s IP, `None` for the Unix socket, against its start
+    /// throttle, returning 429 with `Retry-After` once it is exhausted.
+    async fn throttle(&self, peer: Option<&ConnectInfo<SocketAddr>>) -> Option<Response> {
+        Self::throttled(self.admit_start(peer.map(|peer| peer.0.ip())).await)
+    }
+
+    /// Charges `peer`'s IP, `None` for the Unix socket, against its OAuth
+    /// token throttle, separate from interactive sign-in ceremonies, returning
+    /// 429 with `Retry-After` once it is exhausted.
+    pub(super) async fn throttle_oauth_token(
+        &self,
+        peer: Option<&ConnectInfo<SocketAddr>>,
+    ) -> Option<Response> {
+        Self::throttled(self.admit_oauth_token(peer.map(|peer| peer.0.ip())).await)
+    }
+
     /// Authenticates one API request before running the handler, after the browser
     /// trust policy (see `browser`) refused untrusted hosts. In order: takes the
     /// credential from `Authorization: Bearer`, else the session cookie; blocks
@@ -320,18 +347,12 @@ impl Auth {
             .into_response();
             return self.refused(secret, operator, response).await;
         }
-        if route.contains(&SignInRule::Throttled) {
-            let peer = request
-                .extensions()
-                .get::<ConnectInfo<SocketAddr>>()
-                .map(|peer| peer.0.ip());
-            if let Err(error) = self.admit_start(peer).await {
-                let mut response = ApiError::from(error).into_response();
-                response
-                    .headers_mut()
-                    .insert(header::RETRY_AFTER, header::HeaderValue::from_static("60"));
-                return self.refused(secret, operator, response).await;
-            }
+        if route.contains(&SignInRule::Throttled)
+            && let Some(response) = self
+                .throttle(request.extensions().get::<ConnectInfo<SocketAddr>>())
+                .await
+        {
+            return self.refused(secret, operator, response).await;
         }
         let mut identity = operator.map(|operator| Identity::operator(operator, None));
         if let Some(secret) = secret {
