@@ -92,6 +92,9 @@ const WEBHOOK_SOCKET: &str = "webhooks.sock";
 /// Socket in the control mount that the gateway forwards the dashboard
 /// hostname to.
 const DASHBOARD_SOCKET: &str = "dashboard.sock";
+/// Socket in the control mount that the gateway forwards the MCP hostname's
+/// paths to.
+const MCP_SOCKET: &str = "mcp.sock";
 
 /// The daemon's end of the dashboard hostname, which the private listener
 /// forwards to it.
@@ -102,6 +105,15 @@ pub struct DashboardSocket {
     pub hostname: Hostname,
     /// Identifies the tailnet clients the apps node forwards.
     pub whois: Arc<crate::tailnet::Whois>,
+}
+
+/// The daemon's end of the public MCP hostname, whose MCP and OAuth paths
+/// the public listener forwards to it.
+pub struct McpSocket {
+    /// The bound socket in the gateway's control mount.
+    pub listener: tokio::net::UnixListener,
+    /// `ingress.mcp_hostname`.
+    pub hostname: Hostname,
 }
 
 /// Serializes gateway configuration, lifecycle, and durable route projection.
@@ -165,6 +177,9 @@ pub struct Ingress {
     /// Public hostname whose webhook path the gateway forwards to the
     /// daemon's webhook socket, `ingress.webhook_hostname`.
     webhooks: Option<Hostname>,
+    /// Public hostname whose MCP and OAuth paths the gateway forwards to the
+    /// daemon's MCP socket, `ingress.mcp_hostname`.
+    mcp: Option<Hostname>,
     #[cfg(test)]
     issuer: Option<serde_json::Value>,
     #[cfg(test)]
@@ -235,6 +250,7 @@ impl Ingress {
             withdrawing: parking_lot::Mutex::default(),
             gateway_converged: std::sync::atomic::AtomicBool::new(false),
             webhooks: None,
+            mcp: None,
             #[cfg(test)]
             issuer: None,
             #[cfg(test)]
@@ -260,7 +276,8 @@ impl Ingress {
         .with_private(&config.ingress.private)
         .with_tunnel(&config.ingress.tunnel)
         .with_public_addresses(&config.ingress.public_addresses)
-        .with_webhooks(config.ingress.webhook_hostname.clone()))
+        .with_webhooks(config.ingress.webhook_hostname.clone())
+        .with_mcp(config.ingress.mcp_hostname.clone()))
     }
 
     /// Stops the running ingress containers of `instance`, on the engine at
@@ -342,6 +359,21 @@ impl Ingress {
         self.webhooks.as_ref().filter(|_| self.enabled)
     }
 
+    /// Forwards the MCP endpoint and its OAuth paths on `hostname` to the
+    /// daemon.
+    #[must_use]
+    pub fn with_mcp(mut self, hostname: Option<Hostname>) -> Self {
+        self.mcp = hostname;
+        self
+    }
+
+    /// The public hostname the gateway forwards the MCP endpoint on, while
+    /// ingress is enabled.
+    #[must_use]
+    pub fn mcp_hostname(&self) -> Option<&Hostname> {
+        self.mcp.as_ref().filter(|_| self.enabled)
+    }
+
     /// Binds the socket webhook deliveries arrive on whenever a webhook
     /// hostname is configured: the gateway forwards to it while ingress is
     /// enabled, and otherwise another proxy running as the daemon's user may.
@@ -356,6 +388,25 @@ impl Ingress {
             .await
             .map(Some)
             .map_err(IngressError::from)
+    }
+
+    /// Binds the socket the public listener forwards the MCP hostname to,
+    /// whenever `config` sets one: the gateway forwards to it while ingress
+    /// is enabled, and otherwise another proxy running as the daemon's user
+    /// may. Called before the daemon opens its state, like its other
+    /// listeners.
+    ///
+    /// # Errors
+    /// Returns directory preparation or binding errors.
+    pub async fn bind_mcp(config: &piqueld_config::DaemonConfig) -> Result<Option<McpSocket>> {
+        let Some(hostname) = config.ingress.mcp_hostname.clone() else {
+            return Ok(None);
+        };
+        let directory = config.server.data_dir.join("ingress");
+        Ok(Some(McpSocket {
+            listener: Self::bind_control(&directory, MCP_SOCKET).await?,
+            hostname,
+        }))
     }
 
     /// Binds the socket the private listener forwards the dashboard hostname

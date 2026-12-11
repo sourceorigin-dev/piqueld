@@ -223,6 +223,12 @@ Type: boolean. Default: `false`.
 
 Run the managed gateway and serve public routes on ports 80 and 443, or through `tunnel`. Requires Docker Engine 28 or later. Disabling it removes the gateway but keeps routes and certificates.
 
+### `ingress.mcp_hostname`
+
+Type: [hostname](#hostname). Optional.
+
+A public hostname, such as `mcp.example.com`, that serves the MCP endpoint and its OAuth discovery and sign-in endpoints, and nothing else, so that MCP clients on the internet, such as claude.ai, can reach it, while `ingress.enabled` is set. No application may route it or its subdomains. Must differ from `ingress.webhook_hostname`, `ingress.private.dashboard_hostname` and `auth.public_url`'s host.
+
 ### `ingress.private`
 
 Type: table. Optional.
@@ -277,7 +283,7 @@ A Tailscale auth key for the apps node's first login. Without one, the daemon lo
 
 Type: [hostname](#hostname). Optional.
 
-A private hostname, such as `piqueld.example.com`, on which the gateway serves the website (dashboard and API) to the tailnet, with a DNS-01 certificate. An unset `auth.public_url` becomes its HTTPS origin. No application may route it or its subdomains. Requires `ingress.enabled` and `ingress.private.enabled`, and must differ from `ingress.webhook_hostname`.
+A private hostname, such as `piqueld.example.com`, on which the gateway serves the website (dashboard and API) to the tailnet, with a DNS-01 certificate. An unset `auth.public_url` becomes its HTTPS origin. No application may route it or its subdomains. Requires `ingress.enabled` and `ingress.private.enabled`, and must differ from `ingress.webhook_hostname` and `ingress.mcp_hostname`.
 
 ### `ingress.private.enabled`
 

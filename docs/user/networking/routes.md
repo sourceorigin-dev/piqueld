@@ -406,9 +406,10 @@ Then check that the gateway stopped, as [above](#turn-the-gateway-off).
   UDP port.
 - An application has up to 64 routes.
 - The hostnames of piqueld's website (`auth.public_url`),
-  [dashboard](private-routes.md#serve-the-dashboard-on-your-own-domain) and
-  [webhooks](webhooks.md), and the names below them, can't be routed. A route
-  that already had one still deploys, but isn't served.
+  [dashboard](private-routes.md#serve-the-dashboard-on-your-own-domain),
+  [webhooks](webhooks.md) and [MCP endpoint](mcp.md), and the names below
+  them, can't be routed. A route that already had one still deploys, but
+  isn't served.
 - Removing a service, with **Remove service** on its page or
   [`app service remove`](../reference/cli-commands.md#piquelctl-app-service-remove),
   also removes its routes from the saved configuration.
@@ -450,10 +451,10 @@ Then check that the gateway stopped, as [above](#turn-the-gateway-off).
   application already has the hostname, or piqueld uses it itself. See
   [the previous section](#give-each-environment-its-own-hostname).
 - **A route deploys but isn't served, and the daemon logs `route hostname is
-  reserved for the piqueld website or its webhooks; the gateway will not
-  publish it`.** The route had the hostname before piqueld used it itself.
-  Give the route, or piqueld's website, dashboard or webhooks, another
-  hostname; see [Limits](#limits).
+  reserved for the piqueld website, its webhooks or its MCP endpoint; the
+  gateway will not publish it`.** The route had the hostname before piqueld
+  used it itself. Give the route, or piqueld's website, dashboard, webhook or
+  MCP hostname, another hostname; see [Limits](#limits).
 - **Your service sees the same client address for every IPv6 request.** Docker
   forwards IPv6 to an IPv4-only network through a proxy, which hides the
   client. Serve the route over IPv4 only, by removing its AAAA record.

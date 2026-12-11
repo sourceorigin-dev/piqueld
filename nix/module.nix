@@ -321,6 +321,12 @@ in
               example = "hooks.example.com";
               description = "Public hostname on which the gateway forwards GitHub push webhooks, and only them, to piqueld, for applications whose repository syncs with `webhook`. It gets a public route's DNS records, managed when a provider sets manage_records, and applications may not route it or its subdomains. Without ingress.enabled, the daemon still serves the webhook socket for another proxy running as its user. Restart piqueld to apply.";
             };
+            ingress.mcp_hostname = lib.mkOption {
+              type = lib.types.nullOr lib.types.str;
+              default = null;
+              example = "mcp.example.com";
+              description = "Public hostname on which the gateway forwards piqueld's MCP endpoint and its OAuth discovery, and only them, to piqueld, so MCP clients on the internet, such as claude.ai, can connect. It gets a public route's DNS records, managed when a provider sets manage_records, and applications may not route it or its subdomains. Without ingress.enabled, the daemon still serves the MCP socket for another proxy running as its user. Restart piqueld to apply.";
+            };
             dns.providers = lib.mkOption {
               type = lib.types.listOf (
                 lib.types.submodule {

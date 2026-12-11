@@ -42,6 +42,7 @@ mod lease;
 mod live;
 mod logs;
 mod mcp;
+mod oauth;
 mod observability;
 mod openapi;
 mod operations;
@@ -58,6 +59,7 @@ pub use crate::api::ApplicationService as ApiState;
 use error::ApiError;
 use extract::{ApiJson, ApiPath, ApiQuery, QueryParams};
 pub use lease::ConnectionTiming;
+pub use oauth::MCP_HOST_PATHS;
 pub use openapi::openapi_document;
 pub use ui::{EmbeddedBundle, UiAssets};
 
@@ -144,7 +146,7 @@ impl ApiState {
         allowed_hosts: Vec<String>,
     ) -> Router {
         let (router, openapi) = documented_router().split_for_parts();
-        let router = router.merge(health_router());
+        let router = router.merge(health_router()).merge(oauth::router());
         let router = match ui_assets {
             UiAssets::Disabled => router.fallback(api_fallback),
             UiAssets::Embedded(bundle) => router
@@ -198,6 +200,42 @@ pub fn gateway_router(router: Router) -> Router {
     ))
 }
 
+/// A cap on the requests a router serves at once, and on how long each
+/// takes, its body included.
+struct Slots {
+    /// One permit per request served at once.
+    permits: Arc<tokio::sync::Semaphore>,
+    /// The longest a request may take.
+    timeout: std::time::Duration,
+}
+
+impl Slots {
+    /// A cap of `count` requests, each taking at most `timeout`.
+    fn new(count: usize, timeout: std::time::Duration) -> Self {
+        Self {
+            permits: Arc::new(tokio::sync::Semaphore::new(count)),
+            timeout,
+        }
+    }
+
+    /// `router`, answering 503 to a request that arrives while every slot
+    /// is taken, and 408 to one that takes longer than the timeout.
+    fn limit(self, router: Router) -> Router {
+        let Self { permits, timeout } = self;
+        router.layer(middleware::from_fn(move |request: Request, next: Next| {
+            let permits = Arc::clone(&permits);
+            async move {
+                let Ok(_slot) = permits.try_acquire() else {
+                    return StatusCode::SERVICE_UNAVAILABLE.into_response();
+                };
+                tokio::time::timeout(timeout, next.run(request))
+                    .await
+                    .unwrap_or_else(|_| StatusCode::REQUEST_TIMEOUT.into_response())
+            }
+        }))
+    }
+}
+
 /// Builds the liveness-only route set. It is intentionally not part of Utoipa.
 pub fn health_router() -> Router<ApiState> {
     Router::<ApiState>::new().route("/health", get(system::health))
@@ -206,7 +244,7 @@ pub fn health_router() -> Router<ApiState> {
 /// Wraps a route set with the layers shared by every transport.
 ///
 /// Layers, innermost first: route authorization, authentication guard,
-/// browser trust policy (TCP only, when `browser_policy` is set), audit
+/// the MCP endpoint's `WWW-Authenticate` challenge, browser trust policy (TCP only, when `browser_policy` is set), audit
 /// trail, `no-store` marking, state and `OpenAPI` 3.0 document extension,
 /// request ID propagation, error request ID binding and diagnostic
 /// recording, request ID generation, removal of client-supplied request IDs,
@@ -232,7 +270,12 @@ fn finish_router(
         (Arc::clone(&route_access), state.clone()),
         access::enforce,
     ));
-    let router = auth.guard(router, openapi);
+    let router = auth
+        .guard(router, openapi)
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            oauth::challenge,
+        ));
     let router = if let Some(policy) = browser_policy {
         router.layer(middleware::from_fn(move |request, next| {
             policy.clone().enforce(request, next)

@@ -276,6 +276,14 @@ impl DaemonConfig {
         }
         self.tailscale.validate()?;
         self.ingress.validate()?;
+        let website = (self.auth.public_url.as_deref())
+            .and_then(|url| url::Url::parse(url).ok())
+            .and_then(|url| url.host_str().map(str::to_owned));
+        ConfigError::require(
+            (self.ingress.mcp_hostname.as_ref())
+                .is_none_or(|mcp| website.as_deref() != Some(mcp.to_string().as_str())),
+            "ingress.mcp_hostname must differ from auth.public_url's host",
+        )?;
         ConfigError::require(
             !self.tailscale.enabled
                 || !self.ingress.private.enabled
@@ -468,15 +476,33 @@ pub struct IngressConfig {
     /// subdomains.
     #[serde(default)]
     pub webhook_hostname: Option<piqueld_core::manifest::Hostname>,
+    /// A public hostname, such as `mcp.example.com`, that serves the MCP
+    /// endpoint and its OAuth discovery and sign-in endpoints, and nothing
+    /// else, so that MCP clients on the internet, such as claude.ai, can
+    /// reach it, while `ingress.enabled` is set. No application may route it
+    /// or its subdomains. Must differ from `ingress.webhook_hostname`,
+    /// `ingress.private.dashboard_hostname` and `auth.public_url`'s host.
+    #[serde(default)]
+    pub mcp_hostname: Option<piqueld_core::manifest::Hostname>,
 }
 
 impl IngressConfig {
-    /// Checks the ACME account, the apps node's name, and that the dashboard
-    /// hostname has private ingress to serve it and differs from the webhook
-    /// hostname.
+    /// Checks the ACME account, the apps node's name, that the dashboard
+    /// hostname has private ingress to serve it, and that the webhook, MCP
+    /// and dashboard hostnames all differ.
     fn validate(&self) -> Result<(), ConfigError> {
         self.acme.validate()?;
         dns_label("ingress.private.hostname", &self.private.hostname)?;
+        if let Some(mcp) = &self.mcp_hostname {
+            ConfigError::require(
+                self.webhook_hostname.as_ref() != Some(mcp),
+                "ingress.mcp_hostname must differ from ingress.webhook_hostname",
+            )?;
+            ConfigError::require(
+                self.private.dashboard_hostname.as_ref() != Some(mcp),
+                "ingress.private.dashboard_hostname must differ from ingress.mcp_hostname",
+            )?;
+        }
         if let Some(dashboard) = &self.private.dashboard_hostname {
             ConfigError::require(
                 self.enabled && self.private.enabled,
@@ -542,7 +568,7 @@ struct RawPrivateIngressConfig {
     /// DNS-01 certificate. An unset `auth.public_url` becomes its HTTPS
     /// origin. No application may route it or its subdomains. Requires
     /// `ingress.enabled` and `ingress.private.enabled`, and must differ from
-    /// `ingress.webhook_hostname`.
+    /// `ingress.webhook_hostname` and `ingress.mcp_hostname`.
     dashboard_hostname: Option<piqueld_core::manifest::Hostname>,
 }
 

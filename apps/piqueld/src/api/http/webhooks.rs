@@ -4,20 +4,18 @@
 //! reaches, with nothing but `POST /hooks/github`. It shares no middleware
 //! with the API: deliveries carry no credentials, only GitHub's signature,
 //! and every other path is a 404.
-use super::ApiState;
+use super::{ApiState, Slots};
 use crate::api::{Delivery, WEBHOOK_BODY_LIMIT, WebhookError};
 use crate::github::WEBHOOK_PATH;
 use axum::{
     Router,
     body::Bytes,
-    extract::{DefaultBodyLimit, Request, State},
+    extract::{DefaultBodyLimit, State},
     http::{HeaderMap, StatusCode},
-    middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::post,
 };
-use std::{sync::Arc, time::Duration};
-use tokio::sync::Semaphore;
+use std::time::Duration;
 
 /// Deliveries handled at once; more get 503, which GitHub reports.
 const CONCURRENCY: usize = 16;
@@ -28,22 +26,11 @@ impl ApiState {
     /// Builds the webhook router: bodies above `WEBHOOK_BODY_LIMIT` get 413, at
     /// most `CONCURRENCY` deliveries run at once, and each gets `TIMEOUT`.
     pub fn webhook_router(self) -> Router {
-        let slots = Arc::new(Semaphore::new(CONCURRENCY));
-        Router::new()
+        let router = Router::new()
             .route(WEBHOOK_PATH, post(receive))
             .layer(DefaultBodyLimit::max(WEBHOOK_BODY_LIMIT))
-            .layer(middleware::from_fn(move |request: Request, next: Next| {
-                let slots = Arc::clone(&slots);
-                async move {
-                    let Ok(_slot) = slots.try_acquire() else {
-                        return StatusCode::SERVICE_UNAVAILABLE.into_response();
-                    };
-                    tokio::time::timeout(TIMEOUT, next.run(request))
-                        .await
-                        .unwrap_or_else(|_| StatusCode::REQUEST_TIMEOUT.into_response())
-                }
-            }))
-            .with_state(self)
+            .with_state(self);
+        Slots::new(CONCURRENCY, TIMEOUT).limit(router)
     }
 }
 

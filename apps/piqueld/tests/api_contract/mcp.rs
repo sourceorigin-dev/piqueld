@@ -140,3 +140,76 @@ async fn only_agents_may_call_the_mcp_endpoint() {
         .await
         .assert_error(StatusCode::FORBIDDEN, "agent_required");
 }
+
+/// MCP clients find the endpoint's authorization server from its 401: on
+/// the website's origin, and on the public MCP hostname, which serves the
+/// endpoint and its discovery alone. Each names the origin it was reached
+/// through. The hostname answers any other method with 405.
+#[tokio::test]
+async fn mcp_clients_discover_the_endpoints_metadata_on_each_origin() {
+    let f = GrantFixture::new().await;
+    let state = f.state.clone().with_public_url("https://piqueld.example");
+    let hosts = vec!["piqueld.example".to_owned()];
+    let website = (state.clone()).web_router_with_hosts(UiAssets::Disabled, f.auth.clone(), hosts);
+    let hostname =
+        piqueld_core::manifest::Hostname::parse("mcp.example.com").expect("the hostname parses");
+    let public = state.mcp_router(f.auth.clone(), &hostname);
+    let request = |method: Method, host: &str, path: &str| {
+        Request::builder()
+            .method(method)
+            .uri(path)
+            .header("host", host)
+            .header("x-forwarded-for", "160.79.104.10")
+            .header("content-type", "application/json")
+            .header("accept", "application/json, text/event-stream")
+            .body(Body::from("{}"))
+            .expect("the request builds")
+    };
+    for (router, host) in [(&website, "piqueld.example"), (&public, "mcp.example.com")] {
+        let origin = format!("https://{host}");
+        let metadata = format!("{origin}/.well-known/oauth-protected-resource/api/v1/mcp");
+        let refused = router
+            .send(request(Method::POST, host, "/api/v1/mcp"))
+            .await;
+        refused.assert_error(StatusCode::UNAUTHORIZED, "authentication_required");
+        let challenge = format!("Bearer resource_metadata=\"{metadata}\"");
+        assert_eq!(refused.header("www-authenticate"), Some(challenge.as_str()));
+        for path in [
+            "/.well-known/oauth-protected-resource",
+            "/.well-known/oauth-protected-resource/api/v1/mcp",
+        ] {
+            let document = router.send(request(Method::GET, host, path)).await;
+            assert_eq!(document.status, StatusCode::OK, "{path}");
+            assert_eq!(document.json()["resource"], format!("{origin}/api/v1/mcp"));
+            assert_eq!(document.json()["authorization_servers"][0], origin);
+        }
+    }
+    let status = website
+        .send(request(Method::GET, "piqueld.example", "/api/v1/status"))
+        .await;
+    assert_ne!(status.status, StatusCode::NOT_FOUND);
+    for path in [
+        "/api/v1/status",
+        "/api/v1/auth/status",
+        "/health",
+        "/dashboard/",
+    ] {
+        let hidden = public
+            .send(request(Method::GET, "mcp.example.com", path))
+            .await;
+        assert_eq!(hidden.status, StatusCode::NOT_FOUND, "{path}");
+    }
+    for (method, path) in [
+        (Method::GET, "/api/v1/mcp"),
+        (Method::POST, "/.well-known/oauth-protected-resource"),
+    ] {
+        let refused = public
+            .send(request(method.clone(), "mcp.example.com", path))
+            .await;
+        assert_eq!(
+            refused.status,
+            StatusCode::METHOD_NOT_ALLOWED,
+            "{method} {path}"
+        );
+    }
+}

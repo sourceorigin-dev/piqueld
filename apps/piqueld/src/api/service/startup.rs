@@ -42,7 +42,7 @@ impl ApplicationService {
         let auth = crate::auth::Auth::initialize(&store, config).await?;
         let reserved = Self::installation_hostnames(config)?;
         for hostname in store.reserve_installation_hostnames(&reserved).await? {
-            tracing::error!(%hostname, "route hostname is reserved for the piqueld website or its webhooks; the gateway will not publish it");
+            tracing::error!(%hostname, "route hostname is reserved for the piqueld website, its webhooks or its MCP endpoint; the gateway will not publish it");
         }
         let docker = Arc::new(Self::connect_docker(config).await?);
         store.interrupt_actions(None).await?;
@@ -247,18 +247,20 @@ impl ApplicationService {
 
     /// The hostnames the installation serves itself, which application routes
     /// may not claim, nor their subdomains: the website's, which could
-    /// otherwise act on its passkeys or cookies, the dashboard's, and the
-    /// webhooks'.
+    /// otherwise act on its passkeys or cookies, the dashboard's, the
+    /// webhooks' and the MCP endpoint's.
     fn installation_hostnames(config: &DaemonConfig) -> Result<Vec<Hostname>, StartupError> {
         let website = piqueld_config::AuthConfig::validate_origin(config.public_url())?
             .domain()
             .and_then(|host| Hostname::parse_canonical(host).ok());
         let dashboard = config.ingress.private.dashboard_hostname.clone();
         let webhooks = config.ingress.webhook_hostname.clone();
+        let mcp = config.ingress.mcp_hostname.clone();
         let hostnames: std::collections::BTreeSet<_> = website
             .into_iter()
             .chain(dashboard)
             .chain(webhooks)
+            .chain(mcp)
             .collect();
         Ok(hostnames.into_iter().collect())
     }
