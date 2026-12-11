@@ -266,8 +266,10 @@ The Nix job caches the store, including crane's dependency builds and the
 dashboard. It roots the dependency builds with out-links, so the cache
 action's garbage collection keeps them: without roots it deletes them, and
 every run rebuilds every dependency. Cache keys are immutable, so each build of
-`main` saves a fresh one, and the newest with the same lockfiles restores
-first. Superseded caches are purged, but only those no run restored for a day,
+`main` saves a fresh one, and the newest with the same Nix store database schema
+and lockfiles restores first; hashing the store schema prevents restoring a
+cache whose SQLite schema an upgraded Nix can no longer merge. Superseded caches
+are purged, but only those no run restored for a day,
 so a failed save never purges the last usable cache. The NixOS VM tests boot
 through the runner's KVM.
 
