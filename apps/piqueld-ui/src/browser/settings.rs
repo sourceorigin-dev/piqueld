@@ -90,6 +90,7 @@ pub(super) fn SettingsPage() -> impl IntoView {
         </div>
         <div class="stack">
             <super::dns::DnsProviders />
+            <super::tailnet::Tailnet />
             <GithubCard />
         </div>
         <Show when={move || groups.with(|groups| !groups.is_empty())}>

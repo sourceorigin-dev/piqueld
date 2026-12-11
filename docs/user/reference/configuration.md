@@ -495,34 +495,45 @@ dedicated node.
 
 ### Connecting the node without the configuration file
 
-Instead of `[tailscale]`, you can connect the node while piqueld runs. Run
-this wherever `piquelctl` reaches the daemon with `settings:manage`, such as
-on the host:
+Instead of `[tailscale]`, you can connect the node while piqueld runs. This
+needs `settings:manage`.
+
+On the dashboard, open **Settings** and select **Connect** on the
+**Tailnet** card. Keep the name `piqueld` or choose another, then select
+**Connect**. Once the card shows **Log in to Tailscale**, open it, log the
+node in, and approve it if your tailnet asks. The card then shows the node's
+address, `https://<hostname>.<tailnet>.ts.net`. **Rename** changes the
+name, and **Disconnect** stops the node.
+
+With `piquelctl`, wherever it reaches the daemon, such as on the host:
 
 ```console
 piquelctl tailnet connect piqueld
 ```
 
-piqueld starts its own `tailscaled`, so no auth key is needed. The command
-warns with the URL that logs the node in: open it and approve the node. Once
-the node runs, the command prints its name, and the node serves the website
-at `https://<hostname>.<tailnet>.ts.net`. piqueld stores the name and
-connects the node again at every start.
+The command warns with the URL that logs the node in, then waits until the
+node runs and prints its name. `piquelctl tailnet status` shows the node,
+and `piquelctl tailnet disconnect` stops it.
 
-`piquelctl tailnet status` shows the node, and `piquelctl tailnet disconnect`
-stops it. Its login stays in the data directory, so connecting it again
-needs no new login. Over the HTTP API, `PUT /api/v1/system/tailnet` with
+Over the HTTP API, `PUT /api/v1/system/tailnet` with
 `{"hostname": "piqueld"}` connects the node, `GET /api/v1/system/tailnet`
 shows its login URL and then its name, and `DELETE /api/v1/system/tailnet`
-stops it. The dashboard can't connect the node yet.
+stops it.
+
+piqueld starts its own `tailscaled`, so no auth key is needed. It stores the
+name and connects the node again at every start. A disconnected node's login
+stays in the data directory, so connecting it again needs no new login.
 
 A node connected this way differs from `[tailscale]` in a few ways:
 
 - It doesn't change `auth.public_url`, so passkeys keep working at the
   address you created them on.
 - If it fails, piqueld keeps running and its status says why. Connect it
-  again to retry.
+  again to retry, such as with **Connect again** on the card.
 - API tokens can't be bound to tailnet devices through it.
+- Without `enabled = true` in `[tailscale]`, `https_port` still sets the HTTPS
+  port the node forwards to; `hostname`, `auth_key_file`, and `socket` apply
+  only when `enabled = true`.
 
 While the configuration file sets `[tailscale]`, piqueld uses that node, and
 refuses to connect or disconnect one with 409 `integration_pinned`.
