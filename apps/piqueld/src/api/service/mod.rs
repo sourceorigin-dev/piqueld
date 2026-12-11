@@ -194,6 +194,10 @@ pub struct ApplicationService {
     notifier: notification_worker::Notifier,
     /// The website's origin, `auth.public_url`, which notifications link to.
     public_url: String,
+    /// Where `auth.public_url` and `ingress.mcp_hostname` come from.
+    address_sources: startup::AddressSources,
+    /// Set when the daemon shuts down so its service manager restarts it.
+    restart_requested: Arc<std::sync::atomic::AtomicBool>,
     /// Checks for newer builds on the release channel.
     updates: Arc<updates::Updates>,
 }
@@ -270,6 +274,8 @@ impl ApplicationService {
             notifier: notification_worker::Notifier::new()
                 .map_err(StartupError::NotificationClient)?,
             public_url: String::new(),
+            address_sources: startup::AddressSources::default(),
+            restart_requested: Arc::default(),
             updates: Arc::new(updates::Updates::new().map_err(StartupError::UpdateClient)?),
         })
     }
@@ -286,6 +292,28 @@ impl ApplicationService {
     /// The website's origin, `auth.public_url`, without a trailing slash.
     pub(crate) fn public_url(&self) -> &str {
         &self.public_url
+    }
+
+    /// Records where `auth.public_url` and `ingress.mcp_hostname` come from.
+    #[must_use]
+    pub(crate) const fn with_address_sources(mut self, sources: startup::AddressSources) -> Self {
+        self.address_sources = sources;
+        self
+    }
+
+    /// Requests a graceful daemon shutdown with [`piqueld_core::RESTART_EXIT_CODE`]
+    /// so the service manager or `just dev` starts it again.
+    pub fn request_restart(&self) {
+        self.restart_requested
+            .store(true, std::sync::atomic::Ordering::Release);
+        self.shutdown.cancel();
+    }
+
+    /// Whether shutdown was requested for a restart rather than a stop.
+    #[must_use]
+    pub fn restart_requested(&self) -> bool {
+        self.restart_requested
+            .load(std::sync::atomic::Ordering::Acquire)
     }
 
     /// Ends long-lived connections, like event streams and commands, once

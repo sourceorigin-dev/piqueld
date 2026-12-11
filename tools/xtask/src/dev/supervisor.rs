@@ -237,21 +237,27 @@ impl Instance {
 
     /// Builds and runs the daemon, rebuilding when a source changes, until `shutdown`.
     async fn supervise(&self, shutdown: &mut Shutdown) -> Result<()> {
-        loop {
+        'build: loop {
             let started = SystemTime::now();
             self.record(Phase::Building, started)?;
             let phase = match self.attend(Some(self.build()?), started, shutdown).await? {
-                Event::Exited(status) if status.success() => {
+                Event::Exited(status) if status.success() => loop {
                     self.record(Phase::Running, started)?;
                     match self.attend(Some(self.daemon()?), started, shutdown).await? {
+                        Event::Exited(status)
+                            if status.code()
+                                == Some(i32::from(piqueld_core::RESTART_EXIT_CODE)) =>
+                        {
+                            eprintln!("[dev] the daemon requested a restart; starting it again");
+                        }
                         Event::Exited(status) => {
                             eprintln!("[dev] the daemon exited ({status})");
-                            Phase::Exited
+                            break Phase::Exited;
                         }
-                        Event::Changed => continue,
+                        Event::Changed => continue 'build,
                         Event::Shutdown => return Ok(()),
                     }
-                }
+                },
                 Event::Exited(_) => Phase::Failed,
                 Event::Changed => continue,
                 Event::Shutdown => return Ok(()),

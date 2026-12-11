@@ -393,8 +393,7 @@ impl Ingress {
     /// Binds the socket the public listener forwards the MCP hostname to,
     /// whenever `config` sets one: the gateway forwards to it while ingress
     /// is enabled, and otherwise another proxy running as the daemon's user
-    /// may. Called before the daemon opens its state, like its other
-    /// listeners.
+    /// may. Called once the daemon has applied its stored addresses.
     ///
     /// # Errors
     /// Returns directory preparation or binding errors.
