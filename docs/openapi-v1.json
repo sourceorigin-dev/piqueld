@@ -579,6 +579,10 @@
           "dns_provider_check_failed",
           "dns_provider_change_failed",
           "integration_pinned",
+          "github_app_connected",
+          "github_flow_unknown",
+          "github_start_failed",
+          "github_unavailable",
           "configuration_unavailable",
           "server_busy",
           "builder_not_configured",
@@ -5665,6 +5669,121 @@
         ],
         "type": "object"
       },
+      "Envelope_GithubApp": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "The connected GitHub App. Its private key and webhook secret are never\nreturned.",
+            "properties": {
+              "connected_at_ms": {
+                "description": "When it was connected, in Unix milliseconds.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "id": {
+                "description": "GitHub's ID of the app.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "name": {
+                "description": "The app's display name.",
+                "type": "string"
+              },
+              "organization": {
+                "description": "Whether `owner` is an organization.",
+                "type": "boolean"
+              },
+              "owner": {
+                "$ref": "#/components/schemas/GithubLogin",
+                "description": "The account or organization owning it."
+              },
+              "slug": {
+                "description": "The app's name in its URLs, as in `https://github.com/apps/<slug>`.",
+                "type": "string"
+              },
+              "webhook": {
+                "description": "Whether GitHub reports pushes to the daemon's webhook hostname, which\nit does when the daemon had one as the app was created.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "slug",
+              "name",
+              "owner",
+              "organization",
+              "webhook",
+              "connected_at_ms"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_GithubAppForm": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "The form that creates the app on GitHub: a browser posts `manifest`, as\nthe form field of that name, to `url`. GitHub then sends the browser back\nto the dashboard's settings page, or the loopback port, with the\n[`GithubAppCode`] that finishes connecting it.",
+            "properties": {
+              "manifest": {
+                "description": "The app's settings, as GitHub's app manifest JSON.",
+                "type": "string"
+              },
+              "url": {
+                "description": "GitHub's page creating an app, with the flow's `state`.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "url",
+              "manifest"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_GithubStatus": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "The daemon's GitHub connection.",
+            "properties": {
+              "app": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/GithubApp"
+                      }
+                    ],
+                    "description": "The connected app; absent until one is."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "Envelope_HostConfiguration": {
         "description": "Successful API response envelope.",
         "properties": {
@@ -7092,6 +7211,10 @@
                 "description": "Stored and generated versions discarded; already unavailable versions\nare excluded.",
                 "format": "int64",
                 "type": "integer"
+              },
+              "disconnected_github_app": {
+                "description": "Whether the GitHub App was disconnected, since its private key was\nencrypted.",
+                "type": "boolean"
               }
             },
             "required": [
@@ -9560,6 +9683,150 @@
           "url",
           "branch"
         ],
+        "type": "object"
+      },
+      "GithubApp": {
+        "description": "The connected GitHub App. Its private key and webhook secret are never\nreturned.",
+        "properties": {
+          "connected_at_ms": {
+            "description": "When it was connected, in Unix milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "GitHub's ID of the app.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "The app's display name.",
+            "type": "string"
+          },
+          "organization": {
+            "description": "Whether `owner` is an organization.",
+            "type": "boolean"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/GithubLogin",
+            "description": "The account or organization owning it."
+          },
+          "slug": {
+            "description": "The app's name in its URLs, as in `https://github.com/apps/<slug>`.",
+            "type": "string"
+          },
+          "webhook": {
+            "description": "Whether GitHub reports pushes to the daemon's webhook hostname, which\nit does when the daemon had one as the app was created.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "owner",
+          "organization",
+          "webhook",
+          "connected_at_ms"
+        ],
+        "type": "object"
+      },
+      "GithubAppCode": {
+        "additionalProperties": false,
+        "description": "Finishes connecting the GitHub App: the query parameters GitHub sent the\nbrowser back with.",
+        "properties": {
+          "code": {
+            "description": "The code GitHub exchanges, once and within an hour, for the app's\ncredentials.",
+            "type": "string"
+          },
+          "state": {
+            "description": "The `state` of [`GithubAppForm::url`], tying the code to a flow this\ndaemon started.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "state"
+        ],
+        "type": "object"
+      },
+      "GithubAppForm": {
+        "description": "The form that creates the app on GitHub: a browser posts `manifest`, as\nthe form field of that name, to `url`. GitHub then sends the browser back\nto the dashboard's settings page, or the loopback port, with the\n[`GithubAppCode`] that finishes connecting it.",
+        "properties": {
+          "manifest": {
+            "description": "The app's settings, as GitHub's app manifest JSON.",
+            "type": "string"
+          },
+          "url": {
+            "description": "GitHub's page creating an app, with the flow's `state`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "manifest"
+        ],
+        "type": "object"
+      },
+      "GithubAppStart": {
+        "additionalProperties": false,
+        "description": "Starts connecting a GitHub App: who will own it, and where GitHub sends\nthe browser back to.",
+        "properties": {
+          "loopback_port": {
+            "description": "A port of `127.0.0.1` on the browser's machine that GitHub sends the\nbrowser back to, at [`Self::LOOPBACK_PATH`], instead of the\ndashboard's settings page: how `piquelctl github connect` receives\nthe [`GithubAppCode`].",
+            "format": "int32",
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "organization": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/GithubLogin"
+                  }
+                ],
+                "description": "The organization to create the app in; absent, the account signed in\nto GitHub in the browser owns it."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "GithubLogin": {
+        "description": "A GitHub account or organization login, such as `example`.",
+        "type": "string"
+      },
+      "GithubStatus": {
+        "description": "The daemon's GitHub connection.",
+        "properties": {
+          "app": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/GithubApp"
+                  }
+                ],
+                "description": "The connected app; absent until one is."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          }
+        },
         "type": "object"
       },
       "Grant": {
@@ -13366,6 +13633,10 @@
             "description": "Stored and generated versions discarded; already unavailable versions\nare excluded.",
             "format": "int64",
             "type": "integer"
+          },
+          "disconnected_github_app": {
+            "description": "Whether the GitHub App was disconnected, since its private key was\nencrypted.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -34529,6 +34800,294 @@
         },
         "summary": "Streams structured events as server-sent events.",
         "x-piqueld-access": "authenticated"
+      }
+    },
+    "/api/v1/github": {
+      "get": {
+        "description": "The connected GitHub App, without its private key or webhook secret.",
+        "operationId": "github",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_GithubStatus"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Gets the daemon's GitHub connection.",
+        "x-piqueld-access": "system:read"
+      }
+    },
+    "/api/v1/github/app": {
+      "delete": {
+        "description": "Deletes its credentials. The app stays on GitHub, where its owner can\ndelete it.",
+        "operationId": "disconnectGithubApp",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_GithubApp"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Disconnects the GitHub App, and returns it.",
+        "x-piqueld-access": "settings:manage"
+      },
+      "post": {
+        "description": "Exchanges the code GitHub returned to the dashboard for the app's\ncredentials, which are encrypted with the secret master key. Fails with\n400 `github_flow_unknown` for a flow this daemon didn't start in the last\nhour or already finished, and 502 `github_unavailable` when GitHub\nrefuses the code or can't be reached.",
+        "operationId": "connectGithubApp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GithubAppCode"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_GithubApp"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Connects the GitHub App GitHub created.",
+        "x-piqueld-access": "settings:manage"
+      }
+    },
+    "/api/v1/github/app/form": {
+      "post": {
+        "description": "Returns the form a browser posts to GitHub, which creates the app with\nread access to repository contents and, when the daemon has a webhook\nhostname, reports pushes there. GitHub then sends the browser back to the\ndashboard's settings page, with the code that finishes connecting it\nwithin an hour. Fails with 409 `github_app_connected` while an app is\nconnected.",
+        "operationId": "startGithubApp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GithubAppStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_GithubAppForm"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Starts connecting a GitHub App.",
+        "x-piqueld-access": "settings:manage"
       }
     },
     "/api/v1/notifications/deliveries": {

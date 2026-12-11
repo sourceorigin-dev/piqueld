@@ -98,8 +98,17 @@ struct Loopback {
 struct Page {
     /// The form, as a page that submits itself.
     form: String,
-    /// Receives the code; taken by the first return.
+    /// The expected flow state from GitHub's form URL.
+    state: String,
+    /// Receives the code; taken by the first return with the expected state.
     returned: parking_lot::Mutex<Option<oneshot::Sender<GithubAppCode>>>,
+}
+
+/// The flow state carried in the GitHub form's query string.
+#[derive(Deserialize)]
+struct FlowState {
+    /// The flow's random state.
+    state: String,
 }
 
 /// The query GitHub sends the browser back with.
@@ -145,8 +154,21 @@ impl Loopback {
         };
         let form = client.start_github_app(&start).await?;
         let (sender, receiver) = oneshot::channel();
+        let state = form
+            .url
+            .parse::<http::Uri>()
+            .ok()
+            .and_then(|uri| Query::<FlowState>::try_from_uri(&uri).ok())
+            .map(|Query(flow)| flow.state)
+            .ok_or_else(|| {
+                CliError::new(
+                    ErrorKind::General,
+                    "the daemon returned a GitHub form URL without a flow state",
+                )
+            })?;
         let page = Arc::new(Page {
             form: Page::form(&form),
+            state,
             returned: parking_lot::Mutex::new(Some(sender)),
         });
         let router = Router::new()
@@ -158,13 +180,16 @@ impl Loopback {
                 GithubAppStart::LOOPBACK_PATH,
                 get(
                     async |State(page): State<Arc<Page>>, Query(returned): Query<Returned>| {
+                        if returned.state != page.state {
+                            return (http::StatusCode::BAD_REQUEST, Html(Page::IGNORED));
+                        }
                         if let Some(sender) = page.returned.lock().take() {
                             drop(sender.send(GithubAppCode {
                                 code: returned.code,
                                 state: returned.state,
                             }));
                         }
-                        Html(Page::RETURNED)
+                        (http::StatusCode::OK, Html(Page::RETURNED))
                     },
                 ),
             )
@@ -201,6 +226,8 @@ impl Loopback {
 impl Page {
     /// What the browser shows once GitHub sent it back.
     const RETURNED: &str = "<!doctype html><meta charset=\"utf-8\"><title>piqueld</title><p>GitHub sent you back. Return to the terminal, where piquelctl connects the app.</p>";
+    /// What the browser shows when a callback does not match the started flow.
+    const IGNORED: &str = "<!doctype html><meta charset=\"utf-8\"><title>piqueld</title><p>This return does not match the running connect flow.</p>";
 
     /// A page that posts `form`'s manifest to GitHub as soon as it loads.
     fn form(form: &GithubAppForm) -> String {

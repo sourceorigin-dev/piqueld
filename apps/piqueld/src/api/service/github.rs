@@ -45,13 +45,15 @@ impl ApplicationService {
     ///
     /// # Errors
     /// [`StoreError::GithubAppConnected`] while an app is connected, an
-    /// unknown flow, GitHub's failure, refusal, or storage errors.
+    /// unusable secret master key, an unknown flow, GitHub's failure, refusal,
+    /// or storage errors.
     pub async fn connect_github_app(
         &self,
         author: impl Into<Author<'_>>,
         code: &GithubAppCode,
     ) -> Result<GithubApp, ApplicationError> {
         self.require_no_github_app().await?;
+        self.store.require_secret_key().await?;
         let app = self.github.finish(code).await?;
         Ok(self.store.connect_github_app(author, app).await?)
     }
