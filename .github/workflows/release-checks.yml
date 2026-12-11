@@ -74,13 +74,21 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
+      - name: Hash the Nix store database schema
+        id: nix-db
+        run: |
+          schema=$(sudo sqlite3 /nix/var/nix/db/db.sqlite .schema)
+          test -n "$schema"
+          hash=$(printf '%s\n' "$schema" | sha256sum | cut -d' ' -f1 | cut -c1-12)
+          echo "schema=$hash" >>"$GITHUB_OUTPUT"
       - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7
         with:
-          # Keys are immutable: each main build saves a fresh one.
-          primary-key: nix-x86_64-linux-${{ hashFiles('flake.nix', 'flake.lock', 'Cargo.lock') }}-${{ github.sha }}
+          # Keys are immutable: each main build saves a fresh one. The store
+          # database schema hash avoids merging across Nix schema changes.
+          primary-key: nix-x86_64-linux-${{ steps.nix-db.outputs.schema }}-${{ hashFiles('flake.nix', 'flake.lock', 'Cargo.lock') }}-${{ github.sha }}
           restore-prefixes-first-match: |
-            nix-x86_64-linux-${{ hashFiles('flake.nix', 'flake.lock', 'Cargo.lock') }}-
-            nix-x86_64-linux-
+            nix-x86_64-linux-${{ steps.nix-db.outputs.schema }}-${{ hashFiles('flake.nix', 'flake.lock', 'Cargo.lock') }}-
+            nix-x86_64-linux-${{ steps.nix-db.outputs.schema }}-
           save: ${{ github.ref == 'refs/heads/main' }}
           gc-max-store-size-linux: 4G
           # Only caches unused for a day: keeps the last usable one.
