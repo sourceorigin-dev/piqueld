@@ -105,8 +105,8 @@ pub(super) async fn approve(
     ApiJson(approval): ApiJson<OAuthApproval>,
 ) -> Response {
     let detail = AuditDetail(format!(
-        "approve_oauth {:?} agent {:?}",
-        approval.request.client_id, approval.name
+        "approve_oauth agent {:?} for {:?}",
+        approval.name, approval.request.client_id
     ));
     let approved = async {
         let request = AuthorizationRequest::parse(&approval.request, &Issuer::resources(&state))?;

@@ -36,9 +36,9 @@ A 401 from the endpoint carries
 `/.well-known/oauth-protected-resource/api/v1/mcp`, serves the endpoint's
 protected resource metadata (RFC 9728), as does
 `/.well-known/oauth-protected-resource`; `/.well-known/oauth-authorization-server`
-serves the authorization server metadata (RFC 8414). They, `/oauth/authorize`,
-`/oauth/token` and `/oauth/register` sit outside `/api`, so authentication and the `OpenAPI`
-document skip them, like `/health`.
+serves the authorization server metadata (RFC 8414). They,
+`/oauth/authorize`, `/oauth/token` and `/oauth/register` sit outside `/api`,
+so authentication and the `OpenAPI` document skip them, like `/health`.
 
 The documents name the `Issuer`, the origin the request came through:
 `https://<ingress.mcp_hostname>` on the MCP socket, whose router attaches it
@@ -86,23 +86,26 @@ adds one to the cache.
 metadata as JSON and answers 201 with a client ID, or 400
 `invalid_redirect_uri` or `invalid_client_metadata`. `Registration::register`
 accepts only a public client (`token_endpoint_auth_method` `none`, or
-absent), the `authorization_code` and `refresh_token` grants, the `code`
-response type, and 1 to 8 redirect URIs under the same rules as a
-document's.
+absent), with 1 to 8 redirect URIs under the same rules as a document's. It
+ignores the grant and response types a client asks for, as RFC 7591 allows,
+and answers with the ones piqueld supports: `authorization_code` and
+`refresh_token`, and `code`.
 
 Registration stores nothing. The client ID is `dcr.` followed by the
 registration, `piqueld_core::auth::oauth::ClientRegistration`, as unpadded
-base64url JSON: its name, cut to 100 characters, and its redirect URIs, at
-most 4 KiB in all. `ClientId::try_from` reads it back as
-`ClientId::Registered` and checks it again, so the authorization, consent and
-token endpoints treat it like any client ID, and `Clients::get` builds its
-`Client` without fetching anything. The ID isn't signed: registration is
-open to anyone, so a forged ID is no more than a registration. So there is
-nothing to throttle, cap or prune. What protects people is the consent page,
-which says the client registered itself (`OAuthClientView::registered`), so
-its name is unverified, and shows the redirect URI the code goes to.
-`ClientRegistration::describe` names such a client in the dashboard and CLI
-by its name instead of its ID.
+base64url JSON: its name, trimmed and cut to 100 characters, and its
+redirect URIs, at most 4 KiB in all. `ClientRegistration::new` is its only
+constructor, and `ClientRegistration::parse` reads back only the exact ID it
+gives, so a hand-made ID is held to the same rules. `ClientId::try_from`
+reads it as `ClientId::Registered` and checks its redirect URIs again, so
+the authorization, consent and token endpoints treat it like any client ID,
+and `Clients::get` builds its `Client` without fetching anything. The ID
+isn't signed: registration is open to anyone, so a forged ID is no more than
+a registration. So there is nothing to throttle, cap or prune. What protects
+people is the consent page, which says the client registered itself
+(`OAuthClientView::registered`), so its name is unverified, and shows the
+redirect URI the code goes to. `ClientRegistration::describe` names such a
+client in the dashboard and CLI by its name instead of its ID.
 
 ### Tokens
 

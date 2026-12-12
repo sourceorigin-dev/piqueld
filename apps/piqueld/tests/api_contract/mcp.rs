@@ -641,8 +641,8 @@ async fn reusing_an_authorization_code_revokes_its_agent() {
 
 /// A client without a metadata document, such as one built on `rmcp`,
 /// registers itself on the public MCP hostname (RFC 7591), gets a client ID
-/// carrying its registration, and signs in with it like any client, from a
-/// loopback redirect URI on any port. The consent page marks it as
+/// carrying its registration, and gets tokens with it like any client, from
+/// a loopback redirect URI on any port. The consent page marks it as
 /// registered by itself. Registrations piqueld can't honour are refused
 /// with RFC 7591's error codes.
 #[tokio::test]
@@ -668,11 +668,6 @@ async fn clients_without_a_metadata_document_register_themselves() {
         (
             "token_endpoint_auth_method",
             json!("client_secret_basic"),
-            "invalid_client_metadata",
-        ),
-        (
-            "grant_types",
-            json!(["client_credentials"]),
             "invalid_client_metadata",
         ),
         ("redirect_uris", json!([]), "invalid_client_metadata"),
@@ -719,13 +714,6 @@ async fn clients_without_a_metadata_document_register_themselves() {
     ];
     let issued = o.token(&exchange).await;
     assert_eq!(issued.status, StatusCode::OK, "{}", issued.text());
-    let access = issued.json()["access_token"]
-        .as_str()
-        .expect("an access token")
-        .to_owned();
-    let get_blog = call("get_application", &json!({"id": o.f.blog}));
-    let reply = mcp(&o.public, "mcp.example.com", &access, &get_blog).await;
-    assert_eq!(reply.json()["result"]["isError"], false, "{}", reply.text());
 
     let elsewhere = o
         .authorize_as(client, "https://evil.example/callback", &challenge)

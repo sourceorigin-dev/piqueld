@@ -10,34 +10,76 @@ use utoipa::ToSchema;
 /// A client that registered itself with dynamic client registration
 /// (RFC 7591). piqueld keeps no record of it: its client ID is
 /// [`Self::PREFIX`] followed by the registration, as unpadded base64url
-/// JSON, so anyone can make one, exactly as anyone can register. The
-/// daemon checks a registration each time it reads one.
+/// JSON, so anyone can make one, exactly as anyone can register. Only the ID
+/// [`Self::new`] gives a registration is read back, so a hand-made one is
+/// held to the same rules.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ClientRegistration {
     /// The name the client gave itself, unverified.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub client_name: Option<String>,
+    client_name: Option<String>,
     /// Every redirect URI the client may use.
-    pub redirect_uris: Vec<String>,
+    redirect_uris: Vec<String>,
 }
 
 impl ClientRegistration {
     /// What starts the client ID of every registered client.
     pub const PREFIX: &str = "dcr.";
+    /// Longest name a client is shown with, in characters.
+    pub const NAME_LIMIT: usize = 100;
+
+    /// The registration of a client named `client_name`, trimmed and cut to
+    /// [`Self::NAME_LIMIT`] characters, or nameless when that is blank,
+    /// with `redirect_uris`.
+    #[must_use]
+    pub fn new(client_name: Option<&str>, redirect_uris: Vec<String>) -> Self {
+        let client_name = client_name
+            .map(|name| {
+                name.trim()
+                    .chars()
+                    .take(Self::NAME_LIMIT)
+                    .collect::<String>()
+            })
+            .map(|name| name.trim_end().to_owned())
+            .filter(|name| !name.is_empty());
+        Self {
+            client_name,
+            redirect_uris,
+        }
+    }
+
+    /// The name the client gave itself, if any.
+    #[must_use]
+    pub fn client_name(&self) -> Option<&str> {
+        self.client_name.as_deref()
+    }
+
+    /// Every redirect URI the client may use.
+    #[must_use]
+    pub fn redirect_uris(&self) -> &[String] {
+        &self.redirect_uris
+    }
 
     /// The client ID that carries this registration.
     #[must_use]
+    #[expect(
+        clippy::expect_used,
+        reason = "A registration holds only strings, which always serialize."
+    )]
     pub fn client_id(&self) -> String {
-        let json = serde_json::to_vec(self).unwrap_or_default();
+        let json = serde_json::to_vec(self).expect("a registration serializes");
         format!("{}{}", Self::PREFIX, URL_SAFE_NO_PAD.encode(json))
     }
 
-    /// The registration `client_id` carries, if it is a registered client's.
+    /// The registration `client_id` carries, if it is exactly the ID
+    /// [`Self::new`] gives one.
     #[must_use]
     pub fn parse(client_id: &str) -> Option<Self> {
         let encoded = client_id.strip_prefix(Self::PREFIX)?;
         let json = URL_SAFE_NO_PAD.decode(encoded).ok()?;
-        serde_json::from_slice(&json).ok()
+        let read: Self = serde_json::from_slice(&json).ok()?;
+        let registration = Self::new(read.client_name.as_deref(), read.redirect_uris);
+        (registration.client_id() == client_id).then_some(registration)
     }
 
     /// The client `client_id`, for people: a registered client's name,

@@ -240,9 +240,8 @@ certificate: you create the records, and your proxy gets the certificate.
 - **The client can't register, with `invalid_redirect_uri` or
   `invalid_client_metadata`.** The error's description names what piqueld
   refused. A client that registers itself must be public
-  (`token_endpoint_auth_method` `none`), use only the `authorization_code`
-  and `refresh_token` grants, and list 1 to 8 redirect addresses, each
-  `https`, or `http` on `localhost`, `127.0.0.1` or `[::1]`.
+  (`token_endpoint_auth_method` `none`) and list 1 to 8 redirect addresses,
+  each `https`, or `http` on `localhost`, `127.0.0.1` or `[::1]`.
 - **The client connects, then fails with `invalid_grant`.** The code was
   used more than a minute after you approved it, or the agent was revoked.
   Connect again.

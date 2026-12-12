@@ -1,10 +1,10 @@
 //! The OAuth 2.1 authorization server MCP clients sign agents in through:
 //! the authorization code flow with PKCE (S256), for public clients
 //! registered by Client ID Metadata Documents or by themselves (see
-//! [`client`]). Approving a
-//! request creates an agent and a single-use code; the code, then each
-//! refresh token, exchanges for a short-lived access token and a new refresh
-//! token, all bound to the MCP endpoint they were issued for.
+//! [`client`]). Approving a request creates an agent and a single-use code;
+//! the code, then each refresh token, exchanges for a short-lived access
+//! token and a new refresh token, all bound to the MCP endpoint they were
+//! issued for.
 mod client;
 
 pub use client::{Client, ClientError, ClientId, Clients, RedirectUri, Registration};

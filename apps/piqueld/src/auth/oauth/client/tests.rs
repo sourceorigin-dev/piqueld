@@ -1,10 +1,11 @@
 use super::*;
 
 #[test]
-fn client_ids_are_canonical_https_urls_with_a_dns_host_and_a_path() {
+fn client_ids_are_canonical_https_urls_with_a_dns_host_and_a_path_or_registrations() {
     for valid in [
         "https://claude.ai/oauth/mcp-oauth-client-metadata",
         "https://client.example.com/metadata.json",
+        "dcr.eyJjbGllbnRfbmFtZSI6IlQzIENvZGUiLCJyZWRpcmVjdF91cmlzIjpbImh0dHA6Ly9sb2NhbGhvc3QvY2FsbGJhY2siXX0",
     ] {
         assert!(ClientId::try_from(valid).is_ok(), "refused {valid}");
     }
@@ -18,6 +19,8 @@ fn client_ids_are_canonical_https_urls_with_a_dns_host_and_a_path() {
         "https://claude.ai/metadata#fragment",
         "https://CLAUDE.ai/metadata",
         "claude.ai/metadata",
+        "dcr.not-base64!",
+        "dcr.eyJjbGllbnRfbmFtZSI6IiBUMyBDb2RlICIsInJlZGlyZWN0X3VyaXMiOlsiaHR0cDovL2xvY2FsaG9zdC9jYWxsYmFjayJdfQ",
     ] {
         assert!(
             matches!(

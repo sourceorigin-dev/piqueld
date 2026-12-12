@@ -24,8 +24,6 @@ const FETCH_TIMEOUT: Duration = Duration::from_secs(5);
 const CACHE_LIFETIME: Duration = Duration::from_mins(10);
 /// Most documents kept at once.
 const CACHE_LIMIT: usize = 256;
-/// Longest name a client is shown with, in characters.
-const NAME_LIMIT: usize = 100;
 /// Most redirect URIs a client may register.
 const REDIRECT_LIMIT: usize = 8;
 /// Longest client ID registration gives, in bytes.
@@ -103,13 +101,6 @@ pub enum ClientError {
     /// A registration's client ID would be over [`REGISTERED_ID_LIMIT`].
     #[error("the registration is over {REGISTERED_ID_LIMIT} bytes")]
     RegistrationTooLarge,
-    /// A registration asks for a grant type other than
-    /// `authorization_code` and `refresh_token`.
-    #[error("grant_types may list only authorization_code and refresh_token, not {0:?}")]
-    GrantType(String),
-    /// A registration asks for a response type other than `code`.
-    #[error("response_types may list only code, not {0:?}")]
-    ResponseType(String),
 }
 
 impl ClientError {
@@ -150,31 +141,29 @@ impl ClientId {
     /// # Errors
     /// Returns why the registration is refused.
     fn registered(registration: &ClientRegistration) -> Result<Self, ClientError> {
-        let id = registration.client_id();
-        if id.len() > REGISTERED_ID_LIMIT {
-            return Err(ClientError::RegistrationTooLarge);
-        }
-        Self::try_from(id.as_str())
+        Self::try_from(registration.client_id().as_str())
     }
 
-    /// A registration's ID, if it carries a valid one: 1 to
-    /// [`REDIRECT_LIMIT`] valid redirect URIs, within
-    /// [`REGISTERED_ID_LIMIT`].
+    /// A registration's ID, if `value` is one: refused unless it is exactly
+    /// the ID registration gives, with 1 to [`REDIRECT_LIMIT`] valid
+    /// redirect URIs, within [`REGISTERED_ID_LIMIT`].
     fn parse_registered(value: &str) -> Option<Result<Self, ClientError>> {
         if !value.starts_with(ClientRegistration::PREFIX) {
             return None;
         }
+        if value.len() > REGISTERED_ID_LIMIT {
+            return Some(Err(ClientError::RegistrationTooLarge));
+        }
         let checked = ClientRegistration::parse(value)
-            .filter(|_| value.len() <= REGISTERED_ID_LIMIT)
             .ok_or_else(|| ClientError::InvalidId {
                 id: value.to_owned(),
                 cause: None,
             })
             .and_then(|registration| {
-                if !(1..=REDIRECT_LIMIT).contains(&registration.redirect_uris.len()) {
+                if !(1..=REDIRECT_LIMIT).contains(&registration.redirect_uris().len()) {
                     return Err(ClientError::RedirectCount);
                 }
-                for uri in &registration.redirect_uris {
+                for uri in registration.redirect_uris() {
                     RedirectUri::try_from(uri.as_str())?;
                 }
                 Ok(Self::Registered(value.to_owned(), registration))
@@ -304,7 +293,8 @@ enum AuthMethod {
 }
 
 /// A dynamic client registration request (RFC 7591 §2): the fields piqueld
-/// reads.
+/// reads. It ignores the rest, such as `grant_types` and `response_types`,
+/// and answers with the metadata it holds the client to instead.
 #[derive(Deserialize)]
 pub struct Registration {
     /// The client's name, for people.
@@ -314,13 +304,6 @@ pub struct Registration {
     redirect_uris: Vec<String>,
     /// How the client authenticates at the token endpoint; only `none`.
     token_endpoint_auth_method: Option<AuthMethod>,
-    /// The grants the client uses: `authorization_code` and
-    /// `refresh_token` at most.
-    #[serde(default)]
-    grant_types: Vec<String>,
-    /// The response types the client uses: `code` at most.
-    #[serde(default)]
-    response_types: Vec<String>,
 }
 
 /// A client's registration (RFC 7591 §3.2.1): its new ID and the metadata
@@ -331,7 +314,8 @@ pub struct Registered {
     client_id: String,
     /// When the ID was issued, in seconds since the epoch.
     client_id_issued_at: i64,
-    /// The client's name, at most [`NAME_LIMIT`] characters.
+    /// The client's name, at most [`ClientRegistration::NAME_LIMIT`]
+    /// characters.
     #[serde(skip_serializing_if = "Option::is_none")]
     client_name: Option<String>,
     /// Every redirect URI the client may use.
@@ -345,9 +329,9 @@ pub struct Registered {
 }
 
 impl Registration {
-    /// Registers the client at `now`, if it asks only for what piqueld
-    /// supports: a public client using the authorization code flow, with 1
-    /// to [`REDIRECT_LIMIT`] valid redirect URIs.
+    /// Registers the client at `now`, if it is a public client with 1 to
+    /// [`REDIRECT_LIMIT`] valid redirect URIs, as one using the
+    /// authorization code flow, whatever grants it asked for.
     ///
     /// # Errors
     /// Returns why the registration is refused.
@@ -355,30 +339,14 @@ impl Registration {
         if let Some(AuthMethod::Other(method)) = self.token_endpoint_auth_method {
             return Err(ClientError::AuthMethod(method));
         }
-        let grants = ["authorization_code", "refresh_token"];
-        if let Some(grant) = self
-            .grant_types
-            .iter()
-            .find(|g| !grants.contains(&g.as_str()))
-        {
-            return Err(ClientError::GrantType(grant.clone()));
-        }
-        if let Some(kind) = self.response_types.iter().find(|kind| *kind != "code") {
-            return Err(ClientError::ResponseType(kind.clone()));
-        }
-        let registration = ClientRegistration {
-            client_name: (self.client_name)
-                .map(|name| name.trim().chars().take(NAME_LIMIT).collect())
-                .filter(|name: &String| !name.is_empty()),
-            redirect_uris: self.redirect_uris,
-        };
+        let registration = ClientRegistration::new(self.client_name.as_deref(), self.redirect_uris);
         let id = ClientId::registered(&registration)?;
         Ok(Registered {
             client_id: id.as_str().to_owned(),
             client_id_issued_at: now,
-            client_name: registration.client_name,
-            redirect_uris: registration.redirect_uris,
-            grant_types: grants,
+            client_name: registration.client_name().map(str::to_owned),
+            redirect_uris: registration.redirect_uris().to_vec(),
+            grant_types: ["authorization_code", "refresh_token"],
             response_types: ["code"],
             token_endpoint_auth_method: "none",
         })
@@ -399,13 +367,12 @@ pub struct Client {
 
 impl Client {
     /// The client `id`, named `name`, else `host`, with `redirect_uris`.
-    fn named(id: ClientId, name: Option<String>, host: &str, redirect_uris: Vec<String>) -> Self {
-        let name = name
-            .filter(|name| !name.trim().is_empty())
-            .unwrap_or_else(|| host.to_owned());
+    fn named(id: ClientId, name: Option<&str>, host: &str, redirect_uris: Vec<String>) -> Self {
+        let name = name.map(str::trim).filter(|name| !name.is_empty());
+        let name = name.unwrap_or(host).chars();
         Self {
             id,
-            name: name.chars().take(NAME_LIMIT).collect(),
+            name: name.take(ClientRegistration::NAME_LIMIT).collect(),
             redirect_uris,
         }
     }
@@ -424,7 +391,7 @@ impl Client {
         let id = ClientId::Document(url);
         Ok(Self::named(
             id,
-            document.client_name,
+            document.client_name.as_deref(),
             &host,
             document.redirect_uris,
         ))
@@ -432,16 +399,11 @@ impl Client {
 
     /// The client whose ID carries `registration`. Without a name, it is
     /// named by its first redirect URI's host.
-    fn registered(id: ClientId, registration: ClientRegistration) -> Self {
-        let first = registration.redirect_uris.first();
-        let url = first.and_then(|uri| Url::parse(uri).ok());
+    fn registered(id: ClientId, registration: &ClientRegistration) -> Self {
+        let uris = registration.redirect_uris();
+        let url = uris.first().and_then(|uri| Url::parse(uri).ok());
         let host = url.as_ref().and_then(Url::host_str).unwrap_or_default();
-        Self::named(
-            id,
-            registration.client_name,
-            host,
-            registration.redirect_uris,
-        )
+        Self::named(id, registration.client_name(), host, uris.to_vec())
     }
 
     /// Requires `uri` to be one of its redirect URIs.
@@ -569,7 +531,7 @@ impl Clients {
         let url = match id {
             ClientId::Document(url) => url,
             ClientId::Registered(_, registration) => {
-                let client = Client::registered(id.clone(), registration.clone());
+                let client = Client::registered(id.clone(), registration);
                 return Ok(Arc::new(client));
             }
         };
