@@ -4,16 +4,20 @@
 //! the daemon still runs the CLI to log its node in and change Serve.
 //!
 //! ```text
-//! status        GET /localapi/v0/status?peers=false
-//! whois         GET /localapi/v0/whois?addr=<ip>
-//! certificate   GET /localapi/v0/cert/<name>?type=cert
-//! serve config  GET /localapi/v0/serve-config
+//! status        GET   /localapi/v0/status?peers=false
+//! whois         GET   /localapi/v0/whois?addr=<ip>
+//! certificate   GET   /localapi/v0/cert/<name>?type=cert
+//! key pair      GET   /localapi/v0/cert/<name>?type=pair[&min_validity=<seconds>s]
+//! serve config  GET   /localapi/v0/serve-config
+//! services      GET   /localapi/v0/prefs
+//! advertise     PATCH /localapi/v0/prefs
 //! ```
 
 use crate::unix_http::{UnixHttp, UnixHttpError};
 use hyper::Method;
 use piqueld_core::tailnet::{BackendState, TailnetPeer};
 use serde::{Deserialize, de::DeserializeOwned};
+use serde_json::json;
 use std::{
     collections::BTreeMap,
     net::{IpAddr, SocketAddr},
@@ -21,6 +25,7 @@ use std::{
     time::Duration,
 };
 use thiserror::Error;
+use zeroize::Zeroizing;
 
 /// The socket of the host's `tailscaled` on Linux, which the `tailscale` CLI
 /// uses unless told otherwise.
@@ -72,8 +77,19 @@ impl LocalApi {
 
     /// Reads `/localapi/v0/<path>`, requiring a successful status.
     async fn read(&self, path: &str) -> Result<Vec<u8>, LocalApiError> {
+        self.send(Method::GET, path, None).await
+    }
+
+    /// Sends `method` to `/localapi/v0/<path>` with an optional JSON `body`,
+    /// requiring a successful status.
+    async fn send(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<&serde_json::Value>,
+    ) -> Result<Vec<u8>, LocalApiError> {
         self.http
-            .checked(Method::GET, &format!("/localapi/v0/{path}"), None)
+            .checked(method, &format!("/localapi/v0/{path}"), body)
             .await
             .map_err(|source| LocalApiError::Ask {
                 socket: self.socket().to_owned(),
@@ -116,6 +132,45 @@ impl LocalApi {
     /// Fails when `tailscaled` doesn't answer or can't issue the certificate.
     pub async fn certificate(&self, name: &str) -> Result<Vec<u8>, LocalApiError> {
         self.read(&format!("cert/{name}?type=cert")).await
+    }
+
+    /// The PEM private key, then the certificate chain, for `name`: the
+    /// node's DNS name, or the name of a Tailscale Service it hosts.
+    /// `tailscaled` issues it on first use, and first renews one that expires
+    /// within `min_validity`.
+    ///
+    /// # Errors
+    /// Fails when `tailscaled` doesn't answer or can't issue the certificate,
+    /// such as for a Service not approved for the node.
+    pub async fn key_pair(
+        &self,
+        name: &str,
+        min_validity: Duration,
+    ) -> Result<Zeroizing<Vec<u8>>, LocalApiError> {
+        let path = format!(
+            "cert/{name}?type=pair&min_validity={}s",
+            min_validity.as_nanos().div_ceil(1_000_000_000)
+        );
+        self.read(&path).await.map(Zeroizing::new)
+    }
+
+    /// The Tailscale Services the node advertises, such as `svc:notes`.
+    ///
+    /// # Errors
+    /// Fails when `tailscaled` doesn't answer or answers with an error.
+    pub async fn advertised_services(&self) -> Result<Vec<String>, LocalApiError> {
+        let prefs: Prefs = self.get("prefs", "prefs").await?;
+        Ok(prefs.advertise_services.unwrap_or_default())
+    }
+
+    /// Makes the node advertise exactly `services`, such as `svc:notes`.
+    ///
+    /// # Errors
+    /// Fails when `tailscaled` doesn't answer or refuses the change.
+    pub async fn advertise_services(&self, services: &[String]) -> Result<(), LocalApiError> {
+        let body = json!({"AdvertiseServicesSet":true,"AdvertiseServices":services});
+        self.send(Method::PATCH, "prefs", Some(&body)).await?;
+        Ok(())
     }
 
     /// The node's Serve configuration.
@@ -175,6 +230,14 @@ impl Status {
             .iter()
             .flat_map(|node| node.addresses.iter().flatten().copied())
     }
+}
+
+/// The fields piqueld reads from a `tailscaled`'s preferences.
+#[derive(Deserialize)]
+struct Prefs {
+    /// The Tailscale Services the node advertises; `null` for none.
+    #[serde(rename = "AdvertiseServices", default)]
+    advertise_services: Option<Vec<String>>,
 }
 
 /// The fields piqueld reads from a `whois` answer.
