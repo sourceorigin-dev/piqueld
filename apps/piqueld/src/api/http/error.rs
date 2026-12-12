@@ -766,6 +766,7 @@ impl From<ApplicationError> for ApiError {
             E::ManifestSerialization(error) => Self::internal_kind(&error, InternalKind::Manifest),
             error @ E::DnsProviderChange(_) => Self::internal_kind(&error, InternalKind::Dns),
             error @ E::TailnetChange(_) => Self::internal_kind(&error, InternalKind::Tailnet),
+            error @ E::AddressesChange(_) => Self::internal_kind(&error, InternalKind::Addresses),
             error @ E::SetupChange(_) => Self::internal_kind(&error, InternalKind::Setup),
             error @ E::UpdateFile { .. } => Self::internal_kind(&error, InternalKind::Update),
         }
@@ -781,6 +782,8 @@ enum InternalKind {
     Dns,
     /// Detached tailnet change stopped before finishing.
     Tailnet,
+    /// Detached MCP hostname change stopped before finishing.
+    Addresses,
     /// Detached onboarding change stopped before finishing.
     Setup,
     /// Could not write the updater request file.
@@ -805,6 +808,11 @@ impl ApiError {
                 "tailnet change failed",
                 ApiErrorCode::TailnetChangeFailed,
                 "the tailnet change stopped before it finished; see the daemon's log",
+            ),
+            InternalKind::Addresses => (
+                "MCP hostname change failed",
+                ApiErrorCode::AddressesChangeFailed,
+                "the MCP hostname change stopped before it finished; see the daemon's log",
             ),
             InternalKind::Setup => (
                 "setup change failed",

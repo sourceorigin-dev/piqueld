@@ -505,6 +505,24 @@
         ],
         "type": "object"
       },
+      "AddressesChange": {
+        "description": "A change to the addresses: the addresses piqueld serves once it\nrestarts, and whether it is restarting to apply them.",
+        "properties": {
+          "addresses": {
+            "$ref": "#/components/schemas/Addresses",
+            "description": "The addresses once the change applies."
+          },
+          "restart": {
+            "description": "Whether piqueld is restarting to apply them; `false` when nothing\nchanged.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "addresses",
+          "restart"
+        ],
+        "type": "object"
+      },
       "AgentGrants": {
         "items": {
           "$ref": "#/components/schemas/Grant"
@@ -625,6 +643,7 @@
           "dns_provider_check_failed",
           "dns_provider_change_failed",
           "tailnet_change_failed",
+          "addresses_change_failed",
           "integration_pinned",
           "setup_address_not_ready",
           "setup_restarting",
@@ -4369,6 +4388,84 @@
               }
             ],
             "description": "An accepted promotion and the release it pinned."
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_Addresses": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "The addresses piqueld serves itself at, and where each comes from. A\nchange applies when piqueld restarts.",
+            "properties": {
+              "mcp_hostname": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Hostname"
+                      }
+                    ],
+                    "description": "The public hostname serving the MCP endpoint\n(`ingress.mcp_hostname`), which agents on the internet, such as\nclaude.ai, connect to; none when unset."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              },
+              "mcp_hostname_source": {
+                "$ref": "#/components/schemas/SettingSource",
+                "description": "Where it comes from."
+              },
+              "public_url": {
+                "description": "The dashboard's origin (`auth.public_url`).",
+                "type": "string"
+              },
+              "public_url_source": {
+                "$ref": "#/components/schemas/SettingSource",
+                "description": "Where it comes from. The configuration file sets it directly, through\n`ingress.private.dashboard_hostname`, or through `[tailscale]`."
+              }
+            },
+            "required": [
+              "public_url",
+              "public_url_source",
+              "mcp_hostname_source"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_AddressesChange": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "A change to the addresses: the addresses piqueld serves once it\nrestarts, and whether it is restarting to apply them.",
+            "properties": {
+              "addresses": {
+                "$ref": "#/components/schemas/Addresses",
+                "description": "The addresses once the change applies."
+              },
+              "restart": {
+                "description": "Whether piqueld is restarting to apply them; `false` when nothing\nchanged.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "addresses",
+              "restart"
+            ],
+            "type": "object"
           }
         },
         "required": [
@@ -11199,6 +11296,20 @@
           "self"
         ],
         "type": "string"
+      },
+      "McpHostnameRequest": {
+        "additionalProperties": false,
+        "description": "Sets the public hostname serving the MCP endpoint.",
+        "properties": {
+          "hostname": {
+            "$ref": "#/components/schemas/Hostname",
+            "description": "The hostname, such as `mcp.example.com`. Its DNS record must point at\nthis server, and the gateway serve public routes."
+          }
+        },
+        "required": [
+          "hostname"
+        ],
+        "type": "object"
       },
       "MemoryValue": {
         "additionalProperties": false,
@@ -37320,6 +37431,173 @@
         },
         "summary": "Connects or renames piqueld's tailnet node during onboarding.",
         "x-piqueld-access": "setup"
+      }
+    },
+    "/api/v1/system/addresses": {
+      "get": {
+        "operationId": "addresses",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Addresses"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          }
+        },
+        "summary": "Reports the addresses piqueld serves itself at: the dashboard's origin\nand the public MCP hostname, each with where it comes from. `configured`\nmeans the configuration file sets it, so the API can't change it.",
+        "x-piqueld-access": "system:read"
+      }
+    },
+    "/api/v1/system/addresses/mcp": {
+      "delete": {
+        "description": "Restarts piqueld when a hostname was set. Fails with 409\n`integration_pinned` while the configuration file sets\n`ingress.mcp_hostname`.",
+        "operationId": "removeMcpHostname",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_AddressesChange"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Stops serving the MCP endpoint on a public hostname once piqueld\nrestarts. Agents on the tailnet still reach it at the dashboard's\naddress.",
+        "x-piqueld-access": "settings:manage"
+      },
+      "put": {
+        "description": "Saves the hostname and restarts piqueld when it changes. Fails with 409\n`integration_pinned` while the configuration file sets\n`ingress.mcp_hostname`, and 409 `hostname_conflict` when it is another of\nthe installation's hostnames.",
+        "operationId": "setMcpHostname",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpHostnameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_AddressesChange"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Serves the MCP endpoint at `https://<hostname>`, for agents on the\ninternet such as claude.ai, once piqueld restarts.",
+        "x-piqueld-access": "settings:manage"
       }
     },
     "/api/v1/system/builder/check": {

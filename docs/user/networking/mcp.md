@@ -26,7 +26,21 @@ access you choose. You never copy a token.
 
 ## Set it up
 
-1. Set the hostname in your configuration:
+1. Set the MCP hostname, which piqueld applies by restarting. With the CLI,
+   run:
+
+   ```console
+   piquelctl addresses set-mcp mcp.example.com
+   ```
+
+   It prints the new endpoint and restarts piqueld. Setting it needs
+   `settings:manage`. Through the API, send
+   `PUT /api/v1/system/addresses/mcp` with `{"hostname": "mcp.example.com"}`.
+   You can also enter it as the **MCP hostname** while
+   [creating your first account](../getting-started/first-account.md).
+
+   To pin it instead, set it in your configuration, where it replaces the
+   stored hostname:
 
    ```nix
    services.piqueld.settings.ingress = {
@@ -43,8 +57,8 @@ access you choose. You never copy a token.
    mcp_hostname = "mcp.example.com"
    ```
 
-2. Rebuild the system, or restart the daemon. piqueld reads the setting only
-   when it starts.
+2. If you set it in the configuration, rebuild the system, or restart the
+   daemon. piqueld reads the setting only when it starts.
 
 3. Create the hostname's DNS records, as for a public route: an A record to
    your server, or a proxied CNAME record to your tunnel. If piqueld
@@ -130,6 +144,15 @@ tokens is refused until you resume it, and the app stays connected, so it
 works again as soon as you do.
 
 ## Check that it works
+
+Show the addresses piqueld serves:
+
+```console
+$ piquelctl addresses status
+Dashboard: https://piqueld.example.com
+MCP endpoint: https://piqueld.example.com/api/v1/mcp
+Public MCP endpoint: https://mcp.example.com/api/v1/mcp
+```
 
 From any machine, a request to the endpoint without a token gets a 401 that
 says where to find its sign-in details:
@@ -243,3 +266,10 @@ certificate: you create the records, and your proxy gets the certificate.
 - **The daemon doesn't start, with `ingress.mcp_hostname must differ from
   ingress.webhook_hostname`, or `ingress.private.dashboard_hostname must
   differ from ingress.mcp_hostname`.** Use a different hostname for each.
+- **Setting the hostname is refused with `hostname_conflict`.** It is your
+  website's, the webhooks' or the dashboard's hostname. Use a different one.
+- **Setting the hostname is refused with `integration_pinned`.** The
+  configuration file sets `ingress.mcp_hostname`. Change it there instead.
+- **The daemon's log says `the stored MCP hostname is not served`.** The
+  configuration file now uses that hostname for something else. Set another
+  one.

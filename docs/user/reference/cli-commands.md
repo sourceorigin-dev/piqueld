@@ -82,6 +82,7 @@ Commands:
 - [`piquelctl settings`](#piquelctl-settings): Show and change the daemon's settings.
 - [`piquelctl doctor`](#piquelctl-doctor): Check this CLI's connection and the installation's health.
 - [`piquelctl dns`](#piquelctl-dns): Check the daemon's DNS providers, and store their accounts.
+- [`piquelctl addresses`](#piquelctl-addresses): Show where piqueld serves the dashboard and the MCP endpoint, and set the public MCP hostname agents on the internet connect to.
 - [`piquelctl tailnet`](#piquelctl-tailnet): Connect piqueld to your tailnet, and show its node.
 - [`piquelctl builder`](#piquelctl-builder): Inspect the build machine images build on.
 - [`piquelctl update`](#piquelctl-update): Check for, install and roll back piqueld updates.
@@ -1244,6 +1245,54 @@ piquelctl dns provider delete [OPTIONS] <NAME>
 Arguments:
 
 - `<NAME>`: Account name.
+
+Options:
+
+- `-y, --yes`: Skip the confirmation prompt.
+
+## `piquelctl addresses`
+
+Show where piqueld serves the dashboard and the MCP endpoint, and set the public MCP hostname agents on the internet connect to.
+
+```text
+piquelctl addresses [OPTIONS] <COMMAND>
+```
+
+Commands:
+
+- [`piquelctl addresses status`](#piquelctl-addresses-status): Show the dashboard's address and the MCP endpoint's, and where each comes from. Needs `system:read`.
+- [`piquelctl addresses set-mcp`](#piquelctl-addresses-set-mcp): Serve the MCP endpoint at `https://<hostname>/api/v1/mcp`, for agents on the internet such as Claude on claude.ai, and restart piqueld to apply it.
+- [`piquelctl addresses remove-mcp`](#piquelctl-addresses-remove-mcp): Stop serving the MCP endpoint on a public hostname, and restart piqueld to apply it. Agents on your tailnet still reach it at the dashboard's address. Needs `settings:manage`.
+
+## `piquelctl addresses status`
+
+Show the dashboard's address and the MCP endpoint's, and where each comes from. Needs `system:read`.
+
+```text
+piquelctl addresses status [OPTIONS]
+```
+
+## `piquelctl addresses set-mcp`
+
+Serve the MCP endpoint at `https://<hostname>/api/v1/mcp`, for agents on the internet such as Claude on claude.ai, and restart piqueld to apply it.
+
+The hostname's DNS record must point at this server, and the gateway serve public routes. Refused while the configuration file sets `ingress.mcp_hostname`, or when the hostname is the dashboard's or the webhooks'. Needs `settings:manage`.
+
+```text
+piquelctl addresses set-mcp [OPTIONS] <HOSTNAME>
+```
+
+Arguments:
+
+- `<HOSTNAME>`: The public hostname, such as `mcp.example.com`.
+
+## `piquelctl addresses remove-mcp`
+
+Stop serving the MCP endpoint on a public hostname, and restart piqueld to apply it. Agents on your tailnet still reach it at the dashboard's address. Needs `settings:manage`.
+
+```text
+piquelctl addresses remove-mcp [OPTIONS]
+```
 
 Options:
 

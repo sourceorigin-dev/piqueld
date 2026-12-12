@@ -3,6 +3,7 @@
 //! The submodules group them by what they describe; everything is re-exported
 //! here, so callers name them `api::<Type>`.
 
+mod addresses;
 mod applications;
 mod builds;
 mod deployments;
@@ -22,6 +23,7 @@ mod tests;
 mod updates;
 mod volumes;
 
+pub use addresses::*;
 pub use applications::*;
 pub use builds::*;
 pub use deployments::*;

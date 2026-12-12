@@ -6,9 +6,9 @@ use piqueld_client::{
     DnsStatus, ImageStatus, PreviewUsage, RegistryImageStatus, SystemStatus, TelemetryStatus,
     observability::{Bytes, DaemonStats, Elapsed, Timestamp, Uptime},
     system::{
-        BuilderCheck, BuilderStatus, DnsProviderAccount, DnsProviders, HostConfiguration,
-        IngressStatus, PublicIngressStatus, SettingSource, SystemCheck, TailnetStatus,
-        UpdateStatus,
+        Addresses, AddressesChange, BuilderCheck, BuilderStatus, DnsProviderAccount, DnsProviders,
+        HostConfiguration, IngressStatus, PublicIngressStatus, SettingSource, SystemCheck,
+        TailnetStatus, UpdateStatus,
     },
 };
 use serde::Serialize;
@@ -358,6 +358,40 @@ report!(DnsStatus, self, out, {
         }
     }
     Ok(())
+});
+
+report!(Addresses, self, out, {
+    let source = |source: SettingSource| match source {
+        SettingSource::Configured => " (set by the configuration file)",
+        SettingSource::Changed | SettingSource::Default => "",
+    };
+    out.label(
+        "Dashboard",
+        format_args!("{}{}", self.public_url, source(self.public_url_source)),
+    )?;
+    out.label(
+        "MCP endpoint",
+        format_args!("{}/api/v1/mcp", self.public_url),
+    )?;
+    match &self.mcp_hostname {
+        Some(hostname) => out.label(
+            "Public MCP endpoint",
+            format_args!(
+                "https://{hostname}/api/v1/mcp{}",
+                source(self.mcp_hostname_source)
+            ),
+        ),
+        None => out.label("Public MCP endpoint", "none"),
+    }
+});
+
+report!(AddressesChange, self, out, {
+    self.addresses.render_human(out)?;
+    if self.restart {
+        out.line("piqueld is restarting to apply the change.")
+    } else {
+        out.line("Nothing changed.")
+    }
 });
 
 report!(TailnetStatus, self, out, {

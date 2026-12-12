@@ -247,6 +247,7 @@ impl Carrier for ApplicationError {
             | Self::DnsProviderCheck(_)
             | Self::DnsProviderChange(_)
             | Self::TailnetChange(_)
+            | Self::AddressesChange(_)
             | Self::SetupAddressNotReady(_)
             | Self::SetupRestarting
             | Self::McpHostnameConflict(_)

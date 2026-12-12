@@ -310,8 +310,7 @@ fn agent_client_presets_produce_expected_setup_snippets() {
 
 #[test]
 fn onboarding_initial_step_and_tailnet_switch_url() {
-    use piqueld_client::setup::Addresses;
-    use piqueld_client::system::{DnsProviders, TailnetStatus};
+    use piqueld_client::system::{Addresses, DnsProviders, TailnetStatus};
 
     let mut status = SetupStatus {
         addresses: Addresses {
