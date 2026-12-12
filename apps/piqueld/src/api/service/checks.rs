@@ -276,6 +276,9 @@ impl ApplicationService {
         } = status;
         match (enabled, healthy, public_url_matches) {
             (false, ..) => check(CheckStatus::Skip, "no tailnet node is connected"),
+            (true, false, _) if status.missing_program.is_some() => {
+                check(CheckStatus::Fail, &status.message)
+            }
             (true, false, _) => check(CheckStatus::Fail, &status.message).next_step(
                 "Log the node in and make sure HTTPS certificates are enabled for the tailnet; daemon logs have details.",
             ),
