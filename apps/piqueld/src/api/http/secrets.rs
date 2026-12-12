@@ -310,9 +310,9 @@ pub(super) async fn delete_stored(
 
 /// Recovers from a lost secret master key.
 ///
-/// Discards every stored and generated secret value, deletes the notification
-/// destinations, whose URLs the key encrypts, and disconnects the GitHub App,
-/// whose key it encrypts; metadata and running services are kept. Only a lost key is
+/// Discards every stored and generated secret value, deletes notification
+/// destinations and stored DNS providers, and disconnects the GitHub App and
+/// stored Tailscale Services OAuth client. Running services are kept. Only a lost key is
 /// recovered: while something is encrypted, one that is missing, not 32 bytes, or
 /// decrypts none of it. Fails with 409 otherwise, and with 503
 /// `secret_storage_unavailable`, discarding nothing, when the key cannot be read.

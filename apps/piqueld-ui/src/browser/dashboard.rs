@@ -463,6 +463,10 @@ fn readiness_rows(status: &ReadinessStatus) -> AnyView {
             format!("{node}{}", private.message),
         )
     });
+    let tailnet_services_row = (ingress.enabled && private.enabled)
+        .then_some(private.services_api.as_ref())
+        .flatten()
+        .map(|api| health_row("Tailscale Services API", api.healthy, api.message.clone()));
     view! {
         {dependency_row("Database", &status.database)}
         {dependency_row("Docker Engine", &status.docker)}
@@ -470,6 +474,7 @@ fn readiness_rows(status: &ReadinessStatus) -> AnyView {
         {status_row("HTTPS ingress", tone, label, ingress.message.clone(), None)}
         {tunnel_row}
         {private_row}
+        {tailnet_services_row}
     }
     .into_any()
 }

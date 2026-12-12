@@ -4,7 +4,7 @@ use piqueld_core::{
     EnvironmentId,
     access::Scope,
     api::RouteStatus,
-    manifest::{Hostname, RouteHostname, ValidatedRoute},
+    manifest::{Hostname, RouteHostname, TailnetService, ValidatedRoute},
 };
 use sqlx::{SqliteConnection, SqliteExecutor};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -754,6 +754,63 @@ impl Store {
         let hostname = hostname.as_str();
         self.write(sqlx::query!(
             "DELETE FROM dns_records WHERE hostname=?1",
+            hostname
+        ))
+        .await
+        .map_err(StoreError::database)?;
+        Ok(())
+    }
+
+    /// Tailscale Services piqueld created through the Tailscale API,
+    /// including those of removed routes until they are deleted.
+    ///
+    /// # Errors
+    /// Returns a storage error.
+    pub async fn tailnet_services(&self) -> Result<BTreeSet<TailnetService>, StoreError> {
+        sqlx::query_scalar!("SELECT hostname FROM tailnet_services")
+            .fetch_all(&self.pool)
+            .await
+            .map_err(StoreError::database)?
+            .into_iter()
+            .map(|hostname| {
+                let parsed = RouteHostname::parse(hostname).map_err(StoreError::corrupt)?;
+                parsed.tailnet_service().ok_or_else(|| {
+                    StoreError::corrupt(crate::CorruptCause::Described(format!(
+                        "stored tailnet service `{parsed}` is not in ts.net"
+                    )))
+                })
+            })
+            .collect()
+    }
+
+    /// Records that piqueld owns the Tailscale Service `service`, before
+    /// creating it through the Tailscale API.
+    ///
+    /// # Errors
+    /// Returns a storage error.
+    pub async fn track_tailnet_service(&self, service: &TailnetService) -> Result<(), StoreError> {
+        let hostname = format!("{}.{}", service.name(), service.tailnet());
+        self.write(sqlx::query!(
+            "INSERT INTO tailnet_services(hostname) VALUES(?1) ON CONFLICT(hostname) DO NOTHING",
+            hostname
+        ))
+        .await
+        .map_err(StoreError::database)?;
+        Ok(())
+    }
+
+    /// Forgets the Tailscale Service `service` once it is deleted or no longer
+    /// owned by this installation.
+    ///
+    /// # Errors
+    /// Returns a storage error.
+    pub async fn release_tailnet_service(
+        &self,
+        service: &TailnetService,
+    ) -> Result<(), StoreError> {
+        let hostname = format!("{}.{}", service.name(), service.tailnet());
+        self.write(sqlx::query!(
+            "DELETE FROM tailnet_services WHERE hostname=?1",
             hostname
         ))
         .await

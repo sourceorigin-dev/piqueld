@@ -1373,8 +1373,10 @@ which would fail the next deploy until replaced.
 
 If the daemon's `secrets.key` is lost and no backup exists, recover by discarding
 every value it encrypted: the stored and generated values of ALL applications
-and environments, and every notification destination, and disconnect the
-GitHub App:
+and environments, every notification destination and each stored DNS provider
+account. Recovery disconnects the GitHub App and the stored Tailscale Services
+OAuth client. Reconnect these integrations and restore the DNS provider
+accounts before deploying again. File pins stay in effect.
 
 ```sh
 piquelctl secrets recover-key --yes

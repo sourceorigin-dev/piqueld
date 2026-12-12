@@ -297,6 +297,34 @@ Type: string. Default: `"piqueld-apps"`.
 
 The apps node's name, a single DNS label, which becomes `<hostname>.<tailnet>.ts.net`. It must differ from `tailscale.hostname` while both are enabled.
 
+### `ingress.private.services`
+
+Type: table. Optional.
+
+Automatic creation and deletion of Tailscale Services for private routes on `<service>.<tailnet>.ts.net` hostnames, through the Tailscale API. Leave unset to define Services manually in the Tailscale admin console.
+
+## `[ingress.private.services]` table
+
+Automatic Tailscale Service management through the Tailscale API. Set `oauth_client_id` and `oauth_client_secret_file` together, or neither. The OAuth client needs `Services: Write` (`services`) and write access to Devices Core (`devices:core`) for host approval. Also grant `Auth Keys: Write` (`auth_keys`) when minting the apps node's login key. Setting this section pins the integration and prevents changing it through the dashboard or `piquelctl tailnet services`.
+
+### `ingress.private.services.oauth_client_id`
+
+Type: string. Optional.
+
+OAuth client ID from **Settings -> OAuth clients** in the Tailscale admin console. Requires `oauth_client_secret_file`.
+
+### `ingress.private.services.oauth_client_secret_file`
+
+Type: [credential file](#credential-file). Optional.
+
+File holding the OAuth client secret (`tskey-client-…`). Requires `oauth_client_id`.
+
+### `ingress.private.services.tag`
+
+Type: [tailnet tag](#tailnet-tag). Optional.
+
+Tailscale ACL tag attached to every Service piqueld creates and to single-use auth keys minted for the apps node, such as `tag:piqueld`. The OAuth client must own this tag.
+
 ## `[ingress.tunnel]` table
 
 A Cloudflare Tunnel that serves public routes instead of the host's ports 80 and 443, which are then closed. Each public hostname needs a proxied CNAME record to `<tunnel-id>.cfargotunnel.com`, and Cloudflare sees public traffic in plaintext.
@@ -701,3 +729,9 @@ The path of a file holding a secret, such as an API token. The daemon reads it o
 Type: string.
 
 A fully qualified public DNS name, such as `app.example.com`, in lowercase ASCII, without a scheme, port, path or wildcard. Write Unicode domains in their IDNA (Punycode) form.
+
+### Tailnet tag
+
+Type: string.
+
+A Tailscale ACL tag such as `tag:piqueld`, attached to Tailscale Services piqueld creates and auth keys it mints for the apps node.

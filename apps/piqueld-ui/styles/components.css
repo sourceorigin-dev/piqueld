@@ -262,6 +262,43 @@
         outline: none;
     }
 
+    .input-affix {
+        display: flex;
+        align-items: stretch;
+        border: 1px solid var(--line-strong);
+        border-radius: var(--radius-sm);
+        background: var(--page);
+        overflow: hidden;
+    }
+
+    .input-affix:focus-within {
+        border-color: var(--accent);
+    }
+
+    .input-affix input {
+        flex: 1 1 auto;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+    }
+
+    .input-affix input:focus {
+        border-color: transparent;
+    }
+
+    .input-affix-suffix {
+        display: inline-flex;
+        align-items: center;
+        padding: 0 10px;
+        border-left: 1px solid var(--line);
+        background: var(--surface-muted);
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: 12.5px;
+        white-space: nowrap;
+        user-select: all;
+    }
+
     .field select {
         appearance: none;
         padding-right: 28px;
@@ -3012,6 +3049,7 @@
     /* Segmented toggle between mutually exclusive choices. */
     .segmented {
         display: inline-flex;
+        width: fit-content;
         gap: 2px;
         padding: 3px;
         border: 1px solid var(--line-strong);

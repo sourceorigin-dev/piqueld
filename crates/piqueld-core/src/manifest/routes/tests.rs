@@ -350,4 +350,26 @@ fn ts_net_hostnames_are_private_tailscale_services() {
             .tailnet_service()
             .is_none()
     );
+    assert_eq!(
+        Hostname::split_tailnet_route("notes.tail1234.ts.net")
+            .map(|(service, domain)| (service, domain.to_string())),
+        Some(("notes", "tail1234.ts.net".to_owned()))
+    );
+    assert_eq!(
+        Hostname::split_tailnet_route("notes-${{ env.slug }}.tail1234.ts.net")
+            .map(|(service, domain)| (service, domain.to_string())),
+        Some(("notes-${{ env.slug }}", "tail1234.ts.net".to_owned()))
+    );
+    for non_tailnet_service in [
+        "notes.example.com",
+        "*.tail1234.ts.net",
+        "a.b.tail1234.ts.net",
+        "tail1234.ts.net",
+    ] {
+        assert_eq!(
+            Hostname::split_tailnet_route(non_tailnet_service),
+            None,
+            "{non_tailnet_service}"
+        );
+    }
 }

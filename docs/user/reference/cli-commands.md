@@ -870,7 +870,7 @@ Commands:
 
 Recover from a lost secret key by discarding every value it encrypted.
 
-Use it only when the daemon's `secrets.key` is lost and you have no backup. It discards the stored and generated secret values of ALL applications and environments, and every notification destination, and disconnects the GitHub App. Afterwards, set the secrets and destinations again, connect a GitHub App again, and deploy. Needs `system:operate`; a passkey sign-in older than 2 minutes asks you to confirm in a browser first.
+Use it only when the daemon's `secrets.key` is lost and you have no backup. It discards the stored and generated secret values of ALL applications and environments, every notification destination and stored DNS provider account. It disconnects the GitHub App and the stored Tailscale Services OAuth client. File settings stay in effect. Restore the values and integrations before deploying again. Needs `system:operate`. A passkey sign-in older than 2 minutes asks you to confirm in a browser first.
 
 ```text
 piquelctl secrets recover-key [OPTIONS]
@@ -1264,6 +1264,7 @@ Commands:
 - [`piquelctl tailnet status`](#piquelctl-tailnet-status): Show the node: its name on the tailnet, its state, and where its settings come from. Needs `system:read` or `settings:manage`.
 - [`piquelctl tailnet connect`](#piquelctl-tailnet-connect): Connect piqueld to your tailnet, or rename its node, without a restart.
 - [`piquelctl tailnet disconnect`](#piquelctl-tailnet-disconnect): Disconnect the node and stop it.
+- [`piquelctl tailnet services`](#piquelctl-tailnet-services): Configure the Tailscale OAuth client piqueld uses to create, approve and delete Tailscale Services for private `ts.net` routes.
 
 ## `piquelctl tailnet status`
 
@@ -1295,6 +1296,59 @@ Its login stays in the daemon's data directory, so connecting it again needs no 
 
 ```text
 piquelctl tailnet disconnect [OPTIONS]
+```
+
+Options:
+
+- `-y, --yes`: Skip the confirmation prompt.
+
+## `piquelctl tailnet services`
+
+Configure the Tailscale OAuth client piqueld uses to create, approve and delete Tailscale Services for private `ts.net` routes.
+
+```text
+piquelctl tailnet services [OPTIONS] <COMMAND>
+```
+
+Commands:
+
+- [`piquelctl tailnet services status`](#piquelctl-tailnet-services-status): Show the Tailscale Services API integration and its latest health check. Needs `system:read` or `settings:manage`.
+- [`piquelctl tailnet services set`](#piquelctl-tailnet-services-set): Store or update the Tailscale OAuth client credentials, without a restart.
+- [`piquelctl tailnet services remove`](#piquelctl-tailnet-services-remove): Remove the stored Tailscale Services OAuth credentials at once.
+
+## `piquelctl tailnet services status`
+
+Show the Tailscale Services API integration and its latest health check. Needs `system:read` or `settings:manage`.
+
+```text
+piquelctl tailnet services status [OPTIONS]
+```
+
+## `piquelctl tailnet services set`
+
+Store or update the Tailscale OAuth client credentials, without a restart.
+
+Create an OAuth client at `https://login.tailscale.com/admin/settings/oauth` with write access to Services, Devices Core (`devices:core`) and Auth Keys. Assign one tag (such as `tag:piqueld`). The client secret is read from `--client-secret-file` or asked for on a terminal; when updating existing credentials, omit `--replace-secret` and `--client-secret-file` to keep the stored secret. piqueld checks the credentials against Tailscale first and applies them at once. Refused while `[ingress.private.services]` is set in the configuration file. Needs `settings:manage`.
+
+```text
+piquelctl tailnet services set [OPTIONS] --client-id <ID>
+```
+
+Options:
+
+- `--client-id <ID>`: Tailscale OAuth client ID. Required.
+- `--client-secret-file <PATH>`: Read the Tailscale OAuth client secret from this file.
+- `--replace-secret`: Prompt for or read a new OAuth client secret when updating existing credentials.
+- `--tag <TAG>`: Optional Tailscale ACL tag attached to created Services and minted apps-node auth keys, such as `tag:piqueld`.
+
+## `piquelctl tailnet services remove`
+
+Remove the stored Tailscale Services OAuth credentials at once.
+
+Existing Tailscale Services stay in Tailscale. Works while `[ingress.private.services]` is set in the configuration file, to delete stored credentials left behind. Needs `settings:manage`.
+
+```text
+piquelctl tailnet services remove [OPTIONS]
 ```
 
 Options:

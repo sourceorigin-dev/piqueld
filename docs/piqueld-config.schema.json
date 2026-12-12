@@ -472,7 +472,6 @@
       "description": "The apps tailnet node: a second tailnet node, a Tailscale container\nbeside the gateway, that carries private routes' traffic to the\ngateway's private listener. It is separate from the daemon's own node\n(`[tailscale]`), so it can have its own ACLs and tags.",
       "properties": {
         "auth_key_file": {
-          "default": null,
           "oneOf": [
             {
               "type": "null"
@@ -484,7 +483,6 @@
           ]
         },
         "dashboard_hostname": {
-          "default": null,
           "oneOf": [
             {
               "type": "null"
@@ -504,6 +502,10 @@
           "default": "piqueld-apps",
           "description": "The apps node's name, a single DNS label, which becomes\n`<hostname>.<tailnet>.ts.net`. It must differ from\n`tailscale.hostname` while both are enabled.",
           "type": "string"
+        },
+        "services": {
+          "$ref": "#/definitions/TailnetServicesConfig",
+          "description": "Automatic creation and deletion of Tailscale Services for private\nroutes on `<service>.<tailnet>.ts.net` hostnames, through the\nTailscale API. Leave unset to define Services manually in the\nTailscale admin console."
         }
       },
       "type": "object"
@@ -697,6 +699,49 @@
         }
       },
       "type": "object"
+    },
+    "TailnetServicesConfig": {
+      "additionalProperties": false,
+      "description": "Automatic Tailscale Service management through the Tailscale API.\nSet `oauth_client_id` and `oauth_client_secret_file` together, or neither.\nThe OAuth client needs `Services: Write` (`services`) and write access\nto Devices Core (`devices:core`) for host approval. Also grant\n`Auth Keys: Write` (`auth_keys`) when minting the apps node's login key.\nSetting this section pins the integration and prevents changing it through\nthe dashboard or `piquelctl tailnet services`.",
+      "properties": {
+        "oauth_client_id": {
+          "default": null,
+          "description": "OAuth client ID from **Settings -> OAuth clients** in the Tailscale\nadmin console. Requires `oauth_client_secret_file`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "oauth_client_secret_file": {
+          "default": null,
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/definitions/CredentialFile",
+              "description": "File holding the OAuth client secret (`tskey-client-…`). Requires\n`oauth_client_id`."
+            }
+          ]
+        },
+        "tag": {
+          "default": null,
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/definitions/TailnetTag",
+              "description": "Tailscale ACL tag attached to every Service piqueld creates and to\nsingle-use auth keys minted for the apps node, such as `tag:piqueld`.\nThe OAuth client must own this tag."
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "TailnetTag": {
+      "description": "A Tailscale ACL tag such as `tag:piqueld`, attached to Tailscale\nServices piqueld creates and auth keys it mints for the apps node.",
+      "type": "string"
     },
     "TailscaleConfig": {
       "additionalProperties": false,

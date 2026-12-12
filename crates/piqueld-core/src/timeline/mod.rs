@@ -112,6 +112,9 @@ impl Phase {
             Self::IngressDnsCreate => "Create DNS records",
             Self::IngressDnsUpdate => "Update DNS records",
             Self::IngressDnsDelete => "Delete DNS records",
+            Self::IngressTailnetServiceCreate => "Create Tailscale service",
+            Self::IngressTailnetServiceUpdate => "Update Tailscale service",
+            Self::IngressTailnetServiceDelete => "Delete Tailscale service",
             Self::IngressCertificateIssue => "Issue certificate",
             Self::IngressCertificateRenew => "Renew certificate",
             Self::IngressCertificateDelete => "Delete certificate",
@@ -159,6 +162,9 @@ impl Phase {
             | Self::IngressDnsCreate
             | Self::IngressDnsUpdate
             | Self::IngressDnsDelete
+            | Self::IngressTailnetServiceCreate
+            | Self::IngressTailnetServiceUpdate
+            | Self::IngressTailnetServiceDelete
             | Self::IngressCertificateIssue
             | Self::IngressCertificateRenew
             | Self::IngressCertificateDelete
@@ -759,7 +765,8 @@ impl Timeline {
             | EventKind::NotificationDestinationChanged
             | EventKind::DnsProviderChanged
             | EventKind::GithubAppChanged
-            | EventKind::TailnetNodeChanged => {}
+            | EventKind::TailnetNodeChanged
+            | EventKind::TailnetServicesChanged => {}
         }
     }
 

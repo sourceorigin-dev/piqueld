@@ -88,6 +88,8 @@ pub(crate) enum SecretOwner<'a> {
     DnsProvider(&'a str),
     /// The GitHub App's private key and webhook secret.
     GithubApp,
+    /// The Tailscale Services API OAuth client secret.
+    TailnetServicesApi,
 }
 
 impl<'a> SecretOwner<'a> {
@@ -100,6 +102,7 @@ impl<'a> SecretOwner<'a> {
             Self::NotificationDestination(id) => ("piqueld-notification-destination-v1", id),
             Self::DnsProvider(id) => ("piqueld-dns-provider-v1", id),
             Self::GithubApp => ("piqueld-github-app-v1", "github"),
+            Self::TailnetServicesApi => ("piqueld-tailnet-services-api-v1", "tailnet-services"),
         }
     }
 }

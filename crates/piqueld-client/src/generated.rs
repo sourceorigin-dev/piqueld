@@ -12504,9 +12504,9 @@ impl Client {
     }
     /*Recovers from a lost secret master key
 
-    Discards every stored and generated secret value, deletes the notification
-    destinations, whose URLs the key encrypts, and disconnects the GitHub App,
-    whose key it encrypts; metadata and running services are kept. Only a lost key is
+    Discards every stored and generated secret value, deletes notification
+    destinations and stored DNS providers, and disconnects the GitHub App and
+    stored Tailscale Services OAuth client. Running services are kept. Only a lost key is
     recovered: while something is encrypted, one that is missing, not 32 bytes, or
     decrypts none of it. Fails with 409 otherwise, and with 503
     `secret_storage_unavailable`, discarding nothing, when the key cannot be read.
@@ -12913,6 +12913,178 @@ impl Client {
                 crate::client::decode_response(response).await?,
             )),
             409u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            503u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /*Reports the Tailscale Services API integration: whether OAuth credentials
+    are configured, where they come from, the client ID and optional tag, and
+    the latest credential check
+
+    Needs `system:read` or `settings:manage`. `source` is `configured` while
+    `[ingress.private.services]` pins the credentials in the configuration file.
+
+    Sends a `GET` request to `/api/v1/system/tailnet-services`
+
+    */
+    pub async fn tailnet_services<'a>(
+        &'a self,
+    ) -> Result<
+        ResponseValue<piqueld_core::api::Envelope<piqueld_core::api::TailnetServicesIntegration>>,
+        Error<piqueld_core::api::ErrorBody>,
+    > {
+        let url = format!("{}/api/v1/system/tailnet-services", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "tailnet_services",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            503u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /*Stores or updates Tailscale Services OAuth credentials, checks them with
+    Tailscale, and applies them at once without a restart
+
+    Creating credentials requires `oauth_client_secret`; omitting it on an
+    update keeps the stored secret. Fails with 409 `integration_pinned` while
+    `[ingress.private.services]` is set in the configuration file, 400
+    `tailnet_services_credentials_required` or
+    `tailnet_services_credential_empty` for missing or empty credentials, and
+    422 `tailnet_services_check_failed` when Tailscale refuses them.
+
+    Sends a `PUT` request to `/api/v1/system/tailnet-services`
+
+    */
+    pub async fn put_tailnet_services<'a>(
+        &'a self,
+        body: &'a piqueld_core::api::TailnetServicesRequest,
+    ) -> Result<
+        ResponseValue<piqueld_core::api::Envelope<piqueld_core::api::TailnetServicesIntegration>>,
+        Error<piqueld_core::api::ErrorBody>,
+    > {
+        let url = format!("{}/api/v1/system/tailnet-services", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .put(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "put_tailnet_services",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            400u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            408u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            409u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            415u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            422u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            503u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /*Removes the stored Tailscale Services OAuth credentials at once
+
+    Works while `[ingress.private.services]` pins credentials in the
+    configuration file, to delete stored credentials left behind. Existing
+    Tailscale Services stay in Tailscale.
+
+    Sends a `DELETE` request to `/api/v1/system/tailnet-services`
+
+    */
+    pub async fn delete_tailnet_services<'a>(
+        &'a self,
+    ) -> Result<
+        ResponseValue<piqueld_core::api::Envelope<piqueld_core::api::TailnetServicesIntegration>>,
+        Error<piqueld_core::api::ErrorBody>,
+    > {
+        let url = format!("{}/api/v1/system/tailnet-services", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .delete(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "delete_tailnet_services",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            404u16 => Err(Error::ErrorResponse(
                 crate::client::decode_response(response).await?,
             )),
             503u16 => Err(Error::ErrorResponse(

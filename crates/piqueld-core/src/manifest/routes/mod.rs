@@ -1,7 +1,10 @@
 //! Public hostnames, route hostnames that may be wildcards, and validated HTTP
 //! route destinations.
 
-use super::{ValidationErrors, input, variables::Template};
+use super::{
+    ValidationErrors, input,
+    variables::{Segment, Template},
+};
 use crate::{
     RouteName, ServiceName,
     names::{DNS_LABEL, is_lowercase_label, string_enum, validated_string},
@@ -88,6 +91,36 @@ impl Hostname {
     #[must_use]
     pub fn is_tailnet(&self) -> bool {
         self.is_within(&Self::tailnet_domain())
+    }
+
+    /// Splits a Tailscale Service route hostname `<service>.<tailnet>.ts.net`
+    /// (including templated service labels such as
+    /// `notes-${{ env.slug }}.tail1234.ts.net`) into its service label and
+    /// `<tailnet>.ts.net` domain.
+    #[must_use]
+    pub fn split_tailnet_route(hostname: &str) -> Option<(&str, Self)> {
+        let trimmed = hostname.trim();
+        let trimmed = trimmed.strip_suffix('.').unwrap_or(trimmed);
+        let (dot, _) = trimmed.rmatch_indices('.').nth(2)?;
+        let service = &trimmed[..dot];
+        let domain = Self::parse_canonical(&trimmed[dot + 1..]).ok()?;
+        let segments = Template::from(service.to_owned()).segments().ok()?;
+        let single_label = !segments.is_empty()
+            && match segments.as_slice() {
+                [Segment::Text(text)] => is_lowercase_label(&text.to_ascii_lowercase(), DNS_LABEL),
+                _ => segments.iter().all(|segment| match segment {
+                    Segment::Text(text) => text
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-'),
+                    Segment::Reference(_) => true,
+                }),
+            };
+        let valid = single_label
+            && domain.is_tailnet()
+            && domain
+                .parent()
+                .is_some_and(|parent| parent.parent().is_none());
+        valid.then_some((service, domain))
     }
 
     /// `ts.net`, Tailscale's `MagicDNS` domain.

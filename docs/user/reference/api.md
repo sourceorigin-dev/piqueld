@@ -118,6 +118,9 @@ when the complete normalized manifest is needed.
 | GET | `/api/v1/system/tailnet` | piqueld's [tailnet node](configuration.md#tailnet-node) (`system:read` or `settings:manage`): `enabled`, its `state`, `hostname`, the name it was connected as, `login_url` while it waits for a login (`settings:manage` only), `dns_name` and `url` once it runs, and its `source`: `default` with no node, `changed` once connected here, or `configured` while the configuration file's `[tailscale]` sets it |
 | PUT | `/api/v1/system/tailnet` | Connect the node as `{"hostname": "piqueld"}`, or rename it, without a restart (`settings:manage`). It starts in the background: poll the status for `login_url`, then `dns_name`. Connecting again retries a node that failed. 409 `integration_pinned` while `[tailscale]` is set |
 | DELETE | `/api/v1/system/tailnet` | Disconnect the node and stop it; its login stays in the data directory (`settings:manage`). 404 when it isn't connected, 409 `integration_pinned` while `[tailscale]` is set |
+| GET | `/api/v1/system/tailnet-services` | The [Tailscale Services](../networking/private-routes.md#use-a-tailscale-service-instead-of-a-domain) OAuth integration (`system:read` or `settings:manage`): `configured`, `source` (`default`, `changed` or `configured`), `stored`, `oauth_client_id`, optional `tag`, and live `status` |
+| PUT | `/api/v1/system/tailnet-services` | Store or update Tailscale Services OAuth credentials `{"oauth_client_id": "…", "oauth_client_secret": "…", "tag": "tag:piqueld"}`, verified against Tailscale and applied at once (`settings:manage`). Omitting `oauth_client_secret` keeps the stored secret on updates. 400 `tailnet_services_credentials_required` or `tailnet_services_credential_empty`, 409 `integration_pinned` while `[ingress.private.services]` is set, 422 `tailnet_services_check_failed` when Tailscale refuses them |
+| DELETE | `/api/v1/system/tailnet-services` | Remove the stored Tailscale Services OAuth credentials at once; existing Services stay in Tailscale (`settings:manage`). Works while `[ingress.private.services]` pins credentials. 404 when none are stored |
 | GET | `/api/v1/system/updates` | The [release channel](../operations/updates.md) the daemon follows, its newest build as of the last check, and whether it is newer than the daemon (`system:read`) |
 | POST | `/api/v1/system/updates/check` | Check the release channel now (`system:operate`); a feed it can't read is the status's `error` |
 | POST | `/api/v1/system/updates/apply` | Install the channel's newer build through the host's updater, which restarts the daemon (`system:operate`); the status's `run` follows it. 409 `update_unavailable` where the install script didn't set piqueld up or without a newer build, `update_running` while a run hasn't finished |
@@ -1110,7 +1113,8 @@ passkey sign-in within the last 2 minutes. It recovers from a lost master key by
 discarding stored and generated values for **all applications and
 environments**. A key is lost, and recovered, only when something is
 encrypted (the database's key verifier, a stored or generated value, a
-notification destination's URL, a stored DNS provider account's credentials, or the GitHub App's private key) and `secrets.key` is missing, does not hold exactly 32 bytes,
+notification destination's URL, a stored DNS provider account's credentials,
+the Tailscale Services OAuth secret or the GitHub App's private key) and `secrets.key` is missing, does not hold exactly 32 bytes,
 or decrypts none of it. It returns 409 `secret_key_usable` while the key
 decrypts the verifier, when there is no verifier but the key decrypts a
 stored value or the GitHub App's key, or when nothing is encrypted and the key file
@@ -1126,12 +1130,14 @@ marked unavailable; metadata, running Docker services and their secrets are
 preserved. Every [notification destination](../operations/notifications.md) is deleted
 too, and so is every DNS provider account piqueld stores, but not those in the
 configuration file; create them again. The [GitHub App](../applications/github.md) is
-disconnected; connect a new one. Supplying replacement stored values creates new versions, and an
+disconnected. Recovery also removes the stored Tailscale Services OAuth client.
+Reconnect both as needed. Supplying replacement stored values creates new versions, and an
 explicit new deployment is required to adopt them; that deployment also generates
 new values for discarded generated secrets it mounts. Deployments that need
 discarded stored values fail with `secret_unavailable` and the logical names. The response contains
 `affected_environments`, `affected_applications`, `affected_secrets`,
-`discarded_versions`, `deleted_destinations`, `deleted_dns_providers` and `disconnected_github_app`; no key or
+`discarded_versions`, `deleted_destinations`, `deleted_dns_providers`, `disconnected_github_app`
+and `disconnected_tailnet_services`. No key or
 secret value is returned. Repeating the request after a lost response returns
 `secret_key_usable`, because no stored value then needs the old key; it never
 creates a key.

@@ -10,6 +10,7 @@ mod error;
 mod gateway;
 mod node;
 mod records;
+mod tailnet_services;
 mod traffic;
 mod tunnel;
 mod wire;
@@ -21,7 +22,8 @@ use futures_util::{StreamExt, stream};
 pub use gateway::UnmetRequirement;
 use piqueld_config::dns::Dns;
 use piqueld_config::{
-    AcmeConfig, DnsConfig, PrivateIngressConfig, TunnelConfig, TunnelCredentials,
+    AcmeConfig, DnsConfig, PrivateIngressConfig, TailnetServicesConfig, TunnelConfig,
+    TunnelCredentials,
 };
 use piqueld_core::{
     EnvironmentId, InstanceId,
@@ -29,7 +31,7 @@ use piqueld_core::{
         DnsRecordState, DnsRecords, IngressStatus, PrivateIngressStatus, PublicIngressStatus,
         RouteState, RouteStatus,
     },
-    manifest::{Hostname, RouteHostname, TailnetService, ValidatedRoute, Visibility},
+    manifest::{Hostname, RouteHostname, ValidatedRoute, Visibility},
     observability::DiagnosticCode,
     resource::{INGRESS_LABEL, INSTANCE_LABEL},
 };
@@ -157,6 +159,9 @@ pub struct Ingress {
     certificates: Certificates,
     /// The apps tailnet node, while `[ingress.private]` is enabled.
     node: Option<node::Node>,
+    /// Automatic Tailscale Service management through the Tailscale API,
+    /// from `[ingress.private.services]` or stored credentials.
+    tailnet_services: parking_lot::RwLock<Option<Arc<tailnet_services::TailnetServices>>>,
     /// Private hostname the gateway forwards to the daemon's dashboard
     /// socket, `ingress.private.dashboard_hostname`.
     dashboard: Option<Hostname>,
@@ -243,6 +248,7 @@ impl Ingress {
                 .as_secs(),
             certificates,
             node: None,
+            tailnet_services: parking_lot::RwLock::new(None),
             dashboard: None,
             tunnel: None,
             public_addresses: Vec::new(),
@@ -274,6 +280,7 @@ impl Ingress {
         )?
         .with_dns(&config.dns, &config.ingress.acme)?
         .with_private(&config.ingress.private)
+        .with_tailnet_services(&config.ingress.private.services)?
         .with_tunnel(&config.ingress.tunnel)
         .with_public_addresses(&config.ingress.public_addresses)
         .with_webhooks(config.ingress.webhook_hostname.clone())
@@ -480,6 +487,36 @@ impl Ingress {
         self
     }
 
+    /// Creates and deletes Tailscale Services automatically through the
+    /// Tailscale API when `[ingress.private.services]` is configured.
+    ///
+    /// # Errors
+    /// Returns HTTP client initialization failures.
+    pub fn with_tailnet_services(self, config: &TailnetServicesConfig) -> Result<Self> {
+        let manager = config
+            .api
+            .as_ref()
+            .map(|api| tailnet_services::TailnetServices::new(api, false))
+            .transpose()?
+            .map(Arc::new);
+        *self.tailnet_services.write() = manager;
+        Ok(self)
+    }
+
+    /// Points automatic Tailscale Service management at a fake Tailscale API
+    /// server in tests.
+    #[cfg(test)]
+    pub(super) fn with_tailnet_services_api(
+        self,
+        api: piqueld_config::tailscale::TailscaleApi,
+        tag: Option<piqueld_config::tailscale::TailnetTag>,
+    ) -> Self {
+        *self.tailnet_services.write() = Some(Arc::new(
+            tailnet_services::TailnetServices::from_api(api, tag),
+        ));
+        self
+    }
+
     /// Serves public routes through a Cloudflare Tunnel, instead of ports
     /// 80/443, when `[ingress.tunnel]` enables it.
     #[must_use]
@@ -513,7 +550,9 @@ impl Ingress {
 
     /// Latest bounded background health snapshot; this never waits for Docker.
     pub async fn status(&self) -> IngressStatus {
-        self.health.read().await.clone()
+        let mut status = self.health.read().await.clone();
+        status.private.services_api = self.tailnet_services_status();
+        status
     }
 
     /// Holds the gateway writer lock, as a slow update for another application does.
@@ -558,6 +597,7 @@ impl Ingress {
             self.run_probes(&cancellation),
             self.run_certificates(&cancellation),
             self.run_records(&cancellation),
+            self.run_tailnet_services(&cancellation),
             self.run_availability(&cancellation)
         );
     }
@@ -701,13 +741,13 @@ impl Ingress {
         let mut failures = BTreeMap::new();
         let mut stage = "read deployed routing configuration";
         let mut gateway = false;
-        let mut services = BTreeSet::new();
+        let mut accepted = RoutingTable::new();
         let result: Result<()> = async {
             let table = self.store.served_table().await?;
             if self.enabled {
                 stage = "verify application ingress networks";
-                let (accepted, networks, rejected) = self.prepare_routes(&table).await?;
-                services = self.tailnet_services(&accepted).await;
+                let (routes, networks, rejected) = self.prepare_routes(&table).await?;
+                accepted = routes;
                 failures = rejected;
                 stage = "prepare the Caddy gateway";
                 self.ensure_gateway(&accepted, &networks).await?;
@@ -740,7 +780,7 @@ impl Ingress {
             stage,
             source: Box::new(source),
         });
-        let private = self.private_status(gateway, &services).await;
+        let private = self.private_status(gateway, &accepted).await;
         let public = self.public_status().await;
         let disconnected = self.enabled
             && matches!(
@@ -819,14 +859,10 @@ impl Ingress {
 
     /// The private listener's health once the gateway is up: the apps node's
     /// state. Ensures the node, and once it runs, that it serves exactly the
-    /// Tailscale `services`. While private ingress is disabled, removes a
+    /// Services in `accepted`. While private ingress is disabled, removes a
     /// leftover node even when the gateway fails, and is healthy once none
     /// runs. Callers hold the writer lock.
-    async fn private_status(
-        &self,
-        gateway: bool,
-        services: &BTreeSet<TailnetService>,
-    ) -> PrivateIngressStatus {
+    async fn private_status(&self, gateway: bool, accepted: &RoutingTable) -> PrivateIngressStatus {
         let status = |healthy: bool, message: &str| PrivateIngressStatus {
             enabled: self.node.is_some(),
             healthy,
@@ -847,7 +883,7 @@ impl Ingress {
             };
         }
         let Some(node) = &self.node else {
-            return match self.ensure_node(services).await {
+            return match self.ensure_node(accepted).await {
                 Ok(()) => status(
                     true,
                     "Private ingress is disabled in daemon TOML ([ingress.private]); the apps node is stopped",
@@ -871,7 +907,7 @@ impl Ingress {
                 "The gateway is unavailable, and with it the private listener. See ingress health",
             );
         }
-        if let Err(error) = self.ensure_node(services).await {
+        if let Err(error) = self.ensure_node(accepted).await {
             log_error!(ERROR, error, "apps tailnet node is unavailable");
             return status(
                 false,
@@ -888,7 +924,7 @@ impl Ingress {
                 );
             }
         };
-        if let Err(error) = self.configure_node(node, services).await {
+        if let Err(error) = self.configure_node(node, &current, accepted).await {
             log_error!(
                 ERROR,
                 error,
@@ -1012,18 +1048,11 @@ impl Ingress {
             };
         }
         let service = route.hostname.tailnet_service();
-        if let Some(service) = &service
-            && let Some(tailnet) = private.tailnet()
-            && service.tailnet() != &tailnet
+        if let Some(problem) = service
+            .as_ref()
+            .and_then(|service| self.tailnet_route_problem(route, service, private))
         {
-            return (
-                RouteState::Failed,
-                format!(
-                    "{} is not in the apps node's tailnet; name it {}.{tailnet}",
-                    route.hostname,
-                    service.name()
-                ),
-            );
+            return (RouteState::Failed, problem);
         }
         if let Some(problem) = self.certificates.problem(&route.hostname) {
             let issuer = if service.is_some() {

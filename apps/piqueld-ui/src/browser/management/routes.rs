@@ -7,7 +7,7 @@ use super::{RowDialog, editor};
 use crate::form;
 use leptos::prelude::*;
 use piqueld_client::{
-    ApplicationManifest, Redirect, RedirectStatus, Route, Visibility,
+    ApplicationManifest, Hostname, Redirect, RedirectStatus, Route, Visibility,
     edit::ApplicationEdit,
     system::{DnsRecordState, RouteState, RouteStatus},
 };
@@ -31,12 +31,21 @@ impl Destination {
     }
 }
 
-/// One route as the dialog edits it. Both destinations keep their fields
-/// so switching between them does not discard typed values.
+/// One route as the dialog edits it. Domain vs Tailnet and service vs
+/// redirect keep their fields so switching between modes does not discard
+/// typed values.
 #[derive(Clone, PartialEq)]
 struct RouteDraft {
-    /// The hostname the route serves.
+    /// Whether the route uses a Tailscale Service (`<service>.<tailnet>.ts.net`)
+    /// rather than a custom domain hostname.
+    tailnet: bool,
+    /// The custom domain hostname when `tailnet` is false.
     hostname: String,
+    /// The Tailscale Service label (e.g. `notes` or `notes-${{ env.slug }}`)
+    /// when `tailnet` is true.
+    tailnet_name: String,
+    /// The `<tailnet>.ts.net` domain appended to `tailnet_name`.
+    tailnet_domain: Option<String>,
     /// Optional stable name; empty when unnamed.
     name: String,
     /// Who may reach the route.
@@ -58,7 +67,10 @@ struct RouteDraft {
 impl Default for RouteDraft {
     fn default() -> Self {
         Self {
+            tailnet: false,
             hostname: String::new(),
+            tailnet_name: String::new(),
+            tailnet_domain: None,
             name: String::new(),
             visibility: Visibility::Private,
             redirect: false,
@@ -83,8 +95,27 @@ impl RouteDraft {
             .collect()
     }
 
-    /// The route input, or a message when a number does not parse.
+    /// The route input, or a message when a field is invalid.
     fn route(self) -> Result<Route, &'static str> {
+        let (hostname, visibility) = if self.tailnet {
+            let service = self.tailnet_name.trim();
+            if service.is_empty() {
+                return Err("Enter a Tailnet name for the Tailscale Service");
+            }
+            let domain = self
+                .tailnet_domain
+                .as_deref()
+                .ok_or("Tailnet domain is not known yet; wait for the apps node to join")?;
+            let full = format!("{service}.{domain}");
+            if Hostname::split_tailnet_route(&full).is_none() {
+                return Err(
+                    "Tailnet name must be a single DNS label (letters, digits, and hyphens)",
+                );
+            }
+            (full, Visibility::Private)
+        } else {
+            (self.hostname, self.visibility)
+        };
         let name = Some(self.name).filter(|name| !name.is_empty());
         let route = if self.redirect {
             let status = form::parse(
@@ -92,8 +123,8 @@ impl RouteDraft {
                 || "Redirect status must be 301, 302, 303, 307, or 308",
             )?;
             Route::redirect(
-                self.hostname,
-                self.visibility,
+                hostname,
+                visibility,
                 Redirect {
                     to: self.to.into(),
                     status,
@@ -102,7 +133,7 @@ impl RouteDraft {
             )
         } else {
             let port = form::parse(&self.port, || "Route port must be between 1 and 65535")?;
-            Route::service(self.hostname, self.visibility, self.service, port)
+            Route::service(hostname, visibility, self.service, port)
         };
         Ok(route.named(name))
     }
@@ -110,8 +141,23 @@ impl RouteDraft {
 
 impl From<Route> for RouteDraft {
     fn from(route: Route) -> Self {
+        let raw_hostname = route.hostname.to_string();
+        let (tailnet, hostname, tailnet_name, tailnet_domain) =
+            if let Some((service, domain)) = Hostname::split_tailnet_route(&raw_hostname) {
+                (
+                    true,
+                    raw_hostname.clone(),
+                    service.to_owned(),
+                    Some(domain.to_string()),
+                )
+            } else {
+                (false, raw_hostname, String::new(), None)
+            };
         let mut draft = Self {
-            hostname: route.hostname.to_string(),
+            tailnet,
+            hostname,
+            tailnet_name,
+            tailnet_domain,
             name: route.name.unwrap_or_default(),
             visibility: route.visibility,
             service: route.service.unwrap_or_default(),
@@ -195,6 +241,17 @@ pub(super) fn RouteSettings() -> impl IntoView {
     let dialog = RowDialog::<RouteDraft>::new("routes");
     let draft = dialog.draft;
     let readiness = context.signals().readiness;
+    let tailnet_domain = Signal::derive(move || {
+        readiness
+            .get()
+            .and_then(|status| status.ingress.private.tailnet())
+            .map(|domain| domain.to_string())
+    });
+    let effective_tailnet = Signal::derive(move || {
+        draft
+            .with(|route| route.tailnet_domain.clone())
+            .or_else(|| tailnet_domain.get())
+    });
     let deployed = Memo::new(move |_| {
         readiness.get().map_or_default(|status| {
             context.saved.with(|saved| {
@@ -325,20 +382,117 @@ pub(super) fn RouteSettings() -> impl IntoView {
                         save(dialog.apply(RouteDraft::rows(&context.manifest())));
                     })}
                 >
-                    <label class="field">
-                        <span>"Hostname"</span>
-                        <input
-                            type="text"
-                            placeholder="app.example.com"
-                            prop:value={move || draft.with(|r| r.hostname.clone())}
-                            on:input={move |event| {
-                                draft.update(|r| r.hostname = event_target_value(&event));
-                            }}
-                        />
-                    </label>
-                    <p class="hint">
-                        "A wildcard such as *.example.com routes every name one label below it. ${{ vars.<name> }} takes a variable, so each environment gets its own hostname."
-                    </p>
+                    <Show when={move || effective_tailnet.get().is_some()}>
+                        <div class="field">
+                            <span>"Address"</span>
+                            <div class="segmented" role="radiogroup" aria-label="Address">
+                                <label>
+                                    <input
+                                        type="radio"
+                                        name="route-address-kind"
+                                        prop:checked={move || draft.with(|r| !r.tailnet)}
+                                        on:change={move |_| {
+                                            draft.update(|r| r.tailnet = false);
+                                        }}
+                                    />
+                                    "Domain"
+                                </label>
+                                <label>
+                                    <input
+                                        type="radio"
+                                        name="route-address-kind"
+                                        prop:checked={move || draft.with(|r| r.tailnet)}
+                                        on:change={move |_| {
+                                            let domain = effective_tailnet.get_untracked();
+                                            draft.update(|r| {
+                                                r.tailnet = true;
+                                                r.visibility = Visibility::Private;
+                                                if r.tailnet_name.is_empty()
+                                                    && let Some((service, parsed)) =
+                                                        Hostname::split_tailnet_route(&r.hostname)
+                                                {
+                                                    r.tailnet_name = service.to_owned();
+                                                    if r.tailnet_domain.is_none() {
+                                                        r.tailnet_domain = Some(parsed.to_string());
+                                                    }
+                                                }
+                                                if r.tailnet_domain.is_none() {
+                                                    r.tailnet_domain = domain;
+                                                }
+                                            });
+                                        }}
+                                    />
+                                    "Tailnet"
+                                </label>
+                            </div>
+                        </div>
+                    </Show>
+                    <Show
+                        when={move || draft.with(|r| r.tailnet)}
+                        fallback={move || {
+                            view! {
+                                <label class="field">
+                                    <span>"Hostname"</span>
+                                    <input
+                                        type="text"
+                                        placeholder="app.example.com"
+                                        prop:value={move || draft.with(|r| r.hostname.clone())}
+                                        on:input={move |event| {
+                                            draft.update(|r| r.hostname = event_target_value(&event));
+                                        }}
+                                    />
+                                </label>
+                                <p class="hint">
+                                    "A wildcard such as *.example.com routes every name one label below it. ${{ vars.<name> }} takes a variable, so each environment gets its own hostname."
+                                </p>
+                            }
+                        }}
+                    >
+                        <label class="field">
+                            <span>"Tailnet name"</span>
+                            <span class="input-affix">
+                                <input
+                                    type="text"
+                                    placeholder="notes"
+                                    autocomplete="off"
+                                    spellcheck="false"
+                                    prop:value={move || draft.with(|r| r.tailnet_name.clone())}
+                                    on:input={move |event| {
+                                        let domain = effective_tailnet.get_untracked();
+                                        draft.update(|r| {
+                                            r.tailnet_name = event_target_value(&event);
+                                            if r.tailnet_domain.is_none() {
+                                                r.tailnet_domain = domain;
+                                            }
+                                        });
+                                    }}
+                                />
+                                <span class="input-affix-suffix">
+                                    {move || {
+                                        effective_tailnet
+                                            .get()
+                                            .map_or_default(|domain| format!(".{domain}"))
+                                    }}
+                                </span>
+                            </span>
+                        </label>
+                        <p class="hint">
+                            "Creates Tailscale Service "
+                            <code>
+                                {move || {
+                                    let typed = draft.with(|r| r.tailnet_name.trim().to_owned());
+                                    if typed.is_empty() {
+                                        "svc:notes".to_owned()
+                                    } else {
+                                        format!("svc:{typed}")
+                                    }
+                                }}
+                            </code>
+                            ", reachable only on your tailnet. Use "
+                            <code>"${{ env.slug }}"</code>
+                            " to give each environment or preview its own."
+                        </p>
+                    </Show>
                     <div class="form-grid">
                         <label class="field">
                             <span>"Name"</span>
@@ -354,6 +508,7 @@ pub(super) fn RouteSettings() -> impl IntoView {
                         <label class="field">
                             <span>"Visibility"</span>
                             <select
+                                disabled={move || draft.with(|r| r.tailnet)}
                                 prop:value={move || draft.with(|r| r.visibility).to_string()}
                                 on:change={move |event| {
                                     if let Ok(visibility) = event_target_value(&event).parse() {

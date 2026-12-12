@@ -31,7 +31,7 @@ use piqueld_config::tailscale::LocalApi;
 use piqueld_config::{Credential, PrivateIngressConfig};
 use piqueld_core::Phase;
 use piqueld_core::api::PrivateIngressStatus;
-use piqueld_core::manifest::TailnetService;
+use piqueld_core::manifest::{Hostname, TailnetService};
 use piqueld_core::tailnet::BackendState;
 use piqueld_store::ingress::RoutingTable;
 use serde_json::{Value, json};
@@ -63,6 +63,8 @@ pub(super) struct Node {
     api: LocalApi,
     /// Login URL last relayed to daemon logs.
     login_url: parking_lot::Mutex<Option<String>>,
+    /// Stable Tailscale device ID reported by `LocalAPI` status once logged in.
+    device_id: parking_lot::RwLock<Option<String>>,
 }
 
 impl Node {
@@ -77,6 +79,7 @@ impl Node {
                 piqueld_docker::DockerTimeout::Request.duration(),
             ),
             login_url: parking_lot::Mutex::new(None),
+            device_id: parking_lot::RwLock::new(None),
         })
     }
 
@@ -88,6 +91,30 @@ impl Node {
     /// This node's `LocalAPI` socket.
     pub(super) fn socket_path(&self) -> &std::path::Path {
         self.api.socket()
+    }
+
+    /// Stable Tailscale device ID last reported by `LocalAPI` status.
+    pub(super) fn node_id(&self) -> Option<String> {
+        self.device_id.read().clone()
+    }
+
+    /// Records the node's stable Tailscale device ID in tests.
+    #[cfg(test)]
+    pub(super) fn set_node_id(&self, id: impl Into<String>) {
+        *self.device_id.write() = Some(id.into());
+    }
+
+    /// Whether `[ingress.private] auth_key_file` provides a static auth key.
+    pub(super) fn has_static_auth_key(&self) -> bool {
+        self.auth_key.is_some()
+    }
+
+    /// Logs a `NeedsLogin` node into the tailnet using a minted auth key.
+    pub(super) async fn login_with_auth_key(&self, auth_key: &str) -> Result<()> {
+        self.api
+            .start_with_auth_key(auth_key)
+            .await
+            .map_err(IngressError::NodeLogin)
     }
 }
 
@@ -135,11 +162,19 @@ impl Ingress {
         let Some(tailnet) = self.health.read().await.private.tailnet() else {
             return BTreeSet::new();
         };
+        Self::services_in(table, &tailnet)
+    }
+
+    /// Lists the Services in `table` that belong to `tailnet`.
+    pub(super) fn services_in(
+        table: &RoutingTable,
+        tailnet: &Hostname,
+    ) -> BTreeSet<TailnetService> {
         table
             .values()
             .flatten()
             .filter_map(|route| route.hostname.tailnet_service())
-            .filter(|service| service.tailnet() == &tailnet)
+            .filter(|service| service.tailnet() == tailnet)
             .collect()
     }
 
@@ -180,10 +215,10 @@ impl Ingress {
         spec
     }
 
-    /// Ensures a running node matching the current spec, serving `services`,
+    /// Ensures a running node matching the current spec for `accepted`,
     /// or none while private ingress is disabled. Runs after the gateway,
     /// whose edge network the node joins.
-    pub(super) async fn ensure_node(&self, services: &BTreeSet<TailnetService>) -> Result<()> {
+    pub(super) async fn ensure_node(&self, accepted: &RoutingTable) -> Result<()> {
         let name = self.node_name();
         let Some(node) = &self.node else {
             return self.remove_stale_container(&name).await;
@@ -192,21 +227,24 @@ impl Ingress {
             &name,
             &self.node_spec(node),
             Phase::IngressStartTailnet,
-            self.prepare_node(node, services),
+            self.prepare_node(node, accepted),
         )
         .await
     }
 
-    /// Makes the running `node` serve and advertise exactly `services`,
-    /// rewriting its serve configuration, which `containerboot` applies, and
-    /// its advertised Tailscale Services, in one journal action when either
-    /// differs.
+    /// Configures and advertises the accepted routes in the running node's
+    /// current tailnet. Leaves both unchanged until the node reports its name.
     pub(super) async fn configure_node(
         &self,
         node: &Node,
-        services: &BTreeSet<TailnetService>,
+        current: &PrivateIngressStatus,
+        accepted: &RoutingTable,
     ) -> Result<()> {
-        let serve = serde_json::to_vec(&self.serve_configuration(services))?;
+        let Some(tailnet) = current.tailnet().filter(|_| current.healthy) else {
+            return Ok(());
+        };
+        let services = Self::services_in(accepted, &tailnet);
+        let serve = serde_json::to_vec(&self.serve_configuration(&services))?;
         let served = tokio::fs::read(self.serve_file()).await.ok().as_ref() == Some(&serve);
         let wanted: Vec<String> = services.iter().map(ToString::to_string).collect();
         let advertised: BTreeSet<String> = (node.api.advertised_services().await)
@@ -236,16 +274,17 @@ impl Ingress {
         journal.finish(result).await
     }
 
-    /// Prepares the node's directories, serve configuration for `services`,
+    /// Prepares the node's directories, serve configuration for `accepted`,
     /// auth key, and image.
-    async fn prepare_node(&self, node: &Node, services: &BTreeSet<TailnetService>) -> Result<()> {
+    async fn prepare_node(&self, node: &Node, accepted: &RoutingTable) -> Result<()> {
         let directory = self.node_directory();
         for name in ["", "state", "run", "config"] {
             piqueld_config::directories::prepare_data_dir(&directory.join(name)).await?;
         }
         let config = directory.join("config");
+        let services = self.tailnet_services(accepted).await;
         PrivateFile::at(self.serve_file())
-            .write(serde_json::to_vec(&self.serve_configuration(services))?)
+            .write(serde_json::to_vec(&self.serve_configuration(&services))?)
             .await?;
         let key = PrivateFile::at(config.join("auth-key"));
         match &node.auth_key {
@@ -259,6 +298,9 @@ impl Ingress {
     /// a new login URL to daemon logs once.
     pub(super) async fn node_status(&self, node: &Node) -> Result<PrivateIngressStatus> {
         let status = node.api.status().await.map_err(IngressError::NodeStatus)?;
+        if let Some(id) = status.node_id() {
+            *node.device_id.write() = Some(id.to_owned());
+        }
         let login_url = Some(status.auth_url.clone()).filter(|url| !url.is_empty());
         let mut relayed = node.login_url.lock();
         if login_url.is_some() && *relayed != login_url {
@@ -283,6 +325,7 @@ impl Ingress {
                 .map(|address| address.to_string())
                 .collect(),
             state: status.backend_state.to_string(),
+            services_api: None,
         })
     }
 }

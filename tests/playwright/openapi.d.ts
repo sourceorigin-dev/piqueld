@@ -3081,9 +3081,9 @@ export interface paths {
         put?: never;
         /**
          * Recovers from a lost secret master key.
-         * @description Discards every stored and generated secret value, deletes the notification
-         *     destinations, whose URLs the key encrypts, and disconnects the GitHub App,
-         *     whose key it encrypts; metadata and running services are kept. Only a lost key is
+         * @description Discards every stored and generated secret value, deletes notification
+         *     destinations and stored DNS providers, and disconnects the GitHub App and
+         *     stored Tailscale Services OAuth client. Running services are kept. Only a lost key is
          *     recovered: while something is encrypted, one that is missing, not 32 bytes, or
          *     decrypts none of it. Fails with 409 otherwise, and with 503
          *     `secret_storage_unavailable`, discarding nothing, when the key cannot be read.
@@ -3183,6 +3183,45 @@ export interface paths {
          *     `integration_pinned` while the configuration file sets `[tailscale]`.
          */
         delete: operations["disconnectTailnet"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/tailnet-services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reports the Tailscale Services API integration: whether OAuth credentials
+         *     are configured, where they come from, the client ID and optional tag, and
+         *     the latest credential check.
+         * @description Needs `system:read` or `settings:manage`. `source` is `configured` while
+         *     `[ingress.private.services]` pins the credentials in the configuration file.
+         */
+        get: operations["tailnetServices"];
+        /**
+         * Stores or updates Tailscale Services OAuth credentials, checks them with
+         *     Tailscale, and applies them at once without a restart.
+         * @description Creating credentials requires `oauth_client_secret`; omitting it on an
+         *     update keeps the stored secret. Fails with 409 `integration_pinned` while
+         *     `[ingress.private.services]` is set in the configuration file, 400
+         *     `tailnet_services_credentials_required` or
+         *     `tailnet_services_credential_empty` for missing or empty credentials, and
+         *     422 `tailnet_services_check_failed` when Tailscale refuses them.
+         */
+        put: operations["putTailnetServices"];
+        post?: never;
+        /**
+         * Removes the stored Tailscale Services OAuth credentials at once.
+         * @description Works while `[ingress.private.services]` pins credentials in the
+         *     configuration file, to delete stored credentials left behind. Existing
+         *     Tailscale Services stay in Tailscale.
+         */
+        delete: operations["deleteTailnetServices"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3478,7 +3517,7 @@ export interface components {
          *     new ones are added, so a client should expect codes it doesn't know.
          * @enum {string}
          */
-        ApiErrorCode: "invalid_request" | "path_invalid" | "query_invalid" | "pagination_invalid" | "build_query_invalid" | "force_invalid" | "logs_query_invalid" | "traffic_query_invalid" | "header_invalid" | "generation_invalid" | "content_type_unsupported" | "json_malformed" | "toml_malformed" | "request_body_too_large" | "request_body_unreadable" | "request_body_timeout" | "endpoint_not_found" | "method_not_allowed" | "not_found" | "request_id_conflict" | "upgrade_required" | "exec_request_missing" | "exec_request_timeout" | "application_id_invalid" | "environment_id_invalid" | "volume_id_invalid" | "preview_slot_invalid" | "destination_name_invalid" | "revision_invalid" | "source_invalid" | "release_invalid" | "promotion_invalid" | "authentication_required" | "authentication_invalid" | "authentication_busy" | "authentication_failed" | "setup_completed" | "setup_pending" | "account_conflict" | "account_lockout" | "origin_mismatch" | "browser_access_denied" | "untrusted_client" | "tailnet_unavailable" | "tailnet_binding_mismatch" | "agent_paused" | "permission_denied" | "permission_exceeded" | "credential_scoped" | "agent_required" | "oauth_request_invalid" | "token_audience_mismatch" | "reauthentication_required" | "precondition_required" | "generation_conflict" | "identity_conflict" | "repository_managed" | "application_busy" | "update_unavailable" | "update_running" | "update_request_failed" | "application_name_collision" | "application_state_conflict" | "history_expired" | "environment_required" | "environment_confirmation_required" | "environment_promoted" | "environment_not_promoted" | "promotion_source_in_use" | "promotion_source_not_ready" | "promotion_source_changed" | "secrets_unavailable" | "deployment_not_restorable" | "restore_secrets_unavailable" | "volume_name_bound" | "volume_attached" | "volume_preview" | "volume_name_undeclared" | "hostname_conflict" | "field_resource_not_found" | "field_resource_exists" | "field_incompatible" | "manifest_validation_failed" | "manifest_serialization_failed" | "plan_blocked" | "repository_unavailable" | "service_not_running" | "snapshot_unavailable" | "secret_generation_conflict" | "secret_unavailable" | "secret_missing" | "secret_key_usable" | "secret_storage_unavailable" | "secret_deleting" | "secret_access_conflict" | "secret_quota_exceeded" | "secret_referenced" | "secret_access_denied" | "secret_generation_required" | "secret_content_type" | "secret_body_invalid" | "secret_value_invalid" | "destination_url_required" | "destination_url_invalid" | "destination_application_unknown" | "delivery_not_retryable" | "dns_provider_credentials_required" | "dns_provider_credential_empty" | "dns_provider_check_failed" | "dns_provider_change_failed" | "tailnet_change_failed" | "integration_pinned" | "github_app_connected" | "github_flow_unknown" | "github_start_failed" | "github_unavailable" | "configuration_unavailable" | "server_busy" | "builder_not_configured" | "docker_unavailable" | "runtime_request_failed" | "git_build_failed" | "application_compilation_failed" | "storage_unavailable" | "schema_mismatch" | "stored_state_corrupt" | "invalid_error_response" | "service_missing" | "service_not_converged" | "task_failed" | "task_rejected" | "application_status" | "manifest_connection_ignored" | "manifest_decode_failed" | "api_version_unsupported" | "kind_unsupported" | "name_invalid" | "service_required" | "service_name_duplicate" | "volume_name_duplicate" | "service_dependency_missing" | "service_dependency_duplicate" | "service_dependency_count_excessive" | "service_dependency_cycle" | "rollout_monitor_invalid" | "rollout_start_first_writable_volume" | "rollback_without_health_check" | "replicas_out_of_range" | "image_invalid" | "git_credentials_inline" | "git_repository_invalid" | "git_transport_not_allowed" | "git_branch_invalid" | "git_commit_invalid" | "repository_path_invalid" | "sync_interval_invalid" | "environment_name_invalid" | "environment_value_invalid" | "environment_count_excessive" | "environment_value_excessive" | "build_arg_name_invalid" | "build_arg_value_invalid" | "build_arg_count_excessive" | "build_arg_value_excessive" | "build_arg_total_excessive" | "build_target_invalid" | "mount_volume_missing" | "mount_target_unsafe" | "mount_target_duplicate" | "mount_count_excessive" | "resource_limits_empty" | "cpu_limit_invalid" | "cpu_limit_excessive" | "memory_limit_invalid" | "port_invalid" | "healthcheck_path_invalid" | "healthcheck_command_invalid" | "healthcheck_interval_invalid" | "healthcheck_interval_excessive" | "healthcheck_timeout_invalid" | "healthcheck_start_period_excessive" | "healthcheck_retries_invalid" | "process_command_invalid" | "process_command_excessive" | "process_arguments_excessive" | "process_argument_invalid" | "service_count_excessive" | "volume_count_excessive" | "job_count_excessive" | "runtime_unavailable" | "routes_limit" | "route_name_duplicate" | "route_hostname_invalid" | "route_hostname_duplicate" | "route_target_invalid" | "route_service_missing" | "route_port_invalid" | "route_redirect_invalid" | "route_redirect_status_invalid" | "route_redirect_loop" | "route_visibility_invalid" | "secrets_excessive" | "secret_target_invalid" | "secret_name_duplicate" | "secret_generator_invalid" | "job_name_duplicate" | "job_service_missing" | "job_dependency_order_invalid" | "job_timeout_invalid" | "job_volume_access_invalid" | "job_setting_conflict" | "job_stops_services" | "template_invalid" | "variable_reserved" | "variable_namespace_unknown" | "variable_unknown" | "variable_undeclared" | "variable_not_allowed" | "variable_unavailable" | "variable_value_missing" | "variable_type_invalid" | "variable_name_invalid" | "variable_count_excessive" | "variable_value_excessive" | "preview_requires_repository" | "preview_limit_reached" | "setting_unknown" | "setting_unavailable" | "setting_configured" | "setting_invalid" | "preview_limits_defaulted" | "preview_replicas_capped" | "snapshot_too_large" | "snapshot_invalid" | "snapshot_base_unavailable" | "snapshot_timed_out" | "manifest_repository_required" | "environment_source_conflict" | "environment_sync_pinned" | "promotion_source_invalid" | "promotion_cycle" | "environment_declared" | "environment_unknown" | "variable_unresolved" | "secret_name_conflict" | "file_target_invalid" | "file_requires_repository" | "file_empty" | "file_too_large" | "file_count_excessive" | "file_total_excessive" | "source_unresolved" | "secret_unresolved" | "source_resolution_mismatch" | "file_unresolved" | "link_count_excessive" | "export_service_missing" | "export_duplicate" | "export_applications_empty" | "import_duplicate" | "import_unconnected" | "telemetry_receiver_duplicate" | "telemetry_receiver_replicas" | "telemetry_receiver_user" | "read_only_root_tmp_mount" | "telemetry_not_granted" | "release_incompatible" | "unowned_name_collision" | "immutable_configuration_drift" | "foreign_resource_ignored" | "service_update_failed" | "cleanup_deferred" | "image_unavailable";
+        ApiErrorCode: "invalid_request" | "path_invalid" | "query_invalid" | "pagination_invalid" | "build_query_invalid" | "force_invalid" | "logs_query_invalid" | "traffic_query_invalid" | "header_invalid" | "generation_invalid" | "content_type_unsupported" | "json_malformed" | "toml_malformed" | "request_body_too_large" | "request_body_unreadable" | "request_body_timeout" | "endpoint_not_found" | "method_not_allowed" | "not_found" | "request_id_conflict" | "upgrade_required" | "exec_request_missing" | "exec_request_timeout" | "application_id_invalid" | "environment_id_invalid" | "volume_id_invalid" | "preview_slot_invalid" | "destination_name_invalid" | "revision_invalid" | "source_invalid" | "release_invalid" | "promotion_invalid" | "authentication_required" | "authentication_invalid" | "authentication_busy" | "authentication_failed" | "setup_completed" | "setup_pending" | "account_conflict" | "account_lockout" | "origin_mismatch" | "browser_access_denied" | "untrusted_client" | "tailnet_unavailable" | "tailnet_binding_mismatch" | "agent_paused" | "permission_denied" | "permission_exceeded" | "credential_scoped" | "agent_required" | "oauth_request_invalid" | "token_audience_mismatch" | "reauthentication_required" | "precondition_required" | "generation_conflict" | "identity_conflict" | "repository_managed" | "application_busy" | "update_unavailable" | "update_running" | "update_request_failed" | "application_name_collision" | "application_state_conflict" | "history_expired" | "environment_required" | "environment_confirmation_required" | "environment_promoted" | "environment_not_promoted" | "promotion_source_in_use" | "promotion_source_not_ready" | "promotion_source_changed" | "secrets_unavailable" | "deployment_not_restorable" | "restore_secrets_unavailable" | "volume_name_bound" | "volume_attached" | "volume_preview" | "volume_name_undeclared" | "hostname_conflict" | "field_resource_not_found" | "field_resource_exists" | "field_incompatible" | "manifest_validation_failed" | "manifest_serialization_failed" | "plan_blocked" | "repository_unavailable" | "service_not_running" | "snapshot_unavailable" | "secret_generation_conflict" | "secret_unavailable" | "secret_missing" | "secret_key_usable" | "secret_storage_unavailable" | "secret_deleting" | "secret_access_conflict" | "secret_quota_exceeded" | "secret_referenced" | "secret_access_denied" | "secret_generation_required" | "secret_content_type" | "secret_body_invalid" | "secret_value_invalid" | "destination_url_required" | "destination_url_invalid" | "destination_application_unknown" | "delivery_not_retryable" | "dns_provider_credentials_required" | "dns_provider_credential_empty" | "dns_provider_check_failed" | "dns_provider_change_failed" | "tailnet_change_failed" | "tailnet_services_credentials_required" | "tailnet_services_credential_empty" | "tailnet_services_check_failed" | "integration_pinned" | "github_app_connected" | "github_flow_unknown" | "github_start_failed" | "github_unavailable" | "configuration_unavailable" | "server_busy" | "builder_not_configured" | "docker_unavailable" | "runtime_request_failed" | "git_build_failed" | "application_compilation_failed" | "storage_unavailable" | "schema_mismatch" | "stored_state_corrupt" | "invalid_error_response" | "service_missing" | "service_not_converged" | "task_failed" | "task_rejected" | "application_status" | "manifest_connection_ignored" | "manifest_decode_failed" | "api_version_unsupported" | "kind_unsupported" | "name_invalid" | "service_required" | "service_name_duplicate" | "volume_name_duplicate" | "service_dependency_missing" | "service_dependency_duplicate" | "service_dependency_count_excessive" | "service_dependency_cycle" | "rollout_monitor_invalid" | "rollout_start_first_writable_volume" | "rollback_without_health_check" | "replicas_out_of_range" | "image_invalid" | "git_credentials_inline" | "git_repository_invalid" | "git_transport_not_allowed" | "git_branch_invalid" | "git_commit_invalid" | "repository_path_invalid" | "sync_interval_invalid" | "environment_name_invalid" | "environment_value_invalid" | "environment_count_excessive" | "environment_value_excessive" | "build_arg_name_invalid" | "build_arg_value_invalid" | "build_arg_count_excessive" | "build_arg_value_excessive" | "build_arg_total_excessive" | "build_target_invalid" | "mount_volume_missing" | "mount_target_unsafe" | "mount_target_duplicate" | "mount_count_excessive" | "resource_limits_empty" | "cpu_limit_invalid" | "cpu_limit_excessive" | "memory_limit_invalid" | "port_invalid" | "healthcheck_path_invalid" | "healthcheck_command_invalid" | "healthcheck_interval_invalid" | "healthcheck_interval_excessive" | "healthcheck_timeout_invalid" | "healthcheck_start_period_excessive" | "healthcheck_retries_invalid" | "process_command_invalid" | "process_command_excessive" | "process_arguments_excessive" | "process_argument_invalid" | "service_count_excessive" | "volume_count_excessive" | "job_count_excessive" | "runtime_unavailable" | "routes_limit" | "route_name_duplicate" | "route_hostname_invalid" | "route_hostname_duplicate" | "route_target_invalid" | "route_service_missing" | "route_port_invalid" | "route_redirect_invalid" | "route_redirect_status_invalid" | "route_redirect_loop" | "route_visibility_invalid" | "secrets_excessive" | "secret_target_invalid" | "secret_name_duplicate" | "secret_generator_invalid" | "job_name_duplicate" | "job_service_missing" | "job_dependency_order_invalid" | "job_timeout_invalid" | "job_volume_access_invalid" | "job_setting_conflict" | "job_stops_services" | "template_invalid" | "variable_reserved" | "variable_namespace_unknown" | "variable_unknown" | "variable_undeclared" | "variable_not_allowed" | "variable_unavailable" | "variable_value_missing" | "variable_type_invalid" | "variable_name_invalid" | "variable_count_excessive" | "variable_value_excessive" | "preview_requires_repository" | "preview_limit_reached" | "setting_unknown" | "setting_unavailable" | "setting_configured" | "setting_invalid" | "preview_limits_defaulted" | "preview_replicas_capped" | "snapshot_too_large" | "snapshot_invalid" | "snapshot_base_unavailable" | "snapshot_timed_out" | "manifest_repository_required" | "environment_source_conflict" | "environment_sync_pinned" | "promotion_source_invalid" | "promotion_cycle" | "environment_declared" | "environment_unknown" | "variable_unresolved" | "secret_name_conflict" | "file_target_invalid" | "file_requires_repository" | "file_empty" | "file_too_large" | "file_count_excessive" | "file_total_excessive" | "source_unresolved" | "secret_unresolved" | "source_resolution_mismatch" | "file_unresolved" | "link_count_excessive" | "export_service_missing" | "export_duplicate" | "export_applications_empty" | "import_duplicate" | "import_unconnected" | "telemetry_receiver_duplicate" | "telemetry_receiver_replicas" | "telemetry_receiver_user" | "read_only_root_tmp_mount" | "telemetry_not_granted" | "release_incompatible" | "unowned_name_collision" | "immutable_configuration_drift" | "foreign_resource_ignored" | "service_update_failed" | "cleanup_deferred" | "image_unavailable";
         /**
          * @description Stable internal application identity. It is assigned by persistence and is not
          *     derived from editable application metadata. An application owns the shared
@@ -6417,6 +6456,11 @@ export interface components {
                  *     encrypted.
                  */
                 disconnected_github_app?: boolean;
+                /**
+                 * @description Whether the Tailscale Services OAuth integration was disconnected,
+                 *     since its client secret was encrypted.
+                 */
+                disconnected_tailnet_services?: boolean;
             };
         };
         /** @description Successful API response envelope. */
@@ -6525,6 +6569,29 @@ export interface components {
                 /** @description Export of the daemon's own telemetry over OTLP. */
                 telemetry?: components["schemas"]["TelemetryStatus"];
                 version?: components["schemas"]["Version"] | (null);
+            };
+        };
+        /** @description Successful API response envelope. */
+        Envelope_TailnetServicesIntegration: {
+            /** @description Stored or configured Tailscale Services API integration and its live health. */
+            data: {
+                /** @description Whether automatic Tailscale Service management is configured. */
+                configured: boolean;
+                /** @description The active Tailscale OAuth client ID, when configured. */
+                oauth_client_id?: string | null;
+                /**
+                 * @description Where the active credentials come from: absent (`default`), stored
+                 *     through the API (`changed`), or pinned in `[ingress.private.services]`
+                 *     (`configured`).
+                 */
+                source?: components["schemas"]["SettingSource"];
+                status?: components["schemas"]["TailnetServicesApiStatus"] | (null);
+                /**
+                 * @description Whether credentials are stored in the database, including unused ones
+                 *     left behind when `[ingress.private.services]` pins the integration.
+                 */
+                stored?: boolean;
+                tag?: components["schemas"]["TailnetTag"] | (null);
             };
         };
         /** @description Successful API response envelope. */
@@ -8359,7 +8426,7 @@ export interface components {
          *     they are, so history and analytics group old and new actions together.
          * @enum {string}
          */
-        Phase: "preparing" | "fetching_manifest" | "building_git" | "resolving_image" | "planning" | "run_job" | "remove_jobs" | "ensure_network" | "ensure_volume" | "ensure_service" | "wait_for_service" | "wait_for_service_removal" | "remove_service" | "remove_network" | "retain_volume" | "detach_network" | "remove_volumes" | "remove_secrets" | "routing" | "observation" | "ensure_swarm" | "remove_image" | "delete_registry_image" | "ingress_create_network" | "ingress_remove_network" | "ingress_start_gateway" | "ingress_stop_gateway" | "ingress_remove_container" | "ingress_pull_image" | "ingress_replace_gateway" | "ingress_start_tunnel" | "ingress_start_tailnet" | "ingress_recover_gateway" | "ingress_configure_routes" | "ingress_dns_create" | "ingress_dns_update" | "ingress_dns_delete" | "ingress_certificate_issue" | "ingress_certificate_renew" | "ingress_certificate_delete" | "ingress_certificate_challenge_delete";
+        Phase: "preparing" | "fetching_manifest" | "building_git" | "resolving_image" | "planning" | "run_job" | "remove_jobs" | "ensure_network" | "ensure_volume" | "ensure_service" | "wait_for_service" | "wait_for_service_removal" | "remove_service" | "remove_network" | "retain_volume" | "detach_network" | "remove_volumes" | "remove_secrets" | "routing" | "observation" | "ensure_swarm" | "remove_image" | "delete_registry_image" | "ingress_create_network" | "ingress_remove_network" | "ingress_start_gateway" | "ingress_stop_gateway" | "ingress_remove_container" | "ingress_pull_image" | "ingress_replace_gateway" | "ingress_start_tunnel" | "ingress_start_tailnet" | "ingress_recover_gateway" | "ingress_configure_routes" | "ingress_dns_create" | "ingress_dns_update" | "ingress_dns_delete" | "ingress_tailnet_service_create" | "ingress_tailnet_service_update" | "ingress_tailnet_service_delete" | "ingress_certificate_issue" | "ingress_certificate_renew" | "ingress_certificate_delete" | "ingress_certificate_challenge_delete";
         /** @description Ordered runtime plan and its diagnostics. */
         Plan: {
             /** @description Ordered actions to execute. */
@@ -8620,6 +8687,7 @@ export interface components {
              *     logs.
              */
             message: string;
+            services_api?: components["schemas"]["TailnetServicesApiStatus"] | (null);
             /** @description Tailscale backend state of the node, such as `Running` or `NeedsLogin`. */
             state: string;
         };
@@ -9284,6 +9352,11 @@ export interface components {
              *     encrypted.
              */
             disconnected_github_app?: boolean;
+            /**
+             * @description Whether the Tailscale Services OAuth integration was disconnected,
+             *     since its client secret was encrypted.
+             */
+            disconnected_tailnet_services?: boolean;
         };
         /** @description Metadata only: secret values are never returned. */
         SecretMetadata: {
@@ -9838,6 +9911,50 @@ export interface components {
             /** @description The node's name, which becomes `<hostname>.<tailnet>.ts.net`. */
             hostname: components["schemas"]["TailnetHostname"];
         };
+        /**
+         * @description Status of the Tailscale API credentials piqueld uses to create and delete
+         *     Tailscale Services for private routes on `ts.net` hostnames.
+         */
+        TailnetServicesApiStatus: {
+            /** @description Whether the Tailscale API credentials are working. */
+            healthy: boolean;
+            /** @description Safe diagnostic describing the credential check or latest failure. */
+            message: string;
+        };
+        /** @description Stored or configured Tailscale Services API integration and its live health. */
+        TailnetServicesIntegration: {
+            /** @description Whether automatic Tailscale Service management is configured. */
+            configured: boolean;
+            /** @description The active Tailscale OAuth client ID, when configured. */
+            oauth_client_id?: string | null;
+            /**
+             * @description Where the active credentials come from: absent (`default`), stored
+             *     through the API (`changed`), or pinned in `[ingress.private.services]`
+             *     (`configured`).
+             */
+            source?: components["schemas"]["SettingSource"];
+            status?: components["schemas"]["TailnetServicesApiStatus"] | (null);
+            /**
+             * @description Whether credentials are stored in the database, including unused ones
+             *     left behind when `[ingress.private.services]` pins the integration.
+             */
+            stored?: boolean;
+            tag?: components["schemas"]["TailnetTag"] | (null);
+        };
+        /**
+         * @description What `PUT /api/v1/system/tailnet-services` takes: the Tailscale OAuth
+         *     client credentials and optional ACL tag.
+         */
+        TailnetServicesRequest: {
+            /** @description Tailscale OAuth client ID. */
+            oauth_client_id: string;
+            /**
+             * @description Tailscale OAuth client secret; required when first storing, optional
+             *     when updating only the client ID or tag.
+             */
+            oauth_client_secret?: string | null;
+            tag?: components["schemas"]["TailnetTag"] | (null);
+        };
         /** @description Login and certificate state of the daemon's own tailnet node. */
         TailnetStatus: {
             /**
@@ -9871,6 +9988,11 @@ export interface components {
             /** @description The node's HTTPS origin, including a non-443 port, once it runs. */
             url?: string | null;
         };
+        /**
+         * @description A Tailscale ACL tag such as `tag:piqueld`, attached to Tailscale
+         *     Services piqueld creates and auth keys it mints for the apps node.
+         */
+        TailnetTag: string;
         /** @description One Swarm task's states over a rollout. */
         TaskLane: components["schemas"]["RolloutTask"] & {
             /** @description Its states in order, each from when it was first observed. */
@@ -25827,6 +25949,175 @@ export interface operations {
             };
             /** @description Structured, sanitized error */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    tailnetServices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_TailnetServicesIntegration"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    putTailnetServices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TailnetServicesRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_TailnetServicesIntegration"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The request body stopped arriving */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    deleteTailnetServices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_TailnetServicesIntegration"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

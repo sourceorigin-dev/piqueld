@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::EnvironmentId;
-pub use crate::names::{TailnetHostname, TailnetHostnameError};
+pub use crate::names::{TailnetHostname, TailnetHostnameError, TailnetTag, TailnetTagError};
 use crate::names::{compared_as_string, string_enum};
 pub use crate::tailnet::BackendState;
 
@@ -73,6 +73,77 @@ pub struct PrivateIngressStatus {
     /// is only logged), or the failed step, with detailed causes in daemon
     /// logs.
     pub message: String,
+    /// Status of automatic Tailscale Service management through the Tailscale
+    /// API, when `[ingress.private.services]` is configured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub services_api: Option<TailnetServicesApiStatus>,
+}
+
+/// Status of the Tailscale API credentials piqueld uses to create and delete
+/// Tailscale Services for private routes on `ts.net` hostnames.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct TailnetServicesApiStatus {
+    /// Whether the Tailscale API credentials are working.
+    pub healthy: bool,
+    /// Safe diagnostic describing the credential check or latest failure.
+    pub message: String,
+}
+
+/// Stored or configured Tailscale Services API integration and its live health.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct TailnetServicesIntegration {
+    /// Whether automatic Tailscale Service management is configured.
+    pub configured: bool,
+    /// Where the active credentials come from: absent (`default`), stored
+    /// through the API (`changed`), or pinned in `[ingress.private.services]`
+    /// (`configured`).
+    #[serde(default)]
+    pub source: super::SettingSource,
+    /// Whether credentials are stored in the database, including unused ones
+    /// left behind when `[ingress.private.services]` pins the integration.
+    #[serde(default)]
+    pub stored: bool,
+    /// The active Tailscale OAuth client ID, when configured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oauth_client_id: Option<String>,
+    /// Optional Tailscale ACL tag attached to created Services and minted
+    /// apps-node auth keys, such as `tag:piqueld`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag: Option<TailnetTag>,
+    /// Latest credential check or failure, when configured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<TailnetServicesApiStatus>,
+}
+
+/// What `PUT /api/v1/system/tailnet-services` takes: the Tailscale OAuth
+/// client credentials and optional ACL tag.
+#[derive(Clone, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TailnetServicesRequest {
+    /// Tailscale OAuth client ID.
+    pub oauth_client_id: String,
+    /// Tailscale OAuth client secret; required when first storing, optional
+    /// when updating only the client ID or tag.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oauth_client_secret: Option<String>,
+    /// Optional Tailscale ACL tag attached to created Services and used to
+    /// mint a single-use auth key for the apps node.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag: Option<TailnetTag>,
+}
+
+impl std::fmt::Debug for TailnetServicesRequest {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("TailnetServicesRequest")
+            .field("oauth_client_id", &self.oauth_client_id)
+            .field(
+                "oauth_client_secret",
+                &self.oauth_client_secret.as_ref().map(|_| "[REDACTED]"),
+            )
+            .field("tag", &self.tag)
+            .finish()
+    }
 }
 
 impl PrivateIngressStatus {

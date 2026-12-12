@@ -280,4 +280,8 @@ pub struct SecretKeyRecovery {
     /// encrypted.
     #[serde(default)]
     pub disconnected_github_app: bool,
+    /// Whether the Tailscale Services OAuth integration was disconnected,
+    /// since its client secret was encrypted.
+    #[serde(default)]
+    pub disconnected_tailnet_services: bool,
 }

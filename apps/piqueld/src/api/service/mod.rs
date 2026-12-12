@@ -111,6 +111,10 @@ pub enum ApplicationError {
     /// while shutting down.
     #[error("the tailnet change stopped before it finished")]
     TailnetChange(#[source] tokio::task::JoinError),
+    /// Tailscale refused the OAuth credentials, or couldn't be reached to
+    /// check them.
+    #[error("the Tailscale Services OAuth credentials could not be checked")]
+    TailnetServicesCheck(#[source] piqueld_config::tailscale::TailscaleApiError),
     /// The updater's request or run file, `path`, couldn't be written.
     #[error("couldn't ask the updater: write {}", path.display())]
     UpdateFile {
@@ -153,6 +157,12 @@ pub struct ApplicationService {
     /// Held from reading the stored tailnet node until the supervisor sees it,
     /// so concurrent changes apply in the order they were stored.
     tailnet_applying: Arc<tokio::sync::Mutex<()>>,
+    /// The `[ingress.private.services]` settings pinned in the configuration
+    /// file, when set; prevents API changes to stored credentials.
+    tailnet_services_pinned: Option<TailnetServicesPinned>,
+    /// Held from reading stored Tailscale Services credentials until ingress
+    /// swaps them, so concurrent changes apply in the order they were stored.
+    tailnet_services_applying: Arc<tokio::sync::Mutex<()>>,
     /// The built images as of the last cleanup; `None` without a controller.
     images: Option<tokio::sync::watch::Receiver<piqueld_core::api::ImageStatus>>,
     /// The build machine images build on, if the host has one.
@@ -207,6 +217,15 @@ struct Configuration {
     checks: checks::CheckSettings,
 }
 
+/// Non-secret metadata of a file-pinned `[ingress.private.services]` section.
+#[derive(Clone)]
+struct TailnetServicesPinned {
+    /// Public OAuth client ID from the configuration file.
+    oauth_client_id: String,
+    /// Optional ACL tag from the configuration file.
+    tag: Option<piqueld_core::api::TailnetTag>,
+}
+
 /// Audit records allowed to wait for the writer at once.
 pub(crate) const AUDIT_BACKLOG: usize = 1024;
 
@@ -253,6 +272,8 @@ impl ApplicationService {
             dns_applying: Arc::default(),
             tailnet: None,
             tailnet_applying: Arc::default(),
+            tailnet_services_pinned: None,
+            tailnet_services_applying: Arc::default(),
             images: None,
             builder: None,
             telemetry: crate::telemetry::Telemetry::default(),
@@ -414,6 +435,17 @@ impl ApplicationService {
         }));
         self.updates = Arc::new(self.updates.configured(config));
         self.dns_pinned = !config.dns.providers.is_empty();
+        self.tailnet_services_pinned =
+            config
+                .ingress
+                .private
+                .services
+                .api
+                .as_ref()
+                .map(|api| TailnetServicesPinned {
+                    oauth_client_id: api.oauth_client_id.clone(),
+                    tag: api.tag.clone(),
+                });
         self
     }
 
@@ -428,6 +460,7 @@ impl ApplicationService {
     ) -> Result<piqueld_core::api::SecretKeyRecovery, ApplicationError> {
         let recovery = self.store.recover_secret_key(author).await?;
         self.apply_dns_providers(None).await;
+        self.apply_tailnet_services().await;
         Ok(recovery)
     }
 

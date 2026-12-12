@@ -413,6 +413,9 @@ impl OperationError {
             DiagnosticCode::DnsRecordsFailed => {
                 "a route's DNS records could not be updated; see route status and daemon logs"
             }
+            DiagnosticCode::TailnetServicesFailed => {
+                "a route's Tailscale Service could not be updated; see route status and daemon logs"
+            }
             DiagnosticCode::DockerUnavailable
             | DiagnosticCode::SwarmManagerUnavailable
             | DiagnosticCode::SwarmTopologyUnsupported

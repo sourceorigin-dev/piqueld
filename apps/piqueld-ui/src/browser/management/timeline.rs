@@ -1260,6 +1260,9 @@ async fn find_build(
                 | Phase::IngressDnsCreate
                 | Phase::IngressDnsUpdate
                 | Phase::IngressDnsDelete
+                | Phase::IngressTailnetServiceCreate
+                | Phase::IngressTailnetServiceUpdate
+                | Phase::IngressTailnetServiceDelete
                 | Phase::IngressCertificateIssue
                 | Phase::IngressCertificateRenew
                 | Phase::IngressCertificateDelete

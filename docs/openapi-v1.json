@@ -583,6 +583,9 @@
           "dns_provider_check_failed",
           "dns_provider_change_failed",
           "tailnet_change_failed",
+          "tailnet_services_credentials_required",
+          "tailnet_services_credential_empty",
+          "tailnet_services_check_failed",
           "integration_pinned",
           "github_app_connected",
           "github_flow_unknown",
@@ -7320,6 +7323,10 @@
               "disconnected_github_app": {
                 "description": "Whether the GitHub App was disconnected, since its private key was\nencrypted.",
                 "type": "boolean"
+              },
+              "disconnected_tailnet_services": {
+                "description": "Whether the Tailscale Services OAuth integration was disconnected,\nsince its client secret was encrypted.",
+                "type": "boolean"
               }
             },
             "required": [
@@ -7636,6 +7643,79 @@
               "api_version",
               "daemon_version",
               "instance_id"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_TailnetServicesIntegration": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "Stored or configured Tailscale Services API integration and its live health.",
+            "properties": {
+              "configured": {
+                "description": "Whether automatic Tailscale Service management is configured.",
+                "type": "boolean"
+              },
+              "oauth_client_id": {
+                "description": "The active Tailscale OAuth client ID, when configured.",
+                "nullable": true,
+                "type": "string"
+              },
+              "source": {
+                "$ref": "#/components/schemas/SettingSource",
+                "description": "Where the active credentials come from: absent (`default`), stored\nthrough the API (`changed`), or pinned in `[ingress.private.services]`\n(`configured`)."
+              },
+              "status": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/TailnetServicesApiStatus"
+                      }
+                    ],
+                    "description": "Latest credential check or failure, when configured."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              },
+              "stored": {
+                "description": "Whether credentials are stored in the database, including unused ones\nleft behind when `[ingress.private.services]` pins the integration.",
+                "type": "boolean"
+              },
+              "tag": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/TailnetTag"
+                      }
+                    ],
+                    "description": "Optional Tailscale ACL tag attached to created Services and minted\napps-node auth keys, such as `tag:piqueld`."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "configured"
             ],
             "type": "object"
           }
@@ -11923,6 +12003,9 @@
           "ingress_dns_create",
           "ingress_dns_update",
           "ingress_dns_delete",
+          "ingress_tailnet_service_create",
+          "ingress_tailnet_service_update",
+          "ingress_tailnet_service_delete",
           "ingress_certificate_issue",
           "ingress_certificate_renew",
           "ingress_certificate_delete",
@@ -12440,6 +12523,25 @@
           "message": {
             "description": "Safe diagnostic: what to do while the node needs login (its login URL\nis only logged), or the failed step, with detailed causes in daemon\nlogs.",
             "type": "string"
+          },
+          "services_api": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/TailnetServicesApiStatus"
+                  }
+                ],
+                "description": "Status of automatic Tailscale Service management through the Tailscale\nAPI, when `[ingress.private.services]` is configured."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
           },
           "state": {
             "description": "Tailscale backend state of the node, such as `Running` or `NeedsLogin`.",
@@ -13927,6 +14029,10 @@
           "disconnected_github_app": {
             "description": "Whether the GitHub App was disconnected, since its private key was\nencrypted.",
             "type": "boolean"
+          },
+          "disconnected_tailnet_services": {
+            "description": "Whether the Tailscale Services OAuth integration was disconnected,\nsince its client secret was encrypted.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -15149,6 +15255,126 @@
         ],
         "type": "object"
       },
+      "TailnetServicesApiStatus": {
+        "description": "Status of the Tailscale API credentials piqueld uses to create and delete\nTailscale Services for private routes on `ts.net` hostnames.",
+        "properties": {
+          "healthy": {
+            "description": "Whether the Tailscale API credentials are working.",
+            "type": "boolean"
+          },
+          "message": {
+            "description": "Safe diagnostic describing the credential check or latest failure.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "healthy",
+          "message"
+        ],
+        "type": "object"
+      },
+      "TailnetServicesIntegration": {
+        "description": "Stored or configured Tailscale Services API integration and its live health.",
+        "properties": {
+          "configured": {
+            "description": "Whether automatic Tailscale Service management is configured.",
+            "type": "boolean"
+          },
+          "oauth_client_id": {
+            "description": "The active Tailscale OAuth client ID, when configured.",
+            "nullable": true,
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SettingSource",
+            "description": "Where the active credentials come from: absent (`default`), stored\nthrough the API (`changed`), or pinned in `[ingress.private.services]`\n(`configured`)."
+          },
+          "status": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/TailnetServicesApiStatus"
+                  }
+                ],
+                "description": "Latest credential check or failure, when configured."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
+          "stored": {
+            "description": "Whether credentials are stored in the database, including unused ones\nleft behind when `[ingress.private.services]` pins the integration.",
+            "type": "boolean"
+          },
+          "tag": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/TailnetTag"
+                  }
+                ],
+                "description": "Optional Tailscale ACL tag attached to created Services and minted\napps-node auth keys, such as `tag:piqueld`."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "configured"
+        ],
+        "type": "object"
+      },
+      "TailnetServicesRequest": {
+        "additionalProperties": false,
+        "description": "What `PUT /api/v1/system/tailnet-services` takes: the Tailscale OAuth\nclient credentials and optional ACL tag.",
+        "properties": {
+          "oauth_client_id": {
+            "description": "Tailscale OAuth client ID.",
+            "type": "string"
+          },
+          "oauth_client_secret": {
+            "description": "Tailscale OAuth client secret; required when first storing, optional\nwhen updating only the client ID or tag.",
+            "nullable": true,
+            "type": "string"
+          },
+          "tag": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/TailnetTag"
+                  }
+                ],
+                "description": "Optional Tailscale ACL tag attached to created Services and used to\nmint a single-use auth key for the apps node."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "oauth_client_id"
+        ],
+        "type": "object"
+      },
       "TailnetStatus": {
         "description": "Login and certificate state of the daemon's own tailnet node.",
         "properties": {
@@ -15225,6 +15451,10 @@
           "message"
         ],
         "type": "object"
+      },
+      "TailnetTag": {
+        "description": "A Tailscale ACL tag such as `tag:piqueld`, attached to Tailscale\nServices piqueld creates and auth keys it mints for the apps node.",
+        "type": "string"
       },
       "TaskLane": {
         "allOf": [
@@ -36927,7 +37157,7 @@
     },
     "/api/v1/system/secrets/recover-key": {
       "post": {
-        "description": "Discards every stored and generated secret value, deletes the notification\ndestinations, whose URLs the key encrypts, and disconnects the GitHub App,\nwhose key it encrypts; metadata and running services are kept. Only a lost key is\nrecovered: while something is encrypted, one that is missing, not 32 bytes, or\ndecrypts none of it. Fails with 409 otherwise, and with 503\n`secret_storage_unavailable`, discarding nothing, when the key cannot be read.\nWhen nothing is encrypted and the key file is not 32 bytes, moves it aside.\nThe next value write generates a new key. Accounts need a passkey sign-in\nwithin the last 2 minutes; API tokens cannot recover the key.",
+        "description": "Discards every stored and generated secret value, deletes notification\ndestinations and stored DNS providers, and disconnects the GitHub App and\nstored Tailscale Services OAuth client. Running services are kept. Only a lost key is\nrecovered: while something is encrypted, one that is missing, not 32 bytes, or\ndecrypts none of it. Fails with 409 otherwise, and with 503\n`secret_storage_unavailable`, discarding nothing, when the key cannot be read.\nWhen nothing is encrypted and the key file is not 32 bytes, moves it aside.\nThe next value write generates a new key. Accounts need a passkey sign-in\nwithin the last 2 minutes; API tokens cannot recover the key.",
         "operationId": "recoverSecretKey",
         "responses": {
           "200": {
@@ -37388,6 +37618,192 @@
           }
         },
         "summary": "Connects piqueld's tailnet node as `hostname`, or renames it.",
+        "x-piqueld-access": "settings:manage"
+      }
+    },
+    "/api/v1/system/tailnet-services": {
+      "delete": {
+        "description": "Works while `[ingress.private.services]` pins credentials in the\nconfiguration file, to delete stored credentials left behind. Existing\nTailscale Services stay in Tailscale.",
+        "operationId": "deleteTailnetServices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TailnetServicesIntegration"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Removes the stored Tailscale Services OAuth credentials at once.",
+        "x-piqueld-access": "settings:manage"
+      },
+      "get": {
+        "description": "Needs `system:read` or `settings:manage`. `source` is `configured` while\n`[ingress.private.services]` pins the credentials in the configuration file.",
+        "operationId": "tailnetServices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TailnetServicesIntegration"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Reports the Tailscale Services API integration: whether OAuth credentials\nare configured, where they come from, the client ID and optional tag, and\nthe latest credential check.",
+        "x-piqueld-access": "authenticated"
+      },
+      "put": {
+        "description": "Creating credentials requires `oauth_client_secret`; omitting it on an\nupdate keeps the stored secret. Fails with 409 `integration_pinned` while\n`[ingress.private.services]` is set in the configuration file, 400\n`tailnet_services_credentials_required` or\n`tailnet_services_credential_empty` for missing or empty credentials, and\n422 `tailnet_services_check_failed` when Tailscale refuses them.",
+        "operationId": "putTailnetServices",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TailnetServicesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TailnetServicesIntegration"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Stores or updates Tailscale Services OAuth credentials, checks them with\nTailscale, and applies them at once without a restart.",
         "x-piqueld-access": "settings:manage"
       }
     },

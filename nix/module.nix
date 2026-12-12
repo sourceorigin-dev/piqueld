@@ -53,6 +53,15 @@ let
         ];
       }
       {
+        name = "ts-services-oauth-secret";
+        setting = [
+          "ingress"
+          "private"
+          "services"
+          "oauth_client_secret_file"
+        ];
+      }
+      {
         name = "cloudflared-tunnel";
         setting = [
           "ingress"
@@ -309,6 +318,18 @@ in
               description = "Private hostname on which the gateway serves piqueld's website (dashboard and API) to the tailnet, with a DNS-01 certificate. It gets a private route's DNS records, managed when a provider sets manage_records, applications may not route it or its subdomains, and an unset auth.public_url becomes its HTTPS origin. Requires ingress.enabled and ingress.private.enabled. Restart piqueld to apply.";
             };
             ingress.private.auth_key_file = credentialFile "Host file with a Tailscale auth key for the apps node's first login" " Without one, the daemon logs the node's login URL.";
+            ingress.private.services.oauth_client_id = lib.mkOption {
+              type = lib.types.nullOr lib.types.str;
+              default = null;
+              description = "Tailscale OAuth client ID with write access to Services and Devices Core (devices:core) for Service management and host approval. Grant Auth Keys write access for automatic apps node login. Set with oauth_client_secret_file. Restart piqueld to apply.";
+            };
+            ingress.private.services.oauth_client_secret_file = credentialFile "Host file with the Tailscale OAuth client secret (`tskey-client-…`) for automatic Tailscale Service creation" " Set with oauth_client_id.";
+            ingress.private.services.tag = lib.mkOption {
+              type = lib.types.nullOr (lib.types.strMatching "tag:[A-Za-z][A-Za-z0-9-]*");
+              default = null;
+              example = "tag:piqueld-service";
+              description = "Tailscale ACL tag attached to every Tailscale Service piqueld creates, so one autoApprovers.services and grants rule covers all routes and previews.";
+            };
             ingress.tunnel.enabled = lib.mkOption {
               type = lib.types.bool;
               default = false;
@@ -449,6 +470,18 @@ in
       {
         assertion = tunnel.enabled -> tunnel.credentials_file != null;
         message = "services.piqueld.settings.ingress.tunnel.credentials_file is required while the tunnel is enabled";
+      }
+      {
+        assertion =
+          (cfg.settings.ingress.private.services.oauth_client_id == null)
+          == (cfg.settings.ingress.private.services.oauth_client_secret_file == null);
+        message = "services.piqueld.settings.ingress.private.services needs both oauth_client_id and oauth_client_secret_file, or neither";
+      }
+      {
+        assertion =
+          cfg.settings.ingress.private.services.tag != null
+          -> cfg.settings.ingress.private.services.oauth_client_id != null;
+        message = "services.piqueld.settings.ingress.private.services.tag requires oauth_client_id and oauth_client_secret_file";
       }
       {
         assertion = lib.all (

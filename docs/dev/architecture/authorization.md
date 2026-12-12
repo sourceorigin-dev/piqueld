@@ -76,7 +76,8 @@ permissions in their handlers: apply and plan, events and the event stream,
 diagnostics, notification destinations, the DNS provider listing
 (`GET /api/v1/system/dns/providers`, `system:read` or `settings:manage`), the
 tailnet status (`GET /api/v1/system/tailnet`, `system:read` or
-`settings:manage`), the
+`settings:manage`), the Tailscale Services status
+(`GET /api/v1/system/tailnet-services`, `system:read` or `settings:manage`), the
 audit trail, builds, and the account directory, management and device
 approval. The extension names a
 single permission, so it omits combined checks: granting telemetry also needs

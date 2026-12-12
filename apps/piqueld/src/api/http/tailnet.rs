@@ -4,7 +4,9 @@ use crate::api::ApplicationError;
 use crate::auth::Identity;
 use axum::{Extension, extract::State, response::IntoResponse};
 use piqueld_core::access::GlobalPermission;
-use piqueld_core::api::{Envelope, TailnetNodeRequest, TailnetStatus};
+use piqueld_core::api::{
+    Envelope, TailnetNodeRequest, TailnetServicesIntegration, TailnetServicesRequest, TailnetStatus,
+};
 
 use super::access::Audited;
 use super::{ApiError, ApiJson, ApiState, ok, openapi::ApiErrors};
@@ -59,6 +61,59 @@ pub(super) async fn disconnect(
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
     let change = async move { (state.disconnect_tailnet(audited.author(&identity))).await };
+    Ok(ok(detached(change).await?))
+}
+
+/// Reports the Tailscale Services API integration: whether OAuth credentials
+/// are configured, where they come from, the client ID and optional tag, and
+/// the latest credential check.
+///
+/// Needs `system:read` or `settings:manage`. `source` is `configured` while
+/// `[ingress.private.services]` pins the credentials in the configuration file.
+#[utoipa::path(get,path="/api/v1/system/tailnet-services",operation_id="tailnetServices",responses((status=200,body=Envelope<TailnetServicesIntegration>),ApiErrors<403, 503>))]
+pub(super) async fn services_status(
+    State(state): State<ApiState>,
+    Extension(identity): Extension<Identity>,
+) -> Result<impl IntoResponse, ApiError> {
+    identity
+        .grants
+        .require_global_or_read(GlobalPermission::SettingsManage)?;
+    Ok(ok(state.tailnet_services_integration().await?))
+}
+
+/// Stores or updates Tailscale Services OAuth credentials, checks them with
+/// Tailscale, and applies them at once without a restart.
+///
+/// Creating credentials requires `oauth_client_secret`; omitting it on an
+/// update keeps the stored secret. Fails with 409 `integration_pinned` while
+/// `[ingress.private.services]` is set in the configuration file, 400
+/// `tailnet_services_credentials_required` or
+/// `tailnet_services_credential_empty` for missing or empty credentials, and
+/// 422 `tailnet_services_check_failed` when Tailscale refuses them.
+#[utoipa::path(put,path="/api/v1/system/tailnet-services",operation_id="putTailnetServices",request_body=TailnetServicesRequest,responses((status=200,body=Envelope<TailnetServicesIntegration>),ApiErrors<400, 409, 415, 422, 503>))]
+pub(super) async fn put_services(
+    State(state): State<ApiState>,
+    Extension(identity): Extension<Identity>,
+    audited: Audited,
+    ApiJson(request): ApiJson<TailnetServicesRequest>,
+) -> Result<impl IntoResponse, ApiError> {
+    let change =
+        async move { (state.put_tailnet_services(audited.author(&identity), request)).await };
+    Ok(ok(detached(change).await?))
+}
+
+/// Removes the stored Tailscale Services OAuth credentials at once.
+///
+/// Works while `[ingress.private.services]` pins credentials in the
+/// configuration file, to delete stored credentials left behind. Existing
+/// Tailscale Services stay in Tailscale.
+#[utoipa::path(delete,path="/api/v1/system/tailnet-services",operation_id="deleteTailnetServices",responses((status=200,body=Envelope<TailnetServicesIntegration>),ApiErrors<404, 503>))]
+pub(super) async fn delete_services(
+    State(state): State<ApiState>,
+    Extension(identity): Extension<Identity>,
+    audited: Audited,
+) -> Result<impl IntoResponse, ApiError> {
+    let change = async move { (state.delete_tailnet_services(audited.author(&identity))).await };
     Ok(ok(detached(change).await?))
 }
 
