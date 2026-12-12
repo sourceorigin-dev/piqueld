@@ -921,7 +921,8 @@ the cap with `public`) in the saved manifest. Deploy after saving to activate or
 remove routing. `route list` shows each deployed route with its name, environment,
 effective visibility, state, destination, whether piqueld
 [manages its DNS records](../networking/dns-records.md) (`manual`, `managed`,
-`pending` or `dns_conflict`) and the records its hostname needs, followed by the
+`pending`, `dns_conflict`, or `tailscale` for a Tailscale Service) and the
+records its hostname needs, followed by the
 cause while it is not ready. `piquelctl status` also shows the
 public and private listeners: the ingress mode (ports 80/443, or the Cloudflare
 Tunnel's ID and whether it is connected), and the apps node's name, state and tailnet

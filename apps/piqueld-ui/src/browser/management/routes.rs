@@ -170,7 +170,7 @@ const fn dns_tone(state: DnsRecordState) -> Tone {
         DnsRecordState::Managed => Tone::Ok,
         DnsRecordState::Pending => Tone::Pending,
         DnsRecordState::DnsConflict => Tone::Bad,
-        DnsRecordState::Manual => Tone::Neutral,
+        DnsRecordState::Manual | DnsRecordState::Tailscale => Tone::Neutral,
     }
 }
 

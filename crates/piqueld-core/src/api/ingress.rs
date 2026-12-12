@@ -75,6 +75,17 @@ pub struct PrivateIngressStatus {
     pub message: String,
 }
 
+impl PrivateIngressStatus {
+    /// The node's tailnet domain, such as `tail1234.ts.net`, the parent of
+    /// its `MagicDNS` name, once it has one.
+    #[must_use]
+    pub fn tailnet(&self) -> Option<crate::manifest::Hostname> {
+        crate::manifest::Hostname::parse(self.dns_name.as_deref()?)
+            .ok()?
+            .parent()
+    }
+}
+
 /// The records a route's hostname needs. piqueld creates them where its DNS
 /// provider manages records (see [`DnsRecordState`]); otherwise operators
 /// copy them to their DNS provider.
@@ -98,9 +109,16 @@ pub enum DnsRecords {
         /// IPv4 and IPv6 tailnet addresses.
         addresses: Vec<String>,
     },
+    /// Private routes on a Tailscale Service's `ts.net` hostname: none, since
+    /// `MagicDNS` answers once the service is approved for the apps node.
+    TailnetService {
+        /// The service, as Tailscale spells it: `svc:<service>`.
+        service: String,
+    },
 }
 
-/// `A/AAAA -> 192.0.2.1`, the tunnel's CNAME, or the tailnet addresses.
+/// `A/AAAA -> 192.0.2.1`, the tunnel's CNAME, the tailnet addresses, or the
+/// Tailscale Service.
 impl std::fmt::Display for DnsRecords {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -114,6 +132,7 @@ impl std::fmt::Display for DnsRecords {
             Self::ServerAddresses { addresses } | Self::TailnetAddresses { addresses } => {
                 write!(formatter, "A/AAAA -> {}", addresses.join(", "))
             }
+            Self::TailnetService { service } => write!(formatter, "MagicDNS -> {service}"),
         }
     }
 }
@@ -136,6 +155,9 @@ string_enum! {
         /// A record piqueld does not own already exists at the hostname. piqueld
         /// never overwrites it; remove it to let piqueld manage the hostname.
         DnsConflict => "dns_conflict",
+        /// Tailscale: `MagicDNS` answers for a Tailscale Service's `ts.net`
+        /// hostname, so there are no records to keep.
+        Tailscale => "tailscale",
     }
 }
 

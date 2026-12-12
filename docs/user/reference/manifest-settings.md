@@ -386,7 +386,7 @@ An HTTP route: requests for a hostname go to a service, or get a redirect. A rou
 
 Type: [template](#template). Required.
 
-Hostname the route serves, such as `notes.example.com`, unique in the application. A wildcard such as `*.example.com` serves every name one label below `example.com` that no exact route claims.
+Hostname the route serves, such as `notes.example.com`, unique in the application. A wildcard such as `*.example.com` serves every name one label below `example.com` that no exact route claims. A private route can instead name a Tailscale Service, `<service>.<tailnet>.ts.net`, and needs no domain.
 
 ### `spec.routes[].name`
 
