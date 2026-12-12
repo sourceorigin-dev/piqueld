@@ -244,7 +244,23 @@ certificate loop fetches each service's key pair from the node's LocalAPI
 (`cert/<hostname>?type=pair`) instead of ordering it through DNS-01, stores it
 like a DNS-01 certificate, and asks for a renewal with `min_validity` once a
 third of its lifetime is left. Such routes have no DNS records, and their
-check probes the private listener without resolving the hostname.
+check probes the private listener without resolving the hostname. When a
+Tailscale OAuth client is configured (either stored encrypted in
+`tailnet_services_api` through `/api/v1/system/tailnet-services` or pinned in
+`[ingress.private.services]`), a separate loop (`ingress/tailnet_services.rs`)
+creates each applied route's Service through
+`/api/v2/tailnet/-/vip-services/<service>` with `tcp:443`, `tcp:80`, the
+configured tag, and a `piqueld.dev/installation` annotation. Only for its
+own Services, piqueld approves the apps node as host via
+`/api/v2/tailnet/-/services/<service>/device/<id>/approved`. It tracks a Service in
+`tailnet_services` before creating it, and deletes only Services carrying that
+annotation once no route names them; each change is journaled with
+`ingress_tailnet_service_*` phases. When the apps node is in `NeedsLogin`
+without a static `auth_key_file` and a tag is configured, the same loop mints a
+short-lived single-use tagged auth key (`POST /api/v2/tailnet/-/keys`) and
+passes it to `POST /localapi/v0/start`, then calls
+`POST /localapi/v0/login-interactive` to begin registration. The next
+LocalAPI status check reports when the node is running.
 
 Its files live in `<data_dir>/ingress/tailscale`:
 

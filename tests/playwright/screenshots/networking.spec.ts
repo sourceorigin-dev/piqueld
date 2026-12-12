@@ -12,6 +12,19 @@ test('networking', async ({ page, daemon, cli, passkeys }) => {
   await routes(page, 'hello');
   await shoot(page, 'networking/routes-tab', card(page, 'Routes'));
 
+  await rewrite(page, '/api/v1/system/readiness', data => {
+    data.ingress.enabled = true;
+    data.ingress.private.enabled = true;
+    data.ingress.private.dns_name = 'piqueld-apps.tail1234.ts.net';
+  });
+  await page.reload();
+  await card(page, 'Routes').getByRole('button', { name: 'Add route' }).click();
+  const route = page.getByRole('dialog', { name: 'Add route' });
+  await route.getByText('Tailnet', { exact: true }).click();
+  await route.getByRole('combobox', { name: 'Service', exact: true }).selectOption('web');
+  await route.getByRole('textbox', { name: 'Tailnet name' }).fill('notes');
+  await shoot(page, 'networking/tailnet-route');
+  await page.keyboard.press('Escape');
   await environment(page, 'hello', 'production');
   await environmentTab(page, 'Settings').click();
   const visibility = card(page, 'Visibility');
@@ -28,4 +41,25 @@ test('networking', async ({ page, daemon, cli, passkeys }) => {
   const dialog = page.getByRole('dialog', { name: 'Add DNS provider' });
   await dialog.getByRole('textbox', { name: 'Name' }).fill('cloudflare');
   await shoot(page, 'networking/dns-provider');
+});
+
+test('Tailscale Services', async ({ page, account }) => {
+  void account;
+  await rewrite(page, '/api/v1/system/configuration', data => { data.groups = {}; });
+  await page.goto('/dashboard/settings?tab=integrations');
+  await card(page, 'Tailscale Services').getByRole('button', { name: 'Connect' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'OAuth client ID' }).waitFor();
+  await shoot(page, 'networking/tailnet-services');
+
+  await rewrite(page, '/api/v1/system/tailnet-services', data => {
+    Object.assign(data, {
+      configured: true, source: 'changed', stored: true, oauth_client_id: 'k12345CNTRL',
+      tag: 'tag:piqueld', status: { healthy: true, message: 'Connected' },
+    });
+  });
+  await page.reload();
+  const services = card(page, 'Tailscale Services');
+  await services.getByText('Healthy', { exact: true }).waitFor();
+  await shoot(page, 'networking/tailnet-connected', services, services);
 });

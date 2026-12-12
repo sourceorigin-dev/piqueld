@@ -81,6 +81,7 @@ pub(super) fn SettingsPage() -> impl IntoView {
                         <div class="stack">
                             <super::dns::DnsProviders />
                             <super::tailnet::Tailnet />
+                            <super::tailnet_services::TailnetServices />
                             <GithubCard />
                         </div>
                     </Show>

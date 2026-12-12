@@ -12,11 +12,11 @@
 
 use crate::Credential;
 use piqueld_core::manifest::TailnetService;
+pub use piqueld_core::names::{TailnetTag, TailnetTagError};
 use reqwest::{Method, StatusCode};
 use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 use std::{
     collections::BTreeMap,
-    fmt,
     time::{Duration, Instant},
 };
 use thiserror::Error;
@@ -31,56 +31,6 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const TOKEN_REFRESH_MARGIN: Duration = Duration::from_secs(60);
 /// Maximum length of an API error message kept in diagnostics.
 const MAX_ERROR_BODY: usize = 256;
-
-/// A validated Tailscale ACL tag, such as `tag:piqueld-service`.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, utoipa::ToSchema)]
-#[serde(transparent)]
-#[schema(value_type = String)]
-pub struct TailnetTag(String);
-
-impl TailnetTag {
-    /// Parses a Tailscale tag: `tag:` followed by an ASCII letter and
-    /// alphanumeric characters or hyphens.
-    ///
-    /// # Errors
-    /// Fails when `raw` does not match Tailscale's tag syntax.
-    pub fn parse(raw: impl Into<String>) -> Result<Self, String> {
-        let raw = raw.into();
-        let Some(name) = raw.strip_prefix("tag:") else {
-            return Err(format!("tailnet tag `{raw}` must start with `tag:`"));
-        };
-        let mut chars = name.chars();
-        let valid = chars
-            .next()
-            .is_some_and(|first| first.is_ascii_alphabetic())
-            && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '-');
-        if !valid {
-            return Err(format!(
-                "tailnet tag `{raw}` must start with a letter after `tag:` and contain only ASCII letters, digits, or hyphens"
-            ));
-        }
-        Ok(Self(raw))
-    }
-
-    /// The tag string, including `tag:`.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for TailnetTag {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.0)
-    }
-}
-
-impl<'de> Deserialize<'de> for TailnetTag {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let raw = String::deserialize(deserializer)?;
-        Self::parse(raw).map_err(serde::de::Error::custom)
-    }
-}
 
 /// Deserializes a field that Go's JSON encoder may send as `null` or omit,
 /// falling back to `T::default()`.

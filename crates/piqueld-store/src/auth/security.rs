@@ -35,11 +35,14 @@ pub enum SecurityEvent {
     /// piqueld's tailnet node was connected, renamed or disconnected,
     /// which changes who on the tailnet reaches the dashboard.
     TailnetNodeChanged,
+    /// The Tailscale Services API integration was connected, changed or
+    /// disconnected, which changes who manages Tailscale Services.
+    TailnetServicesChanged,
 }
 
 impl SecurityEvent {
     /// Every security event.
-    const ALL: [Self; 11] = [
+    const ALL: [Self; 12] = [
         Self::AdminGranted,
         Self::PrivilegedToken,
         Self::DenialBurst,
@@ -51,6 +54,7 @@ impl SecurityEvent {
         Self::DnsProviderChanged,
         Self::GithubAppChanged,
         Self::TailnetNodeChanged,
+        Self::TailnetServicesChanged,
     ];
 
     /// Event kind in daemon history.
@@ -68,6 +72,7 @@ impl SecurityEvent {
             Self::DnsProviderChanged => EventKind::DnsProviderChanged,
             Self::GithubAppChanged => EventKind::GithubAppChanged,
             Self::TailnetNodeChanged => EventKind::TailnetNodeChanged,
+            Self::TailnetServicesChanged => EventKind::TailnetServicesChanged,
         }
     }
 

@@ -143,7 +143,8 @@ impl Journal {
             | EventKind::NotificationDestinationChanged
             | EventKind::DnsProviderChanged
             | EventKind::GithubAppChanged
-            | EventKind::TailnetNodeChanged => return None,
+            | EventKind::TailnetNodeChanged
+            | EventKind::TailnetServicesChanged => return None,
         })
     }
 

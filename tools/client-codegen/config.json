@@ -181,6 +181,16 @@
       "rustType": "piqueld_core::api::TailnetNodeRequest"
     },
     {
+      "schema": "Envelope_TailnetServicesIntegration",
+      "name": "EnvelopeTailnetServicesIntegration",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::TailnetServicesIntegration>"
+    },
+    {
+      "schema": "TailnetServicesRequest",
+      "name": "TailnetServicesRequest",
+      "rustType": "piqueld_core::api::TailnetServicesRequest"
+    },
+    {
       "schema": "Envelope_BuilderCheck",
       "name": "EnvelopeBuilderCheck",
       "rustType": "piqueld_core::api::Envelope<piqueld_core::api::BuilderCheck>"

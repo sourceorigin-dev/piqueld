@@ -1131,7 +1131,7 @@ async fn requested_secret_deletions_and_recovery_record_each_committed_stage() {
             format!(
                 "{route} secret key recovery discarded 1 values across 0 environments \
                 and 1 applications, 0 notification destinations, \
-                0 DNS provider accounts, and 0 GitHub Apps"
+                0 DNS provider accounts, 0 GitHub Apps, and 0 Tailscale Services credentials"
             ),
         ]
     );
@@ -1179,6 +1179,17 @@ async fn key_recovery_records_the_dns_providers_and_github_app_it_discards() {
         .await
         .expect("the DNS provider is stored");
     connect_github_app(&store).await;
+    store
+        .put_tailnet_services_api(
+            Daemon,
+            piqueld_core::api::TailnetServicesRequest {
+                oauth_client_id: "k12345CNTRL".into(),
+                oauth_client_secret: Some("tskey-client-secret".into()),
+                tag: None,
+            },
+        )
+        .await
+        .expect("Tailscale Services credentials are stored");
     std::fs::write(temp.path().join("secrets.key"), [42; 32]).expect("the lost key is written");
     let route = "POST /api/v1/system/secrets/recover-key";
     let request = crate::testing::audit_request(route);
@@ -1191,13 +1202,18 @@ async fn key_recovery_records_the_dns_providers_and_github_app_it_discards() {
         .await
         .expect("the lost key is recovered");
     assert!(recovery.disconnected_github_app);
+    assert!(recovery.disconnected_tailnet_services);
     assert_eq!(store.github_app().await.expect("the store reads"), None);
+    assert_eq!(
+        store.tailnet_services_api().await.expect("the store reads"),
+        None
+    );
     assert_eq!(
         store.audit_actions().await,
         [format!(
             "{route} secret key recovery discarded 0 values across 0 environments \
             and 0 applications, 0 notification destinations, \
-            1 DNS provider accounts, and 1 GitHub Apps"
+            1 DNS provider accounts, 1 GitHub Apps, and 1 Tailscale Services credentials"
         )]
     );
     assert_eq!(

@@ -485,3 +485,46 @@ fn pinned_settings_refuse_numbers_that_arent_finite() {
         "{error:?}"
     );
 }
+
+#[test]
+fn private_services_config_validates_oauth_and_tag() {
+    let dir = tempfile::tempdir().expect("tempdir creates");
+    let secret = dir.path().join("oauth-secret");
+    std::fs::write(&secret, "tskey-client-secret\n").expect("secret writes");
+    let path = secret.display();
+
+    let empty = DaemonConfig::from_toml("[ingress.private.services]\n").expect("empty table ok");
+    assert_eq!(empty.ingress.private.services.api, None);
+
+    let full = DaemonConfig::from_toml(&format!(
+        "[ingress.private.services]\noauth_client_id = 'k123'\noauth_client_secret_file = '{path}'\ntag = 'tag:piqueld-service'\n"
+    ))
+    .expect("valid services config");
+    let api = full
+        .ingress
+        .private
+        .services
+        .api
+        .as_ref()
+        .expect("api configured");
+    assert_eq!(api.oauth_client_id, "k123");
+    assert_eq!(api.oauth_client_secret.expose(), "tskey-client-secret");
+    assert_eq!(
+        api.tag.as_ref().map(tailscale::TailnetTag::as_str),
+        Some("tag:piqueld-service")
+    );
+
+    for bad in [
+        "[ingress.private.services]\noauth_client_id = 'k123'\n",
+        &format!("[ingress.private.services]\noauth_client_secret_file = '{path}'\n"),
+        "[ingress.private.services]\ntag = 'tag:piqueld-service'\n",
+        &format!(
+            "[ingress.private.services]\noauth_client_id = 'bad id'\noauth_client_secret_file = '{path}'\n"
+        ),
+        &format!(
+            "[ingress.private.services]\noauth_client_id = 'k123'\noauth_client_secret_file = '{path}'\ntag = 'not-a-tag'\n"
+        ),
+    ] {
+        DaemonConfig::from_toml(bad).expect_err(bad);
+    }
+}

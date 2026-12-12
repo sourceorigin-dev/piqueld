@@ -417,6 +417,7 @@ impl From<StoreError> for ApiError {
             ),
             StoreError::Destination(error) => error.into(),
             StoreError::DnsProvider(error) => error.into(),
+            StoreError::TailnetServices(error) => error.into(),
             StoreError::GithubAppConnected => Self::new(
                 StatusCode::CONFLICT,
                 ApiErrorCode::GithubAppConnected,
@@ -496,6 +497,20 @@ impl From<crate::tailnet::MissingProgram> for ApiError {
             ApiErrorCode::TailscaleMissing,
             error.to_string(),
         )
+    }
+}
+
+impl From<piqueld_store::TailnetServicesError> for ApiError {
+    /// Rejects an invalid Tailscale Services credential change with 400.
+    fn from(error: piqueld_store::TailnetServicesError) -> Self {
+        use piqueld_store::TailnetServicesError;
+        let code = match error {
+            TailnetServicesError::SecretRequired => {
+                ApiErrorCode::TailnetServicesCredentialsRequired
+            }
+            TailnetServicesError::CredentialEmpty => ApiErrorCode::TailnetServicesCredentialEmpty,
+        };
+        Self::new(StatusCode::BAD_REQUEST, code, error.to_string())
     }
 }
 
@@ -761,6 +776,32 @@ impl From<ApplicationError> for ApiError {
             ApplicationError::UpdateUnavailable(why) => {
                 Self::new(StatusCode::CONFLICT, ApiErrorCode::UpdateUnavailable, why)
             }
+            error @ (ApplicationError::IntegrationPinned(_)
+            | ApplicationError::TailscaleMissing(_)
+            | ApplicationError::DnsProviderCheck(_)
+            | ApplicationError::DnsProviderChange(_)
+            | ApplicationError::TailnetServicesCheck(_)
+            | ApplicationError::TailnetChange(_)) => Self::from_integration_error(error),
+            ApplicationError::UpdateRunning => Self::new(
+                StatusCode::CONFLICT,
+                ApiErrorCode::UpdateRunning,
+                "an update or rollback is running; wait for it to finish",
+            ),
+            error @ ApplicationError::UpdateFile { .. } => Self::internal(
+                &error,
+                "couldn't ask the updater",
+                ApiErrorCode::UpdateRequestFailed,
+                "couldn't ask the updater; see the daemon's log",
+            ),
+        }
+    }
+}
+
+impl ApiError {
+    /// Maps stored-integration pinning, credential checks, and background
+    /// apply task failures.
+    fn from_integration_error(error: ApplicationError) -> Self {
+        match error {
             error @ ApplicationError::IntegrationPinned(_) => Self::new(
                 StatusCode::CONFLICT,
                 ApiErrorCode::IntegrationPinned,
@@ -781,23 +822,21 @@ impl From<ApplicationError> for ApiError {
                 ApiErrorCode::DnsProviderChangeFailed,
                 "the DNS provider change stopped before it finished; see the daemon's log",
             ),
+            ApplicationError::TailnetServicesCheck(error) => Self::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                ApiErrorCode::TailnetServicesCheckFailed,
+                format!(
+                    "Tailscale refused the OAuth credentials: {}",
+                    piqueld_core::ErrorChain::chain(&error)
+                ),
+            ),
             error @ ApplicationError::TailnetChange(_) => Self::internal(
                 &error,
                 "tailnet change failed",
                 ApiErrorCode::TailnetChangeFailed,
                 "the tailnet change stopped before it finished; see the daemon's log",
             ),
-            ApplicationError::UpdateRunning => Self::new(
-                StatusCode::CONFLICT,
-                ApiErrorCode::UpdateRunning,
-                "an update or rollback is running; wait for it to finish",
-            ),
-            error @ ApplicationError::UpdateFile { .. } => Self::internal(
-                &error,
-                "couldn't ask the updater",
-                ApiErrorCode::UpdateRequestFailed,
-                "couldn't ask the updater; see the daemon's log",
-            ),
+            other => other.into(),
         }
     }
 }

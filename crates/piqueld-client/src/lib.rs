@@ -108,7 +108,7 @@ pub use piqueld_core::api::{
 pub use piqueld_core::manifest::{
     ApplicationManifest, ApplicationSpec, ApplicationTemplate, Build, ContainerUser,
     DeclaredSource, EnvironmentChange, EnvironmentConfig, Export, FileMode, FileSource,
-    GitRepository, HealthCheck, Import, Job, JobRun, JobVolumeAccess, ManifestRepository,
+    GitRepository, HealthCheck, Hostname, Import, Job, JobRun, JobVolumeAccess, ManifestRepository,
     ManifestRevision, Metadata, Mount, REPLICAS, Redirect, RedirectStatus, Reference,
     RepositoryManifest, ResourceLimits, Rollback, Rollout, RolloutOrder, RolloutOrderSource, Route,
     RouteHostname, RouteTarget, SecretDeclaration, SecretEncoding, SecretGenerator, SecretMount,
