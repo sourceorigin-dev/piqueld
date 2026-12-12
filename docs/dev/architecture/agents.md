@@ -105,7 +105,8 @@ a registration. So there is nothing to throttle, cap or prune. What protects
 people is the consent page, which says the client registered itself
 (`OAuthClientView::registered`), so its name is unverified, and shows the
 redirect URI the code goes to. `ClientRegistration::describe` names such a
-client in the dashboard and CLI by its name instead of its ID.
+client by its name instead of its ID in the dashboard, the CLI and the audit
+record of its approval.
 
 ### Tokens
 

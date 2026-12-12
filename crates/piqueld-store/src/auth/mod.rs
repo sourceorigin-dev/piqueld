@@ -24,7 +24,7 @@ use lineage::{AccountRoots, Issued};
 use piqueld_core::access::{Denied, GlobalPermission, Grants, Permission, Reauthenticate};
 use piqueld_core::auth::{
     Account, CredentialKind, CredentialView, Directory, HostOperator, InvitationView,
-    OperatorSessionView, PasskeyView, User,
+    OperatorSessionView, PasskeyView, User, oauth::ClientRegistration,
 };
 use piqueld_core::tailnet::TailnetBinding;
 use sqlx::SqliteConnection;
@@ -1675,7 +1675,7 @@ impl Store {
             Some(code) => format!(
                 "{} oauth client {:?}",
                 credential.describe(tailnet),
-                code.client_id
+                ClientRegistration::describe(code.client_id)
             ),
             None => credential.describe(tailnet),
         };
