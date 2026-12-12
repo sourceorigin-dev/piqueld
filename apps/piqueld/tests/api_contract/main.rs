@@ -1288,6 +1288,7 @@ async fn two_environments(
 }
 
 mod acceptance;
+mod addresses;
 mod applications;
 mod audit;
 mod authentication;

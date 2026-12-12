@@ -1,5 +1,6 @@
 //! Shared daemon operations, independent of transport adapters.
 
+mod addresses;
 mod admission;
 mod checks;
 mod dns;
@@ -109,6 +110,10 @@ pub enum ApplicationError {
     /// stopped it while shutting down.
     #[error("the DNS provider change stopped before it finished")]
     DnsProviderChange(#[source] tokio::task::JoinError),
+    /// The task changing the MCP hostname panicked, or the daemon stopped
+    /// it while shutting down.
+    #[error("the MCP hostname change stopped before it finished")]
+    AddressesChange(#[source] tokio::task::JoinError),
     /// The task changing the tailnet node panicked, or the daemon stopped it
     /// while shutting down.
     #[error("the tailnet change stopped before it finished")]
@@ -219,8 +224,8 @@ pub struct ApplicationService {
     /// Latches `true` once the first account exists so `/health` and dashboard
     /// headers never touch SQLite after setup closes.
     auth_initialized: Arc<std::sync::atomic::AtomicBool>,
-    /// Serializes onboarding address changes so only one restart runs.
-    setup_address_applying: Arc<tokio::sync::Mutex<()>>,
+    /// Serializes address changes so only one restart runs.
+    addresses_applying: Arc<tokio::sync::Mutex<()>>,
     /// Checks for newer builds on the release channel.
     updates: Arc<updates::Updates>,
 }
@@ -303,7 +308,7 @@ impl ApplicationService {
             address_sources: AddressSources::default(),
             restart_requested: Arc::default(),
             auth_initialized: Arc::default(),
-            setup_address_applying: Arc::default(),
+            addresses_applying: Arc::default(),
             updates: Arc::new(updates::Updates::new().map_err(StartupError::UpdateClient)?),
         })
     }

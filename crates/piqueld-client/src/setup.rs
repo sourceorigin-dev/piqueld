@@ -4,10 +4,8 @@
 //! account.
 pub use piqueld_core::DEFAULT_PUBLIC_URL;
 pub use piqueld_core::api::{
-    Addresses, SetupAddress, SetupAddressRequest, SetupAddressResult, SetupSessionRequest,
-    SetupStatus,
+    SetupAddress, SetupAddressRequest, SetupAddressResult, SetupSessionRequest, SetupStatus,
 };
-pub use piqueld_core::manifest::Hostname;
 
 use crate::{
     Client, ClientError,

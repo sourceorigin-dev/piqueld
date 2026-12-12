@@ -329,7 +329,7 @@
             },
             {
               "$ref": "#/definitions/Hostname",
-              "description": "A public hostname, such as `mcp.example.com`, that serves the MCP\nendpoint and its OAuth discovery and sign-in endpoints, and nothing\nelse, so that MCP clients on the internet, such as claude.ai, can\nreach it, while `ingress.enabled` is set. No application may route it\nor its subdomains. Must differ from `ingress.webhook_hostname`,\n`ingress.private.dashboard_hostname` and `auth.public_url`'s host.\nWhen unset, the hostname chosen during onboarding or in the\ndashboard's Settings applies, after a restart."
+              "description": "A public hostname, such as `mcp.example.com`, that serves the MCP\nendpoint and its OAuth discovery and sign-in endpoints, and nothing\nelse, so that MCP clients on the internet, such as claude.ai, can\nreach it, while `ingress.enabled` is set. No application may route it\nor its subdomains. Must differ from `ingress.webhook_hostname`,\n`ingress.private.dashboard_hostname` and `auth.public_url`'s host.\nWhen unset, the hostname stored during onboarding, with `piquelctl\naddresses set-mcp` or through the API applies."
             }
           ]
         },

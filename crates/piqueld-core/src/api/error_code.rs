@@ -272,6 +272,9 @@ string_enum! {
         DnsProviderChangeFailed => "dns_provider_change_failed",
         /// 500: a tailnet change stopped in the daemon before it finished.
         TailnetChangeFailed => "tailnet_change_failed",
+        /// 500: an MCP hostname change stopped in the daemon before it
+        /// finished.
+        AddressesChangeFailed => "addresses_change_failed",
         /// 409: the configuration file sets this integration, so the API
         /// can't change it.
         IntegrationPinned => "integration_pinned",

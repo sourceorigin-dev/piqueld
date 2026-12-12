@@ -3,6 +3,7 @@
 //! `just generate` renders into the command reference.
 
 mod accounts;
+mod addresses;
 mod agents;
 mod analytics;
 mod auth;
@@ -110,6 +111,7 @@ pub async fn run() -> ExitCode {
             | cli::Command::Resources
             | cli::Command::Settings { .. }
             | cli::Command::Dns { .. }
+            | cli::Command::Addresses { .. }
             | cli::Command::Tailnet { .. }
             | cli::Command::Builder { .. }
             | cli::Command::Update { .. }

@@ -468,6 +468,13 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: crate::dns::DnsCommand,
     },
+    /// Show where piqueld serves the dashboard and the MCP endpoint, and set
+    /// the public MCP hostname agents on the internet connect to.
+    Addresses {
+        /// The addresses operation to run.
+        #[command(subcommand)]
+        command: crate::addresses::AddressesCommand,
+    },
     /// Connect piqueld to your tailnet, and show its node.
     ///
     /// The node serves the dashboard and API on

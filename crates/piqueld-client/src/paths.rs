@@ -14,6 +14,12 @@ pub fn add_application_volume(id: &str) -> String {
     format!("/api/v1/applications/{id}/volumes", id = encode_path(id))
 }
 
+/// `GET /api/v1/system/addresses`
+#[must_use]
+pub fn addresses() -> String {
+    String::from("/api/v1/system/addresses")
+}
+
 /// `GET /api/v1/applications/{id}/secrets`
 #[must_use]
 pub fn application_secrets(id: &str) -> String {
@@ -647,6 +653,12 @@ pub fn remove_application_volume(id: &str, volume: &str) -> String {
     )
 }
 
+/// `DELETE /api/v1/system/addresses/mcp`
+#[must_use]
+pub fn remove_mcp_hostname() -> String {
+    String::from("/api/v1/system/addresses/mcp")
+}
+
 /// `DELETE /api/v1/applications/{id}/services/{service}/environment/{key}`
 #[must_use]
 pub fn remove_service_environment_entry(id: &str, service: &str, key: &str) -> String {
@@ -849,6 +861,12 @@ pub fn set_manifest_repository_url(id: &str) -> String {
         "/api/v1/applications/{id}/repository/url",
         id = encode_path(id)
     )
+}
+
+/// `PUT /api/v1/system/addresses/mcp`
+#[must_use]
+pub fn set_mcp_hostname() -> String {
+    String::from("/api/v1/system/addresses/mcp")
 }
 
 /// `PUT /api/v1/applications/{id}/secrets/{name}/access`
