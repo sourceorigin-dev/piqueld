@@ -9,8 +9,7 @@
 
 /// Declares a fieldless enum whose variants each map to a name, `Variant =>
 /// "name"`, with `ALL`, every variant in declaration order, `name`, and
-/// `Display` through the names. It mirrors the plain form of
-/// `piqueld-core`'s crate-private `string_enum!`.
+/// `Display` through the names.
 macro_rules! named_enum {
     (
         $(#[$meta:meta])*
