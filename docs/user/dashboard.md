@@ -41,11 +41,12 @@ Daemon status also runs the [installation checks](reference/cli.md#installation-
 when it opens and on demand, showing each with its next step, and lists the
 [detached volumes](applications/volumes-and-files.md#delete-a-detached-volume)
 no environment binds, such as those of deleted environments, each with a **Delete** button for accounts with
-`system:operate`. Its **Updates** panel shows the
-[release channel](operations/updates.md) the daemon follows and its newest
-build, installs it, returns to the previous build or restores one of the
-database's backups, and follows each update; the sidebar links to it while
-an update is out.
+`system:operate`. Select **Updates** on **Daemon status** to check the
+[release channel](operations/updates.md), install a build, roll back or
+restore a database backup. When a new build is available, **Update available**
+in the sidebar opens the same full-screen dialog. The dialog stays open
+through the restart and the dashboard reloads on success.
+
 Applications also has a clickable directory with each application's health (its
 least healthy environment) and last deployment time.
 

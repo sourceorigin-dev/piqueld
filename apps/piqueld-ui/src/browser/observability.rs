@@ -72,7 +72,8 @@ impl Outcome {
 }
 
 /// Revision counter that observability resources track to refetch.
-/// Bumped every 5 seconds while the tab is visible, or on demand.
+/// Bumped every 5 seconds while the tab is visible and no update restarts
+/// the daemon, or on demand.
 #[derive(Clone, Copy)]
 pub(super) struct Refresh(RwSignal<u64>);
 
@@ -83,11 +84,13 @@ impl Refresh {
     }
 
     /// Starts an interval of `period`, cleared when the owning view unmounts.
+    /// Must be called under `DashboardLayout`.
     pub(super) fn every(period: Duration) -> Self {
         let revision = RwSignal::new(0_u64);
+        let updating = dashboard_context().signals.updating;
         if let Ok(handle) = set_interval_with_handle(
             move || {
-                if !super::document_hidden() {
+                if !super::document_hidden() && !updating.get_untracked() {
                     revision.update(|r| *r = r.wrapping_add(1));
                 }
             },
@@ -846,10 +849,34 @@ fn DiagnosticDetails(
     }
 }
 
+/// The view a daemon status link opens.
+enum SystemDestination {
+    /// The daemon status page.
+    Status,
+    /// The updates dialog linked by update notifications.
+    Updates,
+}
+
+impl From<&str> for SystemDestination {
+    fn from(fragment: &str) -> Self {
+        match fragment {
+            "#updates" => Self::Updates,
+            _ => Self::Status,
+        }
+    }
+}
+
 /// `/system` page: updates, readiness panel, installation checks, and
 /// auto-refreshing daemon resource usage.
 #[component]
 pub(super) fn SystemPage() -> impl IntoView {
+    let opened = dashboard_context().signals.updates_open;
+    let hash = use_location().hash;
+    Effect::new(move |_| {
+        if let SystemDestination::Updates = SystemDestination::from(hash.get().as_str()) {
+            opened.set(true);
+        }
+    });
     let refresh = Refresh::new();
     let data = LocalResource::new(move || {
         refresh.track();
@@ -860,13 +887,21 @@ pub(super) fn SystemPage() -> impl IntoView {
             title="Daemon status"
             description="Deployment prerequisites and live resource usage of the piqueld process."
         >
+            <button
+                type="button"
+                class="btn"
+                aria-haspopup="dialog"
+                on:click={move |_| opened.set(true)}
+            >
+                {Icon::Download.view()}
+                "Updates"
+            </button>
             <button type="button" class="btn" on:click={move |_| refresh.request()}>
                 {Icon::Refresh.view()}
                 "Refresh"
             </button>
         </PageHeader>
         <div class="stack">
-            <super::updates::UpdatesPanel />
             <super::dashboard::ReadinessPanel />
             <ChecksPanel />
             {loaded(data, "Collecting resource usage…", |stats| resource_stats(&stats))}

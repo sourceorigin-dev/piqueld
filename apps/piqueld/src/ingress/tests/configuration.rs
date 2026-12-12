@@ -443,6 +443,9 @@ async fn the_dashboard_hostname_is_a_private_host_forwarded_to_the_daemon() {
         route["handle"][0]["headers"]["request"]["set"]["X-Forwarded-For"],
         json!(["{http.request.remote.host}"])
     );
+    let error_route = &servers["private"]["errors"]["routes"][0];
+    assert_eq!(error_route["match"][0]["host"], json!([dashboard.as_str()]));
+    assert_eq!(error_route["handle"][0]["status_code"], json!(503));
     assert_eq!(
         ingress.dns01_hostnames(&RoutingTable::new()),
         [dashboard.clone().into()].into()

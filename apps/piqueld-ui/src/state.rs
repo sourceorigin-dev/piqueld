@@ -19,6 +19,8 @@ pub enum ConnectionState {
     Loading,
     /// The most recent refresh reached the daemon.
     Reachable,
+    /// An update, rollback or restore is running and the daemon is restarting.
+    Updating,
     /// The daemon answered, but the requested resource failed.
     Failed,
     /// The browser could not reach the daemon.
@@ -221,6 +223,12 @@ impl PollController {
         self.in_flight = true;
         self.manual_pending = false;
         true
+    }
+
+    /// Releases the in-flight slot without changing the failure backoff, for
+    /// a request an update superseded.
+    pub const fn cancel_in_flight(&mut self) {
+        self.in_flight = false;
     }
 
     /// Marks a successful request and returns to the normal interval.

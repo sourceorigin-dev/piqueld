@@ -458,6 +458,11 @@ pub(super) fn session() -> RwSignal<Option<Session>> {
     AuthState::get().current
 }
 
+/// Whether the sign-in prompt needs to take over the dashboard.
+pub(super) fn expired() -> RwSignal<bool> {
+    AuthState::get().expired
+}
+
 /// Who is signed in, for chrome that shows who is working.
 pub(super) fn signed_in() -> Signal<Option<Principal>> {
     let session = session();

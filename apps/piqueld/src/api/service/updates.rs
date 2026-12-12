@@ -123,6 +123,7 @@ impl Updates {
         let timeout = i64::try_from(RUN_TIMEOUT.as_millis()).unwrap_or(i64::MAX);
         if run.in_progress() && now_ms() - run.started_at_ms > timeout {
             run.state = UpdateRunState::Failed.into();
+            run.phase = None;
             run.message = Some(
                 "the updater didn't finish within 30 minutes; see: journalctl -u piqueld-update"
                     .into(),
@@ -424,6 +425,7 @@ impl ApplicationService {
             action: action.into(),
             version: version.clone(),
             state: UpdateRunState::Requested.into(),
+            phase: None,
             message: None,
             started_at_ms: now_ms(),
             finished_at_ms: None,
@@ -702,6 +704,7 @@ mod tests {
             action: UpdateAction::Update.into(),
             version: Some("9.0.0".into()),
             state: UpdateRunState::Failed.into(),
+            phase: None,
             message: Some("piqueld 9.0.0 didn't start, so piqueld 0.1.0 runs again".into()),
             started_at_ms: 1_000,
             finished_at_ms: Some(2_000),

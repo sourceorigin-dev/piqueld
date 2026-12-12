@@ -8,8 +8,10 @@ never updates itself: you choose when to install the update.
 Reading the update status needs `system:read`, checking now and installing
 an update or going back need `system:operate`, and choosing a channel needs
 `settings:manage`; see
-[permissions](../accounts/permissions.md). `piquelctl` follows an update it
-starts by reading the status, so it needs `system:read` too.
+[permissions](../accounts/permissions.md). Both the dashboard and
+`piquelctl` need `system:read` to follow an update. If the dashboard
+can't read progress, the update can still finish. Ask someone with
+`system:read` to check the result before you reload.
 
 ## Choose a channel
 
@@ -23,8 +25,8 @@ An installation follows one of two release channels:
 A new installation follows the channel its build was published on, or
 stable. The channel is the [daemon setting](settings.md)
 [`updates.channel`](../reference/daemon-settings.md). On the dashboard, open
-**Daemon status**, then choose the channel in the **Updates** panel, or change
-it on **Settings**. With `piquelctl`:
+**Daemon status**, select **Updates** and choose a **Channel**. You can also
+change it on **Settings**. With `piquelctl`:
 
 ```console
 piquelctl settings set updates.channel nightly
@@ -66,10 +68,15 @@ destinations receiving the **Updates** [notification category](notifications.md)
 get one notification for it, and a reminder if it is still the newest once
 piqueld's [history](history.md) no longer holds the first.
 
-The **Updates** panel on **Daemon status** shows the version you run, the
-newest build on your channel with its release notes, when piqueld last
-checked, and how to install the update. Select **Check now** to check at
-once. With `piquelctl`:
+1. On **Daemon status**, select **Updates**. If the sidebar shows **Update
+   available**, you can select it from any page to open the same full-screen
+   dialog.
+2. Select **Check now**. Compare **Running** with **Newest build** and open
+   **Release notes** to see what changed.
+
+![The Updates dialog shows piqueld 0.2.0 running and 0.3.0 ready to install](../../images/operations/updates.png)
+
+To check from your machine, run `piquelctl`:
 
 ```console
 piquelctl update check
@@ -91,10 +98,10 @@ they are [`GET /api/v1/system/updates`](../reference/api.md) and `POST
 
 Read the release notes first: before 1.0, a minor version such as 0.3.0 may
 need changes to your configuration. Then install it the way you installed
-piqueld, as the panel and `piquelctl` say:
+piqueld, as the dialog and `piquelctl` say:
 
-- With the install script, select **Update** next to the newest build in
-  the **Updates** panel, or run:
+- With the install script, select **Update** next to **Newest build** in
+  the **Updates** dialog and confirm with **Update piqueld**. Or run:
 
   ```console
   piquelctl update apply
@@ -107,11 +114,23 @@ piqueld, as the panel and `piquelctl` say:
   had already updated the database, it first restores the backup the new
   version took before, with `piqueld restore-compatible`, which keeps the
   state it replaces in a `rolled-back-<time>` directory of the data
-  directory, so nothing is lost. The panel's **Last update** row, and
-  `piquelctl`, which waits for it, say how it went, and destinations
+  directory, so nothing is lost.
+
+  Keep the dashboard open. The dialog shows the current step and elapsed
+  time, including while piqueld restarts. You can't close it or use the
+  rest of the dashboard during an update, rollback or restore. If the
+  dashboard detects a run started elsewhere, it opens the dialog too.
+  If the updater hasn't started after two minutes, you can close the
+  dialog and check `journalctl -u piqueld-update` on the host. A database
+  restore keeps piqueld offline while it copies the backup.
+
+  On success the dashboard reloads automatically. On failure the dialog
+  shows what went wrong. Select **Back to updates** to review the available
+  builds or close the dialog to return to the dashboard. **Last update**
+  keeps the result. `piquelctl` waits for the result too. Destinations
   receiving the **Installed updates** or **Failed updates**
-  [notification categories](notifications.md) are told, however the update
-  was started.
+  [notification categories](notifications.md) get the result however you
+  started the update.
 
   The updater downloads the build from its GitHub release. On the host,
   `sudo piqueld update` does the same, and also reads the archive a mirror at
@@ -137,7 +156,7 @@ Before a new version updates the database, the daemon backs up its data; see
 ## Go back to the previous version
 
 With the install script, an update keeps the version it replaced, which the
-**Updates** panel shows as **Previous build**. Go back to it, and restart
+**Updates** dialog shows as **Previous build**. Go back to it, and restart
 piqueld on it, with its **Roll back** button, or:
 
 ```console
@@ -150,11 +169,11 @@ It refuses when the version you run took the newest backup before updating
 the database, which older versions can't read, and `piquelctl` names that
 backup. Then go forward instead with `piqueld update --version`, or restore
 that backup, which goes back to the previous version too; see
-[restore a backup](#restore-a-backup). The panel's **Roll back** button
+[restore a backup](#restore-a-backup). The dialog's **Roll back** button
 offers that restore itself, saying when the backup was taken, before it
 discards every change since. With NixOS's
 managed updates, a rollback from the first update returns to the module's
-package, which the panel shows as **the NixOS module's package** and
+package, which the dialog shows as **the NixOS module's package** and
 `piquelctl update status` as `package`, and it refuses to go back to a build
 older than the package, which would run instead. While the package runs
 instead of the installed build, such as after a flake update, there is no
@@ -165,7 +184,7 @@ back the system: `sudo nixos-rebuild switch --rollback`.
 
 Before a new version updates the database, the daemon backs up its data
 directory, and keeps the newest three such
-[pre-migration backups](backups.md#upgrade). The **Updates** panel and
+[pre-migration backups](backups.md#upgrade). The **Updates** dialog and
 `piquelctl update status` list them, newest first, each with when it was
 taken and the version that took it.
 Restoring one returns the database to that moment, and **discards every
@@ -194,7 +213,10 @@ back to them, run the install script again to go forward.
 
 ## Troubleshooting
 
-- **The last check failed.** The panel and `piquelctl update status` say why,
+- **The dialog is waiting for piqueld to restart.** It keeps checking
+  automatically. If piqueld hasn't answered after two minutes, run
+  `journalctl -u piqueld-update` on the host to see how far the updater got.
+- **The last check failed.** The dialog and `piquelctl update status` say why,
   and `piquelctl update check` exits with an error. piqueld tries again ten
   minutes later, then less often while it keeps failing. piqueld reads the
   channel's feed from GitHub, at
@@ -202,7 +224,7 @@ back to them, run the install script again to go forward.
   to reach `raw.githubusercontent.com` over HTTPS, or point it at a mirror.
 - **The dashboard or `piquelctl` says piqueld updates itself only where the
   install script set it up, or with NixOS's managed updates.** Install the
-  update the way you installed piqueld, as the panel says.
+  update the way you installed piqueld, as the dialog says.
 - **The dashboard or `piquelctl` says this host lacks the units that apply
   updates.** It was installed before piqueld could update itself: run the
   install script again once, which installs them.

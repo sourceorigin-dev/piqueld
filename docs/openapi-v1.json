@@ -15885,6 +15885,11 @@
             "nullable": true,
             "type": "string"
           },
+          "phase": {
+            "description": "The [`UpdateRunPhase`] while the run is in progress; absent before\nthe updater starts or once it finishes.",
+            "nullable": true,
+            "type": "string"
+          },
           "started_at_ms": {
             "description": "When it was requested or started, in Unix milliseconds.",
             "format": "int64",

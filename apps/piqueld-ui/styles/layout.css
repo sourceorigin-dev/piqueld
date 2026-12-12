@@ -144,6 +144,11 @@
         background: var(--bad);
     }
 
+    .dot[data-tone="info"] {
+        background: var(--info);
+        animation: pulse 1.4s ease-in-out infinite;
+    }
+
     .user-row {
         display: flex;
         align-items: center;

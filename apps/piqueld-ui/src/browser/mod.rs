@@ -22,6 +22,7 @@ mod volumes;
 
 use dashboard::{ApplicationsPage, OverviewPage, Sidebar};
 use ui::{Icon, STALE, Tone, confirm, confirm_if};
+use updates::UpdateView;
 
 use crate::overview::{ApplicationRow, EnvironmentRow};
 use crate::state::{
@@ -34,7 +35,7 @@ use leptos::task::spawn_local;
 use leptos_router::components::{A, Outlet, ParentRoute, Route, Router, Routes};
 use leptos_router::hooks::use_params_map;
 use leptos_router::path;
-use piqueld_client::system::ReadinessStatus;
+use piqueld_client::system::{ReadinessStatus, UpdateStatus};
 use piqueld_client::{
     Client, ClientError, EnvironmentDetailView, ListApplicationsOptions, OperationKind,
     SystemStatus,
@@ -110,13 +111,21 @@ struct DashboardSignals {
     /// Why the selected application's detail failed to load; `None` otherwise.
     detail_error: RwSignal<Option<String>>,
     /// The release channel and its newest build, once loaded (see
-    /// `updates::load_updates`).
-    updates: RwSignal<Option<piqueld_client::system::UpdateStatus>>,
+    /// `Self::load_updates`).
+    updates: RwSignal<Option<UpdateStatus>>,
+    /// Whether the full-screen updates dialog is open.
+    updates_open: RwSignal<bool>,
+    /// The updater run `updates::follow_updates` follows, if any.
+    update: RwSignal<UpdateView>,
+    /// Whether an update, rollback or restore is running or about to reload
+    /// the page; see [`UpdateView::active`].
+    updating: Memo<bool>,
 }
 
 impl DashboardSignals {
     /// Creates every signal in its initial loading state.
     fn new() -> Self {
+        let update = RwSignal::new(UpdateView::Idle);
         Self {
             system: RwSignal::new(None),
             applications: RwSignal::new(Vec::new()),
@@ -134,6 +143,9 @@ impl DashboardSignals {
             detail_request: RwSignal::new(0),
             detail_error: RwSignal::new(None),
             updates: RwSignal::new(None),
+            updates_open: RwSignal::new(false),
+            update,
+            updating: Memo::new(move |_| update.with(UpdateView::active)),
         }
     }
 
@@ -144,6 +156,9 @@ impl DashboardSignals {
     /// listing. On failure application data and readiness are kept (marked stale unless
     /// still loading), since the stale notice and connection state say they are old.
     fn start_refresh(self, client: Client, controller: StoredValue<PollController>, manual: bool) {
+        if self.updating.get_untracked() {
+            return;
+        }
         if manual {
             controller.update_value(PollController::request_manual_refresh);
         }
@@ -157,6 +172,11 @@ impl DashboardSignals {
         spawn_local(async move {
             let result = DashboardSnapshot::fetch(&client).await;
             if self.system.try_get_untracked().is_none() {
+                return;
+            }
+            if self.updating.get_untracked() {
+                controller.update_value(PollController::cancel_in_flight);
+                self.refreshing.set(false);
                 return;
             }
             match result {
@@ -313,15 +333,17 @@ impl DashboardSignals {
         )
     }
 
-    /// Alert shown while the last refresh failed, titled by whether the daemon
-    /// was unreachable, and a notice while the shown data is from an earlier
-    /// refresh.
+    /// The refresh error and stale-data notices, hidden during updates.
     fn refresh_notices(self) -> impl IntoView {
         view! {
-            <div class="stack-sm mb-md" hidden={move || self.refresh_error.get().is_none()}>
+            <div
+                class="stack-sm mb-md"
+                hidden={move || self.updating.get() || self.refresh_error.get().is_none()}
+            >
                 {move || {
-                    self.refresh_error
-                        .get()
+                    (!self.updating.get())
+                        .then(|| self.refresh_error.get())
+                        .flatten()
                         .map(|message| {
                             let title = if self.connection.get() == ConnectionState::Unreachable {
                                 "Daemon unreachable"
@@ -335,7 +357,10 @@ impl DashboardSignals {
                         })
                 }}
             </div>
-            <div class="stack-sm mb-md" hidden={move || self.data_state.get() != DataState::Stale}>
+            <div
+                class="stack-sm mb-md"
+                hidden={move || self.updating.get() || self.data_state.get() != DataState::Stale}
+            >
                 {Tone::Warn.notice(STALE)}
             </div>
         }
@@ -486,6 +511,18 @@ fn DashboardLayout() -> impl IntoView {
     });
     on_cleanup(move || visibility_listener.remove());
 
+    let update_client = client.clone();
+    Effect::new(move |was_active: Option<bool>| {
+        let active = signals.updating.get();
+        if active {
+            signals.connection.set(ConnectionState::Updating);
+        } else if was_active == Some(true) {
+            signals.start_refresh(update_client.clone(), controller, true);
+        }
+        active
+    });
+    updates::follow_updates();
+
     signals.start_refresh(client.clone(), controller, true);
     signals.spawn_poll_loop(client, controller);
 
@@ -494,6 +531,7 @@ fn DashboardLayout() -> impl IntoView {
             "Skip to main content"
         </a>
         <Sidebar />
+        <updates::UpdatesDialog />
 
         <main id="dashboard-main" class="dashboard-main" tabindex="-1">
             {signals.refresh_notices()}

@@ -1,4 +1,4 @@
-import { test, expect } from '../fixtures.js';
+import { test, expect, rewrite } from '../fixtures.js';
 
 const pages: [string, string][] = [
   ['Applications', 'Applications'],
@@ -39,4 +39,36 @@ test('daemon status runs the installation checks', async ({ page, account }) => 
   await expect(backups).toContainText('Skipped');
   await expect(backups).toContainText('Next step: Copy the data directory, including secrets.key, off the host');
   await expect(page.locator('.status-row', { hasText: 'Public URL' })).toContainText('Warning');
+});
+
+test('dashboard navigation stays locked through a restart and returns after a failed update', async ({ page, account }) => {
+  void account;
+  const started = Date.now();
+  let failed = false;
+  await rewrite(page, '/api/v1/system/updates', data => {
+    data.run = {
+      action: 'update', started_at_ms: started,
+      ...(failed
+        ? { state: 'failed', message: 'Rolled back to the previous build.' }
+        : { state: 'running', phase: 'restarting' }),
+    };
+  });
+  await page.goto('/dashboard/auth');
+  await page.getByRole('link', { name: 'Open dashboard' }).click();
+  const dialog = page.getByRole('dialog', { name: 'piqueld updates' });
+  await expect(dialog.getByText('Keep this page open.')).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/dashboard\/$/);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  const applications = page.locator('nav a[href="/dashboard/applications"]');
+  await applications.focus();
+  await expect(applications).not.toBeFocused();
+  failed = true;
+  await expect(dialog.getByRole('alert')).toContainText('Rolled back');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await applications.click();
+  await expect(page).toHaveURL(/\/dashboard\/applications$/);
 });

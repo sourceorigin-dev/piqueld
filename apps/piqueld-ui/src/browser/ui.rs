@@ -565,22 +565,30 @@ pub(super) fn loading(message: impl Into<String>) -> AnyView {
 }
 
 /// A loaded resource: `pending` until it loads, then `show` of its value. A
-/// failed refetch keeps showing the last value under its error, marked stale.
+/// failed load shows its error, and a failed refetch keeps showing the last
+/// value under its error, marked stale. While an update restarts the daemon,
+/// a failure shows the last value, or `pending` before there is one.
 pub(super) fn loaded<T: Clone + Send + Sync + 'static>(
     data: LocalResource<Result<T, String>>,
     pending: &'static str,
     show: impl Fn(T) -> AnyView + Send + Sync + 'static,
 ) -> impl Fn() -> AnyView + Send + Sync + 'static {
     let last = StoredValue::new(None::<T>);
+    let updating = use_context::<super::DashboardContext>().map(|context| context.signals.updating);
     move || match data.get() {
         None => loading(pending),
         Some(Ok(value)) => {
             last.set_value(Some(value.clone()));
             show(value)
         }
-        Some(Err(error)) => match last.get_value() {
-            None => Tone::Bad.notice(error),
-            Some(value) => view! {
+        Some(Err(error)) => match (
+            last.get_value(),
+            updating.is_some_and(|updating| updating.get()),
+        ) {
+            (None, true) => loading(pending),
+            (None, false) => Tone::Bad.notice(error),
+            (Some(value), true) => show(value),
+            (Some(value), false) => view! {
                 <div class="stack-sm mb-md">
                     {Tone::Bad.notice(view! {
                             <strong>"Refresh failed"</strong>
@@ -679,9 +687,9 @@ pub(super) fn focus(element: &web_sys::Element) {
     }
 }
 
-/// Native dialogs provide focus containment, Escape handling, and focus
-/// restoration. Opening focuses the first field; a dialog without one keeps
-/// the browser's choice, its Close button, so Enter never confirms by itself.
+/// Native dialogs contain focus and restore it on close. Opening focuses the
+/// first field. Full-screen dialogs and those without fields keep the browser's
+/// choice of focus. Busy dialogs stay open on Escape.
 #[component]
 pub(super) fn Modal(
     /// The dialog's title.
@@ -698,6 +706,9 @@ pub(super) fn Modal(
     /// Whether to show the dialog wider.
     #[prop(optional)]
     wide: bool,
+    /// Whether the dialog fills the viewport.
+    #[prop(optional)]
+    fullscreen: bool,
     /// Makes it an `alertdialog`, described by the element with this ID: a
     /// question that interrupts what the user was doing.
     #[prop(optional)]
@@ -714,7 +725,7 @@ pub(super) fn Modal(
                 if let Err(error) = dialog.show_modal() {
                     leptos::logging::error!("Could not open dialog: {error:?}");
                 }
-                if let Ok(Some(field)) = dialog.query_selector(
+                if !fullscreen && let Ok(Some(field)) = dialog.query_selector(
                     ".modal-body input:not([type=checkbox]), .modal-body select, .modal-body textarea",
                 ) {
                     focus(&field);
@@ -736,6 +747,13 @@ pub(super) fn Modal(
         <dialog
             class="modal"
             class:modal-wide={wide}
+            class:modal-fullscreen={fullscreen}
+            closedby={move || busy.get().then_some("none")}
+            on:keydown={move |event| {
+                if busy.get_untracked() && matches!(KeyName::parse(&event.key()), KeyName::Escape) {
+                    event.prevent_default();
+                }
+            }}
             node_ref={dialog}
             role={alert.map(|_| "alertdialog")}
             aria-labelledby={labelled_by}
