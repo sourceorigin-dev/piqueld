@@ -30,10 +30,6 @@ use std::{
     io::Write,
     process::{Command, Stdio},
 };
-use utoipa::openapi::{
-    path::ParameterIn,
-    schema::{KnownFormat, Type},
-};
 
 /// Client generation settings read from `tools/client-codegen/config.json`.
 #[derive(Deserialize)]
@@ -219,27 +215,22 @@ impl Generator {
                         .into_iter()
                         .flatten()
                         .find(|parameter| {
-                            parameter
-                                .get("in")
-                                .and_then(|location| ParameterIn::deserialize(location).ok())
-                                == Some(ParameterIn::Path)
+                            parameter.get("in").and_then(Value::as_str) == Some("path")
                                 && parameter.get("name").and_then(Value::as_str) == Some(part)
                         })
                         .and_then(|parameter| parameter.get("schema"))
                         .map(|schema| {
                             (
-                                schema.get("type").and_then(|ty| Type::deserialize(ty).ok()),
-                                schema
-                                    .get("format")
-                                    .and_then(|format| KnownFormat::deserialize(format).ok()),
+                                schema.get("type").and_then(Value::as_str),
+                                schema.get("format").and_then(Value::as_str),
                             )
                         });
                     let kind = match format {
-                        Some((Some(Type::String), _)) => {
+                        Some((Some("string"), _)) => {
                             write!(arguments, ", {part} = encode_path({part})")?;
                             "&str"
                         }
-                        Some((Some(Type::Integer), Some(KnownFormat::Int64))) => "i64",
+                        Some((Some("integer"), Some("int64"))) => "i64",
                         _ => bail!("{id}'s path parameter {part} has an unsupported type"),
                     };
                     write!(template, "{{{part}}}")?;
@@ -384,24 +375,20 @@ impl Generator {
                             continue;
                         };
                         schema.remove("nullable");
-                        let ty = schema.get("type").and_then(|ty| Type::deserialize(ty).ok());
-                        if ty == Some(Type::String) {
+                        if schema.get("type").and_then(Value::as_str) == Some("string") {
                             schema.remove("minLength");
                             schema.remove("maxLength");
                             schema.remove("pattern");
                         }
-                        if ty == Some(Type::Integer)
+                        if schema.get("type").and_then(Value::as_str) == Some("integer")
                             && schema
                                 .get("minimum")
                                 .and_then(Value::as_f64)
                                 .is_some_and(|minimum| minimum >= 0.0)
                         {
-                            let format = match schema
-                                .get("format")
-                                .and_then(|format| KnownFormat::deserialize(format).ok())
-                            {
-                                Some(KnownFormat::Int32) => Some("uint32"),
-                                Some(KnownFormat::Int64) => Some("uint64"),
+                            let format = match schema.get("format").and_then(Value::as_str) {
+                                Some("int32") => Some("uint32"),
+                                Some("int64") => Some("uint64"),
                                 _ => None,
                             };
                             if let Some(format) = format {

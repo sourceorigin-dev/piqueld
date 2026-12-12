@@ -7,11 +7,11 @@
 //! Only then does it become the restore's
 //! [`Staging`](super::staging::Staging) directory, which
 //! [`Backups::finish`] moves into place.
-use super::{
-    BackupEntry, Backups, DATABASE, FORMAT, KEPT, MANIFEST, Manifest, RolledBack, SECRET_KEY,
-    copy_file, copy_tree, entries, sync, verify,
-};
 use super::{BackupError, Result};
+use super::{
+    Backups, DATABASE, FORMAT, KEPT, MANIFEST, Manifest, RolledBack, SECRET_KEY, TREES, copy_file,
+    copy_tree, entries, sync, verify,
+};
 use piqueld_config::directories::DirectoryLock;
 use piqueld_store::{DatabaseIdentity, SCHEMA_VERSION};
 use rustix::fs::CWD;
@@ -187,15 +187,15 @@ impl Backups {
             for entry in fs::read_dir(&source).map_err(BackupError::io("read", &source))? {
                 let name = entry.map_err(BackupError::io("read", &source))?.file_name();
                 let (from, to) = (source.join(&name), target.join(&name));
-                match name.to_str().and_then(BackupEntry::parse) {
-                    Some(BackupEntry::Manifest) => {}
-                    Some(BackupEntry::File) => {
+                match name.to_str() {
+                    Some(MANIFEST) => {}
+                    Some(DATABASE | SECRET_KEY) => {
                         copy_file(CWD, &from, &from, &to)?;
                     }
-                    Some(BackupEntry::Tree) => {
+                    Some(tree) if TREES.contains(&tree) => {
                         copy_tree(CWD, &from, &from, &to, None)?;
                     }
-                    None => {
+                    _ => {
                         return Err(
                             Refusal::UnexpectedEntry(name.to_string_lossy().into_owned()).into(),
                         );

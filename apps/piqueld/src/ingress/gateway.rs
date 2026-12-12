@@ -14,7 +14,6 @@ use super::{
     node::{PRIVATE_HTTPS_PORT, Subnet, TailnetOverlap},
     wire::Journaled,
 };
-use bollard::models::RestartPolicyNameEnum;
 use piqueld_config::directories::PrivateFile;
 use piqueld_core::ErrorChain as _;
 use piqueld_core::Phase;
@@ -24,7 +23,6 @@ use piqueld_core::{
     manifest::ValidatedRoute,
     resource::{APPLICATION_LABEL, INGRESS_LABEL, INSTANCE_LABEL, MANAGED_LABEL, label_flag_set},
 };
-use piqueld_docker::Driver;
 use piqueld_store::ingress::RoutingTable;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -277,9 +275,7 @@ impl Ingress {
     async fn ensure_edge_network(&self) -> Result<()> {
         if let Some(network) = self.docker.inspect_network(&self.name).await? {
             self.check_owner(&network["Labels"])?;
-            if Driver::from(network["Driver"].as_str().unwrap_or_default()) != Driver::Bridge
-                || network["Internal"] != false
-            {
+            if network["Driver"] != "bridge" || network["Internal"] != false {
                 return Err(IngressError::EdgeConflict);
             }
         } else {
@@ -386,9 +382,7 @@ impl Ingress {
         {
             return Err(IngressError::IngressNetworkOwnership);
         }
-        if Driver::from(network["Driver"].as_str().unwrap_or_default()) != Driver::Overlay
-            || network["Attachable"] != true
-        {
+        if network["Driver"] != "overlay" || network["Attachable"] != true {
             return Err(IngressError::IngressNetworkKind);
         }
         if self.node().is_some() {
@@ -946,21 +940,11 @@ impl Ingress {
                 return Err(IngressError::ContainerField { field });
             }
         }
-        let host_field = |field: &'static str| {
-            if same(&current["HostConfig"][field], &spec["HostConfig"][field]) {
-                Ok(())
-            } else {
-                Err(IngressError::HostConfiguration { field })
-            }
-        };
-        host_field("Binds")?;
-        let policy = current["HostConfig"]["RestartPolicy"]["Name"]
-            .as_str()
-            .and_then(|name| name.parse::<RestartPolicyNameEnum>().ok());
-        if policy != Some(RestartPolicyNameEnum::UNLESS_STOPPED) {
+        if current["HostConfig"]["RestartPolicy"]["Name"] != "unless-stopped" {
             return Err(IngressError::RestartPolicy);
         }
         for field in [
+            "Binds",
             "ReadonlyRootfs",
             "CapDrop",
             "CapAdd",
@@ -969,7 +953,9 @@ impl Ingress {
             "Tmpfs",
             "NetworkMode",
         ] {
-            host_field(field)?;
+            if !same(&current["HostConfig"][field], &spec["HostConfig"][field]) {
+                return Err(IngressError::HostConfiguration { field });
+            }
         }
         if !same(
             &current["HostConfig"]["PortBindings"],

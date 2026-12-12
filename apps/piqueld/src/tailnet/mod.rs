@@ -64,25 +64,6 @@ struct Tailscaled {
     api: LocalApi,
 }
 
-/// The `tailscale` subcommands piqueld runs.
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum Subcommand {
-    /// `up`: logs in, which may wait indefinitely for interactive approval.
-    Up,
-    /// `serve`: changes what the node serves.
-    Serve,
-}
-
-impl Subcommand {
-    /// The name on the command line.
-    const fn as_str(self) -> &'static str {
-        match self {
-            Self::Up => "up",
-            Self::Serve => "serve",
-        }
-    }
-}
-
 impl Tailscaled {
     /// The dedicated node with state in the daemon's data directory.
     fn dedicated(config: &piqueld_config::DaemonConfig) -> Self {
@@ -189,26 +170,22 @@ impl Tailscaled {
 
     /// Runs `tailscale <args>` to completion and returns stdout. Only
     /// `up` may wait indefinitely for interactive approval.
-    async fn run(&self, subcommand: Subcommand, args: &[&str]) -> Result<Vec<u8>, CommandError> {
+    async fn run(&self, args: &[&str]) -> Result<Vec<u8>, CommandError> {
+        let operation = args.first().copied().unwrap_or_default();
         Self::run_command(
             Command::new("tailscale")
                 .arg(format!("--socket={}", self.api.socket().display()))
-                .arg(subcommand.as_str())
                 .args(args),
-            subcommand,
+            operation,
         )
         .await
     }
 
     /// Runs `command` to completion and returns its standard output; fails with `operation` in the
     /// context if it exits unsuccessfully.
-    async fn run_command(
-        command: &mut Command,
-        subcommand: Subcommand,
-    ) -> Result<Vec<u8>, CommandError> {
-        let operation = subcommand.as_str();
+    async fn run_command(command: &mut Command, operation: &str) -> Result<Vec<u8>, CommandError> {
         let output = Self::output(command, operation);
-        if subcommand == Subcommand::Up {
+        if operation == "up" {
             output.await
         } else {
             tokio::time::timeout(COMMAND_TIMEOUT, output)
