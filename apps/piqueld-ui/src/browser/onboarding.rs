@@ -1,11 +1,12 @@
 //! First-run onboarding wizard: optionally connect Tailscale and DNS
 //! providers, choose the dashboard's canonical address (restarting there when
-//! it changes), and create the first administrator account last.
+//! it changes), create the first administrator account, then suggest what to
+//! do next.
 use super::auth::{brand, navigate, register};
 use super::dns::DnsProviderForm;
 use super::observability::Refresh;
 use super::tailnet;
-use super::ui::{Icon, Modal, Tone, empty, text_field};
+use super::ui::{Icon, Modal, Tone, copy_button, empty, text_field};
 use crate::auth::OnboardingStep;
 use gloo_timers::future::TimeoutFuture;
 use leptos::prelude::*;
@@ -56,6 +57,18 @@ async fn reachable(url: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// What the wizard shows: its steps, the restart after choosing a new
+/// dashboard origin, or what to do next once the account exists.
+#[derive(Clone)]
+enum Phase {
+    /// The four steps, ending with account creation.
+    Steps,
+    /// piqueld restarting at the chosen origin.
+    Restarting(Restarting),
+    /// The account exists; suggests what to do next.
+    Finished,
+}
+
 /// Active restart transition after choosing a new dashboard origin.
 #[derive(Clone)]
 struct Restarting {
@@ -78,8 +91,8 @@ struct Wizard {
     busy: RwSignal<bool>,
     /// Current step error notice; empty when none.
     error: RwSignal<String>,
-    /// Restart transition when switching to a new dashboard origin.
-    restarting: RwSignal<Option<Restarting>>,
+    /// Whether the wizard shows its steps, a restart, or what to do next.
+    phase: RwSignal<Phase>,
 }
 
 impl Wizard {
@@ -120,7 +133,7 @@ impl Wizard {
     fn begin_restart(self, old_origin: String, url: String, onboarding_url: &str) {
         let redirect_url = OnboardingStep::account_redirect_url(onboarding_url);
         let slow = RwSignal::new(false);
-        self.restarting.set(Some(Restarting {
+        self.phase.set(Phase::Restarting(Restarting {
             url: url.clone(),
             redirect_url: redirect_url.clone(),
             slow,
@@ -174,12 +187,14 @@ pub(super) fn Onboarding(
         step: RwSignal::new(initial_step),
         busy: RwSignal::new(false),
         error: RwSignal::new(String::new()),
-        restarting: RwSignal::new(None),
+        phase: RwSignal::new(Phase::Steps),
     };
     let poll = Refresh::every(TAILNET_POLL);
     Effect::new(move |_| {
         poll.track();
-        let should_poll = wizard.restarting.with_untracked(Option::is_none)
+        let should_poll = wizard
+            .phase
+            .with_untracked(|phase| matches!(phase, Phase::Steps))
             && !wizard.busy.get_untracked()
             && wizard.status.with_untracked(|status| {
                 status.tailnet.enabled
@@ -198,9 +213,10 @@ pub(super) fn Onboarding(
         <main class="auth-page">
             <section class="card auth-card onboarding-card">
                 {brand()}
-                {move || match wizard.restarting.get() {
-                    Some(state) => view! { <RestartingView state={state} /> }.into_any(),
-                    None => view! {
+                {move || match wizard.phase.get() {
+                    Phase::Restarting(state) => view! { <RestartingView state={state} /> }.into_any(),
+                    Phase::Finished => view! { <NextSteps wizard={wizard} /> }.into_any(),
+                    Phase::Steps => view! {
                         <Stepper wizard={wizard} />
                         {move || {
                             let error = wizard.error.get();
@@ -979,7 +995,7 @@ fn AccountStep(
         };
         wizard.run(async move {
             register(input).await.map_err(|error| error.to_string())?;
-            navigate("/dashboard/");
+            wizard.phase.try_set(Phase::Finished);
             Ok(())
         });
     };
@@ -1020,6 +1036,89 @@ fn AccountStep(
                     {Icon::Key.view()}
                     "Create account with a passkey"
                 </button>
+            </div>
+        </div>
+    }
+}
+
+/// What to do once the first account exists: sign `piquelctl` in, connect an
+/// AI agent, deploy a first application, or open the dashboard.
+#[component]
+fn NextSteps(
+    /// Shared onboarding state.
+    wizard: Wizard,
+) -> impl IntoView {
+    let login = wizard.status.with_untracked(|status| {
+        format!(
+            "PIQUELD_URL={} piquelctl login",
+            status.addresses.public_url
+        )
+    });
+    view! {
+        <h2 tabindex="-1">"You're all set"</h2>
+        <p class="hint" role="status">
+            "Your account is ready and signed in. Here is what you can do next, now or later."
+        </p>
+        <ul class="onboarding-next">
+            <li>
+                <span class="onboarding-next-icon" aria-hidden="true">
+                    {Icon::Key.view()}
+                </span>
+                <div class="stack-sm">
+                    <h3>"Sign in from your terminal"</h3>
+                    <p class="hint">
+                        "piquelctl comes with piqueld on this server. On another machine, install it from a "
+                        <a
+                            href="https://github.com/sourceorigin-dev/piqueld/releases"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
+                            "GitHub release"
+                        </a>
+                        " first. Then run:"
+                    </p>
+                    <pre class="secret-box">{login.clone()}</pre>
+                    <div class="btn-group">{copy_button("Copy command", login)}</div>
+                </div>
+            </li>
+            <li>
+                <span class="onboarding-next-icon" aria-hidden="true">
+                    {Icon::Agents.view()}
+                </span>
+                <div class="stack-sm">
+                    <h3>"Connect an AI agent"</h3>
+                    <p class="hint">
+                        "Let Claude, ChatGPT, Codex or another MCP client work with piqueld. You choose what it may do."
+                    </p>
+                    <div class="btn-group">
+                        <a class="btn btn-sm" href="/dashboard/agents/new" rel="external">
+                            "Connect an agent"
+                        </a>
+                    </div>
+                </div>
+            </li>
+            <li>
+                <span class="onboarding-next-icon" aria-hidden="true">
+                    {Icon::Rocket.view()}
+                </span>
+                <div class="stack-sm">
+                    <h3>"Deploy your first application"</h3>
+                    <p class="hint">
+                        "Describe it in a manifest and apply it with piquelctl, or connect GitHub to deploy on every push."
+                    </p>
+                    <div class="btn-group">
+                        <a class="btn btn-sm" href="/dashboard/applications" rel="external">
+                            "Open applications"
+                        </a>
+                    </div>
+                </div>
+            </li>
+        </ul>
+        <div class="onboarding-actions">
+            <div class="onboarding-actions-end">
+                <a class="btn btn-primary" href="/dashboard/" rel="external">
+                    "Go to the dashboard"
+                </a>
             </div>
         </div>
     }

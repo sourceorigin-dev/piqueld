@@ -437,6 +437,44 @@
         margin: 0;
     }
 
+    .onboarding-next {
+        display: grid;
+        gap: 10px;
+        margin: 16px 0 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .onboarding-next > li {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 12px;
+        padding: 14px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-sm);
+        background: var(--surface-muted);
+    }
+
+    .onboarding-next-icon {
+        display: inline-grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--line-strong);
+        color: var(--accent);
+    }
+
+    .onboarding-next h3 {
+        margin: 0;
+        font-size: 14px;
+    }
+
+    .onboarding-next .hint,
+    .onboarding-next .secret-box {
+        margin: 0;
+    }
+
     .onboarding-actions {
         display: flex;
         align-items: center;

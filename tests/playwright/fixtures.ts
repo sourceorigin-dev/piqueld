@@ -183,8 +183,17 @@ export async function fillRegistration(page: Page, link: string, username: strin
 /** Creates the account of the filled-in form, with a passkey, and returns it once signed in. */
 export async function submitRegistration(page: Page): Promise<User> {
   await page.getByRole('button', { name: 'Create account with a passkey', exact: true }).click();
+  return finishRegistration(page);
+}
+/** Opens the dashboard once an account is created: onboarding first shows what
+ * to do next, an invitation opens it directly. Returns the signed-in account. */
+export async function finishRegistration(page: Page): Promise<User> {
+  const next = page.getByRole('link', { name: 'Go to the dashboard', exact: true });
+  const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
+  await expect(next.or(signOut)).toBeVisible();
+  if (await next.isVisible()) await next.click();
   await expect(page).toHaveURL(/\/dashboard\/$/);
-  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
+  await expect(signOut).toBeVisible();
   return me(page);
 }
 export async function register(page: Page, link: string, username: string): Promise<User> {

@@ -52,6 +52,13 @@ test('onboarding starts a scoped setup session, survives reload, walks every ste
 
   await page.getByLabel('Username', { exact: true }).fill('alice');
   await page.getByRole('button', { name: 'Create account with a passkey', exact: true }).click();
+
+  // Once the account exists, onboarding suggests what to do next.
+  await expect(page.getByRole('heading', { name: "You're all set", exact: true })).toBeVisible();
+  await expect(page.getByText(`PIQUELD_URL=${daemon.origin} piquelctl login`, { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Connect an agent', exact: true })).toHaveAttribute('href', '/dashboard/agents/new');
+  await expect(page.getByRole('link', { name: 'Open applications', exact: true })).toHaveAttribute('href', '/dashboard/applications');
+  await page.getByRole('link', { name: 'Go to the dashboard', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard\/$/);
   await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
   expect((await page.request.get(`${daemon.origin}/api/v1/setup`)).status()).toBe(401);
