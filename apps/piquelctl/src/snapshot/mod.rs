@@ -364,7 +364,7 @@ impl Worktree {
             "read the object format",
         )
         .await?;
-        if ObjectFormat::from(format.as_str()) != ObjectFormat::Sha1 {
+        if format != "sha1" {
             return Err(CliError::new(
                 ErrorKind::Input,
                 format!("--local supports SHA-1 repositories only, not {format}"),
@@ -653,28 +653,6 @@ impl Snapshot<'_> {
     /// Where Git writes the snapshot's new objects.
     fn objects(&self) -> PathBuf {
         self.directory.path().join("objects")
-    }
-}
-
-/// A repository's object format, as `git rev-parse --show-object-format`
-/// prints it.
-#[derive(Eq, PartialEq)]
-enum ObjectFormat {
-    /// `sha1`.
-    Sha1,
-    /// `sha256`.
-    Sha256,
-    /// A format a later Git added.
-    Unknown,
-}
-
-impl From<&str> for ObjectFormat {
-    fn from(format: &str) -> Self {
-        match format {
-            "sha1" => Self::Sha1,
-            "sha256" => Self::Sha256,
-            _ => Self::Unknown,
-        }
     }
 }
 

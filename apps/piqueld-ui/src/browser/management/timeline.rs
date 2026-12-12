@@ -16,7 +16,6 @@ use super::super::{Alive, ClientErrorExt, document_hidden, format::now_ms, opera
 use super::editor;
 use crate::events::EventFacts;
 use crate::log_output::LogLine;
-use crate::terminal::KeyName;
 use crate::timeline::{Lanes, Row, RowId, TabTitle, TaskLook, Waterfall, percent};
 use gloo_timers::callback::Interval;
 use gloo_timers::future::TimeoutFuture;
@@ -693,12 +692,7 @@ fn StepRow(
                 }
             }}
             on:keydown={move |event| {
-                if let Some(pick) = pick
-                    && matches!(
-                        KeyName::parse(&event.key()),
-                        KeyName::Enter | KeyName::Character(' ')
-                    )
-                {
+                if let Some(pick) = pick && matches!(event.key().as_str(), "Enter" | " ") {
                     event.prevent_default();
                     pick.run(());
                 }

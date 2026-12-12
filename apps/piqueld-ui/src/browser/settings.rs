@@ -9,7 +9,6 @@ use super::ui::{
 };
 use super::{ClientErrorExt, UserError, access::can, live_row};
 use crate::application::{Tab, named_tab};
-use crate::terminal::KeyName;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::hooks::use_query_map;
@@ -469,7 +468,7 @@ impl Field {
         let draft = self.draft.get_untracked();
         Ok(
             match self.setting.with_untracked(|setting| setting.kind.clone()) {
-                SettingKind::Boolean => Value::Bool(draft.parse() == Ok(true)),
+                SettingKind::Boolean => Value::Bool(draft == "true"),
                 SettingKind::Choice { .. } => Value::String(draft),
                 SettingKind::Integer { nullable: true, .. } if draft.trim().is_empty() => {
                     Value::Null
@@ -759,7 +758,7 @@ impl Field {
     fn switch(self) -> impl IntoView {
         view! {
             <span class="setting-aside">
-                {move || if self.draft.with(|draft| draft.parse() == Ok(true)) { "On" } else { "Off" }}
+                {move || if self.draft.with(|draft| draft == "true") { "On" } else { "Off" }}
             </span>
             <input
                 type="checkbox"
@@ -767,7 +766,7 @@ impl Field {
                 class="switch"
                 id={self.id("field")}
                 aria-describedby={self.described()}
-                prop:checked={move || self.draft.with(|draft| draft.parse() == Ok(true))}
+                prop:checked={move || self.draft.with(|draft| draft == "true")}
                 on:click={move |click| {
                     if self.saving.get_untracked() {
                         click.prevent_default();
@@ -854,14 +853,13 @@ impl Field {
                         self.refused.set(None);
                         self.done.set(None);
                     }}
-                    on:keydown={move |event| {
-                        let key = KeyName::parse(&event.key());
-                        if matches!(key, KeyName::Enter) {
+                    on:keydown={move |event| match event.key().as_str() {
+                        "Enter" => {
                             event.prevent_default();
                             self.save();
-                        } else if matches!(key, KeyName::Escape) {
-                            self.revert();
                         }
+                        "Escape" => self.revert(),
+                        _ => {}
                     }}
                 />
             </span>

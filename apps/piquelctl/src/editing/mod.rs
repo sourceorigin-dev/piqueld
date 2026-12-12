@@ -6,7 +6,10 @@ use crate::{
     output::{Console, reports::SavedDeploymentReport},
     support::retry_transport,
 };
-use clap::{Args, builder::TypedValueParser};
+use clap::{
+    Args,
+    builder::{PossibleValuesParser, TypedValueParser},
+};
 use piqueld_client::{
     ApplicationView, ApplyApplicationRequest, ApplyOptions, Client, SavedApplication, Template,
     Typed, Visibility,
@@ -82,29 +85,7 @@ pub(crate) fn visibility() -> impl TypedValueParser<Value = Visibility> {
 
 /// Parses `on` or `off`, listing both in help and completions.
 pub(crate) fn on_off() -> impl TypedValueParser<Value = bool> {
-    /// A switch's two positions.
-    #[derive(Clone, Copy, PartialEq)]
-    enum Switch {
-        /// `on`.
-        On,
-        /// `off`.
-        Off,
-    }
-
-    impl Switch {
-        /// Both positions, `on` first.
-        const ALL: [Self; 2] = [Self::On, Self::Off];
-
-        /// The value that selects it.
-        const fn as_str(self) -> &'static str {
-            match self {
-                Self::On => "on",
-                Self::Off => "off",
-            }
-        }
-    }
-
-    one_of!(Switch::ALL).map(|switch| switch == Switch::On)
+    PossibleValuesParser::new(["on", "off"]).map(|value| value == "on")
 }
 
 /// Parses a `KEY=VALUE` flag such as `--build-arg` at its first `=`, so values

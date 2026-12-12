@@ -5,40 +5,9 @@
 use crate::form;
 use piqueld_client::{
     Build, FileMode, FileSource, GitRepository, HealthCheck, ManifestRepository, Mount, REPLICAS,
-    ResourceLimits, Rollout, RolloutOrder, Service, ServiceFile, ServiceSecurity, Source,
-    SourceRepository, Template, Typed,
+    ResourceLimits, Rollout, Service, ServiceFile, ServiceSecurity, Source, SourceRepository,
+    Template, Typed,
 };
-
-/// The rollout order field's value: `derived`, which leaves the order to
-/// the service's mounts, or an order or a `${{ }}` reference to one.
-#[derive(Clone, Debug, PartialEq)]
-enum RolloutChoice {
-    /// `derived`: no order, so the mounts decide it.
-    Derived,
-    /// `stop-first`, `start-first` or a reference.
-    Order(Typed<RolloutOrder>),
-}
-
-impl std::str::FromStr for RolloutChoice {
-    type Err = &'static str;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        if value == "derived" {
-            Ok(Self::Derived)
-        } else {
-            value.parse().map(Self::Order)
-        }
-    }
-}
-
-impl std::fmt::Display for RolloutChoice {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Derived => formatter.write_str("derived"),
-            Self::Order(order) => order.fmt(formatter),
-        }
-    }
-}
 
 /// Independently saved service settings.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -392,9 +361,8 @@ impl From<&Service> for ServiceForm {
             rollout_order: service
                 .rollout
                 .order
-                .clone()
-                .map_or(RolloutChoice::Derived, RolloutChoice::Order)
-                .to_string(),
+                .as_ref()
+                .map_or_else(|| "derived".into(), ToString::to_string),
             monitor: optional_text(service.rollout.monitor_seconds.as_ref()),
             receives_telemetry: service.receives_telemetry,
             security: SecurityForm::from(service.security),
@@ -580,9 +548,9 @@ impl ServiceForm {
     /// Parses the selected rollout order and the optional monitor window.
     fn rollout(&self) -> Result<Rollout, String> {
         Ok(Rollout {
-            order: match self.rollout_order.parse()? {
-                RolloutChoice::Derived => None,
-                RolloutChoice::Order(order) => Some(order),
+            order: match self.rollout_order.as_str() {
+                "derived" => None,
+                order => Some(order.parse()?),
             },
             monitor_seconds: optional(
                 &self.monitor,
@@ -709,6 +677,7 @@ impl ServiceForm {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use piqueld_client::RolloutOrder;
     fn service() -> Service {
         Service {
             secrets: Vec::new(),

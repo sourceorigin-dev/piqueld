@@ -3,7 +3,6 @@ use super::BestEffort;
 use super::format::{relative, timestamp};
 use crate::application::{Tab, slug};
 use crate::state::ApplicationHealth;
-use crate::terminal::KeyName;
 use leptos::prelude::*;
 use leptos::wasm_bindgen::JsCast;
 use piqueld_client::{BuildState, OperationState, RouteName, TelemetryDestinationStatus};
@@ -750,7 +749,7 @@ pub(super) fn Modal(
             class:modal-fullscreen={fullscreen}
             closedby={move || busy.get().then_some("none")}
             on:keydown={move |event| {
-                if busy.get_untracked() && matches!(KeyName::parse(&event.key()), KeyName::Escape) {
+                if busy.get_untracked() && event.key() == "Escape" {
                     event.prevent_default();
                 }
             }}
@@ -1079,11 +1078,13 @@ impl TabSet {
                 role="tablist"
                 aria-label={self.label}
                 on:keydown={move |event: web_sys::KeyboardEvent| {
-                    let key = KeyName::parse(&event.key());
-                    if matches!(key, KeyName::ArrowRight | KeyName::ArrowLeft) {
-                        event.prevent_default();
-                        step(matches!(key, KeyName::ArrowRight));
-                    }
+                    let forward = match event.key().as_str() {
+                        "ArrowRight" => true,
+                        "ArrowLeft" => false,
+                        _ => return,
+                    };
+                    event.prevent_default();
+                    step(forward);
                 }}
             >
                 {options

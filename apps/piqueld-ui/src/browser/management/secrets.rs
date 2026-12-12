@@ -882,25 +882,6 @@ pub(super) fn EnvironmentSecrets() -> impl IntoView {
     }
 }
 
-/// A value of a generated secret's Generates select.
-#[derive(Clone, Copy)]
-enum Generates {
-    /// `random`: random bytes.
-    Random,
-    /// `rsa`: an RSA key.
-    Rsa,
-}
-
-impl Generates {
-    /// The generator `value` names; [`Self::Random`] for any other.
-    fn parse(value: &str) -> Self {
-        match value {
-            "rsa" => Self::Rsa,
-            _ => Self::Random,
-        }
-    }
-}
-
 /// Editor for the secrets piqueld generates, `spec.secrets`. Saving replaces
 /// every declaration; values already generated are kept.
 #[component]
@@ -965,10 +946,7 @@ fn GeneratedSecretSettings() -> impl IntoView {
                                             }
                                         }}
                                         on:change={move |event| {
-                                            let rsa = matches!(
-                                                Generates::parse(&event_target_value(&event)),
-                                                Generates::Rsa
-                                            );
+                                            let rsa = event_target_value(&event) == "rsa";
                                             secrets.edit(index, |s| s.set_kind(rsa));
                                         }}
                                     >

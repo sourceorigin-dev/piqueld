@@ -195,28 +195,6 @@ pub(super) fn RepositorySettings() -> impl IntoView {
     }
 }
 
-/// A value of the Deploy on push select.
-#[derive(Clone, Copy)]
-enum SyncChoice {
-    /// `off`: deploy only when asked.
-    Off,
-    /// `poll`: check the branches on an interval.
-    Poll,
-    /// `webhook`: deploy when the GitHub App reports a push.
-    Webhook,
-}
-
-impl SyncChoice {
-    /// The choice `value` names; [`Self::Off`] for any other.
-    fn parse(value: &str) -> Self {
-        match value {
-            "poll" => Self::Poll,
-            "webhook" => Self::Webhook,
-            _ => Self::Off,
-        }
-    }
-}
-
 /// How pushes deploy, and the poll interval when polling.
 fn sync_fields(form: RwSignal<RepositoryDraft>) -> impl IntoView {
     let polling = move || form.with(|v| matches!(v.manifest.sync, RepositorySync::Poll { .. }));
@@ -234,8 +212,8 @@ fn sync_fields(form: RwSignal<RepositoryDraft>) -> impl IntoView {
                 on:change={move |event| {
                     let mode = event_target_value(&event);
                     form.update(|v| {
-                        v.manifest.sync = match SyncChoice::parse(&mode) {
-                            SyncChoice::Poll => {
+                        v.manifest.sync = match mode.as_str() {
+                            "poll" => {
                                 RepositorySync::Poll {
                                     interval_seconds: v
                                         .interval
@@ -244,8 +222,8 @@ fn sync_fields(form: RwSignal<RepositoryDraft>) -> impl IntoView {
                                         .unwrap_or(RepositorySync::DEFAULT_INTERVAL),
                                 }
                             }
-                            SyncChoice::Webhook => RepositorySync::Webhook,
-                            SyncChoice::Off => RepositorySync::Off,
+                            "webhook" => RepositorySync::Webhook,
+                            _ => RepositorySync::Off,
                         };
                     });
                 }}
