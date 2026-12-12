@@ -111,7 +111,7 @@ struct DashboardSignals {
     /// Why the selected application's detail failed to load; `None` otherwise.
     detail_error: RwSignal<Option<String>>,
     /// The release channel and its newest build, once loaded (see
-    /// `updates::load_updates`).
+    /// `Self::load_updates`).
     updates: RwSignal<Option<UpdateStatus>>,
     /// Whether the full-screen updates dialog is open.
     updates_open: RwSignal<bool>,

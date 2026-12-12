@@ -687,9 +687,9 @@ pub(super) fn focus(element: &web_sys::Element) {
     }
 }
 
-/// Native dialogs provide focus containment, Escape handling, and focus
-/// restoration. Opening focuses the first field; a dialog without one keeps
-/// the browser's choice, its Close button, so Enter never confirms by itself.
+/// Native dialogs contain focus and restore it on close. Opening focuses the
+/// first field. Full-screen dialogs and those without fields keep the browser's
+/// choice of focus. Busy dialogs stay open on Escape.
 #[component]
 pub(super) fn Modal(
     /// The dialog's title.
@@ -750,7 +750,7 @@ pub(super) fn Modal(
             class:modal-fullscreen={fullscreen}
             closedby={move || busy.get().then_some("none")}
             on:keydown={move |event| {
-                if busy.get_untracked() && event.key() == "Escape" {
+                if busy.get_untracked() && matches!(KeyName::parse(&event.key()), KeyName::Escape) {
                     event.prevent_default();
                 }
             }}

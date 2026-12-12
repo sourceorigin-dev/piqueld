@@ -17,42 +17,6 @@ use piqueld_client::version::Channel;
 use piqueld_client::{Client, ClientError};
 use std::cmp::Ordering;
 
-/// Reads update status on dashboard refresh and when opening the dialog.
-/// Returns the reason the dialog could not load its first status.
-fn load_updates(signals: DashboardSignals) -> ReadSignal<Option<String>> {
-    let system = can(Permission::Global(GlobalPermission::SystemRead));
-    let (error, set_error) = signal(None);
-    Effect::new(move |_| {
-        signals.system.track();
-        let opened = signals.updates_open.get();
-        if !system.get() {
-            set_error.set(Some(
-                "Reading update status requires system:read permission.".to_owned(),
-            ));
-            return;
-        }
-        if signals.updating.get_untracked() {
-            return;
-        }
-        let current = Alive::new();
-        spawn_local(async move {
-            let result = Client::browser().update_status().await;
-            if !current.get() || signals.updating.get_untracked() {
-                return;
-            }
-            match result {
-                Ok(status) => {
-                    set_error.set(None);
-                    signals.store_updates(Some(status));
-                }
-                Err(failure) if opened => set_error.set(Some(failure.user_message())),
-                Err(_) => {}
-            }
-        });
-    });
-    error
-}
-
 /// Sidebar shortcut to the updates dialog, shown while the daemon's channel has a
 /// newer build and no update is already running.
 #[component]
@@ -230,6 +194,42 @@ struct Shown {
 }
 
 impl DashboardSignals {
+    /// Reads update status on dashboard refresh and when opening the dialog.
+    /// Returns the reason the dialog could not load its first status.
+    fn load_updates(self) -> ReadSignal<Option<String>> {
+        let system = can(Permission::Global(GlobalPermission::SystemRead));
+        let (error, set_error) = signal(None);
+        Effect::new(move |_| {
+            self.system.track();
+            let opened = self.updates_open.get();
+            if !system.get() {
+                set_error.set(Some(
+                    "Reading update status requires system:read permission.".to_owned(),
+                ));
+                return;
+            }
+            if self.updating.get_untracked() {
+                return;
+            }
+            let current = Alive::new();
+            spawn_local(async move {
+                let result = Client::browser().update_status().await;
+                if !current.get() || self.updating.get_untracked() {
+                    return;
+                }
+                match result {
+                    Ok(status) => {
+                        set_error.set(None);
+                        self.store_updates(Some(status));
+                    }
+                    Err(failure) if opened => set_error.set(Some(failure.user_message())),
+                    Err(_) => {}
+                }
+            });
+        });
+        error
+    }
+
     /// Stores `status` as the update status, notifying its readers only when
     /// it changed.
     fn store_updates(self, status: Option<UpdateStatus>) {
@@ -326,11 +326,13 @@ impl DashboardSignals {
 pub(super) fn follow_updates() {
     let signals = dashboard_context().signals;
     let alive = Alive::new();
-    Effect::new(move |_| {
-        let Some(run) = signals
+    let running = Memo::new(move |_| {
+        signals
             .updates
             .with(|status| status.as_ref().and_then(UpdateStatus::running).cloned())
-        else {
+    });
+    Effect::new(move |_| {
+        let Some(run) = running.get() else {
             return;
         };
         if signals.updating.get_untracked() {
@@ -354,7 +356,7 @@ pub(super) fn UpdatesDialog() -> impl IntoView {
     let signals = dashboard_context().signals;
     let panel = Panel {
         updates: signals.updates,
-        read_error: load_updates(signals),
+        read_error: signals.load_updates(),
         pending: RwSignal::new(None),
         error: RwSignal::new(None),
     };
