@@ -856,6 +856,13 @@ pub(super) fn SystemPage() -> impl IntoView {
     let opened = dashboard_context().signals.updates_open;
     let hash = use_location().hash;
     Effect::new(move |_| {
+        #[cfg_attr(
+            dylint_lib = "standard_lints",
+            expect(
+                string_literal_logic,
+                reason = "Leptos exposes the URL fragment in update notification links as a string signal"
+            )
+        )]
         if hash.get() == "#updates" {
             opened.set(true);
         }

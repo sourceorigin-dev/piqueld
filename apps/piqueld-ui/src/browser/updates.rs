@@ -14,6 +14,7 @@ use piqueld_client::system::{
 };
 use piqueld_client::version::Channel;
 use piqueld_client::{Client, ClientError};
+use std::cmp::Ordering;
 
 /// Loads the update status into the dashboard's shared signal after each
 /// refresh the caller may read it in, so a run started elsewhere pauses
@@ -413,20 +414,23 @@ fn in_progress(shown: Memo<Option<Shown>>) -> AnyView {
                         .unwrap_or_default()
                 })
             };
-            let state = move || {
-                shown.with(
-                    |shown| match shown.as_ref().map(|shown| index.cmp(&shown.index)) {
-                        Some(std::cmp::Ordering::Less) => "done",
-                        Some(std::cmp::Ordering::Equal) => "active",
-                        Some(std::cmp::Ordering::Greater) | None => "pending",
-                    },
-                )
+            let position = move || {
+                shown.with(|shown| {
+                    shown
+                        .as_ref()
+                        .map_or(Ordering::Greater, |shown| index.cmp(&shown.index))
+                })
+            };
+            let state = move || match position() {
+                Ordering::Less => "done",
+                Ordering::Equal => "active",
+                Ordering::Greater => "pending",
             };
             view! {
                 <li
                     class="update-step"
                     data-state={state}
-                    aria-current={move || (state() == "active").then_some("step")}
+                    aria-current={move || position().is_eq().then_some("step")}
                 >
                     <span class="update-step-bar" aria-hidden="true"></span>
                     <span>{label}</span>
