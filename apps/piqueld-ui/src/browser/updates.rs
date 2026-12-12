@@ -16,26 +16,40 @@ use piqueld_client::version::Channel;
 use piqueld_client::{Client, ClientError};
 use std::cmp::Ordering;
 
-/// Loads the update status into the dashboard's shared signal after each
-/// refresh the caller may read it in, so a run started elsewhere pauses
-/// polling too; the panel replaces it after each check.
-pub(super) fn load_updates() {
-    let signals = dashboard_context().signals;
+/// Reads update status on dashboard refresh and when opening the dialog.
+/// Returns the reason the dialog could not load its first status.
+fn load_updates(signals: DashboardSignals) -> ReadSignal<Option<String>> {
     let system = can(Permission::Global(GlobalPermission::SystemRead));
+    let (error, set_error) = signal(None);
     Effect::new(move |_| {
         signals.system.track();
-        if !system.get() || signals.updating.get_untracked() {
+        let opened = signals.updates_open.get();
+        if !system.get() {
+            set_error.set(Some(
+                "Reading update status requires system:read permission.".to_owned(),
+            ));
             return;
         }
+        if signals.updating.get_untracked() {
+            return;
+        }
+        let current = Alive::new();
         spawn_local(async move {
-            let Ok(status) = Client::browser().update_status().await else {
+            let result = Client::browser().update_status().await;
+            if !current.get() || signals.updating.get_untracked() {
                 return;
-            };
-            if signals.updating.try_get_untracked() == Some(false) {
-                signals.store_updates(Some(status));
+            }
+            match result {
+                Ok(status) => {
+                    set_error.set(None);
+                    signals.store_updates(Some(status));
+                }
+                Err(failure) if opened => set_error.set(Some(failure.user_message())),
+                Err(_) => {}
             }
         });
     });
+    error
 }
 
 /// Sidebar shortcut to the updates dialog, shown while the daemon's channel has a
@@ -319,6 +333,7 @@ pub(super) fn UpdatesDialog() -> impl IntoView {
     let signals = dashboard_context().signals;
     let panel = Panel {
         updates: signals.updates,
+        read_error: load_updates(signals),
         pending: RwSignal::new(None),
         error: RwSignal::new(None),
     };
@@ -577,6 +592,8 @@ type StatusRequest = std::pin::Pin<Box<dyn Future<Output = Result<UpdateStatus, 
 struct Panel {
     /// The dashboard's update status, which every view of it shares.
     updates: RwSignal<Option<UpdateStatus>>,
+    /// Why the first status read failed, until a status arrives.
+    read_error: ReadSignal<Option<String>>,
     /// The action waiting for the daemon, shown as the dialog's headline.
     pending: RwSignal<Option<&'static str>>,
     /// Why the last request failed.
@@ -777,7 +794,10 @@ impl Panel {
                 </div>
                 {move || self.error.get().map(|message| Tone::Bad.notice(message))}
                 {move || self.updates.get().map_or_else(
-                    || view! { <p role="status">"Waiting for update status…"</p> }.into_any(),
+                    || self.read_error.get().map_or_else(
+                        || view! { <p role="status">"Waiting for update status…"</p> }.into_any(),
+                        |message| Tone::Bad.notice(message),
+                    ),
                     |status| self.controls(&status, operate.get(), manage.get()).rows(&status),
                 )}
             </section>
