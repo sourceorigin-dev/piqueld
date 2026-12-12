@@ -364,7 +364,7 @@ fn reload_button(label: &'static str) -> impl IntoView {
 /// `shown`.
 fn in_progress_banner(shown: Memo<Option<Shown>>) -> AnyView {
     let text = move |read: fn(&Shown) -> String| {
-        move || shown.with(|shown| shown.as_ref().map(read).unwrap_or_default())
+        move || shown.with(|shown| shown.as_ref().map_or_default(read))
     };
     let steps = (0..STEPS)
         .map(|index| {
