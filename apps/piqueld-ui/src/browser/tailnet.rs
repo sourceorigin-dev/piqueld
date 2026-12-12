@@ -295,7 +295,11 @@ impl Card {
                     </code>
                     "."
                 </p>
-                {move || self.outcome.message.get().map(|(tone, message)| tone.notice(message))}
+                {move || {
+                    self.outcome.message.get()
+                        .filter(|_| self.missing.get().is_none())
+                        .map(|(tone, message)| tone.notice(message))
+                }}
                 <div class="form-actions">
                     <button
                         type="button"
