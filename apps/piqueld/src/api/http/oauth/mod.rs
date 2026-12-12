@@ -5,8 +5,8 @@
 //! through, the [`Issuer`]: the website's own, or the public MCP hostname's,
 //! whose socket serves the endpoint, these documents and the authorization
 //! server's endpoints alone. The authorization endpoint sends the browser to
-//! the dashboard's consent page, whose API is [`consent`]; the token
-//! endpoint is in [`endpoints`].
+//! the dashboard's consent page, whose API is [`consent`]; the token and
+//! registration endpoints are in [`endpoints`].
 mod consent;
 mod endpoints;
 
@@ -18,7 +18,7 @@ use axum::{
     http::{HeaderValue, StatusCode, header, request::Parts},
     middleware::Next,
     response::Response,
-    routing::{MethodFilter, get, on_service},
+    routing::{MethodFilter, get, on_service, post},
 };
 use piqueld_core::ApiErrorCode;
 use piqueld_core::manifest::Hostname;
@@ -38,6 +38,8 @@ const AUTHORIZATION_SERVER_PATH: &str = "/.well-known/oauth-authorization-server
 const AUTHORIZE_PATH: &str = "/oauth/authorize";
 /// The token endpoint.
 const TOKEN_PATH: &str = "/oauth/token";
+/// The dynamic client registration endpoint (RFC 7591).
+const REGISTER_PATH: &str = "/oauth/register";
 /// The dashboard's consent page, on the website's origin.
 const CONSENT_PATH: &str = "/dashboard/oauth/authorize";
 
@@ -50,13 +52,14 @@ const MCP_HOST_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(1);
 
 /// Every route the public MCP hostname serves, by method and path. The
 /// daemon's MCP socket has no other route.
-const MCP_HOST_ROUTES: [(MethodFilter, &str); 6] = [
+const MCP_HOST_ROUTES: [(MethodFilter, &str); 7] = [
     (MethodFilter::POST, MCP_PATH),
     (MethodFilter::GET, PROTECTED_RESOURCE_PATH),
     (MethodFilter::GET, PROTECTED_RESOURCE_MCP_PATH),
     (MethodFilter::GET, AUTHORIZATION_SERVER_PATH),
     (MethodFilter::GET, AUTHORIZE_PATH),
     (MethodFilter::POST, TOKEN_PATH),
+    (MethodFilter::POST, REGISTER_PATH),
 ];
 
 /// The paths of [`MCP_HOST_ROUTES`]: the gateway forwards only these.
@@ -210,7 +213,7 @@ async fn protected_resource(issuer: Issuer) -> Json<ProtectedResource> {
 
 /// Authorization server metadata (RFC 8414): the authorization code flow
 /// with PKCE S256, for public clients registered by Client ID Metadata
-/// Documents.
+/// Documents or by themselves (RFC 7591).
 #[derive(Serialize)]
 struct AuthorizationServer {
     /// The issuer, the requested origin.
@@ -219,6 +222,8 @@ struct AuthorizationServer {
     authorization_endpoint: String,
     /// Where codes and refresh tokens are exchanged.
     token_endpoint: String,
+    /// Where clients without a metadata document register themselves.
+    registration_endpoint: String,
     /// `code`.
     response_types_supported: [&'static str; 1],
     /// `authorization_code` and `refresh_token`.
@@ -237,6 +242,7 @@ async fn authorization_server(issuer: Issuer) -> Json<AuthorizationServer> {
     Json(AuthorizationServer {
         authorization_endpoint: issuer.url(AUTHORIZE_PATH),
         token_endpoint: issuer.url(TOKEN_PATH),
+        registration_endpoint: issuer.url(REGISTER_PATH),
         issuer: issuer.0.to_string(),
         response_types_supported: ["code"],
         grant_types_supported: ["authorization_code", "refresh_token"],
@@ -247,14 +253,27 @@ async fn authorization_server(issuer: Issuer) -> Json<AuthorizationServer> {
 }
 
 /// The discovery documents and the authorization server's endpoints,
-/// outside the API and its `OpenAPI` document, like `/health`.
+/// outside the API and its `OpenAPI` document, like `/health`. The token
+/// and registration endpoints' responses are never cached.
 pub(super) fn router() -> Router<ApiState> {
+    let uncached = Router::new()
+        .route(TOKEN_PATH, post(endpoints::token))
+        .route(REGISTER_PATH, post(endpoints::register))
+        .layer(axum::middleware::map_response(
+            async |mut response: Response| {
+                let no_store = HeaderValue::from_static("no-store");
+                response
+                    .headers_mut()
+                    .insert(header::CACHE_CONTROL, no_store);
+                response
+            },
+        ));
     Router::new()
         .route(PROTECTED_RESOURCE_PATH, get(protected_resource))
         .route(PROTECTED_RESOURCE_MCP_PATH, get(protected_resource))
         .route(AUTHORIZATION_SERVER_PATH, get(authorization_server))
         .route(AUTHORIZE_PATH, get(endpoints::authorize))
-        .route(TOKEN_PATH, axum::routing::post(endpoints::token))
+        .merge(uncached)
 }
 
 /// The consent page's API, documented like the rest of the API.

@@ -1558,7 +1558,8 @@ export interface paths {
          * Reviews an MCP client's OAuth authorization request.
          * @description Validates the request's parameters, as the authorization endpoint passed
          *     them to the consent page, and fetches the client's metadata document,
-         *     which must list the redirect URI. Returns the client's name, where it
+         *     or reads its registration from its ID, which must list the redirect URI.
+         *     Returns the client's name, whether it registered itself, where it
          *     sends the browser back, and the longest lifetime an agent may have. 400
          *     `oauth_request_invalid` names what was refused. Only an account signed
          *     in with its full access, which alone can approve, may ask: others get
@@ -3844,7 +3845,8 @@ export interface components {
          */
         AuthorizationParams: {
             /**
-             * @description The client's ID: the `https` URL of its client ID metadata document.
+             * @description The client's ID: the `https` URL of its client ID metadata document,
+             *     or the ID registration gave it (see [`ClientRegistration`]).
              * @default
              */
             client_id: string;
@@ -4244,8 +4246,10 @@ export interface components {
             name: string;
             /**
              * @description The OAuth client an agent was issued to, by its client ID, an
-             *     `https` URL such as `https://claude.ai/oauth/mcp-oauth-client-metadata`;
-             *     absent for agents created otherwise, and for other credentials.
+             *     `https` URL such as `https://claude.ai/oauth/mcp-oauth-client-metadata`,
+             *     or one registration gave it, which
+             *     [`oauth::ClientRegistration::describe`] names for people; absent for
+             *     agents created otherwise, and for other credentials.
              */
             oauth_client?: string | null;
             /**
@@ -8149,13 +8153,19 @@ export interface components {
             redirect_url: string;
         };
         /**
-         * @description The client asking for access, as its metadata document describes it,
-         *     shown on the consent page.
+         * @description The client asking for access, as its metadata document or registration
+         *     describes it, shown on the consent page.
          */
         OAuthClientView: {
-            /** @description The client's ID, the URL of its metadata document. */
+            /**
+             * @description The client's ID: the URL of its metadata document, or the ID
+             *     registration gave it.
+             */
             client_id: string;
-            /** @description Its name, from its metadata document, or its ID's host without one. */
+            /**
+             * @description Its name, from its metadata document or registration, or else the
+             *     host of its ID or of its first redirect URI.
+             */
             client_name: string;
             /**
              * @description Where denying sends the browser: the redirect URI with
@@ -8172,6 +8182,12 @@ export interface components {
             redirect_host: string;
             /** @description Where approving or denying sends the browser back. */
             redirect_uri: string;
+            /**
+             * @description Whether the client registered itself (RFC 7591), so its name is
+             *     whatever it chose, unlike a metadata document's, which its ID's host
+             *     serves.
+             */
+            registered: boolean;
             /** @description The MCP endpoint the agent's tokens are for. */
             resource: string;
         };

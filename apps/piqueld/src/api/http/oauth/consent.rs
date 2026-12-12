@@ -8,7 +8,7 @@ use crate::api::http::{
 };
 use crate::auth::{
     Auth, Identity,
-    oauth::{AuthorizationRequest, OAuthError},
+    oauth::{AuthorizationRequest, ClientId, OAuthError},
 };
 use axum::{
     Extension, Json,
@@ -44,7 +44,8 @@ impl From<OAuthError> for ApiError {
 ///
 /// Validates the request's parameters, as the authorization endpoint passed
 /// them to the consent page, and fetches the client's metadata document,
-/// which must list the redirect URI. Returns the client's name, where it
+/// or reads its registration from its ID, which must list the redirect URI.
+/// Returns the client's name, whether it registered itself, where it
 /// sends the browser back, and the longest lifetime an agent may have. 400
 /// `oauth_request_invalid` names what was refused. Only an account signed
 /// in with its full access, which alone can approve, may ask: others get
@@ -67,6 +68,7 @@ pub(super) async fn client(
     Ok(Json(OAuthClientView {
         client_id: client.id.as_str().to_owned(),
         client_name: client.name.clone(),
+        registered: matches!(client.id, ClientId::Registered(..)),
         redirect_uri: request.redirect_uri.as_str().to_owned(),
         redirect_host: request.redirect_uri.host().to_owned(),
         deny_url: request.redirect(&[("error", "access_denied")]),

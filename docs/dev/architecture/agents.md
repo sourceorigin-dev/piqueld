@@ -25,8 +25,8 @@ the agent's credential. `CredentialView` shows them as `client_name` and
 
 MCP clients such as claude.ai sign agents in with OAuth 2.1: the
 authorization code flow with PKCE `S256`, for public clients that identify
-themselves with a Client ID Metadata Document. There is no dynamic client
-registration.
+themselves with a Client ID Metadata Document, or register themselves
+(RFC 7591).
 
 ### Discovery
 
@@ -36,8 +36,8 @@ A 401 from the endpoint carries
 `/.well-known/oauth-protected-resource/api/v1/mcp`, serves the endpoint's
 protected resource metadata (RFC 9728), as does
 `/.well-known/oauth-protected-resource`; `/.well-known/oauth-authorization-server`
-serves the authorization server metadata (RFC 8414). They, `/oauth/authorize`
-and `/oauth/token` sit outside `/api`, so authentication and the `OpenAPI`
+serves the authorization server metadata (RFC 8414). They, `/oauth/authorize`,
+`/oauth/token` and `/oauth/register` sit outside `/api`, so authentication and the `OpenAPI`
 document skip them, like `/health`.
 
 The documents name the `Issuer`, the origin the request came through:
@@ -79,6 +79,30 @@ must be `https`, or `http` on `localhost`, `127.0.0.1` or `[::1]`, written
 canonically; loopback ones match on any port. Documents stay cached for 10 minutes. Tests can't serve one from a
 public address, so `Auth::trust_client`, behind the `fake-docker` feature,
 adds one to the cache.
+
+### Dynamic client registration
+
+`POST /oauth/register` (`oauth::endpoints::register`) takes RFC 7591 client
+metadata as JSON and answers 201 with a client ID, or 400
+`invalid_redirect_uri` or `invalid_client_metadata`. `Registration::register`
+accepts only a public client (`token_endpoint_auth_method` `none`, or
+absent), the `authorization_code` and `refresh_token` grants, the `code`
+response type, and 1 to 8 redirect URIs under the same rules as a
+document's.
+
+Registration stores nothing. The client ID is `dcr.` followed by the
+registration, `piqueld_core::auth::oauth::ClientRegistration`, as unpadded
+base64url JSON: its name, cut to 100 characters, and its redirect URIs, at
+most 4 KiB in all. `ClientId::try_from` reads it back as
+`ClientId::Registered` and checks it again, so the authorization, consent and
+token endpoints treat it like any client ID, and `Clients::get` builds its
+`Client` without fetching anything. The ID isn't signed: registration is
+open to anyone, so a forged ID is no more than a registration. So there is
+nothing to throttle, cap or prune. What protects people is the consent page,
+which says the client registered itself (`OAuthClientView::registered`), so
+its name is unverified, and shows the redirect URI the code goes to.
+`ClientRegistration::describe` names such a client in the dashboard and CLI
+by its name instead of its ID.
 
 ### Tokens
 

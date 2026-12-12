@@ -1451,7 +1451,7 @@
         "properties": {
           "client_id": {
             "default": "",
-            "description": "The client's ID: the `https` URL of its client ID metadata document.",
+            "description": "The client's ID: the `https` URL of its client ID metadata document,\nor the ID registration gave it (see [`ClientRegistration`]).",
             "type": "string"
           },
           "code_challenge": {
@@ -2351,7 +2351,7 @@
             "type": "string"
           },
           "oauth_client": {
-            "description": "The OAuth client an agent was issued to, by its client ID, an\n`https` URL such as `https://claude.ai/oauth/mcp-oauth-client-metadata`;\nabsent for agents created otherwise, and for other credentials.",
+            "description": "The OAuth client an agent was issued to, by its client ID, an\n`https` URL such as `https://claude.ai/oauth/mcp-oauth-client-metadata`,\nor one registration gave it, which\n[`oauth::ClientRegistration::describe`] names for people; absent for\nagents created otherwise, and for other credentials.",
             "nullable": true,
             "type": "string"
           },
@@ -11440,14 +11440,14 @@
         "type": "object"
       },
       "OAuthClientView": {
-        "description": "The client asking for access, as its metadata document describes it,\nshown on the consent page.",
+        "description": "The client asking for access, as its metadata document or registration\ndescribes it, shown on the consent page.",
         "properties": {
           "client_id": {
-            "description": "The client's ID, the URL of its metadata document.",
+            "description": "The client's ID: the URL of its metadata document, or the ID\nregistration gave it.",
             "type": "string"
           },
           "client_name": {
-            "description": "Its name, from its metadata document, or its ID's host without one.",
+            "description": "Its name, from its metadata document or registration, or else the\nhost of its ID or of its first redirect URI.",
             "type": "string"
           },
           "deny_url": {
@@ -11468,6 +11468,10 @@
             "description": "Where approving or denying sends the browser back.",
             "type": "string"
           },
+          "registered": {
+            "description": "Whether the client registered itself (RFC 7591), so its name is\nwhatever it chose, unlike a metadata document's, which its ID's host\nserves.",
+            "type": "boolean"
+          },
           "resource": {
             "description": "The MCP endpoint the agent's tokens are for.",
             "type": "string"
@@ -11476,6 +11480,7 @@
         "required": [
           "client_id",
           "client_name",
+          "registered",
           "redirect_uri",
           "redirect_host",
           "resource",
@@ -30831,7 +30836,7 @@
     },
     "/api/v1/auth/oauth/client": {
       "post": {
-        "description": "Validates the request's parameters, as the authorization endpoint passed\nthem to the consent page, and fetches the client's metadata document,\nwhich must list the redirect URI. Returns the client's name, where it\nsends the browser back, and the longest lifetime an agent may have. 400\n`oauth_request_invalid` names what was refused. Only an account signed\nin with its full access, which alone can approve, may ask: others get\n403 `credential_scoped`.",
+        "description": "Validates the request's parameters, as the authorization endpoint passed\nthem to the consent page, and fetches the client's metadata document,\nor reads its registration from its ID, which must list the redirect URI.\nReturns the client's name, whether it registered itself, where it\nsends the browser back, and the longest lifetime an agent may have. 400\n`oauth_request_invalid` names what was refused. Only an account signed\nin with its full access, which alone can approve, may ask: others get\n403 `credential_scoped`.",
         "operationId": "authOauthClient",
         "requestBody": {
           "content": {

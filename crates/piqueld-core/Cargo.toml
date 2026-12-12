@@ -17,6 +17,7 @@ categories = ["data-structures"]
 testing = ["dep:tracing", "dep:tracing-subscriber"]
 
 [dependencies]
+base64.workspace = true
 piqueld-probe.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -1,10 +1,13 @@
-//! OAuth clients, registered by Client ID Metadata Documents: a client's ID
-//! is the `https` URL of a JSON document naming it and listing where it may
-//! send people back. The daemon fetches each document from public addresses
-//! only, so a client ID can't make it reach the host, the tailnet or a
-//! private network.
+//! OAuth clients, registered by Client ID Metadata Documents or by
+//! themselves. A metadata document's client ID is the `https` URL of a JSON
+//! document naming it and listing where it may send people back. The daemon
+//! fetches each document from public addresses only, so a client ID can't
+//! make it reach the host, the tailnet or a private network. A client that
+//! registers itself (RFC 7591, [`Registration`]) gets a client ID carrying
+//! its registration, so registering stores nothing.
+use piqueld_core::auth::oauth::ClientRegistration;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
@@ -21,13 +24,20 @@ const FETCH_TIMEOUT: Duration = Duration::from_secs(5);
 const CACHE_LIFETIME: Duration = Duration::from_mins(10);
 /// Most documents kept at once.
 const CACHE_LIMIT: usize = 256;
+/// Longest name a client is shown with, in characters.
+const NAME_LIMIT: usize = 100;
+/// Most redirect URIs a client may register.
+const REDIRECT_LIMIT: usize = 8;
+/// Longest client ID registration gives, in bytes.
+const REGISTERED_ID_LIMIT: usize = 4096;
 
 /// Why a client, or where it sends people back, is refused.
 #[derive(Debug, thiserror::Error)]
 pub enum ClientError {
-    /// The client ID is no `https` URL with a DNS host and a path.
+    /// The client ID is no `https` URL with a DNS host and a path, nor one
+    /// registration gave.
     #[error(
-        "client_id must be an https URL with a DNS hostname and a path, without credentials or a fragment: {id:?}"
+        "client_id must be an https URL with a DNS hostname and a path, without credentials or a fragment, or one registration gave: {id:?}"
     )]
     InvalidId {
         /// The client ID sent.
@@ -83,35 +93,106 @@ pub enum ClientError {
         "the client uses token_endpoint_auth_method {0:?}, but piqueld accepts only public clients (none)"
     )]
     AuthMethod(String),
-    /// The redirect URI isn't one the document lists.
-    #[error("the client's metadata document does not list redirect_uri {0:?}")]
+    /// The redirect URI isn't one the client's metadata lists.
+    #[error("the client's metadata does not list redirect_uri {0:?}")]
     UnlistedRedirect(String),
+    /// A registration lists no redirect URI, or more than
+    /// [`REDIRECT_LIMIT`].
+    #[error("a registration must list 1 to {REDIRECT_LIMIT} redirect_uris")]
+    RedirectCount,
+    /// A registration's client ID would be over [`REGISTERED_ID_LIMIT`].
+    #[error("the registration is over {REGISTERED_ID_LIMIT} bytes")]
+    RegistrationTooLarge,
+    /// A registration asks for a grant type other than
+    /// `authorization_code` and `refresh_token`.
+    #[error("grant_types may list only authorization_code and refresh_token, not {0:?}")]
+    GrantType(String),
+    /// A registration asks for a response type other than `code`.
+    #[error("response_types may list only code, not {0:?}")]
+    ResponseType(String),
 }
 
-/// A client ID: the `https` URL of the client's metadata document, with a
-/// DNS host and a path, exactly as the client sent it.
+impl ClientError {
+    /// The RFC 7591 `error` code refusing a registration for this reason.
+    #[must_use]
+    pub const fn registration_code(&self) -> &'static str {
+        match self {
+            Self::InvalidRedirect { .. } => "invalid_redirect_uri",
+            _ => "invalid_client_metadata",
+        }
+    }
+}
+
+/// A client ID, exactly as the client sent it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct ClientId(Url);
+pub enum ClientId {
+    /// The `https` URL of the client's metadata document, with a DNS host
+    /// and a path.
+    Document(Url),
+    /// The ID registration gave a client, and the registration it carries,
+    /// checked.
+    Registered(String, ClientRegistration),
+}
 
 impl ClientId {
     /// The ID, as the client sent it.
     #[must_use]
     pub fn as_str(&self) -> &str {
-        self.0.as_str()
+        match self {
+            Self::Document(url) => url.as_str(),
+            Self::Registered(id, _) => id,
+        }
     }
 
-    /// The host, which names a client whose document gives no name.
-    fn host(&self) -> &str {
-        self.0.host_str().unwrap_or_default()
+    /// The ID registration gives `registration`, checked as any client ID
+    /// is.
+    ///
+    /// # Errors
+    /// Returns why the registration is refused.
+    fn registered(registration: &ClientRegistration) -> Result<Self, ClientError> {
+        let id = registration.client_id();
+        if id.len() > REGISTERED_ID_LIMIT {
+            return Err(ClientError::RegistrationTooLarge);
+        }
+        Self::try_from(id.as_str())
+    }
+
+    /// A registration's ID, if it carries a valid one: 1 to
+    /// [`REDIRECT_LIMIT`] valid redirect URIs, within
+    /// [`REGISTERED_ID_LIMIT`].
+    fn parse_registered(value: &str) -> Option<Result<Self, ClientError>> {
+        if !value.starts_with(ClientRegistration::PREFIX) {
+            return None;
+        }
+        let checked = ClientRegistration::parse(value)
+            .filter(|_| value.len() <= REGISTERED_ID_LIMIT)
+            .ok_or_else(|| ClientError::InvalidId {
+                id: value.to_owned(),
+                cause: None,
+            })
+            .and_then(|registration| {
+                if !(1..=REDIRECT_LIMIT).contains(&registration.redirect_uris.len()) {
+                    return Err(ClientError::RedirectCount);
+                }
+                for uri in &registration.redirect_uris {
+                    RedirectUri::try_from(uri.as_str())?;
+                }
+                Ok(Self::Registered(value.to_owned(), registration))
+            });
+        Some(checked)
     }
 }
 
 impl TryFrom<&str> for ClientId {
     type Error = ClientError;
 
-    /// Refuses anything but a canonical `https` URL with a DNS host, a path
-    /// other than `/`, and no credentials or fragment.
+    /// Refuses anything but a registration's ID, or a canonical `https` URL
+    /// with a DNS host, a path other than `/`, and no credentials or
+    /// fragment.
     fn try_from(value: &str) -> Result<Self, Self::Error> {
+        if let Some(registered) = Self::parse_registered(value) {
+            return registered;
+        }
         let invalid = |cause| ClientError::InvalidId {
             id: value.to_owned(),
             cause,
@@ -124,7 +205,9 @@ impl TryFrom<&str> for ClientId {
             && url.password().is_none()
             && url.fragment().is_none()
             && url.as_str() == value;
-        valid.then_some(Self(url)).ok_or_else(|| invalid(None))
+        valid
+            .then_some(Self::Document(url))
+            .ok_or_else(|| invalid(None))
     }
 }
 
@@ -220,7 +303,90 @@ enum AuthMethod {
     Other(String),
 }
 
-/// A client whose metadata document was fetched and checked.
+/// A dynamic client registration request (RFC 7591 §2): the fields piqueld
+/// reads.
+#[derive(Deserialize)]
+pub struct Registration {
+    /// The client's name, for people.
+    client_name: Option<String>,
+    /// Every redirect URI the client may use.
+    #[serde(default)]
+    redirect_uris: Vec<String>,
+    /// How the client authenticates at the token endpoint; only `none`.
+    token_endpoint_auth_method: Option<AuthMethod>,
+    /// The grants the client uses: `authorization_code` and
+    /// `refresh_token` at most.
+    #[serde(default)]
+    grant_types: Vec<String>,
+    /// The response types the client uses: `code` at most.
+    #[serde(default)]
+    response_types: Vec<String>,
+}
+
+/// A client's registration (RFC 7591 §3.2.1): its new ID and the metadata
+/// piqueld holds it to.
+#[derive(Serialize)]
+pub struct Registered {
+    /// The client's ID, which carries its registration.
+    client_id: String,
+    /// When the ID was issued, in seconds since the epoch.
+    client_id_issued_at: i64,
+    /// The client's name, at most [`NAME_LIMIT`] characters.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    client_name: Option<String>,
+    /// Every redirect URI the client may use.
+    redirect_uris: Vec<String>,
+    /// `authorization_code` and `refresh_token`.
+    grant_types: [&'static str; 2],
+    /// `code`.
+    response_types: [&'static str; 1],
+    /// `none`: the client is public.
+    token_endpoint_auth_method: &'static str,
+}
+
+impl Registration {
+    /// Registers the client at `now`, if it asks only for what piqueld
+    /// supports: a public client using the authorization code flow, with 1
+    /// to [`REDIRECT_LIMIT`] valid redirect URIs.
+    ///
+    /// # Errors
+    /// Returns why the registration is refused.
+    pub fn register(self, now: i64) -> Result<Registered, ClientError> {
+        if let Some(AuthMethod::Other(method)) = self.token_endpoint_auth_method {
+            return Err(ClientError::AuthMethod(method));
+        }
+        let grants = ["authorization_code", "refresh_token"];
+        if let Some(grant) = self
+            .grant_types
+            .iter()
+            .find(|g| !grants.contains(&g.as_str()))
+        {
+            return Err(ClientError::GrantType(grant.clone()));
+        }
+        if let Some(kind) = self.response_types.iter().find(|kind| *kind != "code") {
+            return Err(ClientError::ResponseType(kind.clone()));
+        }
+        let registration = ClientRegistration {
+            client_name: (self.client_name)
+                .map(|name| name.trim().chars().take(NAME_LIMIT).collect())
+                .filter(|name: &String| !name.is_empty()),
+            redirect_uris: self.redirect_uris,
+        };
+        let id = ClientId::registered(&registration)?;
+        Ok(Registered {
+            client_id: id.as_str().to_owned(),
+            client_id_issued_at: now,
+            client_name: registration.client_name,
+            redirect_uris: registration.redirect_uris,
+            grant_types: grants,
+            response_types: ["code"],
+            token_endpoint_auth_method: "none",
+        })
+    }
+}
+
+/// A client whose metadata document was fetched and checked, or whose ID
+/// carries its registration.
 #[derive(Clone, Debug)]
 pub struct Client {
     /// Its ID.
@@ -232,24 +398,50 @@ pub struct Client {
 }
 
 impl Client {
-    /// The client `id`'s `document`, checked: it names `id` and asks for no
-    /// client authentication.
-    fn checked(id: ClientId, document: Document) -> Result<Self, ClientError> {
-        if document.client_id != id.as_str() {
+    /// The client `id`, named `name`, else `host`, with `redirect_uris`.
+    fn named(id: ClientId, name: Option<String>, host: &str, redirect_uris: Vec<String>) -> Self {
+        let name = name
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| host.to_owned());
+        Self {
+            id,
+            name: name.chars().take(NAME_LIMIT).collect(),
+            redirect_uris,
+        }
+    }
+
+    /// The `document` fetched from `url`, checked: it names `url` as its
+    /// client ID and asks for no client authentication. Without a name, it
+    /// is named by `url`'s host.
+    fn checked(url: Url, document: Document) -> Result<Self, ClientError> {
+        if document.client_id != url.as_str() {
             return Err(ClientError::Mismatch(document.client_id));
         }
         if let Some(AuthMethod::Other(method)) = document.token_endpoint_auth_method {
             return Err(ClientError::AuthMethod(method));
         }
-        let name = document
-            .client_name
-            .filter(|name| !name.trim().is_empty())
-            .unwrap_or_else(|| id.host().to_owned());
-        Ok(Self {
+        let host = url.host_str().unwrap_or_default().to_owned();
+        let id = ClientId::Document(url);
+        Ok(Self::named(
             id,
-            name: name.chars().take(100).collect(),
-            redirect_uris: document.redirect_uris,
-        })
+            document.client_name,
+            &host,
+            document.redirect_uris,
+        ))
+    }
+
+    /// The client whose ID carries `registration`. Without a name, it is
+    /// named by its first redirect URI's host.
+    fn registered(id: ClientId, registration: ClientRegistration) -> Self {
+        let first = registration.redirect_uris.first();
+        let url = first.and_then(|uri| Url::parse(uri).ok());
+        let host = url.as_ref().and_then(Url::host_str).unwrap_or_default();
+        Self::named(
+            id,
+            registration.client_name,
+            host,
+            registration.redirect_uris,
+        )
     }
 
     /// Requires `uri` to be one of its redirect URIs.
@@ -374,12 +566,20 @@ impl Clients {
     /// # Errors
     /// Returns why the document couldn't be fetched or was refused.
     pub async fn get(&self, id: &ClientId) -> Result<Arc<Client>, ClientError> {
+        let url = match id {
+            ClientId::Document(url) => url,
+            ClientId::Registered(_, registration) => {
+                let client = Client::registered(id.clone(), registration.clone());
+                return Ok(Arc::new(client));
+            }
+        };
         if let Some((fetched, client)) = self.cache.lock().get(id)
             && fetched.elapsed() < CACHE_LIFETIME
         {
             return Ok(Arc::clone(client));
         }
-        let client = Arc::new(Client::checked(id.clone(), self.fetch(id).await?)?);
+        let document = self.fetch(url).await?;
+        let client = Arc::new(Client::checked(url.clone(), document)?);
         self.remember(Arc::clone(&client));
         Ok(client)
     }
@@ -399,12 +599,12 @@ impl Clients {
         cache.insert(client.id.clone(), (Instant::now(), client));
     }
 
-    /// Fetches and parses `id`'s document, reading at most
+    /// Fetches and parses the document at `url`, reading at most
     /// [`DOCUMENT_LIMIT`] bytes.
-    async fn fetch(&self, id: &ClientId) -> Result<Document, ClientError> {
+    async fn fetch(&self, url: &Url) -> Result<Document, ClientError> {
         let mut response = self
             .http
-            .get(id.0.clone())
+            .get(url.clone())
             .header(reqwest::header::ACCEPT, "application/json")
             .send()
             .await
@@ -449,7 +649,13 @@ impl Clients {
             redirect_uris: redirect_uris.iter().map(|uri| (*uri).to_owned()).collect(),
             token_endpoint_auth_method: None,
         };
-        let client = Client::checked(ClientId::try_from(id)?, document)?;
+        let ClientId::Document(url) = ClientId::try_from(id)? else {
+            return Err(ClientError::InvalidId {
+                id: id.to_owned(),
+                cause: None,
+            });
+        };
+        let client = Client::checked(url, document)?;
         self.remember(Arc::new(client));
         Ok(())
     }

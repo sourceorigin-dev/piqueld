@@ -315,11 +315,17 @@ impl OAuthFixture {
     /// Starts signing Claude in with `challenge`, returning the consent
     /// page's query parameters.
     async fn authorize(&self, challenge: &str) -> Value {
+        self.authorize_as(CLAUDE, CALLBACK, challenge).await
+    }
+
+    /// Starts signing `client` in with `challenge`, sending the browser back
+    /// to `callback`, returning the consent page's query parameters.
+    async fn authorize_as(&self, client: &str, callback: &str, challenge: &str) -> Value {
         let authorize = url::form_urlencoded::Serializer::new("/oauth/authorize?".to_owned())
             .extend_pairs([
                 ("response_type", "code"),
-                ("client_id", CLAUDE),
-                ("redirect_uri", CALLBACK),
+                ("client_id", client),
+                ("redirect_uri", callback),
                 ("code_challenge", challenge),
                 ("code_challenge_method", "S256"),
                 ("state", "opaque"),
@@ -337,9 +343,8 @@ impl OAuthFixture {
             .into()
     }
 
-    /// Reviews and approves the consent page's `params` as the account,
-    /// returning the authorization code Claude receives.
-    async fn approve(&self, params: &Value) -> String {
+    /// The client the consent page shows for its `params`.
+    async fn review(&self, params: &Value) -> Value {
         let (status, client) = self
             .website
             .call(
@@ -349,8 +354,14 @@ impl OAuthFixture {
                 params.clone(),
             )
             .await;
-        assert_eq!((status, &client["client_name"]), (200, &json!("Claude")));
-        assert_eq!(client["redirect_host"], "claude.ai");
+        assert_eq!(status, 200, "{client}");
+        client
+    }
+
+    /// Reviews and approves the consent page's `params` as the account,
+    /// returning the authorization code the client receives.
+    async fn approve(&self, params: &Value) -> String {
+        self.review(params).await;
         let approval = json!({
             "request": params, "name": "claude.ai", "days": 1,
             "grants": [{"permission": "apps:read", "applications": [self.f.blog]}],
@@ -361,7 +372,8 @@ impl OAuthFixture {
             .await;
         assert_eq!(status, 200, "{approved}");
         let redirect = approved["redirect_url"].as_str().expect("a redirect URL");
-        assert!(redirect.starts_with(CALLBACK));
+        let callback = params["redirect_uri"].as_str().expect("a redirect URI");
+        assert!(redirect.starts_with(callback), "{redirect}");
         assert_eq!(query_value(redirect, "state"), "opaque");
         query_value(redirect, "code")
     }
@@ -384,7 +396,12 @@ async fn claude_connects_with_oauth_until_a_refresh_token_is_reused() {
 
     let verifier = "claude-verifier-0123456789-abcdefghijklmnopqrstuvwxyz";
     let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier));
-    let code = o.approve(&o.authorize(&challenge).await).await;
+    let params = o.authorize(&challenge).await;
+    let client = o.review(&params).await;
+    assert_eq!(client["client_name"], "Claude");
+    assert_eq!(client["redirect_host"], "claude.ai");
+    assert_eq!(client["registered"], false);
+    let code = o.approve(&params).await;
     let exchange = [
         ("grant_type", "authorization_code"),
         ("code", code.as_str()),
@@ -620,4 +637,104 @@ async fn reusing_an_authorization_code_revokes_its_agent() {
         ("client_id", CLAUDE),
     ];
     assert_eq!(o.token(&rotate).await.json()["error"], "invalid_grant");
+}
+
+/// A client without a metadata document, such as one built on `rmcp`,
+/// registers itself on the public MCP hostname (RFC 7591), gets a client ID
+/// carrying its registration, and signs in with it like any client, from a
+/// loopback redirect URI on any port. The consent page marks it as
+/// registered by itself. Registrations piqueld can't honour are refused
+/// with RFC 7591's error codes.
+#[tokio::test]
+async fn clients_without_a_metadata_document_register_themselves() {
+    let o = OAuthFixture::new().await;
+    let metadata = Request::get("/.well-known/oauth-authorization-server");
+    let server = o.public(metadata, Body::empty()).await.json();
+    let endpoint = "https://mcp.example.com/oauth/register";
+    assert_eq!(server["registration_endpoint"], endpoint);
+
+    let register = |body: Value| {
+        let request = Request::post("/oauth/register").header("content-type", "application/json");
+        o.public(request, Body::from(body.to_string()))
+    };
+    let registration = json!({
+        "client_name": "T3 Code",
+        "redirect_uris": ["http://localhost/callback"],
+        "grant_types": ["authorization_code", "refresh_token"],
+        "token_endpoint_auth_method": "none",
+        "response_types": ["code"],
+    });
+    for (field, value, error) in [
+        (
+            "token_endpoint_auth_method",
+            json!("client_secret_basic"),
+            "invalid_client_metadata",
+        ),
+        (
+            "grant_types",
+            json!(["client_credentials"]),
+            "invalid_client_metadata",
+        ),
+        ("redirect_uris", json!([]), "invalid_client_metadata"),
+        (
+            "redirect_uris",
+            json!(["http://evil.example/callback"]),
+            "invalid_redirect_uri",
+        ),
+    ] {
+        let mut refused = registration.clone();
+        refused[field] = value;
+        let refused = register(refused).await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{field}");
+        assert_eq!(refused.json()["error"], error, "{}", refused.text());
+    }
+    let registered = register(registration).await;
+    assert_eq!(
+        registered.status,
+        StatusCode::CREATED,
+        "{}",
+        registered.text()
+    );
+    assert_eq!(registered.header("cache-control"), Some("no-store"));
+    let registered = registered.json();
+    assert_eq!(registered["token_endpoint_auth_method"], "none");
+    let client = registered["client_id"].as_str().expect("a client ID");
+
+    let callback = "http://localhost:53123/callback";
+    let verifier = "t3-code-verifier-0123456789-abcdefghijklmnopqrstuvwxyz";
+    let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier));
+    let params = o.authorize_as(client, callback, &challenge).await;
+    let shown = o.review(&params).await;
+    assert_eq!(shown["client_name"], "T3 Code");
+    assert_eq!(shown["registered"], true);
+    assert_eq!(shown["redirect_host"], "localhost:53123");
+    let code = o.approve(&params).await;
+    let exchange = [
+        ("grant_type", "authorization_code"),
+        ("code", code.as_str()),
+        ("client_id", client),
+        ("redirect_uri", callback),
+        ("code_verifier", verifier),
+        ("resource", RESOURCE),
+    ];
+    let issued = o.token(&exchange).await;
+    assert_eq!(issued.status, StatusCode::OK, "{}", issued.text());
+    let access = issued.json()["access_token"]
+        .as_str()
+        .expect("an access token")
+        .to_owned();
+    let get_blog = call("get_application", &json!({"id": o.f.blog}));
+    let reply = mcp(&o.public, "mcp.example.com", &access, &get_blog).await;
+    assert_eq!(reply.json()["result"]["isError"], false, "{}", reply.text());
+
+    let elsewhere = o
+        .authorize_as(client, "https://evil.example/callback", &challenge)
+        .await;
+    let (status, refused) = (o.website)
+        .call(&o.owner, "POST", "/api/v1/auth/oauth/client", elsewhere)
+        .await;
+    assert_eq!(
+        (status, &refused["code"]),
+        (400, &json!("oauth_request_invalid"))
+    );
 }

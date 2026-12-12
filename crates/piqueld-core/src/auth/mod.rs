@@ -286,8 +286,10 @@ pub struct CredentialView {
     #[serde(default)]
     pub client_version: Option<String>,
     /// The OAuth client an agent was issued to, by its client ID, an
-    /// `https` URL such as `https://claude.ai/oauth/mcp-oauth-client-metadata`;
-    /// absent for agents created otherwise, and for other credentials.
+    /// `https` URL such as `https://claude.ai/oauth/mcp-oauth-client-metadata`,
+    /// or one registration gave it, which
+    /// [`oauth::ClientRegistration::describe`] names for people; absent for
+    /// agents created otherwise, and for other credentials.
     #[serde(default)]
     pub oauth_client: Option<String>,
 }

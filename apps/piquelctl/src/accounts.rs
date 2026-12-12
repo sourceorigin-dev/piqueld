@@ -19,7 +19,7 @@ use piqueld_client::{
     audit::{AuditEvent, AuditFilter, AuditLink, AuditOutcome, AuditVerification},
     auth::{
         Account, CredentialView, Directory, InvitationView, Manage, OperatorSessionView,
-        PasskeyView, Principal, SensitiveAction, Session, User,
+        PasskeyView, Principal, SensitiveAction, Session, User, oauth::ClientRegistration,
     },
     observability::Timestamp,
     tailnet::TailnetBinding,
@@ -1135,6 +1135,7 @@ report!(
                 out.line(format_args!("  only from tailnet {tailnet}"))?;
             }
             if let Some(client) = &credential.oauth_client {
+                let client = ClientRegistration::describe(client);
                 out.line(format_args!("  connected by {client}"))?;
             }
             if let Some(client) = &credential.client_name {

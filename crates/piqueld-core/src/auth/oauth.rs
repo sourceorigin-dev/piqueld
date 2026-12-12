@@ -2,8 +2,58 @@
 //! authorization request, which the authorization endpoint hands to the
 //! dashboard's consent page, and what that page shows and sends.
 use crate::access::AgentGrants;
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use utoipa::ToSchema;
+
+/// A client that registered itself with dynamic client registration
+/// (RFC 7591). piqueld keeps no record of it: its client ID is
+/// [`Self::PREFIX`] followed by the registration, as unpadded base64url
+/// JSON, so anyone can make one, exactly as anyone can register. The
+/// daemon checks a registration each time it reads one.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ClientRegistration {
+    /// The name the client gave itself, unverified.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_name: Option<String>,
+    /// Every redirect URI the client may use.
+    pub redirect_uris: Vec<String>,
+}
+
+impl ClientRegistration {
+    /// What starts the client ID of every registered client.
+    pub const PREFIX: &str = "dcr.";
+
+    /// The client ID that carries this registration.
+    #[must_use]
+    pub fn client_id(&self) -> String {
+        let json = serde_json::to_vec(self).unwrap_or_default();
+        format!("{}{}", Self::PREFIX, URL_SAFE_NO_PAD.encode(json))
+    }
+
+    /// The registration `client_id` carries, if it is a registered client's.
+    #[must_use]
+    pub fn parse(client_id: &str) -> Option<Self> {
+        let encoded = client_id.strip_prefix(Self::PREFIX)?;
+        let json = URL_SAFE_NO_PAD.decode(encoded).ok()?;
+        serde_json::from_slice(&json).ok()
+    }
+
+    /// The client `client_id`, for people: a registered client's name,
+    /// marked as one it gave itself, else the ID.
+    #[must_use]
+    pub fn describe(client_id: &str) -> Cow<'_, str> {
+        match Self::parse(client_id) {
+            Some(Self {
+                client_name: Some(name),
+                ..
+            }) => format!("{name} (registered itself)").into(),
+            Some(_) => "an app that registered itself".into(),
+            None => client_id.into(),
+        }
+    }
+}
 
 /// An OAuth authorization request's parameters (RFC 6749 with PKCE and
 /// RFC 8707 resource indicators), as the authorization endpoint received
@@ -14,7 +64,8 @@ use utoipa::ToSchema;
 pub struct AuthorizationParams {
     /// `code`, the only response type.
     pub response_type: String,
-    /// The client's ID: the `https` URL of its client ID metadata document.
+    /// The client's ID: the `https` URL of its client ID metadata document,
+    /// or the ID registration gave it (see [`ClientRegistration`]).
     pub client_id: String,
     /// Where the browser goes back to with the code.
     pub redirect_uri: String,
@@ -35,14 +86,20 @@ pub struct AuthorizationParams {
     pub scope: Option<String>,
 }
 
-/// The client asking for access, as its metadata document describes it,
-/// shown on the consent page.
+/// The client asking for access, as its metadata document or registration
+/// describes it, shown on the consent page.
 #[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
 pub struct OAuthClientView {
-    /// The client's ID, the URL of its metadata document.
+    /// The client's ID: the URL of its metadata document, or the ID
+    /// registration gave it.
     pub client_id: String,
-    /// Its name, from its metadata document, or its ID's host without one.
+    /// Its name, from its metadata document or registration, or else the
+    /// host of its ID or of its first redirect URI.
     pub client_name: String,
+    /// Whether the client registered itself (RFC 7591), so its name is
+    /// whatever it chose, unlike a metadata document's, which its ID's host
+    /// serves.
+    pub registered: bool,
     /// Where approving or denying sends the browser back.
     pub redirect_uri: String,
     /// The redirect URI's host and port, if any, such as `claude.ai`.
