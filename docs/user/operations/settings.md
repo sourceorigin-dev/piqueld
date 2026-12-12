@@ -15,7 +15,9 @@ adds and changes them without a restart; see
 `[[dns.providers]]`, piqueld uses those instead and ignores any stored
 accounts, which the card marks as unused rather than listing the file's
 providers. It can also connect, rename and disconnect piqueld's
-[tailnet node](../reference/configuration.md#tailnet-node) without a restart. The
+[tailnet node](../reference/configuration.md#tailnet-node) without a restart,
+and set the [public MCP hostname](../networking/mcp.md#set-it-up), which
+restarts piqueld. The
 configuration file can also pin a daemon setting; see
 [pin a setting in the configuration file](#pin-a-setting-in-the-configuration-file).
 

@@ -245,7 +245,7 @@ async fn main() -> anyhow::Result<()> {
     store.configure_settings(config.settings.clone(), config.requirements());
     let sources = Arc::new(Sources::open(&dir, Arc::clone(&store)).await?);
     let (state, mut controller) = Backend::from_env().serve(store, sources)?;
-    let state = state.with_configuration(&config);
+    let state = state.with_configuration(&config).with_public_url(&origin);
     let router = state.clone().web_router(UiAssets::resolve(), auth.clone());
     let mut server = tokio::spawn(async move {
         axum::serve(
