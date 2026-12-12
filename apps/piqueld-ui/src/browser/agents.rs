@@ -496,7 +496,7 @@ fn OAuthSetupStep(
                     {(info.needs_public_url && public_mcp.get().is_none())
                         .then(|| {
                             Tone::Info.notice(
-                                "Hosted web apps need a public HTTPS endpoint. If your dashboard is only on a tailnet or private network, configure ingress.mcp_hostname in piqueld.toml first.",
+                                "Hosted web apps need a public HTTPS endpoint. If your dashboard is only on a tailnet or private network, set an MCP hostname in Settings, under Addresses, first.",
                             )
                         })}
                     <div class="stack-sm">
