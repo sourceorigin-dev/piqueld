@@ -332,8 +332,8 @@ daemon's user, which the gateway runs as: the three below, and
   to it, setting `X-Forwarded-For` to the tailnet client. When `dashboard.sock`
   refuses connections during a daemon restart, the private server's error route
   serves a lightweight auto-refreshing `503` HTML page to requests that accept
-  HTML, so page loads recover while API, OAuth and health requests keep the
-  upstream error. The daemon's gateway
+  HTML, so page loads recover, while API calls and other requests that don't
+  accept HTML keep the upstream error. The daemon's gateway
   router trusts that header on this socket only, for login throttling and the
   audit trail; a request without exactly one valid IP gets 403
   `untrusted_client`. The daemon identifies each client by asking the apps

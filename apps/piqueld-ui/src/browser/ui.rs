@@ -565,8 +565,9 @@ pub(super) fn loading(message: impl Into<String>) -> AnyView {
 }
 
 /// A loaded resource: `pending` until it loads, then `show` of its value. A
-/// failed refetch keeps showing the last value under its error, marked stale,
-/// or without them while an update restarts the daemon.
+/// failed load shows its error, and a failed refetch keeps showing the last
+/// value under its error, marked stale. While an update restarts the daemon,
+/// a failure shows the last value, or `pending` before there is one.
 pub(super) fn loaded<T: Clone + Send + Sync + 'static>(
     data: LocalResource<Result<T, String>>,
     pending: &'static str,
@@ -580,10 +581,14 @@ pub(super) fn loaded<T: Clone + Send + Sync + 'static>(
             last.set_value(Some(value.clone()));
             show(value)
         }
-        Some(Err(error)) => match last.get_value() {
-            None => Tone::Bad.notice(error),
-            Some(value) if updating.is_some_and(|updating| updating.get()) => show(value),
-            Some(value) => view! {
+        Some(Err(error)) => match (
+            last.get_value(),
+            updating.is_some_and(|updating| updating.get()),
+        ) {
+            (None, true) => loading(pending),
+            (None, false) => Tone::Bad.notice(error),
+            (Some(value), true) => show(value),
+            (Some(value), false) => view! {
                 <div class="stack-sm mb-md">
                     {Tone::Bad.notice(view! {
                             <strong>"Refresh failed"</strong>
