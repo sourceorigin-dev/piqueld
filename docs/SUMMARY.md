@@ -31,6 +31,7 @@
 - [Agents](user/accounts/agents.md)
 - [Recovering access](user/accounts/recovery.md)
 - [Dashboard](user/dashboard.md)
+- [Connecting piqueld to Tailscale](user/networking/tailscale.md)
 - [Serving an application over HTTPS](user/networking/routes.md)
   - [Private routes on your tailnet](user/networking/private-routes.md)
   - [Wildcard routes and DNS-01 certificates](user/networking/wildcards.md)

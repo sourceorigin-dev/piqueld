@@ -318,9 +318,11 @@
           "description": "The ACME account DNS-01 certificates are ordered with."
         },
         "enabled": {
-          "default": false,
-          "description": "Run the managed gateway and serve public routes on ports 80 and 443,\nor through `tunnel`. Requires Docker Engine 28 or later. Disabling it\nremoves the gateway but keeps routes and certificates.",
-          "type": "boolean"
+          "description": "Pin the Enable ingress switch. Omit to manage it in Settings.\nRequires Docker Engine 28 or later and ports 80 and 443 or a tunnel.",
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "mcp_hostname": {
           "oneOf": [
@@ -367,6 +369,16 @@
       "additionalProperties": false,
       "description": "The managed gateway that serves applications' routes.",
       "properties": {
+        "enabled": {
+          "default": false,
+          "description": "Run the gateway for deployed routes. Public routes become reachable\non ports 80 and 443 or through the configured tunnel. Turning this\noff stops both public and private routes.",
+          "type": "boolean"
+        },
+        "private_enabled": {
+          "default": false,
+          "description": "Run the apps node to serve private routes on your tailnet while\ningress is enabled. Turning this off stops private routes and\nremoves Tailscale Services managed by this installation.",
+          "type": "boolean"
+        },
         "traffic": {
           "default": true,
           "description": "Count the requests each route serves, for each environment's\ntraffic page, while `ingress.enabled` is set. piqueld stores hourly\ntotals, not the requests themselves or visitors' addresses.",
@@ -376,12 +388,10 @@
       "type": "object"
     },
     "ListenMode": {
-      "description": "Where the API and dashboard listen over TCP.",
+      "description": "Where the API and dashboard listen over plain HTTP.",
       "enum": [
         "off",
-        "localhost",
-        "tailscale",
-        "both"
+        "localhost"
       ],
       "type": "string"
     },
@@ -478,7 +488,7 @@
             },
             {
               "$ref": "#/definitions/CredentialFile",
-              "description": "A Tailscale auth key for the apps node's first login. Without one,\nthe daemon logs the node's login URL."
+              "description": "Auth key used only for the apps node's first login. Leave unset\nfor automatic tagged login or use the login link in Settings.\nWhile configured the file must remain readable at startup."
             }
           ]
         },
@@ -494,13 +504,15 @@
           ]
         },
         "enabled": {
-          "default": false,
-          "description": "Run the apps node and serve private routes on the tailnet. While it is\ndisabled, private routes report `disabled`. Private routes get DNS-01\ncertificates, so their zones need a `[[dns.providers]]` entry.",
-          "type": "boolean"
+          "description": "Pin the Enable private ingress switch. Omit to manage it in Settings.",
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "hostname": {
           "default": "piqueld-apps",
-          "description": "The apps node's name, a single DNS label, which becomes\n`<hostname>.<tailnet>.ts.net`. It must differ from\n`tailscale.hostname` while both are enabled.",
+          "description": "The apps node's name, a single DNS label, which becomes\n`<hostname>.<tailnet>.ts.net`. It must differ from\na dedicated dashboard node's name, even with private ingress off.",
           "type": "string"
         },
         "services": {
@@ -603,7 +615,7 @@
       "properties": {
         "allowed_hosts": {
           "default": [],
-          "description": "DNS hostnames, such as `my-host.my-tailnet.ts.net`, that TCP requests\nmay use besides `localhost` and IP addresses. Write exact hostnames,\nwithout schemes, ports or wildcards, and only names trusted\noperators control.",
+          "description": "DNS hostnames, such as `dashboard.example.com`, that TCP requests\nmay use besides `localhost` and IP addresses. Write exact hostnames,\nwithout schemes, ports or wildcards, and only names trusted\noperators control.",
           "items": {
             "type": "string"
           },
@@ -619,13 +631,13 @@
           "oneOf": [
             {
               "$ref": "#/definitions/ListenMode",
-              "description": "The TCP addresses that serve the API and dashboard over plain HTTP,\nbesides the Unix socket. Every request must still authenticate.\n\n- `off`: none, so only the Unix socket serves the API.\n- `localhost`: IPv4 and IPv6 loopback, `127.0.0.1` and `::1`.\n- `tailscale`: the host's Tailscale addresses, read from its\n  `tailscaled` at startup. If Tailscale isn't running then,\n  piqueld logs a warning and tries again only after a restart.\n- `both`: loopback and Tailscale addresses."
+              "description": "The TCP addresses that serve the API and dashboard over plain HTTP,\nbesides the Unix socket. Every request must still authenticate.\n\n- `off`: no plain HTTP listener. The Unix socket stays available.\n- `localhost`: IPv4 and IPv6 loopback, `127.0.0.1` and `::1`.\n\nFor remote HTTPS access, connect a tailnet node in Settings or\nconfigure `[tailscale]`."
             }
           ]
         },
         "port": {
           "default": 7845,
-          "description": "The port every TCP listener uses.",
+          "description": "The loopback HTTP port when `listen_mode` is `localhost`.",
           "format": "int32",
           "maximum": 65535,
           "minimum": 1,
@@ -755,7 +767,7 @@
             },
             {
               "$ref": "#/definitions/CredentialFile",
-              "description": "A Tailscale auth key for the node's first login. Without one, the\ndaemon logs a login URL and waits until the node is approved. Later\nstarts reuse the node's state in the data directory. piqueld passes\nthe file to Tailscale on every start without reading it, so it must\nexist at every start; its key is only used for the first login. Not\nallowed with `socket`."
+              "description": "The key is used only for the first login. Without it, run\n`piqueld tailnet-login-url` on the host while startup waits. Later\nstarts reuse the node's state in the data directory. piqueld passes\nthe file to Tailscale on every start without reading it, so it must\nexist at every start; its key is only used for the first login. Not\nallowed with `socket`."
             }
           ]
         },

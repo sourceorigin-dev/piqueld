@@ -32,20 +32,10 @@ The gateway also counts each route's requests, so you can
 
 ## Enable the gateway
 
-1. Enable it in your configuration, with
-   [`ingress.enabled`](../reference/configuration-settings.md#ingressenabled):
+Review existing public routes first. Turning on the gateway serves all
+deployed public routes, even ones deployed while it was off.
 
-   ```nix
-   services.piqueld.settings.ingress.enabled = true;
-   ```
-
-   Or, in `/etc/piqueld/config.toml`:
-
-   ```toml
-   [ingress]
-   enabled = true
-   ```
-
+1. Check that the host has Docker Engine 28 or later.
 2. Make sure nothing in front of the server, such as a cloud provider's
    firewall, blocks TCP ports 80 and 443. The gateway publishes them through
    Docker, whose own iptables rules accept them whatever the host's firewall,
@@ -55,9 +45,13 @@ The gateway also counts each route's requests, so you can
    With a [Cloudflare Tunnel](cloudflare.md#serve-public-routes-through-a-cloudflare-tunnel),
    the gateway publishes neither port.
 
-3. Rebuild the system, or restart the daemon with
-   `sudo systemctl restart piqueld`. piqueld reads its `[ingress]` settings
-   only when it starts.
+3. In **Settings** → **General** → **Ingress**, turn on **Enable ingress**. On the host
+   you can also run `sudo piquelctl settings set ingress.enabled true`.
+   [Daemon settings](../operations/settings.md#serve-deployed-routes)
+   apply without a restart.
+
+To pin the gateway on, set `enabled = true` under `[ingress]` and restart
+piqueld, or rebuild NixOS with `services.piqueld.settings.ingress.enabled = true;`.
 
 Check that the gateway runs. In the dashboard, **System status** on the
 **Overview** shows **HTTPS ingress** as **Ready**. On the host:
@@ -104,7 +98,7 @@ Each route is a row, with the environments it is deployed in and whether
 HTTPS answers there. **Edit** changes it in the same dialog, and **Remove**
 takes it out of the saved configuration.
 
-![The Routes card on hello's Networking tab: a notice that ingress is disabled in the daemon configuration, then one route, hello.example.com, public, to the web service on HTTP port 80](../../images/networking/routes-tab.png)
+![The Routes card on hello's Networking tab: a notice that ingress is disabled, then one route, hello.example.com, public, to the web service on HTTP port 80](../../images/networking/routes-tab.png)
 
 On a daemon whose gateway is off, as in this image, the tab says so above the
 routes. You can still save and deploy them. piqueld serves them once you

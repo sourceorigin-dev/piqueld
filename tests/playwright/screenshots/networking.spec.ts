@@ -43,12 +43,22 @@ test('networking', async ({ page, daemon, cli, passkeys }) => {
   await shoot(page, 'networking/dns-provider');
 });
 
-test('Tailscale Services', async ({ page, account }) => {
+test('tailnet connections', async ({ page, account }) => {
   void account;
   await rewrite(page, '/api/v1/system/configuration', data => { data.groups = {}; });
-  await page.goto('/dashboard/settings?tab=integrations');
-  await card(page, 'Tailscale Services').getByRole('button', { name: 'Connect' }).click();
+  await page.goto('/dashboard/settings');
+  const ingress = card(page, 'Ingress');
+  await shoot(page, 'networking/ingress', ingress, ingress);
+  await page.getByRole('tab', { name: 'Integrations', exact: true }).click();
+  await card(page, 'Tailnet').getByRole('button', { name: 'Connect' }).click();
   const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Name' }).waitFor();
+  await shoot(page, 'networking/tailnet-dedicated');
+  await dialog.getByText('Shared', { exact: true }).click();
+  await dialog.getByRole('textbox', { name: 'HTTPS port' }).waitFor();
+  await shoot(page, 'networking/tailnet-shared');
+  await page.keyboard.press('Escape');
+  await card(page, 'Tailscale Services').getByRole('button', { name: 'Connect' }).click();
   await dialog.getByRole('textbox', { name: 'OAuth client ID' }).waitFor();
   await shoot(page, 'networking/tailnet-services');
 
@@ -62,4 +72,19 @@ test('Tailscale Services', async ({ page, account }) => {
   const services = card(page, 'Tailscale Services');
   await services.getByText('Healthy', { exact: true }).waitFor();
   await shoot(page, 'networking/tailnet-connected', services, services);
+
+  await rewrite(page, '/api/v1/system/tailnet', data => {
+    Object.assign(data, {
+      enabled: true, source: 'changed', hostname: 'piqueld', state: 'NeedsLogin',
+      login_url: 'https://login.example.com/dashboard',
+    });
+  });
+  await rewrite(page, '/api/v1/system/tailnet-services', data => {
+    data.login_url = 'https://login.example.com/apps';
+  });
+  await page.reload();
+  const dashboard = card(page, 'Tailnet');
+  await dashboard.getByRole('link', { name: 'Log in to Tailscale' }).waitFor();
+  await services.getByRole('link', { name: 'Log in the apps node' }).waitFor();
+  await shoot(page, 'networking/tailnet-login', services, dashboard);
 });

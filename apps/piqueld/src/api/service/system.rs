@@ -145,6 +145,8 @@ impl ApplicationService {
 
     /// Whether managed ingress is enabled, which compiled targets attach to.
     pub(super) fn ingress_enabled(&self) -> bool {
-        self.ingress.as_ref().is_some_and(|ingress| ingress.enabled)
+        self.ingress
+            .as_ref()
+            .is_some_and(|ingress| ingress.enabled())
     }
 }

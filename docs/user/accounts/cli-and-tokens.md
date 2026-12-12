@@ -247,9 +247,10 @@ saved logins alone.
 
 ## Bind a token to tailnet devices
 
-When piqueld has its own [tailnet node](../reference/configuration.md#tailnet-node),
+When the configuration enables a [tailnet node](../reference/configuration.md#tailnet-node),
 or a [dashboard hostname](../networking/private-routes.md#serve-the-dashboard-on-your-own-domain), you can
-bind a token to a tailnet user or tag. A leaked CI token is then useless
+bind a token to a tailnet user or tag. Connecting only through **Settings**
+leaves this option unavailable. A leaked CI token is then useless
 outside your tailnet's CI runners.
 
 On the dashboard, fill in **Tailnet user or tag (optional, e.g. tag:ci)** when

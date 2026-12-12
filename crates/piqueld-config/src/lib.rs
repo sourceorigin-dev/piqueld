@@ -191,6 +191,14 @@ impl DaemonConfig {
                 .as_ref()
                 .map(|hostname| format!("https://{hostname}"));
         }
+        config
+            .settings
+            .pin_ingress(config.ingress.enabled, config.ingress.private.enabled)
+            .map_err(|field| {
+                ConfigError::Invalid(format!(
+                    "settings.ingress.{field} is also set under [ingress]"
+                ))
+            })?;
         config.validate()?;
         Ok(config)
     }
@@ -275,7 +283,7 @@ impl DaemonConfig {
                 .map_err(|error| ConfigError::Invalid(error.to_string()))?;
         }
         self.tailscale.validate()?;
-        self.ingress.validate()?;
+        self.ingress.validate(&self.settings)?;
         let website = (self.auth.public_url.as_deref())
             .and_then(|url| url::Url::parse(url).ok())
             .and_then(|url| url.host_str().map(str::to_owned));
@@ -286,8 +294,11 @@ impl DaemonConfig {
         )?;
         ConfigError::require(
             !self.tailscale.enabled
-                || !self.ingress.private.enabled
-                || self.tailscale.hostname != self.ingress.private.hostname,
+                || self.tailscale.socket.is_some()
+                || !self
+                    .tailscale
+                    .hostname
+                    .eq_ignore_ascii_case(&self.ingress.private.hostname),
             "ingress.private.hostname must differ from tailscale.hostname",
         )?;
         absolute_file("docker.socket", &self.docker.socket)?;
@@ -390,8 +401,8 @@ pub struct TailscaleConfig {
     /// `<hostname>.<tailnet>.ts.net`. Unused with `socket`, whose node
     /// already has a name.
     pub hostname: String,
-    /// A Tailscale auth key for the node's first login. Without one, the
-    /// daemon logs a login URL and waits until the node is approved. Later
+    /// The key is used only for the first login. Without it, run
+    /// `piqueld tailnet-login-url` on the host while startup waits. Later
     /// starts reuse the node's state in the data directory. piqueld passes
     /// the file to Tailscale on every start without reading it, so it must
     /// exist at every start; its key is only used for the first login. Not
@@ -448,12 +459,10 @@ fn dns_label(name: &str, value: &str) -> Result<(), ConfigError> {
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct IngressConfig {
-    /// Run the managed gateway and serve public routes on ports 80 and 443,
-    /// or through `tunnel`. Requires Docker Engine 28 or later. Disabling it
-    /// removes the gateway but keeps routes and certificates.
+    /// Pin the Enable ingress switch. Omit to manage it in Settings.
+    /// Requires Docker Engine 28 or later and ports 80 and 443 or a tunnel.
     #[serde(default)]
-    #[schema(default = false)]
-    pub enabled: bool,
+    pub enabled: Option<bool>,
     /// This server's public IPv4 and IPv6 addresses, such as
     /// `["203.0.113.10", "2001:db8::10"]`. Public routes in zones whose DNS
     /// provider sets `manage_records` get A and AAAA records to them; without
@@ -490,7 +499,7 @@ impl IngressConfig {
     /// Checks the ACME account, the apps node's name, that the dashboard
     /// hostname has private ingress to serve it, and that the webhook, MCP
     /// and dashboard hostnames all differ.
-    fn validate(&self) -> Result<(), ConfigError> {
+    fn validate(&self, settings: &ConfiguredSettings) -> Result<(), ConfigError> {
         self.acme.validate()?;
         dns_label("ingress.private.hostname", &self.private.hostname)?;
         if let Some(mcp) = &self.mcp_hostname {
@@ -505,7 +514,7 @@ impl IngressConfig {
         }
         if let Some(dashboard) = &self.private.dashboard_hostname {
             ConfigError::require(
-                self.enabled && self.private.enabled,
+                settings.enabled("ingress.enabled") && settings.enabled("ingress.private_enabled"),
                 "ingress.private.dashboard_hostname requires ingress.enabled and ingress.private.enabled",
             )?;
             ConfigError::require(
@@ -522,8 +531,8 @@ impl IngressConfig {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
 #[serde(try_from = "RawPrivateIngressConfig")]
 pub struct PrivateIngressConfig {
-    /// Run the node and serve private routes on the tailnet.
-    pub enabled: bool,
+    /// Pin private ingress on or off.
+    pub enabled: Option<bool>,
     /// Node name, which becomes `<hostname>.<tailnet>.ts.net`.
     pub hostname: String,
     /// Auth key for the first login, read from `auth_key_file`.
@@ -540,7 +549,7 @@ pub struct PrivateIngressConfig {
 impl Default for PrivateIngressConfig {
     fn default() -> Self {
         Self {
-            enabled: false,
+            enabled: None,
             hostname: "piqueld-apps".into(),
             auth_key: None,
             dashboard_hostname: None,
@@ -556,20 +565,18 @@ impl Default for PrivateIngressConfig {
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct RawPrivateIngressConfig {
-    /// Run the apps node and serve private routes on the tailnet. While it is
-    /// disabled, private routes report `disabled`. Private routes get DNS-01
-    /// certificates, so their zones need a `[[dns.providers]]` entry.
+    /// Pin the Enable private ingress switch. Omit to manage it in Settings.
     #[serde(default)]
-    #[schema(default = false)]
-    enabled: bool,
+    enabled: Option<bool>,
     /// The apps node's name, a single DNS label, which becomes
     /// `<hostname>.<tailnet>.ts.net`. It must differ from
-    /// `tailscale.hostname` while both are enabled.
+    /// a dedicated dashboard node's name, even with private ingress off.
     #[serde(default = "RawPrivateIngressConfig::default_hostname")]
     #[schema(default = "piqueld-apps")]
     hostname: String,
-    /// A Tailscale auth key for the apps node's first login. Without one,
-    /// the daemon logs the node's login URL.
+    /// Auth key used only for the apps node's first login. Leave unset
+    /// for automatic tagged login or use the login link in Settings.
+    /// While configured the file must remain readable at startup.
     #[serde(default)]
     auth_key_file: Option<CredentialFile>,
     /// A private hostname, such as `piqueld.example.com`, on which the
@@ -830,36 +837,31 @@ pub struct ServerConfig {
     /// The TCP addresses that serve the API and dashboard over plain HTTP,
     /// besides the Unix socket. Every request must still authenticate.
     ///
-    /// - `off`: none, so only the Unix socket serves the API.
+    /// - `off`: no plain HTTP listener. The Unix socket stays available.
     /// - `localhost`: IPv4 and IPv6 loopback, `127.0.0.1` and `::1`.
-    /// - `tailscale`: the host's Tailscale addresses, read from its
-    ///   `tailscaled` at startup. If Tailscale isn't running then,
-    ///   piqueld logs a warning and tries again only after a restart.
-    /// - `both`: loopback and Tailscale addresses.
+    ///
+    /// For remote HTTPS access, connect a tailnet node in Settings or
+    /// configure `[tailscale]`.
     pub listen_mode: ListenMode,
-    /// DNS hostnames, such as `my-host.my-tailnet.ts.net`, that TCP requests
+    /// DNS hostnames, such as `dashboard.example.com`, that TCP requests
     /// may use besides `localhost` and IP addresses. Write exact hostnames,
     /// without schemes, ports or wildcards, and only names trusted
     /// operators control.
     pub allowed_hosts: Vec<String>,
-    /// The port every TCP listener uses.
+    /// The loopback HTTP port when `listen_mode` is `localhost`.
     #[schema(minimum = 1, maximum = 65_535)]
     pub port: u16,
 }
 
-/// Where the API and dashboard listen over TCP.
+/// Where the API and dashboard listen over plain HTTP.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ListenMode {
-    /// The Unix socket only.
+    /// No plain HTTP listeners.
     #[default]
     Off,
     /// IPv4 and IPv6 loopback.
     Localhost,
-    /// The host's Tailscale addresses, discovered at startup.
-    Tailscale,
-    /// Loopback and Tailscale addresses.
-    Both,
 }
 
 impl std::fmt::Display for ListenMode {
@@ -867,8 +869,6 @@ impl std::fmt::Display for ListenMode {
         f.write_str(match self {
             Self::Off => "off",
             Self::Localhost => "localhost",
-            Self::Tailscale => "tailscale",
-            Self::Both => "both",
         })
     }
 }

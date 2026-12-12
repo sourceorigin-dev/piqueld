@@ -219,9 +219,9 @@ The ACME account DNS-01 certificates are ordered with.
 
 ### `ingress.enabled`
 
-Type: boolean. Default: `false`.
+Type: boolean. Optional.
 
-Run the managed gateway and serve public routes on ports 80 and 443, or through `tunnel`. Requires Docker Engine 28 or later. Disabling it removes the gateway but keeps routes and certificates.
+Pin the Enable ingress switch. Omit to manage it in Settings. Requires Docker Engine 28 or later and ports 80 and 443 or a tunnel.
 
 ### `ingress.mcp_hostname`
 
@@ -277,7 +277,7 @@ The apps tailnet node: a second tailnet node, a Tailscale container beside the g
 
 Type: [credential file](#credential-file). Optional.
 
-A Tailscale auth key for the apps node's first login. Without one, the daemon logs the node's login URL.
+Auth key used only for the apps node's first login. Leave unset for automatic tagged login or use the login link in Settings. While configured the file must remain readable at startup.
 
 ### `ingress.private.dashboard_hostname`
 
@@ -287,15 +287,15 @@ A private hostname, such as `piqueld.example.com`, on which the gateway serves t
 
 ### `ingress.private.enabled`
 
-Type: boolean. Default: `false`.
+Type: boolean. Optional.
 
-Run the apps node and serve private routes on the tailnet. While it is disabled, private routes report `disabled`. Private routes get DNS-01 certificates, so their zones need a `[[dns.providers]]` entry.
+Pin the Enable private ingress switch. Omit to manage it in Settings.
 
 ### `ingress.private.hostname`
 
 Type: string. Default: `"piqueld-apps"`.
 
-The apps node's name, a single DNS label, which becomes `<hostname>.<tailnet>.ts.net`. It must differ from `tailscale.hostname` while both are enabled.
+The apps node's name, a single DNS label, which becomes `<hostname>.<tailnet>.ts.net`. It must differ from a dedicated dashboard node's name, even with private ingress off.
 
 ### `ingress.private.services`
 
@@ -349,7 +349,7 @@ Where the daemon keeps its state and serves its API. The Unix socket `<runtime_d
 
 Type: array of strings. Optional.
 
-DNS hostnames, such as `my-host.my-tailnet.ts.net`, that TCP requests may use besides `localhost` and IP addresses. Write exact hostnames, without schemes, ports or wildcards, and only names trusted operators control.
+DNS hostnames, such as `dashboard.example.com`, that TCP requests may use besides `localhost` and IP addresses. Write exact hostnames, without schemes, ports or wildcards, and only names trusted operators control.
 
 ### `server.data_dir`
 
@@ -359,20 +359,20 @@ The absolute path of the private directory holding the database, `secrets.key` a
 
 ### `server.listen_mode`
 
-Type: `"off"`, `"localhost"`, `"tailscale"` or `"both"`. Default: `"off"`.
+Type: `"off"` or `"localhost"`. Default: `"off"`.
 
 The TCP addresses that serve the API and dashboard over plain HTTP, besides the Unix socket. Every request must still authenticate.
 
-- `off`: none, so only the Unix socket serves the API.
+- `off`: no plain HTTP listener. The Unix socket stays available.
 - `localhost`: IPv4 and IPv6 loopback, `127.0.0.1` and `::1`.
-- `tailscale`: the host's Tailscale addresses, read from its `tailscaled` at startup. If Tailscale isn't running then, piqueld logs a warning and tries again only after a restart.
-- `both`: loopback and Tailscale addresses.
+
+For remote HTTPS access, connect a tailnet node in Settings or configure `[tailscale]`.
 
 ### `server.port`
 
 Type: integer from 1 to 65535. Default: `7845`.
 
-The port every TCP listener uses.
+The loopback HTTP port when `listen_mode` is `localhost`.
 
 ### `server.runtime_dir`
 
@@ -513,6 +513,18 @@ How many of each environment's latest successful deployments keep their images i
 ## `[settings.ingress]` table
 
 The managed gateway that serves applications' routes.
+
+### `settings.ingress.enabled`
+
+Type: boolean. Default: `false`.
+
+Run the gateway for deployed routes. Public routes become reachable on ports 80 and 443 or through the configured tunnel. Turning this off stops both public and private routes.
+
+### `settings.ingress.private_enabled`
+
+Type: boolean. Default: `false`.
+
+Run the apps node to serve private routes on your tailnet while ingress is enabled. Turning this off stops private routes and removes Tailscale Services managed by this installation.
 
 ### `settings.ingress.traffic`
 
@@ -658,7 +670,7 @@ The daemon's own tailnet node, which serves the website (dashboard and API) over
 
 Type: [credential file](#credential-file). Optional.
 
-A Tailscale auth key for the node's first login. Without one, the daemon logs a login URL and waits until the node is approved. Later starts reuse the node's state in the data directory. piqueld passes the file to Tailscale on every start without reading it, so it must exist at every start; its key is only used for the first login. Not allowed with `socket`.
+The key is used only for the first login. Without it, run `piqueld tailnet-login-url` on the host while startup waits. Later starts reuse the node's state in the data directory. piqueld passes the file to Tailscale on every start without reading it, so it must exist at every start; its key is only used for the first login. Not allowed with `socket`.
 
 ### `tailscale.enabled`
 

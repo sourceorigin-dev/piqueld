@@ -10,7 +10,7 @@
 # Private development state and a separate runtime directory.
 data_dir = "/tmp/piqueld-dev"
 runtime_dir = "/tmp/piqueld-dev-run"
-listen_mode = "both"
+listen_mode = "localhost"
 port = 7845
 # Add exact trusted DNS names when using a hostname instead of a literal IP.
 allowed_hosts = []
@@ -24,8 +24,8 @@ allowed_hosts = []
 [tailscale]
 # Join the tailnet as piqueld-dev.<tailnet>.ts.net and serve HTTPS on its port
 # 443 through a dedicated tailscaled, which must be on PATH with the tailscale
-# CLI. Node state lives in <data_dir>/tailscale. Without an auth key, the daemon
-# logs a login URL and waits. The tailnet must have HTTPS certificates enabled.
+# CLI. Node state lives in <data_dir>/tailscale. The key is used only on first
+# login. Without one, run piqueld tailnet-login-url while startup waits.
 enabled = false
 hostname = "piqueld-dev"
 # auth_key_file = "/tmp/piqueld-dev-ts-auth-key"
@@ -51,8 +51,8 @@ parallel = 1
 
 [ingress]
 # Requires Docker 28+ and free public ports 80/443, unless [ingress.tunnel] is
-# enabled. Restart to apply.
-enabled = false
+# enabled. Omit enabled to use the dashboard switch.
+# enabled = false
 # This server's public addresses. Where a DNS provider sets manage_records,
 # direct public routes get A/AAAA records to them; without any, those records
 # stay manual. Unused in tunnel mode.
@@ -73,10 +73,10 @@ public_addresses = []
 # Private routes, served to the tailnet through a second tailnet node, the apps
 # node: a Tailscale container beside the gateway, named
 # piqueld-apps.<tailnet>.ts.net. Its state lives in <data_dir>/ingress/tailscale.
-# Without an auth key, the daemon logs a login URL. Private routes need DNS-01
-# certificates, so configure [[dns.providers]] for their zones. Restart to apply.
+# Use Settings → Integrations → Tailscale Services for tagged login or a
+# manual login link. Only custom domains require DNS-01 through a provider.
 [ingress.private]
-enabled = false
+# enabled = false
 hostname = "piqueld-apps"
 # auth_key_file = "/tmp/piqueld-dev-ts-apps-auth-key"
 # Private hostname serving the website (dashboard and API) to the tailnet, like

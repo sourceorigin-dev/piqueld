@@ -73,7 +73,7 @@ fn traffic(report: TrafficReport, measure: RwSignal<Measure>) -> AnyView {
     let totals = &report.totals;
     let counting = (!report.counting).then(|| {
         Tone::Info.notice(
-            "piqueld isn't counting traffic now. It needs ingress.enabled in its configuration, and Count traffic on the Settings page. Counts recorded before stay here.",
+            "piqueld isn't counting traffic now. It needs ingress.enabled in daemon settings, and Count traffic on the Settings page. Counts recorded before stay here.",
         )
     });
     if totals.requests == 0 {

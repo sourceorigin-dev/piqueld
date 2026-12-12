@@ -20,9 +20,9 @@ pub const DEFAULT_CONFIG_PATH: &str = "/etc/piqueld/config.toml";
 /// CLI, or its HTTP API.
 ///
 /// Without a command, `piqueld` runs the daemon until it is stopped. It
-/// serves the dashboard and the API on the addresses its configuration's
-/// `server.listen_mode` selects, and the API on the Unix socket `piquelctl`
-/// connects to.
+/// always serves the API on a Unix socket. To serve the dashboard and
+/// API over HTTP on loopback, set `server.listen_mode` to `localhost`.
+/// For HTTPS on your tailnet, connect a dedicated or shared node.
 #[derive(Debug, clap::Parser)]
 #[command(name = "piqueld", version = piqueld_core::version::NUMBER)]
 pub struct Args {
@@ -59,6 +59,11 @@ pub enum Command {
         #[arg(long, value_name = "PATH")]
         config: PathBuf,
     },
+    /// Print the pending Tailscale login URL for piqueld's dedicated node.
+    ///
+    /// Run on the host as the daemon user or root while startup waits for
+    /// login. Open the link in your browser and keep it private.
+    TailnetLoginUrl,
     /// Restore a backup of the data directory into an empty data directory,
     /// then exit.
     ///

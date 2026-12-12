@@ -138,6 +138,24 @@ async fn old_docker_engine_is_named_in_ingress_health() {
     );
 }
 
+/// Changing either switch updates the same running gateway, even when
+/// Docker is unavailable to carry out the change.
+#[tokio::test]
+async fn the_gateway_picks_up_both_listener_switches() {
+    let engine = Engine::failing().await;
+    let ingress = engine.ingress(false);
+    for (enabled, private) in [(true, true), (true, false), (false, false)] {
+        engine.store.assume_settings(|settings| {
+            settings.ingress.enabled = enabled;
+            settings.ingress.private_enabled = private;
+        });
+        ingress.refresh().await.expect_err("the engine fails");
+        let status = ingress.status().await;
+        assert_eq!((status.enabled, status.private.enabled), (enabled, private));
+        assert!(!status.healthy);
+    }
+}
+
 /// Whether ingress or only private ingress is disabled, the apps node is
 /// unconfirmed until Docker confirms it is gone, even when the gateway
 /// failed first.

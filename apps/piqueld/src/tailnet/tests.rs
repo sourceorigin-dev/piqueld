@@ -27,6 +27,29 @@ async fn noninteractive_commands_time_out_but_login_can_wait() {
     }
 }
 
+/// Startup can retrieve the current link before the dashboard and API serve.
+#[tokio::test]
+async fn the_host_can_recover_a_pending_dedicated_login() {
+    let fake = FakeLocalApi::serve(&[(
+        "/localapi/v0/status?peers=false",
+        200,
+        r#"{"BackendState":"NeedsLogin","AuthURL":"https://login.tailscale.com/a/example"}"#,
+    )])
+    .expect("the node answers");
+    let directory = tempfile::tempdir().expect("a private data directory");
+    let mut config = piqueld_config::DaemonConfig::default();
+    config.server.data_dir = directory.path().to_owned();
+    let node = Tailscaled::dedicated(&config);
+    std::fs::create_dir(config.server.tailscale_dir()).expect("state directory");
+    std::os::unix::fs::symlink(fake.socket(), node.api.socket()).expect("socket link");
+    let link = Node::login_url(&config).await.expect("pending login");
+    assert_eq!(link, "https://login.tailscale.com/a/example");
+    assert!(matches!(
+        Diagnostic::from(format!("Login: {link}").as_str()),
+        Diagnostic::Login
+    ));
+}
+
 /// The node's certificate expiry comes from the `LocalAPI`'s PEM, and a
 /// refused certificate explains how to enable them.
 #[tokio::test]

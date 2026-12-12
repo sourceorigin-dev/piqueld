@@ -264,11 +264,11 @@ impl Ingress {
         } else if is(self.webhook_hostname()) || is(self.mcp_hostname()) {
             Some(Visibility::Public)
         } else {
-            routes.applied.filter(|_| self.enabled)
+            routes.applied.filter(|_| self.enabled())
         };
         let wanted = match served {
             Some(visibility) => self.desired_records(visibility, addresses),
-            None if self.enabled && routes.desired => {
+            None if self.enabled() && routes.desired => {
                 Desired::Pending("Waiting for the gateway to apply the route")
             }
             None if routes.tracked => Desired::Removed,
@@ -324,7 +324,7 @@ impl Ingress {
     /// only ever get the apps node's tailnet `addresses`.
     fn desired_records(&self, visibility: Visibility, addresses: &[IpAddr]) -> Desired {
         let addresses = match (visibility, &self.tunnel) {
-            (Visibility::Private, _) if self.node.is_none() => {
+            (Visibility::Private, _) if self.node().is_none() => {
                 return Desired::Pending("Private ingress is disabled, so the route is not served");
             }
             (Visibility::Private, _) if addresses.is_empty() => {

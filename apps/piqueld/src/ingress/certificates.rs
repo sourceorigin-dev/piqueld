@@ -802,7 +802,7 @@ impl Ingress {
         service: &TailnetService,
         min_validity: Duration,
     ) -> Result<Stored> {
-        let node = self.node.as_ref().ok_or(IngressError::NoAppsNode)?;
+        let node = self.node().ok_or(IngressError::NoAppsNode)?;
         let hostname = name.domain();
         let api = piqueld_config::tailscale::LocalApi::new(
             node.socket_path().to_owned(),

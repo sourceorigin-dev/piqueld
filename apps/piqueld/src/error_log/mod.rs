@@ -236,6 +236,7 @@ impl Carrier for ApplicationError {
             | Self::InvalidLogQuery
             | Self::InvalidTrafficQuery
             | Self::ServiceNotRunning
+            | Self::AppsNodeName(_)
             | Self::ConfigurationUnavailable
             | Self::ManifestSerialization(_)
             | Self::PlanBlocked(_)
@@ -297,6 +298,10 @@ impl Carrier for TailnetError {
             Self::Command(command) => command.free_text(),
             Self::MissingProgram(_)
             | Self::LocalApi(_)
+            | Self::AppsNodeName(_)
+            | Self::NoLoginPending(_)
+            | Self::SharedSocket { .. }
+            | Self::SharedUser
             | Self::NotRunning { .. }
             | Self::NoDnsName
             | Self::Certificate(_)

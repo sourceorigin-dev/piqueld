@@ -293,11 +293,7 @@ impl Ingress {
     /// and a tag is configured, mints a single-use preauthorized auth key and
     /// logs the apps node in through its `LocalAPI`.
     async fn auto_login_apps_node(&self, manager: &TailnetServices, now: Instant) {
-        let Some(node) = self
-            .node
-            .as_ref()
-            .filter(|node| self.enabled && !node.has_static_auth_key())
-        else {
+        let Some(node) = self.node().filter(|node| !node.has_static_auth_key()) else {
             *manager.login_error.write() = None;
             return;
         };
@@ -374,7 +370,7 @@ impl Ingress {
     async fn plan_tailnet_services(&self) -> Result<BTreeMap<TailnetService, Action>> {
         let tracked = self.store.tailnet_services().await?;
         let mut plan = BTreeMap::new();
-        if !self.enabled || self.node.is_none() {
+        if !self.enabled() || self.node().is_none() {
             for service in tracked {
                 plan.insert(service, Action::Delete);
             }
@@ -471,7 +467,7 @@ impl Ingress {
             Some(_) => return Ok(()),
         }
         if !manager.retired.is_cancelled()
-            && let Some(device_id) = self.node.as_ref().and_then(Node::node_id)
+            && let Some(device_id) = self.node().and_then(Node::node_id)
         {
             manager
                 .api

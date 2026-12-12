@@ -391,7 +391,7 @@ impl Ingress {
         {
             return Err(IngressError::IngressNetworkKind);
         }
-        if self.node.is_some() {
+        if self.node().is_some() {
             if Self::subnets(&network).next().is_none() {
                 return Err(IngressError::IngressNetworkNoSubnet);
             }
@@ -1035,7 +1035,7 @@ impl Ingress {
         networks: &BTreeSet<String>,
     ) -> Result<Vec<String>> {
         let mut exposing = Vec::new();
-        if self.node.is_none() {
+        if self.node().is_none() {
             return Ok(exposing);
         }
         for name in self
@@ -1156,7 +1156,7 @@ impl Ingress {
     /// [`LOG_LINES`] lines per container and pass are read; a warning says
     /// when that cut a burst short.
     pub(super) async fn relay_logs(&self) -> Result<()> {
-        if !self.enabled {
+        if !self.enabled() {
             return Ok(());
         }
         let order = self.relay_order();
@@ -1191,7 +1191,9 @@ impl Ingress {
                     tracing::info!(gateway=%name,caddy=%line,"Caddy diagnostic");
                 } else if name == self.tunnel_name() {
                     tracing::info!(tunnel=%name,cloudflared=%line,"cloudflared diagnostic");
-                } else {
+                } else if let crate::tailnet::Diagnostic::Message(line) =
+                    crate::tailnet::Diagnostic::from(line.as_str())
+                {
                     tracing::debug!(node=%name,tailscale=%line,"apps tailnet node diagnostic");
                 }
             }

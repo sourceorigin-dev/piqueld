@@ -111,7 +111,7 @@ impl ApplicationService {
                 );
                 result
             };
-            let (result, (), (), (), (), (), (), (), _) = tokio::join!(
+            let (result, (), (), (), (), (), (), (), ()) = tokio::join!(
                 runtime,
                 background.watch_updates(cancellation.child_token()),
                 background.watch_update_runs(cancellation.child_token()),
@@ -120,9 +120,7 @@ impl ApplicationService {
                 background.sync(cancellation.child_token()),
                 background.serve_webhooks(webhook_listener, cancellation.child_token()),
                 background.export_telemetry(journaled, cancellation.child_token()),
-                futures_util::future::OptionFuture::from(
-                    traffic.map(|traffic| traffic.run(cancellation.child_token()))
-                )
+                traffic.run(cancellation.child_token())
             );
             result
         });
