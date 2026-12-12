@@ -1,4 +1,4 @@
-import { submitRegistration, applicationTab, environmentTab, serviceTab, expect } from '../fixtures.js';
+import { finishRegistration, applicationTab, environmentTab, serviceTab, expect } from '../fixtures.js';
 import { test, accountForm, createApplication, environment, newApplication, overview, saveChanges, shoot } from './docs.js';
 
 // docs/user/getting-started: the first account, then the first application,
@@ -7,7 +7,10 @@ test('getting started', async ({ page, daemon, passkeys }) => {
   void passkeys;
   await accountForm(page, daemon.setup);
   await shoot(page, 'getting-started/create-account');
-  await submitRegistration(page);
+  await page.getByRole('button', { name: 'Create account with a passkey', exact: true }).click();
+  await expect(page.getByRole('heading', { name: "You're all set", exact: true })).toBeVisible();
+  await shoot(page, 'getting-started/next-steps');
+  await finishRegistration(page);
 
   await newApplication(page, 'hello');
   await shoot(page, 'getting-started/new-application');

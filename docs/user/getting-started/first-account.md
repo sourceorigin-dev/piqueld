@@ -62,7 +62,20 @@ leak.
 3. Select **Create account with a passkey**, and save the passkey when your
    browser asks.
 
-The dashboard opens, signed in. Your account has `admin` on every application.
+Onboarding then shows **You're all set**, signed in, with what you can do
+next:
+
+- **Sign in from your terminal:** the `piquelctl login` command for the
+  dashboard's address, which [sign piquelctl in](#sign-piquelctl-in) explains.
+- **Connect an AI agent:** **Connect an agent** opens the dashboard's
+  [new agent](../accounts/agents.md#create-an-agent) page.
+- **Deploy your first application:** **Open applications** opens the
+  **Applications** page; see [deploy your first application](first-app.md).
+
+![Onboarding's "You're all set" page, suggesting to sign piquelctl in, connect an AI agent, and deploy a first application](../../images/getting-started/next-steps.png)
+
+Select **Go to the dashboard** to open it. Your account has `admin` on every
+application.
 The setup session and link end once the first account exists, and setup is
 closed for good. Invite other people from the dashboard's **Accounts** page or
 with `piquelctl account invite`; see
