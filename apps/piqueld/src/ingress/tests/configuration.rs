@@ -251,7 +251,7 @@ async fn the_apps_node_forwards_to_the_private_listener_without_privileges() {
         ingress.serve_configuration(&services),
         json!({"TCP":forward,"Services":{"svc:notes":{"TCP":forward}}})
     );
-    let spec = ingress.node_spec(ingress.node.as_ref().expect("the node is configured"));
+    let spec = ingress.node_spec(&ingress.node);
     assert_eq!(spec["HostConfig"]["NetworkMode"], json!(gateway));
     assert_eq!(spec["HostConfig"]["CapDrop"], json!(["ALL"]));
     assert_eq!(spec["HostConfig"]["ReadonlyRootfs"], true);
@@ -267,11 +267,11 @@ async fn the_apps_node_forwards_to_the_private_listener_without_privileges() {
     }));
     let hash = |key: &str| {
         let config = PrivateIngressConfig {
-            enabled: true,
+            enabled: Some(true),
             auth_key: Some(key.into()),
             ..Default::default()
         };
-        let node = node::Node::new(&config, &ingress.directory).expect("the value is valid");
+        let node = node::Node::new(&config, &ingress.directory);
         ingress.node_spec(&node)["Labels"][gateway::CONFIGURATION_LABEL].clone()
     };
     assert_ne!(hash("tskey-auth-old"), hash("tskey-auth-new"));
@@ -338,11 +338,7 @@ async fn counted_routes_tag_their_requests_and_log_them_to_the_daemon() {
         json!({"output":"net","address":"unix//control/traffic.sock","soft_start":true})
     );
 
-    ingress
-        .bind_traffic()
-        .await
-        .expect("bind traffic succeeds")
-        .expect("the listener is enabled");
+    ingress.bind_traffic().await.expect("bind traffic succeeds");
     let socket = engine.directory.path().join("ingress/control/traffic.sock");
     assert!(socket.exists());
 }

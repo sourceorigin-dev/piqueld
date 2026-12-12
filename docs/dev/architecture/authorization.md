@@ -79,7 +79,8 @@ tailnet status (`GET /api/v1/system/tailnet`, `system:read` or
 `settings:manage`), the Tailscale Services status
 (`GET /api/v1/system/tailnet-services`, `system:read` or `settings:manage`), the
 audit trail, builds, and the account directory, management and device
-approval. The extension names a
+approval. Both tailnet endpoints reserve pending login links for
+`settings:manage`. The extension names a
 single permission, so it omits combined checks: granting telemetry also needs
 `apps:read`, and saving with `deploy=true` also needs `apps:deploy`.
 

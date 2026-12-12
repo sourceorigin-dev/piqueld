@@ -56,9 +56,29 @@ pub enum CommandError {
 /// Why the daemon's tailnet node failed to start or keep running.
 #[derive(Debug, Error)]
 pub enum TailnetError {
+    /// A stored dedicated node name now belongs to the apps node.
+    #[error(transparent)]
+    AppsNodeName(#[from] piqueld_core::api::AppsNodeNameConflict),
     /// The `LocalAPI` could not be read.
     #[error(transparent)]
     LocalApi(#[from] LocalApiError),
+    /// There is no interactive login in progress.
+    #[error("No login is pending. Tailscale is {0}")]
+    NoLoginPending(piqueld_core::tailnet::BackendState),
+    /// The shared socket could not identify its server.
+    #[error("could not check the shared Tailscale socket at {}: {source}", socket.display())]
+    SharedSocket {
+        /// The configured socket.
+        socket: PathBuf,
+        /// Why the socket or peer credentials were unavailable.
+        #[source]
+        source: io::Error,
+    },
+    /// A shared node's forwards must come from the daemon's own user.
+    #[error(
+        "Run the shared tailscaled as the same Unix user as piqueld or choose a dedicated node"
+    )]
+    SharedUser,
     /// `tailscaled` is not logged in and connected.
     #[error("the tailscaled at {} is {state}; log it in first", socket.display())]
     NotRunning {

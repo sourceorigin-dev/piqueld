@@ -37,7 +37,7 @@ Global options:
   Defaults to the login you saved last for this daemon. `PIQUELD_TOKEN` takes precedence over saved logins.
 - `--allow-insecure-http`: Allow sending credentials over plain HTTP to a remote daemon.
 
-  Only use it when something else encrypts the connection, such as Tailscale: `piquelctl` adds no encryption and doesn't check. HTTPS, loopback addresses and the Unix socket don't need it.
+  Only use this for an HTTP proxy over a separately encrypted connection. `piquelctl` adds no encryption and doesn't check for it. HTTPS, loopback addresses and the Unix socket don't need it.
 - `--url <URL>`: Connect to the daemon over HTTP or HTTPS at this address.
 
   Give an origin without a path, query or credentials, such as `http://127.0.0.1:7845` or `https://piqueld.example.ts.net`. It overrides `PIQUELD_URL`, `PIQUELD_SOCKET` and the profile's endpoint.
@@ -1263,6 +1263,7 @@ Commands:
 
 - [`piquelctl tailnet status`](#piquelctl-tailnet-status): Show the node: its name on the tailnet, its state, and where its settings come from. Needs `system:read` or `settings:manage`.
 - [`piquelctl tailnet connect`](#piquelctl-tailnet-connect): Connect piqueld to your tailnet, or rename its node, without a restart.
+- [`piquelctl tailnet share`](#piquelctl-tailnet-share): Serve the dashboard on a free HTTPS port of an existing, logged-in node. Uses the daemon host's Tailscale socket or `tailscale.socket`. Needs `settings:manage`. Disconnect releases just this port.
 - [`piquelctl tailnet disconnect`](#piquelctl-tailnet-disconnect): Disconnect the node and stop it.
 - [`piquelctl tailnet services`](#piquelctl-tailnet-services): Configure the Tailscale OAuth client piqueld uses to create, approve and delete Tailscale Services for private `ts.net` routes.
 
@@ -1287,6 +1288,18 @@ piquelctl tailnet connect [OPTIONS] [HOSTNAME]
 Arguments:
 
 - `[HOSTNAME]`: The node's name, which becomes `<hostname>.<tailnet>.ts.net`. Default: `piqueld`.
+
+## `piquelctl tailnet share`
+
+Serve the dashboard on a free HTTPS port of an existing, logged-in node. Uses the daemon host's Tailscale socket or `tailscale.socket`. Needs `settings:manage`. Disconnect releases just this port.
+
+```text
+piquelctl tailnet share [OPTIONS] <PORT>
+```
+
+Arguments:
+
+- `<PORT>`: Unused Serve port on the shared node.
 
 ## `piquelctl tailnet disconnect`
 
@@ -1339,7 +1352,8 @@ Options:
 - `--client-id <ID>`: Tailscale OAuth client ID. Required.
 - `--client-secret-file <PATH>`: Read the Tailscale OAuth client secret from this file.
 - `--replace-secret`: Prompt for or read a new OAuth client secret when updating existing credentials.
-- `--tag <TAG>`: Optional Tailscale ACL tag attached to created Services and minted apps-node auth keys, such as `tag:piqueld`.
+- `--tag <TAG>`: Optional Tailscale ACL tag attached to created Services and minted apps-node auth keys, such as `tag:piqueld`. Omit to keep the current tag.
+- `--no-tag`: Clear the stored tag and stop automatic apps-node login.
 
 ## `piquelctl tailnet services remove`
 

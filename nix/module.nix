@@ -6,10 +6,6 @@
 }:
 let
   cfg = config.services.piqueld;
-  usesTailscale = builtins.elem cfg.settings.server.listen_mode [
-    "tailscale"
-    "both"
-  ];
   withoutNulls = lib.filterAttrsRecursive (_: value: value != null);
   absolutePath = lib.types.strMatching "/.+";
   nodeName = lib.types.strMatching "[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?";
@@ -209,11 +205,9 @@ in
               type = lib.types.enum [
                 "off"
                 "localhost"
-                "tailscale"
-                "both"
               ];
               default = "off";
-              description = "HTTP listen interfaces. Account authentication is required on every listener.";
+              description = "Serve plain HTTP on loopback or leave it off. Use a tailnet node for remote HTTPS.";
             };
             server.allowed_hosts = lib.mkOption {
               type = lib.types.listOf lib.types.str;
@@ -240,7 +234,7 @@ in
               default = "piqueld";
               description = "Node name, which becomes <hostname>.<tailnet>.ts.net.";
             };
-            tailscale.auth_key_file = credentialFile "Host file with a Tailscale auth key for the node's first login" " Node state in dataDir makes it unnecessary afterwards.";
+            tailscale.auth_key_file = credentialFile "Host file with a Tailscale auth key for the node's first login" " The key is used only for the first login. Remove this setting before removing the file.";
             tailscale.https_port = lib.mkOption {
               type = lib.types.ints.between 1 65535;
               default = 443;
@@ -278,9 +272,9 @@ in
               description = "Image repository the build machine pushes to and this host pulls from, as registry-host[:port]/path without a tag. Docker requires HTTPS of a registry on another machine. It takes no credentials, so only this host and the build machine should be able to reach it. Requires build.builder.";
             };
             ingress.enabled = lib.mkOption {
-              type = lib.types.bool;
-              default = false;
-              description = "Manage a Caddy gateway on ports 80/443. Requires Docker 28+. Restart piqueld to apply; disabling stops public routing but retains route configuration and certificates.";
+              type = lib.types.nullOr lib.types.bool;
+              default = null;
+              description = "Pin ingress on or off. Leave unset to manage it in the dashboard or with piquelctl settings.";
             };
             ingress.public_addresses = lib.mkOption {
               type = lib.types.listOf lib.types.str;
@@ -302,9 +296,9 @@ in
               description = "Optional ACME account contact address, sent only when piqueld first registers its account with the CA.";
             };
             ingress.private.enabled = lib.mkOption {
-              type = lib.types.bool;
-              default = false;
-              description = "Serve private routes to the tailnet through a second tailnet node, run as a container beside the gateway. Private routes need DNS-01 certificates through dns.providers. Restart piqueld to apply.";
+              type = lib.types.nullOr lib.types.bool;
+              default = null;
+              description = "Pin private ingress on or off. Leave unset to manage it in the dashboard or with piquelctl settings.";
             };
             ingress.private.hostname = lib.mkOption {
               type = nodeName;
@@ -317,7 +311,7 @@ in
               example = "dashboard.example.com";
               description = "Private hostname on which the gateway serves piqueld's website (dashboard and API) to the tailnet, with a DNS-01 certificate. It gets a private route's DNS records, managed when a provider sets manage_records, applications may not route it or its subdomains, and an unset auth.public_url becomes its HTTPS origin. Requires ingress.enabled and ingress.private.enabled. Restart piqueld to apply.";
             };
-            ingress.private.auth_key_file = credentialFile "Host file with a Tailscale auth key for the apps node's first login" " Without one, the daemon logs the node's login URL.";
+            ingress.private.auth_key_file = credentialFile "Host file with a Tailscale auth key for the apps node's first login" " Without one, use automatic tagged login or the login link in Settings.";
             ingress.private.services.oauth_client_id = lib.mkOption {
               type = lib.types.nullOr lib.types.str;
               default = null;
@@ -328,7 +322,7 @@ in
               type = lib.types.nullOr (lib.types.strMatching "tag:[A-Za-z][A-Za-z0-9-]*");
               default = null;
               example = "tag:piqueld-service";
-              description = "Tailscale ACL tag attached to every Tailscale Service piqueld creates, so one autoApprovers.services and grants rule covers all routes and previews.";
+              description = "Tailscale ACL tag for Services piqueld creates and for the one-use key that registers the apps node. Omit to manage login yourself.";
             };
             ingress.tunnel.enabled = lib.mkOption {
               type = lib.types.bool;
@@ -526,7 +520,7 @@ in
     systemd.services.piqueld = {
       description = "piqueld application control plane";
       wantedBy = [ "multi-user.target" ];
-      after = [ "docker.service" ] ++ lib.optional usesTailscale "tailscaled.service";
+      after = [ "docker.service" ];
       # Wanted, not required: piqueld serves its API while Docker is down
       # and starts deploying once it is back, so a Docker failure or restart
       # must not stop it.

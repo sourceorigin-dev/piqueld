@@ -82,7 +82,7 @@ impl Client {
         self.generated.tailnet().data().await
     }
 
-    /// Connects piqueld's tailnet node as `hostname`, or renames it. It
+    /// Connects piqueld's tailnet node by name or shared port. It
     /// starts in the background: poll [`Client::tailnet`] for its login URL,
     /// then its address. Fails with `integration_pinned` while the
     /// configuration file sets `[tailscale]`.

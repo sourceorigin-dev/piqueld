@@ -124,6 +124,9 @@ report!(piqueld_client::system::PrivateIngressStatus, self, out, {
 });
 
 report!(TailnetServicesIntegration, self, out, {
+    if let Some(url) = &self.login_url {
+        out.label("Apps node login URL", url)?;
+    }
     if !self.configured {
         return out.line(
             "Tailscale Services API: not configured (set with `piquelctl tailnet services set`)",
@@ -410,6 +413,9 @@ report!(DnsStatus, self, out, {
 report!(TailnetStatus, self, out, {
     if !self.enabled {
         return out.line("No tailnet node is connected.");
+    }
+    if let Some(port) = self.shared_port {
+        out.label("Shared HTTPS port", port)?;
     }
     match &self.dns_name {
         None => {

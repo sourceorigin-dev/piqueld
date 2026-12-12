@@ -215,9 +215,11 @@ manage.
    };
    ```
 
-The key is only used the first time the node logs in. See
-[the tailnet node](../reference/configuration.md#tailnet-node) for the other
-settings.
+**The key is used only for the first login.** Keep the file available until
+you remove the setting and service credential. To sign in by hand, omit
+`auth_key_file` and run `sudo piqueld tailnet-login-url` on the host while
+startup waits. For a dashboard you already use, you can also
+[connect from Settings](../networking/tailscale.md) without a key or restart.
 
 ### Localhost
 

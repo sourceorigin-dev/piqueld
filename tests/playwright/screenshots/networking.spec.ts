@@ -12,6 +12,16 @@ test('networking', async ({ page, daemon, cli, passkeys }) => {
   await routes(page, 'hello');
   await shoot(page, 'networking/routes-tab', card(page, 'Routes'));
 
+  await rewrite(page, '/api/v1/system/readiness', data => {
+    data.ingress.private.dns_name = 'piqueld-apps.tail1234.ts.net';
+  });
+  await page.reload();
+  await card(page, 'Routes').getByRole('button', { name: 'Add route' }).click();
+  const route = page.getByRole('dialog', { name: 'Add route' });
+  await route.getByText('Tailnet', { exact: true }).click();
+  await route.getByRole('textbox', { name: 'Tailnet name' }).fill('notes');
+  await shoot(page, 'networking/tailnet-route');
+  await page.keyboard.press('Escape');
   await environment(page, 'hello', 'production');
   await environmentTab(page, 'Settings').click();
   const visibility = card(page, 'Visibility');
@@ -28,4 +38,40 @@ test('networking', async ({ page, daemon, cli, passkeys }) => {
   const dialog = page.getByRole('dialog', { name: 'Add DNS provider' });
   await dialog.getByRole('textbox', { name: 'Name' }).fill('cloudflare');
   await shoot(page, 'networking/dns-provider');
+});
+
+test('tailnet connections', async ({ page, account }) => {
+  void account;
+  await rewrite(page, '/api/v1/system/configuration', data => { data.groups = {}; });
+  await page.goto('/dashboard/settings');
+  const ingress = card(page, 'Ingress');
+  await shoot(page, 'networking/ingress', ingress, ingress);
+  await page.getByRole('tab', { name: 'Integrations', exact: true }).click();
+  await card(page, 'Tailnet').getByRole('button', { name: 'Connect' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Name' }).waitFor();
+  await shoot(page, 'networking/tailnet-dedicated');
+  await dialog.getByText('Shared', { exact: true }).click();
+  await dialog.getByRole('textbox', { name: 'HTTPS port' }).waitFor();
+  await shoot(page, 'networking/tailnet-shared');
+  await page.keyboard.press('Escape');
+  await card(page, 'Tailscale Services').getByRole('button', { name: 'Connect' }).click();
+  await dialog.getByRole('textbox', { name: 'OAuth client ID' }).waitFor();
+  await shoot(page, 'networking/tailnet-services');
+
+  await rewrite(page, '/api/v1/system/tailnet', data => {
+    Object.assign(data, {
+      enabled: true, source: 'changed', hostname: 'piqueld', state: 'NeedsLogin',
+      login_url: 'https://login.example.com/dashboard',
+    });
+  });
+  await rewrite(page, '/api/v1/system/tailnet-services', data => {
+    data.login_url = 'https://login.example.com/apps';
+  });
+  await page.reload();
+  const dashboard = card(page, 'Tailnet');
+  const services = card(page, 'Tailscale Services');
+  await dashboard.getByRole('link', { name: 'Log in to Tailscale' }).waitFor();
+  await services.getByRole('link', { name: 'Log in the apps node' }).waitFor();
+  await shoot(page, 'networking/tailnet-login', services, dashboard);
 });

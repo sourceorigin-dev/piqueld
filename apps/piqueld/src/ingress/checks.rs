@@ -29,7 +29,7 @@ impl Ingress {
             }
         };
         let found = version.to_string();
-        match (self.enabled, version.supports_gateway_priority()) {
+        match (self.enabled(), version.supports_gateway_priority()) {
             (false, _) => check(
                 CheckStatus::Pass,
                 format!("{found}; ingress is disabled, so no minimum applies"),
@@ -50,7 +50,7 @@ impl Ingress {
     pub(crate) async fn ports_check(&self) -> SystemCheck {
         let check =
             |status, message: &str| SystemCheck::new(SystemCheckId::IngressPorts, status, message);
-        if !self.enabled {
+        if !self.enabled() {
             return check(CheckStatus::Skip, "ingress is disabled");
         }
         if self.tunnel.is_some() {

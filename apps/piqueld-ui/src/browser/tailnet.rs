@@ -1,6 +1,6 @@
 //! The tailnet card on `/settings`: piqueld's own tailnet node, its login
 //! while it connects, its address once it runs, and the dialog connecting or
-//! renaming it.
+//! editing it.
 use super::observability::{Outcome, Refresh};
 use super::ui::{Modal, Tone, empty, loaded, text_field, when};
 use super::{UserError, access::can, confirm, dashboard_context};
@@ -37,7 +37,9 @@ pub(super) fn Tailnet() -> impl IntoView {
         refresh,
         outcome: Outcome::new(),
         hostname: RwSignal::new(String::new()),
-        renaming: RwSignal::new(false),
+        shared: RwSignal::new(false),
+        port: RwSignal::new(String::new()),
+        editing: RwSignal::new(false),
         opened: RwSignal::new(false),
         changeable: Signal::derive(move || {
             manage.get()
@@ -54,7 +56,7 @@ pub(super) fn Tailnet() -> impl IntoView {
                 <div>
                     <h3>"Tailnet"</h3>
                     <p>
-                        "piqueld joins your tailnet as a device of its own, which serves the dashboard at its tailnet address, only to your tailnet."
+                        "Serve the dashboard and API over HTTPS on a dedicated device or a shared tailnet node."
                     </p>
                 </div>
                 <Show when={move || card.changeable.get()}>
@@ -85,7 +87,7 @@ pub(super) fn Tailnet() -> impl IntoView {
                                             .as_ref()
                                             .is_some_and(|status| status.state == BackendState::Failed)
                                     });
-                                    if failed { "Connect" } else { "Rename" }
+                                    if failed { "Connect" } else { "Edit" }
                                 }}
                             </button>
                             <button
@@ -121,8 +123,12 @@ struct Card {
     outcome: Outcome,
     /// The dialog's name field.
     hostname: RwSignal<String>,
-    /// Whether the dialog is renaming a connected node rather than connecting one.
-    renaming: RwSignal<bool>,
+    /// Whether to serve on an existing node.
+    shared: RwSignal<bool>,
+    /// HTTPS port on that node.
+    port: RwSignal<String>,
+    /// Whether a node is already connected.
+    editing: RwSignal<bool>,
     /// Whether the dialog is open.
     opened: RwSignal<bool>,
     /// Whether the viewer may change the node, and it has loaded without the
@@ -133,11 +139,15 @@ struct Card {
 impl Card {
     /// Opens the dialog on the node's current name, or the default one.
     fn edit(self, status: Option<TailnetStatus>) {
-        self.renaming.set(
+        self.editing.set(
             status
                 .as_ref()
                 .is_some_and(|status| status.enabled && status.state != BackendState::Failed),
         );
+        let port = status.as_ref().and_then(|status| status.shared_port);
+        self.shared.set(port.is_some());
+        self.port
+            .set(port.map_or_else(|| "7846".to_owned(), |value| value.to_string()));
         let hostname = status
             .and_then(|status| status.hostname)
             .map_or_else(|| DEFAULT_HOSTNAME.to_owned(), |name| name.to_string());
@@ -146,27 +156,31 @@ impl Card {
         self.opened.set(true);
     }
 
-    /// Connects the node as the dialog's name, closing it once the daemon
-    /// accepted it. An invalid name is refused before sending.
+    /// Checks the selected connection and shows invalid input in the dialog.
     fn save(self) {
-        match TailnetHostname::parse(self.hostname.get_untracked().trim()) {
-            Ok(hostname) => self.connect(hostname),
-            Err(error) => self
-                .outcome
-                .message
-                .set(Some((Tone::Bad, error.to_string()))),
+        let request = if self.shared.get_untracked() {
+            self.port
+                .get_untracked()
+                .trim()
+                .parse()
+                .map(|shared_port| TailnetNodeRequest::Shared { shared_port })
+                .map_err(|error| format!("Enter a port from 1 to 65535 ({error})."))
+        } else {
+            TailnetHostname::parse(self.hostname.get_untracked().trim())
+                .map(|hostname| TailnetNodeRequest::Dedicated { hostname })
+                .map_err(|error| error.to_string())
+        };
+        match request {
+            Ok(request) => self.connect(request),
+            Err(error) => self.outcome.message.set(Some((Tone::Bad, error))),
         }
     }
 
-    /// Connects the node as `hostname`, or connects a failed one again.
-    fn connect(self, hostname: TailnetHostname) {
+    /// Applies the chosen connection or retries a failed one.
+    fn connect(self, request: TailnetNodeRequest) {
         let context = dashboard_context();
         self.outcome.run(
-            async move {
-                Client::browser()
-                    .connect_tailnet(&TailnetNodeRequest { hostname })
-                    .await
-            },
+            async move { Client::browser().connect_tailnet(&request).await },
             move |_| {
                 self.opened.set(false);
                 context.refresh.run(());
@@ -180,7 +194,7 @@ impl Card {
     fn disconnect(self) {
         confirm(
             "Disconnect",
-            "Disconnect piqueld from the tailnet? Its tailnet address stops answering. Its login stays, so connecting it again needs none.",
+            "Stop serving this dashboard address? A dedicated node keeps its login. A shared node releases only this HTTPS port.",
             move || {
                 let context = dashboard_context();
                 self.outcome.run(
@@ -204,19 +218,15 @@ impl Card {
             )
         });
         let state = if !status.enabled {
-            empty("Not connected. Connect piqueld to join your tailnet as its own HTTPS device.")
+            empty("No tailnet address connected.")
         } else if status.state == BackendState::Failed {
             self.failed(status)
         } else if let Some(url) = status.login_url.clone() {
-            Tone::Info
-                .notice(view! {
-                    <p>
-                        "Log the node in to finish connecting. If your tailnet approves new devices, approve it there too."
-                    </p>
-                    <a class="btn btn-sm btn-primary" href={url} target="_blank" rel="noopener noreferrer">
-                        "Log in to Tailscale"
-                    </a>
-                })
+            login_notice(
+                url,
+                "Log in to Tailscale",
+                "Sign in to connect the dashboard. If your tailnet requires device approval, approve the new device in Tailscale.",
+            )
         } else if let Some(name) = status.dns_name.clone() {
             running(&name, &status)
         } else {
@@ -231,7 +241,15 @@ impl Card {
 
     /// A node that failed: why, and a button connecting it again.
     fn failed(self, status: TailnetStatus) -> AnyView {
-        let retry = status.hostname.map(|hostname| {
+        let request = status
+            .hostname
+            .map(|hostname| TailnetNodeRequest::Dedicated { hostname })
+            .or_else(|| {
+                status
+                    .shared_port
+                    .map(|shared_port| TailnetNodeRequest::Shared { shared_port })
+            });
+        let retry = request.map(|request| {
             view! {
                 <Show when={move || self.changeable.get()}>
                     <button
@@ -239,8 +257,8 @@ impl Card {
                         class="btn btn-sm"
                         disabled={move || self.outcome.busy.get()}
                         on:click={
-                            let hostname = hostname.clone();
-                            move |_| self.connect(hostname.clone())
+                            let request = request.clone();
+                            move |_| self.connect(request.clone())
                         }
                     >
                         "Connect again"
@@ -254,31 +272,54 @@ impl Card {
         })
     }
 
-    /// The dialog connecting or renaming the node. It stays open on a
+    /// The dialog connecting or editing the node. It stays open on a
     /// refusal, showing why.
     fn dialog(self) -> impl IntoView {
         view! {
             <Modal
                 title={Signal::derive(move || {
-                    if self.renaming.get() { "Rename tailnet node" } else { "Connect to your tailnet" }
+                    if self.editing.get() { "Edit tailnet connection" } else { "Connect to your tailnet" }
                 })}
                 opened={self.opened}
                 busy={self.outcome.busy}
                 on_close={move |()| self.outcome.message.set(None)}
             >
-                {text_field("Name", self.hostname)}
-                <p class="muted">
-                    "The node shows up on your tailnet as "
-                    <code>
-                        {move || {
-                            let name = self.hostname.get();
-                            let trimmed = name.trim();
-                            let preview = if trimmed.is_empty() { DEFAULT_HOSTNAME } else { trimmed };
-                            format!("{preview}.<tailnet>.ts.net")
-                        }}
-                    </code>
-                    "."
-                </p>
+                <div class="field">
+                    <span>"Node"</span>
+                    <div class="segmented" role="radiogroup" aria-label="Node">
+                        {[(false, "Dedicated"), (true, "Shared")].into_iter().map(|(shared, label)| view! {
+                            <label>
+                                <input
+                                    type="radio"
+                                    name="tailnet-node"
+                                    prop:checked={move || self.shared.get() == shared}
+                                    on:change={move |_| {
+                                        self.shared.set(shared);
+                                        self.outcome.message.set(None);
+                                    }}
+                                />
+                                {label}
+                            </label>
+                        }).collect_view()}
+                    </div>
+                </div>
+                <Show when={move || self.shared.get()} fallback={move || view! {
+                    {text_field("Name", self.hostname)}
+                    <p class="hint">
+                        "After connecting, follow the login link on the Tailnet card. Your dashboard address will be "
+                        <code>{move || self.hostname.with(|name| {
+                            let name = name.trim();
+                            let name = if name.is_empty() { DEFAULT_HOSTNAME } else { name };
+                            format!("{name}.<tailnet>.ts.net")
+                        })}</code>"."
+                    </p>
+                }}>
+                    {text_field("HTTPS port", self.port)}
+                    <p class="hint">
+                        "Use a free Serve port on the host’s signed-in Tailscale node. The node keeps its name and other ports."
+                    </p>
+                </Show>
+                <p class="hint">"Connecting leaves the passkey sign-in address unchanged."</p>
                 {move || self.outcome.message.get().map(|(tone, message)| tone.notice(message))}
                 <div class="form-actions">
                     <button
@@ -288,10 +329,10 @@ impl Card {
                         on:click={move |_| self.save()}
                     >
                         {move || {
-                            match (self.outcome.busy.get(), self.renaming.get()) {
-                                (true, true) => "Renaming…",
+                            match (self.outcome.busy.get(), self.editing.get()) {
+                                (true, true) => "Saving…",
                                 (true, false) => "Connecting…",
-                                (false, true) => "Rename",
+                                (false, true) => "Save",
                                 (false, false) => "Connect",
                             }
                         }}
@@ -300,6 +341,16 @@ impl Card {
             </Modal>
         }
     }
+}
+
+/// The pending login for a dashboard or apps node.
+pub(super) fn login_notice(url: String, label: &'static str, message: &'static str) -> AnyView {
+    Tone::Info.notice(view! {
+        <p>{message}</p>
+        <div class="btn-group">
+            <a class="btn btn-sm" href={url} target="_blank" rel="noopener noreferrer">{label}</a>
+        </div>
+    })
 }
 
 /// A running node: its address, state and certificate, and what is wrong

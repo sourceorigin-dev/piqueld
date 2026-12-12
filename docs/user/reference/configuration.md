@@ -384,41 +384,27 @@ row.
 
 ## TCP listen modes and Tailscale
 
-`server.listen_mode` selects `off` (Unix socket only), `localhost` (127.0.0.1
-and ::1), `tailscale` (the host's Tailscale IPv4 and IPv6 addresses), or `both`.
-Every selected TCP address uses `server.port`, which must be 1–65535. The Unix
-socket remains available in every mode.
-
-For remote access, install and connect Tailscale on the daemon host and client:
+The Unix socket always serves the API. `server.listen_mode` controls plain
+HTTP for the dashboard and API. Its default, `off`, opens no HTTP port.
+To serve HTTP locally, set the following and restart the daemon.
 
 ```toml
 [server]
-listen_mode = "tailscale"
+listen_mode = "localhost"
 port = 7845
 ```
 
-At startup, piqueld asks the host's `tailscaled` for its addresses, through
-its socket `/var/run/tailscale/tailscaled.sock`, with a five-second timeout. It
-doesn't need the `tailscale` command for this. If `tailscaled` doesn't answer,
-or reports Tailscale is not running or has no addresses, piqueld logs a warning and continues with the remaining
-listeners. It never retries discovery: restart piqueld after bringing Tailscale
-up or changing its addresses. Any actual bind failure aborts startup, including
-a failure on just one address. Direct binding requires Tailscale's normal network
-interface; userspace-only networking is not supported.
-
-Every API caller must authenticate, including over Tailscale. Use tailnet policy
-to control who can connect. HTTP traffic
-between tailnet nodes is encrypted by Tailscale; these listeners serve plain
-HTTP. For HTTPS, use a [tailnet node](#tailnet-node) instead. Set `listen_mode = "localhost"`
-to remove the Tailscale listener, or `"off"` for Unix-socket-only access, and
-restart the daemon. Independently configured proxies can still expose localhost.
+piqueld binds `127.0.0.1` and `::1` on the same port (1–65535). Startup
+fails if it cannot bind either address. A local proxy can forward to these
+listeners. For direct remote access, [connect a tailnet node](../networking/tailscale.md)
+and use its HTTPS address. That connection works with either listen mode.
 
 TCP requests must use `localhost`, a literal IP address, or a DNS hostname listed
-in `server.allowed_hosts`. To use a Tailscale DNS name, for example, set
-`allowed_hosts = ["my-host.my-tailnet.ts.net"]` in `[server]`. Entries are exact
-hostnames without ports, schemes, or wildcards. Only add names controlled by
-trusted operators; this allowlist prevents an unrelated domain from rebinding
-to the daemon's address. DNS names are not discovered or trusted automatically.
+in `server.allowed_hosts`. If a local proxy preserves a custom hostname,
+add it with `allowed_hosts = ["dashboard.example.com"]`. Entries are exact
+hostnames without ports, schemes or wildcards. Only add names controlled by
+trusted operators to prevent an unrelated domain from rebinding to the
+daemon's address.
 
 Authentication validates API mutations against `auth.public_url`: any supplied
 `Origin` must match it, and browser login, registration, and cookie-authenticated
@@ -439,6 +425,9 @@ are managed through the API, CLI and dashboard rather than this file; a
 `[notifications]` table is rejected as unknown.
 
 ## Tailnet node
+
+See [Connecting piqueld to Tailscale](../networking/tailscale.md) to choose
+between dashboard access and private application addresses.
 
 With `[tailscale]` enabled, piqueld joins the tailnet as its own node and serves
 the website and API over HTTPS on port 443 (`https_port`) of that node. piqueld starts and
@@ -467,8 +456,10 @@ auth_key_file = "ts-auth-key" # $CREDENTIALS_DIRECTORY/ts-auth-key
   rather than the host.
 - piqueld owns the node's preferences and its Serve configuration for
   `https_port`, and rewrites both at every start.
-- `auth_key_file` is only needed for the first login. Without it, startup logs a
-  login URL and waits until the node is approved.
+- **The auth key is used only for the first login.** While `auth_key_file`
+  is set, the file must exist on every start. Remove the setting before
+  removing the file. Without a saved login or a key, startup waits. Run
+  `sudo piqueld tailnet-login-url` on the host and open the printed link.
 - An unset `auth.public_url` becomes `https://<hostname>.<tailnet>.ts.net`,
   unless `ingress.private.dashboard_hostname` is set. A value that differs is
   allowed, but is reported in `piquelctl status`
@@ -490,9 +481,6 @@ the login state, certificate expiry, and whether `auth.public_url` matches. If
 `tailscaled` exits, piqueld stops so the service manager can restart both.
 `tailscaled` logs are forwarded at debug level.
 
-`listen_mode` is independent and remains available for installations without a
-dedicated node.
-
 ### Connecting the node without the configuration file
 
 Instead of `[tailscale]`, you can connect the node while piqueld runs. This
@@ -502,7 +490,7 @@ On the dashboard, open **Settings**, then its **Integrations** tab, and
 select **Connect** on the **Tailnet** card. Keep the name `piqueld` or choose
 another, then select **Connect**. Once the card shows **Log in to
 Tailscale**, open it, log the node in, and approve it if your tailnet asks.
-The card then shows the node's address, `https://<hostname>.<tailnet>.ts.net`. **Rename** changes the
+The card then shows the node's address, `https://<hostname>.<tailnet>.ts.net`. **Edit** changes the
 name, and **Disconnect** stops the node.
 
 With `piquelctl`, wherever it reaches the daemon, such as on the host:
@@ -530,15 +518,21 @@ A node connected this way differs from `[tailscale]` in a few ways:
   address you created them on.
 - If it fails, piqueld keeps running and its status says why. Connect it
   again to retry, such as with **Connect again** on the card.
-- API tokens can't be bound to tailnet devices through it.
-- Without `enabled = true` in `[tailscale]`, `https_port` still sets the HTTPS
-  port the node forwards to; `hostname`, `auth_key_file`, and `socket` apply
-  only when `enabled = true`.
+- Creating a tailnet-bound token requires a pinned node or a private
+  dashboard hostname.
+- Without `enabled = true` in `[tailscale]`, `https_port` still sets the port
+  for a dedicated node. **Shared** uses `socket` and the port you choose
+  when connecting. `hostname` and `auth_key_file` only apply to a pinned node.
 
-While the configuration file sets `[tailscale]`, piqueld uses that node, and
+While `[tailscale] enabled = true`, piqueld uses that node, and
 refuses to connect or disconnect one with 409 `integration_pinned`.
 
 ### Sharing a tailscaled
+
+For a live connection choose **Shared** in **Settings** → **Integrations** →
+**Tailnet** or run `piquelctl tailnet share 7846`. The host can set `socket`
+alone to select a different socket. Leave `enabled` unset for this mode.
+To make the shared node a startup requirement, use the following settings.
 
 `socket` makes piqueld use a `tailscaled` that is already logged in instead of
 starting its own, and `https_port` serves the website on another port of the
@@ -603,8 +597,9 @@ endpoint = "https://otel.example.com:4317"
 headers_file = "otlp-headers" # $CREDENTIALS_DIRECTORY/otlp-headers
 ```
 
-`tailscale.auth_key_file` follows the same path rules, but piqueld hands the path to Tailscale instead of reading the key, so the
-file only has to exist for the node's first login.
+`tailscale.auth_key_file` follows the same path rules. Tailscale uses the key
+only for the first login. The file must exist on every start while configured.
+Remove the setting and restart before deleting the file.
 piqueld reads `ingress.private.auth_key_file` at
 startup and writes it, mode 0600, to `<data_dir>/ingress/tailscale/config/auth-key`
 for the apps node's container, which only uses it for its first login.
@@ -652,6 +647,8 @@ whose URLs are encrypted with the same key, are deleted, and so are the DNS prov
 accounts piqueld stores, whose credentials are; create them again. Those in the
 configuration file stay. The [GitHub App](../applications/github.md), whose private key
 is encrypted with it too, is disconnected; delete it on GitHub, and connect a new one.
+Recovery also removes the stored Tailscale Services OAuth client. Reconnect it
+to resume Service management. Existing Services and file pins remain.
 Docker secrets and running services are left in
 place. An unusable key file is renamed to `secrets.key.retired-<ms>` rather than
 deleted, since it may match another database backup.
@@ -664,15 +661,18 @@ secure erasure from existing backups. Back up the new key with the database.
 
 ## Managed application ingress
 
-`[ingress] enabled = true` enables the installation-owned Caddy gateway on TCP
-ports 80/443, or behind a Cloudflare Tunnel. This setting is read once at startup and is read-only in the UI.
+**Settings** → **General** → **Ingress** controls the Caddy gateway on ports 80 and 443
+or behind a Cloudflare Tunnel. The [daemon settings](../operations/settings.md)
+`ingress.enabled` and `ingress.private_enabled` default to off. Explicit
+`enabled` values under `[ingress]` and `[ingress.private]` pin the respective
+switches, including `false`. Omit them to allow live changes.
 Enabling requires Docker Engine 28+ and API 1.48+; the daemon reports gateway
 startup, port conflicts, and version failures through ingress health without
 stopping application management. Application images' own ports remain private.
 
 Restart after changing the TOML. With ingress enabled, stopping piqueld leaves
 Caddy serving independently and renewing the certificates it obtains itself.
-Restarting piqueld with ingress disabled removes the managed gateway container and its restart policy, and its network, closing public listeners while
+Disabling ingress removes the managed gateway container and its restart policy, and its network, closing public listeners while
 retaining route intent, reservations, and Caddy's certificates. While disabled,
 DNS-01 certificates are not renewed and are deleted once expired, and managed DNS
 records are deleted. Re-enabling restores deployed routes, including deployments
@@ -703,8 +703,11 @@ auth_key_file = "ts-apps-auth-key"   # $CREDENTIALS_DIRECTORY/ts-apps-auth-key
 ```
 
 `hostname` must be a single DNS label, different from `tailscale.hostname` when
-both nodes run. Without `auth_key_file`, the daemon logs the node's login URL.
-It is read once at startup; while disabled, private routes report `disabled`.
+both nodes run. The apps node uses a key only for its first login. While
+`auth_key_file` is set, piqueld reads it on every start. Without one, use
+a tagged OAuth client or open **Log in the apps node** under **Settings**
+→ **Integrations** → **Tailscale Services**. While private ingress is off,
+private routes report `disabled`.
 See [private routes](../networking/private-routes.md).
 
 `ingress.private.dashboard_hostname` serves the website (dashboard and API) to the

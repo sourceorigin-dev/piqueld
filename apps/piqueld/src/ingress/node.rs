@@ -61,17 +61,17 @@ pub(super) struct Node {
     auth_key: Option<Credential>,
     /// The node's `LocalAPI`, over the socket in its `run` directory.
     api: LocalApi,
-    /// Login URL last relayed to daemon logs.
+    /// Pending login link for settings managers.
     login_url: parking_lot::Mutex<Option<String>>,
     /// Stable Tailscale device ID reported by `LocalAPI` status once logged in.
     device_id: parking_lot::RwLock<Option<String>>,
 }
 
 impl Node {
-    /// The node for `[ingress.private]`, or none while it is disabled.
+    /// The node for `[ingress.private]`.
     /// `directory` is the ingress directory.
-    pub(super) fn new(config: &PrivateIngressConfig, directory: &std::path::Path) -> Option<Self> {
-        config.enabled.then(|| Self {
+    pub(super) fn new(config: &PrivateIngressConfig, directory: &std::path::Path) -> Self {
+        Self {
             hostname: config.hostname.clone(),
             auth_key: config.auth_key.clone(),
             api: LocalApi::new(
@@ -80,7 +80,7 @@ impl Node {
             ),
             login_url: parking_lot::Mutex::new(None),
             device_id: parking_lot::RwLock::new(None),
-        })
+        }
     }
 
     /// The node's `LocalAPI` socket, below the ingress `directory`.
@@ -91,6 +91,12 @@ impl Node {
     /// This node's `LocalAPI` socket.
     pub(super) fn socket_path(&self) -> &std::path::Path {
         self.api.socket()
+    }
+
+    /// Drops the login and device identity when the listener changes.
+    pub(super) fn clear_status(&self) {
+        *self.device_id.write() = None;
+        *self.login_url.lock() = None;
     }
 
     /// Stable Tailscale device ID last reported by `LocalAPI` status.
@@ -220,7 +226,7 @@ impl Ingress {
     /// whose edge network the node joins.
     pub(super) async fn ensure_node(&self, accepted: &RoutingTable) -> Result<()> {
         let name = self.node_name();
-        let Some(node) = &self.node else {
+        let Some(node) = self.node() else {
             return self.remove_stale_container(&name).await;
         };
         self.ensure_container(
@@ -294,20 +300,18 @@ impl Ingress {
         self.ensure_image(TAILSCALE_IMAGE).await
     }
 
-    /// The node's login state and tailnet addresses from its `LocalAPI`. Relays
-    /// a new login URL to daemon logs once.
+    /// The current apps-node login link for a settings manager.
+    pub(crate) fn apps_login_url(&self) -> Option<String> {
+        self.node()?.login_url.lock().clone()
+    }
+
+    /// The node's login state and tailnet addresses from its `LocalAPI`.
     pub(super) async fn node_status(&self, node: &Node) -> Result<PrivateIngressStatus> {
         let status = node.api.status().await.map_err(IngressError::NodeStatus)?;
-        if let Some(id) = status.node_id() {
-            *node.device_id.write() = Some(id.to_owned());
-        }
-        let login_url = Some(status.auth_url.clone()).filter(|url| !url.is_empty());
-        let mut relayed = node.login_url.lock();
-        if login_url.is_some() && *relayed != login_url {
-            tracing::warn!(node=%node.hostname, url=%status.auth_url,
-                "the apps tailnet node needs login; open the URL, or set [ingress.private] auth_key_file");
-        }
-        *relayed = login_url;
+        *node.device_id.write() = status.node_id().map(str::to_owned);
+        *node.login_url.lock() = (status.backend_state == BackendState::NeedsLogin
+            && !status.auth_url.is_empty())
+        .then(|| status.auth_url.clone());
         let running = status.running();
         Ok(PrivateIngressStatus {
             enabled: true,
@@ -315,7 +319,8 @@ impl Ingress {
             message: if running {
                 "The apps node is on the tailnet and forwards to the private listener".into()
             } else if status.backend_state == BackendState::NeedsLogin {
-                "The apps node needs login: open the login URL from the daemon logs, or set [ingress.private] auth_key_file".into()
+                "The apps node needs login: open Settings → Integrations → Tailscale Services"
+                    .into()
             } else {
                 format!("The apps node is {}", status.backend_state)
             },

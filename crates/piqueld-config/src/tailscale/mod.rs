@@ -1,7 +1,7 @@
 //! Reads a `tailscaled`'s state through its `LocalAPI`, the HTTP API its
-//! socket serves and the `tailscale` CLI uses. The daemon's tailnet node, the
-//! apps node and the Tailscale listen mode read their `tailscaled` this way;
-//! the daemon still runs the CLI to log its node in and change Serve.
+//! socket serves and the `tailscale` CLI uses. The daemon's tailnet node and
+//! the apps node read their `tailscaled` this way. For the dashboard,
+//! the daemon runs the CLI to log its node in and change Serve.
 //!
 //! ```text
 //! status        GET   /localapi/v0/status?peers=false

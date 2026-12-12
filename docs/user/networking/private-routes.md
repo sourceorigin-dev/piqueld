@@ -7,15 +7,18 @@ tools, staging environments and previews. Routes are private unless you make
 them public.
 
 piqueld serves them through a second tailnet device, the apps node, named
-`piqueld-apps` by default. Your private hostnames' DNS records point at its
-tailnet addresses, and it passes their connections on to the gateway. It is
+`piqueld-apps` by default. Custom domains point to this device. A
+[Service address](#use-a-tailscale-service-instead-of-a-domain) points to a
+Tailscale Service hosted on it. Both send traffic to the gateway. The
+[apps node](tailscale.md) is
 separate from piqueld's [own tailnet node](../getting-started/install.md#piquelds-own-tailnet-node),
 so you can give it its own tags and access rules.
 
 ## Before you start
 
-- The gateway is enabled; see
-  [Serving an application over HTTPS](routes.md#enable-the-gateway).
+- Review the [gateway requirements](routes.md#enable-the-gateway). Enabling
+  ingress also serves deployed public routes on ports 80 and 443 or through
+  the configured tunnel. Check existing routes before turning it on.
 - A tailnet, and permission to add a device to it.
 - A DNS provider for your domain, [Cloudflare](cloudflare.md) or
   [OVH](ovh.md). The certificate authority can't reach a private route, so
@@ -29,6 +32,23 @@ so you can give it its own tags and access rules.
 
 ## Set it up
 
+For your own domain, add a DNS provider under **Settings** → **Integrations**.
+Choose [Cloudflare](cloudflare.md#set-it-up) or [OVH](ovh.md#set-it-up).
+Then choose how to sign in the apps node.
+
+- **Interactive login.** In **Settings** → **General** → **Ingress**, turn on **Enable
+  ingress** and **Enable private ingress**. Under **Integrations** →
+  **Tailscale Services**, select **Log in the apps node** and follow the
+  link. You can also [enable both switches with the CLI](../operations/settings.md#serve-deployed-routes)
+  and run `piquelctl tailnet services status` for the link. Once signed in,
+  continue at step 5 below.
+- **Automatic login.** Follow the [OAuth setup](#use-a-tailscale-service-instead-of-a-domain)
+  through step 4, then continue at step 5 below. One apps node handles
+  both custom domains and Tailscale Services.
+- **File-based login.** Use the steps below for a dedicated auth key.
+
+### Join with a key file
+
 1. In the Tailscale admin console, create an
    [auth key](https://tailscale.com/kb/1085/auth-keys) for the apps node, and
    give it a [tag](https://tailscale.com/kb/1068/tags). Your tailnet's access
@@ -36,7 +56,9 @@ so you can give it its own tags and access rules.
    doesn't [expire](https://tailscale.com/kb/1028/key-expiry).
 
 2. Save the key in a file only root can read, such as an agenix or sops-nix
-   secret. The node uses it only to join the tailnet the first time.
+   secret. **The apps node uses this key only for its first login.** Once
+   it joins, remove the setting and service credential before deleting
+   the file. Leaving the setting in place requires the file at every start.
 
 3. Store your DNS provider in piqueld from the dashboard or `piquelctl`, as
    [Cloudflare](cloudflare.md#set-it-up) or [OVH](ovh.md#set-it-up)
@@ -101,8 +123,9 @@ so you can give it its own tags and access rules.
 7. Add a route, as in [Add a route](routes.md#add-a-route), but leave it
    private, then deploy:
 
-   - Under **Routes** on the dashboard's **Networking** tab, **Visibility** is
-     **Private** unless you change it.
+   - Under **Routes** on the dashboard's **Networking** tab, select **Add
+     route**. Keep **Domain** if the address selector appears. Enter
+     `admin.example.com` in **Hostname** and keep **Visibility** private.
    - With `piquelctl`, `app route add` makes private routes by default:
 
      ```console
@@ -157,67 +180,60 @@ DNS records.
 Give piqueld a Tailscale OAuth client once, and everything else is automatic:
 piqueld joins the apps node with a short-lived tagged key, creates each
 route's Service when deployed, approves the apps node as its host, and deletes
-Services it created when their routes are removed. For a Service created
-by hand or by another installation, piqueld leaves the definition and host
+Services it created when their routes are removed. For a Service created by
+hand or by another installation, piqueld leaves the definition and host
 approvals alone. Ask its owner to [approve the apps node](#manage-services-by-hand).
 
-1. Enable private ingress in your configuration (no `auth_key_file` or DNS
-   provider needed):
+1. Enable [MagicDNS and HTTPS certificates](https://tailscale.com/kb/1153/enabling-https)
+   in your tailnet. Define a [tag](https://tailscale.com/kb/1068/tags)
+   such as `tag:piqueld` in the tailnet policy and give your operator
+   permission to use it. If the policy restricts access, allow the intended
+   clients to reach the Service on TCP 443.
 
-   ```nix
-   services.piqueld.settings = {
-     ingress.enabled = true;
-     ingress.private.enabled = true;
-   };
+2. Open **Settings** → **Integrations** → **Tailscale Services** →
+   **Connect**. Follow **Create an OAuth client at Tailscale** to the
+   [OAuth clients page](https://login.tailscale.com/admin/settings/oauth).
+   Grant [write access](https://tailscale.com/docs/reference/trust-credentials)
+   to **Services** (`services`) to manage definitions and **Devices Core**
+   (`devices:core`) to approve the host. Include **Auth Keys** (`auth_keys`)
+   to register the apps node automatically. Assign the tag to the OAuth client.
+
+3. Back in piqueld, fill in **OAuth client ID**, **OAuth client secret**
+   and **Tag (optional)** with the same tag. Select **Connect**.
+
+   ![Connect Tailscale Services with the link to Tailscale, OAuth credentials and the tag for the apps node](../../images/networking/tailnet-services.png)
+
+   With the CLI, run the following command and enter the secret at the prompt.
+
+   ```console
+   piquelctl tailnet services set --client-id k12345CNTRL --tag tag:piqueld
    ```
 
-   Or in `/etc/piqueld/config.toml`:
+   piqueld checks the credentials and stores the secret encrypted. To
+   manage them as files, pin the
+   [Services settings](../reference/configuration-settings.md#ingressprivateservices-table).
+   The OAuth client stays in use for changes to Services. It is separate
+   from the one-use key that signs in the apps node.
 
-   ```toml
-   [ingress]
-   enabled = true
+4. In **Settings** → **General** → **Ingress**, turn on **Enable ingress** and **Enable
+   private ingress**. You can also run these commands on the host.
 
-   [ingress.private]
-   enabled = true
+   ```console
+   piquelctl settings set ingress.enabled true
+   piquelctl settings set ingress.private_enabled true
+   piquelctl tailnet services status
+   piquelctl status
    ```
 
-   Restart piqueld (or rebuild NixOS) if you just enabled it.
+   Leave `ingress.private.auth_key_file` unset. When the apps node needs
+   login, piqueld requests a single-use key with your tag. You don't need
+   to tag the device by hand. Check **Private listener** for the device
+   name and addresses and **Tailscale Services API** for credential health.
 
-2. Check that your tailnet has
-   [MagicDNS and HTTPS certificates](https://tailscale.com/kb/1153/enabling-https)
-   enabled.
-
-3. Open
-   [Tailscale's OAuth clients page](https://login.tailscale.com/admin/settings/oauth)
-   and generate an OAuth client with:
-
-   - **Services: Write** (`services`) — creates and deletes Services.
-   - **Devices Core: Write** (`devices:core`) approves Service hosts.
-   - **Auth Keys: Write** (`auth_keys`) — mints a one-time key so the apps node
-     joins on its own.
-   - One [tag](https://tailscale.com/kb/1068/tags), such as `tag:piqueld`.
-
-   Default tailnet policies already let members reach Services; you only need
-   policy edits if you restrict access with custom `grants`.
-
-4. Connect the OAuth client in piqueld (no restart needed):
-
-   - **In the dashboard**, open **Settings** → **Integrations** → **Tailscale
-     Services**, select **Connect**, paste the **Client ID**, **Client
-     secret** and **Tag** (`tag:piqueld`), and select **Connect**.
-   - **With `piquelctl`**:
-
-     ```console
-     piquelctl tailnet services set --client-id k12345CNTRL --tag tag:piqueld
-     ```
-
-   piqueld checks the credentials against Tailscale before saving, stores the
-   secret encrypted, logs the apps node in, and shows **Tailscale Services
-   API** as **Ready** on **System status** and in `piquelctl status`.
-
-   To pin the credentials in the configuration file instead of storing them in
-   the database, set
-   [`[ingress.private.services]`](../reference/configuration-settings.md#ingressprivateservices-table).
+   If the apps node is already signed in, changing the OAuth tag doesn't
+   change its identity. Check the existing device's tags under **Machines**
+   in Tailscale. A Service host needs a tag. Signing in a dashboard device
+   under **Tailnet** doesn't tag the apps node.
 
 5. Note your tailnet's domain (such as `tail1234.ts.net`, shown by
    `piquelctl status` next to the apps node), add a private route on
@@ -225,7 +241,11 @@ approvals alone. Ask its owner to [approve the apps node](#manage-services-by-ha
 
    - Under **Routes** on the dashboard's **Networking** tab, choose
      **Tailnet** under **Address** and enter `notes` — piqueld fills in
-     `.tail1234.ts.net` and locks **Visibility** to **Private**.
+     `.tail1234.ts.net` and locks **Visibility** to **Private**. Select
+     your service and its HTTP port, save and deploy. If **Tailnet** is
+     missing, wait for the apps node to report its DNS name.
+
+     ![Add route with Tailnet selected, notes in the name field and the tailnet suffix filled in](../../images/networking/tailnet-route.png)
    - With `piquelctl`:
 
      ```console
@@ -262,6 +282,25 @@ variable, such as `notes-${{ env.slug }}.tail1234.ts.net`. piqueld marks every
 Service it creates with the `piqueld.dev/installation` annotation and tracks
 it in its database, so every create, update and delete appears in the daemon's
 [events](../operations/history.md).
+
+### Rotate credentials or stop managing Services
+
+1. To rotate the client secret, select **Edit** on **Tailscale Services**
+   and check **Replace the OAuth client secret**. Save the new secret
+   and verify the status before revoking the old one. With the CLI, repeat
+   `tailnet services set` with the client ID and `--replace-secret`.
+   Omitting `--tag` keeps the current tag. Use `--no-tag` to remove it
+   from managed Services and stop automatic apps-node login. This leaves
+   the existing device signed in.
+2. To retire a Service, remove its last route and deploy while credentials
+   are still connected. Confirm removal in Tailscale. Disabling either
+   ingress switch also removes Services piqueld manages. Route definitions
+   stay saved.
+3. To stop automation while keeping existing Services, select **Disconnect**
+   or run `piquelctl tailnet services remove`. This removes the stored
+   credentials. It leaves the apps device signed in and the Services in
+   Tailscale. Remove a file pin separately. Review remaining Services
+   before revoking the OAuth client.
 
 ### Manage Services by hand
 
@@ -498,12 +537,14 @@ It prints the protocol and key exchange it negotiated, such as
   `handshake failure`, `HandshakeFailure` or `tlsv1 alert`.** The program
   lacks the key exchange private routes require; see
   [Clients that can connect](#clients-that-can-connect).
-- **Private routes are `disabled` with `Private ingress is disabled in daemon
-  TOML ([ingress.private])`.** Enable `[ingress.private]` and restart.
+- **Private routes are `disabled`.** Check both switches in **Settings**
+  → **General** → **Ingress**. If a switch is pinned, change the file and restart.
 - **`The apps node needs login`.** The node has no auth key, its auth key
   expired before its first login, or, without a tag, its node key
-  [expired](https://tailscale.com/kb/1028/key-expiry). The daemon logs a login
-  URL: open it, or set `auth_key_file` and restart.
+  [expired](https://tailscale.com/kb/1028/key-expiry). For manual login, use
+  **Log in the apps node** under **Settings** → **Integrations** →
+  **Tailscale Services** or run `piquelctl tailnet services status`.
+  For automatic login, check the OAuth client's tag and auth key scope.
 - **A route on a `ts.net` hostname is `failed` with `No Tailscale
   certificate`.** The Service isn't defined in your tailnet, or the apps node
   isn't approved to host it; see
@@ -511,11 +552,11 @@ It prints the protocol and key exchange it negotiated, such as
   piqueld asks again every minute, then less often, up to every ten minutes.
 - **A route on a `ts.net` hostname is `failed` with `Tailscale Service
   failed`, or `Tailscale Services API` is failing.** Check that the OAuth
-  client in **Settings** → **Tailscale Services** (or
-  `[ingress.private.services]`) has the **Services: Write**,
-  **Devices Core: Write** and **Auth Keys:
-  Write** scopes and owns the configured `tag`, and that the client secret is
-  current. piqueld retries automatically.
+  client in **Settings** → **Integrations** → **Tailscale Services** (or
+  `[ingress.private.services]`) has write access to **Services** and
+  **Devices Core**. A client that can list Services can still lack permission
+  to approve a host. For automatic login, check **Auth Keys** write access,
+  the configured tag and the client secret. piqueld retries automatically.
 - **A route on a `ts.net` hostname is `failed` with `is not in the apps
   node's tailnet`.** The hostname names another tailnet's domain. Use the one
   `piquelctl status` shows for the apps node.

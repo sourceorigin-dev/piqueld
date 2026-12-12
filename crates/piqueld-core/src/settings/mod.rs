@@ -429,6 +429,14 @@ settings! {
 
     /// The managed gateway that serves applications' routes.
     ingress("Ingress") IngressSettings {
+        /// Run the gateway for deployed routes. Public routes become reachable
+        /// on ports 80 and 443 or through the configured tunnel. Turning this
+        /// off stops both public and private routes.
+        enabled("Enable ingress"): bool = false;
+        /// Run the apps node to serve private routes on your tailnet while
+        /// ingress is enabled. Turning this off stops private routes and
+        /// removes Tailscale Services managed by this installation.
+        private_enabled("Enable private ingress"): bool = false;
         /// Count the requests each route serves, for each environment's
         /// traffic page, while `ingress.enabled` is set. piqueld stores hourly
         /// totals, not the requests themselves or visitors' addresses.
@@ -593,6 +601,32 @@ impl From<BTreeMap<String, BTreeMap<String, Value>>> for ConfiguredSettings {
 }
 
 impl ConfiguredSettings {
+    /// Merges the host file's ingress switches into the daemon settings.
+    ///
+    /// # Errors
+    /// Returns the field if it was also set under `[settings.ingress]`.
+    pub fn pin_ingress(
+        &mut self,
+        enabled: Option<bool>,
+        private: Option<bool>,
+    ) -> Result<(), &'static str> {
+        for (field, value) in [("enabled", enabled), ("private_enabled", private)] {
+            if let Some(value) = value {
+                let fields = self.0.entry("ingress".into()).or_default();
+                if fields.insert(field.into(), value.into()).is_some() {
+                    return Err(field);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether the configuration pins this switch on.
+    #[must_use]
+    pub fn enabled(&self, key: &str) -> bool {
+        self.get(key).and_then(Value::as_bool) == Some(true)
+    }
+
     /// The value set for `key`, `section.field`, if any.
     fn get(&self, key: &str) -> Option<&Value> {
         let (section, field) = key.split_once('.')?;

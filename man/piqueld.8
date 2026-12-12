@@ -14,7 +14,7 @@ Run the piqueld single\-node Docker control plane.
 .PP
 piqueld deploys applications to the Docker Engine of the host it runs on, as a single\-node Swarm. From each application\*(Aqs manifest, it pulls or builds the images, runs the services, routes HTTPS traffic to them, and keeps them running. You manage it through its dashboard, the \fBpiquelctl\fR CLI, or its HTTP API.
 .PP
-Without a command, \fBpiqueld\fR runs the daemon until it is stopped. It serves the dashboard and the API on the addresses its configuration\*(Aqs \fBserver.listen_mode\fR selects, and the API on the Unix socket \fBpiquelctl\fR connects to.
+Without a command, \fBpiqueld\fR runs the daemon until it is stopped. It always serves the API on a Unix socket. To serve the dashboard and API over HTTP on loopback, set \fBserver.listen_mode\fR to \fBlocalhost\fR. For HTTPS on your tailnet, connect a dedicated or shared node.
 .SH OPTIONS
 .TP
 \fB\-\-config\fR \fI<PATH>\fR
@@ -43,6 +43,9 @@ A command does its work, then exits. It doesn\*(Aqt run the daemon.
 \fBpiqueld check\-config\fR
 Check a configuration file\*(Aqs syntax, types, ranges, and combinations, then exit.
 .TP
+\fBpiqueld tailnet\-login\-url\fR
+Print the pending Tailscale login URL for piqueld\*(Aqs dedicated node.
+.TP
 \fBpiqueld restore\fR
 Restore a backup of the data directory into an empty data directory, then exit.
 .TP
@@ -62,6 +65,14 @@ Nothing on the host is touched: no state, sockets, Docker, or network. Credentia
 .TP
 \fB\-\-config\fR \fI<PATH>\fR
 The TOML file to check. Required.
+.SS
+piqueld tailnet\-login\-url
+.PP
+Print the pending Tailscale login URL for piqueld\*(Aqs dedicated node.
+.PP
+Run on the host as the daemon user or root while startup waits for login. Open the link in your browser and keep it private.
+.PP
+\fBpiqueld tailnet\-login\-url\fR
 .SS
 piqueld restore
 .PP

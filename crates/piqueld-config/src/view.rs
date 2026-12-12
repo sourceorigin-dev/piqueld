@@ -130,7 +130,6 @@ impl DaemonConfig {
         let ingress = &self.ingress;
         let addresses = &ingress.public_addresses;
         group([
-            ("Enabled (restart required)", ingress.enabled.to_string()),
             (
                 "Public addresses",
                 if addresses.is_empty() {
@@ -156,7 +155,6 @@ impl DaemonConfig {
         let state = self.server.data_dir.join("ingress/tailscale");
         let services = private.services.api.as_ref();
         group([
-            ("Enabled (restart required)", private.enabled.to_string()),
             ("Hostname", private.hostname.clone()),
             (
                 "Dashboard hostname",

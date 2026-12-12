@@ -31,7 +31,7 @@ pub(super) async fn status(
     Ok(ok(status))
 }
 
-/// Connects piqueld's tailnet node as `hostname`, or renames it.
+/// Connects piqueld's tailnet node by `hostname` or shares an existing node on `shared_port`.
 ///
 /// The node starts in the background: poll `GET /api/v1/system/tailnet`
 /// for the URL that logs it in, then for its address. Connecting again
@@ -44,8 +44,7 @@ pub(super) async fn connect(
     audited: Audited,
     ApiJson(request): ApiJson<TailnetNodeRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change =
-        async move { (state.connect_tailnet(audited.author(&identity), request.hostname)).await };
+    let change = async move { (state.connect_tailnet(audited.author(&identity), request)).await };
     Ok(ok(detached(change).await?))
 }
 
@@ -78,7 +77,11 @@ pub(super) async fn services_status(
     identity
         .grants
         .require_global_or_read(GlobalPermission::SettingsManage)?;
-    Ok(ok(state.tailnet_services_integration().await?))
+    let mut integration = state.tailnet_services_integration().await?;
+    if !identity.grants.has_global(GlobalPermission::SettingsManage) {
+        integration.login_url = None;
+    }
+    Ok(ok(integration))
 }
 
 /// Stores or updates Tailscale Services OAuth credentials, checks them with

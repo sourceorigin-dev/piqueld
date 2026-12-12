@@ -27,6 +27,29 @@ use piqueld_docker::{BollardDocker, DockerApi};
 use scenario::Scenario;
 use serde_json::json;
 
+impl Ingress {
+    /// An isolated gateway with no host configuration.
+    pub(crate) fn new(
+        enabled: bool,
+        socket: &Path,
+        data_dir: &Path,
+        store: Arc<Store>,
+    ) -> Result<Self> {
+        store.assume_settings(|settings| settings.ingress.enabled = enabled);
+        Self::configured(&PrivateIngressConfig::default(), socket, data_dir, store)
+    }
+
+    /// Enables the private listener for this fixture.
+    pub(crate) fn with_private(mut self, config: &PrivateIngressConfig) -> Self {
+        self.store
+            .assume_settings(|settings| settings.ingress.private_enabled = true);
+        self.listeners.get_mut().private_enabled = true;
+        self.node = node::Node::new(config, &self.directory);
+        self.dashboard.clone_from(&config.dashboard_hostname);
+        self
+    }
+}
+
 /// Response body that must never reach history, diagnostics or health messages.
 const PRIVATE_BODY: &str = "private-engine-detail";
 
@@ -125,7 +148,7 @@ impl Drop for Engine {
 /// `[ingress.private]`, enabled.
 pub(super) fn private_config() -> PrivateIngressConfig {
     PrivateIngressConfig {
-        enabled: true,
+        enabled: Some(true),
         ..Default::default()
     }
 }

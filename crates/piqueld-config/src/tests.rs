@@ -10,6 +10,26 @@ fn empty_document_uses_documented_defaults() {
 }
 
 #[test]
+fn explicit_ingress_switches_pin_the_daemon_settings_even_when_false() {
+    use piqueld_core::settings::{SettingLayers, SettingSpec};
+    let config =
+        DaemonConfig::from_toml("[ingress]\nenabled = true\n[ingress.private]\nenabled = false")
+            .expect("valid pins");
+    let layers = SettingLayers {
+        configured: config.settings,
+        ..Default::default()
+    };
+    let private = SettingSpec::find("ingress.private_enabled").expect("private switch");
+    assert!(layers.effective().ingress.enabled);
+    assert!(!layers.effective().ingress.private_enabled);
+    layers
+        .check(private, Some(&true.into()))
+        .expect_err("explicit false is pinned");
+    DaemonConfig::from_toml("[ingress]\nenabled = false\n[settings.ingress]\nenabled = true")
+        .expect_err("the same switch cannot be pinned twice");
+}
+
+#[test]
 fn unknown_sections_are_rejected() {
     assert!(matches!(
         DaemonConfig::from_toml("[extra]\nvalue = 'x'"),
@@ -112,7 +132,7 @@ fn tcp_defaults_to_off_with_or_without_a_server_table() {
         assert_eq!(config.server.listen_mode, ListenMode::Off);
         assert_eq!(config.server.port, 7845);
     }
-    for mode in ["off", "localhost", "tailscale", "both"] {
+    for mode in ["off", "localhost"] {
         let config =
             DaemonConfig::from_toml(&format!("[server]\nlisten_mode = '{mode}'\nport = 8443"))
                 .expect("the config parses");
