@@ -512,8 +512,9 @@ fn DashboardLayout() -> impl IntoView {
     on_cleanup(move || visibility_listener.remove());
 
     let update_client = client.clone();
+    let update_active = Memo::new(move |_| signals.update_active());
     Effect::new(move |was_active: Option<bool>| {
-        let active = signals.update_active();
+        let active = update_active.get();
         if active {
             signals.connection.set(ConnectionState::Updating);
         } else if was_active == Some(true) {

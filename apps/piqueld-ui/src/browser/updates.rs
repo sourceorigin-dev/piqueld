@@ -92,8 +92,8 @@ pub(super) enum UpdateView {
     Idle,
     /// A run is in progress: polling pauses and the progress banner shows.
     Following(Progress),
-    /// The run succeeded: the banner shows this headline until the page
-    /// reloads into the new dashboard bundle.
+    /// The run finished or piqueld signed the browser out: the banner shows
+    /// this headline until the page reloads.
     Reloading(String),
     /// The followed run failed: the banner shows it until dismissed.
     Failed(UpdateRun),
@@ -111,8 +111,10 @@ impl UpdateView {
 }
 
 /// A followed run, as the dashboard last saw it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Progress {
+    /// The run, as last read.
+    run: UpdateRun,
     /// When the browser last read the status, in ms since the epoch.
     now: i64,
     /// Whether piqueld answers.
@@ -134,16 +136,71 @@ enum Link {
 }
 
 impl Progress {
-    /// The progress after a read at `now`, which piqueld `answered` or not.
-    const fn read(self, now: i64, answered: bool) -> Self {
-        let link = match (self.link, answered) {
+    /// The progress after a read at `now`: `run` when piqueld answered with
+    /// it, `None` when it didn't answer.
+    fn read(mut self, now: i64, run: Option<UpdateRun>) -> Self {
+        self.link = match (self.link, run.is_some()) {
             (Link::Up, true) => Link::Up,
             (Link::Down { .. } | Link::Back, true) => Link::Back,
             (Link::Down { since }, false) => Link::Down { since },
             (Link::Up | Link::Back, false) => Link::Down { since: now },
         };
-        Self { now, link }
+        self.now = now;
+        if let Some(run) = run {
+            self.run = run;
+        }
+        self
     }
+
+    /// What the progress banner shows of it.
+    fn shown(&self) -> Shown {
+        let run = &self.run;
+        let phase = run.phase.as_deref().and_then(UpdateRunPhase::parse);
+        let down_for = match self.link {
+            Link::Down { since } => self.now.saturating_sub(since),
+            Link::Up | Link::Back => 0,
+        };
+        let stalled = down_for >= STALLED_MS;
+        let (steps, index, detail) = run_progress(run, phase, self.link);
+        Shown {
+            tone: if stalled {
+                Tone::Bad
+            } else if phase == Some(UpdateRunPhase::RollingBack) {
+                Tone::Warn
+            } else {
+                Tone::Info
+            },
+            title: in_progress_title(run),
+            elapsed: format_elapsed(self.now.saturating_sub(run.started_at_ms)),
+            steps,
+            index,
+            detail: if stalled {
+                format!(
+                    "piqueld hasn't answered for {}. See journalctl -u piqueld-update on the host.",
+                    format_elapsed(down_for)
+                )
+            } else {
+                detail.to_owned()
+            },
+        }
+    }
+}
+
+/// What the progress banner shows of a followed run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Shown {
+    /// The banner's tone: bad once piqueld stalls, warn while rolling back.
+    tone: Tone,
+    /// The headline, such as `Updating to 1.2.0`.
+    title: String,
+    /// Time since the run started, such as `1m 05s`.
+    elapsed: String,
+    /// The step labels.
+    steps: [&'static str; 3],
+    /// The active step's index.
+    index: usize,
+    /// What is happening now.
+    detail: String,
 }
 
 /// Follows any update, rollback or restore in progress from
@@ -154,58 +211,64 @@ pub(super) fn follow_updates() {
     let signals = dashboard_context().signals;
     let alive = Alive::new();
     Effect::new(move |_| {
-        let running = signals
+        let Some(run) = signals
             .updates
-            .with(|status| status.as_ref().and_then(UpdateStatus::running).is_some());
-        if !running
-            || signals
-                .update
-                .with_untracked(|view| matches!(view, UpdateView::Following(_)))
-        {
+            .with(|status| status.as_ref().and_then(UpdateStatus::running).cloned())
+        else {
+            return;
+        };
+        if signals.update.with_untracked(UpdateView::active) {
             return;
         }
         let progress = Progress {
+            run,
             now: now_ms(),
             link: Link::Up,
         };
-        signals.update.set(UpdateView::Following(progress));
+        signals.update.set(UpdateView::Following(progress.clone()));
         spawn_local(follow(signals, alive.clone(), progress));
     });
 }
 
 /// Reads the update status every [`RUN_POLL_MS`] until the followed run
-/// finishes, then reloads the page if it succeeded.
+/// finishes, then reloads the page if it succeeded, or if piqueld signed the
+/// browser out, as restoring a backup can.
 async fn follow(signals: DashboardSignals, alive: Alive, mut progress: Progress) {
     while alive.get() {
         TimeoutFuture::new(RUN_POLL_MS).await;
         if !alive.get() {
             return;
         }
-        let status = match Client::browser().update_status().await {
-            Ok(status) => status,
+        let view = match Client::browser().update_status().await {
+            Ok(status) => {
+                let view = match status.run.clone() {
+                    Some(run) if run.in_progress() => {
+                        progress = progress.read(now_ms(), Some(run));
+                        UpdateView::Following(progress.clone())
+                    }
+                    Some(run) if run.state == UpdateRunState::Succeeded => {
+                        UpdateView::Reloading(completion_title(&status))
+                    }
+                    Some(run) if run.state == UpdateRunState::Failed => UpdateView::Failed(run),
+                    _ => UpdateView::Idle,
+                };
+                signals.updates.try_set(Some(status));
+                view
+            }
             Err(error) if error.is_not_found() => {
                 signals.updates.try_set(None);
-                signals.update.try_set(UpdateView::Legacy);
-                return;
+                UpdateView::Legacy
+            }
+            Err(error) if error.unauthorized() => {
+                UpdateView::Reloading("piqueld is back; sign in again".to_owned())
             }
             Err(_) => {
-                progress = progress.read(now_ms(), false);
-                signals.update.try_set(UpdateView::Following(progress));
-                continue;
+                progress = progress.read(now_ms(), None);
+                UpdateView::Following(progress.clone())
             }
-        };
-        progress = progress.read(now_ms(), true);
-        let view = match &status.run {
-            Some(run) if run.in_progress() => UpdateView::Following(progress),
-            Some(run) if run.state == UpdateRunState::Succeeded => {
-                UpdateView::Reloading(completion_title(&status))
-            }
-            Some(run) if run.state == UpdateRunState::Failed => UpdateView::Failed(run.clone()),
-            _ => UpdateView::Idle,
         };
         let following = matches!(view, UpdateView::Following(_));
         let reload = matches!(view, UpdateView::Reloading(_));
-        signals.updates.try_set(Some(status));
         signals.update.try_set(view);
         if reload {
             TimeoutFuture::new(RELOAD_DELAY_MS).await;
@@ -221,30 +284,48 @@ async fn follow(signals: DashboardSignals, alive: Alive, mut progress: Progress)
 
 /// Banner at the top of the dashboard while an update, rollback or restore
 /// runs, briefly while reloading into the new version, and when a followed
-/// run fails.
+/// run fails. A followed run's banner stays mounted while its progress
+/// changes.
 #[component]
 pub(super) fn UpdateProgressBanner() -> impl IntoView {
     let signals = dashboard_context().signals;
-    move || match signals.update.get() {
-        UpdateView::Idle => None,
-        UpdateView::Following(progress) => signals
-            .updates
-            .with(|status| status.as_ref().and_then(UpdateStatus::running).cloned())
-            .map(|run| in_progress_banner(&run, progress)),
-        UpdateView::Reloading(title) => Some(reloading_banner(title)),
-        UpdateView::Failed(run) => Some(failed_banner(&run, move || {
+    let shown = Memo::new(move |_| {
+        signals.update.with(|view| match view {
+            UpdateView::Following(progress) => Some(progress.shown()),
+            _ => None,
+        })
+    });
+    let settled = Memo::new(move |_| {
+        signals.update.with(|view| match view {
+            UpdateView::Following(_) => None,
+            view => Some(view.clone()),
+        })
+    });
+    move || match settled.get() {
+        None => Some(in_progress_banner(shown)),
+        Some(UpdateView::Idle | UpdateView::Following(_)) => None,
+        Some(UpdateView::Reloading(title)) => Some(reloading_banner(title)),
+        Some(UpdateView::Failed(run)) => Some(failed_banner(&run, move || {
             signals.update.set(UpdateView::Idle);
         })),
-        UpdateView::Legacy => Some(legacy_banner()),
+        Some(UpdateView::Legacy) => Some(legacy_banner()),
     }
 }
 
 /// Frame shared by every update banner: `tone`, a head with `title` and
 /// `aside`, such as the elapsed time or a button, then `body`.
-fn banner(tone: Tone, title: impl IntoView, aside: impl IntoView, body: impl IntoView) -> AnyView {
-    let role = if tone == Tone::Bad { "alert" } else { "status" };
+fn banner(
+    tone: Signal<Tone>,
+    title: impl IntoView,
+    aside: impl IntoView,
+    body: impl IntoView,
+) -> AnyView {
     view! {
-        <section class="update-banner mb-md" data-tone={tone.attr()} role={role}>
+        <section
+            class="update-banner mb-md"
+            data-tone={move || tone.get().attr()}
+            role={move || if tone.get() == Tone::Bad { "alert" } else { "status" }}
+        >
             <div class="update-banner-head">
                 <div class="update-banner-title">{title}</div>
                 {aside}
@@ -266,38 +347,26 @@ fn reload_button(label: &'static str) -> impl IntoView {
 }
 
 /// Banner shown while a run is in progress, with elapsed time, stepped
-/// progress, and a cue not to reload.
-fn in_progress_banner(run: &UpdateRun, progress: Progress) -> AnyView {
-    let phase = run.phase.as_deref().and_then(UpdateRunPhase::parse);
-    let down_for = match progress.link {
-        Link::Down { since } => progress.now.saturating_sub(since),
-        Link::Up | Link::Back => 0,
+/// progress, and a cue not to reload. Its text and step states follow
+/// `shown`.
+fn in_progress_banner(shown: Memo<Option<Shown>>) -> AnyView {
+    let text = move |read: fn(&Shown) -> String| {
+        move || shown.with(|shown| shown.as_ref().map(read).unwrap_or_default())
     };
-    let stalled = down_for >= STALLED_MS;
-    let tone = if stalled {
-        Tone::Bad
-    } else if phase == Some(UpdateRunPhase::RollingBack) {
-        Tone::Warn
-    } else {
-        Tone::Info
-    };
-    let (steps, active_index, detail) = run_progress(run, phase, progress.link);
-    let detail = if stalled {
-        format!(
-            "piqueld hasn't answered for {}. See journalctl -u piqueld-update on the host.",
-            format_elapsed(down_for)
-        )
-    } else {
-        detail.to_owned()
-    };
-    let steps = steps
+    let steps = shown
+        .with_untracked(|shown| shown.as_ref().map(|shown| shown.steps))
+        .unwrap_or_default()
         .into_iter()
         .enumerate()
         .map(|(index, label)| {
-            let state = match index.cmp(&active_index) {
-                std::cmp::Ordering::Less => "done",
-                std::cmp::Ordering::Equal => "active",
-                std::cmp::Ordering::Greater => "pending",
+            let state = move || {
+                shown.with(
+                    |shown| match shown.as_ref().map(|shown| index.cmp(&shown.index)) {
+                        Some(std::cmp::Ordering::Less) => "done",
+                        Some(std::cmp::Ordering::Equal) => "active",
+                        Some(std::cmp::Ordering::Greater) | None => "pending",
+                    },
+                )
             };
             view! {
                 <li class="update-step" data-state={state}>
@@ -308,19 +377,21 @@ fn in_progress_banner(run: &UpdateRun, progress: Progress) -> AnyView {
         })
         .collect_view();
     banner(
-        tone,
+        Signal::derive(move || {
+            shown.with(|shown| shown.as_ref().map_or(Tone::Info, |shown| shown.tone))
+        }),
         view! {
             <span class="update-banner-dot" aria-hidden="true"></span>
-            <strong>{in_progress_title(run)}</strong>
+            <strong>{text(|shown| shown.title.clone())}</strong>
         },
         view! {
-            <span class="update-banner-elapsed">
-                {format_elapsed(progress.now.saturating_sub(run.started_at_ms))}
+            <span class="update-banner-elapsed" aria-hidden="true">
+                {text(|shown| shown.elapsed.clone())}
             </span>
         },
         view! {
             <ol class="update-steps" aria-label="Update progress">{steps}</ol>
-            <p class="update-banner-detail">{detail}</p>
+            <p class="update-banner-detail">{text(|shown| shown.detail.clone())}</p>
             <p class="update-banner-cue">
                 "Keep this page open — the dashboard reloads automatically once piqueld is back."
             </p>
@@ -332,7 +403,7 @@ fn in_progress_banner(run: &UpdateRun, progress: Progress) -> AnyView {
 /// reloads into the new dashboard bundle.
 fn reloading_banner(title: String) -> AnyView {
     banner(
-        Tone::Ok,
+        Tone::Ok.into(),
         view! {
             <span class="update-banner-dot" data-done="" aria-hidden="true"></span>
             <strong>{title}</strong>
@@ -352,7 +423,7 @@ fn failed_banner(run: &UpdateRun, dismiss: impl Fn() + 'static) -> AnyView {
         .clone()
         .unwrap_or_else(|| "See journalctl -u piqueld-update for details.".to_owned());
     banner(
-        Tone::Bad,
+        Tone::Bad.into(),
         view! { <strong>{format!("{} failed", headline(run))}</strong> },
         view! {
             <button type="button" class="btn btn-sm btn-ghost" on:click={move |_| dismiss()}>
@@ -367,7 +438,7 @@ fn failed_banner(run: &UpdateRun, dismiss: impl Fn() + 'static) -> AnyView {
 /// API.
 fn legacy_banner() -> AnyView {
     banner(
-        Tone::Info,
+        Tone::Info.into(),
         view! { <strong>"piqueld restarted on an older build"</strong> },
         reload_button("Reload page"),
         view! {
@@ -684,7 +755,7 @@ pub(super) fn UpdatesPanel() -> impl IntoView {
                     <button
                         type="button"
                         class="btn btn-sm"
-                        disabled={move || panel.busy.get()}
+                        disabled={move || panel.busy.get() || signals.update_active()}
                         on:click={check}
                     >
                         {Icon::Refresh.view()}
@@ -751,7 +822,7 @@ impl Controls {
 
     /// Whether the buttons wait: for a request, or a run of the updater.
     fn waiting(self, status: &UpdateStatus) -> impl Fn() -> bool + Copy + 'static {
-        let running = status.run.as_ref().is_some_and(UpdateRun::in_progress);
+        let running = status.running().is_some();
         let busy = self.busy;
         move || busy.get() || running
     }
@@ -759,13 +830,13 @@ impl Controls {
     /// The channel, with a picker when the caller may change it.
     fn channel(self, status: &UpdateStatus) -> AnyView {
         let value = if self.editable {
-            let (busy, choose) = (self.busy, self.choose);
+            let (waiting, choose) = (self.waiting(status), self.choose);
             view! {
                 <select
                     class="inline-select"
                     aria-label="Release channel"
                     prop:value={status.channel.clone()}
-                    disabled={move || busy.get()}
+                    disabled={waiting}
                     on:change={move |event| choose.run(event_target_value(&event))}
                 >
                     <option value="stable">"Stable: maintainers' releases"</option>
