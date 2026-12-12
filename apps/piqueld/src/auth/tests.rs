@@ -437,11 +437,11 @@ async fn accounts_manage_themselves_and_last_admin_deletion_is_atomic() {
         passkey_name: "Authenticator".into(),
     };
     f.auth
-        .registration_start(input(&bob.account().id), "binding", Some(&alice))
+        .registration_start(input(&bob.account().id), "binding", Some(&alice), false)
         .await
         .expect_err("`` should be rejected");
     f.auth
-        .registration_start(input(&alice.account().id), "binding", Some(&alice))
+        .registration_start(input(&alice.account().id), "binding", Some(&alice), false)
         .await
         .expect("`` should succeed");
     let (_, made) = f
@@ -976,7 +976,9 @@ async fn adding_a_passkey_needs_a_recent_sign_in() {
     };
     let refused = Denied::Reauthenticate(Reauthenticate::Stale);
     assert!(matches!(
-        f.auth.registration_start(start, "browser", Some(&stale)).await,
+        f.auth
+            .registration_start(start, "browser", Some(&stale), false)
+            .await,
         Err(AuthError::Denied(denied)) if denied == refused
     ));
     let passkey = NewPasskey {
@@ -2130,7 +2132,9 @@ async fn registration_refuses_scoped_callers_ambiguous_targets_and_taken_usernam
     };
     let own = start(None, Some(&alice.account().id));
     assert!(matches!(
-        f.auth.registration_start(own, "browser", Some(&ci)).await,
+        f.auth
+            .registration_start(own, "browser", Some(&ci), false)
+            .await,
         Err(AuthError::Denied(Denied::Scoped))
     ));
     let invite = Manage::CreateInvitation {
@@ -2140,13 +2144,13 @@ async fn registration_refuses_scoped_callers_ambiguous_targets_and_taken_usernam
     let both = start(Some(&invitation), Some(&alice.account().id));
     assert!(matches!(
         f.auth
-            .registration_start(both, "browser", Some(&alice))
+            .registration_start(both, "browser", Some(&alice), false)
             .await,
         Err(AuthError::Invalid(message)) if message.contains("not both")
     ));
     assert!(matches!(
         f.auth
-            .registration_start(start(Some(&invitation), None), "browser", None)
+            .registration_start(start(Some(&invitation), None), "browser", None, false)
             .await,
         Err(AuthError::Store(StoreError::AlreadyExists))
     ));

@@ -1212,6 +1212,54 @@ pub fn set_service_source(id: &str, service: &str) -> String {
     )
 }
 
+/// `PUT /api/v1/setup/tailnet`
+#[must_use]
+pub fn setup_connect_tailnet() -> String {
+    String::from("/api/v1/setup/tailnet")
+}
+
+/// `DELETE /api/v1/setup/dns/providers/{name}`
+#[must_use]
+pub fn setup_delete_dns_provider(name: &str) -> String {
+    format!(
+        "/api/v1/setup/dns/providers/{name}",
+        name = encode_path(name)
+    )
+}
+
+/// `DELETE /api/v1/setup/tailnet`
+#[must_use]
+pub fn setup_disconnect_tailnet() -> String {
+    String::from("/api/v1/setup/tailnet")
+}
+
+/// `PUT /api/v1/setup/dns/providers/{name}`
+#[must_use]
+pub fn setup_put_dns_provider(name: &str) -> String {
+    format!(
+        "/api/v1/setup/dns/providers/{name}",
+        name = encode_path(name)
+    )
+}
+
+/// `POST /api/v1/setup/address`
+#[must_use]
+pub fn setup_set_address() -> String {
+    String::from("/api/v1/setup/address")
+}
+
+/// `POST /api/v1/setup/session`
+#[must_use]
+pub fn setup_start_session() -> String {
+    String::from("/api/v1/setup/session")
+}
+
+/// `GET /api/v1/setup`
+#[must_use]
+pub fn setup_status() -> String {
+    String::from("/api/v1/setup")
+}
+
 /// `POST /api/v1/environments/{id}/start`
 #[must_use]
 pub fn start_environment(id: &str) -> String {

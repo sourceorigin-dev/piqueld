@@ -107,6 +107,9 @@ impl PathOwner {
 pub(super) enum Access {
     /// Anyone, without credentials.
     Public,
+    /// Only a first-run setup session or the host operator over the Unix
+    /// socket, and only before the first account exists.
+    Setup,
     /// Any signed-in caller; the handler decides what it may see or change.
     Authenticated,
     /// Callers holding this permission.
@@ -118,6 +121,7 @@ impl Access {
     fn as_str(self) -> &'static str {
         match self {
             Self::Public => "public",
+            Self::Setup => "setup",
             Self::Authenticated => "authenticated",
             Self::Granted(permission) => permission.as_str(),
         }
@@ -127,6 +131,7 @@ impl Access {
     pub(super) fn parse(value: &str) -> Option<Self> {
         match value {
             "public" => Some(Self::Public),
+            "setup" => Some(Self::Setup),
             "authenticated" => Some(Self::Authenticated),
             permission => Permission::parse(permission).map(Self::Granted),
         }
@@ -157,6 +162,15 @@ impl Access {
 macro_rules! public {
     ($($handler:path),+ $(,)?) => {
         $crate::api::http::access::Access::Public.declare(utoipa_axum::routes!($($handler),+))
+    };
+}
+
+/// Registers first-run onboarding routes callable only with a live setup
+/// session or by the host operator over the Unix socket before the first
+/// account exists.
+macro_rules! setup {
+    ($($handler:path),+ $(,)?) => {
+        $crate::api::http::access::Access::Setup.declare(utoipa_axum::routes!($($handler),+))
     };
 }
 
@@ -252,23 +266,49 @@ pub(super) async fn enforce(
     {
         return refused.into_response();
     }
-    match state.refusal(access, identity.as_ref(), owner).await {
+    let setup_session = request
+        .extensions()
+        .get::<super::auth::SetupSession>()
+        .is_some();
+    match state
+        .refusal(access, identity.as_ref(), setup_session, owner)
+        .await
+    {
         None => next.run(request).await,
         Some(response) => response,
     }
 }
 
 impl ApiState {
-    /// Checks the route's requirement for `identity`, returning the refusal
-    /// response when it is not met.
+    /// Checks the route's requirement for `identity` (or a `setup_session`),
+    /// returning the refusal response when it is not met.
     async fn refusal(
         &self,
         access: Access,
         identity: Option<&Identity>,
+        setup_session: bool,
         owner: Option<(PathOwner, String)>,
     ) -> Option<Response> {
         if access == Access::Public {
             return None;
+        }
+        if access == Access::Setup {
+            let operator = identity.and_then(Identity::socket_operator).is_some();
+            if !setup_session && !operator {
+                return Some(ApiError::from(AuthError::Unauthorized).into_response());
+            }
+            return match self.auth_initialized().await {
+                Ok(false) => None,
+                Ok(true) => Some(
+                    ApiError::from(if operator {
+                        AuthError::SetupCompleted
+                    } else {
+                        AuthError::Unauthorized
+                    })
+                    .into_response(),
+                ),
+                Err(error) => Some(ApiError::from(error).into_response()),
+            };
         }
         let Some(identity) = identity else {
             return Some(ApiError::from(AuthError::Unauthorized).into_response());

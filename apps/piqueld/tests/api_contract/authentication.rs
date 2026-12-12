@@ -18,6 +18,7 @@ async fn every_documented_operation_requires_authentication() {
         "/api/v1/auth/login/finish",
         "/api/v1/auth/device/start",
         "/api/v1/auth/device/poll",
+        "/api/v1/setup/session",
     ];
     let temp = TempDir::new().expect("the temporary directory is created");
     let store = open_store(&temp).await;

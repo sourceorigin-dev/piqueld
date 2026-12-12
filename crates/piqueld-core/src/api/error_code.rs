@@ -275,6 +275,13 @@ string_enum! {
         /// 409: the configuration file sets this integration, so the API
         /// can't change it.
         IntegrationPinned => "integration_pinned",
+        /// 409: the chosen dashboard address is not ready yet (for example,
+        /// the tailnet node is not running with HTTPS).
+        SetupAddressNotReady => "setup_address_not_ready",
+        /// 409: piqueld is already restarting to apply a chosen address.
+        SetupRestarting => "setup_restarting",
+        /// 500: a setup change stopped in the daemon before it finished.
+        SetupChangeFailed => "setup_change_failed",
 
         /// 409: a GitHub App is already connected; disconnect it first.
         GithubAppConnected => "github_app_connected",
