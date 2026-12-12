@@ -21,11 +21,11 @@ fn programs(dir: &Path, programs: &[TailscaleProgram]) -> ProgramPath {
         fs::set_permissions(&file, fs::Permissions::from_mode(0o755))
             .expect("the stand-in is made executable");
     }
-    ProgramPath::new(dir.as_os_str().to_owned())
+    ProgramPath(vec![dir.to_owned()])
 }
 
 /// Connecting stores the name and starts the node, connecting again renames
-/// it, and disconnecting forgets it, once.
+/// it, and disconnecting forgets it even after Tailscale is removed.
 #[tokio::test]
 async fn the_node_is_connected_renamed_and_disconnected() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
@@ -67,11 +67,17 @@ async fn the_node_is_connected_renamed_and_disconnected() {
             Some(node(name).hostname)
         );
     }
+    fs::remove_file(temp.path().join(TailscaleProgram::Tailscaled.as_str()))
+        .expect("the stand-in is removed");
     let disconnected = client
         .disconnect_tailnet()
         .await
         .expect("the node disconnects");
     assert!(!disconnected.enabled);
+    assert_eq!(
+        disconnected.missing_program,
+        Some(TailscaleProgram::Tailscaled)
+    );
     let again = api_error(
         client
             .disconnect_tailnet()
