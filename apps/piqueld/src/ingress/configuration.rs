@@ -49,6 +49,7 @@ const DASHBOARD_RESTARTING_HTML: &str = concat!(
     "<title>piqueld is restarting…</title>",
     "<style>",
     ":root{color-scheme:dark}",
+    "*{box-sizing:border-box}",
     "body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;",
     "background:#0b0b0e;color:#ececf1;",
     "font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",sans-serif}",

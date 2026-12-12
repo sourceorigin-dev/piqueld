@@ -133,7 +133,8 @@ enum Link {
 
 impl Progress {
     /// The progress after a read at `now`: `run` when piqueld answered with
-    /// it, `None` when it didn't answer.
+    /// it, `None` when it didn't answer. A run still downloading or restoring
+    /// hasn't restarted piqueld, so it answering then is not a reconnect.
     fn read(mut self, now: i64, run: Option<UpdateRun>) -> Self {
         self.link = match (self.link, run.is_some()) {
             (Link::Up, true) => Link::Up,
@@ -143,6 +144,12 @@ impl Progress {
         };
         self.now = now;
         if let Some(run) = run {
+            if matches!(
+                run.phase.as_deref().and_then(UpdateRunPhase::parse),
+                Some(UpdateRunPhase::Downloading | UpdateRunPhase::Restoring)
+            ) {
+                self.link = Link::Up;
+            }
             self.run = run;
         }
         self
@@ -420,7 +427,7 @@ fn reloading_banner(title: String) -> AnyView {
         },
         reload_button("Reload now"),
         view! {
-            <p class="update-banner-detail">"Reloading the dashboard to load the new version…"</p>
+            <p class="update-banner-detail">"Reloading the dashboard…"</p>
         },
     )
 }
@@ -489,6 +496,9 @@ fn run_progress(
         (Link::Back, _, _) => (2, "piqueld is back; the updater is checking its health…"),
         (Link::Up, Some(UpdateRunPhase::Restarting), Some(UpdateAction::Rollback)) => {
             (1, "Switching to the previous build and restarting piqueld…")
+        }
+        (Link::Up, Some(UpdateRunPhase::Restarting), Some(UpdateAction::Restore)) => {
+            (1, "Restarting piqueld on the restored database…")
         }
         (Link::Up, Some(UpdateRunPhase::Restarting), _) => (
             1,
@@ -563,12 +573,12 @@ struct Panel {
 }
 
 impl Panel {
-    /// Sends `request`, marking the panel busy when it is an `action`, then
-    /// shows the status it returns, or why it failed. On failure it shows
-    /// the last status again, which resets the channel picker to the channel
-    /// the daemon follows.
-    fn send(self, action: bool, request: StatusRequest) {
-        self.busy.set(action);
+    /// Sends the action `request`, marking the panel busy, then shows the
+    /// status it returns, or why it failed. On failure it shows the last
+    /// status again, which resets the channel picker to the channel the
+    /// daemon follows.
+    fn send(self, request: StatusRequest) {
+        self.busy.set(true);
         spawn_local(async move {
             match request.await {
                 Ok(status) => {
@@ -608,20 +618,17 @@ impl Panel {
     fn controls(self, status: &UpdateStatus, operate: bool, manage: bool) -> Controls {
         let choose = Callback::new(move |value: String| {
             if let Some(channel) = Channel::parse(&value) {
-                self.send(
-                    true,
-                    Box::pin(async move {
-                        let client = Client::browser();
-                        client
-                            .put_setting("updates.channel", channel.as_str().into())
-                            .await?;
-                        if operate {
-                            client.check_for_updates().await
-                        } else {
-                            client.update_status().await
-                        }
-                    }),
-                );
+                self.send(Box::pin(async move {
+                    let client = Client::browser();
+                    client
+                        .put_setting("updates.channel", channel.as_str().into())
+                        .await?;
+                    if operate {
+                        client.check_for_updates().await
+                    } else {
+                        client.update_status().await
+                    }
+                }));
             }
         });
         let install = Callback::new(move |()| {
@@ -634,10 +641,7 @@ impl Panel {
                 "Update piqueld to {target}? It restarts on it, and goes back to this version if it doesn't start."
             );
             confirm("Update piqueld", message, move || {
-                self.send(
-                    true,
-                    Box::pin(async { Client::browser().apply_update().await }),
-                );
+                self.send(Box::pin(async { Client::browser().apply_update().await }));
             });
         });
         let roll_back = Callback::new(move |()| {
@@ -658,32 +662,27 @@ impl Panel {
                         timestamp(taken)
                     );
                     confirm("Restore and roll back", message, move || {
-                        self.send(
-                            true,
-                            Box::pin(
-                                async move { Client::browser().restore_backup(&backup).await },
-                            ),
-                        );
+                        self.send(Box::pin(async move {
+                            Client::browser().restore_backup(&backup).await
+                        }));
                     });
                 }
                 None => confirm(
                     "Roll back piqueld",
                     format!("Go back to {target}? It restarts on it."),
                     move || {
-                        self.send(
-                            true,
-                            Box::pin(async { Client::browser().rollback_update().await }),
-                        );
+                        self.send(Box::pin(async {
+                            Client::browser().rollback_update().await
+                        }));
                     },
                 ),
             }
         });
         let restore = Callback::new(move |backup: DatabaseBackup| {
             confirm("Restore backup", self.restore_message(&backup), move || {
-                self.send(
-                    true,
-                    Box::pin(async move { Client::browser().restore_backup(&backup.name).await }),
-                );
+                self.send(Box::pin(async move {
+                    Client::browser().restore_backup(&backup.name).await
+                }));
             });
         });
         Controls {
@@ -722,8 +721,7 @@ struct Controls {
 
 /// The updates panel: the running build, the channel and its newest build,
 /// how to install it, and the latest update or rollback, which it follows
-/// while it runs. It reloads the status when it opens, so it shows the
-/// daemon's latest check.
+/// while it runs. `load_updates` keeps the status it shows current.
 #[component]
 pub(super) fn UpdatesPanel() -> impl IntoView {
     let signals = dashboard_context().signals;
@@ -734,17 +732,10 @@ pub(super) fn UpdatesPanel() -> impl IntoView {
         busy: RwSignal::new(false),
         error: RwSignal::new(None),
     };
-    if !signals.updating.get_untracked() {
-        panel.send(
-            false,
-            Box::pin(async { Client::browser().update_status().await }),
-        );
-    }
     let check = move |_| {
-        panel.send(
-            true,
-            Box::pin(async { Client::browser().check_for_updates().await }),
-        );
+        panel.send(Box::pin(async {
+            Client::browser().check_for_updates().await
+        }));
     };
     view! {
         <section class="card card-flush" id="updates" aria-labelledby="updates-heading">
