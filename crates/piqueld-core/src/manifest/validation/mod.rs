@@ -278,15 +278,28 @@ impl ApplicationManifest {
                 route.hostname = Template::literal(hostname);
             }
             let path = format!("spec.routes[{index}]");
-            if hostname
-                .as_ref()
-                .is_some_and(|hostname| super::RouteHostname::parse(hostname).is_err())
-            {
-                errors.push(ValidationError::new(
+            match hostname.as_deref().map(super::RouteHostname::parse) {
+                Some(Err(_)) => errors.push(ValidationError::new(
                     ApiErrorCode::RouteHostnameInvalid,
                     format!("{path}.hostname"),
                     "an exact public ASCII DNS hostname, or `*.` followed by one, is required",
-                ));
+                )),
+                Some(Ok(parsed)) if parsed.domain().is_tailnet() => {
+                    if parsed.tailnet_service().is_none() {
+                        errors.push(ValidationError::new(
+                            ApiErrorCode::RouteHostnameInvalid,
+                            format!("{path}.hostname"),
+                            "a ts.net hostname names a Tailscale Service, so it is exactly `<service>.<tailnet>.ts.net`",
+                        ));
+                    } else if route.visibility == super::Visibility::Public {
+                        errors.push(ValidationError::new(
+                            ApiErrorCode::RouteVisibilityInvalid,
+                            format!("{path}.visibility"),
+                            "a ts.net hostname only resolves on its tailnet, so the route must be private",
+                        ));
+                    }
+                }
+                Some(Ok(_)) | None => {}
             }
             if let Some(hostname) = hostname.clone()
                 && !hostnames.insert(hostname)

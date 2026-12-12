@@ -465,6 +465,8 @@ string_enum! {
         RouteRedirectStatusInvalid => "route_redirect_status_invalid",
         /// Redirect destination is a hostname the route serves itself.
         RouteRedirectLoop => "route_redirect_loop",
+        /// Route is public, but its hostname only resolves on a tailnet.
+        RouteVisibilityInvalid => "route_visibility_invalid",
         /// Application declares more generated secrets, or a service more secret
         /// mounts, than allowed.
         SecretsExcessive => "secrets_excessive",
