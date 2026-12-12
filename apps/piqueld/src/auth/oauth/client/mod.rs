@@ -370,9 +370,9 @@ impl Registration {
 pub struct Client {
     /// Its ID.
     pub id: ClientId,
-    /// Its name, or its ID's host without one.
+    /// Its name, defaulting to the host of its metadata document or first redirect URI.
     pub name: String,
-    /// The redirect URIs its document lists.
+    /// The redirect URIs the client lists.
     redirect_uris: Vec<String>,
 }
 
@@ -534,7 +534,8 @@ impl Clients {
         })
     }
 
-    /// The client `id`, from the cache or its metadata document.
+    /// Reads the registration in `id` or looks up its metadata document,
+    /// using the cached copy while it is fresh.
     ///
     /// # Errors
     /// Returns why the document couldn't be fetched or was refused.

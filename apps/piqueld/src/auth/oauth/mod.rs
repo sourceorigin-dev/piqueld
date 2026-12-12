@@ -106,7 +106,7 @@ impl TryFrom<&str> for CodeChallenge {
 pub struct AuthorizationRequest {
     /// The client asking.
     pub client_id: ClientId,
-    /// Where the browser goes back to; its document must list it.
+    /// Where the browser returns. The client must list this URI.
     pub redirect_uri: RedirectUri,
     /// The PKCE S256 challenge the code's redemption must answer.
     pub challenge: CodeChallenge,
@@ -361,9 +361,8 @@ impl Issued {
 }
 
 impl Auth {
-    /// The client of `request`, whose metadata document must list its
-    /// redirect URI, for `identity`, which must be an account signed in
-    /// with its full access, as only one can approve the request.
+    /// Returns the client of `request` if it lists the redirect URI and
+    /// `identity` is an account signed in with full access.
     ///
     /// # Errors
     /// Returns why the caller, the client or its redirect URI is refused.

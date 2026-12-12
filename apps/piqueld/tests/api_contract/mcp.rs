@@ -358,10 +358,9 @@ impl OAuthFixture {
         client
     }
 
-    /// Reviews and approves the consent page's `params` as the account,
+    /// Approves the consent page's `params` as the account,
     /// returning the authorization code the client receives.
     async fn approve(&self, params: &Value) -> String {
-        self.review(params).await;
         let approval = json!({
             "request": params, "name": "claude.ai", "days": 1,
             "grants": [{"permission": "apps:read", "applications": [self.f.blog]}],

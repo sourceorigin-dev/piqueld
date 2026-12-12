@@ -88,6 +88,22 @@ token you create yourself, sent in an `Authorization: Bearer` header, without
 OAuth. The MCP hostname refuses such tokens: it takes only tokens from OAuth
 sign-in.
 
+## Connect from T3 Code
+
+1. In T3 Code, add an HTTP MCP server with the endpoint's address, such as
+   `https://mcp.example.com/api/v1/mcp`. If T3 Code can reach your website
+   directly, you can use `https://piqueld.example.com/api/v1/mcp` instead.
+2. Leave **Client registration** on **Automatic**. T3 Code registers itself
+   when you sign in.
+3. Start sign-in and select **Open sign-in page**. On the
+   [consent page](#approve-on-the-consent-page), check the return address
+   and access, then select **Approve**.
+4. Copy the full address from your browser's address bar, even if the
+   browser says it can't reach `127.0.0.1`. The address contains a one-time
+   code that expires in a minute.
+5. Paste it into **Address of the page your browser opened** in T3 Code's
+   sign-in dialog and select **Finish sign-in**.
+
 ## Approve on the consent page
 
 The consent page is at `/dashboard/oauth/authorize` on your website. MCP
@@ -120,7 +136,7 @@ Sign in with an account.
 Revoke the app's agent. The app's tokens stop working at once, and it must
 ask you to approve it again.
 
-- On the dashboard, open **Accounts**, then your account. Under
+- On the dashboard, open **Accounts**, then your account's **Access** tab. Under
   **Sessions and API tokens**, the agent's row says
   **Connected by** and the app's client ID, or, for an app that registered
   itself, its name. Select **Revoke**.

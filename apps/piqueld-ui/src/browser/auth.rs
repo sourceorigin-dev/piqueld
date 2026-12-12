@@ -2417,7 +2417,7 @@ pub(super) fn OAuthConsentPage() -> impl IntoView {
 /// client's redirect with the code; **Deny** follows it with `access_denied`.
 #[component]
 fn OAuthConsent(
-    /// The client, as its metadata document describes it.
+    /// The client described by its metadata document or registration.
     client: OAuthClientView,
     /// The request's parameters, sent back with the approval.
     request: AuthorizationParams,
