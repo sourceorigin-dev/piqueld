@@ -7,33 +7,9 @@ use super::{
     NANOSECONDS_PER_SECOND, NetworkAttachment, ObservedMount, ObservedService, ObservedTask,
     ResourceLimits, ServiceSpec, TaskDiagnostic, TaskSpecContainerSpec, TaskState,
 };
-use crate::wire::LoopbackUrl;
 use bollard::models::{HealthStatusEnum, ServiceSpecUpdateConfigOrderEnum};
 use piqueld_core::manifest::{HealthTiming, RolloutOrder, RolloutPolicy, ServiceSecurity};
 use piqueld_core::resource::{RuntimeMessage, TELEMETRY_TARGET, TelemetryMount};
-
-/// What the first element of a Docker health check's `Test` selects.
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum HealthTestKind {
-    /// `NONE`: disables an image-defined health check.
-    Disabled,
-    /// `CMD`: runs the rest as a command.
-    Cmd,
-    /// `CMD-SHELL`: runs the second element in a shell.
-    CmdShell,
-}
-
-impl HealthTestKind {
-    /// The kind a `Test` selects by its first element.
-    fn parse(value: &str) -> Option<Self> {
-        match value {
-            "NONE" => Some(Self::Disabled),
-            "CMD" => Some(Self::Cmd),
-            "CMD-SHELL" => Some(Self::CmdShell),
-            _ => None,
-        }
-    }
-}
 
 impl BollardDocker {
     /// Converts one Docker task into the backend-neutral observation contract.
@@ -479,10 +455,7 @@ impl BollardDocker {
     /// Returns whether a health config is active, i.e. not Docker's `["NONE"]`
     /// sentinel that disables an image-defined healthcheck.
     fn healthcheck_configured(health: &HealthConfig) -> bool {
-        !matches!(
-            health.test.as_deref(),
-            Some([test]) if HealthTestKind::parse(test) == Some(HealthTestKind::Disabled)
-        )
+        !matches!(health.test.as_deref(), Some([test]) if test == "NONE")
     }
 
     /// Converts Docker's supported health-check syntax into the core model.
@@ -510,8 +483,8 @@ impl BollardDocker {
                 Some(retries) => u32::try_from(retries).ok()?,
             },
         };
-        match test.first().and_then(|kind| HealthTestKind::parse(kind)) {
-            Some(HealthTestKind::Cmd) => Some(Self::observed_probe_health(test, timing).unwrap_or(
+        match test.first().map(String::as_str) {
+            Some("CMD") => Some(Self::observed_probe_health(test, timing).unwrap_or(
                 HealthCheck::Command {
                     command: test[1..].to_vec(),
                     interval_seconds: timing.interval_seconds,
@@ -520,7 +493,7 @@ impl BollardDocker {
                     retries: timing.retries,
                 },
             )),
-            Some(HealthTestKind::CmdShell) => {
+            Some("CMD-SHELL") => {
                 let shell = test.get(1)?;
                 let url = shell.split_whitespace().last()?;
                 Self::observed_http_health(url, timing)
@@ -550,8 +523,11 @@ impl BollardDocker {
     /// http://127.0.0.1:8080        → port 8080, path /
     /// ```
     fn observed_http_health(url: &str, timing: HealthTiming) -> Option<HealthCheck> {
-        let url = LoopbackUrl::parse(url)?;
-        Some(Self::http_health(url.port, url.path, timing))
+        let url = url.strip_prefix("http://127.0.0.1:")?;
+        let (port, path) = url
+            .split_once('/')
+            .map_or((url, "/"), |(port, _)| (port, &url[port.len()..]));
+        Some(Self::http_health(port.parse().ok()?, path.into(), timing))
     }
 
     /// An HTTP check probing `port` at `path` with `timing`.
