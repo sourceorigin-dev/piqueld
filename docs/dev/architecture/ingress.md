@@ -233,6 +233,19 @@ by piqueld, forwards tailnet TCP 443 to `<gateway>:8443` and TCP 80 to
 {"TCP":{"443":{"TCPForward":"<gateway>:8443","ProxyProtocol":2},"80":{"TCPForward":"<gateway>:8081","ProxyProtocol":2}}}
 ```
 
+A private route on `<service>.<tailnet>.ts.net` names a Tailscale Service
+(`RouteHostname::tailnet_service`). Each one in the node's tailnet adds the
+same forwards under `"Services":{"svc:<service>":{"TCP":{…}}}`, and the node
+advertises exactly those services (`AdvertiseServices` in its prefs, set
+through the LocalAPI). Each gateway pass rewrites `serve.json`, which
+`containerboot` reloads, and the prefs when either differs, in an
+`ingress_configure_routes` action on the node. TLS still ends in Caddy: the
+certificate loop fetches each service's key pair from the node's LocalAPI
+(`cert/<hostname>?type=pair`) instead of ordering it through DNS-01, stores it
+like a DNS-01 certificate, and asks for a renewal with `min_validity` once a
+third of its lifetime is left. Such routes have no DNS records, and their
+check probes the private listener without resolving the hostname.
+
 Its files live in `<data_dir>/ingress/tailscale`:
 
 ```text

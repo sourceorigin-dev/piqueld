@@ -1,10 +1,10 @@
-//! Certificates piqueld obtains itself through ACME DNS-01 and hands to Caddy,
-//! for hostnames a public CA cannot reach with HTTP-01 or TLS-ALPN-01. DNS
-//! credentials stay in the daemon, so a compromised gateway cannot take over
-//! a domain.
+//! Certificates piqueld obtains itself and hands to Caddy, for hostnames a
+//! public CA cannot reach: through ACME DNS-01, or from the apps node for a
+//! Tailscale Service. DNS credentials stay in the daemon, so a compromised
+//! gateway cannot take over a domain.
 //!
-//! Each certificate covers one name: the wildcard of a hostname's parent when
-//! that parent lies inside the provider's zone, otherwise the exact hostname.
+//! A DNS-01 certificate covers the wildcard of a hostname's parent when that
+//! parent lies inside the provider's zone, otherwise the exact hostname.
 //!
 //! ```text
 //! admin.piquel.fr, staging.piquel.fr         -> *.piquel.fr
@@ -42,7 +42,7 @@ use piqueld_core::ErrorChain as _;
 use piqueld_core::Phase;
 use piqueld_core::{
     api::{CertificateStatus, DnsStatus},
-    manifest::{Hostname, RouteHostname},
+    manifest::{Hostname, RouteHostname, TailnetService},
     observability::DiagnosticCode,
 };
 use piqueld_store::ingress::AcmeChallenge;
@@ -63,6 +63,15 @@ const ISSUANCE_BACKOFF: BackoffPolicy = BackoffPolicy {
     first_ms: 5 * 60 * 1000,
     max_ms: 6 * 3600 * 1000,
 };
+/// Retries of a Tailscale Service's certificate the apps node failed to hand
+/// over, short so an approval in the admin console is soon noticed.
+const TAILNET_BACKOFF: BackoffPolicy = BackoffPolicy {
+    first_ms: 60 * 1000,
+    max_ms: 10 * 60 * 1000,
+};
+/// Longest the apps node may take to hand over a certificate, issuing it
+/// first if needed.
+const TAILNET_TIMEOUT: Duration = Duration::from_mins(2);
 /// Retries of a leftover challenge record that failed to delete.
 const CHALLENGE_BACKOFF: BackoffPolicy = BackoffPolicy {
     first_ms: 60 * 1000,
@@ -184,10 +193,10 @@ struct Stored {
 }
 
 impl Stored {
-    /// Ends the private key in a stored file; the chain follows it.
-    const KEY_END: &str = "-----END PRIVATE KEY-----";
+    /// Starts the chain in a stored file; the private key precedes it.
+    const CHAIN_START: &str = "-----BEGIN CERTIFICATE-----";
 
-    /// The stored file: the PKCS#8 private key, then the chain.
+    /// The stored file: the private key, then the chain.
     fn bundle(&self) -> Zeroizing<String> {
         Self::joined(&[self.key.trim_end(), "\n", &self.chain])
     }
@@ -203,15 +212,16 @@ impl Stored {
         joined
     }
 
-    /// Parses a file written by [`Self::bundle`].
+    /// Parses a file written by [`Self::bundle`], or a key pair the apps node
+    /// hands over, which has the same layout: a PEM private key, PKCS#8 or
+    /// SEC 1, then the chain.
     fn from_bundle(bundle: &str) -> Result<Self> {
-        let (key, chain) = bundle
-            .split_once(Self::KEY_END)
+        let start = bundle
+            .find(Self::CHAIN_START)
+            .filter(|&start| !bundle[..start].trim().is_empty())
             .ok_or(IngressError::NoPrivateKey)?;
-        Self::parse(
-            chain.trim_start().to_owned(),
-            Self::joined(&[key, Self::KEY_END, "\n"]),
-        )
+        let (key, chain) = bundle.split_at(start);
+        Self::parse(chain.to_owned(), Self::joined(&[key.trim_end(), "\n"]))
     }
 
     /// Reads the leaf's validity period.
@@ -235,20 +245,47 @@ impl Stored {
     }
 }
 
-/// A certificate to issue or renew now, through `provider`'s `zone`.
+/// Who issues a hostname's certificate.
+#[derive(Clone)]
+enum Issuer {
+    /// The ACME CA, through a DNS-01 challenge in `zone`, which `provider`
+    /// holds.
+    Dns {
+        /// The DNS provider that owns the zone.
+        provider: Arc<DnsProviderConfig>,
+        /// Zone the DNS challenge records go in.
+        zone: Zone,
+    },
+    /// Tailscale, through the apps node hosting this Tailscale Service.
+    Tailnet(TailnetService),
+}
+
+impl Issuer {
+    /// How failures to issue are retried.
+    const fn backoff(&self) -> BackoffPolicy {
+        match self {
+            Self::Dns { .. } => ISSUANCE_BACKOFF,
+            Self::Tailnet(_) => TAILNET_BACKOFF,
+        }
+    }
+}
+
+/// A certificate to issue or renew now.
 struct Due {
     /// Name the certificate is issued for.
     name: CertificateName,
-    /// The DNS provider that owns the zone.
-    provider: Arc<DnsProviderConfig>,
-    /// Zone the DNS challenge records go in.
-    zone: Zone,
+    /// Who issues it.
+    issuer: Issuer,
+    /// How long the certificate the apps node hands over must stay valid: a
+    /// third of the stored one's lifetime, so a renewal is not due again at
+    /// once. Zero for a new certificate.
+    min_validity: Duration,
     /// A stored certificate is being replaced.
     renewal: bool,
 }
 
-/// The provider and zone owning a hostname, or why there is none.
-type Owner = std::result::Result<(Arc<DnsProviderConfig>, Zone), ZoneError>;
+/// The issuer of a hostname's certificate, or why there is none.
+type Owner = std::result::Result<Issuer, ZoneError>;
 
 /// What piqueld knows about one certificate name.
 #[derive(Default)]
@@ -376,9 +413,14 @@ impl Certificates {
         let mut wanted: BTreeMap<CertificateName, (BTreeSet<RouteHostname>, Owner)> =
             BTreeMap::new();
         for hostname in desired {
-            let owner = self.dns.zone_for(&hostname.domain()).await;
+            let owner = match hostname.tailnet_service() {
+                Some(service) => Ok(Issuer::Tailnet(service)),
+                None => (self.dns.zone_for(&hostname.domain()).await)
+                    .map(|(provider, zone)| Issuer::Dns { provider, zone }),
+            };
             let name = match &owner {
-                Ok((_, zone)) => CertificateName::covering(hostname, &zone.name),
+                Ok(Issuer::Dns { zone, .. }) => CertificateName::covering(hostname, &zone.name),
+                Ok(Issuer::Tailnet(_)) => CertificateName::Exact(hostname.domain()),
                 Err(_) => self.stored_covering(hostname),
             };
             wanted
@@ -398,7 +440,7 @@ impl Certificates {
             entry.hostnames = hostnames;
             match owner {
                 Err(error) => entry.unowned = Some(error),
-                Ok((provider, zone))
+                Ok(issuer)
                     if entry
                         .stored
                         .as_ref()
@@ -407,8 +449,13 @@ impl Certificates {
                 {
                     due.push(Due {
                         name,
-                        provider,
-                        zone,
+                        issuer,
+                        min_validity: entry.stored.as_ref().map_or(Duration::ZERO, |stored| {
+                            Duration::from_millis(
+                                u64::try_from((stored.not_after_ms - stored.not_before_ms) / 3)
+                                    .unwrap_or_default(),
+                            )
+                        }),
                         renewal: entry.stored.is_some(),
                     });
                 }
@@ -567,7 +614,7 @@ impl Ingress {
             let entry = entries.entry(due.name.clone()).or_default();
             match result {
                 Ok(stored) => {
-                    tracing::info!(certificate=%due.name, phase=%phase, "obtained DNS-01 certificate");
+                    tracing::info!(certificate=%due.name, phase=%phase, "obtained certificate");
                     *entry = Entry {
                         stored: Some(stored),
                         hostnames: std::mem::take(&mut entry.hostnames),
@@ -580,12 +627,12 @@ impl Ingress {
                         error,
                         certificate=%due.name,
                         phase=%phase,
-                        "DNS-01 certificate failed; will retry with backoff",
+                        "certificate failed; will retry with backoff",
                     );
                     let failed_at_ms = now_ms.saturating_add(
                         i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX),
                     );
-                    entry.backoff.fail(ISSUANCE_BACKOFF, failed_at_ms);
+                    entry.backoff.fail(due.issuer.backoff(), failed_at_ms);
                     entry.error = Some(error.chain());
                 }
             }
@@ -673,7 +720,7 @@ impl Ingress {
         }
     }
 
-    /// Orders and stores one certificate in its own journal action.
+    /// Obtains and stores one certificate in its own journal action.
     async fn issue_certificate(
         &self,
         phase: Phase,
@@ -683,7 +730,16 @@ impl Ingress {
         let name = &due.name;
         let journal = self.certificate_action(phase, &name.to_string()).await?;
         let result = async {
-            let stored = self.order_certificate(&journal, due, cancellation).await?;
+            let stored = match &due.issuer {
+                Issuer::Dns { provider, zone } => {
+                    (self.order_certificate(&journal, name, (provider, zone), cancellation)).await?
+                }
+                Issuer::Tailnet(service) => {
+                    journal.request().await?;
+                    self.tailnet_certificate(name, service, due.min_validity)
+                        .await?
+                }
+            };
             piqueld_config::directories::prepare_data_dir(
                 &self.certificates.directory.join("certificates"),
             )
@@ -696,6 +752,30 @@ impl Ingress {
         }
         .await;
         journal.finish(result).await
+    }
+
+    /// The certificate of a Tailscale Service the apps node hosts, valid for at
+    /// least `min_validity`: `tailscaled` issues it on first use and renews
+    /// it before handing it over when it expires sooner.
+    async fn tailnet_certificate(
+        &self,
+        name: &CertificateName,
+        service: &TailnetService,
+        min_validity: Duration,
+    ) -> Result<Stored> {
+        let node = self.node.as_ref().ok_or(IngressError::NoAppsNode)?;
+        let hostname = name.domain();
+        let api = piqueld_config::tailscale::LocalApi::new(
+            node.socket_path().to_owned(),
+            TAILNET_TIMEOUT,
+        );
+        let pair = (api.key_pair(hostname.as_str(), min_validity).await).map_err(|source| {
+            IngressError::TailnetCertificate {
+                service: Box::new(service.clone()),
+                source,
+            }
+        })?;
+        Stored::from_bundle(&Zeroizing::new(String::from_utf8_lossy(&pair).into_owned()))
     }
 
     /// Opens an action of the certificate loop on `resource`, whose failure
@@ -714,10 +794,11 @@ impl Ingress {
     async fn order_certificate(
         &self,
         journal: &Journaled<'_>,
-        due: &Due,
+        certificate: &CertificateName,
+        (provider, zone): (&Arc<DnsProviderConfig>, &Zone),
         cancellation: &CancellationToken,
     ) -> Result<Stored> {
-        let name = due.name.challenge();
+        let name = certificate.challenge();
         let dns = &self.certificates.dns;
         if let Some(leftover) = self.store.acme_challenge(&name).await? {
             let owner = dns.zone_for(&leftover.zone).await?;
@@ -725,11 +806,12 @@ impl Ingress {
                 .await
                 .map_err(|error| IngressError::DeleteLeftoverChallenge(Box::new(error)))?;
         }
-        let result = self.complete_order(journal, due, cancellation).await;
+        let result =
+            (self.complete_order(journal, certificate, (provider, zone), cancellation)).await;
         let deleted = async {
             match self.store.acme_challenge(&name).await? {
                 Some(challenge) => {
-                    let owner = (Arc::clone(&due.provider), due.zone.clone());
+                    let owner = (Arc::clone(provider), zone.clone());
                     self.delete_challenge(journal, &challenge, owner).await
                 }
                 None => Ok(()),
@@ -740,7 +822,7 @@ impl Ingress {
             log_error!(
                 WARN,
                 error,
-                certificate=%due.name,
+                certificate=%certificate,
                 "ACME challenge record could not be deleted; the next pass retries",
             );
         }
@@ -866,12 +948,8 @@ impl Ingress {
     async fn complete_order(
         &self,
         journal: &Journaled<'_>,
-        Due {
-            name,
-            provider,
-            zone,
-            ..
-        }: &Due,
+        name: &CertificateName,
+        (provider, zone): (&Arc<DnsProviderConfig>, &Zone),
         cancellation: &CancellationToken,
     ) -> Result<Stored> {
         let account = self.acme_account(journal, cancellation).await?;
@@ -1086,7 +1164,12 @@ mod tests {
         let key = PKey::private_key_from_pem(request.key.as_bytes()).expect("the key parses");
         let curve = key.ec_key().expect("the key is ECDSA").group().curve_name();
         assert_eq!(curve, Some(Nid::SECP384R1));
-        assert!(request.key.trim_end().ends_with(Stored::KEY_END));
+        assert!(
+            request
+                .key
+                .trim_end()
+                .ends_with("-----END PRIVATE KEY-----")
+        );
         let signed = X509Req::from_der(&request.der)
             .expect("the request parses")
             .verify(&key)

@@ -130,6 +130,23 @@ pub enum IngressError {
     /// The apps node's status could not be read.
     #[error("read the apps node status")]
     NodeStatus(#[source] LocalApiError),
+    /// The apps node's Tailscale Services could not be read or advertised.
+    #[error("advertise the apps node's Tailscale Services")]
+    AdvertiseServices(#[source] LocalApiError),
+    /// The apps node could not hand over a Tailscale Service's certificate.
+    #[error(
+        "the apps node could not get the certificate of {service}; {service} must be defined in the Tailscale admin console and approved for the apps node"
+    )]
+    TailnetCertificate {
+        /// The service, `svc:<service>`.
+        service: Box<piqueld_core::manifest::TailnetService>,
+        /// The failed request.
+        #[source]
+        source: LocalApiError,
+    },
+    /// Private ingress is disabled, so no apps node issues certificates.
+    #[error("private ingress is disabled, so no apps node issues Tailscale certificates")]
+    NoAppsNode,
     /// The unconfigured auth key could not be removed.
     #[error("remove the unconfigured auth key")]
     RemoveAuthKey(#[source] PrivateFileError),
@@ -275,8 +292,8 @@ pub enum IngressError {
     /// A managed container is privileged.
     #[error("managed containers must not be privileged")]
     Privileged,
-    /// A stored certificate has no private key.
-    #[error("no PKCS#8 private key")]
+    /// A stored certificate has no private key before its chain.
+    #[error("no private key before the certificate chain")]
     NoPrivateKey,
     /// A certificate's leaf could not be read.
     #[error("decode {}", .0.part())]
@@ -407,6 +424,9 @@ impl IngressError {
             | IngressError::BindTraffic(_)
             | IngressError::ApplicationNetwork { .. }
             | IngressError::NodeStatus(_)
+            | IngressError::AdvertiseServices(_)
+            | IngressError::TailnetCertificate { .. }
+            | IngressError::NoAppsNode
             | IngressError::RemoveAuthKey(_)
             | IngressError::RemoveTunnelCredentials(_)
             | IngressError::CloudflaredMissing
