@@ -291,15 +291,16 @@ impl Ingress {
         }
         routes
     }
-    /// Error route on the private server for browser requests to `dashboard`
-    /// while `dashboard.sock` refuses connections during a restart: serves a
-    /// lightweight auto-refreshing `503` page, leaving `/api/*` untouched.
+    /// Error route on the private server for page loads of `dashboard`, those
+    /// that accept HTML, while `dashboard.sock` refuses connections during a
+    /// restart: serves a lightweight auto-refreshing `503` page. API, OAuth
+    /// and health requests keep the upstream error.
     fn dashboard_restarting_route(dashboard: &Hostname) -> Value {
         json!({
             "match":[{
                 "host":[dashboard],
                 "expression":"{http.error.status_code} in [502, 503, 504]",
-                "not":[{"path":["/api","/api/*"]}]
+                "header":{"Accept":["*text/html*"]}
             }],
             "handle":[{
                 "handler":"static_response",

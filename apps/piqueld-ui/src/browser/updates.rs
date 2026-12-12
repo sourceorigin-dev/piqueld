@@ -311,6 +311,10 @@ fn reloading_banner(title: String) -> AnyView {
                     <span class="update-banner-dot" data-done="" aria-hidden="true"></span>
                     <strong>{title}</strong>
                 </div>
+                <button type="button" class="btn btn-sm" on:click={move |_| super::reload()}>
+                    {Icon::Refresh.view()}
+                    "Reload now"
+                </button>
             </div>
             <p class="update-banner-detail">
                 "Reloading the dashboard to load the new version…"

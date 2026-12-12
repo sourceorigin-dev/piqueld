@@ -449,7 +449,7 @@ async fn the_dashboard_hostname_is_a_private_host_forwarded_to_the_daemon() {
         json!([{
             "host":[dashboard.as_str()],
             "expression":"{http.error.status_code} in [502, 503, 504]",
-            "not":[{"path":["/api","/api/*"]}]
+            "header":{"Accept":["*text/html*"]}
         }])
     );
     assert_eq!(error_route["handle"][0]["status_code"], json!(503));
