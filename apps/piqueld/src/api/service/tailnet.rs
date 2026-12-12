@@ -39,7 +39,7 @@ impl ApplicationService {
         if let Some(config) = &self.configuration {
             connection.check_name(&config.apps_hostname)?;
         }
-        let _applying = self.setup_address_applying.lock().await;
+        let _applying = self.addresses_applying.lock().await;
         self.check_tailnet_change(Some(&connection)).await?;
         self.store.put_tailnet_node(author, &connection).await?;
         self.apply_tailnet_node().await;
@@ -60,7 +60,7 @@ impl ApplicationService {
         author: impl Into<Author<'_>>,
     ) -> Result<TailnetStatus, ApplicationError> {
         let _ = self.connectable_tailnet()?;
-        let _applying = self.setup_address_applying.lock().await;
+        let _applying = self.addresses_applying.lock().await;
         self.check_tailnet_change(None).await?;
         self.store.delete_tailnet_node(author).await?;
         self.apply_tailnet_node().await;

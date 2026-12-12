@@ -251,6 +251,7 @@ impl Carrier for ApplicationError {
             | Self::TailnetChange(_)
             | Self::TailscaleMissing(_)
             | Self::TailnetServicesCheck(_)
+            | Self::AddressesChange(_)
             | Self::DashboardInUse(_)
             | Self::SetupAddressNotReady(_)
             | Self::SetupRestarting

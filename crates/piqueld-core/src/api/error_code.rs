@@ -280,6 +280,9 @@ string_enum! {
         /// 422: Tailscale refused the OAuth credentials, or couldn't be
         /// reached to check them.
         TailnetServicesCheckFailed => "tailnet_services_check_failed",
+        /// 500: an MCP hostname change stopped in the daemon before it
+        /// finished.
+        AddressesChangeFailed => "addresses_change_failed",
         /// 409: the configuration file sets this integration, so the API
         /// can't change it.
         IntegrationPinned => "integration_pinned",

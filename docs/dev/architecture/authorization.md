@@ -74,7 +74,8 @@ operation's requirement in its `x-piqueld-access` extension: `public`, `setup`
 (first-run onboarding routes, accepting only a setup session cookie or the host
 operator while no account exists), `authenticated`, or one permission. `authenticated` operations check
 permissions in their handlers: apply and plan, events and the event stream,
-diagnostics, notification destinations, the DNS provider listing
+diagnostics, notification destinations, the dashboard and MCP addresses
+(`GET /api/v1/system/addresses`, `system:read` or `settings:manage`), the DNS provider listing
 (`GET /api/v1/system/dns/providers`, `system:read` or `settings:manage`), the
 tailnet status (`GET /api/v1/system/tailnet`, `system:read` or
 `settings:manage`), the Tailscale Services status
