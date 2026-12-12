@@ -29,14 +29,14 @@ configuration file can also pin a daemon setting; see
 
 ## See the settings
 
-In the dashboard, open **Settings** under System. Its **General** tab holds
-the daemon settings, and its **Retention** tab those that keep history and
-images, which keeping less deletes. Each section of daemon settings, such as
+In the dashboard, open **Settings** under System. Its **Retention** tab holds
+the daemon settings that keep history and images, which keeping less deletes,
+and its **General** tab the others. Each section of daemon settings, such as
 **History** or **Previews**, lists its settings, each with what it does and
-its value in a field. A setting someone changed shows its
-default under the field, and a button beside it to reset it.
+its value in a field. A setting someone changed shows its default under the
+field, and a button beside it to reset it.
 
-![The Settings page: the History section lists each retention setting with its key, what it does and its value in a field; Application events (days), just changed to 30, says Saved and its default, 90, under the field, with a reset button beside it](../../images/operations/settings.png)
+![The Settings page's Retention tab: the History section lists each retention setting with its key, what it does and its value in a field; Application events (days), just changed to 30, says Saved and its default, 90, under the field, with a reset button beside it](../../images/operations/settings.png)
 
 The **Host** tab shows the host's settings, read-only.
 

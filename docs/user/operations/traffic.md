@@ -19,7 +19,8 @@ addresses or cookies; see [what is counted](#what-is-counted).
   [permission](../accounts/permissions.md#grants) on the application.
 
 piqueld counts traffic by default. To turn it off, clear **Count traffic**
-on the **General** tab of the dashboard's **Settings** page, or run on your machine:
+on the **General** tab of the dashboard's **Settings** page, or run on your
+machine:
 
 ```console
 piquelctl settings set ingress.traffic false
@@ -106,7 +107,8 @@ to 10 seconds after the daemon is back. Docker keeps that log, capped at
 
 - **The tab says piqueld isn't counting traffic.** Turn on **Count traffic**
   on the **General** tab of the **Settings** page, and check that the
-  daemon's configuration sets `ingress.enabled`. Counts recorded before stay readable.
+  daemon's configuration sets `ingress.enabled`. Counts recorded before stay
+  readable.
 - **Nothing appears.** New requests appear within a minute. Only routes to a
   service are counted: check the environment's **URLs** card, or
   `piquelctl env url`, for its routes.

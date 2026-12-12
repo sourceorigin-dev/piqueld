@@ -39,7 +39,7 @@ pub(super) fn SettingsPage() -> impl IntoView {
     let query = use_query_map().get_untracked();
     let tabs = TabSet::new(
         "Settings sections",
-        RwSignal::new(if github::returning(&query) {
+        RwSignal::new(if github::Return::parse(&query).is_some() {
             Tab::Integrations
         } else {
             named_tab(&SETTINGS_TABS, query.get("tab").as_deref())
@@ -58,7 +58,7 @@ pub(super) fn SettingsPage() -> impl IntoView {
                 view! {
                     {lead("Daemon settings apply as soon as they are saved.")}
                     {daemon.status()}
-                    {daemon.cards(false)}
+                    {daemon.cards(Tab::General)}
                 },
             )}
         {tabs
@@ -69,7 +69,7 @@ pub(super) fn SettingsPage() -> impl IntoView {
                         "How long piqueld keeps history, build output and images. Keeping less asks first, then deletes the rest for good.",
                     )}
                     {daemon.status()}
-                    {daemon.cards(true)}
+                    {daemon.cards(Tab::Retention)}
                 },
             )}
         {tabs
@@ -167,8 +167,9 @@ impl Daemon {
     }
 
     /// A card for each section of daemon settings: those keeping history
-    /// or images when `retention`, else the others.
-    fn cards(self, retention: bool) -> impl IntoView {
+    /// or images on [`Tab::Retention`], else the others.
+    fn cards(self, tab: Tab) -> impl IntoView {
+        let retention = tab == Tab::Retention;
         view! {
             <div class="stack">
                 <For

@@ -499,10 +499,10 @@ Instead of `[tailscale]`, you can connect the node while piqueld runs. This
 needs `settings:manage`.
 
 On the dashboard, open **Settings**, then its **Integrations** tab, and
-select **Connect** on the **Tailnet** card. Keep the name `piqueld` or choose another, then select
-**Connect**. Once the card shows **Log in to Tailscale**, open it, log the
-node in, and approve it if your tailnet asks. The card then shows the node's
-address, `https://<hostname>.<tailnet>.ts.net`. **Rename** changes the
+select **Connect** on the **Tailnet** card. Keep the name `piqueld` or choose
+another, then select **Connect**. Once the card shows **Log in to
+Tailscale**, open it, log the node in, and approve it if your tailnet asks.
+The card then shows the node's address, `https://<hostname>.<tailnet>.ts.net`. **Rename** changes the
 name, and **Disconnect** stops the node.
 
 With `piquelctl`, wherever it reaches the daemon, such as on the host:

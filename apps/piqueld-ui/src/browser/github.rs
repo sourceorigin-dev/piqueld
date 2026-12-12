@@ -23,11 +23,23 @@ pub(super) const SETTINGS: &str = "/dashboard/settings?tab=integrations";
 /// Why GitHub's page couldn't be opened.
 const UNOPENED: &str = "Couldn't open GitHub's page.";
 
-/// Whether `query`, the settings page's, is GitHub sending the browser back:
-/// with `code` and `state` once it created the app, or with
-/// `installation_id` once the app was installed.
-pub(super) fn returning(query: &ParamsMap) -> bool {
-    query.get("code").zip(query.get("state")).is_some() || query.get("installation_id").is_some()
+/// GitHub sending the browser back to the settings page.
+pub(super) enum Return {
+    /// GitHub created the app: its `code` and `state` connect it.
+    Created(GithubAppCode),
+    /// GitHub installed the app, on the repositories chosen there.
+    Installed,
+}
+
+impl Return {
+    /// The return the settings page's `query` holds: `code` and `state`, or
+    /// `installation_id`; `None` when GitHub didn't send the browser back.
+    pub(super) fn parse(query: &ParamsMap) -> Option<Self> {
+        match query.get("code").zip(query.get("state")) {
+            Some((code, state)) => Some(Self::Created(GithubAppCode { code, state })),
+            None => query.get("installation_id").map(|_| Self::Installed),
+        }
+    }
 }
 
 /// The GitHub integration card: shows the connected app with links to choose
@@ -47,8 +59,7 @@ pub(super) fn GithubCard() -> impl IntoView {
     let in_organization = RwSignal::new(false);
     let organization = RwSignal::new(String::new());
     let query = use_query_map().get_untracked();
-    if returning(&query) {
-        let code = query.get("code").zip(query.get("state"));
+    if let Some(returned) = Return::parse(&query) {
         use_navigate()(
             SETTINGS,
             NavigateOptions {
@@ -56,13 +67,9 @@ pub(super) fn GithubCard() -> impl IntoView {
                 ..NavigateOptions::default()
             },
         );
-        match code {
-            Some((code, state)) => outcome.run(
-                async move {
-                    Client::browser()
-                        .connect_github_app(&GithubAppCode { code, state })
-                        .await
-                },
+        match returned {
+            Return::Created(code) => outcome.run(
+                async move { Client::browser().connect_github_app(&code).await },
                 |app| {
                     format!(
                         "Connected {}. Choose the repositories it may read.",
@@ -71,7 +78,7 @@ pub(super) fn GithubCard() -> impl IntoView {
                 },
                 refresh,
             ),
-            None => outcome.message.set(Some((
+            Return::Installed => outcome.message.set(Some((
                 Tone::Ok,
                 "Saved the repositories the GitHub App may read.".into(),
             ))),
