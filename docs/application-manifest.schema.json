@@ -844,7 +844,7 @@
       "properties": {
         "hostname": {
           "$ref": "#/definitions/Template",
-          "description": "Hostname the route serves, such as `notes.example.com`, unique in the\napplication. A wildcard such as `*.example.com` serves every name one\nlabel below `example.com` that no exact route claims."
+          "description": "Hostname the route serves, such as `notes.example.com`, unique in the\napplication. A wildcard such as `*.example.com` serves every name one\nlabel below `example.com` that no exact route claims. A private route\ncan instead name a Tailscale Service, `<service>.<tailnet>.ts.net`,\nand needs no domain."
         },
         "name": {
           "description": "Name that selects the route in every environment and preview, e.g.\n`piquelctl env url --route web`. It is unique in the application and\ncan't reference variables.",

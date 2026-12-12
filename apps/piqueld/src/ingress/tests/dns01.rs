@@ -546,7 +546,7 @@ impl Scenario {
             .routing_table()
             .await
             .expect("the routing table loads");
-        assert!(ingress.dns01_hostnames(&table).is_superset(&desired));
+        assert!(ingress.certified_hostnames(&table).is_superset(&desired));
         ingress
             .maintain_certificates(&desired, now, &CancellationToken::new())
             .await;

@@ -138,6 +138,7 @@ The DNS state is one of:
 | `pending` | piqueld will write them, but hasn't yet: the gateway doesn't serve the route yet, the apps node has no tailnet addresses yet, private routes are turned off, or the provider failed and piqueld retries after a minute, then less often, up to every hour. |
 | `dns_conflict` | Records piqueld doesn't own are in the way. |
 | `manual` | No provider manages the zone, a public route has no `public_addresses`, the provider couldn't list its zones, or two providers list the zone. You create the records. |
+| `tailscale` | The route's hostname names a [Tailscale Service](private-routes.md#use-a-tailscale-service-instead-of-a-domain), which Tailscale's MagicDNS answers for. There are no records. |
 
 **DNS records** and `RECORDS` show what the hostname needs, whoever creates
 it. A route's URL stays pending while its DNS state is `pending` or

@@ -9,6 +9,7 @@ mod networks;
 mod replacement;
 mod routing;
 mod scenario;
+mod tailnet;
 mod traffic;
 mod tunnel;
 use super::*;

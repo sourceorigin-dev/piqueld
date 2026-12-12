@@ -281,7 +281,8 @@ impl Ingress {
 
     /// Each hostname's desired records, [`Desired::Manual`] when the operator
     /// manages them, before their zones are looked up; see
-    /// [`Self::plan_records`].
+    /// [`Self::plan_records`]. A `ts.net` hostname has none: `MagicDNS`
+    /// answers for it.
     async fn wanted_records(&self) -> Result<BTreeMap<RouteHostname, Desired>> {
         let mut routes: BTreeMap<RouteHostname, HostnameRoutes> = BTreeMap::new();
         for route in self.store.applied_table().await?.into_values().flatten() {
@@ -302,6 +303,7 @@ impl Ingress {
         let addresses = self.node_addresses().await;
         Ok(routes
             .into_iter()
+            .filter(|(hostname, _)| !hostname.domain().is_tailnet())
             .filter_map(|(hostname, routes)| {
                 let wanted = self.wanted(&hostname, &routes, &addresses)?;
                 Some((hostname, wanted))

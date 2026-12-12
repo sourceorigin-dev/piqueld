@@ -183,10 +183,10 @@ async fn exact_hostnames_win_over_wildcards_covering_them() {
         })
     );
     let wildcard = RouteHostname::parse("*.example.com").expect("the route hostname parses");
-    assert!(ingress.dns01_hostnames(&table).contains(&wildcard));
+    assert!(ingress.certified_hostnames(&table).contains(&wildcard));
     let (_engine, tunneled) = private_ingress().await;
     let tunneled = tunneled.with_tunnel(&tunnel::tunnel("c2VjcmV0"));
-    assert!(!tunneled.dns01_hostnames(&table).contains(&wildcard));
+    assert!(!tunneled.certified_hostnames(&table).contains(&wildcard));
 }
 
 #[tokio::test]
@@ -220,12 +220,36 @@ async fn only_the_private_listener_requires_tls_1_3_with_the_hybrid_key_exchange
 async fn the_apps_node_forwards_to_the_private_listener_without_privileges() {
     let (_engine, ingress) = private_ingress().await;
     let gateway = &ingress.name;
+    let forward = json!({
+        "443":{"TCPForward":format!("{gateway}:8443"),"ProxyProtocol":2},
+        "80":{"TCPForward":format!("{gateway}:8081"),"ProxyProtocol":2}
+    });
+    let mut table = listener_table();
+    for (environment, hostname) in [
+        ("env-notes", "notes.tail1234.ts.net"),
+        ("env-elsewhere", "notes.other.ts.net"),
+    ] {
+        let mut service = routes(Visibility::Private, "admin.example.com");
+        service[0].hostname = RouteHostname::parse(hostname).expect("the hostname parses");
+        table.insert(
+            EnvironmentId::parse(environment).expect("the environment id parses"),
+            service,
+        );
+    }
+    assert!(ingress.tailnet_services(&table).await.is_empty());
+    ingress.health.write().await.private.dns_name = Some("piqueld-apps.tail1234.ts.net".into());
+    let services = ingress.tailnet_services(&table).await;
     assert_eq!(
-        ingress.serve_configuration(),
-        json!({"TCP":{
-            "443":{"TCPForward":format!("{gateway}:8443"),"ProxyProtocol":2},
-            "80":{"TCPForward":format!("{gateway}:8081"),"ProxyProtocol":2}
-        }})
+        services.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        ["svc:notes"]
+    );
+    assert_eq!(
+        ingress.serve_configuration(&BTreeSet::new()),
+        json!({"TCP":forward})
+    );
+    assert_eq!(
+        ingress.serve_configuration(&services),
+        json!({"TCP":forward,"Services":{"svc:notes":{"TCP":forward}}})
     );
     let spec = ingress.node_spec(ingress.node.as_ref().expect("the node is configured"));
     assert_eq!(spec["HostConfig"]["NetworkMode"], json!(gateway));
@@ -444,7 +468,7 @@ async fn the_dashboard_hostname_is_a_private_host_forwarded_to_the_daemon() {
         json!(["{http.request.remote.host}"])
     );
     assert_eq!(
-        ingress.dns01_hostnames(&RoutingTable::new()),
+        ingress.certified_hostnames(&RoutingTable::new()),
         [dashboard.clone().into()].into()
     );
     let configuration = ingress.build_configuration(&RoutingTable::new(), &[], None, None);

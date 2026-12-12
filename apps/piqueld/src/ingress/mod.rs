@@ -29,7 +29,7 @@ use piqueld_core::{
         DnsRecordState, DnsRecords, IngressStatus, PrivateIngressStatus, PublicIngressStatus,
         RouteState, RouteStatus,
     },
-    manifest::{Hostname, RouteHostname, ValidatedRoute, Visibility},
+    manifest::{Hostname, RouteHostname, TailnetService, ValidatedRoute, Visibility},
     observability::DiagnosticCode,
     resource::{INGRESS_LABEL, INSTANCE_LABEL},
 };
@@ -582,11 +582,13 @@ impl Ingress {
         }
     }
 
-    /// Hostnames served with DNS-01 certificates instead of Caddy's automatic
-    /// HTTPS: private routes and the dashboard hostname, which a public CA
-    /// cannot reach, while private ingress is enabled, and public wildcards,
-    /// which only DNS-01 can prove, unless Cloudflare terminates their TLS.
-    fn dns01_hostnames(&self, table: &RoutingTable) -> BTreeSet<RouteHostname> {
+    /// Hostnames served with certificates piqueld obtains itself instead of
+    /// Caddy's automatic HTTPS: private routes and the dashboard hostname,
+    /// which a public CA cannot reach, while private ingress is enabled, and
+    /// public wildcards, which only DNS-01 can prove, unless Cloudflare
+    /// terminates their TLS. A Tailscale Service's comes from the apps node,
+    /// the others through DNS-01.
+    fn certified_hostnames(&self, table: &RoutingTable) -> BTreeSet<RouteHostname> {
         table
             .values()
             .flatten()
@@ -599,14 +601,14 @@ impl Ingress {
             .collect()
     }
 
-    /// Every minute, issues and renews the DNS-01 certificates deployed routes
-    /// need. The gateway loop loads new certificates into Caddy.
+    /// Every minute, issues and renews the certificates deployed routes need.
+    /// The gateway loop loads new certificates into Caddy.
     async fn run_certificates(&self, cancellation: &CancellationToken) {
         let mut ticks = Ticker::new(CERTIFICATE_PERIOD);
         while ticks.tick(cancellation).await {
             let desired = if self.enabled {
                 match self.store.routing_table().await {
-                    Ok(table) => self.dns01_hostnames(&table),
+                    Ok(table) => self.certified_hostnames(&table),
                     Err(error) => {
                         log_error!(WARN, error, "could not read routes needing certificates");
                         continue;
@@ -699,11 +701,13 @@ impl Ingress {
         let mut failures = BTreeMap::new();
         let mut stage = "read deployed routing configuration";
         let mut gateway = false;
+        let mut services = BTreeSet::new();
         let result: Result<()> = async {
             let table = self.store.served_table().await?;
             if self.enabled {
                 stage = "verify application ingress networks";
                 let (accepted, networks, rejected) = self.prepare_routes(&table).await?;
+                services = self.tailnet_services(&accepted).await;
                 failures = rejected;
                 stage = "prepare the Caddy gateway";
                 self.ensure_gateway(&accepted, &networks).await?;
@@ -736,7 +740,7 @@ impl Ingress {
             stage,
             source: Box::new(source),
         });
-        let private = self.private_status(gateway).await;
+        let private = self.private_status(gateway, &services).await;
         let public = self.public_status().await;
         let disconnected = self.enabled
             && matches!(
@@ -814,10 +818,15 @@ impl Ingress {
     }
 
     /// The private listener's health once the gateway is up: the apps node's
-    /// state. Ensures the node. While private ingress is disabled, removes a
+    /// state. Ensures the node, and once it runs, that it serves exactly the
+    /// Tailscale `services`. While private ingress is disabled, removes a
     /// leftover node even when the gateway fails, and is healthy once none
     /// runs. Callers hold the writer lock.
-    async fn private_status(&self, gateway: bool) -> PrivateIngressStatus {
+    async fn private_status(
+        &self,
+        gateway: bool,
+        services: &BTreeSet<TailnetService>,
+    ) -> PrivateIngressStatus {
         let status = |healthy: bool, message: &str| PrivateIngressStatus {
             enabled: self.node.is_some(),
             healthy,
@@ -838,7 +847,7 @@ impl Ingress {
             };
         }
         let Some(node) = &self.node else {
-            return match self.ensure_node().await {
+            return match self.ensure_node(services).await {
                 Ok(()) => status(
                     true,
                     "Private ingress is disabled in daemon TOML ([ingress.private]); the apps node is stopped",
@@ -862,17 +871,36 @@ impl Ingress {
                 "The gateway is unavailable, and with it the private listener. See ingress health",
             );
         }
-        if let Err(error) = self.ensure_node().await {
+        if let Err(error) = self.ensure_node(services).await {
             log_error!(ERROR, error, "apps tailnet node is unavailable");
             return status(
                 false,
                 "Apps node unavailable: could not run its container. See daemon logs for details.",
             );
         }
-        self.node_status(node).await.unwrap_or_else(|error| {
-            log_error!(WARN, error, "apps tailnet node status is unavailable");
-            status(false, "Apps node starting: its LocalAPI did not answer yet. See daemon logs if this persists.")
-        })
+        let current = match self.node_status(node).await {
+            Ok(current) => current,
+            Err(error) => {
+                log_error!(WARN, error, "apps tailnet node status is unavailable");
+                return status(
+                    false,
+                    "Apps node starting: its LocalAPI did not answer yet. See daemon logs if this persists.",
+                );
+            }
+        };
+        if let Err(error) = self.configure_node(node, services).await {
+            log_error!(
+                ERROR,
+                error,
+                "apps tailnet node's Tailscale Services are not configured"
+            );
+            return PrivateIngressStatus {
+                healthy: false,
+                message: "Apps node unavailable: could not configure its Tailscale Services. See daemon logs for details.".into(),
+                ..current
+            };
+        }
+        current
     }
 
     /// Recomputes per-route status, probing up to four routes concurrently. When
@@ -910,24 +938,31 @@ impl Ingress {
                 if let Some(problem) = dns.message.filter(|_| state != RouteState::Ready) {
                     message = format!("DNS records ({}): {problem}", dns.state);
                 }
+                let service = route.hostname.tailnet_service();
                 RouteStatus {
                     environment_id: id.clone(),
                     name: route.name.clone(),
                     hostname: route.hostname.to_string(),
                     visibility: route.visibility,
-                    dns_state: dns.state,
-                    dns: match (route.visibility, &self.tunnel) {
-                        (Visibility::Public, None) => DnsRecords::ServerAddresses {
+                    dns_state: match service {
+                        Some(_) => DnsRecordState::Tailscale,
+                        None => dns.state,
+                    },
+                    dns: match (service, route.visibility, &self.tunnel) {
+                        (Some(service), ..) => DnsRecords::TailnetService {
+                            service: service.to_string(),
+                        },
+                        (None, Visibility::Public, None) => DnsRecords::ServerAddresses {
                             addresses: self
                                 .public_addresses
                                 .iter()
                                 .map(ToString::to_string)
                                 .collect(),
                         },
-                        (Visibility::Public, Some(tunnel)) => DnsRecords::TunnelCname {
+                        (None, Visibility::Public, Some(tunnel)) => DnsRecords::TunnelCname {
                             target: tunnel.hostname(),
                         },
-                        (Visibility::Private, _) => DnsRecords::TailnetAddresses {
+                        (None, Visibility::Private, _) => DnsRecords::TailnetAddresses {
                             addresses: private.addresses.clone(),
                         },
                     },
@@ -946,7 +981,9 @@ impl Ingress {
     }
 
     /// One route's state and message. Private routes are disabled without
-    /// private ingress, fail without a certificate, and wait for the apps node.
+    /// private ingress, fail without a certificate, and wait for the apps
+    /// node. A Tailscale Service's route fails outside the apps node's
+    /// tailnet.
     async fn route_state(
         &self,
         id: &EnvironmentId,
@@ -974,10 +1011,29 @@ impl Ingress {
                 (RouteState::Failed, private.message.clone())
             };
         }
-        if let Some(problem) = self.certificates.problem(&route.hostname) {
+        let service = route.hostname.tailnet_service();
+        if let Some(service) = &service
+            && let Some(tailnet) = private.tailnet()
+            && service.tailnet() != &tailnet
+        {
             return (
                 RouteState::Failed,
-                format!("No DNS-01 certificate: {problem}"),
+                format!(
+                    "{} is not in the apps node's tailnet; name it {}.{tailnet}",
+                    route.hostname,
+                    service.name()
+                ),
+            );
+        }
+        if let Some(problem) = self.certificates.problem(&route.hostname) {
+            let issuer = if service.is_some() {
+                "Tailscale"
+            } else {
+                "DNS-01"
+            };
+            return (
+                RouteState::Failed,
+                format!("No {issuer} certificate: {problem}"),
             );
         }
         if !applied
@@ -997,6 +1053,9 @@ impl Ingress {
                 .hostname
                 .served(exact)
                 .ok_or(IngressError::NoServedHostname)?;
+            if service.is_some() {
+                return self.probe_private_listener(&hostname).await;
+            }
             let resolved = self.resolve(&route.hostname, &hostname).await?;
             if is_private {
                 self.probe_private(&hostname, &resolved, &private.addresses)
@@ -1009,6 +1068,7 @@ impl Ingress {
         .map_err(IngressError::RouteCheckTimedOut)
         .and_then(|result| result);
         match result {
+            Ok(()) if let Some(service) = &service => (RouteState::Ready, format!("The apps node holds the certificate of {service} and the private listener serves trusted HTTPS; the tailnet hop and backend health are reported separately")),
             Ok(()) if is_private => (RouteState::Ready, "DNS points at the apps node and the private listener serves trusted HTTPS; the tailnet hop and backend health are reported separately".into()),
             Ok(()) if self.tunnel.is_some() => (RouteState::Ready, "DNS and trusted HTTPS through the Cloudflare Tunnel verified from this daemon; backend health is reported separately".into()),
             Ok(()) => (RouteState::Ready, "DNS and trusted HTTPS verified from this daemon; backend health is reported separately".into()),
@@ -1021,6 +1081,7 @@ impl Ingress {
                     "HTTPS is not ready",
                 );
                 let message = match &self.tunnel {
+                    _ if let Some(service) = &service => format!("Private HTTPS is not verified yet. Check that {service} is approved for the apps node in the Tailscale admin console, and certificate diagnostics in daemon logs"),
                     _ if is_private => "Private HTTPS is not verified yet. Check that DNS A/AAAA records point at the apps node's tailnet addresses, and DNS-01 certificate diagnostics in daemon logs".into(),
                     Some(tunnel) => format!("Public HTTPS is not verified yet. Check the proxied CNAME record to {}, the tunnel's connection state, and daemon logs", tunnel.hostname()),
                     None => "Public HTTPS is not verified yet. Check DNS A/AAAA records, inbound ports 80/443, and Caddy certificate diagnostics in daemon logs".into(),
@@ -1096,6 +1157,13 @@ impl Ingress {
                 expected,
             });
         }
+        self.probe_private_listener(hostname).await
+    }
+
+    /// Verifies that the private listener, reached over the edge network with
+    /// a PROXY header naming a tailnet client and `hostname` as SNI, serves a
+    /// trusted certificate and this installation's probe endpoint.
+    async fn probe_private_listener(&self, hostname: &Hostname) -> Result<()> {
         let (relay, _relay) = node::proxy_relay(self.private_listener().await?, PROBE_CLIENT)
             .await
             .map_err(IngressError::ProxyRelay)?;
