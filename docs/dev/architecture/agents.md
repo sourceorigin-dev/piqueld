@@ -94,9 +94,9 @@ and answers with the ones piqueld supports: `authorization_code` and
 Registration stores nothing. The client ID is `dcr.` followed by the
 registration, `piqueld_core::auth::oauth::ClientRegistration`, as unpadded
 base64url JSON: its name, trimmed and cut to 100 characters, and its
-redirect URIs, at most 4 KiB in all. `ClientRegistration::new` is its only
-constructor, and `ClientRegistration::parse` reads back only the exact ID it
-gives, so a hand-made ID is held to the same rules. `ClientId::try_from`
+redirect URIs, at most 4 KiB in all. `ClientRegistration::new` applies the
+name rules, and `ClientRegistration::parse` reads back only the exact ID
+`new` gives, so a hand-made ID is held to the same rules. `ClientId::try_from`
 reads it as `ClientId::Registered` and checks its redirect URIs again, so
 the authorization, consent and token endpoints treat it like any client ID,
 and `Clients::get` builds its `Client` without fetching anything. The ID
