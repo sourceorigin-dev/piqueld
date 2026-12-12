@@ -117,7 +117,7 @@ It shows:
   own name, which piqueld can't confirm: the page says so, and only the
   address approving returns you to tells you where the code goes.
 - **Agent name**: the name of the agent that approving creates. It starts as
-  the app's name.
+  the app's name, shortened if needed to fit 200 bytes.
 - **Expires in days**: how long the agent lasts, at most
   [`auth.max_agent_days`](../reference/daemon-settings.md#authmax_agent_days).
 - The access editor: what the agent may do. It offers only the permissions

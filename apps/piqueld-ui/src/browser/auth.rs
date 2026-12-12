@@ -19,8 +19,8 @@ use piqueld_client::{
     Client, ClientError,
     access::{AgentGrants, GlobalPermission, Grants, Permission, Preset, Scope},
     auth::{
-        Account, Ceremony, CeremonyFinish, CredentialView, DeviceRequest, Directory, Manage,
-        PasskeyView, Principal, RegistrationStart, Session, User,
+        Account, Ceremony, CeremonyFinish, CredentialView, DeviceRequest, Directory,
+        MAX_BEARER_NAME_BYTES, Manage, PasskeyView, Principal, RegistrationStart, Session, User,
         oauth::{AuthorizationParams, ClientRegistration, OAuthApproval, OAuthClientView},
     },
 };
@@ -2423,7 +2423,9 @@ fn OAuthConsent(
     request: AuthorizationParams,
 ) -> impl IntoView {
     let feedback = Feedback::new();
-    let name = RwSignal::new(client.client_name.clone());
+    let mut name = client.client_name.clone();
+    name.truncate(name.floor_char_boundary(MAX_BEARER_NAME_BYTES));
+    let name = RwSignal::new(name);
     let days = RwSignal::new(client.max_days.min(30).to_string());
     let grants = RwSignal::new(Grants::default());
     let limit = super::access::grants().get_untracked();

@@ -7,6 +7,9 @@ use utoipa::ToSchema;
 
 pub mod oauth;
 
+/// Maximum length of an API token or agent name in UTF-8 bytes.
+pub const MAX_BEARER_NAME_BYTES: usize = 200;
+
 /// Whether `host` is `localhost` or a subdomain of it, such as a development
 /// instance's `<instance>.localhost`. Browsers resolve these names to loopback
 /// and treat them as secure contexts even over HTTP.
