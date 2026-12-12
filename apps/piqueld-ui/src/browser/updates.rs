@@ -27,21 +27,15 @@ pub(super) fn load_updates() {
     let system = can(Permission::Global(GlobalPermission::SystemRead));
     Effect::new(move |_| {
         signals.system.track();
-        if !system.get() || signals.update.with_untracked(UpdateView::active) {
+        if !system.get() || signals.updating.get_untracked() {
             return;
         }
         spawn_local(async move {
             let Ok(status) = Client::browser().update_status().await else {
                 return;
             };
-            if signals.update.try_with_untracked(UpdateView::active) == Some(false) {
-                signals.updates.try_maybe_update(|current| {
-                    let changed = current.as_ref() != Some(&status);
-                    if changed {
-                        *current = Some(status);
-                    }
-                    (changed, ())
-                });
+            if signals.updating.try_get_untracked() == Some(false) {
+                signals.store_updates(Some(status));
             }
         });
     });
@@ -53,7 +47,7 @@ pub(super) fn load_updates() {
 pub(super) fn UpdateLink() -> impl IntoView {
     let signals = dashboard_context().signals;
     move || {
-        if signals.update_active() {
+        if signals.updating.get() {
             return None;
         }
         signals
@@ -80,6 +74,8 @@ pub(super) fn UpdateLink() -> impl IntoView {
 const RUN_POLL_MS: u32 = 1_000;
 /// Pause after a run succeeds before reloading into the new dashboard bundle.
 const RELOAD_DELAY_MS: u32 = 900;
+/// How many steps the progress banner shows.
+const STEPS: usize = 3;
 /// How long piqueld may stay silent during a run before the banner says so.
 const STALLED_MS: i64 = 120_000;
 
@@ -156,11 +152,10 @@ impl Progress {
     fn shown(&self) -> Shown {
         let run = &self.run;
         let phase = run.phase.as_deref().and_then(UpdateRunPhase::parse);
-        let down_for = match self.link {
-            Link::Down { since } => self.now.saturating_sub(since),
-            Link::Up | Link::Back => 0,
+        let stalled = match self.link {
+            Link::Down { since } => self.now.saturating_sub(since) >= STALLED_MS,
+            Link::Up | Link::Back => false,
         };
-        let stalled = down_for >= STALLED_MS;
         let (steps, index, detail) = run_progress(run, phase, self.link);
         Shown {
             tone: if stalled {
@@ -175,12 +170,9 @@ impl Progress {
             steps,
             index,
             detail: if stalled {
-                format!(
-                    "piqueld hasn't answered for {}. See journalctl -u piqueld-update on the host.",
-                    format_elapsed(down_for)
-                )
+                "piqueld hasn't answered for over two minutes. See journalctl -u piqueld-update on the host."
             } else {
-                detail.to_owned()
+                detail
             },
         }
     }
@@ -196,11 +188,25 @@ struct Shown {
     /// Time since the run started, such as `1m 05s`.
     elapsed: String,
     /// The step labels.
-    steps: [&'static str; 3],
+    steps: [&'static str; STEPS],
     /// The active step's index.
     index: usize,
     /// What is happening now.
-    detail: String,
+    detail: &'static str,
+}
+
+impl DashboardSignals {
+    /// Stores `status` as the update status, notifying its readers only when
+    /// it changed.
+    fn store_updates(self, status: Option<UpdateStatus>) {
+        self.updates.try_maybe_update(|current| {
+            let changed = *current != status;
+            if changed {
+                *current = status;
+            }
+            (changed, ())
+        });
+    }
 }
 
 /// Follows any update, rollback or restore in progress from
@@ -217,7 +223,7 @@ pub(super) fn follow_updates() {
         else {
             return;
         };
-        if signals.update.with_untracked(UpdateView::active) {
+        if signals.updating.get_untracked() {
             return;
         }
         let progress = Progress {
@@ -252,11 +258,11 @@ async fn follow(signals: DashboardSignals, alive: Alive, mut progress: Progress)
                     Some(run) if run.state == UpdateRunState::Failed => UpdateView::Failed(run),
                     _ => UpdateView::Idle,
                 };
-                signals.updates.try_set(Some(status));
+                signals.store_updates(Some(status));
                 view
             }
             Err(error) if error.is_not_found() => {
-                signals.updates.try_set(None);
+                signals.store_updates(None);
                 UpdateView::Legacy
             }
             Err(error) if error.unauthorized() => {
@@ -353,12 +359,16 @@ fn in_progress_banner(shown: Memo<Option<Shown>>) -> AnyView {
     let text = move |read: fn(&Shown) -> String| {
         move || shown.with(|shown| shown.as_ref().map(read).unwrap_or_default())
     };
-    let steps = shown
-        .with_untracked(|shown| shown.as_ref().map(|shown| shown.steps))
-        .unwrap_or_default()
-        .into_iter()
-        .enumerate()
-        .map(|(index, label)| {
+    let steps = (0..STEPS)
+        .map(|index| {
+            let label = move || {
+                shown.with(|shown| {
+                    shown
+                        .as_ref()
+                        .and_then(|shown| shown.steps.get(index).copied())
+                        .unwrap_or_default()
+                })
+            };
             let state = move || {
                 shown.with(
                     |shown| match shown.as_ref().map(|shown| index.cmp(&shown.index)) {
@@ -391,7 +401,7 @@ fn in_progress_banner(shown: Memo<Option<Shown>>) -> AnyView {
         },
         view! {
             <ol class="update-steps" aria-label="Update progress">{steps}</ol>
-            <p class="update-banner-detail">{text(|shown| shown.detail.clone())}</p>
+            <p class="update-banner-detail">{text(|shown| shown.detail.to_owned())}</p>
             <p class="update-banner-cue">
                 "Keep this page open — the dashboard reloads automatically once piqueld is back."
             </p>
@@ -457,7 +467,7 @@ fn run_progress(
     run: &UpdateRun,
     phase: Option<UpdateRunPhase>,
     link: Link,
-) -> ([&'static str; 3], usize, &'static str) {
+) -> ([&'static str; STEPS], usize, &'static str) {
     let action = UpdateAction::parse(&run.action);
     let steps = match action {
         Some(UpdateAction::Rollback) => ["Prepare", "Restart", "Reconnect"],
@@ -724,7 +734,7 @@ pub(super) fn UpdatesPanel() -> impl IntoView {
         busy: RwSignal::new(false),
         error: RwSignal::new(None),
     };
-    if !signals.update.with_untracked(UpdateView::active) {
+    if !signals.updating.get_untracked() {
         panel.send(
             false,
             Box::pin(async { Client::browser().update_status().await }),
@@ -755,7 +765,7 @@ pub(super) fn UpdatesPanel() -> impl IntoView {
                     <button
                         type="button"
                         class="btn btn-sm"
-                        disabled={move || panel.busy.get() || signals.update_active()}
+                        disabled={move || panel.busy.get() || signals.updating.get()}
                         on:click={check}
                     >
                         {Icon::Refresh.view()}

@@ -115,11 +115,15 @@ struct DashboardSignals {
     updates: RwSignal<Option<UpdateStatus>>,
     /// The updater run `updates::follow_updates` follows, if any.
     update: RwSignal<UpdateView>,
+    /// Whether an update, rollback or restore is running or about to reload
+    /// the page; see [`UpdateView::active`].
+    updating: Memo<bool>,
 }
 
 impl DashboardSignals {
     /// Creates every signal in its initial loading state.
     fn new() -> Self {
+        let update = RwSignal::new(UpdateView::Idle);
         Self {
             system: RwSignal::new(None),
             applications: RwSignal::new(Vec::new()),
@@ -137,14 +141,9 @@ impl DashboardSignals {
             detail_request: RwSignal::new(0),
             detail_error: RwSignal::new(None),
             updates: RwSignal::new(None),
-            update: RwSignal::new(UpdateView::Idle),
+            update,
+            updating: Memo::new(move |_| update.with(UpdateView::active)),
         }
-    }
-
-    /// Whether an update, rollback or restore is running or about to reload
-    /// the page; see [`UpdateView::active`].
-    fn update_active(self) -> bool {
-        self.update.with(UpdateView::active)
     }
 
     /// Starts one dashboard refresh if `PollController` grants the single in-flight slot.
@@ -154,7 +153,7 @@ impl DashboardSignals {
     /// listing. On failure application data and readiness are kept (marked stale unless
     /// still loading), since the stale notice and connection state say they are old.
     fn start_refresh(self, client: Client, controller: StoredValue<PollController>, manual: bool) {
-        if self.update.with_untracked(UpdateView::active) {
+        if self.updating.get_untracked() {
             return;
         }
         if manual {
@@ -172,7 +171,7 @@ impl DashboardSignals {
             if self.system.try_get_untracked().is_none() {
                 return;
             }
-            if self.update.with_untracked(UpdateView::active) {
+            if self.updating.get_untracked() {
                 controller.update_value(PollController::cancel_in_flight);
                 self.refreshing.set(false);
                 return;
@@ -338,10 +337,10 @@ impl DashboardSignals {
             <updates::UpdateProgressBanner />
             <div
                 class="stack-sm mb-md"
-                hidden={move || self.update_active() || self.refresh_error.get().is_none()}
+                hidden={move || self.updating.get() || self.refresh_error.get().is_none()}
             >
                 {move || {
-                    (!self.update_active())
+                    (!self.updating.get())
                         .then(|| self.refresh_error.get())
                         .flatten()
                         .map(|message| {
@@ -359,7 +358,7 @@ impl DashboardSignals {
             </div>
             <div
                 class="stack-sm mb-md"
-                hidden={move || self.update_active() || self.data_state.get() != DataState::Stale}
+                hidden={move || self.updating.get() || self.data_state.get() != DataState::Stale}
             >
                 {Tone::Warn.notice(STALE)}
             </div>
@@ -512,9 +511,8 @@ fn DashboardLayout() -> impl IntoView {
     on_cleanup(move || visibility_listener.remove());
 
     let update_client = client.clone();
-    let update_active = Memo::new(move |_| signals.update_active());
     Effect::new(move |was_active: Option<bool>| {
-        let active = update_active.get();
+        let active = signals.updating.get();
         if active {
             signals.connection.set(ConnectionState::Updating);
         } else if was_active == Some(true) {

@@ -2,9 +2,7 @@
 //! trail.
 use super::format::{duration, now_ms, timestamp};
 use super::ui::{Icon, PageHeader, Tone, empty, key_values, loaded, metric, when};
-use super::{
-    ClientErrorExt, UpdateView, UserError, access::can, dashboard_context, operation_events,
-};
+use super::{ClientErrorExt, UserError, access::can, dashboard_context, operation_events};
 use crate::diagnostics::{Advice, Failure};
 use crate::events::{EventFacts, StepName, words};
 use leptos::prelude::*;
@@ -89,10 +87,10 @@ impl Refresh {
     /// Must be called under `DashboardLayout`.
     pub(super) fn every(period: Duration) -> Self {
         let revision = RwSignal::new(0_u64);
-        let update = dashboard_context().signals.update;
+        let updating = dashboard_context().signals.updating;
         if let Ok(handle) = set_interval_with_handle(
             move || {
-                if !super::document_hidden() && !update.with_untracked(UpdateView::active) {
+                if !super::document_hidden() && !updating.get_untracked() {
                     revision.update(|r| *r = r.wrapping_add(1));
                 }
             },
