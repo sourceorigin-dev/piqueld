@@ -31,8 +31,10 @@ Settings has four tabs. **General** includes the [ingress switches](operations/s
 and other daemon settings. **Retention** controls how long to keep history
 and images. **Integrations** lists DNS providers, the
 [dashboard’s tailnet node](networking/tailscale.md),
-[Tailscale Services](networking/private-routes.md#use-a-tailscale-service-instead-of-a-domain)
-and the [GitHub App](applications/github.md). With `settings:manage`, you can
+[Tailscale Services](networking/private-routes.md#use-a-tailscale-service-instead-of-a-domain),
+the **Addresses** card, which shows the dashboard's address and sets the
+[public MCP hostname](networking/mcp.md), and the
+[GitHub App](applications/github.md). With `settings:manage`, you can
 connect or disconnect these integrations. **Host** shows the host's read-only
 settings.
 Its footer shows daemon connectivity and the signed-in account with a sign-out

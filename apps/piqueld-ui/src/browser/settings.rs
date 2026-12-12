@@ -29,12 +29,47 @@ const REFRESH: Duration = Duration::from_secs(30);
 /// Tabs of the `/settings` page.
 const SETTINGS_TABS: [Tab; 4] = [Tab::General, Tab::Retention, Tab::Integrations, Tab::Host];
 
+/// Shows only integrations to managers without access to the host configuration.
+#[component]
+pub(super) fn SettingsPage() -> impl IntoView {
+    let readable = can(Permission::Global(GlobalPermission::SystemRead));
+    let manage = can(Permission::Global(GlobalPermission::SettingsManage));
+    view! {
+        <PageHeader
+            title="Settings"
+            description="How this installation runs, and the services it connects to."
+        />
+        <Show when={move || readable.get()} fallback={move || view! {
+            <Show when={move || manage.get()}>
+                <h2>"Integrations"</h2>
+                <Integrations />
+            </Show>
+        }}>
+            <SettingsTabs />
+        </Show>
+    }
+}
+
+/// Integration cards shared by the standalone view and the Integrations tab.
+#[component]
+fn Integrations() -> impl IntoView {
+    view! {
+        <div class="stack">
+            <super::dns::DnsProviders />
+            <super::tailnet::Tailnet />
+            <super::tailnet_services::TailnetServices />
+            <super::addresses::Addresses />
+            <GithubCard />
+        </div>
+    }
+}
+
 /// `/settings` page, opening the tab `?tab=` names, or Integrations when
 /// GitHub sends the browser back. The daemon settings stay on the page while
 /// another tab is shown, so a number being typed keeps its field; the
 /// integrations, which poll, are only there while their tab is.
 #[component]
-pub(super) fn SettingsPage() -> impl IntoView {
+fn SettingsTabs() -> impl IntoView {
     let daemon = Daemon::new();
     let query = use_query_map().get_untracked();
     let tabs = TabSet::new(
@@ -47,10 +82,6 @@ pub(super) fn SettingsPage() -> impl IntoView {
     );
     remember_tab(tabs.selected);
     view! {
-        <PageHeader
-            title="Settings"
-            description="How this installation runs, and the services it connects to."
-        />
         {tabs.bar(&SETTINGS_TABS, None)}
         {tabs
             .panel(
@@ -78,12 +109,7 @@ pub(super) fn SettingsPage() -> impl IntoView {
                 view! {
                     {lead("External services this installation connects to.")}
                     <Show when={move || tabs.selected.get() == Tab::Integrations}>
-                        <div class="stack">
-                            <super::dns::DnsProviders />
-                            <super::tailnet::Tailnet />
-                            <super::tailnet_services::TailnetServices />
-                            <GithubCard />
-                        </div>
+                        <Integrations />
                     </Show>
                 },
             )}
