@@ -2,8 +2,12 @@
 //! name stored in the database, handed to the running supervisor.
 use super::{ApplicationError, ApplicationService, Author};
 use crate::tailnet::TailnetControl;
-use piqueld_core::api::TailnetStatus;
+use piqueld_config::{Credential, TailscaleApiConfig};
+use piqueld_core::api::{
+    SettingSource, TailnetServicesIntegration, TailnetServicesRequest, TailnetStatus,
+};
 use piqueld_core::names::TailnetHostname;
+use piqueld_store::{StoreError, TailnetServicesError};
 
 impl ApplicationService {
     /// The node's latest status, and whether the configuration file pins it.
@@ -74,5 +78,148 @@ impl ApplicationService {
             .ok_or(ApplicationError::IntegrationPinned(
                 "the tailnet node's settings",
             ))
+    }
+
+    /// Reports the Tailscale Services API integration: whether it is
+    /// configured, where it comes from, its client ID and tag, and its live
+    /// health status.
+    ///
+    /// # Errors
+    /// Returns storage failures.
+    pub async fn tailnet_services_integration(
+        &self,
+    ) -> Result<TailnetServicesIntegration, ApplicationError> {
+        let stored = self.store.tailnet_services_api().await?;
+        let status = self
+            .ingress
+            .as_ref()
+            .and_then(|ingress| ingress.tailnet_services_status());
+        if let Some(pinned) = &self.tailnet_services_pinned {
+            return Ok(TailnetServicesIntegration {
+                configured: true,
+                source: SettingSource::Configured,
+                stored: stored.is_some(),
+                oauth_client_id: Some(pinned.oauth_client_id.clone()),
+                tag: pinned.tag.clone(),
+                status,
+            });
+        }
+        Ok(match stored {
+            Some(meta) => TailnetServicesIntegration {
+                configured: true,
+                source: SettingSource::Changed,
+                stored: true,
+                oauth_client_id: Some(meta.oauth_client_id),
+                tag: meta.tag,
+                status,
+            },
+            None => TailnetServicesIntegration::default(),
+        })
+    }
+
+    /// Stores or updates the Tailscale Services OAuth credentials, checks
+    /// them against Tailscale first, and applies them live without a restart.
+    /// A caller that may be dropped runs this in its own task so a stored
+    /// change is always applied.
+    ///
+    /// # Errors
+    /// [`ApplicationError::IntegrationPinned`] while the configuration file
+    /// sets `[ingress.private.services]`,
+    /// [`ApplicationError::TailnetServicesCheck`] when Tailscale refuses the
+    /// credentials, or the store's refusal.
+    pub async fn put_tailnet_services(
+        &self,
+        author: impl Into<Author<'_>>,
+        request: TailnetServicesRequest,
+    ) -> Result<TailnetServicesIntegration, ApplicationError> {
+        if self.tailnet_services_pinned.is_some() {
+            return Err(ApplicationError::IntegrationPinned(
+                "Tailscale Services settings",
+            ));
+        }
+        let client_id = request.oauth_client_id.trim();
+        if client_id.is_empty() {
+            return Err(StoreError::from(TailnetServicesError::CredentialEmpty).into());
+        }
+        let secret = if let Some(secret) = &request.oauth_client_secret {
+            let trimmed = secret.trim();
+            if trimmed.is_empty() {
+                return Err(StoreError::from(TailnetServicesError::CredentialEmpty).into());
+            }
+            Credential::from(trimmed)
+        } else {
+            let existing = self
+                .store
+                .tailnet_services_api_credentials()
+                .await?
+                .ok_or_else(|| StoreError::from(TailnetServicesError::SecretRequired))?;
+            Credential::from(existing.oauth_client_secret.as_str())
+        };
+        if let Some(ingress) = &self.ingress {
+            let candidate = TailscaleApiConfig {
+                oauth_client_id: client_id.to_owned(),
+                oauth_client_secret: secret,
+                tag: request.tag.clone(),
+            };
+            ingress
+                .check_tailnet_services(&candidate)
+                .await
+                .map_err(ApplicationError::TailnetServicesCheck)?;
+        }
+        self.store.put_tailnet_services_api(author, request).await?;
+        self.apply_tailnet_services_inner(true).await;
+        self.tailnet_services_integration().await
+    }
+
+    /// Removes the stored Tailscale Services OAuth credentials and applies
+    /// the change live. Works while the configuration file pins
+    /// `[ingress.private.services]`, to delete stored credentials left behind.
+    ///
+    /// # Errors
+    /// Returns the store's refusal or absence.
+    pub async fn delete_tailnet_services(
+        &self,
+        author: impl Into<Author<'_>>,
+    ) -> Result<TailnetServicesIntegration, ApplicationError> {
+        self.store.delete_tailnet_services_api(author).await?;
+        self.apply_tailnet_services_inner(false).await;
+        self.tailnet_services_integration().await
+    }
+
+    /// Hands the stored Tailscale Services credentials to the running
+    /// ingress, unless `[ingress.private.services]` pins them in the
+    /// configuration file.
+    pub(crate) async fn apply_tailnet_services(&self) {
+        self.apply_tailnet_services_inner(false).await;
+    }
+
+    /// Reads stored Tailscale Services credentials under the apply lock and
+    /// swaps them into the running ingress.
+    async fn apply_tailnet_services_inner(&self, verified: bool) {
+        let Some(ingress) = self
+            .ingress
+            .as_ref()
+            .filter(|_| self.tailnet_services_pinned.is_none())
+        else {
+            return;
+        };
+        let _applying = self.tailnet_services_applying.lock().await;
+        let stored = match self.store.tailnet_services_api_credentials().await {
+            Ok(stored) => stored,
+            Err(error) => {
+                log_error!(
+                    ERROR,
+                    error,
+                    "could not read the stored Tailscale Services credentials"
+                );
+                return;
+            }
+        };
+        let config = stored.map(|stored| TailscaleApiConfig {
+            oauth_client_id: stored.oauth_client_id,
+            oauth_client_secret: Credential::from(stored.oauth_client_secret.as_str()),
+            tag: stored.tag,
+        });
+        ingress.replace_tailnet_services(config, verified);
     }
 }

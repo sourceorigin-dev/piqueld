@@ -354,6 +354,26 @@ logical_name!(
     TailnetHostnameError,
     "tailnet node names"
 );
+validated_string!(
+    /// A Tailscale ACL tag such as `tag:piqueld`, attached to Tailscale
+    /// Services piqueld creates and auth keys it mints for the apps node.
+    TailnetTag,
+    TailnetTagError,
+    "Tailscale tags must start with `tag:` followed by an ASCII letter and letters, digits, or hyphens",
+    valid_tailnet_tag
+);
+
+/// Whether `value` is a valid Tailscale ACL tag (`tag:<name>`).
+fn valid_tailnet_tag(value: &str) -> bool {
+    let Some(name) = value.strip_prefix("tag:") else {
+        return false;
+    };
+    let mut bytes = name.bytes();
+    bytes
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic())
+        && bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+}
 
 #[cfg(test)]
 mod tests {

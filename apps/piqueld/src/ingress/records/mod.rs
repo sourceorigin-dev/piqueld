@@ -19,7 +19,7 @@
 //! Changes are daemon-scoped journal actions with `ingress_dns_*` phases.
 use super::{
     Ingress,
-    backoff::{Backoff, BackoffPolicy},
+    backoff::{BackoffPolicy, Schedule},
     wire::Journaled,
 };
 use super::{IngressError, Result};
@@ -109,74 +109,6 @@ impl RouteDns {
     }
 }
 
-/// Which hostnames the records loop reconciles on each tick.
-#[derive(Default)]
-struct Schedule {
-    /// The plan of the latest pass.
-    plan: BTreeMap<RouteHostname, Plan>,
-    /// When every hostname was last reconciled, which repairs drift.
-    repaired: Option<Instant>,
-    /// Hostnames whose latest attempt failed, and when each is retried.
-    failing: BTreeMap<RouteHostname, Backoff>,
-}
-
-impl Schedule {
-    /// Whether every hostname is reconciled at `now`, to repair drift.
-    fn repairs(&self, now: Instant) -> bool {
-        self.repaired
-            .is_none_or(|at| now.saturating_duration_since(at) >= REPAIR)
-    }
-
-    /// The hostnames of `plan` due at `now` (`now_ms` on the wall clock):
-    /// those whose plan changed, failed ones whose backoff has elapsed, and
-    /// every other one when a repair is due.
-    fn due(
-        &self,
-        plan: &BTreeMap<RouteHostname, Plan>,
-        now: Instant,
-        now_ms: i64,
-    ) -> BTreeSet<RouteHostname> {
-        let repairs = self.repairs(now);
-        plan.iter()
-            .filter(|(hostname, entry)| {
-                self.plan.get(*hostname) != Some(*entry)
-                    || self
-                        .failing
-                        .get(*hostname)
-                        .map_or(repairs, |backoff| backoff.ready(now_ms))
-            })
-            .map(|(hostname, _)| hostname.clone())
-            .collect()
-    }
-
-    /// Records a pass over the `due` hostnames of `plan`, of which `failed`
-    /// failed. It started at `started`, and finished at `finished_ms` on the
-    /// wall clock: provider calls are slow, so a failure's backoff starts
-    /// when the pass ends.
-    fn record(
-        &mut self,
-        plan: BTreeMap<RouteHostname, Plan>,
-        due: &BTreeSet<RouteHostname>,
-        failed: BTreeSet<RouteHostname>,
-        started: Instant,
-        finished_ms: i64,
-    ) {
-        if self.repairs(started) {
-            self.repaired = Some(started);
-        }
-        self.failing.retain(|hostname, _| {
-            plan.contains_key(hostname) && (!due.contains(hostname) || failed.contains(hostname))
-        });
-        for hostname in failed {
-            self.failing
-                .entry(hostname)
-                .or_default()
-                .fail(RETRY, finished_ms);
-        }
-        self.plan = plan;
-    }
-}
-
 /// Changes turning a name's current records into the desired ones.
 #[derive(Debug, Default, Eq, PartialEq)]
 struct Changes {
@@ -234,11 +166,11 @@ impl Ingress {
     pub(super) async fn run_records(&self, cancellation: &CancellationToken) {
         let dns = &self.certificates.dns;
         let mut ticks = Ticker::new(RECORDS_PERIOD);
-        let mut schedule = Schedule::default();
+        let mut schedule = Schedule::new(REPAIR, RETRY);
         while ticks.tick(cancellation).await {
             if !dns.manages_any_records().await {
                 self.records.write().clear();
-                schedule = Schedule::default();
+                schedule = Schedule::new(REPAIR, RETRY);
                 continue;
             }
             if cancellation

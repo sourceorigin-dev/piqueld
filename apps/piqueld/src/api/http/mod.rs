@@ -366,6 +366,8 @@ pub(crate) fn documented_router() -> OpenApiRouter<ApiState> {
         .routes(granted!(Global(SettingsManage) => dns::put_provider, dns::delete_provider))
         .routes(authenticated!(tailnet::status))
         .routes(granted!(Global(SettingsManage) => tailnet::connect, tailnet::disconnect))
+        .routes(authenticated!(tailnet::services_status))
+        .routes(granted!(Global(SettingsManage) => tailnet::put_services, tailnet::delete_services))
         .routes(granted!(Global(SystemOperate) => system::check_builder))
         .routes(granted!(Global(SystemRead) => system::updates))
         .routes(granted!(Global(SystemOperate) => system::check_for_updates))

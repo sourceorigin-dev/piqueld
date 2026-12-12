@@ -194,6 +194,7 @@ impl Carrier for StoreError {
             | Self::Promotion(_)
             | Self::Destination(_)
             | Self::DnsProvider(_)
+            | Self::TailnetServices(_)
             | Self::Setting(_)
             | Self::Retry(_)
             | Self::Restore(_)
@@ -247,6 +248,7 @@ impl Carrier for ApplicationError {
             | Self::DnsProviderCheck(_)
             | Self::DnsProviderChange(_)
             | Self::TailnetChange(_)
+            | Self::TailnetServicesCheck(_)
             | Self::UpdateFile { .. }
             | Self::Github(_) => FreeText::NONE,
         }

@@ -186,7 +186,7 @@ impl Ingress {
         if counting {
             Self::log_traffic(&mut configuration);
         }
-        let pems = self.certificates.loaded();
+        let pems = self.certificates.loaded(&self.certified_hostnames(table));
         if !pems.is_empty() {
             configuration["apps"]["tls"]["certificates"]["load_pem"] = pems
                 .into_iter()

@@ -281,6 +281,12 @@ pub fn delete_preview(id: &str) -> String {
     format!("/api/v1/previews/{id}", id = encode_path(id))
 }
 
+/// `DELETE /api/v1/system/tailnet-services`
+#[must_use]
+pub fn delete_tailnet_services() -> String {
+    String::from("/api/v1/system/tailnet-services")
+}
+
 /// `DELETE /api/v1/volumes/{volume}`
 #[must_use]
 pub fn delete_volume(volume: &str) -> String {
@@ -597,6 +603,12 @@ pub fn put_notification_destination(name: &str) -> String {
 #[must_use]
 pub fn put_setting(key: &str) -> String {
     format!("/api/v1/system/settings/{key}", key = encode_path(key))
+}
+
+/// `PUT /api/v1/system/tailnet-services`
+#[must_use]
+pub fn put_tailnet_services() -> String {
+    String::from("/api/v1/system/tailnet-services")
 }
 
 /// `POST /api/v1/environments/{id}/reconcile`
@@ -1288,6 +1300,12 @@ pub fn system_status() -> String {
 #[must_use]
 pub fn tailnet() -> String {
     String::from("/api/v1/system/tailnet")
+}
+
+/// `GET /api/v1/system/tailnet-services`
+#[must_use]
+pub fn tailnet_services() -> String {
+    String::from("/api/v1/system/tailnet-services")
 }
 
 /// `POST /api/v1/notifications/destinations/{name}/test`

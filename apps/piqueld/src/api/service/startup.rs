@@ -105,6 +105,7 @@ impl ApplicationService {
                     reconciler.run_volume_survey(cancellation.child_token()),
                     async {
                         background.apply_dns_providers(None).await;
+                        background.apply_tailnet_services().await;
                         Box::pin(ingress.run(cancellation.child_token())).await;
                     },
                 );

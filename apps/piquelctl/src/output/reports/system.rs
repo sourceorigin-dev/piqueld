@@ -7,8 +7,8 @@ use piqueld_client::{
     observability::{Bytes, DaemonStats, Elapsed, Timestamp, Uptime},
     system::{
         BuilderCheck, BuilderStatus, DnsProviderAccount, DnsProviders, HostConfiguration,
-        IngressStatus, PublicIngressStatus, SettingSource, SystemCheck, TailnetStatus,
-        UpdateStatus,
+        IngressStatus, PublicIngressStatus, SettingSource, SystemCheck, TailnetServicesIntegration,
+        TailnetStatus, UpdateStatus,
     },
 };
 use serde::Serialize;
@@ -79,25 +79,7 @@ report!(StatusReport<'_> as SystemStatus = status, self, out, {
                 }
             }
         }
-        let private = &ingress.private;
-        if private.enabled {
-            out.label(
-                "Private listener",
-                format_args!(
-                    "apps node {} ({}, {})",
-                    private.dns_name.as_deref().unwrap_or("not joined"),
-                    if private.state.is_empty() {
-                        "unknown"
-                    } else {
-                        &private.state
-                    },
-                    join_or(&private.addresses, "no tailnet addresses"),
-                ),
-            )?;
-            if !private.healthy {
-                out.label("Private listener problem", &private.message)?;
-            }
-        }
+        ingress.private.render_human(out)?;
     }
     match &s.previews {
         Some(previews) => previews.render_human(out)?,
@@ -105,6 +87,71 @@ report!(StatusReport<'_> as SystemStatus = status, self, out, {
     }
     s.telemetry.render_human(out)?;
     s.dns.render_human(out)
+});
+
+report!(piqueld_client::system::PrivateIngressStatus, self, out, {
+    if !self.enabled {
+        return Ok(());
+    }
+    out.label(
+        "Private listener",
+        format_args!(
+            "apps node {} ({}, {})",
+            self.dns_name.as_deref().unwrap_or("not joined"),
+            if self.state.is_empty() {
+                "unknown"
+            } else {
+                &self.state
+            },
+            join_or(&self.addresses, "no tailnet addresses"),
+        ),
+    )?;
+    if !self.healthy {
+        out.label("Private listener problem", &self.message)?;
+    }
+    if let Some(services_api) = &self.services_api {
+        let state = if services_api.healthy {
+            "healthy"
+        } else {
+            "failing"
+        };
+        out.label(
+            "Tailscale Services API",
+            format_args!("{state} ({})", services_api.message),
+        )?;
+    }
+    Ok(())
+});
+
+report!(TailnetServicesIntegration, self, out, {
+    if !self.configured {
+        return out.line(
+            "Tailscale Services API: not configured (set with `piquelctl tailnet services set`)",
+        );
+    }
+    let state = match &self.status {
+        Some(status) if status.healthy => "healthy",
+        Some(_) => "failing",
+        None => "configured",
+    };
+    out.line(format_args!("Tailscale Services API ({state})"))?;
+    out.label("Source", self.source.label())?;
+    if let Some(id) = &self.oauth_client_id {
+        out.label("OAuth client ID", id)?;
+    }
+    if let Some(tag) = &self.tag {
+        out.label("Tag", tag)?;
+    }
+    if let Some(status) = &self.status {
+        out.label("Status", &status.message)?;
+    }
+    if self.source == SettingSource::Configured && self.stored {
+        out.label(
+            "Stored credentials",
+            "unused while `[ingress.private.services]` is set in the configuration file",
+        )?;
+    }
+    Ok(())
 });
 
 report!(TelemetryStatus, self, out, {

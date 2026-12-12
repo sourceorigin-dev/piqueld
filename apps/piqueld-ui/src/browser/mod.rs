@@ -16,6 +16,7 @@ mod runtime;
 mod settings;
 mod stream;
 mod tailnet;
+mod tailnet_services;
 mod ui;
 mod updates;
 mod volumes;

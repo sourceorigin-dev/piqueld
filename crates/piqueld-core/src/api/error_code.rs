@@ -272,6 +272,14 @@ string_enum! {
         DnsProviderChangeFailed => "dns_provider_change_failed",
         /// 500: a tailnet change stopped in the daemon before it finished.
         TailnetChangeFailed => "tailnet_change_failed",
+        /// 400: storing Tailscale Services credentials for the first time
+        /// needs the OAuth client secret.
+        TailnetServicesCredentialsRequired => "tailnet_services_credentials_required",
+        /// 400: a Tailscale Services OAuth credential is empty.
+        TailnetServicesCredentialEmpty => "tailnet_services_credential_empty",
+        /// 422: Tailscale refused the OAuth credentials, or couldn't be
+        /// reached to check them.
+        TailnetServicesCheckFailed => "tailnet_services_check_failed",
         /// 409: the configuration file sets this integration, so the API
         /// can't change it.
         IntegrationPinned => "integration_pinned",

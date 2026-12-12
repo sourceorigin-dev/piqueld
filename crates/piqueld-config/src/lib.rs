@@ -532,6 +532,9 @@ pub struct PrivateIngressConfig {
     /// listener forwards it to a socket in the gateway's control mount,
     /// which the daemon serves.
     pub dashboard_hostname: Option<piqueld_core::manifest::Hostname>,
+    /// Tailscale API credentials for creating and deleting Tailscale Services
+    /// automatically for `ts.net` routes.
+    pub services: TailnetServicesConfig,
 }
 
 impl Default for PrivateIngressConfig {
@@ -541,6 +544,7 @@ impl Default for PrivateIngressConfig {
             hostname: "piqueld-apps".into(),
             auth_key: None,
             dashboard_hostname: None,
+            services: TailnetServicesConfig::default(),
         }
     }
 }
@@ -550,18 +554,23 @@ impl Default for PrivateIngressConfig {
 /// gateway's private listener. It is separate from the daemon's own node
 /// (`[tailscale]`), so it can have its own ACLs and tags.
 #[derive(Deserialize, ToSchema)]
-#[serde(default, deny_unknown_fields)]
+#[serde(deny_unknown_fields)]
 struct RawPrivateIngressConfig {
     /// Run the apps node and serve private routes on the tailnet. While it is
     /// disabled, private routes report `disabled`. Private routes get DNS-01
     /// certificates, so their zones need a `[[dns.providers]]` entry.
+    #[serde(default)]
+    #[schema(default = false)]
     enabled: bool,
     /// The apps node's name, a single DNS label, which becomes
     /// `<hostname>.<tailnet>.ts.net`. It must differ from
     /// `tailscale.hostname` while both are enabled.
+    #[serde(default = "RawPrivateIngressConfig::default_hostname")]
+    #[schema(default = "piqueld-apps")]
     hostname: String,
     /// A Tailscale auth key for the apps node's first login. Without one,
     /// the daemon logs the node's login URL.
+    #[serde(default)]
     auth_key_file: Option<CredentialFile>,
     /// A private hostname, such as `piqueld.example.com`, on which the
     /// gateway serves the website (dashboard and API) to the tailnet, with a
@@ -569,18 +578,20 @@ struct RawPrivateIngressConfig {
     /// origin. No application may route it or its subdomains. Requires
     /// `ingress.enabled` and `ingress.private.enabled`, and must differ from
     /// `ingress.webhook_hostname` and `ingress.mcp_hostname`.
+    #[serde(default)]
     dashboard_hostname: Option<piqueld_core::manifest::Hostname>,
+    /// Automatic creation and deletion of Tailscale Services for private
+    /// routes on `<service>.<tailnet>.ts.net` hostnames, through the
+    /// Tailscale API. Leave unset to define Services manually in the
+    /// Tailscale admin console.
+    #[serde(default)]
+    services: TailnetServicesConfig,
 }
 
-impl Default for RawPrivateIngressConfig {
-    fn default() -> Self {
-        let defaults = PrivateIngressConfig::default();
-        Self {
-            enabled: defaults.enabled,
-            hostname: defaults.hostname,
-            auth_key_file: None,
-            dashboard_hostname: defaults.dashboard_hostname,
-        }
+impl RawPrivateIngressConfig {
+    /// Default apps node hostname.
+    fn default_hostname() -> String {
+        PrivateIngressConfig::default().hostname
     }
 }
 
@@ -596,11 +607,103 @@ impl TryFrom<RawPrivateIngressConfig> for PrivateIngressConfig {
                 .transpose()
                 .map_err(|error| error.chain())?,
             dashboard_hostname: raw.dashboard_hostname,
+            services: raw.services,
         })
     }
 }
 
 schema_from_raw!(PrivateIngressConfig => RawPrivateIngressConfig);
+
+/// The `[ingress.private.services]` settings, with the OAuth secret read.
+/// Its schema, and its documentation, are those of its TOML form,
+/// `RawTailnetServicesConfig`.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq)]
+#[serde(try_from = "RawTailnetServicesConfig")]
+pub struct TailnetServicesConfig {
+    /// Tailscale API credentials when automatic Service management is
+    /// configured; `None` when Services are defined manually.
+    pub api: Option<TailscaleApiConfig>,
+}
+
+/// Tailscale OAuth client credentials and optional tag for managing
+/// Tailscale Services through `api.tailscale.com`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TailscaleApiConfig {
+    /// Public OAuth client ID from the Tailscale admin console.
+    pub oauth_client_id: String,
+    /// OAuth client secret, read from `oauth_client_secret_file`.
+    pub oauth_client_secret: Credential,
+    /// Optional ACL tag attached to every Service piqueld creates and used
+    /// when minting a single-use auth key for the apps node.
+    pub tag: Option<tailscale::TailnetTag>,
+}
+
+/// Automatic Tailscale Service management through the Tailscale API.
+/// Set `oauth_client_id` and `oauth_client_secret_file` together, or neither.
+/// The OAuth client needs `Services: Write` (`services`) and write access
+/// to Devices Core (`devices:core`) for host approval. Also grant
+/// `Auth Keys: Write` (`auth_keys`) when minting the apps node's login key.
+/// Setting this section pins the integration and prevents changing it through
+/// the dashboard or `piquelctl tailnet services`.
+#[derive(Default, Deserialize, ToSchema)]
+#[serde(default, deny_unknown_fields)]
+struct RawTailnetServicesConfig {
+    /// OAuth client ID from **Settings -> OAuth clients** in the Tailscale
+    /// admin console. Requires `oauth_client_secret_file`.
+    oauth_client_id: Option<String>,
+    /// File holding the OAuth client secret (`tskey-client-…`). Requires
+    /// `oauth_client_id`.
+    oauth_client_secret_file: Option<CredentialFile>,
+    /// Tailscale ACL tag attached to every Service piqueld creates and to
+    /// single-use auth keys minted for the apps node, such as `tag:piqueld`.
+    /// The OAuth client must own this tag.
+    tag: Option<tailscale::TailnetTag>,
+}
+
+impl TryFrom<RawTailnetServicesConfig> for TailnetServicesConfig {
+    type Error = String;
+    fn try_from(raw: RawTailnetServicesConfig) -> Result<Self, Self::Error> {
+        let api = match (raw.oauth_client_id, raw.oauth_client_secret_file, raw.tag) {
+            (None, None, None) => None,
+            (Some(id), Some(secret_file), tag) => {
+                if id.is_empty() || id.chars().any(char::is_whitespace) {
+                    return Err(
+                        "ingress.private.services.oauth_client_id must be non-empty and contain no whitespace"
+                            .into(),
+                    );
+                }
+                let oauth_client_secret = Credential::read("oauth_client_secret", secret_file)
+                    .map_err(|error| error.chain())?;
+                Some(TailscaleApiConfig {
+                    oauth_client_id: id,
+                    oauth_client_secret,
+                    tag,
+                })
+            }
+            (Some(_), None, _) => {
+                return Err(
+                    "ingress.private.services.oauth_client_id requires oauth_client_secret_file"
+                        .into(),
+                );
+            }
+            (None, Some(_), _) => {
+                return Err(
+                    "ingress.private.services.oauth_client_secret_file requires oauth_client_id"
+                        .into(),
+                );
+            }
+            (None, None, Some(_)) => {
+                return Err(
+                    "ingress.private.services.tag requires oauth_client_id and oauth_client_secret_file"
+                        .into(),
+                );
+            }
+        };
+        Ok(Self { api })
+    }
+}
+
+schema_from_raw!(TailnetServicesConfig => RawTailnetServicesConfig);
 
 /// The certificate authority (CA) piqueld orders DNS-01 certificates from,
 /// for hostnames a public CA cannot reach over HTTP, such as those of

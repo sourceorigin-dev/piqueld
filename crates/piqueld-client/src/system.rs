@@ -8,8 +8,9 @@ pub use piqueld_core::api::{
     ReadinessStatus, RegistryImageStatus, RestoreBackupRequest, RouteState, RouteStatus, Setting,
     SettingChange, SettingKind, SettingSource, SnapshotLimits, SystemCheck, SystemCheckId,
     SystemChecks, SystemStatus, TailnetHostname, TailnetHostnameError, TailnetNodeRequest,
-    TailnetStatus, TelemetryDestinationStatus, TelemetryReceiver, TelemetryStatus, UpdateAction,
-    UpdateRun, UpdateRunState, UpdateStatus,
+    TailnetServicesApiStatus, TailnetServicesIntegration, TailnetServicesRequest, TailnetStatus,
+    TailnetTag, TailnetTagError, TelemetryDestinationStatus, TelemetryReceiver, TelemetryStatus,
+    UpdateAction, UpdateRun, UpdateRunState, UpdateStatus,
 };
 
 use crate::{
@@ -103,6 +104,38 @@ impl Client {
     /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
     pub async fn disconnect_tailnet(&self) -> Result<TailnetStatus, ClientError> {
         self.generated.disconnect_tailnet().data().await
+    }
+
+    /// Reports the Tailscale Services API integration: whether OAuth
+    /// credentials are configured, where they come from, and their live health.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
+    pub async fn tailnet_services(&self) -> Result<TailnetServicesIntegration, ClientError> {
+        self.generated.tailnet_services().data().await
+    }
+
+    /// Stores or updates Tailscale Services OAuth credentials, checks them
+    /// against Tailscale, and applies them without a restart. Fails with
+    /// `tailnet_services_check_failed` when Tailscale refuses them, and
+    /// `integration_pinned` while `[ingress.private.services]` is set in the
+    /// configuration file.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
+    pub async fn put_tailnet_services(
+        &self,
+        request: &TailnetServicesRequest,
+    ) -> Result<TailnetServicesIntegration, ClientError> {
+        self.generated.put_tailnet_services(request).data().await
+    }
+
+    /// Removes the stored Tailscale Services OAuth credentials at once.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, absence, decoding, or API response handling fails.
+    pub async fn delete_tailnet_services(&self) -> Result<TailnetServicesIntegration, ClientError> {
+        self.generated.delete_tailnet_services().data().await
     }
 
     /// Checks the build machine's `BuildKit` daemon and its build registry

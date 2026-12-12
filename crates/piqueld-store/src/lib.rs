@@ -62,6 +62,7 @@ mod status;
 mod stopped;
 mod sync;
 mod tailnet;
+pub use tailnet::{StoredTailnetServices, StoredTailnetServicesMeta, TailnetServicesError};
 mod telemetry;
 mod timeline;
 mod volume;
@@ -176,6 +177,9 @@ pub enum StoreError {
     /// A DNS provider account change was refused.
     #[error(transparent)]
     DnsProvider(#[from] dns::DnsProviderError),
+    /// A Tailscale Services API change was refused.
+    #[error(transparent)]
+    TailnetServices(#[from] TailnetServicesError),
     /// A daemon setting change was refused.
     #[error(transparent)]
     Setting(#[from] piqueld_core::settings::SettingError),

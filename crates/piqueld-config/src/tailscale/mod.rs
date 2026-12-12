@@ -11,6 +11,8 @@
 //! serve config  GET   /localapi/v0/serve-config
 //! services      GET   /localapi/v0/prefs
 //! advertise     PATCH /localapi/v0/prefs
+//! start         POST  /localapi/v0/start
+//! login         POST  /localapi/v0/login-interactive
 //! ```
 
 pub mod api;
@@ -173,6 +175,18 @@ impl LocalApi {
     pub async fn advertise_services(&self, services: &[String]) -> Result<(), LocalApiError> {
         let body = json!({"AdvertiseServicesSet":true,"AdvertiseServices":services});
         self.send(Method::PATCH, "prefs", Some(&body)).await?;
+        Ok(())
+    }
+
+    /// Starts the node with a Tailscale auth key so a node in `NeedsLogin`
+    /// joins the tailnet without an interactive login or container restart.
+    ///
+    /// # Errors
+    /// Fails when `tailscaled` does not answer or rejects either request.
+    pub async fn start_with_auth_key(&self, auth_key: &str) -> Result<(), LocalApiError> {
+        let body = json!({"AuthKey": auth_key});
+        self.send(Method::POST, "start", Some(&body)).await?;
+        self.send(Method::POST, "login-interactive", None).await?;
         Ok(())
     }
 
@@ -352,6 +366,8 @@ pub struct FakeLocalApi {
     socket: PathBuf,
     /// The temporary directory holding the socket; deleted when dropped.
     _directory: tempfile::TempDir,
+    /// Requests received in order, without headers or bodies.
+    requests: std::sync::Arc<parking_lot::Mutex<Vec<String>>>,
     /// The serving tasks, stopped when dropped.
     _server: tokio::task::JoinSet<()>,
 }
@@ -375,6 +391,8 @@ impl FakeLocalApi {
             .iter()
             .map(|&(path, status, body)| (path.to_owned(), status, body.to_owned()))
             .collect();
+        let requests = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let received = std::sync::Arc::clone(&requests);
         let mut server = tokio::task::JoinSet::new();
         server.spawn(async move {
             while let Ok((mut stream, _)) = listener.accept().await {
@@ -388,6 +406,7 @@ impl FakeLocalApi {
                 }
                 let head = String::from_utf8_lossy(&head);
                 let path = head.split(' ').nth(1).unwrap_or_default();
+                received.lock().push(path.to_owned());
                 let (status, body) = answers
                     .iter()
                     .find(|(answered, ..)| answered == path)
@@ -407,7 +426,14 @@ impl FakeLocalApi {
             socket,
             _directory: directory,
             _server: server,
+            requests,
         })
+    }
+
+    /// Paths received so far, in request order.
+    #[must_use]
+    pub fn requests(&self) -> Vec<String> {
+        self.requests.lock().clone()
     }
 
     /// The fake's socket.

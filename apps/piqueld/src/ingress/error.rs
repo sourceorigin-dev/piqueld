@@ -5,7 +5,7 @@ use crate::certificate::LeafError;
 use piqueld_config::{
     directories::PrivateFileError,
     dns::{PropagationError, ZoneError, provider::DnsError},
-    tailscale::LocalApiError,
+    tailscale::{LocalApiError, TailscaleApiError},
     unix_http::UnixHttpError,
 };
 use piqueld_core::ErrorChain as _;
@@ -133,6 +133,12 @@ pub enum IngressError {
     /// The apps node's Tailscale Services could not be read or advertised.
     #[error("advertise the apps node's Tailscale Services")]
     AdvertiseServices(#[source] LocalApiError),
+    /// The apps node could not be started with a minted Tailscale auth key.
+    #[error("log the apps node into Tailscale")]
+    NodeLogin(#[source] LocalApiError),
+    /// The Tailscale API failed while managing a Tailscale Service.
+    #[error("{0}")]
+    TailscaleApi(#[from] TailscaleApiError),
     /// The apps node could not hand over a Tailscale Service's certificate.
     #[error(
         "the apps node could not get the certificate of {service}; {service} must be defined in the Tailscale admin console and approved for the apps node"
@@ -425,6 +431,8 @@ impl IngressError {
             | IngressError::ApplicationNetwork { .. }
             | IngressError::NodeStatus(_)
             | IngressError::AdvertiseServices(_)
+            | IngressError::NodeLogin(_)
+            | IngressError::TailscaleApi(_)
             | IngressError::TailnetCertificate { .. }
             | IngressError::NoAppsNode
             | IngressError::RemoveAuthKey(_)

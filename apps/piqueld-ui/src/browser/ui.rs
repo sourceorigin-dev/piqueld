@@ -715,7 +715,7 @@ pub(super) fn Modal(
                     leptos::logging::error!("Could not open dialog: {error:?}");
                 }
                 if let Ok(Some(field)) = dialog.query_selector(
-                    ".modal-body input:not([type=checkbox]), .modal-body select, .modal-body textarea",
+                    ".modal-body input:not([type=checkbox]):not([type=radio]), .modal-body select, .modal-body textarea",
                 ) {
                     focus(&field);
                 }
