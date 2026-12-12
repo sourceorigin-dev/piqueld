@@ -18,7 +18,9 @@ use axum::{
 };
 use piqueld_core::{
     ApiErrorCode, ErrorChain as _,
-    auth::oauth::{AuthorizationParams, OAuthApproval, OAuthApproved, OAuthClientView},
+    auth::oauth::{
+        AuthorizationParams, ClientRegistration, OAuthApproval, OAuthApproved, OAuthClientView,
+    },
 };
 
 impl From<OAuthError> for ApiError {
@@ -106,7 +108,8 @@ pub(super) async fn approve(
 ) -> Response {
     let detail = AuditDetail(format!(
         "approve_oauth agent {:?} for {:?}",
-        approval.name, approval.request.client_id
+        approval.name,
+        ClientRegistration::describe(&approval.request.client_id)
     ));
     let approved = async {
         let request = AuthorizationRequest::parse(&approval.request, &Issuer::resources(&state))?;

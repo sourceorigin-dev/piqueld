@@ -13,10 +13,10 @@ use utoipa::ToSchema;
 /// JSON, so anyone can make one, exactly as anyone can register. Only the ID
 /// [`Self::new`] gives a registration is read back, so a hand-made one is
 /// held to the same rules.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize)]
 pub struct ClientRegistration {
     /// The name the client gave itself, unverified.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     client_name: Option<String>,
     /// Every redirect URI the client may use.
     redirect_uris: Vec<String>,
@@ -62,12 +62,13 @@ impl ClientRegistration {
 
     /// The client ID that carries this registration.
     #[must_use]
-    #[expect(
-        clippy::expect_used,
-        reason = "A registration holds only strings, which always serialize."
-    )]
     pub fn client_id(&self) -> String {
-        let json = serde_json::to_vec(self).expect("a registration serializes");
+        let mut json = serde_json::Map::new();
+        if let Some(name) = &self.client_name {
+            json.insert("client_name".into(), name.as_str().into());
+        }
+        json.insert("redirect_uris".into(), self.redirect_uris.clone().into());
+        let json = serde_json::Value::Object(json).to_string();
         format!("{}{}", Self::PREFIX, URL_SAFE_NO_PAD.encode(json))
     }
 
