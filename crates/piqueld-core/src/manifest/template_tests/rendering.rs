@@ -278,10 +278,6 @@ fn visit_values_covers_all_present_slots_and_skips_absent_options() {
 }
 
 #[test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one table of contexts and expected values"
-)]
 fn contexts_supply_exact_system_values_and_explain_unavailable_ones() {
     let mut manifest = base();
     manifest.spec.manifest = Some(repository());

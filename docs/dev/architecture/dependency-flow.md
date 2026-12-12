@@ -115,8 +115,8 @@ The controller checks the latest operation before continuing runtime work and
 computes each plan from a fresh observation. Shared records avoid conversion
 between separate store, API, and client operation models.
 
-`just boundary` (`cargo xtask boundary`) checks each crate's dependencies on
-every target, wasm32 included. `piqueld-core` depends on no server, Docker,
+`just standard` checks each crate's dependencies on every target, wasm32
+included, as the `[[crate-boundaries]]` of `standard.toml` list them. `piqueld-core` depends on no server, Docker,
 database, or browser framework (`axum`, `bollard`, `sqlx`, `leptos`), including
 through build and development dependencies. `piqueld-client` depends on no
 workspace crate but `piqueld-core` and `piqueld-probe`, so neither on the
@@ -129,5 +129,6 @@ database, or browser framework, nor on the daemon or its store;
 `piqueld-store` on no server, Docker, or browser framework, nor on the daemon
 or its configuration, even in its tests; and `piqueld-docker` on no server,
 database, or browser framework, nor on the daemon, its configuration, or its
-store. A new dependency between the crates changes this page and
-`BOUNDARIES` in `tools/xtask/src/boundary.rs` together.
+store. Each list also names the external crates that wrap a forbidden one,
+such as `utoipa-axum` for `axum`. A new dependency between the crates changes
+this page and those entries together.

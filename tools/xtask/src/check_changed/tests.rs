@@ -294,9 +294,7 @@ fn changed_paths_count_every_change_since_the_merge_base() {
     write("untracked");
     write("ignored");
 
-    let workspace = Workspace {
-        root: root.to_owned(),
-    };
+    let workspace = Workspace::at(root);
     let (_, changed) = workspace
         .changed_paths("main")
         .expect("the paths are listed");

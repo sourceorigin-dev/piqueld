@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use anyhow::{Context, Result, anyhow, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use globset::{Glob, GlobBuilder, GlobSet, GlobSetBuilder};
 use yaml_rust2::{Yaml, YamlLoader};
 
@@ -64,8 +64,9 @@ impl Filters {
         let mut filters = BTreeMap::new();
         for (name, item) in entries {
             let name = name.as_str().context("a filter's name is not a string")?;
-            let filter = name.parse::<Filter>().map_err(|()| {
-                anyhow!(
+            let filter = Filter::ALL.into_iter().find(|filter| filter.name() == name);
+            let filter = filter.with_context(|| {
+                format!(
                     "unknown filter `{name}`: add it to `Filter` in \
                      tools/xtask/src/check_changed/filters.rs, and to the jobs it starts"
                 )

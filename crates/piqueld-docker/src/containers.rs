@@ -159,13 +159,6 @@ impl BollardDocker {
     }
 
     /// Describes `container` when `instance` runs it.
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            string_literal_logic,
-            reason = "a container's name and a mount's path are free text Docker reports; piqueld knows its own by suffix and path"
-        )
-    )]
     fn managed_container(
         container: ContainerSummary,
         services: &HashMap<String, HashMap<String, String>>,

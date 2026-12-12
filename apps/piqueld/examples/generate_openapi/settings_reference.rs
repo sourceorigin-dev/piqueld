@@ -452,13 +452,6 @@ impl<'a> Renderer<'a> {
         }
         if let Some(shown) = shown {
             write!(facts, " Default: `{shown}`")?;
-            #[cfg_attr(
-                dylint_lib = "standard_lints",
-                expect(
-                    string_literal_logic,
-                    reason = "a setting's path is free text; `_bytes` names a size"
-                )
-            )]
             if let Some(size) = default
                 .and_then(Value::as_u64)
                 .filter(|_| path.ends_with("_bytes"))
@@ -630,13 +623,6 @@ impl<'a> Renderer<'a> {
     fn entry(&self, key: &str, property: &'a Schema, required: bool) -> Result<Setting<'a>> {
         let (key, value) = match &self.inner(property)?.additional_properties {
             Some(AdditionalProperties::Values(values)) => {
-                #[cfg_attr(
-                    dylint_lib = "standard_lints",
-                    expect(
-                        string_literal_logic,
-                        reason = "a table's description is free text; it names the key in backticks, `` `<key>` ``"
-                    )
-                )]
                 let name = property
                     .description()
                     .and_then(|text| {
@@ -796,13 +782,6 @@ impl<'a> Renderer<'a> {
 
     /// The name and definition a `$ref` points to.
     fn resolve(&self, reference: &str) -> Result<(&'a str, &'a Schema)> {
-        #[cfg_attr(
-            dylint_lib = "standard_lints",
-            expect(
-                string_literal_logic,
-                reason = "a schema's `$ref` is free text the generator rewrites"
-            )
-        )]
         let name = reference
             .strip_prefix("#/definitions/")
             .with_context(|| format!("unexpected reference {reference}"))?;
@@ -855,13 +834,6 @@ impl<'a> Renderer<'a> {
     /// The TOML header of the table at `path`: `[[spec.services]]` for
     /// `spec.services[]`, `[spec.services.healthcheck]` for
     /// `spec.services[].healthcheck`.
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            string_literal_logic,
-            reason = "a setting's path is free text; `[]` marks an array of tables"
-        )
-    )]
     fn header(path: &str) -> String {
         let table = path.replace("[]", "");
         if path.ends_with("[]") {

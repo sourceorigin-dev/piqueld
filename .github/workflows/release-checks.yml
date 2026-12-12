@@ -30,7 +30,6 @@ on:
       - LICENSE
       - README.md
       - .github/workflows/release-checks.yml
-      - .github/actions/report/**
       - .github/actions/musl/**
   # Seven past, as GitHub delays and drops runs at the top of the hour most.
   schedule:
@@ -233,24 +232,3 @@ jobs:
         with:
           commit: ${{ github.sha }}
           token: ${{ github.token }}
-
-  # Keeps an issue open while main fails a release check.
-  report:
-    name: report
-    needs: [nix, package, install, nightly]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      issues: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          sparse-checkout: .github/actions
-      - uses: ./.github/actions/report
-        with:
-          title: Release checks fail on main
-          # A job that hits its timeout reports `cancelled`.
-          failed: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}

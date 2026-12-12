@@ -303,7 +303,6 @@ async fn retained_version_quota_rejects_writes_without_removing_values() {
         .expect("the store can put secret");
 }
 #[tokio::test]
-#[expect(clippy::too_many_lines, reason = "one scenario reads top to bottom")]
 async fn rotation_preserves_retry_pins_and_secret_values_never_enter_snapshots() {
     let directory = tempfile::tempdir().expect("the temp dir is created");
     let path = directory.path().join("state.db");

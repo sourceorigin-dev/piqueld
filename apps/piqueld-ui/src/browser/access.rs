@@ -74,7 +74,6 @@ pub(super) fn short_summary(grants: &Grants) -> String {
 /// selection is shown. For an `agent`, only the permissions and presets
 /// agents may hold are offered.
 #[component]
-#[expect(clippy::too_many_lines, reason = "flat view! markup")]
 pub(super) fn GrantEditor(
     /// The grants to start from.
     initial: Grants,

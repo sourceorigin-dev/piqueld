@@ -125,13 +125,6 @@ impl Template {
     /// Whether the template contains `${{` at all, escaped or not. Fields that
     /// cannot reference variables reject such text outright.
     #[must_use]
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            string_literal_logic,
-            reason = "a template is free text; this asks whether it opens a reference anywhere"
-        )
-    )]
     pub fn mentions_reference(text: &str) -> bool {
         text.contains(OPEN)
     }
@@ -598,9 +591,12 @@ impl<T: Expected> TypedSlot for Typed<T> {
         }
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the message names the expected type, which the decode error cannot improve on"
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            map_err_ignore,
+            reason = "the message names the expected type, which the decode error cannot improve on"
+        )
     )]
     fn set(&mut self, value: serde_json::Value) -> Result<(), &'static str> {
         *self = Self::Literal(serde_json::from_value(value).map_err(|_| T::EXPECTED)?);

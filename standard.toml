@@ -3,11 +3,10 @@
 # crate's README lists the rules; `just standard` checks them.
 
 # The lines of workflows' `run:` that run Cargo rather than a recipe: the
-# prebuilt dashboard, the minimum supported Rust, the Docker tests' prebuild,
-# and the release jobs, which install no `just`.
+# prebuilt dashboard, the Docker tests' prebuild, and the release jobs, which
+# install no `just`.
 cargo-in-ci = [
   "cargo build --locked --package piqueld-ui --profile dashboard --target wasm32-unknown-unknown --target-dir target-ui",
-  "cargo check --locked --package piqueld --package piquelctl --package piqueld-client",
   "cargo build --locked --package xtask",
   "cargo nextest run --locked -p piqueld ${{ matrix.binary }} --no-run",
   "cargo xtask publish --dry-run",
@@ -19,8 +18,63 @@ cargo-in-ci = [
 # `anyhow` is no dependency of the library's own code.
 anyhow-crates = ["piqueld"]
 
-# Jobs that watch `ci` from outside, so `ci` mustn't need them.
-ci-watchers = ["fail-fast"]
+# The enums that own the stable strings of the API and its events; code
+# outside each enum's module names its variants rather than its values.
+owned-literals = [
+  "piqueld_core::api::error_code::ApiErrorCode",
+  "piqueld_core::observability::diagnostic::DiagnosticCode",
+  "piqueld_core::event::EventKind",
+  "piqueld_core::api::streams::StreamMessage",
+  "piqueld_core::auth::DeviceLoginStatus",
+]
+
+# The crates' dependency boundaries. Each also forbids the external crates in
+# Cargo.lock that wrap a forbidden one, such as `utoipa-axum`, which a new
+# wrapper must join.
+[[crate-boundaries]]
+crate = "piqueld-core"
+forbidden = [
+  "axum", "axum-core", "bollard", "bollard-stubs", "leptos", "sqlx", "sqlx-core",
+  "leptos_router", "sqlx-macros", "sqlx-macros-core", "sqlx-sqlite", "utoipa-axum",
+]
+dev-dependencies = true
+reason = "holds the shared contracts, without server, Docker, database, or browser frameworks"
+
+[[crate-boundaries]]
+crate = "piqueld-client"
+forbidden = [
+  "bollard", "bollard-stubs", "leptos", "leptos_router", "sqlx", "sqlx-core", "sqlx-macros",
+  "sqlx-macros-core", "sqlx-sqlite", "piquelctl", "piqueld", "piqueld-build",
+  "piqueld-config", "piqueld-docker", "piqueld-generated", "piqueld-store", "piqueld-ui", "xtask",
+]
+dev-dependencies = true
+reason = "is the published client the CLI and dashboard share, without the other workspace crates or Docker, database, or browser frameworks"
+
+[[crate-boundaries]]
+crate = "piqueld-client"
+forbidden = ["axum", "axum-core", "utoipa-axum"]
+reason = "is the published client, which builds for wasm32, so only its tests may use a server framework"
+
+[[crate-boundaries]]
+crate = "piqueld-config"
+forbidden = ["bollard", "leptos", "leptos_router", "sqlx", "piqueld", "piqueld-store"]
+reason = "builds alongside the daemon's Docker and store crates, before its server"
+
+[[crate-boundaries]]
+crate = "piqueld-store"
+forbidden = [
+  "axum", "bollard", "leptos", "leptos_router", "piqueld", "piqueld-config", "utoipa-axum",
+]
+dev-dependencies = true
+reason = "builds alongside the daemon's configuration and Docker crates, without a server, Docker, or browser framework"
+
+[[crate-boundaries]]
+crate = "piqueld-docker"
+forbidden = [
+  "axum", "leptos", "leptos_router", "sqlx", "piqueld", "piqueld-config", "piqueld-store",
+  "utoipa-axum",
+]
+reason = "builds alongside the daemon's configuration and store crates, without a server, database, or browser framework"
 
 [deviations]
 

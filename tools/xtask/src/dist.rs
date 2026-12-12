@@ -16,8 +16,11 @@ use std::process::{Command, ExitCode};
 use anyhow::{Context, Result};
 use piqueld_client::version::{Channel, Feed, REPOSITORY_URL, Version};
 
+use sourceorigin_standard::CommandExt as _;
+
 use crate::Workspace;
-use crate::process::{exit_code, stdout};
+use crate::process::exit_code;
+use crate::release::next_minor;
 
 /// The Rust target the release binaries build for.
 const TARGET: &str = "x86_64-unknown-linux-musl";
@@ -126,8 +129,7 @@ impl Archive {
     /// Runs `command` in `target/dist`, failing unless it succeeds, and
     /// returns its trimmed output.
     fn run(&self, command: &mut Command) -> Result<String> {
-        let name = command.get_program().to_string_lossy().into_owned();
-        stdout(&name, command.current_dir(&self.dist))
+        Ok(command.current_dir(&self.dist).read()?)
     }
 }
 
@@ -146,11 +148,13 @@ impl Workspace {
             Err(std::env::VarError::NotPresent) => None,
             Err(error) => return Err(error).context("read PIQUELD_BUILD_CHANNEL"),
         };
-        let root = self.root();
-        let commit = Self::git(root, &["rev-parse", "HEAD"])?;
-        let committed_at = Self::git(root, &["log", "-1", "--format=%ct", "HEAD"])?;
+        let commit = self.command("git").args(["rev-parse", "HEAD"]).read()?;
+        let committed_at = self
+            .command("git")
+            .args(["log", "-1", "--format=%ct", "HEAD"])
+            .read()?;
         let number = self.release_version(channel, &committed_at)?;
-        let mut cargo = self.cargo();
+        let mut cargo = self.command("cargo");
         cargo.env_remove("PIQUELD_BUILD_CHANNEL");
         if let Some(channel) = channel {
             cargo.env("PIQUELD_BUILD_CHANNEL", channel.as_str());
@@ -196,14 +200,13 @@ impl Workspace {
         if channel != Some(Channel::Nightly) {
             return Ok(version.to_string());
         }
-        let time = stdout(
-            "date",
-            Command::new("date").args([
+        let time = Command::new("date")
+            .args([
                 "--utc",
                 &format!("--date=@{committed_at}"),
                 "+%Y%m%dT%H%M%S",
-            ]),
-        )?;
-        Ok(format!("{}-nightly.{time}", version.next_minor()))
+            ])
+            .read()?;
+        Ok(format!("{}-nightly.{time}", next_minor(version)))
     }
 }

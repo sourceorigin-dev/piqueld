@@ -96,7 +96,7 @@ serde = { version = "1.0.219", features = ["derive"] }
 serde_json = "1.0.140"
 serde_path_to_error = "0.1.17"
 sha2 = "0.10.9"
-sourceorigin-standard = "0.1.3"
+sourceorigin-standard = "0.2.0"
 sqlx = { version = "0.8.6", default-features = false, features = ["macros", "runtime-tokio", "sqlite"] }
 tempfile = "3.20.0"
 thiserror = "2.0.12"
@@ -139,7 +139,6 @@ vt100 = "0.16.2"
 heck = "0.5.0"
 proptest = "1.6.0"
 prettyplease = "0.2.37"
-proc-macro2 = { version = "1.0.106", default-features = false, features = ["span-locations"] }
 progenitor = { version = "0.12.0", default-features = false }
 progenitor-client = "0.12.0"
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "stream"] }
@@ -169,7 +168,6 @@ unimplemented = "warn"
 unused_result_ok = "warn"
 unreachable = "warn"
 let_underscore_must_use = "warn"
-map_err_ignore = "warn"
 assertions_on_result_states = "warn"
 redundant_test_prefix = "warn"
 dbg_macro = "warn"
@@ -181,8 +179,11 @@ allow_attributes = "warn"
 allow_attributes_without_reason = "warn"
 # Every unsafe block says why it is sound.
 undocumented_unsafe_blocks = "warn"
-# Modules with children live in `foo/mod.rs`, not `foo.rs` next to `foo/`.
-self_named_module_files = "warn"
+# Off, as the standard turns them off or replaces them with its own checks.
+map_err_ignore = "allow"
+self_named_module_files = "allow"
+too_many_lines = "allow"
+trivially_copy_pass_by_ref = "allow"
 
 # Line tables keep backtraces readable without most of a debug build's size.
 [profile.dev]
@@ -206,4 +207,4 @@ codegen-units = 1
 
 # The standard's Dylint lints, at a commit of sourceorigin-dev/standard.
 [workspace.metadata.dylint]
-libraries = [{ git = "https://github.com/sourceorigin-dev/standard", rev = "7ac0490225a0a4a489c87bd04ad1dcf9273102b5", pattern = "lints" }]
+libraries = [{ git = "https://github.com/sourceorigin-dev/standard", rev = "3f632a0061425b40b2ac762ddc7faca23f1123ea", pattern = "lints" }]

@@ -216,10 +216,6 @@ impl RemoteBuilder {
 
     /// Connects to `part` at `address`, waiting up to
     /// [`Self::PROBE_TIMEOUT`]; see [`Self::reach`].
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "`Elapsed` carries nothing the timeout variant does not already say"
-    )]
     async fn reach_within(part: BuildPart, address: &str) -> Result<(), BuilderUnavailable> {
         tokio::time::timeout(Self::PROBE_TIMEOUT, Self::reach(address))
             .await

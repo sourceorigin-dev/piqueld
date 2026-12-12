@@ -123,8 +123,6 @@ jobs:
               just lint
               just doc
               just openapi-check
-              just boundary
-              just literals
           - name: test
             run: |
               just test
@@ -179,17 +177,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      # RUSTUP_TOOLCHAIN overrides rust-toolchain.toml for every later step.
-      - name: Install the minimum supported Rust
-        run: |
-          msrv=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)
-          rustup toolchain install "$msrv" --profile minimal --target x86_64-unknown-linux-musl
-          echo "RUSTUP_TOOLCHAIN=$msrv" >> "$GITHUB_ENV"
+      - uses: taiki-e/install-action@3f74d7c16a4242f1c95561e98edc25d36adb4375 # v2
+        with:
+          tool: just
+      # The key names `rust-version`, the Rust the check builds with.
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
+          key: ${{ hashFiles('Cargo.toml') }}
           cache-directories: target-probe
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo check --locked --package piqueld --package piquelctl --package piqueld-client
+      - run: just msrv
 
   wasm-ui:
     name: wasm-ui
@@ -321,46 +318,28 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just validate-cli
 
-  # The flake's `docs` shell provides the tools at flake.lock's versions.
+  # The flake's `docs` shell provides the tools at flake.lock's versions, and
+  # the Rust that builds the xtask running them.
   docs:
     name: docs
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          key: docs
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: nix develop .#docs --command just docs
 
-  # Merge queue: cancels the run at the first failed job. The only job with
-  # `actions: write`, so it checks out nothing.
+  # Merge queue: cancels the run at the first failed job.
   fail-fast:
-    name: fail-fast
-    if: github.event_name == 'merge_group'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    uses: sourceorigin-dev/standard/.github/workflows/fail-fast.yml@3f632a0061425b40b2ac762ddc7faca23f1123ea # v0.2.0
     permissions:
       actions: write
-    steps:
-      - name: Cancel the run when a job fails
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RUN: ${{ github.run_id }}
-          JOBS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs?per_page=100
-        # Ends when `ci` appears, so a run already reporting isn't cancelled;
-        # polls every 30 seconds to stay under the token's rate limit.
-        run: |
-          while sleep 30; do
-            jobs=$(gh api "$JOBS" --jq '.jobs[] | "\(.name)\t\(.conclusion)"') || continue
-            if grep -qP '^ci\t' <<<"$jobs"; then
-              exit
-            fi
-            if grep -qP '\t(failure|cancelled|timed_out)$' <<<"$jobs"; then
-              gh run cancel "$RUN" && exit
-            fi
-          done
 
   ci:
     name: ci
@@ -383,23 +362,3 @@ jobs:
         with:
           allowed-skips: checks, rust, msrv, wasm-ui, docker-integration, browser-playwright, macos-cli
           jobs: ${{ toJSON(needs) }}
-
-  # The nightly run's failures keep an issue open.
-  report:
-    name: report
-    needs: ci
-    if: ${{ !cancelled() && github.event_name == 'schedule' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      issues: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          sparse-checkout: .github/actions
-      - uses: ./.github/actions/report
-        with:
-          title: Nightly CI fails on main
-          failed: ${{ needs.ci.result != 'success' }}

@@ -227,7 +227,7 @@ impl Telemetry {
     ///
     /// Interactive terminals and the systemd journal receive plain text, the
     /// journal without colors or timestamps. Other pipes receive structured
-    /// JSON, and a `log_file` additionally receives JSON.
+    /// JSON, and a `log_file` also receives JSON.
     ///
     /// # Errors
     /// Returns [`TracingError::Filter`] when `RUST_LOG` is not a valid filter,
@@ -287,13 +287,6 @@ impl Telemetry {
         S: tracing::Subscriber + for<'span> LookupSpan<'span> + Send + Sync,
     {
         let hub = self.0.as_ref()?;
-        #[cfg_attr(
-            dylint_lib = "standard_lints",
-            expect(
-                string_literal_logic,
-                reason = "a tracing target is a free-form module path; the API's spans are under `piqueld::api`"
-            )
-        )]
         let spans = tracing_opentelemetry::layer()
             .with_tracer(hub.tracer.tracer("piqueld"))
             .with_filter(filter_fn(|metadata| {

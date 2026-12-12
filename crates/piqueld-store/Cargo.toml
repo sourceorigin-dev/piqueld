@@ -45,6 +45,7 @@ zeroize.workspace = true
 openssl = { workspace = true, features = ["vendored"] }
 
 [dev-dependencies]
+parking_lot.workspace = true
 piqueld-core = { workspace = true, features = ["testing"] }
 
 # The build script provisions the database `SQLx` checks queries against.

@@ -700,7 +700,7 @@ auto_initialize_swarm = true
     fn ctl(&self, args: &[String]) -> anyhow::Error {
         let error = self
             .workspace
-            .cargo()
+            .command("cargo")
             .args(["run", "--package", "piquelctl", "--"])
             .args(args)
             .env("PIQUELD_SOCKET", self.socket())
@@ -799,9 +799,7 @@ mod tests {
             toml::Value::from(runtime_dir.display().to_string())
         );
         Instance {
-            workspace: Workspace {
-                root: root.to_owned(),
-            },
+            workspace: Workspace::at(root),
             config: toml::from_str(&config).expect("the config parses"),
         }
     }
@@ -880,7 +878,7 @@ mod tests {
         let runtime = Instance::own_private_dir(root.join("rt")).expect("the private dir is owned");
         let mine = instance_in(Path::new("/worktrees/a"), &runtime);
         let runs_from = |root: &str| {
-            let workspace = Workspace { root: root.into() };
+            let workspace = Workspace::at(Path::new(root));
             Instance::runs_from(&runtime, &workspace)
                 .expect("the instance runs from the runtime dir")
         };
@@ -893,9 +891,7 @@ mod tests {
             .claim()
             .await
             .expect("the claim is taken");
-        let workspace = Workspace {
-            root: "/worktrees/a".into(),
-        };
+        let workspace = Workspace::at("/worktrees/a".as_ref());
         Instance::runs_from(&runtime, &workspace)
             .expect_err("`Instance::runs_from` should be rejected");
     }

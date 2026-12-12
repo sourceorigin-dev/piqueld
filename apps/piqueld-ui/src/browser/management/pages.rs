@@ -365,7 +365,6 @@ fn ConfigurationTabs() -> impl IntoView {
 /// environment's own settings, which rename and delete it, or a preview's
 /// deletion.
 #[component]
-#[expect(clippy::too_many_lines, reason = "flat view! markup")]
 pub(super) fn EnvironmentPage() -> impl IntoView {
     let context = editor();
     let signals = context.signals();

@@ -142,13 +142,6 @@ impl DatabaseCopy {
             .fetch_all(&mut self.0.0)
             .await
             .map_err(StoreError::database)?;
-        #[cfg_attr(
-            dylint_lib = "standard_lints",
-            expect(
-                string_literal_logic,
-                reason = "PRAGMA integrity_check's rows are SQLite's free text, a lone `ok` when it finds nothing"
-            )
-        )]
         problems.retain(|problem| problem != "ok");
         Ok(problems)
     }

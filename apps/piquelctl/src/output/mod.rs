@@ -134,13 +134,6 @@ impl Console {
     /// Real stdout/stderr console. Progress animates only when stderr is a
     /// terminal with a non-`dumb` `TERM`; JSON output bypasses ANSI stripping.
     pub(crate) fn new(cli: &Cli) -> Self {
-        #[cfg_attr(
-            dylint_lib = "standard_lints",
-            expect(
-                string_literal_logic,
-                reason = "`TERM` is free text; `dumb` names a terminal without cursor control"
-            )
-        )]
         let terminal =
             io::stderr().is_terminal() && std::env::var("TERM").is_ok_and(|term| term != "dumb");
         let stdout: Writer = if cli.json {
@@ -309,13 +302,6 @@ impl Console {
             Ok(answer)
         })
         .await?;
-        #[cfg_attr(
-            dylint_lib = "standard_lints",
-            expect(
-                string_literal_logic,
-                reason = "an answer typed at a prompt is free text; `y` or `yes`, in any case, confirms"
-            )
-        )]
         if matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
             Ok(())
         } else {

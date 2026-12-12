@@ -311,13 +311,6 @@ impl Console {
     }
 
     /// Whether the browser runs on macOS, where Option types characters.
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            string_literal_logic,
-            reason = "`navigator.platform` is free text, such as `MacIntel` on macOS"
-        )
-    )]
     fn mac() -> bool {
         window()
             .navigator()
@@ -428,7 +421,6 @@ impl Console {
 /// streaming but may leave the command running in the task. Its tab is hidden
 /// without `apps:exec` (see `super::EditorContext::tab_hidden`).
 #[component]
-#[expect(clippy::too_many_lines, reason = "flat view! markup")]
 pub(super) fn ExecTerminal() -> impl IntoView {
     let context = super::editor();
     let form = Form {
