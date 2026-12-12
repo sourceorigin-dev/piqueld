@@ -249,13 +249,23 @@ fn redirect_loops(hostname: &str, to: &str, exact: &BTreeSet<String>) -> bool {
             .is_ok_and(|to| hostname.matches(&to) && !exact.contains(to.as_str()))
 }
 
+/// Whether the manifest is being submitted or read back with its assigned ID.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum ValidationSource {
+    /// New input, including a template rendered for deployment.
+    Manifest,
+    /// Existing application or release. Older versions allowed public
+    /// Tailscale hostnames, which must stay readable for repair.
+    Snapshot,
+}
+
 impl ApplicationManifest {
     /// Canonicalizes route hostnames in place (lowercase, trailing dot removed),
     /// then checks hostname syntax, uniqueness, the target service, the port,
     /// and that redirects do not loop.
     /// Hostnames that reference variables are checked once rendered. Names
     /// are literal, so they are checked here and stay the same everywhere.
-    fn validate_routes(&mut self, errors: &mut Vec<ValidationError>) {
+    fn validate_routes(&mut self, source: ValidationSource, errors: &mut Vec<ValidationError>) {
         let mut hostnames = BTreeSet::new();
         let mut names = BTreeSet::new();
         for (index, route) in self.spec.routes.iter_mut().enumerate() {
@@ -278,15 +288,30 @@ impl ApplicationManifest {
                 route.hostname = Template::literal(hostname);
             }
             let path = format!("spec.routes[{index}]");
-            if hostname
-                .as_ref()
-                .is_some_and(|hostname| super::RouteHostname::parse(hostname).is_err())
-            {
-                errors.push(ValidationError::new(
+            match hostname.as_deref().map(super::RouteHostname::parse) {
+                Some(Err(_)) => errors.push(ValidationError::new(
                     ApiErrorCode::RouteHostnameInvalid,
                     format!("{path}.hostname"),
                     "an exact public ASCII DNS hostname, or `*.` followed by one, is required",
-                ));
+                )),
+                Some(Ok(parsed)) if parsed.domain().is_tailnet() => {
+                    if parsed.tailnet_service().is_none() {
+                        errors.push(ValidationError::new(
+                            ApiErrorCode::RouteHostnameInvalid,
+                            format!("{path}.hostname"),
+                            "a ts.net hostname names a Tailscale Service, so it is exactly `<service>.<tailnet>.ts.net`",
+                        ));
+                    } else if source == ValidationSource::Manifest
+                        && route.visibility == super::Visibility::Public
+                    {
+                        errors.push(ValidationError::new(
+                            ApiErrorCode::RouteVisibilityInvalid,
+                            format!("{path}.visibility"),
+                            "a ts.net hostname only resolves on its tailnet, so the route must be private",
+                        ));
+                    }
+                }
+                Some(Ok(_)) | None => {}
             }
             if let Some(hostname) = hostname.clone()
                 && !hostnames.insert(hostname)
@@ -379,7 +404,15 @@ impl ApplicationManifest {
     ///
     /// # Errors
     /// Returns all detected manifest validation errors.
-    pub fn validate_template(mut self) -> Result<ValidatedTemplate, ValidationErrors> {
+    pub fn validate_template(self) -> Result<ValidatedTemplate, ValidationErrors> {
+        self.validate_from(ValidationSource::Manifest)
+    }
+
+    /// Checks and normalizes a template according to where it came from.
+    pub(super) fn validate_from(
+        mut self,
+        source: ValidationSource,
+    ) -> Result<ValidatedTemplate, ValidationErrors> {
         let mut errors = Vec::new();
         self.validate_header(&mut errors);
         if let Some(manifest) = &self.spec.manifest {
@@ -404,7 +437,7 @@ impl ApplicationManifest {
         if !self.spec.within_budgets(&mut errors) {
             return Err(ValidationErrors::sorted(errors));
         }
-        self.validate_routes(&mut errors);
+        self.validate_routes(source, &mut errors);
         unique_names(
             self.spec.services.iter().map(|service| &service.name),
             "spec.services",

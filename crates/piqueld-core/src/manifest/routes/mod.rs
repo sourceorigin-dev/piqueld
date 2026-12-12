@@ -77,6 +77,59 @@ impl Hostname {
         let (_, parent) = self.as_str().split_once('.')?;
         Self::parse(parent).ok()
     }
+
+    /// Whether this is in `ts.net`, Tailscale's `MagicDNS` domain, whose
+    /// names only a tailnet resolves.
+    ///
+    /// ```text
+    /// "notes.tail1234.ts.net" -> true
+    /// "notes.example.com"     -> false
+    /// ```
+    #[must_use]
+    pub fn is_tailnet(&self) -> bool {
+        self.is_within(&Self::tailnet_domain())
+    }
+
+    /// `ts.net`, Tailscale's `MagicDNS` domain.
+    fn tailnet_domain() -> Self {
+        Self(TAILNET_DOMAIN.to_owned())
+    }
+}
+
+/// Tailscale's `MagicDNS` domain, which holds every tailnet's names.
+const TAILNET_DOMAIN: &str = "ts.net";
+
+/// A Tailscale Service, named by the route hostname
+/// `<service>.<tailnet>.ts.net`. `MagicDNS` resolves the hostname on that
+/// tailnet alone, and Tailscale issues its certificate, so the route needs no
+/// domain of its own. It displays as Tailscale spells it, `svc:<service>`.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct TailnetService {
+    /// The service's DNS label, such as `notes`.
+    name: String,
+    /// The tailnet's domain, such as `tail1234.ts.net`.
+    tailnet: Hostname,
+}
+
+impl TailnetService {
+    /// The service's DNS label, such as `notes`.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The tailnet's domain, such as `tail1234.ts.net`.
+    #[must_use]
+    pub const fn tailnet(&self) -> &Hostname {
+        &self.tailnet
+    }
+}
+
+/// `svc:notes`.
+impl fmt::Display for TailnetService {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "svc:{}", self.name)
+    }
 }
 
 validated_string!(
@@ -138,6 +191,28 @@ impl RouteHostname {
     #[must_use]
     pub fn is_within(&self, domain: &Hostname) -> bool {
         self.domain().is_within(domain)
+    }
+
+    /// The Tailscale Service this hostname names when it is exactly
+    /// `<service>.<tailnet>.ts.net`, `None` for any other hostname.
+    ///
+    /// ```text
+    /// "notes.tail1234.ts.net"   -> svc:notes in tail1234.ts.net
+    /// "a.notes.tail1234.ts.net" -> none
+    /// "*.tail1234.ts.net"       -> none
+    /// ```
+    #[must_use]
+    pub fn tailnet_service(&self) -> Option<TailnetService> {
+        if self.wildcard().is_some() {
+            return None;
+        }
+        let hostname = self.domain();
+        let tailnet = hostname.parent()?;
+        let (name, _) = hostname.as_str().split_once('.')?;
+        (tailnet.parent()? == Hostname::tailnet_domain()).then(|| TailnetService {
+            name: name.to_owned(),
+            tailnet,
+        })
     }
 
     /// Whether requests for `hostname` reach this route, unless an exact
