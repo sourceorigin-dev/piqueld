@@ -27,24 +27,6 @@ async fn noninteractive_commands_time_out_but_login_can_wait() {
     }
 }
 
-/// A missing Tailscale program says to install it rather than giving the OS
-/// error.
-#[tokio::test]
-async fn a_missing_program_says_to_install_tailscale() {
-    let mut command = Command::new("piqueld-missing-tailscale");
-    let error = Tailscaled::run_command(&mut command, Subcommand::Serve)
-        .await
-        .expect_err("the program is missing")
-        .chain();
-    assert_eq!(
-        error,
-        format!(
-            "piqueld-missing-tailscale is not on piqueld's PATH: {}",
-            piqueld_core::api::TailscaleProgram::INSTALL
-        )
-    );
-}
-
 /// The node's certificate expiry comes from the `LocalAPI`'s PEM, and a
 /// refused certificate explains how to enable them.
 #[tokio::test]

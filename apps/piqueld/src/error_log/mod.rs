@@ -293,7 +293,8 @@ impl Carrier for TailnetError {
     fn free_text(&self) -> FreeText<'_> {
         match self {
             Self::Command(command) => command.free_text(),
-            Self::LocalApi(_)
+            Self::MissingProgram(_)
+            | Self::LocalApi(_)
             | Self::NotRunning { .. }
             | Self::NoDnsName
             | Self::Certificate(_)

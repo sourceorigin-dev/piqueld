@@ -3172,7 +3172,8 @@ export interface paths {
          * @description The node starts in the background: poll `GET /api/v1/system/tailnet`
          *     for the URL that logs it in, then for its address. Connecting again
          *     retries a node that failed. Fails with 409 `integration_pinned` while
-         *     the configuration file sets `[tailscale]`.
+         *     the configuration file sets `[tailscale]`, or 409 `tailscale_missing`
+         *     if piqueld can't run `tailscaled` or `tailscale` from its `PATH`.
          */
         put: operations["connectTailnet"];
         post?: never;

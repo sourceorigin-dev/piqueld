@@ -5,7 +5,6 @@
 use super::{Node, NodeListener, ProgramPath, TailnetError, Whois};
 use parking_lot::Mutex;
 use piqueld_config::DaemonConfig;
-use piqueld_core::ErrorChain as _;
 use piqueld_core::api::{SettingSource, TailnetStatus, TailscaleProgram};
 use piqueld_core::names::TailnetHostname;
 use piqueld_core::tailnet::BackendState;
@@ -290,7 +289,7 @@ impl Supervisor {
                 TailnetStatus {
                     enabled: true,
                     state: BackendState::Failed,
-                    message: format!("The tailnet node failed: {}", error.chain()),
+                    message: format!("The tailnet node failed: {error}"),
                     ..TailnetStatus::default()
                 },
             );

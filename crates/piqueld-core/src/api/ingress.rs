@@ -152,10 +152,9 @@ string_enum! {
 }
 
 impl TailscaleProgram {
-    /// How to put a missing program on the daemon's `PATH`, to follow a
-    /// colon after what is missing.
-    pub const INSTALL: &str = "install Tailscale on the daemon's host, or on NixOS, update the \
-                               piqueld flake input and rebuild";
+    /// How to make Tailscale available to piqueld.
+    pub const INSTALL: &str = "Install Tailscale on the daemon's host and check the service's PATH. \
+                               On NixOS, update the piqueld flake input and rebuild.";
 }
 
 /// Login and certificate state of the daemon's own tailnet node.

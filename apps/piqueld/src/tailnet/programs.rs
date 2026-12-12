@@ -1,7 +1,13 @@
-//! Where piqueld finds the Tailscale programs a node it starts runs.
+//! The programs piqueld needs to start a dedicated tailnet node.
 
 use piqueld_core::api::TailscaleProgram;
-use std::{ffi::OsString, fs, os::unix::fs::PermissionsExt as _};
+use rustix::fs::{Access, AtFlags, CWD, accessat};
+use std::ffi::OsString;
+
+/// A program piqueld needs to connect the node.
+#[derive(Debug, thiserror::Error)]
+#[error("piqueld can't run {0} on its PATH. {install}", install = TailscaleProgram::INSTALL)]
+pub struct MissingProgram(pub TailscaleProgram);
 
 /// The directories searched for the Tailscale programs, as `PATH` lists them.
 #[derive(Clone, Debug)]
@@ -20,15 +26,13 @@ impl ProgramPath {
         Self(path)
     }
 
-    /// The first Tailscale program no directory holds as an executable file,
-    /// or `None` when every one is there.
+    /// The first program piqueld cannot execute, or `None` if it can run both.
     #[must_use]
     pub fn missing(&self) -> Option<TailscaleProgram> {
         TailscaleProgram::ALL.into_iter().find(|program| {
             !std::env::split_paths(&self.0).any(|dir| {
-                fs::metadata(dir.join(program.as_str())).is_ok_and(|metadata| {
-                    metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
-                })
+                let path = dir.join(program.as_str());
+                path.is_file() && accessat(CWD, path, Access::EXEC_OK, AtFlags::EACCESS).is_ok()
             })
         })
     }

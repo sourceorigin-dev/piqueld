@@ -487,10 +487,10 @@ impl From<piqueld_store::dns::DnsProviderError> for ApiError {
     }
 }
 
-impl From<crate::tailnet::ProgramError> for ApiError {
+impl From<crate::tailnet::MissingProgram> for ApiError {
     /// A Tailscale program the tailnet node needs is missing: 409
     /// `tailscale_missing`, naming it and how to install it.
-    fn from(error: crate::tailnet::ProgramError) -> Self {
+    fn from(error: crate::tailnet::MissingProgram) -> Self {
         Self::new(
             StatusCode::CONFLICT,
             ApiErrorCode::TailscaleMissing,

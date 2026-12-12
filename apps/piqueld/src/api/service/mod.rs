@@ -114,7 +114,7 @@ pub enum ApplicationError {
     /// A Tailscale program the tailnet node runs isn't on the daemon's
     /// `PATH`, so the node can't connect.
     #[error(transparent)]
-    TailscaleMissing(crate::tailnet::ProgramError),
+    TailscaleMissing(crate::tailnet::MissingProgram),
     /// The updater's request or run file, `path`, couldn't be written.
     #[error("couldn't ask the updater: write {}", path.display())]
     UpdateFile {

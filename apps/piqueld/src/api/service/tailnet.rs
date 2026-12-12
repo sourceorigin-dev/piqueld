@@ -1,7 +1,7 @@
 //! piqueld's tailnet node, connected and disconnected through the API: the
 //! name stored in the database, handed to the running supervisor.
 use super::{ApplicationError, ApplicationService, Author};
-use crate::tailnet::{ProgramError, TailnetControl};
+use crate::tailnet::{MissingProgram, TailnetControl};
 use piqueld_core::api::TailnetStatus;
 use piqueld_core::names::TailnetHostname;
 
@@ -29,9 +29,7 @@ impl ApplicationService {
         hostname: TailnetHostname,
     ) -> Result<TailnetStatus, ApplicationError> {
         if let Some(program) = self.connectable_tailnet()?.missing_program() {
-            return Err(ApplicationError::TailscaleMissing(
-                ProgramError::NotInstalled(program.to_string()),
-            ));
+            return Err(ApplicationError::TailscaleMissing(MissingProgram(program)));
         }
         self.store.put_tailnet_node(author, &hostname).await?;
         self.apply_tailnet_node().await;
