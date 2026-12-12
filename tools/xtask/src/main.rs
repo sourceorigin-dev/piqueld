@@ -83,8 +83,8 @@ enum Task {
     /// Check the engineering standard's rules, or run one of its commands.
     #[command(disable_help_flag = true)]
     Standard {
-        /// `--fix`, `report`, `rules`, `skills`, `msrv`, `docs`,
-        /// `lint-crates` or `--help`.
+        /// None checks the rules; or `--fix`, `report`, `rules`, `skills`,
+        /// `docs`, `msrv` or `lint-crates`; `--help` lists them.
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
@@ -154,8 +154,7 @@ async fn main() -> Result<ExitCode> {
 }
 
 /// The checkout `cargo xtask` runs in, which may be one of several
-/// worktrees: the standard's [`sourceorigin_standard::Workspace`], which it
-/// derefs to, with piqueld's tasks.
+/// worktrees: a [`sourceorigin_standard::Workspace`] with piqueld's tasks.
 struct Workspace(sourceorigin_standard::Workspace<'static>);
 
 impl Deref for Workspace {
@@ -167,8 +166,8 @@ impl Deref for Workspace {
 }
 
 impl Workspace {
-    /// The workspace at `root`, which a test leaks to give it a checkout of
-    /// its own.
+    /// The workspace at `root`, for a test's own checkout. Leaks a copy of
+    /// `root`.
     #[cfg(test)]
     fn at(root: &std::path::Path) -> Self {
         Self(sourceorigin_standard::Workspace::new(Box::leak(

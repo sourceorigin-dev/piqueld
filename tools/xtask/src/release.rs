@@ -93,7 +93,8 @@ const DISPATCH: &str = "workflow_dispatch";
 struct Release<'a> {
     /// The workspace to release.
     workspace: &'a Workspace,
-    /// The standard's steps: the clean-tree check, the tag and the milestone.
+    /// The standard's release steps, which tag the version and close its
+    /// milestone; in a dry run they only print their commands.
     steps: sourceorigin_standard::release::Release<'static>,
     /// The version to release.
     version: Version,
@@ -441,7 +442,8 @@ impl Release<'_> {
         Ok(())
     }
 
-    /// Runs git with `args` from the workspace root and returns its output.
+    /// Runs git with `args` from the workspace root and returns its standard
+    /// output without trailing whitespace, or fails with its standard error.
     fn git(&self, args: &[&str]) -> Result<String> {
         Ok(self.workspace.command("git").args(args).read()?)
     }
