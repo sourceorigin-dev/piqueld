@@ -60,6 +60,7 @@ test('dashboard navigation stays locked through a restart and returns after a fa
   await page.goBack();
   await expect(page).toHaveURL(/\/dashboard\/$/);
   await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();
   const applications = page.locator('nav a[href="/dashboard/applications"]');
   await applications.focus();

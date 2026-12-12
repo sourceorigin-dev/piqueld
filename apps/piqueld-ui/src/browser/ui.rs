@@ -725,7 +725,7 @@ pub(super) fn Modal(
                 if let Err(error) = dialog.show_modal() {
                     leptos::logging::error!("Could not open dialog: {error:?}");
                 }
-                if let Ok(Some(field)) = dialog.query_selector(
+                if !fullscreen && let Ok(Some(field)) = dialog.query_selector(
                     ".modal-body input:not([type=checkbox]), .modal-body select, .modal-body textarea",
                 ) {
                     focus(&field);
@@ -748,6 +748,12 @@ pub(super) fn Modal(
             class="modal"
             class:modal-wide={wide}
             class:modal-fullscreen={fullscreen}
+            closedby={move || busy.get().then_some("none")}
+            on:keydown={move |event| {
+                if busy.get_untracked() && event.key() == "Escape" {
+                    event.prevent_default();
+                }
+            }}
             node_ref={dialog}
             role={alert.map(|_| "alertdialog")}
             aria-labelledby={labelled_by}

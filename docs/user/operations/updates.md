@@ -120,6 +120,9 @@ piqueld, as the dialog and `piquelctl` say:
   time, including while piqueld restarts. You can't close it or use the
   rest of the dashboard during an update, rollback or restore. If the
   dashboard detects a run started elsewhere, it opens the dialog too.
+  If the updater hasn't started after two minutes, you can close the
+  dialog and check `journalctl -u piqueld-update` on the host. A database
+  restore keeps piqueld offline while it copies the backup.
 
   On success the dashboard reloads automatically. On failure the dialog
   shows what went wrong. Select **Back to updates** to review the available

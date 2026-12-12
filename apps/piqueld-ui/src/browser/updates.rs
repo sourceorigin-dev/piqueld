@@ -4,6 +4,7 @@
 use super::format::{now_ms, timestamp};
 use super::ui::{Icon, Modal, Tone, confirm, when};
 use super::{Alive, ClientErrorExt, DashboardSignals, access::can, dashboard_context};
+use futures_util::future::{Either, select};
 use gloo_timers::future::TimeoutFuture;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -88,6 +89,8 @@ pub(super) fn UpdateLink() -> impl IntoView {
 
 /// Time between reads of the status while an update or rollback runs.
 const RUN_POLL_MS: u32 = 1_000;
+/// How long a status read can hold up the next progress check.
+const STATUS_TIMEOUT_MS: u32 = 5_000;
 /// Pause after a run succeeds before reloading into the new dashboard bundle.
 const RELOAD_DELAY_MS: u32 = 900;
 /// How many steps the progress view shows.
@@ -153,8 +156,8 @@ enum Link {
 
 impl Progress {
     /// The progress after a read at `now`: `run` when piqueld answered with
-    /// it, `None` when it didn't answer. A run still downloading or restoring
-    /// hasn't restarted piqueld, so it answering then is not a reconnect.
+    /// it, `None` when it didn't answer. A read during download or restore
+    /// doesn't confirm the new daemon has started.
     fn read(mut self, now: i64, run: Option<UpdateRun>) -> Self {
         self.link = match (self.link, run.is_some()) {
             (Link::Up, true) => Link::Up,
@@ -185,7 +188,9 @@ impl Progress {
         };
         let (steps, index, detail) = run_progress(run, phase, self.link);
         Shown {
-            tone: if stalled {
+            tone: if stalled && phase == Some(UpdateRunPhase::Restoring) {
+                Tone::Warn
+            } else if stalled {
                 Tone::Bad
             } else if phase == Some(UpdateRunPhase::RollingBack) {
                 Tone::Warn
@@ -196,7 +201,9 @@ impl Progress {
             elapsed: format_elapsed(self.now.saturating_sub(run.started_at_ms)),
             steps,
             index,
-            detail: if stalled {
+            detail: if stalled && phase == Some(UpdateRunPhase::Restoring) {
+                "piqueld stays offline while restoring the backup. Check progress with journalctl -u piqueld-update on the host."
+            } else if stalled {
                 "piqueld hasn't answered for over two minutes. See journalctl -u piqueld-update on the host."
             } else {
                 detail
@@ -244,9 +251,21 @@ impl DashboardSignals {
             if !alive.get() {
                 return;
             }
-            let view = match Client::browser().update_status().await {
-                Ok(status) => {
+            let client = Client::browser();
+            let read = std::pin::pin!(client.update_status());
+            let timeout = TimeoutFuture::new(STATUS_TIMEOUT_MS);
+            let view = match select(read, timeout).await {
+                Either::Left((Ok(status), _)) => {
                     let view = match status.run.clone() {
+                        Some(run)
+                            if run.state == UpdateRunState::Requested
+                                && now_ms().saturating_sub(run.started_at_ms) >= STALLED_MS =>
+                        {
+                            UpdateView::Unavailable {
+                                title: "The updater hasn't started",
+                                detail: "The request has been waiting for over two minutes. Check journalctl -u piqueld-update on the host.",
+                            }
+                        }
                         Some(run) if run.in_progress() => {
                             progress = progress.read(now_ms(), Some(run));
                             UpdateView::Following(progress.clone())
@@ -260,24 +279,26 @@ impl DashboardSignals {
                     self.store_updates(Some(status));
                     view
                 }
-                Err(error) if error.is_not_found() => {
+                Either::Left((Err(error), _)) if error.is_not_found() => {
                     self.store_updates(None);
                     UpdateView::Unavailable {
                         title: "piqueld restarted on an older build",
                         detail: "This version cannot report update status. Reload the page to load its dashboard.",
                     }
                 }
-                Err(ClientError::Api { status, .. }) if status.as_u16() == 403 => {
+                Either::Left((Err(ClientError::Api { status, .. }), _))
+                    if status.as_u16() == 403 =>
+                {
                     self.store_updates(None);
                     UpdateView::Unavailable {
                         title: "Can't read update progress",
                         detail: "The update may still be running. Ask someone with system:read permission to check the result before you reload.",
                     }
                 }
-                Err(error) if error.unauthorized() => {
+                Either::Left((Err(error), _)) if error.unauthorized() => {
                     UpdateView::Reloading("piqueld is back; sign in again".to_owned())
                 }
-                Err(_) => {
+                Either::Left((Err(_), _)) | Either::Right(_) => {
                     progress = progress.read(now_ms(), None);
                     UpdateView::Following(progress.clone())
                 }
@@ -354,6 +375,12 @@ pub(super) fn UpdatesDialog() -> impl IntoView {
     });
     let busy = Signal::derive(move || signals.updating.get() || panel.pending.get().is_some());
     super::management::HistoryGuard::during_update(busy);
+    let expired = super::auth::expired();
+    Effect::new(move |_| {
+        if expired.get() && !signals.updating.get() {
+            signals.updates_open.set(false);
+        }
+    });
     view! {
         <Modal
             title="piqueld updates"
@@ -493,9 +520,8 @@ fn in_progress(shown: Memo<Option<Shown>>) -> AnyView {
 }
 
 /// Step labels, the active step's index and the detail for a run in
-/// progress. While piqueld doesn't answer, and once it answers again, the run
-/// is on its last step, reconnecting, unless it still reports downloading or
-/// restoring.
+/// progress. A restore stops the daemon before copying the backup, so
+/// losing the connection during that step doesn't mean it finished.
 fn run_progress(
     run: &UpdateRun,
     phase: Option<UpdateRunPhase>,
@@ -512,12 +538,12 @@ fn run_progress(
             2,
             "The new build didn't start — going back to the previous one…",
         ),
+        (_, Some(UpdateRunPhase::Restoring), _) => {
+            (0, "Restoring the pre-migration database backup…")
+        }
         (Link::Down { .. }, _, _) => (2, "Waiting for piqueld to restart…"),
         (Link::Up | Link::Back, Some(UpdateRunPhase::Downloading), _) => {
             (0, "Downloading and verifying the new build…")
-        }
-        (Link::Up | Link::Back, Some(UpdateRunPhase::Restoring), _) => {
-            (0, "Restoring the pre-migration database backup…")
         }
         (Link::Back, _, _) => (2, "piqueld is back; the updater is checking its health…"),
         (Link::Up, Some(UpdateRunPhase::Restarting), Some(UpdateAction::Rollback)) => {
@@ -1036,7 +1062,7 @@ fn last_run(run: UpdateRun) -> AnyView {
         .flatten()
         .map(|phase| format!(" ({})", phase.label()));
     view! {
-        <li class="status-row" data-tone={tone.attr()}>
+        <li class="status-row">
             <strong>"Last update"</strong>
             {tone.badge(label)}
             <span class="status-summary">
