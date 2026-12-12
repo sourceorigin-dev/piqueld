@@ -20,7 +20,9 @@ so you can give it its own tags and access rules.
 - A DNS provider for your domain, [Cloudflare](cloudflare.md) or
   [OVH](ovh.md). The certificate authority can't reach a private route, so
   piqueld gets its certificates through the provider; see
-  [DNS-01 certificates](wildcards.md#dns-01-certificates).
+  [DNS-01 certificates](wildcards.md#dns-01-certificates). Without a domain,
+  [use a Tailscale Service](#use-a-tailscale-service-instead-of-a-domain)
+  instead.
 - Run `piquelctl` on the host, or on any machine where it is signed in.
 - Browsers and programs recent enough for private routes' TLS; see
   [Clients that can connect](#clients-that-can-connect).
@@ -142,6 +144,88 @@ device off the tailnet, the connection fails. On your server's public address,
 plain HTTP for the hostname gets a 404, and HTTPS fails, since the gateway has
 no certificate for it there. If a public wildcard route covers the hostname,
 HTTPS connects with the wildcard's certificate and also gets a 404.
+
+## Use a Tailscale Service instead of a domain
+
+A private route can be served on your tailnet's own domain instead of yours,
+such as `notes.tail1234.ts.net`. The hostname names a
+[Tailscale Service](https://tailscale.com/kb/1552/tailscale-services),
+`svc:notes`, that the apps node hosts. Tailscale's MagicDNS answers for it,
+and Tailscale issues its certificate, so you need no domain, DNS provider or
+DNS records.
+
+Each Service needs an admin to define it in your tailnet. The apps node
+advertises it and serves it once Tailscale approves the node as its host.
+
+1. Set up private routes as in [Set it up](#set-it-up). You don't need a DNS
+   provider, and you can skip step 6. The apps node must have a
+   [tag](https://tailscale.com/kb/1068/tags): Tailscale only lets tagged
+   devices host Services.
+
+2. In the Tailscale admin console, check that your tailnet has
+   [MagicDNS and HTTPS certificates](https://tailscale.com/kb/1153/enabling-https)
+   enabled. Note your tailnet's domain, such as `tail1234.ts.net`:
+   `sudo piquelctl status` shows the apps node's name in it.
+
+3. On the **Services** page of the admin console, define a Service for the
+   route, such as `notes`, with the ports `tcp:443` and `tcp:80`.
+
+4. Let the apps node host it. Either approve the node under the Service's
+   **Service hosts** once it advertises the Service, after you deploy the
+   route, or approve every Service the node advertises in your tailnet
+   policy file, with the node's tag:
+
+   ```json
+   "autoApprovers": {
+     "services": {
+       "svc:notes": ["tag:piqueld-apps"]
+     }
+   }
+   ```
+
+   Your tailnet's access rules must also let your devices connect to the
+   Service.
+
+5. Add a private route on `<service>.<tailnet>.ts.net`, and deploy:
+
+   - Under **Routes** on the dashboard's **Networking** tab, set the
+     **Hostname** to `notes.tail1234.ts.net`, and leave **Visibility** at
+     **Private**.
+   - With `piquelctl`:
+
+     ```console
+     piquelctl app route add notes notes.tail1234.ts.net web 3000 --deploy
+     ```
+
+   - In the manifest:
+
+     ```toml
+     [[spec.routes]]
+     hostname = "notes.tail1234.ts.net"
+     service = "web"
+     port = 3000
+     ```
+
+The hostname must be exactly one label below your tailnet's domain, and the
+route must be private: piqueld rejects a public route or a wildcard in
+`ts.net`. Once the route is deployed, `piquelctl app route list` shows its
+DNS state as `tailscale`:
+
+```console
+$ piquelctl app route list notes
+HOSTNAME               NAME  ENVIRONMENT  VISIBILITY  STATE  DESTINATION  DNS        RECORDS
+notes.tail1234.ts.net  -     production   private     ready  web:3000     tailscale  MagicDNS -> svc:notes
+```
+
+`ready` means the apps node handed piqueld the Service's certificate, and the
+gateway serves the route with it. From a device on your tailnet, open
+`https://notes.tail1234.ts.net`.
+
+A Service serves one environment. To give each environment, or each
+[preview](../applications/previews.md), its own, render the hostname from a
+variable, such as `notes-${{ env.slug }}.tail1234.ts.net`, and define each
+Service it names. A Service nobody defined keeps its route failing until an
+admin defines and approves it.
 
 ## Make an environment's routes private
 
@@ -374,6 +458,18 @@ It prints the protocol and key exchange it negotiated, such as
   expired before its first login, or, without a tag, its node key
   [expired](https://tailscale.com/kb/1028/key-expiry). The daemon logs a login
   URL: open it, or set `auth_key_file` and restart.
+- **A route on a `ts.net` hostname is `failed` with `No Tailscale
+  certificate`.** The Service isn't defined in your tailnet, or the apps node
+  isn't approved to host it; see
+  [Use a Tailscale Service](#use-a-tailscale-service-instead-of-a-domain).
+  piqueld asks again every minute, then less often, up to every ten minutes.
+- **A route on a `ts.net` hostname is `failed` with `is not in the apps
+  node's tailnet`.** The hostname names another tailnet's domain. Use the one
+  `piquelctl status` shows for the apps node.
+- **Devices can't resolve or reach a Tailscale Service.** Linux devices
+  running Tailscale 1.93 or earlier only reach Services after
+  `sudo tailscale set --accept-routes`. Check that your access rules let the
+  device connect to the Service.
 - **A route is `failed` with `No DNS-01 certificate`.** The rest of the
   message says why. `no configured DNS provider zone contains …` means no
   provider covers the zone. Anything else is the latest issuance error; see

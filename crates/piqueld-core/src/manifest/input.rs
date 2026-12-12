@@ -1026,7 +1026,9 @@ string_enum! {
 pub struct Route {
     /// Hostname the route serves, such as `notes.example.com`, unique in the
     /// application. A wildcard such as `*.example.com` serves every name one
-    /// label below `example.com` that no exact route claims.
+    /// label below `example.com` that no exact route claims. A private route
+    /// can instead name a Tailscale Service, `<service>.<tailnet>.ts.net`,
+    /// and needs no domain.
     pub hostname: Template,
     /// Name that selects the route in every environment and preview, e.g.
     /// `piquelctl env url --route web`. It is unique in the application and

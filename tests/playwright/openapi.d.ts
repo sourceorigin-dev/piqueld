@@ -5009,7 +5009,7 @@ export interface components {
          * @description Who keeps a route's DNS records current.
          * @enum {string}
          */
-        DnsRecordState: "manual" | "managed" | "pending" | "dns_conflict";
+        DnsRecordState: "manual" | "managed" | "pending" | "dns_conflict" | "tailscale";
         /**
          * @description The records a route's hostname needs. piqueld creates them where its DNS
          *     provider manages records (see [`DnsRecordState`]); otherwise operators
@@ -5030,6 +5030,11 @@ export interface components {
             addresses: string[];
             /** @enum {string} */
             type: "tailnet_addresses";
+        } | {
+            /** @description The service, as Tailscale spells it: `svc:<service>`. */
+            service: string;
+            /** @enum {string} */
+            type: "tailnet_service";
         };
         /**
          * @description The DNS providers piqueld uses, from the configuration file or stored in
@@ -9033,7 +9038,9 @@ export interface components {
             /**
              * @description Hostname the route serves, such as `notes.example.com`, unique in the
              *     application. A wildcard such as `*.example.com` serves every name one
-             *     label below `example.com` that no exact route claims.
+             *     label below `example.com` that no exact route claims. A private route
+             *     can instead name a Tailscale Service, `<service>.<tailnet>.ts.net`,
+             *     and needs no domain.
              */
             hostname: components["schemas"]["Template"];
             /**

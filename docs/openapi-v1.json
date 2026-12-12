@@ -4131,7 +4131,8 @@
           "manual",
           "managed",
           "pending",
-          "dns_conflict"
+          "dns_conflict",
+          "tailscale"
         ],
         "type": "string"
       },
@@ -4199,6 +4200,26 @@
             },
             "required": [
               "addresses",
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Private routes on a Tailscale Service's `ts.net` hostname: none, since\n`MagicDNS` answers once the service is approved for the apps node.",
+            "properties": {
+              "service": {
+                "description": "The service, as Tailscale spells it: `svc:<service>`.",
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "tailnet_service"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "service",
               "type"
             ],
             "type": "object"
@@ -13374,7 +13395,7 @@
         "properties": {
           "hostname": {
             "$ref": "#/components/schemas/Template",
-            "description": "Hostname the route serves, such as `notes.example.com`, unique in the\napplication. A wildcard such as `*.example.com` serves every name one\nlabel below `example.com` that no exact route claims."
+            "description": "Hostname the route serves, such as `notes.example.com`, unique in the\napplication. A wildcard such as `*.example.com` serves every name one\nlabel below `example.com` that no exact route claims. A private route\ncan instead name a Tailscale Service, `<service>.<tailnet>.ts.net`,\nand needs no domain."
           },
           "name": {
             "description": "Name that selects the route in every environment and preview, e.g.\n`piquelctl env url --route web`. It is unique in the application and\ncan't reference variables.",

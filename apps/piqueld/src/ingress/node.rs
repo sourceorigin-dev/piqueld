@@ -3,7 +3,8 @@
 //! (`crate::tailnet`), it passes raw TLS through to Caddy.
 //!
 //! Its serve configuration forwards tailnet TCP 443 and 80 to the gateway's
-//! private listener behind a PROXY v2 header carrying the client's address:
+//! private listener behind a PROXY v2 header carrying the client's address,
+//! on its own addresses and on each Tailscale Service it advertises:
 //!
 //! ```text
 //! tailnet :443 -> <gateway>:8443 (HTTPS)    tailnet :80 -> <gateway>:8081 (HTTP -> HTTPS)
@@ -30,9 +31,12 @@ use piqueld_config::tailscale::LocalApi;
 use piqueld_config::{Credential, PrivateIngressConfig};
 use piqueld_core::Phase;
 use piqueld_core::api::PrivateIngressStatus;
+use piqueld_core::manifest::TailnetService;
 use piqueld_core::tailnet::BackendState;
+use piqueld_store::ingress::RoutingTable;
 use serde_json::{Value, json};
 use std::{
+    collections::BTreeSet,
     net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4},
     path::PathBuf,
 };
@@ -80,6 +84,11 @@ impl Node {
     pub(super) fn socket(directory: &std::path::Path) -> PathBuf {
         directory.join("tailscale/run/tailscaled.sock")
     }
+
+    /// This node's `LocalAPI` socket.
+    pub(super) fn socket_path(&self) -> &std::path::Path {
+        self.api.socket()
+    }
 }
 
 impl Ingress {
@@ -93,15 +102,45 @@ impl Ingress {
         self.directory.join("tailscale")
     }
 
-    /// Forwards tailnet TCP 443 and 80 to the private listener with PROXY v2.
+    /// `<data_dir>/ingress/tailscale/config/serve.json`.
+    fn serve_file(&self) -> PathBuf {
+        self.node_directory().join("config/serve.json")
+    }
+
+    /// Forwards tailnet TCP 443 and 80 to the private listener with PROXY v2,
+    /// on the node's own addresses and on each of `services`.
     ///
     /// ```text
-    /// {"TCP":{"443":{"TCPForward":"<gateway>:8443","ProxyProtocol":2},"80":{...:8081}}}
+    /// {"TCP":{"443":{"TCPForward":"<gateway>:8443","ProxyProtocol":2},"80":{...:8081}},
+    ///  "Services":{"svc:notes":{"TCP":{"443":{...},"80":{...}}}}}
     /// ```
-    pub(super) fn serve_configuration(&self) -> Value {
+    pub(super) fn serve_configuration(&self, services: &BTreeSet<TailnetService>) -> Value {
         let forward =
             |port: u16| json!({"TCPForward":format!("{}:{port}", self.name),"ProxyProtocol":2});
-        json!({"TCP":{"443":forward(PRIVATE_HTTPS_PORT),"80":forward(PRIVATE_HTTP_PORT)}})
+        let tcp = json!({"443":forward(PRIVATE_HTTPS_PORT),"80":forward(PRIVATE_HTTP_PORT)});
+        let mut configuration = json!({"TCP":tcp});
+        if !services.is_empty() {
+            configuration["Services"] = services
+                .iter()
+                .map(|service| (service.to_string(), json!({"TCP":tcp})))
+                .collect();
+        }
+        configuration
+    }
+
+    /// The Tailscale Services the private routes of `table` name in the apps
+    /// node's tailnet, once the node has reported its DNS name. A service in
+    /// another tailnet is never advertised; its route reports why.
+    pub(super) async fn tailnet_services(&self, table: &RoutingTable) -> BTreeSet<TailnetService> {
+        let Some(tailnet) = self.health.read().await.private.tailnet() else {
+            return BTreeSet::new();
+        };
+        table
+            .values()
+            .flatten()
+            .filter_map(|route| route.hostname.tailnet_service())
+            .filter(|service| service.tailnet() == &tailnet)
+            .collect()
     }
 
     /// Builds the hardened node container spec (see [`Self::managed_spec`]):
@@ -141,10 +180,10 @@ impl Ingress {
         spec
     }
 
-    /// Ensures a running node matching the current spec, or none while
-    /// private ingress is disabled. Runs after the gateway, whose edge network
-    /// the node joins.
-    pub(super) async fn ensure_node(&self) -> Result<()> {
+    /// Ensures a running node matching the current spec, serving `services`,
+    /// or none while private ingress is disabled. Runs after the gateway,
+    /// whose edge network the node joins.
+    pub(super) async fn ensure_node(&self, services: &BTreeSet<TailnetService>) -> Result<()> {
         let name = self.node_name();
         let Some(node) = &self.node else {
             return self.remove_stale_container(&name).await;
@@ -153,20 +192,60 @@ impl Ingress {
             &name,
             &self.node_spec(node),
             Phase::IngressStartTailnet,
-            self.prepare_node(node),
+            self.prepare_node(node, services),
         )
         .await
     }
 
-    /// Prepares the node's directories, serve configuration, auth key, and image.
-    async fn prepare_node(&self, node: &Node) -> Result<()> {
+    /// Makes the running `node` serve and advertise exactly `services`,
+    /// rewriting its serve configuration, which `containerboot` applies, and
+    /// its advertised Tailscale Services, in one journal action when either
+    /// differs.
+    pub(super) async fn configure_node(
+        &self,
+        node: &Node,
+        services: &BTreeSet<TailnetService>,
+    ) -> Result<()> {
+        let serve = serde_json::to_vec(&self.serve_configuration(services))?;
+        let served = tokio::fs::read(self.serve_file()).await.ok().as_ref() == Some(&serve);
+        let wanted: Vec<String> = services.iter().map(ToString::to_string).collect();
+        let advertised: BTreeSet<String> = (node.api.advertised_services().await)
+            .map_err(IngressError::AdvertiseServices)?
+            .into_iter()
+            .collect();
+        let advertising = advertised.iter().eq(&wanted);
+        if served && advertising {
+            return Ok(());
+        }
+        let journal = self
+            .journal(Phase::IngressConfigureRoutes, &self.node_name())
+            .await?;
+        let result = async {
+            journal.request().await?;
+            if !served {
+                PrivateFile::at(self.serve_file()).write(serve).await?;
+            }
+            if !advertising {
+                (node.api.advertise_services(&wanted).await)
+                    .map_err(IngressError::AdvertiseServices)?;
+            }
+            tracing::info!(services=?wanted, "configured the apps node's Tailscale Services");
+            Ok(())
+        }
+        .await;
+        journal.finish(result).await
+    }
+
+    /// Prepares the node's directories, serve configuration for `services`,
+    /// auth key, and image.
+    async fn prepare_node(&self, node: &Node, services: &BTreeSet<TailnetService>) -> Result<()> {
         let directory = self.node_directory();
         for name in ["", "state", "run", "config"] {
             piqueld_config::directories::prepare_data_dir(&directory.join(name)).await?;
         }
         let config = directory.join("config");
-        PrivateFile::at(config.join("serve.json"))
-            .write(serde_json::to_vec(&self.serve_configuration())?)
+        PrivateFile::at(self.serve_file())
+            .write(serde_json::to_vec(&self.serve_configuration(services))?)
             .await?;
         let key = PrivateFile::at(config.join("auth-key"));
         match &node.auth_key {
