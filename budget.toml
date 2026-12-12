@@ -2,18 +2,18 @@
 # every new one raises it, which the owner reviews. `just standard` fails
 # until a count equals its budget.
 [expect]
-piquelctl = 29
-piqueld = 71
-piqueld-build = 2
-piqueld-client = 18
-piqueld-config = 6
-piqueld-core = 35
-piqueld-docker = 25
-piqueld-generated = 3
+piquelctl = 22
+piqueld = 43
+piqueld-build = 1
+piqueld-client = 16
+piqueld-config = 3
+piqueld-core = 16
+piqueld-docker = 7
+piqueld-generated = 0
 piqueld-probe = 2
-piqueld-store = 20
-piqueld-ui = 47
-xtask = 6
+piqueld-store = 5
+piqueld-ui = 21
+xtask = 3
 
 [wall-clock]
 piquelctl = 2

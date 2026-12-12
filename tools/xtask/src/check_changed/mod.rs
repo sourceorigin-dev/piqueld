@@ -9,7 +9,7 @@
 
 /// Declares a fieldless enum whose variants each map to a name, `Variant =>
 /// "name"`, with `ALL`, every variant in declaration order, `name`, and
-/// `Display` and `FromStr` through the names. It mirrors the plain form of
+/// `Display` through the names. It mirrors the plain form of
 /// `piqueld-core`'s crate-private `string_enum!`.
 macro_rules! named_enum {
     (
@@ -40,17 +40,6 @@ macro_rules! named_enum {
                 f.write_str(self.name())
             }
         }
-
-        impl std::str::FromStr for $enum {
-            type Err = ();
-
-            fn from_str(name: &str) -> Result<Self, ()> {
-                match name {
-                    $($name => Ok(Self::$variant),)+
-                    _ => Err(()),
-                }
-            }
-        }
     };
 }
 
@@ -65,6 +54,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
+use sourceorigin_standard::CommandExt as _;
 
 use crate::Workspace;
 use crate::metadata::Metadata;
@@ -131,18 +121,21 @@ impl Workspace {
     /// committed, staged, unstaged, and untracked but not ignored. A renamed
     /// file counts under both paths, as paths-filter counts it.
     fn changed_paths(&self, base: &str) -> Result<(String, BTreeSet<String>)> {
-        let merge_base =
-            Self::git(&self.root, &["merge-base", base, "HEAD"]).with_context(|| {
+        let merge_base = self
+            .command("git")
+            .args(["merge-base", base, "HEAD"])
+            .read()
+            .with_context(|| {
                 format!("find the merge base of HEAD and {base}: fetch it, or name another branch")
             })?;
-        let diff = Self::git(
-            &self.root,
-            &["diff", "--name-only", "--no-renames", "-z", &merge_base],
-        )?;
-        let untracked = Self::git(
-            &self.root,
-            &["ls-files", "--others", "--exclude-standard", "-z"],
-        )?;
+        let diff = self
+            .command("git")
+            .args(["diff", "--name-only", "--no-renames", "-z", &merge_base])
+            .read()?;
+        let untracked = self
+            .command("git")
+            .args(["ls-files", "--others", "--exclude-standard", "-z"])
+            .read()?;
         let paths = diff
             .split('\0')
             .chain(untracked.split('\0'))

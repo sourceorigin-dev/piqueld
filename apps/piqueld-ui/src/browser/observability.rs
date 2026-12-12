@@ -210,7 +210,6 @@ pub(super) fn ErrorsPage() -> impl IntoView {
 /// Changing any filter or the operation resets to the newest page.
 /// Auto-refreshes via `Refresh`.
 #[component]
-#[expect(clippy::too_many_lines, reason = "flat view! markup")]
 pub(super) fn EventHistory(
     /// Only show events of this application, with all its environments.
     #[prop(optional, into)]
@@ -441,13 +440,6 @@ fn shortened(id: &str) -> String {
 /// and recoveries stand out; the rest is neutral.
 pub(super) fn kind_badge(event: &Event) -> AnyView {
     let kind = event.kind.as_str();
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            string_literal_logic,
-            reason = "history keeps the kinds of older daemons, which this build doesn't name: a kind's words tone it"
-        )
-    )]
     let tone = if event.error_code.is_some()
         || kind.contains("fail")
         || kind.contains("rejected")
@@ -1047,7 +1039,6 @@ pub(super) fn AnalyticsPage() -> impl IntoView {
 }
 
 /// Metric tiles and tables of deployment analytics.
-#[expect(clippy::too_many_lines, reason = "flat view! markup")]
 fn analytics(a: DeploymentAnalytics) -> AnyView {
     view! {
         <div class="stack">

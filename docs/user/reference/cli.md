@@ -1231,7 +1231,7 @@ invisible Unicode format characters, such as bidirectional overrides, direction
 marks, zero-width characters and line separators, which could reorder or hide
 text. Logs preserve newlines, tabs and the zero-width joiners emoji need, but
 escape the rest. `app exec` and `preview exec` output stays raw. Build logs
-additionally use the shared ANSI/control cleanup before human rendering. JSON
+also use the shared ANSI/control cleanup before human rendering. JSON
 retains original values.
 Result, information, warning, and prompt write failures fail the command;
 progress and final error reporting are best effort.

@@ -331,13 +331,6 @@ fn complete_http_contract(document: &mut Value) {
             .and_then(Value::as_object_mut)
         {
             let untrusted = "TCP authority or browser origin is not trusted";
-            #[cfg_attr(
-                dylint_lib = "standard_lints",
-                expect(
-                    string_literal_logic,
-                    reason = "a response's description is free text; the generic one gives way to a specific one"
-                )
-            )]
             let own = responses
                 .get("403")
                 .and_then(|response| response.get("description"))

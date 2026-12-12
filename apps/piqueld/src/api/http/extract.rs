@@ -225,9 +225,12 @@ pub(super) struct ApiPath<T>(pub(super) T);
 impl<S: Send + Sync, T: PathParam> FromRequestParts<S> for ApiPath<T> {
     type Rejection = ApiError;
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the rejection quotes the request's own values, which stay out of logs and responses"
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            map_err_ignore,
+            reason = "the rejection quotes the request's own values, which stay out of logs and responses"
+        )
     )]
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, ApiError> {
         let Path(raw) = Path::<T::Raw>::from_request_parts(parts, state)
@@ -319,9 +322,12 @@ pub(super) struct ApiQuery<T>(pub(super) T);
 impl<S: Send + Sync, T: QueryParams> FromRequestParts<S> for ApiQuery<T> {
     type Rejection = ApiError;
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the rejection quotes the request's own values, which stay out of logs and responses"
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            map_err_ignore,
+            reason = "the rejection quotes the request's own values, which stay out of logs and responses"
+        )
     )]
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, ApiError> {
         Query::<T>::from_request_parts(parts, state)

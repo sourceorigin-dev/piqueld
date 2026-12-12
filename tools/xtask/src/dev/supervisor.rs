@@ -330,7 +330,7 @@ impl Instance {
         };
         let log = fs::File::create(self.file("output.log"))?;
         let mut job = Job::spawn(
-            Command::from(self.workspace.cargo())
+            Command::from(self.workspace.command("cargo"))
                 .args(["build", "--package", "piqueld", "--bin", "piqueld"])
                 .args(["--features", "embedded-ui", "--color", color])
                 .stderr(Stdio::piped()),
@@ -343,8 +343,7 @@ impl Instance {
     /// are appended to output.log.
     fn daemon(&self) -> Result<Job> {
         let root = self.workspace.root();
-        let target = std::env::var_os("CARGO_TARGET_DIR")
-            .map_or_else(|| root.join("target"), |dir| root.join(dir));
+        let target = self.workspace.target_dir()?;
         let log = fs::OpenOptions::new()
             .create(true)
             .append(true)

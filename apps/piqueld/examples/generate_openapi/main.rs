@@ -74,13 +74,6 @@ impl Generator {
             .get("paths")
             .and_then(Value::as_object)
             .context("OpenAPI document has no paths object")?;
-        #[cfg_attr(
-            dylint_lib = "standard_lints",
-            expect(
-                string_literal_logic,
-                reason = "an OpenAPI path is free text; the API's are under `/api/`"
-            )
-        )]
         for path in paths.keys() {
             ensure!(
                 path.starts_with("/api/"),

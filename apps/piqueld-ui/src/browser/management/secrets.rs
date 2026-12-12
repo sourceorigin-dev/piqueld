@@ -245,7 +245,6 @@ impl AccessForm {
 /// that environment may mount or mounts, and new ones default to it alone;
 /// `changed` runs after every write. Writing needs `secrets:write`.
 #[component]
-#[expect(clippy::too_many_lines, reason = "flat view! markup")]
 pub(super) fn StoredSecrets(
     /// Names of the secrets the shown environment's manifest mounts.
     #[prop(optional, into)]
@@ -658,7 +657,6 @@ impl GeneratedAction {
 /// read back), which holders of `secrets:write` can regenerate for the next
 /// deployment, or delete so a later deployment generates new ones.
 #[component]
-#[expect(clippy::too_many_lines, reason = "flat view! markup")]
 pub(super) fn EnvironmentSecrets() -> impl IntoView {
     let context = editor();
     let generated = RwSignal::new(Vec::<SecretMetadata>::new());

@@ -159,10 +159,6 @@ impl Scenario {
         (unavailable, app)
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "One scenario walks the whole withdrawal sequence; rustfmt puts each `expect` on its own line."
-    )]
     pub(super) async fn unavailable_network_does_not_block_withdrawals(&self) {
         let (unavailable, app) = self.unavailable_application().await;
         self.store

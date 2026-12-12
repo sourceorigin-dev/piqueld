@@ -53,13 +53,6 @@ impl ServiceRuntimePolicy {
 
     /// Rejects security-sensitive drift outside the supported single-node policy.
     /// Placement must be exactly the constraint pinning tasks to `node_id`.
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            string_literal_logic,
-            reason = "Swarm reports a file's owner as the ID text piqueld wrote, `0`"
-        )
-    )]
     fn no_security_settings(
         task: &TaskSpec,
         container: &TaskSpecContainerSpec,
@@ -134,13 +127,6 @@ impl ServiceRuntimePolicy {
     /// an in-memory mount, all capabilities dropped or none, and no new
     /// privileges as the only privilege setting.
     fn security(container: &TaskSpecContainerSpec) -> bool {
-        #[cfg_attr(
-            dylint_lib = "standard_lints",
-            expect(
-                string_literal_logic,
-                reason = "a mount's target is a free-form path; piqueld mounts `/tmp` at a known one"
-            )
-        )]
         let tmpfs = container.mounts.iter().flatten().any(|mount| {
             mount.typ == Some(MountType::TMPFS)
                 && mount.target.as_deref() == Some(ServiceSecurity::TMPFS_TARGET)
@@ -222,13 +208,6 @@ impl ServiceRuntimePolicy {
     /// options, except one writable bind mount at the telemetry target and
     /// one read-only root's in-memory `/tmp`, with a target Swarm passes on
     /// as written.
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            string_literal_logic,
-            reason = "a mount's target is a free-form path; piqueld mounts telemetry and `/tmp` at known ones"
-        )
-    )]
     fn mounts(container: &TaskSpecContainerSpec) -> bool {
         container.mounts.as_ref().is_none_or(|mounts| {
             let telemetry = |mount: &&bollard::models::Mount| {

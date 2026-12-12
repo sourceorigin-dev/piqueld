@@ -148,13 +148,6 @@ fn display(setting: &Setting, value: &Value) -> String {
         Value::Bool(true) => "On".into(),
         Value::Bool(false) => "Off".into(),
         Value::String(choice) => choice.clone(),
-        #[cfg_attr(
-            dylint_lib = "standard_lints",
-            expect(
-                string_literal_logic,
-                reason = "a setting's key is free text; `_bytes` names a size"
-            )
-        )]
         Value::Number(number) => match number.as_u64() {
             Some(bytes) if setting.key.ends_with("_bytes") => {
                 format!("{bytes} ({})", Bytes(bytes))
@@ -611,13 +604,6 @@ impl Field {
             SettingKind::Boolean => self.switch().into_any(),
             SettingKind::Choice { values } => self.choice(values).into_any(),
             SettingKind::Integer { nullable, .. } => {
-                #[cfg_attr(
-                    dylint_lib = "standard_lints",
-                    expect(
-                        string_literal_logic,
-                        reason = "a setting's key is free text; `_bytes` names a size"
-                    )
-                )]
                 let size = key.ends_with("_bytes");
                 self.number(nullable, size).into_any()
             }

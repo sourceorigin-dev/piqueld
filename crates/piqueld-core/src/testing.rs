@@ -2,7 +2,7 @@
 
 /// Log events captured as text, without times, levels or targets.
 #[derive(Clone, Default)]
-pub struct Logs(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+pub struct Logs(std::sync::Arc<parking_lot::Mutex<Vec<u8>>>);
 
 impl Logs {
     /// Captures this thread's log events until the returned guard drops.
@@ -21,23 +21,15 @@ impl Logs {
     }
 
     /// Every event captured so far, one per line.
+    #[must_use]
     pub fn text(&self) -> String {
-        String::from_utf8_lossy(
-            &self
-                .0
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        )
-        .into_owned()
+        String::from_utf8_lossy(&self.0.lock()).into_owned()
     }
 }
 
 impl std::io::Write for Logs {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .extend_from_slice(bytes);
+        self.0.lock().extend_from_slice(bytes);
         Ok(bytes.len())
     }
 

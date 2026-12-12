@@ -162,9 +162,12 @@ impl BollardDocker {
                     }
                     LogOutput::StdIn { .. } => continue,
                 };
-                #[expect(
-                    clippy::map_err_ignore,
-                    reason = "the only failure is that the receiver is gone"
+                #[cfg_attr(
+                    dylint_lib = "standard_lints",
+                    expect(
+                        map_err_ignore,
+                        reason = "the only failure is that the receiver is gone"
+                    )
                 )]
                 sink.send(frame)
                     .await

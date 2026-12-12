@@ -23,7 +23,7 @@ const SERVICE_UPDATE_RETRY_DELAY: Duration = Duration::from_millis(250);
 const SERVICE_REQUEST_TIMEOUT: Duration = DockerTimeout::Request.duration();
 
 /// Bollard's per-request timeout, in seconds. Bollard only bounds a request up
-/// to the response headers, which is why adapter calls additionally run under
+/// to the response headers, which is why adapter calls also run under
 /// the module-level deadline wrapper.
 const BOLLARD_HEADER_TIMEOUT_SECS: u64 = 120;
 

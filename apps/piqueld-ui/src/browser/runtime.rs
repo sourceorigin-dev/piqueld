@@ -189,7 +189,6 @@ fn detail_view(
 
 /// The environment's lifecycle state, latest deployment, release, and
 /// identity, with a button that reloads only this application's detail.
-#[expect(clippy::too_many_lines, reason = "flat view! markup")]
 fn runtime_status_card(
     detail: &EnvironmentDetailView,
     signals: DashboardSignals,

@@ -145,10 +145,6 @@ impl Snapshots {
     /// Returns [`SnapshotError`] for an oversized, malformed, or unverifiable bundle,
     /// an unavailable base, a tree too large to check out, a timeout, or a storage
     /// failure.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "`Elapsed` carries nothing the timeout variant does not already say"
-    )]
     pub(crate) async fn receive<E: std::error::Error + Send + Sync + 'static>(
         &self,
         body: impl Stream<Item = Result<Bytes, E>>,
@@ -215,10 +211,6 @@ impl Snapshots {
     }
 
     /// Streams `body` to `path`, refusing more than `limit` bytes.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "`Elapsed` carries nothing the timeout variant does not already say"
-    )]
     async fn store<E: std::error::Error + Send + Sync + 'static>(
         body: impl Stream<Item = Result<Bytes, E>>,
         path: &Path,
@@ -306,8 +298,7 @@ impl Snapshots {
             .map_err(StoreError::PathSource)?;
         while let Some(entry) = entries.next_entry().await.map_err(StoreError::PathSource)? {
             let name = entry.file_name();
-            let Some(SnapshotDir(commit)) = name.to_str().and_then(|name| name.try_into().ok())
-            else {
+            let Some(commit) = name.to_str().and_then(|name| name.strip_suffix(".git")) else {
                 continue;
             };
             if valid_git_commit(commit) && !needed.contains(commit) {
@@ -624,17 +615,6 @@ impl BundleHeader {
                 })
                 && !rest.contains("..")
         })
-    }
-}
-
-/// A snapshot directory's name, `<commit>.git`, reduced to the commit.
-struct SnapshotDir<'a>(&'a str);
-
-impl<'a> TryFrom<&'a str> for SnapshotDir<'a> {
-    type Error = ();
-
-    fn try_from(name: &'a str) -> Result<Self, ()> {
-        name.strip_suffix(".git").map(Self).ok_or(())
     }
 }
 

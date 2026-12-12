@@ -67,13 +67,6 @@ impl Artifacts {
         let args = std::env::args().skip(1).collect::<Vec<_>>();
         let check = match args.as_slice() {
             [] => false,
-            #[cfg_attr(
-                dylint_lib = "standard_lints",
-                expect(
-                    string_literal_logic,
-                    reason = "a command-line argument is free text, and `--check` is the generator's only flag"
-                )
-            )]
             [flag] if flag == "--check" => true,
             _ => return Err(ArtifactError::Usage(args)),
         };
@@ -284,13 +277,6 @@ impl Block {
         let mut joined = String::new();
         for line in lines.iter().map(|line| line.trim()) {
             if !joined.is_empty() && !joined.ends_with('\n') {
-                #[cfg_attr(
-                    dylint_lib = "standard_lints",
-                    expect(
-                        string_literal_logic,
-                        reason = "a line of doc-comment prose is free text; a Markdown list item starts a line"
-                    )
-                )]
                 joined.push(if line.is_empty() || line.starts_with("- ") {
                     '\n'
                 } else {

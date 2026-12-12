@@ -15,9 +15,8 @@ use bollard::query_parameters::{
     LogsOptionsBuilder, RemoveContainerOptionsBuilder, StartContainerOptions, WaitContainerOptions,
 };
 use futures_util::{StreamExt, TryStreamExt};
+use sourceorigin_standard::{CommandError, CommandExt as _};
 use tokio::net::TcpStream;
-
-use crate::process::checked_stdout;
 
 /// The pinned Docker-in-Docker image; `PIQUELD_DIND_IMAGE` overrides it.
 /// Pulled from [`REGISTRY_MIRROR`] alone; the digest still verifies it.
@@ -66,10 +65,10 @@ impl Engine {
             Ok(host) => host,
             Err(_) => Self::context_endpoint()?,
         };
-        let socket = endpoint.parse::<UnixSocket>().map_err(|()| {
-            anyhow::anyhow!("xtask needs a local Unix-socket Docker endpoint, found {endpoint}")
+        let path = endpoint.strip_prefix("unix://").with_context(|| {
+            format!("xtask needs a local Unix-socket Docker endpoint, found {endpoint}")
         })?;
-        let docker = Docker::connect_with_unix(&socket.0, 120, bollard::API_DEFAULT_VERSION)?
+        let docker = Docker::connect_with_unix(path, 120, bollard::API_DEFAULT_VERSION)?
             .negotiate_version()
             .await
             .with_context(|| format!("no running Docker engine at {endpoint}"))?;
@@ -78,21 +77,21 @@ impl Engine {
 
     /// The endpoint of the Docker CLI's current context; the default socket when there is no CLI.
     fn context_endpoint() -> Result<String> {
-        let output = std::process::Command::new("docker")
+        let endpoint = std::process::Command::new("docker")
             .args([
                 "context",
                 "inspect",
                 "--format",
                 "{{.Endpoints.docker.Host}}",
             ])
-            .output();
-        match output {
-            Ok(output) => checked_stdout("docker context inspect", output)
-                .context("could not resolve the Docker context"),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            .read();
+        match endpoint {
+            Err(CommandError::Start { source, .. })
+                if source.kind() == std::io::ErrorKind::NotFound =>
+            {
                 Ok("unix:///var/run/docker.sock".to_owned())
             }
-            Err(error) => Err(error).context("run the Docker CLI"),
+            endpoint => endpoint.context("could not resolve the Docker context"),
         }
     }
 
@@ -321,43 +320,4 @@ enum Readiness {
     Ready,
     /// The container exited first.
     Exited,
-}
-
-/// A `unix://` Docker endpoint, reduced to its socket path.
-struct UnixSocket(String);
-
-impl std::str::FromStr for UnixSocket {
-    type Err = ();
-
-    fn from_str(endpoint: &str) -> Result<Self, ()> {
-        endpoint
-            .strip_prefix("unix://")
-            .map(|path| Self(path.to_owned()))
-            .ok_or(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::UnixSocket;
-
-    #[test]
-    fn only_unix_endpoints_name_a_socket() {
-        let cases = [
-            ("unix:///var/run/docker.sock", Some("/var/run/docker.sock")),
-            ("unix:///tmp/a b/docker.sock", Some("/tmp/a b/docker.sock")),
-            ("tcp://127.0.0.1:2375", None),
-            ("npipe:////./pipe/docker_engine", None),
-            ("UNIX:///var/run/docker.sock", None),
-            ("/var/run/docker.sock", None),
-            ("", None),
-        ];
-        for (endpoint, socket) in cases {
-            assert_eq!(
-                endpoint.parse::<UnixSocket>().ok().map(|socket| socket.0),
-                socket.map(str::to_owned),
-                "{endpoint:?}"
-            );
-        }
-    }
 }

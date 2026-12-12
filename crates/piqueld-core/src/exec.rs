@@ -201,9 +201,12 @@ impl ExecFrame for ExecOutput {
         }
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the error type is a fixed marker whose message already says what was rejected"
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            map_err_ignore,
+            reason = "the error type is a fixed marker whose message already says what was rejected"
+        )
     )]
     fn decode(message: &[u8]) -> Result<Self, ExecFrameError> {
         let (&tag, payload) = message.split_first().ok_or(ExecFrameError::Malformed)?;

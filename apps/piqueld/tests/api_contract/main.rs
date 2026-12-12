@@ -101,9 +101,9 @@ struct FakeRuntime {
     instance: InstanceId,
     unavailable: AtomicBool,
     /// Containers it runs, added by [`Self::start_container`].
-    containers: std::sync::Mutex<Vec<piqueld_docker::ManagedContainer>>,
+    containers: parking_lot::Mutex<Vec<piqueld_docker::ManagedContainer>>,
     /// Where each watcher of container starts hears of one.
-    starts: std::sync::Mutex<Vec<tokio::sync::mpsc::UnboundedSender<String>>>,
+    starts: parking_lot::Mutex<Vec<tokio::sync::mpsc::UnboundedSender<String>>>,
 }
 
 impl FakeRuntime {
@@ -114,8 +114,8 @@ impl FakeRuntime {
             exec_gate: Gate::default(),
             instance: store.instance_id().clone(),
             unavailable: AtomicBool::new(false),
-            containers: std::sync::Mutex::default(),
-            starts: std::sync::Mutex::default(),
+            containers: parking_lot::Mutex::default(),
+            starts: parking_lot::Mutex::default(),
         }
     }
 
@@ -124,7 +124,6 @@ impl FakeRuntime {
     fn start_container(&self, id: &str, environment: &str, service: &str) {
         self.containers
             .lock()
-            .expect("the containers lock isn't poisoned")
             .push(piqueld_docker::ManagedContainer {
                 id: id.into(),
                 name: id.into(),
@@ -139,7 +138,6 @@ impl FakeRuntime {
             });
         self.starts
             .lock()
-            .expect("the start watchers lock isn't poisoned")
             .retain(|watcher| watcher.send(id.into()).is_ok());
     }
 
@@ -351,11 +349,7 @@ impl RuntimeBoundary for FakeRuntime {
         Ok(ObservedApplication::default())
     }
     async fn containers(&self) -> Result<Vec<piqueld_docker::ManagedContainer>, BoundaryError> {
-        Ok(self
-            .containers
-            .lock()
-            .expect("the containers lock isn't poisoned")
-            .clone())
+        Ok(self.containers.lock().clone())
     }
     async fn container_usage(
         &self,
@@ -382,10 +376,7 @@ impl RuntimeBoundary for FakeRuntime {
     }
     fn container_starts(&self, _: i64) -> piqueld_docker::ContainerStarts {
         let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
-        self.starts
-            .lock()
-            .expect("the start watchers lock isn't poisoned")
-            .push(sender);
+        self.starts.lock().push(sender);
         futures_util::stream::unfold(receiver, async |mut receiver| {
             Some((Ok(Some(receiver.recv().await?)), receiver))
         })

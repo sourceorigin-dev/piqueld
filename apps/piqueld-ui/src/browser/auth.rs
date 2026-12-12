@@ -620,9 +620,12 @@ fn ConfirmPasskey(
 /// in. The host operator, which has no passkey, signs in with a new link in
 /// another tab and then continues here, keeping unsaved edits.
 #[component]
-#[expect(
-    clippy::map_err_ignore,
-    reason = "any failure to read the session means the page is still signed out"
+#[cfg_attr(
+    dylint_lib = "standard_lints",
+    expect(
+        map_err_ignore,
+        reason = "any failure to read the session means the page is still signed out"
+    )
 )]
 fn SessionExpired(
     /// The auth state whose session ended.
@@ -1582,7 +1585,6 @@ const ACCOUNT_TABS: [Tab; 2] = [Tab::Profile, Tab::Access];
 /// the refetch after an action remounts only the cards whose data changed,
 /// keeping an edit open in another.
 #[component]
-#[expect(clippy::too_many_lines, reason = "flat view! markup")]
 pub(super) fn AccountPage() -> impl IntoView {
     let params = use_params_map();
     let id = Memo::new(move |_| params.with(|params| params.get("id").unwrap_or_default()));

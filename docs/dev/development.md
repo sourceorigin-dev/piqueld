@@ -181,7 +181,7 @@ The terminal keeps the daemon's usual human-readable output.
 
 ## Implementation
 
-`just dev`, `just docker-test`, `just test-playwright`, and `just boundary` run
+`just dev`, `just docker-test`, and `just test-playwright` run
 Rust tasks from `tools/xtask`: `cargo xtask --help` lists them. They talk to
 Docker through its API, so they need no Docker CLI beyond resolving the current
 context.

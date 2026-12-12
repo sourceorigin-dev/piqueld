@@ -4,6 +4,7 @@
 //! and reading the repositories it is installed on with installation tokens.
 
 use base64::Engine as _;
+use piqueld_core::ErrorChain as _;
 use piqueld_core::github::{GITHUB_URL, GithubAppCode, GithubAppForm, GithubAppStart, GithubLogin};
 use piqueld_store::{GithubAppKey, NewGithubApp, Store};
 use serde::Deserialize;
@@ -231,7 +232,7 @@ impl Github {
             Ok(None) => return GitAccess::default(),
             Err(error) => {
                 tracing::warn!(
-                    %error,
+                    error = %error.chain_line(),
                     repository = %repository.key(),
                     "failed to read GitHub App private key; reading anonymously"
                 );
@@ -253,7 +254,7 @@ impl Github {
                 Ok(token) => token,
                 Err(error) => {
                     tracing::warn!(
-                        %error,
+                        error = %error.chain_line(),
                         repository = %name,
                         "failed to get GitHub App installation token; reading anonymously"
                     );

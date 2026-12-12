@@ -508,7 +508,6 @@ async fn generations(store: &Store, table: &str, name: &str) -> Vec<i64> {
 }
 
 #[tokio::test]
-#[expect(clippy::too_many_lines, reason = "one scenario reads top to bottom")]
 async fn versions_go_once_no_deployment_pins_them_and_they_are_not_current() {
     let (_temp, store, production, _) = fixture().await;
     let (application, access) = (template().id().clone(), only([&production]));

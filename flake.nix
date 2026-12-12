@@ -299,8 +299,10 @@
         system:
         let
           pkgs = pkgsFor system;
-          # `just docs`: builds the documentation book and checks its links.
+          # `just docs`: builds the xtask, which builds the documentation
+          # book and checks its links.
           docsTools = with pkgs; [
+            (toolchainFor pkgs)
             git
             just
             mdbook
@@ -309,13 +311,12 @@
         in
         {
           # Only the documentation tools, for the `docs` CI job.
-          docs = pkgs.mkShellNoCC { packages = docsTools; };
+          docs = pkgs.mkShell { packages = docsTools; };
           default = pkgs.mkShell {
             packages =
               with pkgs;
               docsTools
               ++ [
-                (toolchainFor pkgs)
                 # `just coverage`, with the toolchain's llvm-tools.
                 cargo-llvm-cov
                 cargo-nextest

@@ -33,7 +33,6 @@ async fn audit_pruning_keeps_records_after_a_retained_one() {
 /// The audit chain detects edited, renumbered, inserted, and removed records,
 /// and pruning keeps it verifiable without ever erasing a broken part.
 #[tokio::test]
-#[expect(clippy::too_many_lines, reason = "one scenario reads top to bottom")]
 async fn the_audit_chain_detects_alteration_and_survives_pruning() {
     let (_temp, store) = Store::temporary().await;
     store.assume_settings(|settings| settings.retention.audit_days = 1);

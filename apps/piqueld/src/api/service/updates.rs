@@ -5,6 +5,7 @@
 //! updates.
 
 use super::{ApplicationError, ApplicationService};
+use parking_lot::Mutex;
 use piqueld_config::UpdatesConfig;
 use piqueld_core::api::{
     DatabaseBackup, InstallMethod, UpdateAction, UpdateRequest, UpdateRun, UpdateRunState,
@@ -14,7 +15,6 @@ use piqueld_core::version::{Channel, Feed, Version};
 use piqueld_core::{ErrorChain as _, EventKind};
 use piqueld_store::now_ms;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::time::Duration;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -182,10 +182,7 @@ impl Updates {
 
     /// The last check, as of now.
     fn last(&self) -> LastCheck {
-        self.last
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
+        self.last.lock().clone()
     }
 
     /// Fetches `channel`'s feed.
@@ -304,11 +301,7 @@ impl ApplicationService {
         let channel = self.store.settings().updates.channel;
         let fetched = self.updates.fetch(channel).await;
         {
-            let mut last = self
-                .updates
-                .last
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut last = self.updates.last.lock();
             if self.store.settings().updates.channel != channel {
                 drop(last);
                 return Ok(self.update_status());

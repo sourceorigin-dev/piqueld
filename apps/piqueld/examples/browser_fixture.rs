@@ -111,13 +111,6 @@ impl RuntimeBoundary for Runtime {
         }
     }
     /// Only `web` has a running task; other services are not running.
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            string_literal_logic,
-            reason = "a service's name is free text; the fixture runs a task for `web` only"
-        )
-    )]
     async fn create_exec(
         &self,
         _: &EnvironmentId,
@@ -168,13 +161,6 @@ enum Backend {
 impl Backend {
     /// Chooses the backend from `PIQUELD_PLAYWRIGHT_FAKE_DOCKER`: the fake Docker engine when it is
     /// `1` or `true`, else the stub.
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            string_literal_logic,
-            reason = "an environment variable's value is free text; `1` or `true` turns the fake engine on"
-        )
-    )]
     fn from_env() -> Self {
         match std::env::var("PIQUELD_PLAYWRIGHT_FAKE_DOCKER").as_deref() {
             Ok("1" | "true") => Self::FakeDocker,

@@ -134,13 +134,6 @@ impl BollardDocker {
     ///
     /// Docker may add its VXLAN identifier to `options` after creation; that
     /// backend-assigned value is the only tolerated option.
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            string_literal_logic,
-            reason = "a network's driver options are free-form keys; Docker adds this one after creation"
-        )
-    )]
     pub(super) fn network_configuration_matches(network: &bollard::models::NetworkInspect) -> bool {
         network.driver.as_deref().map(Driver::from) == Some(Driver::Overlay)
             && !network.internal.unwrap_or(false)

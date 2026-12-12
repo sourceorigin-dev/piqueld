@@ -112,13 +112,6 @@ impl<'a> ImageParts<'a> {
     /// ```
     pub(crate) fn repository(&self) -> String {
         let path = match self.registry {
-            #[cfg_attr(
-                dylint_lib = "standard_lints",
-                expect(
-                    string_literal_logic,
-                    reason = "a registry host is free text; Docker Hub answers to two names, in any case"
-                )
-            )]
             Some(registry)
                 if registry.eq_ignore_ascii_case("docker.io")
                     || registry.eq_ignore_ascii_case("index.docker.io") =>

@@ -1177,13 +1177,6 @@ impl Ingress {
                 tracing::warn!(container=%name, "more than {LOG_LINES} log lines in one pass; only the latest are relayed");
             }
             for line in lines {
-                #[cfg_attr(
-                    dylint_lib = "standard_lints",
-                    expect(
-                        string_literal_logic,
-                        reason = "a container's log line is free text; the access logger's name marks its requests"
-                    )
-                )]
                 if line.contains(super::traffic::ACCESS_LOGGER) {
                     continue;
                 }

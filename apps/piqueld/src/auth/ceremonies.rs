@@ -85,9 +85,12 @@ impl Auth {
     }
     /// Decodes the passkey response a ceremony's finish request carries,
     /// failing as invalid when it does not decode.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "a decode error can quote the passkey response"
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            map_err_ignore,
+            reason = "a decode error can quote the passkey response"
+        )
     )]
     fn passkey_response<T: serde::de::DeserializeOwned>(
         credential: serde_json::Value,
@@ -306,9 +309,12 @@ impl Auth {
         let handle = response
             .get_user_unique_id()
             .ok_or(AuthError::Unauthorized)?;
-        #[expect(
-            clippy::map_err_ignore,
-            reason = "the answer to a bad assertion is deliberately uniform"
+        #[cfg_attr(
+            dylint_lib = "standard_lints",
+            expect(
+                map_err_ignore,
+                reason = "the answer to a bad assertion is deliberately uniform"
+            )
         )]
         let user_id = std::str::from_utf8(handle).map_err(|_| AuthError::Unauthorized)?;
         let credential_id = super::URL_SAFE_NO_PAD.encode(response.get_credential_id());

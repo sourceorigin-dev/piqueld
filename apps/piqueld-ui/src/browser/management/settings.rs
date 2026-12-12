@@ -67,7 +67,6 @@ impl RepositoryDraft {
 /// other form groups have unsaved edits, read-only without `apps:write`, and
 /// turning deploying on push on also needs `apps:deploy`.
 #[component]
-#[expect(clippy::too_many_lines, reason = "flat view! markup")]
 pub(super) fn RepositorySettings() -> impl IntoView {
     let context = editor();
     let draft = Draft::synced("repository", |manifest| {

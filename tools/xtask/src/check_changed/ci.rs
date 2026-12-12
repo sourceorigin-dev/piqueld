@@ -16,8 +16,7 @@ named_enum! {
         Checks => "checks",
         /// The `standard` job: the engineering standard's rules.
         Standard => "standard",
-        /// The `rust (lint)` job: clippy, rustdoc, the generated-file check, the
-        /// boundaries and the stable strings.
+        /// The `rust (lint)` job: clippy, rustdoc and the generated-file check.
         RustLint => "rust (lint)",
         /// The `rust (test)` job: unit and doc tests.
         RustTest => "rust (test)",
@@ -60,13 +59,7 @@ impl Job {
                 Recipe::Unused,
             ],
             Self::Standard => &[Recipe::Standard],
-            Self::RustLint => &[
-                Recipe::Lint,
-                Recipe::Doc,
-                Recipe::OpenapiCheck,
-                Recipe::Boundary,
-                Recipe::Literals,
-            ],
+            Self::RustLint => &[Recipe::Lint, Recipe::Doc, Recipe::OpenapiCheck],
             Self::RustTest => &[Recipe::Test, Recipe::DocTest],
             Self::Msrv => &[Recipe::Msrv],
             Self::WasmUi => &[Recipe::UiCheck, Recipe::CheckWasm, Recipe::TestWasm],
@@ -128,15 +121,11 @@ pub(super) enum Recipe {
     Doc,
     /// `just openapi-check`: the generated files against freshly generated ones.
     OpenapiCheck,
-    /// `just boundary`: the crates' dependency boundaries.
-    Boundary,
-    /// `just literals`: stable strings named by their variants.
-    Literals,
     /// `just test`: the native tests.
     Test,
     /// `just doc-test`: the doc tests.
     DocTest,
-    /// `cargo check` on the oldest supported Rust.
+    /// `just msrv`: the published crates checked on the oldest supported Rust.
     Msrv,
     /// `just ui-check`: the dashboard and client type-checked for wasm32.
     UiCheck,
@@ -168,22 +157,9 @@ impl Recipe {
             Self::Lint => &["just", "lint"],
             Self::Doc => &["just", "doc"],
             Self::OpenapiCheck => &["just", "openapi-check"],
-            Self::Boundary => &["just", "boundary"],
-            Self::Literals => &["just", "literals"],
             Self::Test => &["just", "test"],
             Self::DocTest => &["just", "doc-test"],
-            Self::Msrv => &[
-                "cargo",
-                concat!("+", env!("CARGO_PKG_RUST_VERSION")),
-                "check",
-                "--locked",
-                "--package",
-                "piqueld",
-                "--package",
-                "piquelctl",
-                "--package",
-                "piqueld-client",
-            ],
+            Self::Msrv => &["just", "msrv"],
             Self::UiCheck => &["just", "ui-check"],
             Self::CheckWasm => &["just", "check-wasm"],
             Self::TestWasm => &["just", "test-wasm"],
@@ -210,8 +186,6 @@ impl Recipe {
             | Self::Audit
             | Self::Unused
             | Self::Standard
-            | Self::Boundary
-            | Self::Literals
             | Self::Msrv
             | Self::UiCheck
             | Self::CheckWasm
@@ -227,7 +201,7 @@ impl Recipe {
     /// Why `just check-changed` leaves the check to CI, if it does.
     pub(super) fn left_to_ci(self) -> Option<&'static str> {
         match self {
-            Self::Msrv => Some("needs the oldest supported Rust"),
+            Self::Msrv => Some("installs the oldest supported Rust, and needs rustup's cargo"),
             Self::TestWasm => Some("needs wasm-bindgen-test-runner and a WebDriver"),
             Self::DockerTest | Self::DocsScreenshots => Some("slow, so drafts skip it too"),
             Self::TestPlaywright => {
@@ -242,8 +216,6 @@ impl Recipe {
             | Self::Lint
             | Self::Doc
             | Self::OpenapiCheck
-            | Self::Boundary
-            | Self::Literals
             | Self::Test
             | Self::DocTest
             | Self::UiCheck

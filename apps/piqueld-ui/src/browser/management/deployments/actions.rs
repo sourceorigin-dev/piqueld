@@ -24,7 +24,6 @@ use piqueld_client::{
 /// branch target also offers Deploy revision (see `DeployRevision`). Preview
 /// and creating an environment need `apps:write`, the others `apps:deploy`.
 #[component]
-#[expect(clippy::too_many_lines, reason = "flat view! markup")]
 pub(in crate::browser::management) fn DeploymentActions() -> impl IntoView {
     let context = editor();
     let preview = RwSignal::new(None::<PlanView>);
@@ -531,7 +530,6 @@ fn ChooseEnvironment(
 /// may not use. `compact` is the smaller list-row button; `dialog` closes once
 /// the promotion was accepted. Hidden without `apps:deploy`.
 #[component]
-#[expect(clippy::too_many_lines, reason = "flat view! markup")]
 pub(in crate::browser::management) fn PromoteAction(
     /// ID of the environment to promote into.
     environment: String,

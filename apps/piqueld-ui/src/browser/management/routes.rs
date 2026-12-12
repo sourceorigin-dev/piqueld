@@ -189,7 +189,6 @@ fn serves(deployed: &RouteStatus, route: &Route) -> bool {
 /// every deployed route's DNS and HTTPS state, from the dashboard readiness
 /// signal.
 #[component]
-#[expect(clippy::too_many_lines, reason = "flat view! markup")]
 pub(super) fn RouteSettings() -> impl IntoView {
     let context = editor();
     let dialog = RowDialog::<RouteDraft>::new("routes");

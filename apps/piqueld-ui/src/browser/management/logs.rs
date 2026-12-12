@@ -65,7 +65,6 @@ impl Follow {
 /// one of the daemon's few log streams, so hiding it closes the stream and
 /// showing it reads the latest lines again; a paused stream stays paused.
 #[component]
-#[expect(clippy::too_many_lines, reason = "flat view! markup")]
 pub(super) fn ApplicationLogs(
     /// A service to show the logs of, hiding the service selector.
     #[prop(optional)]

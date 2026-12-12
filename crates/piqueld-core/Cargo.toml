@@ -14,9 +14,10 @@ categories = ["data-structures"]
 [features]
 # `testing` adds `testing::Logs`, which other crates' tests capture log
 # events with.
-testing = ["dep:tracing", "dep:tracing-subscriber"]
+testing = ["dep:parking_lot", "dep:tracing", "dep:tracing-subscriber"]
 
 [dependencies]
+parking_lot = { workspace = true, optional = true }
 piqueld-probe.workspace = true
 serde.workspace = true
 serde_json.workspace = true

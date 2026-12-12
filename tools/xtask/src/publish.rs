@@ -10,6 +10,8 @@ use std::process::{ExitCode, ExitStatus, Stdio};
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 
+use sourceorigin_standard::release::Release;
+
 use crate::Workspace;
 use crate::process::exit_code;
 
@@ -29,26 +31,14 @@ impl Workspace {
     /// uncommitted change, so this checks that the working tree is clean itself,
     /// unless `args` has `--allow-dirty`, and always passes `--allow-dirty`.
     pub(crate) fn cargo_publish(&self, args: &[String]) -> Result<ExitStatus> {
-        #[cfg_attr(
-            dylint_lib = "standard_lints",
-            expect(
-                string_literal_logic,
-                reason = "a command-line argument is free text, passed through to `cargo publish`; `--allow-dirty` also skips the clean-tree check"
-            )
-        )]
         let allow_dirty = args.iter().any(|arg| arg == "--allow-dirty");
         if !allow_dirty {
-            let changes = Workspace::git(
-                self.root(),
-                &["status", "--porcelain", "--untracked-files=all"],
-            )?;
-            ensure!(
-                changes.is_empty(),
-                "the working tree has uncommitted changes; commit them, or pass --allow-dirty:\n{changes}"
-            );
+            Release::new(**self, false)
+                .check_clean()
+                .context("commit the changes, or pass --allow-dirty")?;
         }
         let _dashboard = ShippedDashboard::build(self)?;
-        self.cargo()
+        self.command("cargo")
             .args(["publish", "--locked", "--workspace"])
             .args((!allow_dirty).then_some("--allow-dirty"))
             .args(args)
@@ -69,7 +59,7 @@ impl ShippedDashboard {
         let daemon = workspace.root().join("apps/piqueld");
         let package_id = workspace.daemon_package_id()?;
         let mut cargo = workspace
-            .cargo()
+            .command("cargo")
             .args(["check", "--locked", "--package", "piqueld"])
             .args(["--features", "embedded-ui"])
             .args(["--message-format", "json-render-diagnostics"])

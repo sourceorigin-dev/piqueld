@@ -2,7 +2,7 @@
 default: check-changed
 
 # Every local check CI runs, without modifying files.
-validate: fmt-check lint-ci standard lint check test doc doc-test audit unused openapi-check boundary literals check-wasm test-playwright docs
+validate: fmt-check lint-ci standard lint check test doc doc-test audit unused openapi-check check-wasm test-playwright docs
 
 build:
     @cargo build --workspace --locked
@@ -51,12 +51,9 @@ lint *ARGS:
         shift
     done
     if (( ${#packages[@]} == 0 )); then
-        together=(--workspace) alone=() wasm=true
-        for manifest in apps/*/Cargo.toml crates/*/Cargo.toml tools/*/Cargo.toml; do
-            alone+=("--manifest-path=$manifest")
-        done
+        together=(--workspace) wasm=true
     else
-        together=("${packages[@]/#/--package=}") alone=("${together[@]}")
+        together=("${packages[@]/#/--package=}")
         for package in "${packages[@]}"; do
             case $package in piqueld-ui | piqueld-client) wasm=true ;; esac
         done
@@ -65,9 +62,7 @@ lint *ARGS:
     if $wasm; then
         cargo clippy --locked --target wasm32-unknown-unknown --package piqueld-ui --package piqueld-client -- -D warnings
     fi
-    for crate in "${alone[@]}"; do
-        cargo clippy --locked "$crate" --all-targets -- -D warnings
-    done
+    cargo xtask standard lint-crates {{ARGS}}
     export CARGO_NET_GIT_FETCH_WITH_CLI=true DYLINT_RUSTFLAGS='-D warnings'
     cargo dylint --all -- --locked "${together[@]}" --all-targets --all-features
     if $wasm; then
@@ -117,12 +112,9 @@ openapi-check:
     @cargo run --locked --package piqueld --example generate_openapi -- --check
     @cargo run --locked --package piquelctl --example cli_reference -- --check
 
-boundary:
-    @cargo xtask boundary
-
-# API error codes, event kinds and other stable strings named by their variants.
-literals:
-    @cargo xtask literals
+# The published crates on `rust-version`'s Rust, through rustup, not Nix's cargo.
+msrv:
+    @cargo xtask standard msrv
 
 # The engineering standard's rules; `cargo xtask standard rules` lists them.
 standard:
@@ -197,18 +189,7 @@ generate:
 
 # Builds the documentation book and checks its links offline.
 docs:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if ! log=$(mdbook build 2>&1) || grep -q WARN <<<"$log"; then
-        echo "$log" >&2
-        exit 1
-    fi
-    repository='https://(github\.com/sourceorigin-dev/piqueld/(blob|tree)|raw\.githubusercontent\.com/sourceorigin-dev/piqueld)'
-    git ls-files -z --cached --others --exclude-standard '*.md' \
-        | xargs -0 lychee --root-dir "{{justfile_directory()}}/target/book" \
-            --remap "$repository/main/ file://{{justfile_directory()}}/" \
-            --remap "$repository/ file:///links-to-this-repository-must-point-at-main/" \
-            target/book
+    @cargo xtask standard docs
 
 # Serves the documentation book on localhost, rebuilding it on every change.
 [positional-arguments]

@@ -8,10 +8,6 @@ use piqueld_core::observability::DiagnosticCode;
 use piqueld_core::{ApplicationId, EnvironmentId, OperationState, ResolutionSet};
 
 #[tokio::test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "The scenario reads as one story, and its expect messages wrapped it past the limit."
-)]
 async fn fetched_snapshot_preserves_intervening_saved_configuration() {
     let (_directory, store) = Store::temporary().await;
     let initial = template(
@@ -604,10 +600,6 @@ fn token_spec(declared: bool) -> String {
 /// the environments it declares, including the fetching one, whose own
 /// deployment is past building; other branches never do.
 #[tokio::test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "The scenario reads as one story, and its expect messages wrapped it past the limit."
-)]
 async fn fetches_of_the_connection_branch_converge_declared_environments() {
     use piqueld_core::{EnvironmentSource, TrackedBranch};
     let (_directory, store) = Store::temporary().await;

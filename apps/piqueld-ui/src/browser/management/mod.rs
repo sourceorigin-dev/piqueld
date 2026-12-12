@@ -818,9 +818,12 @@ struct Mutation(Client);
 
 impl Mutation {
     /// Draws the request identity.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "a browser failure reaches the page only as this fixed message"
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            map_err_ignore,
+            reason = "a browser failure reaches the page only as this fixed message"
+        )
     )]
     fn new() -> Result<Self, String> {
         let error = "Browser could not create a request identity.";

@@ -108,13 +108,6 @@ impl RouteHostname {
     /// "api.example.com" -> none
     /// ```
     #[must_use]
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            string_literal_logic,
-            reason = "a route hostname is validated text that spells a wildcard with `*.`"
-        )
-    )]
     pub fn wildcard(&self) -> Option<Hostname> {
         self.as_str()
             .strip_prefix("*.")
@@ -206,13 +199,6 @@ validated_string!(
 
 impl RedirectUrl {
     /// Splits a candidate into its host, optional port, and path.
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            string_literal_logic,
-            reason = "a redirect URL is text this validates, and splitting it is its parser; its scheme is `http` or `https`"
-        )
-    )]
     fn parts(value: &str) -> Option<(&str, Option<&str>, &str)> {
         let rest = value
             .strip_prefix("https://")

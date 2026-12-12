@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use anyhow::{Context, Result, anyhow, ensure};
+use anyhow::{Context, Result, ensure};
 use bollard::models::{ContainerCreateBody, PortBinding};
 use bollard::query_parameters::InspectContainerOptions;
 use tokio::process::Command;
@@ -162,7 +162,7 @@ impl Workspace {
         };
         let socket = runtime.join("docker.sock");
         let nextest = |args: &[&str]| {
-            let mut command = Command::from(self.cargo());
+            let mut command = Command::from(self.command("cargo"));
             command
                 .args([
                     "nextest",
@@ -209,41 +209,35 @@ fn limit() -> Result<Duration> {
     let Ok(value) = std::env::var("PIQUELD_DOCKER_TEST_TIMEOUT") else {
         return Ok(DEFAULT);
     };
-    let timeout = value.parse::<TestTimeout>().map_err(|()| {
-        anyhow!("PIQUELD_DOCKER_TEST_TIMEOUT must look like 90s, 30m, or 1h, not {value:?}")
-    })?;
-    Ok(timeout.0)
+    timeout(&value).with_context(|| {
+        format!("PIQUELD_DOCKER_TEST_TIMEOUT must look like 90s, 30m, or 1h, not {value:?}")
+    })
 }
 
-/// A duration written as a positive number and a unit: `90s`, `30m`, `1h`.
-struct TestTimeout(Duration);
-
-impl std::str::FromStr for TestTimeout {
-    type Err = ();
-
-    fn from_str(text: &str) -> Result<Self, ()> {
-        let (number, unit) = text
-            .split_at_checked(text.len().saturating_sub(1))
-            .unwrap_or_default();
-        let scale = match unit {
-            "s" => 1,
-            "m" => 60,
-            "h" => 3600,
-            _ => 0,
-        };
-        let number: u64 = number.parse().unwrap_or(0);
-        match number.checked_mul(scale) {
-            Some(seconds) if seconds > 0 => Ok(Self(Duration::from_secs(seconds))),
-            _ => Err(()),
-        }
-    }
+/// The duration `text` writes as a positive number and a unit: `90s`, `30m`,
+/// `1h`; `None` for anything else.
+fn timeout(text: &str) -> Option<Duration> {
+    let (number, unit) = text
+        .split_at_checked(text.len().saturating_sub(1))
+        .unwrap_or_default();
+    let scale = match unit {
+        "s" => 1,
+        "m" => 60,
+        "h" => 3600,
+        _ => 0,
+    };
+    let number: u64 = number.parse().unwrap_or(0);
+    number
+        .checked_mul(scale)
+        .filter(|&seconds| seconds > 0)
+        .map(Duration::from_secs)
 }
 
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
-    use super::TestTimeout;
+    use super::timeout;
 
     #[test]
     fn docker_test_timeouts_are_a_positive_number_and_a_unit() {
@@ -265,11 +259,7 @@ mod tests {
             ("18446744073709551615h", None),
         ];
         for (text, seconds) in cases {
-            assert_eq!(
-                text.parse::<TestTimeout>().ok().map(|timeout| timeout.0),
-                seconds.map(Duration::from_secs),
-                "{text:?}"
-            );
+            assert_eq!(timeout(text), seconds.map(Duration::from_secs), "{text:?}");
         }
     }
 }

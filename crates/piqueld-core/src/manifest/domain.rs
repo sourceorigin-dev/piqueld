@@ -212,13 +212,6 @@ impl HealthExecution {
     /// Whether the check runs `piqueld-probe`, which must then be mounted at
     /// [`piqueld_probe::CONTAINER_PATH`].
     #[must_use]
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            string_literal_logic,
-            reason = "a command's executable is a free-form path; piqueld's probe is at a known one"
-        )
-    )]
     pub fn runs_probe(&self) -> bool {
         self.command.first().map(String::as_str) == Some(piqueld_probe::CONTAINER_PATH)
     }
@@ -283,19 +276,11 @@ impl ValidatedHealthCheck {
     }
 
     /// Whether `retries` is the default, which is not serialized.
-    #[expect(
-        clippy::trivially_copy_pass_by_ref,
-        reason = "serde's skip_serializing_if passes a reference"
-    )]
     const fn is_default_retries(retries: &u32) -> bool {
         *retries == Self::DEFAULT_RETRIES
     }
 
     /// Whether `seconds` is zero, which is not serialized.
-    #[expect(
-        clippy::trivially_copy_pass_by_ref,
-        reason = "serde's skip_serializing_if passes a reference"
-    )]
     const fn is_zero(seconds: &u32) -> bool {
         *seconds == 0
     }

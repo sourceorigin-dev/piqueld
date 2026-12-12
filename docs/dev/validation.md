@@ -11,9 +11,7 @@ The `standard` and `docs` jobs run on every pull request. Pull requests merge
 through a merge queue, which tests each one on top of the latest main; merge
 queue entries run every job but macOS, whose scarce runners would hold up the
 queue. The commit the queue tested is the one that lands, so pushes to main
-run no CI. A nightly run on main runs every job, macOS included; while it fails, an issue titled
-*Nightly CI fails on main* stays open, as for the
-[release checks](#release-checks). The `ci` job summarizes them: it fails if
+run no CI. A nightly run on main runs every job, macOS included. The `ci` job summarizes them: it fails if
 any job failed. In the merge queue, the first failed job cancels the rest of
 the run, so the entry leaves the queue without waiting for the slowest job.
 Pull requests and nightly runs finish every job, to show every failure.
@@ -29,15 +27,13 @@ by version.
 | Workflows, with shellcheck over their `run` steps, and shell scripts | `lint-ci` | `checks` |
 | Dependency policy and advisories | `audit` | `checks` |
 | Unused dependencies | `unused` | `checks` |
-| The [engineering standard](https://crates.io/crates/sourceorigin-standard)'s rules, as `standard.toml` and `budget.toml` apply them | `standard` | `standard` |
+| The [engineering standard](https://crates.io/crates/sourceorigin-standard)'s rules, as `standard.toml` and `budget.toml` apply them, the crates' dependency boundaries and the API error codes, diagnostic codes, event kinds, stream messages and device login statuses named by their variants outside tests among them | `standard` | `standard` |
 | All-target, all-feature compilation and Clippy, plus wasm32 Clippy of the dashboard, client, and core, Clippy of each crate alone, and the standard's Dylint lints, natively and as wasm32 for the dashboard and client | `lint` | `rust (lint)` |
 | Rust documentation, private items included, with warnings denied | `doc` | `rust (lint)` |
 | Native workspace tests, against the real embedded dashboard | `test` | `rust (test)` |
 | Documentation tests | `doc-test` | `rust (test)` |
 | Generated API specification, client, Playwright API types, JSON Schemas, command and settings references, and manual pages freshness | `openapi-check` | `rust (lint)` |
-| Crate dependency boundaries | `boundary` | `rust (lint)` |
-| API error codes, diagnostic codes, event kinds, stream messages and device login statuses named by their variants outside tests, in SQL too | `literals` | `rust (lint)` |
-| Published crates on the minimum supported Rust, `rust-version` | `cargo +<rust-version> check` | `msrv` |
+| Published crates on the minimum supported Rust, `rust-version` | `msrv` | `msrv` |
 | Browser compilation | `ui-check`, `check-wasm` | `wasm-ui` |
 | Real browser transport tests | `test-wasm` | `wasm-ui` |
 | Isolated Engine integration tests | `docker-test` | `docker-integration` |
@@ -67,23 +63,19 @@ when the rest succeeded or were skipped. Behind it:
 - `msrv` builds the published crates, as `cargo install` and their dependents
   do, with the oldest Rust `rust-version` promises. Warnings aren't errors
   there, as lints differ between Rust versions and `rust (lint)` lints with
-  the pinned one. `RUSTUP_TOOLCHAIN` overrides `rust-toolchain.toml` for every
-  later step, including the cache key and `piqueld-docker`'s nested
-  health-probe build.
+  the pinned one. Its cache key names `Cargo.toml`, which sets that Rust.
 - `docker-integration` compiles everything `just docker-test` runs, the xtask
   runner and the shard's test binary, before the isolated Docker-in-Docker
   daemon starts, so its inner Cargo invocations are instant. Its
   `PIQUELD_DOCKER_TEST_TIMEOUT` bounds each test run within the job's timeout,
   so cleanup and the test report still run.
 - `docs` runs the flake's `docs` shell, which provides the tools at the
-  versions `flake.lock` pins, as in `nix develop`.
-- `fail-fast` is the only job with `actions: write`, and it checks out nothing,
-  so no repository code holds that token. It watches the run's jobs every 30
-  seconds, which keeps the token's rate limit clear with several queue entries
-  building, and cancels the run at the first failed job. It ends when `ci`
-  appears, so it never cancels a run that is already reporting, and a job that
-  hits its time limit reports `cancelled`. It keeps a runner busy while the run
-  lasts.
+  versions `flake.lock` pins, as in `nix develop`, and the Rust that builds the
+  xtask running them.
+- `fail-fast` calls the
+  [standard's workflow](https://github.com/sourceorigin-dev/standard#failing-fast-in-the-merge-queue),
+  the only job with `actions: write`. In the merge queue, it cancels the run
+  at the first failed job, until `ci` starts.
 - The `changes` job checks out only the filters file, as the changed paths come
   through the GitHub API; a private repository needs `contents: read` for that.
 - `CARGO_INCREMENTAL` is `0`: incremental artifacts only bloat CI caches, and
@@ -119,7 +111,8 @@ measures the tests without checking a minimum; see
   workspace crates they depend on, such as `piqueld-core`, as wasm32. The
   workspace pass unifies features across crates,
   so a crate can compile there only because another crate enables a feature it
-  needs; linting each crate alone catches that. `--package <crate>` (or `-p`)
+  needs; linting each crate alone, with `cargo xtask standard lint-crates`,
+  catches that. `--package <crate>` (or `-p`)
   narrows it: the workspace pass lints those crates together, each is linted
   alone, and the wasm32 pass runs only if they include the dashboard or the
   client. Last, it runs the
@@ -154,11 +147,14 @@ measures the tests without checking a minimum; see
   with deployments to its fake Docker engine; with
   `--update-snapshots=none` it fails on an outdated one instead. See
   [documentation](documentation.md).
-- `docs` fails on any mdBook warning, then checks every link and heading anchor
-  in the book and in the repository's Markdown files, offline (see
-  `lychee.toml`). Links to this repository on GitHub are checked against the
-  checkout; the second remap fails those that don't point at main, which
-  would otherwise go unchecked.
+- `docs` runs `cargo xtask standard docs`, which fails on any mdBook warning,
+  then checks every link and heading anchor in the book and in the
+  repository's Markdown files, offline (see `lychee.toml`). Links to this
+  repository on GitHub are checked against the checkout, and those that don't
+  point at main fail, as they would otherwise go unchecked.
+- `msrv` runs `cargo xtask standard msrv`, which installs the Rust
+  `rust-version` names with rustup and checks the published crates with it.
+  Run it outside `nix develop`, whose `cargo` isn't rustup's.
 - `setup-worktree` runs when T3 Code creates a worktree. As it often creates
   several at once, it builds at low priority on half the CPUs the process may
   use (`nproc`, else the online ones, as on macOS), unless Cargo's `build.jobs`
@@ -208,9 +204,6 @@ standard's checks of the pull request itself, beside `ci`:
 - The description has every heading of the pull request template, each filled
   in, and a pull request that adds a workspace dependency has a
   `## Dependencies` section saying why.
-- No description or commit has a `Co-authored-by` trailer.
-- A `fix` changes a test, or carries the `visual` label and images in its
-  description.
 - A change to `standard.toml`, `clippy.toml`, `deny.toml`, `dylint.toml` or
   `.cargo/config.toml`, or a raised budget in `budget.toml`, waits for the
   owner's `approved-exception` label, added after the latest push.
@@ -245,9 +238,7 @@ Once every check of the nightly run passes, its
 `nightly` job publishes the archive the `install` job built and installed as
 the [nightly channel's](releasing.md#channels) build.
 
-While a check fails on `main`, an issue titled *Release checks fail on main*
-stays open. The first failure opens it, each later one comments on it, and the
-next run that passes closes it. Fix the failure before the next
+Fix a failure on `main` before the next
 [release](releasing.md#release-a-version).
 
 Run a check before merging when a pull request changes what it builds: a
@@ -285,11 +276,10 @@ The second run is an update, which must leave the daemon running too. Its Rust
 cache is also the release workflow's.
 
 A branch's latest commit contains every earlier one, so only it is checked;
-runs on other branches, started by hand, leave main's runs and the issue alone.
+runs on other branches, started by hand, leave main's runs alone.
 The three workflows (CI, release checks and release) restore each other's Rust
 caches only while the `CARGO*`, `RUST*` and `CC*` variables that `rust-cache`'s
-key hashes match. A job that hits its timeout reports `cancelled`, which the
-issue-reporting job counts as a failure; cancelling the run itself skips it.
+key hashes match.
 
 ## Docker test suites
 

@@ -4,18 +4,18 @@
 //! then publishes the crates and tags the commit, from which CI creates the
 //! GitHub release. See docs/dev/releasing.md.
 
-use std::fmt;
 use std::fs;
 use std::process::{Command, ExitCode};
-use std::str::FromStr;
 use std::time::Duration;
 
-use anyhow::{Context, Result, anyhow, bail, ensure};
+use anyhow::{Context, Result, anyhow, ensure};
 use piqueld_core::wait;
 use serde::Deserialize;
+use sourceorigin_standard::CommandExt as _;
+use sourceorigin_standard::release::Version;
 
 use crate::Workspace;
-use crate::process::{exit_code, stdout};
+use crate::process::exit_code;
 
 /// How long a release waits for its version pull request to merge, or for
 /// the release checks' run to appear.
@@ -24,68 +24,21 @@ const WAIT: Duration = Duration::from_hours(3);
 /// How often a release looks again while it waits.
 const POLL: Duration = Duration::from_secs(30);
 
-/// A version of the workspace, `major.minor.patch`, such as `0.2.0`.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(crate) struct ReleaseVersion {
-    /// The major version.
-    major: u64,
-    /// The minor version.
-    minor: u64,
-    /// The patch version.
-    patch: u64,
-}
-
-impl FromStr for ReleaseVersion {
-    type Err = anyhow::Error;
-
-    fn from_str(text: &str) -> Result<Self> {
-        let mut parts = text.split('.').map(str::parse::<u64>);
-        let (Some(Ok(major)), Some(Ok(minor)), Some(Ok(patch)), None) =
-            (parts.next(), parts.next(), parts.next(), parts.next())
-        else {
-            bail!("{text} isn't a version: major.minor.patch, such as 0.2.0");
-        };
-        Ok(Self {
-            major,
-            minor,
-            patch,
-        })
-    }
-}
-
-impl fmt::Display for ReleaseVersion {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}.{}.{}", self.major, self.minor, self.patch)
-    }
-}
-
-impl ReleaseVersion {
-    /// The next minor version, such as `0.3.0` after `0.2.1`.
-    pub(crate) const fn next_minor(self) -> Self {
-        Self {
-            major: self.major,
-            minor: self.minor + 1,
-            patch: 0,
-        }
-    }
-
-    /// `v<version>`, its tag.
-    fn tag(self) -> String {
-        format!("v{self}")
-    }
-
-    /// `v<major>.<minor>`, the name of its GitHub milestone.
-    fn milestone(self) -> String {
-        format!("v{}.{}", self.major, self.minor)
+/// The next minor version after `version`, such as `0.3.0` after `0.2.1`.
+pub(crate) const fn next_minor(version: Version) -> Version {
+    Version {
+        minor: version.minor + 1,
+        patch: 0,
+        ..version
     }
 }
 
 /// A change of the workspace version, which a release's pull request makes.
 struct VersionBump {
     /// The version `main` has.
-    from: ReleaseVersion,
+    from: Version,
     /// The version to release.
-    to: ReleaseVersion,
+    to: Version,
 }
 
 impl VersionBump {
@@ -140,8 +93,10 @@ const DISPATCH: &str = "workflow_dispatch";
 struct Release<'a> {
     /// The workspace to release.
     workspace: &'a Workspace,
+    /// The standard's steps: the clean-tree check, the tag and the milestone.
+    steps: sourceorigin_standard::release::Release<'static>,
     /// The version to release.
-    version: ReleaseVersion,
+    version: Version,
     /// Only prints the steps that change anything, and packages the crates
     /// without uploading them.
     dry_run: bool,
@@ -202,7 +157,7 @@ impl Release<'_> {
     /// 3. Publishes the crates, tags the commit `v<version>` and pushes the
     ///    tag, from which `.github/workflows/release.yml` creates the GitHub
     ///    release, then closes the minor version's milestone, such as `v0.2`.
-    async fn run(&self, current: ReleaseVersion) -> Result<ExitCode> {
+    async fn run(&self, current: Version) -> Result<ExitCode> {
         if current != self.version {
             self.set_version(current).await?;
         }
@@ -213,29 +168,13 @@ impl Release<'_> {
         if !status.success() {
             return Ok(exit_code(status));
         }
-        let tag = self.version.tag();
-        let title = format!("piqueld {}", self.version);
-        self.step("git", &["tag", "--annotate", &tag, "--message", &title])?;
-        self.step("git", &["push", "origin", &tag])?;
+        self.steps
+            .tag(self.version, &format!("piqueld {}", self.version))?;
         println!(
-            "pushing {tag} starts the release workflow, which builds the release binaries and creates its GitHub release"
+            "pushing {} starts the release workflow, which builds the release binaries and creates its GitHub release",
+            self.version.tag()
         );
-        let milestone = self.version.milestone();
-        match self.milestone(&milestone)? {
-            Some(number) => self.step(
-                "gh",
-                &[
-                    "api",
-                    "--method",
-                    "PATCH",
-                    "--silent",
-                    &format!("repos/{{owner}}/{{repo}}/milestones/{number}"),
-                    "--field",
-                    "state=closed",
-                ],
-            )?,
-            None => println!("no open GitHub milestone named {milestone} to close"),
-        }
+        self.steps.close_milestone(self.version)?;
         Ok(ExitCode::SUCCESS)
     }
 
@@ -247,7 +186,7 @@ impl Release<'_> {
     /// Sets the version on `main` through a pull request, reusing the one a
     /// stopped run opened, and pulls its merge commit, which the release
     /// releases even if `main` moved on.
-    async fn set_version(&self, current: ReleaseVersion) -> Result<()> {
+    async fn set_version(&self, current: Version) -> Result<()> {
         let branch = self.branch();
         if self.dry_run {
             println!(
@@ -261,16 +200,14 @@ impl Release<'_> {
             None => self.open_pull_request(current)?,
         };
         self.merge(number).await?;
-        let root = self.workspace.root();
-        let merge_commit = stdout(
-            "gh pr view",
-            Command::new("gh")
-                .args(["pr", "view", &number.to_string()])
-                .args(["--json", "mergeCommit", "--jq", ".mergeCommit.oid"])
-                .current_dir(root),
-        )?;
-        Workspace::git(root, &["fetch", "origin", "main"])?;
-        Workspace::git(root, &["merge", "--ff-only", &merge_commit])?;
+        let merge_commit = self
+            .workspace
+            .command("gh")
+            .args(["pr", "view", &number.to_string()])
+            .args(["--json", "mergeCommit", "--jq", ".mergeCommit.oid"])
+            .read()?;
+        self.git(&["fetch", "origin", "main"])?;
+        self.git(&["merge", "--ff-only", &merge_commit])?;
         let merged = self.workspace.version()?;
         ensure!(
             merged == self.version,
@@ -283,13 +220,14 @@ impl Release<'_> {
     /// The pull request from [`Self::branch`] that isn't closed, if any.
     fn pull_request(&self) -> Result<Option<PullRequest>> {
         let branch = self.branch();
-        let pull_requests: Vec<PullRequest> = serde_json::from_str(&stdout(
-            "gh pr list",
-            Command::new("gh")
+        let pull_requests: Vec<PullRequest> = serde_json::from_str(
+            &self
+                .workspace
+                .command("gh")
                 .args(["pr", "list", "--head", &branch, "--state", "all"])
                 .args(["--json", "number,state"])
-                .current_dir(self.workspace.root()),
-        )?)
+                .read()?,
+        )
         .context("parse gh pr list")?;
         Ok(pull_requests
             .into_iter()
@@ -300,30 +238,25 @@ impl Release<'_> {
     /// the one a stopped run left, here and on `origin`, as no pull request
     /// that isn't closed uses it, pushes it, and opens its pull request,
     /// returning its number. Leaves the checkout on the branch it was on.
-    fn open_pull_request(&self, current: ReleaseVersion) -> Result<u64> {
-        let root = self.workspace.root();
+    fn open_pull_request(&self, current: Version) -> Result<u64> {
         let branch = self.branch();
-        Workspace::git(root, &["switch", "--force-create", &branch])?;
+        self.git(&["switch", "--force-create", &branch])?;
         let committed = self.commit_version(current);
-        let switched = Workspace::git(root, &["switch", "-"]);
+        let switched = self.git(&["switch", "-"]);
         committed?;
         switched?;
-        Workspace::git(
-            root,
-            &["push", "--force", "--set-upstream", "origin", &branch],
-        )?;
+        self.git(&["push", "--force", "--set-upstream", "origin", &branch])?;
         let title = format!("chore: release piqueld {}", self.version);
         let body = format!(
             "## What and why\n\nSets the workspace version to {version}, in `Cargo.toml`, `Cargo.lock` and piqueld.dev's footer, to release it. `just release` opened this pull request, and releases its merge commit once it merges.\n\n## Checklist\n\n- [x] The feature reaches each surface in `AGENTS.md` it applies to,\n      documentation included, with its reverse states. A version changes none.\n\n## Testing\n\n`just release` runs the release checks on the merge commit before it publishes {version}.\n",
             version = self.version
         );
-        let url = stdout(
-            "gh pr create",
-            Command::new("gh")
-                .args(["pr", "create", "--base", "main", "--head", &branch])
-                .args(["--title", &title, "--body", &body])
-                .current_dir(root),
-        )?;
+        let url = self
+            .workspace
+            .command("gh")
+            .args(["pr", "create", "--base", "main", "--head", &branch])
+            .args(["--title", &title, "--body", &body])
+            .read()?;
         println!("opened {url}");
         self.pull_request()?
             .map(|pull_request| pull_request.number)
@@ -333,7 +266,7 @@ impl Release<'_> {
     /// Sets the version, from `current`, in the root `Cargo.toml`, its
     /// internal dependencies and `Cargo.lock`, and in piqueld.dev's footer,
     /// with this month, then commits the change.
-    fn commit_version(&self, current: ReleaseVersion) -> Result<()> {
+    fn commit_version(&self, current: Version) -> Result<()> {
         let root = self.workspace.root();
         let bump = VersionBump {
             from: current,
@@ -345,37 +278,32 @@ impl Release<'_> {
         let bumped = bump.manifest(&text)?;
         let site = root.join("apps/site/index.html");
         let page = fs::read_to_string(&site).with_context(|| format!("read {}", site.display()))?;
-        let month = stdout(
-            "date",
-            Command::new("date").arg("+%B %Y").env("LC_ALL", "C"),
-        )?;
+        let month = Command::new("date")
+            .arg("+%B %Y")
+            .env("LC_ALL", "C")
+            .read()?;
         let footer = bump.footer(&page, &month)?;
         fs::write(&manifest, bumped).with_context(|| format!("write {}", manifest.display()))?;
         fs::write(&site, footer).with_context(|| format!("write {}", site.display()))?;
-        let status = self
-            .workspace
-            .cargo()
+        self.workspace
+            .command("cargo")
             .args(["update", "--workspace"])
-            .status()
-            .context("run cargo update")?;
-        ensure!(
-            status.success(),
-            "cargo update --workspace failed ({status})"
-        );
+            .run()?;
 
         let message = format!("chore: release piqueld {}", self.version);
-        Workspace::git(root, &["commit", "--all", "--quiet", "--message", &message])?;
+        self.git(&["commit", "--all", "--quiet", "--message", &message])?;
         Ok(())
     }
 
     /// Pull request `number`'s state.
     fn state(&self, number: u64) -> Result<PullRequestState> {
-        let pull_request: PullRequest = serde_json::from_str(&stdout(
-            "gh pr view",
-            Command::new("gh")
+        let pull_request: PullRequest = serde_json::from_str(
+            &self
+                .workspace
+                .command("gh")
                 .args(["pr", "view", &number.to_string(), "--json", "number,state"])
-                .current_dir(self.workspace.root()),
-        )?)
+                .read()?,
+        )
         .context("parse gh pr view")?;
         Ok(pull_request.state)
     }
@@ -386,12 +314,10 @@ impl Release<'_> {
         if self.state(number)? == PullRequestState::Merged {
             return Ok(());
         }
-        stdout(
-            "gh pr merge",
-            Command::new("gh")
-                .args(["pr", "merge", &number.to_string()])
-                .current_dir(self.workspace.root()),
-        )?;
+        self.workspace
+            .command("gh")
+            .args(["pr", "merge", &number.to_string()])
+            .read()?;
         println!("added #{number} to the merge queue; waiting for it to merge");
         wait::poll_until(WAIT, POLL, || async {
             match self.state(number) {
@@ -420,8 +346,7 @@ impl Release<'_> {
             println!("would run the release checks on HEAD and wait for them to pass");
             return Ok(());
         }
-        let root = self.workspace.root();
-        let commit = Workspace::git(root, &["rev-parse", "HEAD"])?;
+        let commit = self.git(&["rev-parse", "HEAD"])?;
         let runs = self.release_check_runs(&commit, None)?;
         if runs
             .iter()
@@ -435,9 +360,10 @@ impl Release<'_> {
             Some(_) | None => self.start_release_checks(&commit).await?,
         };
         let id = run.database_id.to_string();
-        let status = Command::new("gh")
+        let status = self
+            .workspace
+            .command("gh")
             .args(["run", "watch", &id, "--exit-status"])
-            .current_dir(root)
             .status()
             .context("run gh run watch")?;
         if !status.success() {
@@ -453,15 +379,16 @@ impl Release<'_> {
     /// The release checks' runs on `commit`, newest first, of the event
     /// `event` that started them, or any.
     fn release_check_runs(&self, commit: &str, event: Option<&str>) -> Result<Vec<WorkflowRun>> {
-        serde_json::from_str(&stdout(
-            "gh run list",
-            Command::new("gh")
+        serde_json::from_str(
+            &self
+                .workspace
+                .command("gh")
                 .args(["run", "list", "--workflow", "release-checks.yml"])
                 .args(["--commit", commit])
                 .args(event.map(|event| ["--event", event]).into_iter().flatten())
                 .args(["--json", "databaseId,conclusion"])
-                .current_dir(self.workspace.root()),
-        )?)
+                .read()?,
+        )
         .context("parse gh run list")
     }
 
@@ -473,12 +400,10 @@ impl Release<'_> {
     async fn start_release_checks(&self, commit: &str) -> Result<WorkflowRun> {
         let before = self.release_check_runs(commit, Some(DISPATCH))?.len();
         self.ensure_main_at(commit)?;
-        stdout(
-            "gh workflow run",
-            Command::new("gh")
-                .args(["workflow", "run", "release-checks.yml", "--ref", "main"])
-                .current_dir(self.workspace.root()),
-        )?;
+        self.workspace
+            .command("gh")
+            .args(["workflow", "run", "release-checks.yml", "--ref", "main"])
+            .read()?;
         println!("started the release checks on {commit}");
         wait::poll_until(WAIT, POLL, || async {
             match self.release_check_runs(commit, Some(DISPATCH)) {
@@ -493,10 +418,7 @@ impl Release<'_> {
 
     /// Fails unless `origin`'s `main` is at `commit`.
     fn ensure_main_at(&self, commit: &str) -> Result<()> {
-        let main = Workspace::git(
-            self.workspace.root(),
-            &["ls-remote", "origin", "refs/heads/main"],
-        )?;
+        let main = self.git(&["ls-remote", "origin", "refs/heads/main"])?;
         ensure!(
             main.split_whitespace().next() == Some(commit),
             "main moved past {commit}, and the release checks run on main's latest commit, cancelling older runs: run `git switch main && git pull && just release` to release that one"
@@ -519,48 +441,9 @@ impl Release<'_> {
         Ok(())
     }
 
-    /// The number of the open GitHub milestone named `title`, if any.
-    fn milestone(&self, title: &str) -> Result<Option<u64>> {
-        let query = format!(".[] | select(.title == \"{title}\") | .number");
-        let number = stdout(
-            "gh api",
-            Command::new("gh")
-                .args([
-                    "api",
-                    "--paginate",
-                    "repos/{owner}/{repo}/milestones",
-                    "--jq",
-                    &query,
-                ])
-                .current_dir(self.workspace.root()),
-        )?;
-        Ok(if number.is_empty() {
-            None
-        } else {
-            Some(
-                number
-                    .parse()
-                    .with_context(|| format!("invalid milestone number {number}"))?,
-            )
-        })
-    }
-
-    /// Runs `program` with `args` from the workspace root, failing unless it
-    /// succeeds, or only prints the command in a dry run.
-    fn step(&self, program: &str, args: &[&str]) -> Result<()> {
-        let command = format!("{program} {}", args.join(" "));
-        if self.dry_run {
-            println!("would run: {command}");
-            return Ok(());
-        }
-        println!("running: {command}");
-        let status = Command::new(program)
-            .args(args)
-            .current_dir(self.workspace.root())
-            .status()
-            .with_context(|| format!("run {program}"))?;
-        ensure!(status.success(), "{command} failed ({status})");
-        Ok(())
+    /// Runs git with `args` from the workspace root and returns its output.
+    fn git(&self, args: &[&str]) -> Result<String> {
+        Ok(self.workspace.command("git").args(args).read()?)
     }
 }
 
@@ -571,28 +454,26 @@ impl Workspace {
     /// version.
     pub(crate) async fn release(
         &self,
-        requested: Option<ReleaseVersion>,
+        requested: Option<Version>,
         dry_run: bool,
     ) -> Result<ExitCode> {
-        let root = self.root();
-        let changes = Workspace::git(root, &["status", "--porcelain", "--untracked-files=all"])?;
-        ensure!(
-            changes.is_empty(),
-            "the working tree has uncommitted changes; commit or stash them first:\n{changes}"
-        );
-        Workspace::git(root, &["symbolic-ref", "--quiet", "HEAD"])
+        let steps = sourceorigin_standard::release::Release::new(**self, dry_run);
+        steps
+            .check_clean()
+            .context("commit or stash the changes first")?;
+        let git = |args: &[&str]| self.command("git").args(args).read();
+        git(&["symbolic-ref", "--quiet", "HEAD"])
             .context("release from a branch, such as main, not a detached HEAD")?;
-        Workspace::git(root, &["fetch", "origin", "main"])?;
+        git(&["fetch", "origin", "main"])?;
         ensure!(
-            Workspace::git(root, &["rev-parse", "HEAD"])?
-                == Workspace::git(root, &["rev-parse", "FETCH_HEAD"])?,
+            git(&["rev-parse", "HEAD"])? == git(&["rev-parse", "FETCH_HEAD"])?,
             "release from the latest origin/main: run `git switch main && git pull`"
         );
         let current = self.version()?;
         let version = match requested {
             Some(version) => version,
             None if !self.released(current)? => current,
-            None => current.next_minor(),
+            None => next_minor(current),
         };
         ensure!(
             version >= current,
@@ -606,6 +487,7 @@ impl Workspace {
         println!("releasing piqueld {version}");
         Release {
             workspace: self,
+            steps,
             version,
             dry_run,
         }
@@ -614,41 +496,32 @@ impl Workspace {
     }
 
     /// Whether `version` is tagged on `origin`.
-    fn released(&self, version: ReleaseVersion) -> Result<bool> {
+    fn released(&self, version: Version) -> Result<bool> {
         let tag = format!("refs/tags/{}", version.tag());
-        Ok(!Workspace::git(self.root(), &["ls-remote", "--tags", "origin", &tag])?.is_empty())
+        Ok(!self
+            .command("git")
+            .args(["ls-remote", "--tags", "origin", &tag])
+            .read()?
+            .is_empty())
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{ReleaseVersion, VersionBump};
+    use sourceorigin_standard::release::Version;
+
+    use super::{VersionBump, next_minor};
 
     /// A release of the next minor version after the workspace's, which
     /// the repository's own files name.
     fn bump() -> VersionBump {
-        let from: ReleaseVersion = env!("CARGO_PKG_VERSION")
+        let from: Version = env!("CARGO_PKG_VERSION")
             .parse()
             .expect("the workspace version is major.minor.patch");
         VersionBump {
             from,
-            to: from.next_minor(),
+            to: next_minor(from),
         }
-    }
-
-    #[test]
-    fn versions_parse_and_order() {
-        let version: ReleaseVersion = "0.2.1".parse().expect("0.2.1 is a version");
-        assert_eq!(version.next_minor().to_string(), "0.3.0");
-        assert_eq!(version.milestone(), "v0.2");
-        assert_eq!(version.tag(), "v0.2.1");
-        assert!(version.next_minor() > version);
-        "0.2"
-            .parse::<ReleaseVersion>()
-            .expect_err("0.2 has no patch version");
-        "0.2.1-nightly.1"
-            .parse::<ReleaseVersion>()
-            .expect_err("a release has no pre-release");
     }
 
     #[test]

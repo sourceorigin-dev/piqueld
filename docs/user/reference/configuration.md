@@ -427,7 +427,7 @@ mutations require it. A TLS-terminating proxy must preserve the browser's HTTPS
 Keep both the proxy and daemon private, reachable only over a trusted LAN or
 tailnet, never the internet.
 
-TCP additionally rejects mutations with cross-site or same-site Fetch Metadata.
+TCP also rejects mutations with cross-site or same-site Fetch Metadata.
 Native clients without browser headers continue to work. The Unix socket skips
 the TCP hostname and Fetch Metadata checks; authentication and its origin checks
 still apply on every API transport.

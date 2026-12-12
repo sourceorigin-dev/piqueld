@@ -15,3 +15,7 @@ disallowed-methods = [
   { path = "tokio::time::interval", reason = "tick with `piqueld_core::wait::ticks`" },
   { path = "tokio::time::interval_at", reason = "tick with `piqueld_core::wait::ticks`, then `reset` it to start a period from now" },
 ]
+disallowed-types = [
+    { path = "std::sync::Mutex", reason = "it poisons, so every lock unwraps: lock with `parking_lot::Mutex`" },
+    { path = "std::sync::RwLock", reason = "it poisons, so every lock unwraps: lock with `parking_lot::RwLock`" },
+]

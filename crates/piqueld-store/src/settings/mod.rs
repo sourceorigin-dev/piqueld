@@ -2,6 +2,7 @@
 //! `daemon_settings`, and the effective settings every part of the daemon
 //! reads while it runs (see `piqueld_core::settings`).
 use crate::{Author, Store, StoreError, decode_json};
+use piqueld_core::ErrorChain as _;
 use piqueld_core::access::{GlobalPermission, Permission};
 use piqueld_core::api::Setting;
 use piqueld_core::settings::{
@@ -60,7 +61,7 @@ impl Store {
             .collect::<Result<BTreeMap<String, Value>, StoreError>>()?;
         for (key, value) in &stored {
             if let Err(error) = SettingSpec::find(key).and_then(|spec| spec.check(value)) {
-                tracing::warn!(%key, %error, "ignoring a stored daemon setting this version doesn't take; it keeps its default");
+                tracing::warn!(%key, error = %error.chain_line(), "ignoring a stored daemon setting this version doesn't take; it keeps its default");
             }
         }
         Ok(SettingsState::new(SettingLayers {

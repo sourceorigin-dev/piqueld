@@ -2,6 +2,7 @@
 //! `OpenAPI` document when the router is built.
 use super::super::access::Access;
 use http::Method;
+use piqueld_core::ErrorChain as _;
 use piqueld_core::access::{Grants, Permission};
 use rmcp::model::{JsonObject, Tool, ToolAnnotations};
 use serde::Deserialize;
@@ -260,7 +261,9 @@ impl Catalog {
             .into_iter()
             .filter_map(|resolved| {
                 resolved
-                    .inspect_err(|error| tracing::error!(%error, "MCP tool left out"))
+                    .inspect_err(
+                        |error| tracing::error!(error = %error.chain_line(), "MCP tool left out"),
+                    )
                     .ok()
             })
             .collect();
