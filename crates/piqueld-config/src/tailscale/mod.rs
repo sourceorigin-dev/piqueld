@@ -13,6 +13,9 @@
 //! advertise     PATCH /localapi/v0/prefs
 //! ```
 
+pub mod api;
+pub use api::{TailnetTag, TailscaleApi, TailscaleApiError, VipService};
+
 use crate::unix_http::{UnixHttp, UnixHttpError};
 use hyper::Method;
 use piqueld_core::tailnet::{BackendState, TailnetPeer};
@@ -200,6 +203,9 @@ pub struct Status {
 /// This node, as `tailscaled` reports it.
 #[derive(Debug, Deserialize)]
 struct NodeStatus {
+    /// Its stable Tailscale node ID (such as `n12345CNTRL`), empty before login.
+    #[serde(rename = "ID", default)]
+    id: String,
     /// Its fully qualified DNS name.
     #[serde(rename = "DNSName")]
     dns_name: String,
@@ -213,6 +219,15 @@ impl Status {
     #[must_use]
     pub fn running(&self) -> bool {
         self.backend_state == BackendState::Running
+    }
+
+    /// The node's stable Tailscale device ID, once it has logged in.
+    #[must_use]
+    pub fn node_id(&self) -> Option<&str> {
+        self.node
+            .as_ref()
+            .map(|node| node.id.as_str())
+            .filter(|id| !id.is_empty())
     }
 
     /// The node's DNS name, without its trailing dot, once it has one.
