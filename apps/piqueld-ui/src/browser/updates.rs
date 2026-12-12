@@ -214,6 +214,58 @@ impl DashboardSignals {
             (changed, ())
         });
     }
+
+    /// Reads the update status every [`RUN_POLL_MS`] until the followed run
+    /// finishes, then reloads the page if it succeeded, or if piqueld signed the
+    /// browser out, as restoring a backup can.
+    async fn follow(self, alive: Alive, mut progress: Progress) {
+        while alive.get() {
+            TimeoutFuture::new(RUN_POLL_MS).await;
+            if !alive.get() {
+                return;
+            }
+            let view = match Client::browser().update_status().await {
+                Ok(status) => {
+                    let view = match status.run.clone() {
+                        Some(run) if run.in_progress() => {
+                            progress = progress.read(now_ms(), Some(run));
+                            UpdateView::Following(progress.clone())
+                        }
+                        Some(run) if run.state == UpdateRunState::Succeeded => {
+                            UpdateView::Reloading(completion_title(&status))
+                        }
+                        Some(run) if run.state == UpdateRunState::Failed => UpdateView::Failed(run),
+                        _ => UpdateView::Idle,
+                    };
+                    self.store_updates(Some(status));
+                    view
+                }
+                Err(error) if error.is_not_found() => {
+                    self.store_updates(None);
+                    UpdateView::Legacy
+                }
+                Err(error) if error.unauthorized() => {
+                    UpdateView::Reloading("piqueld is back; sign in again".to_owned())
+                }
+                Err(_) => {
+                    progress = progress.read(now_ms(), None);
+                    UpdateView::Following(progress.clone())
+                }
+            };
+            let following = matches!(view, UpdateView::Following(_));
+            let reload = matches!(view, UpdateView::Reloading(_));
+            self.update.try_set(view);
+            if reload {
+                TimeoutFuture::new(RELOAD_DELAY_MS).await;
+                if alive.get() {
+                    super::reload();
+                }
+            }
+            if !following {
+                return;
+            }
+        }
+    }
 }
 
 /// Follows any update, rollback or restore in progress from
@@ -239,60 +291,8 @@ pub(super) fn follow_updates() {
             link: Link::Up,
         };
         signals.update.set(UpdateView::Following(progress.clone()));
-        spawn_local(follow(signals, alive.clone(), progress));
+        spawn_local(signals.follow(alive.clone(), progress));
     });
-}
-
-/// Reads the update status every [`RUN_POLL_MS`] until the followed run
-/// finishes, then reloads the page if it succeeded, or if piqueld signed the
-/// browser out, as restoring a backup can.
-async fn follow(signals: DashboardSignals, alive: Alive, mut progress: Progress) {
-    while alive.get() {
-        TimeoutFuture::new(RUN_POLL_MS).await;
-        if !alive.get() {
-            return;
-        }
-        let view = match Client::browser().update_status().await {
-            Ok(status) => {
-                let view = match status.run.clone() {
-                    Some(run) if run.in_progress() => {
-                        progress = progress.read(now_ms(), Some(run));
-                        UpdateView::Following(progress.clone())
-                    }
-                    Some(run) if run.state == UpdateRunState::Succeeded => {
-                        UpdateView::Reloading(completion_title(&status))
-                    }
-                    Some(run) if run.state == UpdateRunState::Failed => UpdateView::Failed(run),
-                    _ => UpdateView::Idle,
-                };
-                signals.store_updates(Some(status));
-                view
-            }
-            Err(error) if error.is_not_found() => {
-                signals.store_updates(None);
-                UpdateView::Legacy
-            }
-            Err(error) if error.unauthorized() => {
-                UpdateView::Reloading("piqueld is back; sign in again".to_owned())
-            }
-            Err(_) => {
-                progress = progress.read(now_ms(), None);
-                UpdateView::Following(progress.clone())
-            }
-        };
-        let following = matches!(view, UpdateView::Following(_));
-        let reload = matches!(view, UpdateView::Reloading(_));
-        signals.update.try_set(view);
-        if reload {
-            TimeoutFuture::new(RELOAD_DELAY_MS).await;
-            if alive.get() {
-                super::reload();
-            }
-        }
-        if !following {
-            return;
-        }
-    }
 }
 
 /// Banner at the top of the dashboard while an update, rollback or restore
@@ -305,7 +305,10 @@ pub(super) fn UpdateProgressBanner() -> impl IntoView {
     let shown = Memo::new(move |_| {
         signals.update.with(|view| match view {
             UpdateView::Following(progress) => Some(progress.shown()),
-            _ => None,
+            UpdateView::Idle
+            | UpdateView::Reloading(_)
+            | UpdateView::Failed(_)
+            | UpdateView::Legacy => None,
         })
     });
     let settled = Memo::new(move |_| {
