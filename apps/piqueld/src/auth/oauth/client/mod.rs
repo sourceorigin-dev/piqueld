@@ -109,7 +109,18 @@ impl ClientError {
     pub const fn registration_code(&self) -> &'static str {
         match self {
             Self::InvalidRedirect { .. } => "invalid_redirect_uri",
-            _ => "invalid_client_metadata",
+            Self::InvalidId { .. }
+            | Self::Resolve { .. }
+            | Self::PrivateAddress { .. }
+            | Self::Fetch(_)
+            | Self::Status(_)
+            | Self::TooLarge
+            | Self::Malformed(_)
+            | Self::Mismatch(_)
+            | Self::AuthMethod(_)
+            | Self::UnlistedRedirect(_)
+            | Self::RedirectCount
+            | Self::RegistrationTooLarge => "invalid_client_metadata",
         }
     }
 }
