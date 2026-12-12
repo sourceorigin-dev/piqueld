@@ -509,42 +509,7 @@ impl ApplicationEdit {
             Self::Service { name, edit } => {
                 let renamed_to = match &edit {
                     ServiceEdit::Name(value) => Some(value.clone()),
-                    ServiceEdit::Source(_)
-                    | ServiceEdit::Image(_)
-                    | ServiceEdit::GitUrl(_)
-                    | ServiceEdit::GitBranch(_)
-                    | ServiceEdit::GitCommit(_)
-                    | ServiceEdit::Dockerfile(_)
-                    | ServiceEdit::Context(_)
-                    | ServiceEdit::Replicas(_)
-                    | ServiceEdit::Environment(_)
-                    | ServiceEdit::EnvironmentEntry(_)
-                    | ServiceEdit::Command(_)
-                    | ServiceEdit::Arguments(_)
-                    | ServiceEdit::Mounts(_)
-                    | ServiceEdit::Secrets(_)
-                    | ServiceEdit::Mount(_)
-                    | ServiceEdit::RemoveMount(_)
-                    | ServiceEdit::Files(_)
-                    | ServiceEdit::File(_)
-                    | ServiceEdit::RemoveFile(_)
-                    | ServiceEdit::Healthcheck(_)
-                    | ServiceEdit::HealthPort(_)
-                    | ServiceEdit::HealthPath(_)
-                    | ServiceEdit::HealthCommand(_)
-                    | ServiceEdit::HealthInterval(_)
-                    | ServiceEdit::HealthTimeout(_)
-                    | ServiceEdit::HealthStartPeriod(_)
-                    | ServiceEdit::HealthRetries(_)
-                    | ServiceEdit::Resources(_)
-                    | ServiceEdit::Cpu(_)
-                    | ServiceEdit::Memory(_)
-                    | ServiceEdit::General(_)
-                    | ServiceEdit::Process(_)
-                    | ServiceEdit::DependsOn(_)
-                    | ServiceEdit::Rollout(_)
-                    | ServiceEdit::ReceivesTelemetry(_)
-                    | ServiceEdit::Security(_) => None,
+                    _ => None,
                 };
                 edit.apply(Keyed::find(&mut manifest.spec.services, &name)?)?;
                 if let Some(new_name) = renamed_to {
