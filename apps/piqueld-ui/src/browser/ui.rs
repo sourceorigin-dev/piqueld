@@ -1125,28 +1125,28 @@ fn next_id() -> u32 {
 /// starts a new item's form, `load` shows an item or a new one's defaults,
 /// and `draft` returns the fields as currently edited.
 macro_rules! draft_form {
-    ($form:ident($draft:ident from $source:ty) { $($field:ident: $type:ty),* $(,)? }) => {
+    ($vis:vis $form:ident($draft:ident from $source:ty) { $($field:ident: $type:ty),* $(,)? }) => {
         #[doc = concat!("The fields of the `", stringify!($draft), "` a dialog edits.")]
         #[derive(Clone, Copy)]
-        struct $form {
-            $($field: RwSignal<$type>,)*
+        $vis struct $form {
+            $($vis $field: RwSignal<$type>,)*
         }
 
         impl $form {
             /// The form of a new item.
-            fn new() -> Self {
+            $vis fn new() -> Self {
                 let draft = $draft::new(None);
                 Self { $($field: RwSignal::new(draft.$field),)* }
             }
 
             /// Shows `item`, or a new item's defaults.
-            fn load(self, item: Option<&$source>) {
+            $vis fn load(self, item: Option<&$source>) {
                 let draft = $draft::new(item);
                 $(self.$field.set(draft.$field);)*
             }
 
             /// The draft as currently edited.
-            fn draft(self) -> $draft {
+            $vis fn draft(self) -> $draft {
                 $draft { $($field: self.$field.get_untracked(),)* }
             }
         }
