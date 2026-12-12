@@ -8,7 +8,7 @@ use piqueld_client::{
     system::{
         BuilderCheck, BuilderStatus, DnsProviderAccount, DnsProviders, HostConfiguration,
         IngressStatus, PublicIngressStatus, SettingSource, SystemCheck, TailnetStatus,
-        UpdateStatus,
+        TailscaleProgram, UpdateStatus,
     },
 };
 use serde::Serialize;
@@ -361,6 +361,15 @@ report!(DnsStatus, self, out, {
 });
 
 report!(TailnetStatus, self, out, {
+    if let Some(program) = self.missing_program {
+        out.label(
+            "Tailscale",
+            format_args!(
+                "{program} isn't on the daemon's PATH, so the node can't connect: {}",
+                TailscaleProgram::INSTALL
+            ),
+        )?;
+    }
     if !self.enabled {
         return out.line("No tailnet node is connected.");
     }

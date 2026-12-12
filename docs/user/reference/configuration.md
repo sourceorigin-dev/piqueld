@@ -520,8 +520,12 @@ Over the HTTP API, `PUT /api/v1/system/tailnet` with
 shows its login URL and then its name, and `DELETE /api/v1/system/tailnet`
 stops it.
 
-piqueld starts its own `tailscaled`, so no auth key is needed. It stores the
-name and connects the node again at every start. A disconnected node's login
+piqueld starts its own `tailscaled`, so no auth key is needed, and runs
+`tailscale` to log it in: both must be on the daemon's `PATH`. Until they are,
+the card disables **Connect** and names the missing program, as does
+`piquelctl tailnet status`, and the API refuses to connect the node with 409
+`tailscale_missing`. It stores the name and connects the node again at every
+start. A disconnected node's login
 stays in the data directory, so connecting it again needs no new login.
 
 A node connected this way differs from `[tailscale]` in a few ways:

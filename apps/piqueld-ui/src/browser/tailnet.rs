@@ -8,7 +8,10 @@ use leptos::prelude::*;
 use piqueld_client::{
     Client,
     access::{GlobalPermission, Permission},
-    system::{BackendState, SettingSource, TailnetHostname, TailnetNodeRequest, TailnetStatus},
+    system::{
+        BackendState, SettingSource, TailnetHostname, TailnetNodeRequest, TailnetStatus,
+        TailscaleProgram,
+    },
 };
 use std::time::Duration;
 
@@ -45,6 +48,13 @@ pub(super) fn Tailnet() -> impl IntoView {
                     .with(|status| status.as_ref().map(|status| status.source))
                     .is_some_and(|source| source != SettingSource::Configured)
         }),
+        installed: Signal::derive(move || {
+            status.with(|status| {
+                status
+                    .as_ref()
+                    .is_some_and(|status| status.missing_program.is_none())
+            })
+        }),
     };
     let enabled =
         move || status.with(|status| status.as_ref().is_some_and(|status| status.enabled));
@@ -66,6 +76,7 @@ pub(super) fn Tailnet() -> impl IntoView {
                                     <button
                                         type="button"
                                         class="btn btn-sm btn-primary"
+                                        disabled={move || !card.installed.get()}
                                         on:click={move |_| card.edit(status.get())}
                                     >
                                         "Connect"
@@ -76,7 +87,7 @@ pub(super) fn Tailnet() -> impl IntoView {
                             <button
                                 type="button"
                                 class="btn btn-sm"
-                                disabled={move || card.outcome.busy.get()}
+                                disabled={move || card.outcome.busy.get() || !card.installed.get()}
                                 on:click={move |_| card.edit(status.get())}
                             >
                                 {move || {
@@ -128,6 +139,9 @@ struct Card {
     /// Whether the viewer may change the node, and it has loaded without the
     /// configuration file setting it.
     changeable: Signal<bool>,
+    /// Whether the status has loaded and the daemon finds every Tailscale
+    /// program the node runs, so it can connect.
+    installed: Signal<bool>,
 }
 
 impl Card {
@@ -196,19 +210,25 @@ impl Card {
     }
 
     /// What the node is doing: not connected, failed, waiting for a login,
-    /// starting, or running at its address.
+    /// starting, or running at its address. A missing Tailscale program
+    /// replaces the invitation to connect.
     fn body(self, status: TailnetStatus) -> AnyView {
         let configured = (status.source == SettingSource::Configured).then(|| {
             Tone::Neutral.notice(
                 "The configuration file's [tailscale] sets this node, so it can't be changed here.",
             )
         });
+        let missing = status.missing_program.map(missing);
         let state = if !status.enabled {
-            empty("Not connected. Connect piqueld to join your tailnet as its own HTTPS device.")
+            missing.is_none().then(|| {
+                empty(
+                    "Not connected. Connect piqueld to join your tailnet as its own HTTPS device.",
+                )
+            })
         } else if status.state == BackendState::Failed {
-            self.failed(status)
+            Some(self.failed(status))
         } else if let Some(url) = status.login_url.clone() {
-            Tone::Info
+            Some(Tone::Info
                 .notice(view! {
                     <p>
                         "Log the node in to finish connecting. If your tailnet approves new devices, approve it there too."
@@ -216,14 +236,15 @@ impl Card {
                     <a class="btn btn-sm btn-primary" href={url} target="_blank" rel="noopener noreferrer">
                         "Log in to Tailscale"
                     </a>
-                })
+                }))
         } else if let Some(name) = status.dns_name.clone() {
-            running(&name, &status)
+            Some(running(&name, &status))
         } else {
-            Tone::Pending.notice(status.message)
+            Some(Tone::Pending.notice(status.message))
         };
         view! {
             {configured}
+            {missing}
             {state}
         }
         .into_any()
@@ -233,7 +254,7 @@ impl Card {
     fn failed(self, status: TailnetStatus) -> AnyView {
         let retry = status.hostname.map(|hostname| {
             view! {
-                <Show when={move || self.changeable.get()}>
+                <Show when={move || self.changeable.get() && self.installed.get()}>
                     <button
                         type="button"
                         class="btn btn-sm"
@@ -300,6 +321,17 @@ impl Card {
             </Modal>
         }
     }
+}
+
+/// Why the node can't connect while `program` isn't on the daemon's `PATH`,
+/// and how to install it.
+fn missing(program: TailscaleProgram) -> AnyView {
+    Tone::Warn.notice(view! {
+        <p>
+            "piqueld can't find " <code>{program.as_str()}</code>
+            " on its PATH, so it can't connect the node: " {TailscaleProgram::INSTALL} "."
+        </p>
+    })
 }
 
 /// A running node: its address, state and certificate, and what is wrong

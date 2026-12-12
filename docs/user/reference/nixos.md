@@ -57,7 +57,11 @@ host, the only platform with release builds, and the default `runtimeDir`,
 ```
 
 It installs the builds of the channel the daemon setting `updates.channel`
-names. The module still writes the configuration and the units. Builds go to
+names. The module still writes the configuration and the units, from the
+flake's version, so a build newer than the flake can need a unit only a newer
+module writes. Connecting the tailnet node from the dashboard, for one, needs
+Tailscale on the service's `PATH`, which modules before that feature add only
+with `settings.tailscale.enabled`: update the flake and rebuild. Builds go to
 `/var/lib/piqueld-builds`, and the service runs the current one, or the
 flake's package before the first update; `piqueld` and `piquelctl` on the
 host are the running build's. A rollback returns to the build before, and

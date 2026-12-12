@@ -9,7 +9,9 @@ use piqueld::auth::Auth;
 use piqueld::backup::{Backups, CompatibleRestore};
 use piqueld::cli::{Args, Command, DEFAULT_CONFIG_PATH};
 use piqueld::ingress::{DashboardSocket, Ingress, McpSocket};
-use piqueld::tailnet::{Node, Supervisor, TailnetControl, TailnetError, TailnetLookup, Whois};
+use piqueld::tailnet::{
+    Node, ProgramPath, Supervisor, TailnetControl, TailnetError, TailnetLookup, Whois,
+};
 use piqueld::telemetry::{Sockets, Telemetry};
 use piqueld_config::{ConfigError, DaemonConfig};
 use piqueld_core::wait;
@@ -175,7 +177,7 @@ async fn serve(mut config: DaemonConfig, telemetry: Telemetry) -> Result<()> {
         let control = TailnetControl::pinned(node.status());
         (control, Tailnet::Pinned(Box::new(node)))
     } else {
-        let (control, supervisor) = TailnetControl::connectable();
+        let (control, supervisor) = TailnetControl::connectable(ProgramPath::from_env());
         (control, Tailnet::Connectable(supervisor))
     };
 

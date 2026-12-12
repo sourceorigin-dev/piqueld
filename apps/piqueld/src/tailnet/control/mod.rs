@@ -2,10 +2,11 @@
 //! the daemon runs: the API sets the name it should run as, and the
 //! [`Supervisor`] starts, renames or stops the node to match.
 
-use super::{Node, NodeListener, TailnetError, Whois};
+use super::{Node, NodeListener, ProgramPath, TailnetError, Whois};
 use parking_lot::Mutex;
 use piqueld_config::DaemonConfig;
-use piqueld_core::api::{SettingSource, TailnetStatus};
+use piqueld_core::ErrorChain as _;
+use piqueld_core::api::{SettingSource, TailnetStatus, TailscaleProgram};
 use piqueld_core::names::TailnetHostname;
 use piqueld_core::tailnet::BackendState;
 use std::future::Future;
@@ -30,6 +31,8 @@ struct Connection {
     desired: watch::Sender<(u64, Option<TailnetHostname>)>,
     /// The node's status, which a change resets until the new node reports.
     status: StatusSlot,
+    /// Where the node's programs are found.
+    programs: ProgramPath,
 }
 
 /// Publishes node status only while the publisher's generation is still
@@ -81,9 +84,10 @@ impl TailnetControl {
     }
 
     /// A node the API connects, disconnected until [`Self::connect`], and
-    /// the supervisor that runs it.
+    /// the supervisor that runs it. `programs` is where the node's programs
+    /// are found, the daemon's `PATH` outside tests.
     #[must_use]
-    pub fn connectable() -> (Self, Supervisor) {
+    pub fn connectable(programs: ProgramPath) -> (Self, Supervisor) {
         let (desired, desired_rx) = watch::channel((0, None));
         let (status, status_rx) = StatusSlot::new(Self::disconnected());
         let control = Self {
@@ -91,6 +95,7 @@ impl TailnetControl {
             connection: Some(Connection {
                 desired,
                 status: status.clone(),
+                programs,
             }),
         };
         (
@@ -117,8 +122,19 @@ impl TailnetControl {
         TailnetStatus {
             source,
             hostname,
+            missing_program: self.missing_program(),
             ..self.status.borrow().clone()
         }
+    }
+
+    /// The Tailscale program a node the API connects needs but can't find,
+    /// or `None` when every one is installed or the configuration file pins
+    /// the node.
+    #[must_use]
+    pub fn missing_program(&self) -> Option<TailscaleProgram> {
+        self.connection
+            .as_ref()
+            .and_then(|connection| connection.programs.missing())
     }
 
     /// Whether the configuration file pins the node.
@@ -274,7 +290,7 @@ impl Supervisor {
                 TailnetStatus {
                     enabled: true,
                     state: BackendState::Failed,
-                    message: format!("The tailnet node failed: {error}"),
+                    message: format!("The tailnet node failed: {}", error.chain()),
                     ..TailnetStatus::default()
                 },
             );

@@ -6,7 +6,7 @@
 //! it shares one that is already logged in, which several daemons can serve
 //! from, each on its own port.
 
-use super::TailnetError;
+use super::{ProgramError, TailnetError};
 use super::{ProxyListener, Subcommand, Tailscaled};
 use axum::serve::{ListenerExt, TapIo};
 use piqueld_config::tailscale::PortUse;
@@ -349,7 +349,8 @@ impl Node {
         piqueld_config::directories::remove_file(socket)
             .await
             .map_err(TailnetError::RemoveStaleSocket)?;
-        let mut daemon = Command::new("tailscaled")
+        let mut command = Command::new("tailscaled");
+        let mut daemon = command
             .arg("--tun=userspace-networking")
             .arg("--port=0")
             .arg("--no-logs-no-support")
@@ -361,7 +362,7 @@ impl Node {
             .stderr(Stdio::piped())
             .kill_on_drop(true)
             .spawn()
-            .map_err(TailnetError::Start)?;
+            .map_err(|source| TailnetError::Start(ProgramError::new(&command, source)))?;
         let Some(stderr) = daemon.stderr.take() else {
             stop_child(&mut daemon).await;
             return Err(TailnetError::CaptureLogs);

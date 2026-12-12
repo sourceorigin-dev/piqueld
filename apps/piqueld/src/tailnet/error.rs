@@ -2,9 +2,44 @@
 
 use crate::certificate::LeafError;
 use piqueld_config::tailscale::LocalApiError;
+use piqueld_core::api::TailscaleProgram;
 use std::{io, net::SocketAddr, path::PathBuf, process::ExitStatus, time::Duration};
 use thiserror::Error;
-use tokio::time::error::Elapsed;
+use tokio::{process::Command, time::error::Elapsed};
+
+/// Why a Tailscale program can't run.
+#[derive(Debug, Error)]
+pub enum ProgramError {
+    /// The program is not on the daemon's `PATH`.
+    #[error("{0} is not on piqueld's PATH: {install}", install = TailscaleProgram::INSTALL)]
+    NotInstalled(String),
+    /// Starting it failed for another reason.
+    #[error("failed to start {program}")]
+    Failed {
+        /// The program.
+        program: String,
+        /// The failure.
+        #[source]
+        source: io::Error,
+    },
+}
+
+impl ProgramError {
+    /// Classifies `source`, the failure to spawn `command`.
+    #[must_use]
+    pub fn new(command: &Command, source: io::Error) -> Self {
+        let program = command
+            .as_std()
+            .get_program()
+            .to_string_lossy()
+            .into_owned();
+        if source.kind() == io::ErrorKind::NotFound {
+            Self::NotInstalled(program)
+        } else {
+            Self::Failed { program, source }
+        }
+    }
+}
 
 /// Why running a `tailscale` command failed.
 #[derive(Debug, Error)]
@@ -21,8 +56,8 @@ pub enum CommandError {
         source: Elapsed,
     },
     /// The `tailscale` CLI could not be started.
-    #[error("failed to run tailscale")]
-    Spawn(#[source] io::Error),
+    #[error(transparent)]
+    Spawn(ProgramError),
     /// The child has no piped standard output.
     #[error("capture tailscale stdout")]
     CaptureStdout,
@@ -160,8 +195,8 @@ pub enum TailnetError {
     #[error("failed to remove the stale tailscaled socket: {0}")]
     RemoveStaleSocket(#[source] io::Error),
     /// `tailscaled` could not be started.
-    #[error("failed to start tailscaled: {0}")]
-    Start(#[source] io::Error),
+    #[error(transparent)]
+    Start(ProgramError),
     /// The `tailscaled` child has no piped standard error.
     #[error("capture tailscaled logs")]
     CaptureLogs,

@@ -487,6 +487,18 @@ impl From<piqueld_store::dns::DnsProviderError> for ApiError {
     }
 }
 
+impl From<crate::tailnet::ProgramError> for ApiError {
+    /// A Tailscale program the tailnet node needs is missing: 409
+    /// `tailscale_missing`, naming it and how to install it.
+    fn from(error: crate::tailnet::ProgramError) -> Self {
+        Self::new(
+            StatusCode::CONFLICT,
+            ApiErrorCode::TailscaleMissing,
+            error.to_string(),
+        )
+    }
+}
+
 impl From<piqueld_core::settings::SettingError> for ApiError {
     /// Refuses a setting change: 404 for an unknown setting, 409 for one
     /// the configuration file sets or this installation lacks what it needs
@@ -754,6 +766,7 @@ impl From<ApplicationError> for ApiError {
                 ApiErrorCode::IntegrationPinned,
                 error.to_string(),
             ),
+            ApplicationError::TailscaleMissing(error) => error.into(),
             ApplicationError::DnsProviderCheck(error) => Self::new(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 ApiErrorCode::DnsProviderCheckFailed,

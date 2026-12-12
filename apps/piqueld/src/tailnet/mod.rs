@@ -10,12 +10,14 @@
 mod control;
 mod error;
 mod node;
+mod programs;
 mod proxy;
 mod whois;
 
 pub use control::{Supervisor, TailnetControl};
-pub use error::{CommandError, TailnetError};
+pub use error::{CommandError, ProgramError, TailnetError};
 pub use node::{Node, NodeListener};
+pub use programs::ProgramPath;
 pub use proxy::ProxyListener;
 pub use whois::{LookupTimedOut, TailnetLookup, Whois};
 
@@ -183,7 +185,7 @@ impl Tailscaled {
             .stderr(Stdio::piped())
             .kill_on_drop(true)
             .spawn()
-            .map_err(CommandError::Spawn)?;
+            .map_err(|source| CommandError::Spawn(ProgramError::new(command, source)))?;
         let mut stdout = child.stdout.take().ok_or(CommandError::CaptureStdout)?;
         let stderr = child.stderr.take().ok_or(CommandError::CaptureStderr)?;
         let (stdout, stderr) = tokio::try_join!(

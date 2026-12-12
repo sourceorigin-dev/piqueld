@@ -275,6 +275,9 @@ string_enum! {
         /// 409: the configuration file sets this integration, so the API
         /// can't change it.
         IntegrationPinned => "integration_pinned",
+        /// 409: a Tailscale program the tailnet node needs isn't on the
+        /// daemon's `PATH`, so the API can't connect the node.
+        TailscaleMissing => "tailscale_missing",
 
         /// 409: a GitHub App is already connected; disconnect it first.
         GithubAppConnected => "github_app_connected",

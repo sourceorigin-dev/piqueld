@@ -247,6 +247,7 @@ impl Carrier for ApplicationError {
             | Self::DnsProviderCheck(_)
             | Self::DnsProviderChange(_)
             | Self::TailnetChange(_)
+            | Self::TailscaleMissing(_)
             | Self::UpdateFile { .. }
             | Self::Github(_) => FreeText::NONE,
         }

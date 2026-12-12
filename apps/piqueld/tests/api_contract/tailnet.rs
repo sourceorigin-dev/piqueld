@@ -1,15 +1,27 @@
 //! piqueld's tailnet node: connected and disconnected over the API unless
 //! the configuration file pins it.
 use super::*;
-use piqueld::tailnet::TailnetControl;
-use piqueld_client::system::{SettingSource, TailnetNodeRequest, TailnetStatus};
+use piqueld::tailnet::{ProgramPath, TailnetControl};
+use piqueld_client::system::{SettingSource, TailnetNodeRequest, TailnetStatus, TailscaleProgram};
 use piqueld_core::{names::TailnetHostname, tailnet::BackendState};
+use std::{fs, os::unix::fs::PermissionsExt as _, path::Path};
 
 /// A request connecting the node as `name`.
 fn node(name: &str) -> TailnetNodeRequest {
     TailnetNodeRequest {
         hostname: TailnetHostname::parse(name).expect("the name parses"),
     }
+}
+
+/// A `PATH` of `dir` holding `programs` as executable stand-ins.
+fn programs(dir: &Path, programs: &[TailscaleProgram]) -> ProgramPath {
+    for program in programs {
+        let file = dir.join(program.as_str());
+        fs::write(&file, "#!/bin/sh\n").expect("the stand-in is written");
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o755))
+            .expect("the stand-in is made executable");
+    }
+    ProgramPath::new(dir.as_os_str().to_owned())
 }
 
 /// Connecting stores the name and starts the node, connecting again renames
@@ -20,14 +32,15 @@ async fn the_node_is_connected_renamed_and_disconnected() {
     let store = open_store(&temp).await;
     let (_runtime, state) =
         contract_state(&temp, Arc::clone(&store), &DaemonConfig::default()).await;
-    let (control, _supervisor) = TailnetControl::connectable();
+    let (control, _supervisor) =
+        TailnetControl::connectable(programs(temp.path(), &TailscaleProgram::ALL));
     let server = Server::tcp(state.with_tailnet(control).router(FakeAuth)).await;
     let client = server.client();
 
     let stopped = client.tailnet().await.expect("the status reads");
     assert_eq!(
-        (stopped.enabled, stopped.source),
-        (false, SettingSource::Default)
+        (stopped.enabled, stopped.source, stopped.missing_program),
+        (false, SettingSource::Default, None)
     );
     for name in ["piqueld", "home"] {
         let TailnetStatus {
@@ -66,6 +79,43 @@ async fn the_node_is_connected_renamed_and_disconnected() {
             .expect_err("a disconnected node can't disconnect"),
     );
     assert_eq!(again.status, 404);
+}
+
+/// Without a Tailscale program on the daemon's `PATH`, the status names it
+/// and connecting is refused with `tailscale_missing`, storing nothing.
+#[tokio::test]
+async fn a_node_without_tailscale_is_refused() {
+    let temp = tempfile::tempdir().expect("the temporary directory is created");
+    let store = open_store(&temp).await;
+    let (_runtime, state) =
+        contract_state(&temp, Arc::clone(&store), &DaemonConfig::default()).await;
+    let (control, _supervisor) =
+        TailnetControl::connectable(programs(temp.path(), &[TailscaleProgram::Tailscaled]));
+    let server = Server::tcp(state.with_tailnet(control).router(FakeAuth)).await;
+    let client = server.client();
+
+    assert_eq!(
+        client
+            .tailnet()
+            .await
+            .expect("the status reads")
+            .missing_program,
+        Some(TailscaleProgram::Tailscale)
+    );
+    let refused = api_error(
+        client
+            .connect_tailnet(&node("piqueld"))
+            .await
+            .expect_err("the node isn't connected"),
+    );
+    assert_eq!(
+        (refused.status, refused.code.as_str()),
+        (409, "tailscale_missing")
+    );
+    assert_eq!(
+        store.tailnet_node().await.expect("the store reads it"),
+        None
+    );
 }
 
 /// While `[tailscale]` sets the node, the status says so and changes are
