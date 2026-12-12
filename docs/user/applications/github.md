@@ -30,8 +30,8 @@ GitHub creates the app in your browser, from the dashboard or from
 
 ### In the dashboard
 
-1. Open **Settings** under System. Under **Integrations**, the **GitHub**
-   card offers to create an app.
+1. Open **Settings** under System, then its **Integrations** tab. The
+   **GitHub** card offers to create an app.
 
    ![The GitHub card on the Settings page: a Not connected badge, Personal account and Organization toggle, and a Create GitHub App button](../../images/applications/github-create.png)
 
@@ -43,14 +43,14 @@ GitHub creates the app in your browser, from the dashboard or from
    named `piqueld-` followed by eight random characters. Select
    **Create GitHub App** there.
 
-4. GitHub sends you back to **Settings**, which says that the app is
-   connected. Select **Choose repositories**.
+4. GitHub sends you back to the **Integrations** tab, which says that the
+   app is connected. Select **Choose repositories**.
 
    ![The GitHub card once the app is connected: a Connected badge, Choose repositories and App settings buttons, the app piqueld-a1b2c3d4 owned by @example, active push webhooks, and a Disconnect button](../../images/applications/github-connected.png)
 
 5. On GitHub, choose **All repositories**, or **Only select repositories**
    and the repositories piqueld may read, then select **Install**. GitHub
-   sends you back to **Settings** again.
+   sends you back to the **Integrations** tab again.
 
 ### With piquelctl
 

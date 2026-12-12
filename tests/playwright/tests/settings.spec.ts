@@ -3,7 +3,12 @@ import { test, expect, cancelDialog, confirmDialog, apiRequest } from '../fixtur
 
 test('daemon settings change in their fields, say why a value is refused, and reset', async ({ page, account }) => {
   void account;
-  await page.goto('/dashboard/settings');
+  await page.goto('/dashboard/settings?tab=retention');
+  /** Shows the tab named `name`, which the address then names. */
+  const tab = async (name: string) => {
+    await page.getByRole('tab', { name, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`tab=${name.toLowerCase()}$`));
+  };
   const row = (key: string) => page.getByRole('listitem').filter({ hasText: key });
   /** How far `below` is under `above`, which a change must not alter. */
   const gap = async (above: Locator, below: Locator) => (await below.boundingBox())!.y - (await above.boundingBox())!.y;
@@ -44,6 +49,7 @@ test('daemon settings change in their fields, say why a value is refused, and re
 
   // A refused value says why in its note, which moves nothing; Escape
   // brings the setting's value back.
+  await tab('General');
   const scan = row('reconciliation.scan_interval_seconds');
   const seconds = page.getByRole('textbox', { name: 'Scan interval (seconds)', exact: true });
   const below = page.getByRole('textbox', { name: 'Preparation timeout (seconds)', exact: true });
@@ -81,6 +87,7 @@ test('daemon settings change in their fields, say why a value is refused, and re
 
   // While a number isn't saved, Tab goes from the field to Save, past the
   // reset button.
+  await tab('Retention');
   await days.fill('31');
   await page.keyboard.press('Tab');
   await expect(events.getByRole('button', { name: 'Save', exact: true })).toBeFocused();
@@ -112,6 +119,7 @@ test('daemon settings change in their fields, say why a value is refused, and re
   await expect(row('images.keep_deployments')).toContainText('Default: 3');
 
   // A switch saves when toggled, by its name too.
+  await tab('General');
   const traffic = page.getByRole('switch', { name: 'Count traffic', exact: true });
   await row('ingress.traffic').getByText('Count traffic', { exact: true }).click();
   await expect(traffic).not.toBeChecked();
@@ -140,6 +148,7 @@ test('daemon settings change in their fields, say why a value is refused, and re
 
   // A change made elsewhere doesn't replace what is being typed: Escape
   // then shows it.
+  await tab('Retention');
   await days.fill('45');
   expect((await apiRequest(page, 'PUT', 'system/settings/retention.event_days', { value: 120 })).status).toBe(200);
   const daemonEvents = page.getByRole('textbox', { name: 'Daemon events (days)', exact: true });
@@ -151,6 +160,7 @@ test('daemon settings change in their fields, say why a value is refused, and re
   await days.press('Escape');
   await expect(days).toHaveValue('120');
 
-  // The host's settings follow, read-only.
+  // The host's settings have their own tab, read-only.
+  await tab('Host');
   await expect(page.getByRole('heading', { name: 'Server', exact: true })).toBeVisible();
 });

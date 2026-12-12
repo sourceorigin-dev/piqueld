@@ -890,6 +890,14 @@
         border-bottom-color: var(--accent);
     }
 
+    /* What a tab holds, in one line under the tab bar. */
+    .tab-lead {
+        max-width: 68ch;
+        margin: -4px 0 16px;
+        font-size: 13px;
+        color: var(--muted);
+    }
+
     /* Empty and loading states */
     .empty {
         margin: 0;

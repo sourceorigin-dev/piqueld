@@ -1,17 +1,23 @@
-//! `/settings` page: the daemon settings, each changed in its own field and
-//! applied at once, the GitHub App, then the host's settings, read-only.
-use super::github::GithubCard;
+//! `/settings` page, in tabs: the daemon settings, each changed in its own
+//! field and applied at once, split into those that keep history and the
+//! rest; the integrations; then the host's settings, read-only.
+use super::github::{self, GithubCard};
+use super::management::remember_tab;
 use super::observability::Refresh;
-use super::ui::{Icon, PageHeader, Tone, confirm_if, focus, key_values, loading, prose};
+use super::ui::{
+    Icon, PageHeader, TabSet, Tone, confirm_if, empty, focus, key_values, loading, prose,
+};
 use super::{ClientErrorExt, UserError, access::can, live_row};
+use crate::application::{Tab, named_tab};
 use crate::terminal::KeyName;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use leptos_router::hooks::use_query_map;
 use piqueld_client::{
     Client, ClientError,
     access::{GlobalPermission, Permission},
     observability::Bytes,
-    system::{Pruning, Setting, SettingKind, SettingSource},
+    system::{HostConfiguration, Pruning, Setting, SettingKind, SettingSource},
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -20,90 +26,185 @@ use std::time::Duration;
 /// How often the page reads the settings again, for changes made elsewhere.
 const REFRESH: Duration = Duration::from_secs(30);
 
-/// `/settings` page. Each setting keeps its row across reloads, so a reload
-/// never takes the focus or what is being typed, and one that fails shows
-/// nothing over settings already on the page: the sidebar says when the
-/// daemon can't be reached, and each field why its change failed.
+/// Tabs of the `/settings` page.
+const SETTINGS_TABS: [Tab; 4] = [Tab::General, Tab::Retention, Tab::Integrations, Tab::Host];
+
+/// `/settings` page, opening the tab `?tab=` names, or Integrations when
+/// GitHub sends the browser back. Every tab stays on the page while another
+/// is shown, so a number being typed keeps its field.
 #[component]
 pub(super) fn SettingsPage() -> impl IntoView {
-    let refresh = Refresh::every(REFRESH);
-    let data = LocalResource::new(move || {
-        refresh.track();
-        async move { Client::browser().system_configuration().await.user_error() }
-    });
-    let manage = can(Permission::Global(GlobalPermission::SettingsManage));
-    let settings = RwSignal::new(Vec::<Setting>::new());
-    let groups = RwSignal::new(BTreeMap::new());
-    Effect::new(move |_| {
-        if let Some(Ok(configuration)) = data.get() {
-            settings.set(configuration.settings);
-            if groups.with_untracked(|groups| *groups != configuration.groups) {
-                groups.set(configuration.groups);
-            }
-        }
-    });
-    let status = move || match data.get() {
-        None => Some(loading("Loading settings…")),
-        Some(Err(error)) if settings.with(Vec::is_empty) => Some(Tone::Bad.notice(error)),
-        Some(_) => None,
-    };
+    let daemon = Daemon::new();
+    let query = use_query_map().get_untracked();
+    let tabs = TabSet::new(
+        "Settings sections",
+        RwSignal::new(if github::returning(&query) {
+            Tab::Integrations
+        } else {
+            named_tab(&SETTINGS_TABS, query.get("tab").as_deref())
+        }),
+    );
+    remember_tab(tabs.selected);
     view! {
         <PageHeader
             title="Settings"
-            description="Daemon settings apply as soon as they are saved."
+            description="How this installation runs, and the services it connects to."
         />
-        {status}
-        <div class="stack">
-            <For
-                each={move || sections(settings.get())}
-                key={|(title, settings)| {
-                    let keys: Vec<String> = settings
-                        .iter()
-                        .map(|setting| setting.key.clone())
-                        .collect();
-                    (title.clone(), keys)
-                }}
-                children={move |(title, initial)| {
-                    view! {
-                        <section class="card">
-                            <header>
-                                <h3>{title}</h3>
-                            </header>
-                            <ul class="setting-list">
-                                {initial
-                                    .into_iter()
-                                    .map(|initial| {
-                                        Field::new(settings, refresh, manage, initial).row()
-                                    })
-                                    .collect_view()}
-                            </ul>
-                        </section>
-                    }
-                }}
-            />
-        </div>
-        <div class="section-header" id="integrations">
-            <div>
-                <h2>"Integrations"</h2>
-                <p>"External services connected to this piqueld instance."</p>
-            </div>
-        </div>
-        <div class="stack">
-            <super::dns::DnsProviders />
-            <super::tailnet::Tailnet />
-            <GithubCard />
-        </div>
-        <Show when={move || groups.with(|groups| !groups.is_empty())}>
-            <div class="section-header">
-                <div>
-                    <h2>"Host settings"</h2>
-                    <p>"Set in the daemon's configuration file; a change needs a restart."</p>
-                </div>
-            </div>
+        {tabs.bar(&SETTINGS_TABS, None)}
+        {tabs
+            .panel(
+                Tab::General,
+                view! {
+                    {lead("Daemon settings apply as soon as they are saved.")}
+                    {daemon.status()}
+                    {daemon.cards(false)}
+                },
+            )}
+        {tabs
+            .panel(
+                Tab::Retention,
+                view! {
+                    {lead(
+                        "How long piqueld keeps history, build output and images. Keeping less asks first, then deletes the rest for good.",
+                    )}
+                    {daemon.status()}
+                    {daemon.cards(true)}
+                },
+            )}
+        {tabs
+            .panel(
+                Tab::Integrations,
+                view! {
+                    {lead("External services this installation connects to.")}
+                    <div class="stack">
+                        <super::dns::DnsProviders />
+                        <super::tailnet::Tailnet />
+                        <GithubCard />
+                    </div>
+                },
+            )}
+        {tabs
+            .panel(
+                Tab::Host,
+                view! {
+                    {lead(
+                        "Set in the daemon's configuration file, read-only here. A change needs a restart.",
+                    )}
+                    {daemon.status()}
+                    {move || daemon.host()}
+                },
+            )}
+    }
+}
+
+/// The line under the tab bar saying what the tab holds.
+fn lead(text: &'static str) -> impl IntoView {
+    view! { <p class="tab-lead">{text}</p> }
+}
+
+/// The daemon's configuration as the page last read it. Each setting keeps
+/// its row across reloads, so a reload never takes the focus or what is
+/// being typed, and one that fails shows nothing over settings already on
+/// the page: the sidebar says when the daemon can't be reached, and each
+/// field why its change failed.
+#[derive(Clone, Copy)]
+struct Daemon {
+    /// The last read, while it runs or once done.
+    data: LocalResource<Result<HostConfiguration, String>>,
+    /// Reads the configuration again.
+    refresh: Refresh,
+    /// Whether the account may change settings.
+    manage: Signal<bool>,
+    /// The daemon settings, in the order the daemon lists them.
+    settings: RwSignal<Vec<Setting>>,
+    /// The host's settings by group, `None` until first read.
+    groups: RwSignal<Option<BTreeMap<String, BTreeMap<String, String>>>>,
+}
+
+impl Daemon {
+    /// Reads the configuration now and every [`REFRESH`].
+    fn new() -> Self {
+        let refresh = Refresh::every(REFRESH);
+        let data = LocalResource::new(move || {
+            refresh.track();
+            async move { Client::browser().system_configuration().await.user_error() }
+        });
+        let settings = RwSignal::new(Vec::<Setting>::new());
+        let groups = RwSignal::new(None);
+        Effect::new(move |_| {
+            if let Some(Ok(configuration)) = data.get() {
+                settings.set(configuration.settings);
+                if groups.with_untracked(|groups| groups.as_ref() != Some(&configuration.groups)) {
+                    groups.set(Some(configuration.groups));
+                }
+            }
+        });
+        Self {
+            data,
+            refresh,
+            manage: can(Permission::Global(GlobalPermission::SettingsManage)),
+            settings,
+            groups,
+        }
+    }
+
+    /// That the first read is running, or why it failed; nothing once
+    /// settings are on the page.
+    fn status(self) -> impl IntoView {
+        move || match self.data.get() {
+            None => Some(loading("Loading settings…")),
+            Some(Err(error)) if self.settings.with(Vec::is_empty) => Some(Tone::Bad.notice(error)),
+            Some(_) => None,
+        }
+    }
+
+    /// A card for each section of daemon settings: those keeping history
+    /// or images when `retention`, else the others.
+    fn cards(self, retention: bool) -> impl IntoView {
+        view! {
             <div class="stack">
-                {move || {
-                    groups
-                        .get()
+                <For
+                    each={move || sections(self.settings.get(), retention)}
+                    key={|(title, settings)| {
+                        let keys: Vec<String> = settings
+                            .iter()
+                            .map(|setting| setting.key.clone())
+                            .collect();
+                        (title.clone(), keys)
+                    }}
+                    children={move |(title, initial)| {
+                        view! {
+                            <section class="card">
+                                <header>
+                                    <h3>{title}</h3>
+                                </header>
+                                <ul class="setting-list">
+                                    {initial
+                                        .into_iter()
+                                        .map(|initial| {
+                                            Field::new(self.settings, self.refresh, self.manage, initial)
+                                                .row()
+                                        })
+                                        .collect_view()}
+                                </ul>
+                            </section>
+                        }
+                    }}
+                />
+            </div>
+        }
+    }
+
+    /// A card for each group of the host's settings, once read.
+    fn host(self) -> Option<AnyView> {
+        let groups = self.groups.get()?;
+        if groups.is_empty() {
+            return Some(empty("The daemon reports no host settings."));
+        }
+        Some(
+            view! {
+                <div class="stack">
+                    {groups
                         .into_iter()
                         .map(|(group, values)| {
                             view! {
@@ -115,15 +216,18 @@ pub(super) fn SettingsPage() -> impl IntoView {
                                 </section>
                             }
                         })
-                        .collect_view()
-                }}
-            </div>
-        </Show>
+                        .collect_view()}
+                </div>
+            }
+            .into_any(),
+        )
     }
 }
 
-/// The daemon settings by section, in the order the daemon lists them.
-fn sections(settings: Vec<Setting>) -> Vec<(String, Vec<Setting>)> {
+/// The daemon settings by section, in the order the daemon lists them: the
+/// sections with a setting that keeps history or images when `retention`,
+/// else the others.
+fn sections(settings: Vec<Setting>, retention: bool) -> Vec<(String, Vec<Setting>)> {
     let mut sections: Vec<(String, Vec<Setting>)> = Vec::new();
     for setting in settings {
         match sections.last_mut() {
@@ -131,6 +235,9 @@ fn sections(settings: Vec<Setting>) -> Vec<(String, Vec<Setting>)> {
             _ => sections.push((setting.section.clone(), vec![setting])),
         }
     }
+    sections.retain(|(_, settings)| {
+        settings.iter().any(|setting| setting.prunes.is_some()) == retention
+    });
     sections
 }
 

@@ -15,7 +15,7 @@ pages describe.
 ## Set it up
 
 1. Let the provider manage records. In the dashboard, open **Settings**
-   under System, select **Edit** on the provider in **DNS providers**, check
+   under System, then its **Integrations** tab, select **Edit** on the provider in **DNS providers**, check
    **Create, update and delete routes' DNS records in its zones**, and select
    **Save provider**. Or, with `piquelctl` (replacing `NAME` with the
    account's name, such as `cloudflare` or `ovh`):

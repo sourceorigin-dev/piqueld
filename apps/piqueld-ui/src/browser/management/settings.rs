@@ -1,6 +1,7 @@
 //! Saved configuration forms and service editors.
 use super::super::access::can;
 use super::super::confirm;
+use super::super::github::SETTINGS;
 use super::super::ui::{
     FormModal, Icon, Modal, Tone, add_button, empty, remove_button, row_detail, text_field,
     text_input, when,
@@ -316,7 +317,7 @@ fn GithubWebhookStatus() -> impl IntoView {
     });
     let settings_link = |label: &'static str| {
         view! {
-            <A attr:class="btn btn-sm" href="/dashboard/settings">
+            <A attr:class="btn btn-sm" href={SETTINGS}>
                 {label}
             </A>
         }

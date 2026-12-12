@@ -48,6 +48,14 @@ pub enum Tab {
     Access,
     /// An agent's audit trail.
     Activity,
+    /// The installation's daemon settings that delete nothing.
+    General,
+    /// The installation's daemon settings that keep history and images.
+    Retention,
+    /// The external services the installation connects to.
+    Integrations,
+    /// The host's settings, from the daemon's configuration file.
+    Host,
     /// A settings tab of a service's page.
     Section(SectionTab),
 }
@@ -75,6 +83,10 @@ impl Tab {
             Self::Profile => "Profile",
             Self::Access => "Access",
             Self::Activity => "Activity",
+            Self::General => "General",
+            Self::Retention => "Retention",
+            Self::Integrations => "Integrations",
+            Self::Host => "Host",
             Self::Section(tab) => tab.title(),
         }
     }

@@ -371,7 +371,7 @@ test('an application deploys on push by polling or webhook, and an environment o
   // The GitHub App reports pushes: the card shows its status and links to Settings.
   const status = page.locator('.integration-inline');
   await expect(status).toContainText('Not connected');
-  await expect(status.getByRole('link', { name: 'Connect in Settings', exact: true })).toHaveAttribute('href', '/dashboard/settings');
+  await expect(status.getByRole('link', { name: 'Connect in Settings', exact: true })).toHaveAttribute('href', '/dashboard/settings?tab=integrations');
 
   await page.goto(`/dashboard/applications/${app}`);
   await page.getByRole('list', { name: 'Environments' }).getByRole('link', { name: 'production' }).click();

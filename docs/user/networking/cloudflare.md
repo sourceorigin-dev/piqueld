@@ -38,7 +38,8 @@ Store the token in piqueld, from the dashboard or `piquelctl`. piqueld
 encrypts it, and uses it at once, without a restart. Changing DNS providers
 needs the `settings:manage` [permission](../accounts/permissions.md#grants).
 
-1. In the dashboard, open **Settings** under System. In **DNS providers**,
+1. In the dashboard, open **Settings** under System, then its
+   **Integrations** tab. In **DNS providers**,
    select **Add provider**.
 2. Enter a **Name**, such as `cloudflare`.
 3. To let piqueld manage your routes' DNS records, check **Create, update and

@@ -498,8 +498,8 @@ dedicated node.
 Instead of `[tailscale]`, you can connect the node while piqueld runs. This
 needs `settings:manage`.
 
-On the dashboard, open **Settings** and select **Connect** on the
-**Tailnet** card. Keep the name `piqueld` or choose another, then select
+On the dashboard, open **Settings**, then its **Integrations** tab, and
+select **Connect** on the **Tailnet** card. Keep the name `piqueld` or choose another, then select
 **Connect**. Once the card shows **Log in to Tailscale**, open it, log the
 node in, and approve it if your tailnet asks. The card then shows the node's
 address, `https://<hostname>.<tailnet>.ts.net`. **Rename** changes the

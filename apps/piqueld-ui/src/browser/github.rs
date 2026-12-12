@@ -1,13 +1,14 @@
-//! The GitHub card of the `/settings` page: the connected GitHub App, and
-//! connecting one through GitHub's app manifest flow. GitHub sends the
-//! browser back to this page with `code` and `state` once it created the
-//! app, and with `installation_id` once the app was installed.
+//! The GitHub card of the `/settings` page's Integrations tab: the connected
+//! GitHub App, and connecting one through GitHub's app manifest flow. GitHub
+//! sends the browser back to this page with `code` and `state` once it
+//! created the app, and with `installation_id` once the app was installed.
 use super::observability::{Outcome, Refresh};
 use super::ui::{Icon, Tone, confirm, loaded, when};
 use super::{ClientErrorExt, UserError, access::can};
 use leptos::prelude::*;
 use leptos_router::NavigateOptions;
 use leptos_router::hooks::{use_navigate, use_query_map};
+use leptos_router::params::ParamsMap;
 use piqueld_client::{
     Client,
     access::{GlobalPermission, Permission},
@@ -17,8 +18,8 @@ use wasm_bindgen::JsCast;
 
 /// How often the card reads the app again, for changes made elsewhere.
 const REFRESH: std::time::Duration = std::time::Duration::from_secs(30);
-/// This page's path, which GitHub returns to.
-const SETTINGS: &str = "/dashboard/settings";
+/// The settings tab holding the GitHub card.
+pub(super) const SETTINGS: &str = "/dashboard/settings?tab=integrations";
 /// Why GitHub's page couldn't be opened.
 const UNOPENED: &str = "Couldn't open GitHub's page.";
 
@@ -27,6 +28,13 @@ const UNOPENED: &str = "Couldn't open GitHub's page.";
 /// `settings:manage`, a compact setup panel creating one on a personal account
 /// or organization. Back from GitHub, it connects the app GitHub created, or
 /// notes that it was installed, then drops GitHub's query.
+/// Whether `query`, the settings page's, is GitHub sending the browser back:
+/// with `code` and `state` once it created the app, or with
+/// `installation_id` once the app was installed.
+pub(super) fn returning(query: &ParamsMap) -> bool {
+    query.get("code").is_some() || query.get("installation_id").is_some()
+}
+
 #[component]
 pub(super) fn GithubCard() -> impl IntoView {
     let refresh = Refresh::every(REFRESH);
@@ -39,8 +47,8 @@ pub(super) fn GithubCard() -> impl IntoView {
     let in_organization = RwSignal::new(false);
     let organization = RwSignal::new(String::new());
     let query = use_query_map().get_untracked();
-    let code = query.get("code").zip(query.get("state"));
-    if code.is_some() || query.get("installation_id").is_some() {
+    if returning(&query) {
+        let code = query.get("code").zip(query.get("state"));
         use_navigate()(
             SETTINGS,
             NavigateOptions {

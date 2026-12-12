@@ -19,7 +19,7 @@ addresses or cookies; see [what is counted](#what-is-counted).
   [permission](../accounts/permissions.md#grants) on the application.
 
 piqueld counts traffic by default. To turn it off, clear **Count traffic**
-on the dashboard's **Settings** page, or run on your machine:
+on the **General** tab of the dashboard's **Settings** page, or run on your machine:
 
 ```console
 piquelctl settings set ingress.traffic false
