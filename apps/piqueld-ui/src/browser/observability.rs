@@ -849,6 +849,23 @@ fn DiagnosticDetails(
     }
 }
 
+/// The view a daemon status link opens.
+enum SystemDestination {
+    /// The daemon status page.
+    Status,
+    /// The updates dialog linked by update notifications.
+    Updates,
+}
+
+impl From<&str> for SystemDestination {
+    fn from(fragment: &str) -> Self {
+        match fragment {
+            "#updates" => Self::Updates,
+            _ => Self::Status,
+        }
+    }
+}
+
 /// `/system` page: updates, readiness panel, installation checks, and
 /// auto-refreshing daemon resource usage.
 #[component]
@@ -856,14 +873,7 @@ pub(super) fn SystemPage() -> impl IntoView {
     let opened = dashboard_context().signals.updates_open;
     let hash = use_location().hash;
     Effect::new(move |_| {
-        #[cfg_attr(
-            dylint_lib = "standard_lints",
-            expect(
-                string_literal_logic,
-                reason = "Leptos exposes the URL fragment in update notification links as a string signal"
-            )
-        )]
-        if hash.get() == "#updates" {
+        if let SystemDestination::Updates = SystemDestination::from(hash.get().as_str()) {
             opened.set(true);
         }
     });
