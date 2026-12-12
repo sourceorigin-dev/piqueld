@@ -134,6 +134,10 @@ export const test = base.extend<{ gitHost: GitHost }>({
     await rewrite(page, '/api/v1/system/readiness', data => {
       if (!data.ingress.enabled) Object.assign(data.ingress, { healthy: true, message: 'Ingress is disabled in daemon TOML; its listeners are stopped' });
     });
+    // The fixture listens on a random port, which the Addresses card shows.
+    await rewrite(page, '/api/v1/system/addresses', data => {
+      data.public_url = 'http://localhost:7845';
+    });
     await use(page);
   },
 });

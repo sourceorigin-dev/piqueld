@@ -26,15 +26,19 @@ access you choose. You never copy a token.
 
 ## Set it up
 
-1. Set the MCP hostname, which piqueld applies by restarting. With the CLI,
-   run:
+1. Set the MCP hostname, which piqueld applies by restarting. Setting it
+   needs `settings:manage`. On the dashboard's **Settings** page, select
+   **Set MCP hostname** on the **Addresses** card, enter the hostname, and
+   select **Save and restart**. The card's **Change MCP hostname** and
+   **Remove** buttons change or remove it later.
+
+   With the CLI, run:
 
    ```console
    piquelctl addresses set-mcp mcp.example.com
    ```
 
-   It prints the new endpoint and restarts piqueld. Setting it needs
-   `settings:manage`. Through the API, send
+   It prints the new endpoint and restarts piqueld. Through the API, send
    `PUT /api/v1/system/addresses/mcp` with `{"hostname": "mcp.example.com"}`.
    You can also enter it as the **MCP hostname** while
    [creating your first account](../getting-started/first-account.md).
@@ -145,7 +149,8 @@ works again as soon as you do.
 
 ## Check that it works
 
-Show the addresses piqueld serves:
+The **Addresses** card on the dashboard's **Settings** page shows the
+addresses piqueld serves. Or show them with the CLI:
 
 ```console
 $ piquelctl addresses status

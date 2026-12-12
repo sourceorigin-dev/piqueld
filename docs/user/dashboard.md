@@ -27,8 +27,11 @@ Notifications lists [destinations](operations/notifications.md) and
 deliveries. With `notifications:manage` it adds, edits, tests and deletes
 destinations: their kind, URL (write-only), categories with an optional message
 each, applications and previews.
-Settings lists the daemon settings, then the [GitHub App](applications/github.md):
-with `settings:manage`, it creates one on GitHub, and disconnects it.
+Settings lists the daemon settings, then the integrations: DNS provider
+accounts, the tailnet node, the **Addresses** card, which shows the dashboard's
+address and sets the [public MCP hostname](networking/mcp.md), and the
+[GitHub App](applications/github.md): with `settings:manage`, it creates one on
+GitHub, and disconnects it.
 Its footer shows daemon connectivity and the signed-in account with a sign-out
 button. On a narrow screen, such as a phone, the sidebar is a bar at the top
 whose **Menu** button opens the navigation and the footer. The home page and Applications show the five most recent deployments
