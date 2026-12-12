@@ -525,13 +525,11 @@ impl Scenario {
     }
 
     async fn disable_and_restore_deployed_routes(&self) {
-        let disabled = Arc::new(self.ingress(false));
-        disabled
-            .synchronize()
-            .await
-            .expect("the ingress synchronizes");
+        self.store
+            .assume_settings(|settings| settings.ingress.enabled = false);
+        self.gateway.refresh().await.expect("ingress stops");
         assert!(
-            disabled
+            self.gateway
                 .container()
                 .await
                 .expect("the container lookup succeeds")
@@ -541,25 +539,17 @@ impl Scenario {
             .get(self.url("one.example.test"))
             .send()
             .await
-            .expect_err("`` should be rejected");
+            .expect_err("the disabled gateway must reject requests");
         assert!(
             self.directory
                 .path()
                 .join(scenario::ROOT_CERTIFICATE)
                 .exists()
         );
-        let sources = Arc::new(
-            Sources::open(self.directory.path(), Arc::clone(&self.store))
-                .await
-                .expect("the store opens"),
-        );
-        let controller =
-            Controller::new(Arc::clone(&self.docker), Arc::clone(&self.store), sources)
-                .with_ingress(Arc::clone(&disabled));
         let mut changed =
             application("one", "one.example.test", "updated while disabled").to_manifest();
         changed.spec.routes.clear();
-        deploy(&self.store, &controller, self.first_as(changed)).await;
+        self.deploy(self.first_as(changed)).await;
         assert_eq!(
             self.store
                 .routing_table()
@@ -577,13 +567,15 @@ impl Scenario {
                 .len(),
             1
         );
+        self.store
+            .assume_settings(|settings| settings.ingress.enabled = true);
         tokio::time::timeout(Duration::from_secs(90), async {
             loop {
                 self.controller
                     .scan(&CancellationToken::new())
                     .await
                     .expect("scan succeeds");
-                if self.gateway.synchronize().await.is_ok()
+                if self.gateway.refresh().await.is_ok()
                     && let Ok(response) = self.client.get(self.url("two.example.test")).send().await
                     && response.status().is_success()
                     && response
@@ -602,10 +594,10 @@ impl Scenario {
         .expect("the step finishes in time");
         assert_eq!(self.plain("one.example.test", "").await.status(), 404);
         assert_eq!(self.body("two.example.test").await, "second backend");
-        disabled
-            .synchronize()
+        self.gateway
+            .stop_gateway()
             .await
-            .expect("the ingress synchronizes");
+            .expect("the gateway stops");
     }
 }
 
