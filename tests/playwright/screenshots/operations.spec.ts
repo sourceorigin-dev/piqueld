@@ -113,3 +113,22 @@ test('settings', async ({ page, account }) => {
   await expect(history).toContainText('Default: 90');
   await shoot(page, 'operations/settings', history);
 });
+
+test('updates', async ({ page, account }) => {
+  void account;
+  await rewrite(page, '/api/v1/system/updates', data => {
+    data.current = { number: '0.2.0' };
+    data.install = 'script';
+    data.available = true;
+    data.checked_at_ms = Date.now();
+    data.latest = {
+      version: { number: '0.3.0' },
+      notes_url: 'https://github.com/sourceorigin-dev/piqueld/releases/tag/v0.3.0',
+      archive_url: '', archive_sha256: '',
+    };
+  });
+  await page.goto('/dashboard/applications');
+  await page.getByRole('button', { name: /Update available/ }).click();
+  await expect(page.getByRole('button', { name: 'Update', exact: true })).toBeVisible();
+  await shoot(page, 'operations/updates');
+});
