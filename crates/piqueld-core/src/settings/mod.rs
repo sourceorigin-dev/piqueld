@@ -307,6 +307,29 @@ macro_rules! settings {
 }
 
 settings! {
+    /// Checks for newer piqueld builds, on the release channel's feed under
+    /// `updates.feed_url` in the configuration file.
+    updates("Updates") UpdatesSettings {
+        /// Check the release channel for a newer build every six hours, and at
+        /// once when this setting or the channel changes. The first check to
+        /// find one notifies the `update_available` category.
+        check("Check for updates"): bool = true;
+        /// The release channel to follow: `stable`, the versions maintainers
+        /// release, or `nightly`, a build of `main` every night. It starts as
+        /// the channel this build was published on, else `stable`.
+        channel("Release channel"): Channel = Channel::default();
+    }
+
+    /// API token and agent lifetimes.
+    auth("Authentication") AuthSettings {
+        /// The longest lifetime, in days, of new API tokens. When unset, tokens
+        /// may have any lifetime, including none. Existing tokens keep theirs.
+        max_token_days("Longest token lifetime (days)"): Option<u32> = None, at least 1;
+        /// The longest lifetime, in days, of new agents. Agents always expire.
+        /// Existing agents keep theirs.
+        max_agent_days("Longest agent lifetime (days)"): u32 = 30, from 1 to 365;
+    }
+
     /// How long history is kept. `0` keeps it forever.
     retention("History") RetentionConfig {
         /// Days finished operations are kept; `0` keeps them forever. Older ones
@@ -433,29 +456,6 @@ settings! {
         /// The largest Git bundle one upload may carry, in bytes. Larger uploads
         /// fail with `snapshot_too_large`.
         max_upload_bytes("Largest upload (bytes)"): u64 = 256 * 1024 * 1024, at least 1;
-    }
-
-    /// Checks for newer piqueld builds, on the release channel's feed under
-    /// `updates.feed_url` in the configuration file.
-    updates("Updates") UpdatesSettings {
-        /// Check the release channel for a newer build every six hours, and at
-        /// once when this setting or the channel changes. The first check to
-        /// find one notifies the `update_available` category.
-        check("Check for updates"): bool = true;
-        /// The release channel to follow: `stable`, the versions maintainers
-        /// release, or `nightly`, a build of `main` every night. It starts as
-        /// the channel this build was published on, else `stable`.
-        channel("Release channel"): Channel = Channel::default();
-    }
-
-    /// API token and agent lifetimes.
-    auth("Authentication") AuthSettings {
-        /// The longest lifetime, in days, of new API tokens. When unset, tokens
-        /// may have any lifetime, including none. Existing tokens keep theirs.
-        max_token_days("Longest token lifetime (days)"): Option<u32> = None, at least 1;
-        /// The longest lifetime, in days, of new agents. Agents always expire.
-        /// Existing agents keep theirs.
-        max_agent_days("Longest agent lifetime (days)"): u32 = 30, from 1 to 365;
     }
 }
 

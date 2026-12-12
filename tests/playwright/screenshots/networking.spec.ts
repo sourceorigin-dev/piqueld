@@ -20,10 +20,10 @@ test('networking', async ({ page, daemon, cli, passkeys }) => {
   await shoot(page, 'networking/environment-visibility', visibility);
   // Unsaved, the edit would hold the reader on this page.
   await ceiling.selectOption('public');
-  // Under the dialog, the host's settings name this run's directories and
-  // port, never the same: leave them out.
+  // The Host tab stays in the page while hidden, and its settings name this
+  // run's directories and port, never the same: leave them out.
   await rewrite(page, '/api/v1/system/configuration', data => { data.groups = {}; });
-  await page.goto('/dashboard/settings');
+  await page.goto('/dashboard/settings?tab=integrations');
   await card(page, 'DNS providers').getByRole('button', { name: 'Add provider' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add DNS provider' });
   await dialog.getByRole('textbox', { name: 'Name' }).fill('cloudflare');

@@ -100,10 +100,10 @@ test('audit', async ({ page, daemon, cli, passkeys }) => {
 
 test('settings', async ({ page, account }) => {
   void account;
-  // Under what the image shows, the host's settings name this run's
-  // directories and port, never the same: leave them out.
+  // The Host tab stays in the page while hidden, and its settings name this
+  // run's directories and port, never the same: leave them out.
   await rewrite(page, '/api/v1/system/configuration', data => { data.groups = {}; });
-  await page.goto('/dashboard/settings');
+  await page.goto('/dashboard/settings?tab=retention');
   const days = page.getByRole('textbox', { name: 'Application events (days)', exact: true });
   await days.fill('30');
   // Keeping fewer days of history asks first.
