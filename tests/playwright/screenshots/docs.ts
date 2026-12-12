@@ -387,6 +387,82 @@ async function freeze(page: Page): Promise<string[]> {
   return [...Object.values(stable), ...dates];
 }
 
+/** The tailnet address the onboarding screenshots show piqueld joining. */
+const TAILNET_ORIGIN = 'https://piqueld.tail1234.ts.net';
+
+/** Shoots each onboarding step of setup `link` before the account, as
+ * docs/images/getting-started/onboarding-*.png: Tailscale before connecting,
+ * waiting for its login and connected, then DNS providers, the dashboard
+ * address with an MCP hostname, and the restart that applies it. The
+ * tailnet node's states and the restart are mocked; nothing is saved. */
+export async function onboardingSteps(page: Page, link: string) {
+  let tailnet: object | null = null;
+  const status = async (route: Route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.data.addresses.public_url = 'http://localhost:7845';
+    if (tailnet) json.data.tailnet = { ...json.data.tailnet, ...tailnet };
+    await route.fulfill({ response, json });
+  };
+  const address = (route: Route) => route.fulfill({
+    json: { data: { url: TAILNET_ORIGIN, restart: true, onboarding_url: `${TAILNET_ORIGIN}/dashboard/auth#invite=rotated` } },
+  });
+  const unreachable = (route: Route) => route.abort('connectionrefused');
+  await page.route('**/api/v1/setup/session', status);
+  await page.route('**/api/v1/setup', status);
+  await page.route('**/api/v1/setup/address', address);
+  await page.route(`${TAILNET_ORIGIN}/health`, unreachable);
+  try {
+    await page.goto(link);
+    await expect(page.getByRole('heading', { name: 'Tailscale', exact: true })).toBeVisible();
+    await shoot(page, 'getting-started/onboarding-tailscale');
+
+    const node = { enabled: true, source: 'changed', hostname: 'piqueld' };
+    tailnet = {
+      ...node,
+      healthy: false,
+      state: 'NeedsLogin',
+      login_url: 'https://login.tailscale.com/a/1a2b3c4d5e',
+      message: 'Waiting for the node to be logged in.',
+    };
+    await page.reload();
+    await expect(page.getByRole('link', { name: 'Log in to Tailscale', exact: true })).toBeVisible();
+    await shoot(page, 'getting-started/onboarding-tailscale-login');
+
+    tailnet = {
+      ...node,
+      healthy: true,
+      state: 'Running',
+      login_url: null,
+      dns_name: 'piqueld.tail1234.ts.net.',
+      url: TAILNET_ORIGIN,
+      message: 'Connected.',
+    };
+    await page.reload();
+    await expect(page.getByRole('link', { name: TAILNET_ORIGIN, exact: true })).toBeVisible();
+    await shoot(page, 'getting-started/onboarding-tailscale-connected');
+
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'DNS providers', exact: true })).toBeVisible();
+    await shoot(page, 'getting-started/onboarding-dns');
+
+    await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
+    await expect(page.getByRole('radio', { name: /Use Tailscale address/ })).toBeChecked();
+    await page.getByLabel('MCP hostname (optional)').fill('mcp.example.com');
+    await shoot(page, 'getting-started/onboarding-address');
+
+    await page.getByRole('button', { name: 'Save and restart', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Restarting…', exact: true })).toBeVisible();
+    await shoot(page, 'getting-started/onboarding-restarting');
+    await page.goto('about:blank');
+  } finally {
+    await page.unroute('**/api/v1/setup/session', status);
+    await page.unroute('**/api/v1/setup', status);
+    await page.unroute('**/api/v1/setup/address', address);
+    await page.unroute(`${TAILNET_ORIGIN}/health`, unreachable);
+  }
+}
+
 /** The "Create your account" page of setup `link`, filled in for alice. */
 export async function accountForm(page: Page, link: string) {
   const fixedOrigin = async (route: Route) => {
