@@ -1,16 +1,16 @@
 //! The authorization server's endpoints on every origin: the authorization
 //! endpoint, which only sends the browser to the dashboard's consent page,
-//! and the token endpoint.
+//! the token endpoint, and the dynamic client registration endpoint.
 use super::{CONSENT_PATH, Issuer};
 use crate::api::http::ApiState;
 use crate::auth::{
     Auth,
-    oauth::{AuthorizationRequest, OAuthError, TokenForm, TokenRequest},
+    oauth::{AuthorizationRequest, OAuthError, Registration, TokenForm, TokenRequest},
 };
 use axum::{
     Extension, Form, Json,
     extract::{ConnectInfo, Query, State},
-    http::{StatusCode, header},
+    http::StatusCode,
     response::{IntoResponse, Redirect, Response},
 };
 use piqueld_core::auth::oauth::AuthorizationParams;
@@ -45,7 +45,7 @@ pub(super) async fn authorize(
 /// 6749 JSON bodies: 400 with `invalid_request`, `invalid_grant` or
 /// `unsupported_grant_type`, and 500 `server_error`. Each request counts
 /// against its peer's OAuth token throttle, past which it gets 429 with
-/// `Retry-After`. Responses are never cached.
+/// `Retry-After`.
 pub(super) async fn token(
     issuer: Issuer,
     Extension(auth): Extension<Auth>,
@@ -62,15 +62,32 @@ pub(super) async fn token(
         Ok(request) => auth.exchange(&issuer.resource(), request).await,
         Err(error) => Err(error),
     };
-    let mut response = match exchanged {
+    match exchanged {
         Ok(tokens) => Json(tokens).into_response(),
         Err(error) => error.token_response(),
-    };
-    response.headers_mut().insert(
-        header::CACHE_CONTROL,
-        header::HeaderValue::from_static("no-store"),
-    );
-    response
+    }
+}
+
+/// Registers a client from its metadata, sent as JSON (RFC 7591), answering
+/// 201 with its new client ID, which carries the registration, so nothing is
+/// stored. A refused registration gets 400 with `invalid_redirect_uri` or
+/// `invalid_client_metadata`, and its reason.
+pub(super) async fn register(
+    request: Result<Json<Registration>, axum::extract::rejection::JsonRejection>,
+) -> Response {
+    let registered = request
+        .map_err(|rejection| ("invalid_client_metadata", rejection.body_text()))
+        .and_then(|Json(registration)| {
+            (registration.register(piqueld_store::now_secs()))
+                .map_err(|error| (error.registration_code(), error.to_string()))
+        });
+    match registered {
+        Ok(registered) => (StatusCode::CREATED, Json(registered)).into_response(),
+        Err((code, description)) => {
+            let body = json!({"error": code, "error_description": description});
+            (StatusCode::BAD_REQUEST, Json(body)).into_response()
+        }
+    }
 }
 
 impl OAuthError {

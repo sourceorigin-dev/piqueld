@@ -1,12 +1,13 @@
 //! The OAuth 2.1 authorization server MCP clients sign agents in through:
 //! the authorization code flow with PKCE (S256), for public clients
-//! registered by Client ID Metadata Documents (see [`client`]). Approving a
-//! request creates an agent and a single-use code; the code, then each
-//! refresh token, exchanges for a short-lived access token and a new refresh
-//! token, all bound to the MCP endpoint they were issued for.
+//! registered by Client ID Metadata Documents or by themselves (see
+//! [`client`]). Approving a request creates an agent and a single-use code;
+//! the code, then each refresh token, exchanges for a short-lived access
+//! token and a new refresh token, all bound to the MCP endpoint they were
+//! issued for.
 mod client;
 
-pub use client::{Client, ClientError, ClientId, Clients, RedirectUri};
+pub use client::{Client, ClientError, ClientId, Clients, RedirectUri, Registration};
 
 use super::{Auth, AuthError, Bearer, Identity, Secret, now_secs};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -105,7 +106,7 @@ impl TryFrom<&str> for CodeChallenge {
 pub struct AuthorizationRequest {
     /// The client asking.
     pub client_id: ClientId,
-    /// Where the browser goes back to; its document must list it.
+    /// Where the browser returns. The client must list this URI.
     pub redirect_uri: RedirectUri,
     /// The PKCE S256 challenge the code's redemption must answer.
     pub challenge: CodeChallenge,
@@ -360,9 +361,8 @@ impl Issued {
 }
 
 impl Auth {
-    /// The client of `request`, whose metadata document must list its
-    /// redirect URI, for `identity`, which must be an account signed in
-    /// with its full access, as only one can approve the request.
+    /// Returns the client of `request` if it lists the redirect URI and
+    /// `identity` is an account signed in with full access.
     ///
     /// # Errors
     /// Returns why the caller, the client or its redirect URI is refused.

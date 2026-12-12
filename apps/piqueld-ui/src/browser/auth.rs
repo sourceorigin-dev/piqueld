@@ -19,9 +19,9 @@ use piqueld_client::{
     Client, ClientError,
     access::{AgentGrants, GlobalPermission, Grants, Permission, Preset, Scope},
     auth::{
-        Account, Ceremony, CeremonyFinish, CredentialView, DeviceRequest, Directory, Manage,
-        PasskeyView, Principal, RegistrationStart, Session, User,
-        oauth::{AuthorizationParams, OAuthApproval, OAuthClientView},
+        Account, Ceremony, CeremonyFinish, CredentialView, DeviceRequest, Directory,
+        MAX_BEARER_NAME_BYTES, Manage, PasskeyView, Principal, RegistrationStart, Session, User,
+        oauth::{AuthorizationParams, ClientRegistration, OAuthApproval, OAuthClientView},
     },
 };
 use wasm_bindgen::prelude::*;
@@ -2187,6 +2187,7 @@ fn Credentials(
                         {credential
                             .oauth_client
                             .map(|client| {
+                                let client = ClientRegistration::describe(&client).into_owned();
                                 view! { <div class="muted">{format!("Connected by {client}")}</div> }
                             })}
                     </td>
@@ -2416,13 +2417,15 @@ pub(super) fn OAuthConsentPage() -> impl IntoView {
 /// client's redirect with the code; **Deny** follows it with `access_denied`.
 #[component]
 fn OAuthConsent(
-    /// The client, as its metadata document describes it.
+    /// The client described by its metadata document or registration.
     client: OAuthClientView,
     /// The request's parameters, sent back with the approval.
     request: AuthorizationParams,
 ) -> impl IntoView {
     let feedback = Feedback::new();
-    let name = RwSignal::new(client.client_name.clone());
+    let mut name = client.client_name.clone();
+    name.truncate(name.floor_char_boundary(MAX_BEARER_NAME_BYTES));
+    let name = RwSignal::new(name);
     let days = RwSignal::new(client.max_days.min(30).to_string());
     let grants = RwSignal::new(Grants::default());
     let limit = super::access::grants().get_untracked();
@@ -2464,7 +2467,11 @@ fn OAuthConsent(
                 <dl class="kv">
                     <dt>"App"</dt>
                     <dd>
-                        <code>{client.client_id.clone()}</code>
+                        {if client.registered {
+                            "Registered itself, so piqueld can't confirm its name".into_any()
+                        } else {
+                            view! { <code>{client.client_id.clone()}</code> }.into_any()
+                        }}
                     </dd>
                     <dt>"Returns to"</dt>
                     <dd>
@@ -2478,7 +2485,11 @@ fn OAuthConsent(
             </div>
             {Tone::Warn
                 .notice(
-                    "Approve only a request you started yourself, from the app named above. The app acts as you, within the access below, until the agent expires or you revoke it.",
+                    if client.registered {
+                        "Approve only a request you started yourself, from an app that returns you to the address above: any app can register under any name. The app acts as you, within the access below, until the agent expires or you revoke it."
+                    } else {
+                        "Approve only a request you started yourself, from the app named above. The app acts as you, within the access below, until the agent expires or you revoke it."
+                    },
                 )}
             {feedback.error_view()}
             <fieldset class="stack-sm" disabled={move || feedback.busy.get()}>

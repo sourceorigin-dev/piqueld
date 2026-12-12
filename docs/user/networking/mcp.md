@@ -88,6 +88,22 @@ token you create yourself, sent in an `Authorization: Bearer` header, without
 OAuth. The MCP hostname refuses such tokens: it takes only tokens from OAuth
 sign-in.
 
+## Connect from T3 Code
+
+1. In T3 Code, add an HTTP MCP server with the endpoint's address, such as
+   `https://mcp.example.com/api/v1/mcp`. If T3 Code can reach your website
+   directly, you can use `https://piqueld.example.com/api/v1/mcp` instead.
+2. Leave **Client registration** on **Automatic**. T3 Code registers itself
+   when you sign in.
+3. Start sign-in and select **Open sign-in page**. On the
+   [consent page](#approve-on-the-consent-page), check the return address
+   and access, then select **Approve**.
+4. Copy the full address from your browser's address bar, even if the
+   browser says it can't reach `127.0.0.1`. The address contains a one-time
+   code that expires in a minute.
+5. Paste it into **Address of the page your browser opened** in T3 Code's
+   sign-in dialog and select **Finish sign-in**.
+
 ## Approve on the consent page
 
 The consent page is at `/dashboard/oauth/authorize` on your website. MCP
@@ -97,9 +113,11 @@ It shows:
 
 - **The app's name**, from its client metadata document, and the address
   approving returns you to. Approve only a request you started yourself, from
-  that app.
+  that app. An app that [registered itself](#how-clients-sign-in) chose its
+  own name, which piqueld can't confirm: the page says so, and only the
+  address approving returns you to tells you where the code goes.
 - **Agent name**: the name of the agent that approving creates. It starts as
-  the app's name.
+  the app's name, shortened if needed to fit 200 bytes.
 - **Expires in days**: how long the agent lasts, at most
   [`auth.max_agent_days`](../reference/daemon-settings.md#authmax_agent_days).
 - The access editor: what the agent may do. It offers only the permissions
@@ -118,11 +136,12 @@ Sign in with an account.
 Revoke the app's agent. The app's tokens stop working at once, and it must
 ask you to approve it again.
 
-- On the dashboard, open **Accounts**, then your account. Under
+- On the dashboard, open **Accounts**, then your account's **Access** tab. Under
   **Sessions and API tokens**, the agent's row says
-  **Connected by** and the app's client ID. Select **Revoke**.
+  **Connected by** and the app's client ID, or, for an app that registered
+  itself, its name. Select **Revoke**.
 - With the CLI, find the agent's ID with `piquelctl token list`, which says
-  `connected by` and the app's client ID under it, then run
+  `connected by` and the app's client ID or name under it, then run
   `piquelctl token revoke <id>`.
 
 To stop it for a while instead, pause the agent: every request with its
@@ -166,9 +185,10 @@ On the MCP hostname, piqueld serves only these paths:
 | `/.well-known/oauth-authorization-server` | The authorization server metadata ([RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)): where clients sign in and get tokens. |
 | `/oauth/authorize` | Where a client sends your browser to sign in. It checks the request, then sends you to the consent page on your website. |
 | `/oauth/token` | Where a client exchanges its code, or its refresh token, for tokens. |
+| `/oauth/register` | Where a client without a client ID metadata document registers itself ([RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)). |
 
-Any other path gets a 404, and any method but `POST` for the endpoint and
-`/oauth/token`, and `GET` for the rest, gets a 405. Request bodies over 2 MiB
+Any other path gets a 404, and any method but `POST` for the endpoint,
+`/oauth/token` and `/oauth/register`, and `GET` for the rest, gets a 405. Request bodies over 2 MiB
 are refused, as on the API. Beyond 32 requests at once, piqueld answers 503
 until one ends, and a request that takes over a minute, sending its body
 included, gets 408. Plain HTTP requests are redirected to HTTPS. Through a
@@ -186,8 +206,13 @@ piqueld signs clients in with OAuth 2.1's authorization code flow:
 - Clients identify themselves with a client ID metadata document: their
   client ID is the `https` address of a JSON document that names them and
   lists where they may send your browser back. piqueld fetches it, from
-  public addresses only, and keeps it for 10 minutes. It doesn't register
-  clients any other way.
+  public addresses only, and keeps it for 10 minutes.
+- Clients without one, such as T3 Code, register themselves at
+  `/oauth/register` with their name and up to 8 redirect addresses. Anyone
+  can register, under any name, so the consent page marks such an app as
+  registered by itself. piqueld stores nothing: the client ID it returns
+  holds the registration, and it checks that ID each time the client uses
+  it.
 - Clients prove they started the request with PKCE (`S256`). They have no
   secret.
 - An access token lasts an hour, and works only on the MCP endpoint at the
@@ -228,6 +253,11 @@ certificate: you create the records, and your proxy gets the certificate.
   document must be JSON with a `client_id` equal to that address, and it
   must list, exactly, the redirect address the client used. That address
   must be `https`, or `http` on `localhost`, `127.0.0.1` or `[::1]`.
+- **The client can't register, with `invalid_redirect_uri` or
+  `invalid_client_metadata`.** The error's description names what piqueld
+  refused. A client that registers itself must be public
+  (`token_endpoint_auth_method` `none`) and list 1 to 8 redirect addresses,
+  each `https`, or `http` on `localhost`, `127.0.0.1` or `[::1]`.
 - **The client connects, then fails with `invalid_grant`.** The code was
   used more than a minute after you approved it, or the agent was revoked.
   Connect again.

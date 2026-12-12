@@ -1,10 +1,11 @@
 use super::*;
 
 #[test]
-fn client_ids_are_canonical_https_urls_with_a_dns_host_and_a_path() {
+fn client_ids_are_canonical_https_urls_with_a_dns_host_and_a_path_or_registrations() {
     for valid in [
         "https://claude.ai/oauth/mcp-oauth-client-metadata",
         "https://client.example.com/metadata.json",
+        "dcr.eyJjbGllbnRfbmFtZSI6IlQzIENvZGUiLCJyZWRpcmVjdF91cmlzIjpbImh0dHA6Ly9sb2NhbGhvc3QvY2FsbGJhY2siXX0",
     ] {
         assert!(ClientId::try_from(valid).is_ok(), "refused {valid}");
     }
@@ -18,6 +19,8 @@ fn client_ids_are_canonical_https_urls_with_a_dns_host_and_a_path() {
         "https://claude.ai/metadata#fragment",
         "https://CLAUDE.ai/metadata",
         "claude.ai/metadata",
+        "dcr.not-base64!",
+        "dcr.eyJjbGllbnRfbmFtZSI6IiBUMyBDb2RlICIsInJlZGlyZWN0X3VyaXMiOlsiaHR0cDovL2xvY2FsaG9zdC9jYWxsYmFjayJdfQ",
     ] {
         assert!(
             matches!(
@@ -31,7 +34,7 @@ fn client_ids_are_canonical_https_urls_with_a_dns_host_and_a_path() {
 
 #[test]
 fn documents_must_name_their_own_url_and_list_the_redirect_uri() {
-    let id = ClientId::try_from("https://claude.ai/oauth/metadata").expect("the ID is valid");
+    let url = Url::parse("https://claude.ai/oauth/metadata").expect("the ID is valid");
     let document = |client_id: &str, method: Option<&str>| -> Document {
         let document = serde_json::json!({
             "client_id": client_id,
@@ -46,15 +49,15 @@ fn documents_must_name_their_own_url_and_list_the_redirect_uri() {
     };
     let elsewhere = document("https://evil.example/metadata", None);
     assert!(matches!(
-        Client::checked(id.clone(), elsewhere),
+        Client::checked(url.clone(), elsewhere),
         Err(ClientError::Mismatch(_))
     ));
-    let confidential = document(id.as_str(), Some("client_secret_basic"));
+    let confidential = document(url.as_str(), Some("client_secret_basic"));
     assert!(matches!(
-        Client::checked(id.clone(), confidential),
+        Client::checked(url.clone(), confidential),
         Err(ClientError::AuthMethod(_))
     ));
-    let client = Client::checked(id.clone(), document(id.as_str(), Some("none")))
+    let client = Client::checked(url.clone(), document(url.as_str(), Some("none")))
         .expect("the document is valid");
     assert_eq!(client.name, "Claude");
     for listed in [

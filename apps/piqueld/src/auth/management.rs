@@ -8,7 +8,9 @@
 use super::{Auth, AuthError, CredentialKind, DAY, Identity, Result, Secret, now_secs};
 use piqueld_core::access::GlobalPermission;
 use piqueld_core::access::Grants;
-use piqueld_core::auth::{Directory, HostOperator, Manage, Managed, OperatorLink};
+use piqueld_core::auth::{
+    Directory, HostOperator, MAX_BEARER_NAME_BYTES, Manage, Managed, OperatorLink,
+};
 use piqueld_core::settings::AuthSettings;
 use piqueld_core::tailnet::TailnetBinding;
 use piqueld_store::{
@@ -210,7 +212,10 @@ impl Auth {
         bearer: Bearer<'_>,
         code: Option<&NewAuthorizationCode<'_>>,
     ) -> Result<String> {
-        if bearer.name.is_empty() || bearer.name.len() > 200 || bearer.days == Some(0) {
+        if bearer.name.is_empty()
+            || bearer.name.len() > MAX_BEARER_NAME_BYTES
+            || bearer.days == Some(0)
+        {
             return Err(AuthError::Invalid(
                 "a token or agent requires a name and a positive lifetime",
             ));

@@ -7,6 +7,9 @@ use utoipa::ToSchema;
 
 pub mod oauth;
 
+/// Maximum length of an API token or agent name in UTF-8 bytes.
+pub const MAX_BEARER_NAME_BYTES: usize = 200;
+
 /// Whether `host` is `localhost` or a subdomain of it, such as a development
 /// instance's `<instance>.localhost`. Browsers resolve these names to loopback
 /// and treat them as secure contexts even over HTTP.
@@ -286,8 +289,10 @@ pub struct CredentialView {
     #[serde(default)]
     pub client_version: Option<String>,
     /// The OAuth client an agent was issued to, by its client ID, an
-    /// `https` URL such as `https://claude.ai/oauth/mcp-oauth-client-metadata`;
-    /// absent for agents created otherwise, and for other credentials.
+    /// `https` URL such as `https://claude.ai/oauth/mcp-oauth-client-metadata`,
+    /// or one registration gave it, which
+    /// [`oauth::ClientRegistration::describe`] names for people; absent for
+    /// agents created otherwise, and for other credentials.
     #[serde(default)]
     pub oauth_client: Option<String>,
 }
