@@ -715,10 +715,14 @@ impl Updater {
         Ok(())
     }
 
-    /// Advances `run` to `phase` and persists it to [`RUN_FILE`].
-    fn set_phase(&self, run: &mut UpdateRun, phase: UpdateRunPhase) -> Result<()> {
+    /// Advances `run` to `phase` and records it to [`RUN_FILE`] for the
+    /// dashboard to show. A failed write is only logged: progress never
+    /// decides how the run goes.
+    fn set_phase(&self, run: &mut UpdateRun, phase: UpdateRunPhase) {
         run.phase = Some(phase.into());
-        self.record(run)
+        if let Err(error) = self.record(run) {
+            tracing::warn!("couldn't record the update's phase: {error:#}");
+        }
     }
 
     /// Writes `run` to [`RUN_FILE`], owned by the data directory's owner,
@@ -817,14 +821,14 @@ impl Updater {
             build.version
         );
         layout.ensure_current(&build.version)?;
-        self.set_phase(run, UpdateRunPhase::Downloading)?;
+        self.set_phase(run, UpdateRunPhase::Downloading);
         self.unpack(build).await?;
         layout.check_config(&build.version, &self.config_path)?;
-        self.set_phase(run, UpdateRunPhase::Restarting)?;
+        self.set_phase(run, UpdateRunPhase::Restarting);
         tracing::info!("Starting piqueld {}", build.version);
         let started = self.switch(&build.version).await;
         if !started.healthy {
-            self.set_phase(run, UpdateRunPhase::RollingBack)?;
+            self.set_phase(run, UpdateRunPhase::RollingBack);
             return match &ran {
                 Some(current) => {
                     self.recover(&build.version, current, started.since_ms)
@@ -862,7 +866,7 @@ impl Updater {
         };
         if InstalledBuild::from(previous.as_str()) == InstalledBuild::Package {
             self.refuse_migrated(&current, &previous)?;
-            self.set_phase(run, UpdateRunPhase::Restarting)?;
+            self.set_phase(run, UpdateRunPhase::Restarting);
             tracing::info!("Starting the module's package");
             return self.back_to_package(&current, None).await;
         }
@@ -872,11 +876,11 @@ impl Updater {
         );
         self.refuse_migrated(&current, &previous)?;
         layout.ensure_runs(&previous, &self.config_path)?;
-        self.set_phase(run, UpdateRunPhase::Restarting)?;
+        self.set_phase(run, UpdateRunPhase::Restarting);
         tracing::info!("Starting piqueld {previous}");
         let started = self.switch(&previous).await;
         if !started.healthy {
-            self.set_phase(run, UpdateRunPhase::RollingBack)?;
+            self.set_phase(run, UpdateRunPhase::RollingBack);
             return self.recover(&previous, &current, started.since_ms).await;
         }
         layout.link("previous", &current)?;
@@ -961,7 +965,7 @@ impl Updater {
         let current = self.layout.running_build();
         let target = InstalledBuild::from(build);
         self.layout.ensure_runs(build, &self.config_path)?;
-        self.set_phase(run, UpdateRunPhase::Restoring)?;
+        self.set_phase(run, UpdateRunPhase::Restoring);
         tracing::info!("Restoring {backup} for {}", target.describe());
         if let Err(error) = self.restore_compatible(&current, Some(Path::new(backup))) {
             let again = if systemctl(&["start", SERVICE]).is_ok() && self.answers().await {
@@ -974,7 +978,7 @@ impl Updater {
             };
             return Err(error.context(format!("couldn't restore {backup}; {again}")));
         }
-        self.set_phase(run, UpdateRunPhase::Restarting)?;
+        self.set_phase(run, UpdateRunPhase::Restarting);
         let (healthy, back) = if build == current {
             let healthy = systemctl(&["restart", SERVICE]).is_ok() && self.answers().await;
             (healthy, String::new())

@@ -25,7 +25,7 @@ use piqueld_client::{
     ListApplicationsOptions, Operation, OperationState, Page,
     observability::{DiagnosticCode, EventFilter},
     operations::TimelineStream,
-    system::{UpdateRunState, UpdateStatus},
+    system::{UpdateRunPhase, UpdateRunState, UpdateStatus},
     timeline::Timeline,
 };
 use piqueld_core::{EnvironmentName, wait};
@@ -386,7 +386,15 @@ async fn run_update(client: &Client, console: &mut Console, requested: UpdateSta
             {
                 break status;
             }
-            Ok(_) => {}
+            Ok(status) => {
+                if let Some(phase) = status
+                    .running()
+                    .and_then(|run| run.phase.as_deref())
+                    .and_then(UpdateRunPhase::parse)
+                {
+                    progress.update(phase.label());
+                }
+            }
             Err(error) if error.is_not_found() => match client.system_status().await {
                 Ok(system) if system.daemon_version == target => {
                     drop(progress);
