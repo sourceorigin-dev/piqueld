@@ -323,7 +323,7 @@ impl Card {
 fn missing(program: TailscaleProgram) -> AnyView {
     Tone::Warn.notice(view! {
         <p>
-            "piqueld can't connect because it can't run " <code>{program.as_str()}</code>
+            "piqueld can't run " <code>{program.as_str()}</code>
             ". " {TailscaleProgram::INSTALL}
         </p>
     })
