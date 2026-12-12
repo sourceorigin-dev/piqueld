@@ -1,4 +1,4 @@
-//! Unsaved edit guards for browser navigation.
+//! Browser navigation guards for unsaved edits and piqueld updates.
 use super::super::{BestEffort, confirm_leave};
 use crate::application::{Tab, slug};
 use leptos::ev;
@@ -9,34 +9,61 @@ use leptos_router::NavigateOptions;
 use leptos_router::hooks::{use_location, use_navigate};
 use std::collections::BTreeSet;
 
-/// The editor location to restore if the user cancels a back/forward navigation.
+/// The page to restore after a blocked Back or Forward action.
 #[derive(Clone)]
 struct GuardedLocation {
-    /// The editor's dirty form groups; navigation is only guarded while non-empty.
-    dirty: RwSignal<BTreeSet<String>>,
-    /// The editor's address, with its query.
+    /// The full address, including the query and fragment.
     url: String,
-    /// The editor's browser history state.
+    /// The router's browser history state.
     state: JsValue,
 }
 
-/// App-wide `popstate` guard; holds the active editor's location while one is mounted.
+impl GuardedLocation {
+    /// Saves the current page while `active`, clearing it on unmount.
+    fn track(saved: StoredValue<Option<Self>, LocalStorage>, active: impl Fn() -> bool + 'static) {
+        let location = use_location();
+        Effect::new(move |_| {
+            saved.set_value(active().then(|| {
+                location.pathname.track();
+                location.search.track();
+                location.hash.track();
+                Self {
+                    url: window().location().href().unwrap_or_default(),
+                    state: window()
+                        .history()
+                        .and_then(|h| h.state())
+                        .unwrap_or_default(),
+                }
+            }));
+        });
+        on_cleanup(move || saved.set_value(None));
+    }
+}
+
+/// Back and Forward stay on an active update or ask before discarding edits.
 #[derive(Clone, Copy)]
-pub(in crate::browser) struct HistoryGuard(RwSignal<Option<GuardedLocation>, LocalStorage>);
+pub(in crate::browser) struct HistoryGuard {
+    /// The page following an update, even when it also has unsaved edits.
+    update: StoredValue<Option<GuardedLocation>, LocalStorage>,
+    /// The editor with unsaved changes.
+    editor: StoredValue<Option<GuardedLocation>, LocalStorage>,
+}
+
 impl HistoryGuard {
-    /// Installs the guard as context; must run before the router mounts because
-    /// window-targeted history events must be intercepted before the router's listener.
-    /// A cancelled `popstate` re-pushes the saved editor URL and history state.
+    /// Installs the guard before the router so it sees history events first.
     pub(in crate::browser) fn install() {
-        let guard = Self(RwSignal::new_local(None::<GuardedLocation>));
+        let guard = Self {
+            update: StoredValue::new_local(None),
+            editor: StoredValue::new_local(None),
+        };
         provide_context(guard);
         let listener = window_event_listener(ev::popstate, move |event| {
-            let Some(location) = guard.0.get_untracked() else {
-                return;
-            };
-            if !location.dirty.get_untracked().is_empty()
-                && !confirm_leave("Leave this application and discard unsaved form edits?")
-            {
+            let blocked = guard.update.get_value().or_else(|| {
+                guard.editor.get_value().filter(|_| {
+                    !confirm_leave("Leave this application and discard unsaved form edits?")
+                })
+            });
+            if let Some(location) = blocked {
                 event.stop_immediate_propagation();
                 if let Ok(history) = window().history() {
                     history
@@ -46,6 +73,11 @@ impl HistoryGuard {
             }
         });
         on_cleanup(move || listener.remove());
+    }
+
+    /// Keeps the updates dialog mounted while it cannot be dismissed.
+    pub(in crate::browser) fn during_update(busy: Signal<bool>) {
+        GuardedLocation::track(expect_context::<Self>().update, move || busy.get());
     }
 }
 
@@ -86,26 +118,9 @@ pub(super) fn guard_navigation(dirty: RwSignal<BTreeSet<String>>) {
         }
     });
     on_cleanup(move || listener.remove());
-    #[expect(
-        clippy::expect_used,
-        reason = "The history guard is installed before the router renders."
-    )]
-    let guard = use_context::<HistoryGuard>().expect("history guard installed before router");
-    let location = use_location();
-    Effect::new(move |_| {
-        location.pathname.track();
-        location.search.track();
-        location.hash.track();
-        guard.0.set(Some(GuardedLocation {
-            dirty,
-            url: window().location().href().unwrap_or_default(),
-            state: window()
-                .history()
-                .and_then(|h| h.state())
-                .unwrap_or_default(),
-        }));
+    GuardedLocation::track(expect_context::<HistoryGuard>().editor, move || {
+        dirty.with(|groups| !groups.is_empty())
     });
-    on_cleanup(move || guard.0.set(None));
     let callback = Closure::<dyn FnMut(web_sys::Event)>::new(move |event: web_sys::Event| {
         if dirty.get_untracked().is_empty() {
             return;

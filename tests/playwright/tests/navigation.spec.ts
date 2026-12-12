@@ -53,9 +53,12 @@ test('dashboard navigation stays locked through a restart and returns after a fa
         : { state: 'running', phase: 'restarting' }),
     };
   });
-  await page.goto('/dashboard/');
+  await page.goto('/dashboard/auth');
+  await page.getByRole('link', { name: 'Open dashboard' }).click();
   const dialog = page.getByRole('dialog', { name: 'piqueld updates' });
   await expect(dialog.getByText('Keep this page open.')).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/dashboard\/$/);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();
   const applications = page.locator('nav a[href="/dashboard/applications"]');

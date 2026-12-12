@@ -8,8 +8,10 @@ never updates itself: you choose when to install the update.
 Reading the update status needs `system:read`, checking now and installing
 an update or going back need `system:operate`, and choosing a channel needs
 `settings:manage`; see
-[permissions](../accounts/permissions.md). `piquelctl` follows an update it
-starts by reading the status, so it needs `system:read` too.
+[permissions](../accounts/permissions.md). Both the dashboard and
+`piquelctl` need `system:read` to follow an update. If the dashboard
+can't read progress, the update can still finish. Ask someone with
+`system:read` to check the result before you reload.
 
 ## Choose a channel
 

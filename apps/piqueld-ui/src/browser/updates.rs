@@ -95,9 +95,13 @@ pub(super) enum UpdateView {
     Reloading(String),
     /// The followed run failed: the dialog shows it until dismissed.
     Failed(UpdateRun),
-    /// piqueld now runs a build that can't report updates, so the page needs
-    /// a reload.
-    Legacy,
+    /// The daemon cannot report the result to this browser.
+    Unavailable {
+        /// Why the dashboard stopped following the run.
+        title: &'static str,
+        /// How to check the result.
+        detail: &'static str,
+    },
 }
 
 impl UpdateView {
@@ -244,7 +248,17 @@ impl DashboardSignals {
                 }
                 Err(error) if error.is_not_found() => {
                     self.store_updates(None);
-                    UpdateView::Legacy
+                    UpdateView::Unavailable {
+                        title: "piqueld restarted on an older build",
+                        detail: "This version cannot report update status. Reload the page to load its dashboard.",
+                    }
+                }
+                Err(ClientError::Api { status, .. }) if status.as_u16() == 403 => {
+                    self.store_updates(None);
+                    UpdateView::Unavailable {
+                        title: "Can't read update progress",
+                        detail: "The update may still be running. Ask someone with system:read permission to check the result before you reload.",
+                    }
                 }
                 Err(error) if error.unauthorized() => {
                     UpdateView::Reloading("piqueld is back; sign in again".to_owned())
@@ -314,7 +328,7 @@ pub(super) fn UpdatesDialog() -> impl IntoView {
             UpdateView::Idle
             | UpdateView::Reloading(_)
             | UpdateView::Failed(_)
-            | UpdateView::Legacy => None,
+            | UpdateView::Unavailable { .. } => None,
         })
     });
     let settled = Memo::new(move |_| {
@@ -323,12 +337,14 @@ pub(super) fn UpdatesDialog() -> impl IntoView {
             view => Some(view.clone()),
         })
     });
+    let busy = Signal::derive(move || signals.updating.get() || panel.pending.get().is_some());
+    super::management::HistoryGuard::during_update(busy);
     view! {
         <Modal
             title="piqueld updates"
             opened={signals.updates_open}
             fullscreen=true
-            busy={Signal::derive(move || signals.updating.get() || panel.pending.get().is_some())}
+            busy={busy}
             on_close={Callback::new(move |()| {
                 signals.update.set(UpdateView::Idle);
                 panel.error.set(None);
@@ -356,9 +372,9 @@ pub(super) fn UpdatesDialog() -> impl IntoView {
                         </button>
                     },
                 ),
-                Some(UpdateView::Legacy) => Tone::Info.update_outcome(
-                    "piqueld restarted on an older build",
-                    "This version cannot report update status. Reload the page to load its dashboard.",
+                Some(UpdateView::Unavailable { title, detail }) => Tone::Info.update_outcome(
+                    title,
+                    detail,
                     reload_button("Reload page"),
                 ),
             }}
