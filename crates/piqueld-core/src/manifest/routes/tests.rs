@@ -306,3 +306,72 @@ fn only_exposed_services_join_ingress_and_disabling_preserves_route_intent() {
     assert_eq!(enabled.clone().with_ingress(true), enabled);
     assert_eq!(enabled.with_ingress(false), target);
 }
+
+#[test]
+fn legacy_public_tailnet_routes_can_be_read_for_repair() {
+    let app = parse_toml(&manifest(
+        "[[spec.routes]]\nhostname='notes.example.com'\nvisibility='public'\nservice='web'\nport=3000",
+    ))
+    .expect("public domain")
+    .normalize(ApplicationId::parse("test-app").expect("application id"));
+    let mut stored = serde_json::to_value(app).expect("stored application");
+    stored["spec"]["routes"][0]["hostname"] = "notes.tail1234.ts.net".into();
+    let template: crate::manifest::ApplicationTemplate =
+        serde_json::from_value(stored.clone()).expect("read the saved template");
+    let release: crate::manifest::NormalizedApplication =
+        serde_json::from_value(stored).expect("read the deployed release");
+    assert_eq!(
+        release.spec().routes[0].visibility,
+        super::Visibility::Public
+    );
+    let errors = template
+        .to_manifest()
+        .validate_template()
+        .expect_err("the public route cannot be resubmitted");
+    assert_eq!(errors.0[0].code, ApiErrorCode::RouteVisibilityInvalid);
+}
+
+#[test]
+fn ts_net_hostnames_are_private_tailscale_services() {
+    let route = |hostname: &str, visibility: &str| {
+        parse_toml(&manifest(&format!(
+            "[[spec.routes]]\nhostname='{hostname}'\nservice='web'\nport=3000\n{visibility}"
+        )))
+    };
+    let hostname =
+        super::RouteHostname::parse("notes.tail1234.ts.net").expect("the route hostname is valid");
+    let service = hostname
+        .tailnet_service()
+        .expect("the hostname names a Tailscale Service");
+    assert_eq!(
+        (service.to_string(), service.tailnet().as_str()),
+        ("svc:notes".to_owned(), "tail1234.ts.net")
+    );
+    route("notes.tail1234.ts.net", "").expect("a private Tailscale Service route is valid");
+    for (hostname, visibility, code) in [
+        (
+            "notes.tail1234.ts.net",
+            "visibility='public'",
+            ApiErrorCode::RouteVisibilityInvalid,
+        ),
+        (
+            "a.notes.tail1234.ts.net",
+            "",
+            ApiErrorCode::RouteHostnameInvalid,
+        ),
+        ("*.tail1234.ts.net", "", ApiErrorCode::RouteHostnameInvalid),
+        ("tail1234.ts.net", "", ApiErrorCode::RouteHostnameInvalid),
+    ] {
+        let errors = route(hostname, visibility).expect_err("the route is rejected");
+        assert!(
+            errors.0.iter().any(|e| e.code == code),
+            "{hostname}: {errors:?}"
+        );
+    }
+    assert!(
+        super::RouteHostname::parse("notes.example.com")
+            .expect("the route hostname is valid")
+            .tailnet_service()
+            .is_none()
+    );
+}

@@ -377,7 +377,7 @@ impl<'de> Deserialize<'de> for ApplicationTemplate {
             metadata: wire.metadata,
             spec: wire.spec,
         }
-        .validate_template()
+        .validate_from(super::validation::ValidationSource::Snapshot)
         .map_err(serde::de::Error::custom)?
         .normalize(wire.id);
         template

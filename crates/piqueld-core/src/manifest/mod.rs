@@ -66,8 +66,8 @@ pub use rollout::{
 };
 pub use routes::{
     Hostname, HostnameError, RedirectStatus, RedirectStatusError, RedirectUrl, RedirectUrlError,
-    RouteHostname, RouteHostnameError, RouteTarget, ValidatedRedirect, ValidatedRoute, Visibility,
-    VisibilityError,
+    RouteHostname, RouteHostnameError, RouteTarget, TailnetService, ValidatedRedirect,
+    ValidatedRoute, Visibility, VisibilityError,
 };
 pub use security::{ContainerUser, ServiceSecurity};
 pub use template::{ApplicationTemplate, Rendering, ValidatedTemplate};
@@ -385,7 +385,8 @@ impl<'de> Deserialize<'de> for NormalizedApplication {
             metadata: wire.metadata,
             spec: ApplicationSpec::deserialize(wire.spec).map_err(serde::de::Error::custom)?,
         }
-        .validate()
+        .validate_from(validation::ValidationSource::Snapshot)
+        .and_then(ValidatedTemplate::into_literal)
         .map(|validated| validated.normalize(wire.id).with_files(wire.files))
         .map_err(serde::de::Error::custom)
     }
