@@ -1,15 +1,16 @@
 //! Control-plane status, configuration, and readiness.
 pub use piqueld_core::api::{
-    BackendState, BuilderCheck, BuilderStatus, BuiltOn, CertificateStatus, CheckStatus,
-    DatabaseBackup, DependencyStatus, DnsCredentials, DnsProviderAccount, DnsProviderKind,
-    DnsProviderName, DnsProviderNameError, DnsProviderRequest, DnsProviderStatus, DnsProviders,
-    DnsRecordState, DnsRecords, DnsStatus, HostConfiguration, ImageStatus, IngressStatus,
-    InstallMethod, InstalledBuild, OvhEndpoint, PrivateIngressStatus, Pruning, PublicIngressStatus,
-    ReadinessStatus, RegistryImageStatus, RestoreBackupRequest, RouteState, RouteStatus, Setting,
-    SettingChange, SettingKind, SettingSource, SnapshotLimits, SystemCheck, SystemCheckId,
-    SystemChecks, SystemStatus, TailnetHostname, TailnetHostnameError, TailnetNodeRequest,
-    TailnetStatus, TelemetryDestinationStatus, TelemetryReceiver, TelemetryStatus, UpdateAction,
-    UpdateRun, UpdateRunState, UpdateStatus,
+    Addresses, AddressesChange, BackendState, BuilderCheck, BuilderStatus, BuiltOn,
+    CertificateStatus, CheckStatus, DatabaseBackup, DependencyStatus, DnsCredentials,
+    DnsProviderAccount, DnsProviderKind, DnsProviderName, DnsProviderNameError, DnsProviderRequest,
+    DnsProviderStatus, DnsProviders, DnsRecordState, DnsRecords, DnsStatus, HostConfiguration,
+    ImageStatus, IngressStatus, InstallMethod, InstalledBuild, McpHostnameRequest, OvhEndpoint,
+    PrivateIngressStatus, Pruning, PublicIngressStatus, ReadinessStatus, RegistryImageStatus,
+    RestoreBackupRequest, RouteState, RouteStatus, Setting, SettingChange, SettingKind,
+    SettingSource, SnapshotLimits, SystemCheck, SystemCheckId, SystemChecks, SystemStatus,
+    TailnetHostname, TailnetHostnameError, TailnetNodeRequest, TailnetStatus,
+    TelemetryDestinationStatus, TelemetryReceiver, TelemetryStatus, UpdateAction, UpdateRun,
+    UpdateRunState, UpdateStatus,
 };
 
 use crate::{
@@ -103,6 +104,39 @@ impl Client {
     /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
     pub async fn disconnect_tailnet(&self) -> Result<TailnetStatus, ClientError> {
         self.generated.disconnect_tailnet().data().await
+    }
+
+    /// Reports the addresses piqueld serves itself at: the dashboard's
+    /// origin and the public MCP hostname, each with where it comes from.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API
+    /// response handling fails.
+    pub async fn addresses(&self) -> Result<Addresses, ClientError> {
+        self.generated.addresses().data().await
+    }
+
+    /// Serves the MCP endpoint at `request.hostname` once piqueld restarts,
+    /// which it does when the hostname changes.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API
+    /// response handling fails, such as a pinned or conflicting hostname.
+    pub async fn set_mcp_hostname(
+        &self,
+        request: &McpHostnameRequest,
+    ) -> Result<AddressesChange, ClientError> {
+        self.generated.set_mcp_hostname(request).data().await
+    }
+
+    /// Stops serving the MCP endpoint on a public hostname once piqueld
+    /// restarts, which it does when one was set.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API
+    /// response handling fails, such as a pinned hostname.
+    pub async fn remove_mcp_hostname(&self) -> Result<AddressesChange, ClientError> {
+        self.generated.remove_mcp_hostname().data().await
     }
 
     /// Checks the build machine's `BuildKit` daemon and its build registry

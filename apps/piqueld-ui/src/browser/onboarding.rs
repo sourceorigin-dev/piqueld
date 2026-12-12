@@ -11,9 +11,9 @@ use gloo_timers::future::TimeoutFuture;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use piqueld_client::{
-    Client,
+    Client, Hostname,
     auth::RegistrationStart,
-    setup::{Hostname, SetupAddress, SetupAddressRequest, SetupStatus},
+    setup::{SetupAddress, SetupAddressRequest, SetupStatus},
     system::{
         BackendState, DnsProviderAccount, SettingSource, TailnetHostname, TailnetNodeRequest,
     },

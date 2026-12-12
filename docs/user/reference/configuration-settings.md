@@ -227,7 +227,7 @@ Run the managed gateway and serve public routes on ports 80 and 443, or through 
 
 Type: [hostname](#hostname). Optional.
 
-A public hostname, such as `mcp.example.com`, that serves the MCP endpoint and its OAuth discovery and sign-in endpoints, and nothing else, so that MCP clients on the internet, such as claude.ai, can reach it, while `ingress.enabled` is set. No application may route it or its subdomains. Must differ from `ingress.webhook_hostname`, `ingress.private.dashboard_hostname` and `auth.public_url`'s host. When unset, the hostname chosen during onboarding or in the dashboard's Settings applies, after a restart.
+A public hostname, such as `mcp.example.com`, that serves the MCP endpoint and its OAuth discovery and sign-in endpoints, and nothing else, so that MCP clients on the internet, such as claude.ai, can reach it, while `ingress.enabled` is set. No application may route it or its subdomains. Must differ from `ingress.webhook_hostname`, `ingress.private.dashboard_hostname` and `auth.public_url`'s host. When unset, the hostname stored during onboarding, with `piquelctl addresses set-mcp` or through the API applies.
 
 ### `ingress.private`
 

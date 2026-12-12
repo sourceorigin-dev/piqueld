@@ -508,8 +508,8 @@ pub struct IngressConfig {
     /// reach it, while `ingress.enabled` is set. No application may route it
     /// or its subdomains. Must differ from `ingress.webhook_hostname`,
     /// `ingress.private.dashboard_hostname` and `auth.public_url`'s host.
-    /// When unset, the hostname chosen during onboarding or in the
-    /// dashboard's Settings applies, after a restart.
+    /// When unset, the hostname stored during onboarding, with `piquelctl
+    /// addresses set-mcp` or through the API applies.
     #[serde(default)]
     pub mcp_hostname: Option<piqueld_core::manifest::Hostname>,
 }

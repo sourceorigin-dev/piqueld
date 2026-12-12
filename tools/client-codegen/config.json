@@ -181,6 +181,21 @@
       "rustType": "piqueld_core::api::TailnetNodeRequest"
     },
     {
+      "schema": "Envelope_Addresses",
+      "name": "EnvelopeAddresses",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::Addresses>"
+    },
+    {
+      "schema": "McpHostnameRequest",
+      "name": "McpHostnameRequest",
+      "rustType": "piqueld_core::api::McpHostnameRequest"
+    },
+    {
+      "schema": "Envelope_AddressesChange",
+      "name": "EnvelopeAddressesChange",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::AddressesChange>"
+    },
+    {
       "schema": "Envelope_BuilderCheck",
       "name": "EnvelopeBuilderCheck",
       "rustType": "piqueld_core::api::Envelope<piqueld_core::api::BuilderCheck>"

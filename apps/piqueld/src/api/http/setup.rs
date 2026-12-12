@@ -41,7 +41,7 @@ pub(super) async fn start_session(
     ApiJson(request): ApiJson<SetupSessionRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
     let token = auth.start_setup_session(&request.secret).await?;
-    let status = state.setup_status(&auth).await?;
+    let status = state.setup_status().await?;
     let mut response = ok(status);
     set_cookie(&mut response, &auth, AuthCookie::Session, None, 0);
     set_cookie(
@@ -58,11 +58,8 @@ pub(super) async fn start_session(
 /// tailnet node status (including login URL while waiting), and stored DNS
 /// providers.
 #[utoipa::path(get,path="/api/v1/setup",operation_id="setupStatus",responses((status=200,body=Envelope<SetupStatus>),ApiErrors<401, 409>))]
-pub(super) async fn status(
-    State(state): State<ApiState>,
-    Extension(auth): Extension<Auth>,
-) -> Result<impl IntoResponse, ApiError> {
-    Ok(ok(state.setup_status(&auth).await?))
+pub(super) async fn status(State(state): State<ApiState>) -> Result<impl IntoResponse, ApiError> {
+    Ok(ok(state.setup_status().await?))
 }
 
 /// Connects or renames piqueld's tailnet node during onboarding.
