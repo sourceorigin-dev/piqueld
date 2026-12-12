@@ -160,6 +160,22 @@ string_enum! {
 }
 compared_as_string!(UpdateRunState);
 
+string_enum! {
+    #[serde]
+    /// Which step an in-progress run of the updater is in.
+    pub enum UpdateRunPhase {
+        /// Downloading and unpacking the release archive.
+        Downloading => "downloading",
+        /// Restoring a pre-migration database backup.
+        Restoring => "restoring",
+        /// Switching builds, migrating if needed, and restarting piqueld.
+        Restarting => "restarting",
+        /// Returning to the previous build after the new one didn't start.
+        RollingBack => "rolling_back",
+    }
+}
+compared_as_string!(UpdateRunPhase);
+
 /// One run of the updater: an update, a rollback or a restore.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct UpdateRun {
@@ -171,6 +187,10 @@ pub struct UpdateRun {
     pub version: Option<String>,
     /// The [`UpdateRunState`].
     pub state: String,
+    /// The [`UpdateRunPhase`] while the run is in progress; absent before
+    /// the updater starts or once it finishes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<String>,
     /// What happened, such as why it failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,

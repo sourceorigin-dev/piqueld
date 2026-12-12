@@ -329,7 +329,10 @@ daemon's user, which the gateway runs as: the three below, and
   even with ingress disabled.
 - `dashboard.sock` serves the same website as the daemon's TCP listeners. The
   private listener forwards every path of `ingress.private.dashboard_hostname`
-  to it, setting `X-Forwarded-For` to the tailnet client. The daemon's gateway
+  to it, setting `X-Forwarded-For` to the tailnet client. When `dashboard.sock`
+  refuses connections during a daemon restart, the private server's error route
+  serves a lightweight auto-refreshing `503` HTML page for browser requests
+  (leaving `/api` and `/api/*` untouched). The daemon's gateway
   router trusts that header on this socket only, for login throttling and the
   audit trail; a request without exactly one valid IP gets 403
   `untrusted_client`. The daemon identifies each client by asking the apps

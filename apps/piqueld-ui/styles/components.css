@@ -1044,6 +1044,128 @@
         overflow-wrap: anywhere;
     }
 
+    /* Update progress banner shown across dashboard pages while an update,
+       rollback or restore runs, reloads, or reports a failure. */
+    .update-banner {
+        display: grid;
+        gap: 10px;
+        padding: 14px 16px;
+        border: 1px solid var(--info-line);
+        border-radius: var(--radius);
+        background: var(--info-bg);
+        color: var(--ink);
+        --banner-accent: var(--info);
+    }
+
+    .update-banner[data-tone="ok"] {
+        border-color: var(--ok-line);
+        background: var(--ok-bg);
+        --banner-accent: var(--ok);
+    }
+
+    .update-banner[data-tone="warn"] {
+        border-color: var(--warn-line);
+        background: var(--warn-bg);
+        --banner-accent: var(--warn);
+    }
+
+    .update-banner[data-tone="bad"] {
+        border-color: var(--bad-line);
+        background: var(--bad-bg);
+        --banner-accent: var(--bad);
+    }
+
+    .update-banner-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+
+    .update-banner-title {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        font-size: 14px;
+    }
+
+    .update-banner-dot {
+        flex: none;
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        background: var(--banner-accent);
+        animation: pulse 1.4s ease-in-out infinite;
+    }
+
+    .update-banner-dot[data-done] {
+        animation: none;
+    }
+
+    .update-banner-elapsed {
+        font-family: var(--font-mono);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        color: var(--ink-soft);
+    }
+
+    .update-steps {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .update-step {
+        display: grid;
+        gap: 5px;
+        font-size: 12px;
+        color: var(--muted);
+    }
+
+    .update-step-bar {
+        height: 3px;
+        border-radius: 999px;
+        background: rgb(255 255 255 / 10%);
+    }
+
+    .update-step[data-state="done"] {
+        color: var(--ink-soft);
+    }
+
+    .update-step[data-state="done"] .update-step-bar {
+        background: var(--banner-accent);
+        opacity: .65;
+    }
+
+    .update-step[data-state="active"] {
+        color: var(--ink);
+        font-weight: 600;
+    }
+
+    .update-step[data-state="active"] .update-step-bar {
+        background: var(--banner-accent);
+        animation: pulse 1.4s ease-in-out infinite;
+    }
+
+    .update-banner-detail {
+        font-size: 13px;
+        color: var(--ink-soft);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    .update-banner-cue {
+        font-size: 12px;
+        color: var(--muted);
+    }
+
+    @media (max-width: 640px) {
+        .update-steps {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
     /* A version's pre-release, such as a nightly's `-nightly.20261125T143012`, on
        its own smaller line, so the number stays whole. */
     .metric-suffix {

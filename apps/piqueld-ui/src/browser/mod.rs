@@ -34,7 +34,7 @@ use leptos::task::spawn_local;
 use leptos_router::components::{A, Outlet, ParentRoute, Route, Router, Routes};
 use leptos_router::hooks::use_params_map;
 use leptos_router::path;
-use piqueld_client::system::ReadinessStatus;
+use piqueld_client::system::{ReadinessStatus, UpdateRun, UpdateStatus};
 use piqueld_client::{
     Client, ClientError, EnvironmentDetailView, ListApplicationsOptions, OperationKind,
     SystemStatus,
@@ -111,7 +111,17 @@ struct DashboardSignals {
     detail_error: RwSignal<Option<String>>,
     /// The release channel and its newest build, once loaded (see
     /// `updates::load_updates`).
-    updates: RwSignal<Option<piqueld_client::system::UpdateStatus>>,
+    updates: RwSignal<Option<UpdateStatus>>,
+    /// Whether `updates::follow_updates` is waiting for the restarting daemon to answer.
+    update_reconnecting: RwSignal<bool>,
+    /// Completion headline shown briefly before reloading into the new dashboard bundle.
+    update_reloading: RwSignal<Option<String>>,
+    /// Start timestamp of the updater run this tab observed in progress.
+    update_followed_run: RwSignal<Option<i64>>,
+    /// Start timestamp of a failed updater run whose global banner was dismissed.
+    update_failure_dismissed: RwSignal<Option<i64>>,
+    /// Whether the daemon rolled back to a build that cannot report updates.
+    update_legacy_notice: RwSignal<bool>,
 }
 
 impl DashboardSignals {
@@ -134,7 +144,34 @@ impl DashboardSignals {
             detail_request: RwSignal::new(0),
             detail_error: RwSignal::new(None),
             updates: RwSignal::new(None),
+            update_reconnecting: RwSignal::new(false),
+            update_reloading: RwSignal::new(None),
+            update_followed_run: RwSignal::new(None),
+            update_failure_dismissed: RwSignal::new(None),
+            update_legacy_notice: RwSignal::new(false),
         }
+    }
+
+    /// Whether an update, rollback or restore is running or about to reload the page.
+    fn update_active(self) -> bool {
+        self.update_reloading.with(Option::is_some)
+            || self.updates.with(|status| {
+                status
+                    .as_ref()
+                    .and_then(|status| status.run.as_ref())
+                    .is_some_and(UpdateRun::in_progress)
+            })
+    }
+
+    /// Untracked [`Self::update_active`], for async tasks and event handlers.
+    fn update_active_untracked(self) -> bool {
+        self.update_reloading.with_untracked(Option::is_some)
+            || self.updates.with_untracked(|status| {
+                status
+                    .as_ref()
+                    .and_then(|status| status.run.as_ref())
+                    .is_some_and(UpdateRun::in_progress)
+            })
     }
 
     /// Starts one dashboard refresh if `PollController` grants the single in-flight slot.
@@ -144,6 +181,9 @@ impl DashboardSignals {
     /// listing. On failure application data and readiness are kept (marked stale unless
     /// still loading), since the stale notice and connection state say they are old.
     fn start_refresh(self, client: Client, controller: StoredValue<PollController>, manual: bool) {
+        if self.update_active_untracked() {
+            return;
+        }
         if manual {
             controller.update_value(PollController::request_manual_refresh);
         }
@@ -157,6 +197,11 @@ impl DashboardSignals {
         spawn_local(async move {
             let result = DashboardSnapshot::fetch(&client).await;
             if self.system.try_get_untracked().is_none() {
+                return;
+            }
+            if self.update_active_untracked() {
+                controller.update_value(PollController::cancel_in_flight);
+                self.refreshing.set(false);
                 return;
             }
             match result {
@@ -313,15 +358,19 @@ impl DashboardSignals {
         )
     }
 
-    /// Alert shown while the last refresh failed, titled by whether the daemon
-    /// was unreachable, and a notice while the shown data is from an earlier
-    /// refresh.
+    /// Update progress banner, plus the alert shown while the last refresh
+    /// failed and the stale-data notice, both suppressed while an update runs.
     fn refresh_notices(self) -> impl IntoView {
         view! {
-            <div class="stack-sm mb-md" hidden={move || self.refresh_error.get().is_none()}>
+            <updates::UpdateProgressBanner />
+            <div
+                class="stack-sm mb-md"
+                hidden={move || self.update_active() || self.refresh_error.get().is_none()}
+            >
                 {move || {
-                    self.refresh_error
-                        .get()
+                    (!self.update_active())
+                        .then(|| self.refresh_error.get())
+                        .flatten()
                         .map(|message| {
                             let title = if self.connection.get() == ConnectionState::Unreachable {
                                 "Daemon unreachable"
@@ -335,7 +384,10 @@ impl DashboardSignals {
                         })
                 }}
             </div>
-            <div class="stack-sm mb-md" hidden={move || self.data_state.get() != DataState::Stale}>
+            <div
+                class="stack-sm mb-md"
+                hidden={move || self.update_active() || self.data_state.get() != DataState::Stale}
+            >
                 {Tone::Warn.notice(STALE)}
             </div>
         }
@@ -485,6 +537,20 @@ fn DashboardLayout() -> impl IntoView {
         controller.update_value(|controller| controller.set_hidden(document_hidden()));
     });
     on_cleanup(move || visibility_listener.remove());
+
+    let update_client = client.clone();
+    Effect::new(move |was_active: Option<bool>| {
+        let active = signals.update_active();
+        controller.update_value(|controller| controller.set_paused(active));
+        if active {
+            signals.connection.set(ConnectionState::Updating);
+            signals.refresh_error.set(None);
+        } else if was_active == Some(true) {
+            signals.start_refresh(update_client.clone(), controller, true);
+        }
+        active
+    });
+    updates::follow_updates();
 
     signals.start_refresh(client.clone(), controller, true);
     signals.spawn_poll_loop(client, controller);

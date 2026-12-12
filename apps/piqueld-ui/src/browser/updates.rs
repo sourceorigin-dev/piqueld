@@ -3,17 +3,18 @@
 //! page to read it, check now, choose the channel, which sets the daemon
 //! setting `updates.channel`, and update or roll back.
 
-use super::format::timestamp;
+use super::format::{now_ms, timestamp};
 use super::ui::confirm;
 use super::ui::{Icon, Tone, when};
-use super::{ClientErrorExt, access::can, dashboard_context};
+use super::{Alive, ClientErrorExt, access::can, dashboard_context};
 use gloo_timers::future::TimeoutFuture;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::components::A;
 use piqueld_client::access::{GlobalPermission, Permission};
 use piqueld_client::system::{
-    DatabaseBackup, InstallMethod, InstalledBuild, UpdateRun, UpdateRunState, UpdateStatus,
+    DatabaseBackup, InstallMethod, InstalledBuild, UpdateAction, UpdateRun, UpdateRunPhase,
+    UpdateRunState, UpdateStatus,
 };
 use piqueld_client::version::Channel;
 use piqueld_client::{Client, ClientError};
@@ -37,12 +38,16 @@ pub(super) fn load_updates() {
 }
 
 /// Sidebar link to the updates panel, shown while the daemon's channel has a
-/// newer build.
+/// newer build and no update is already running.
 #[component]
 pub(super) fn UpdateLink() -> impl IntoView {
-    let updates = dashboard_context().signals.updates;
+    let signals = dashboard_context().signals;
     move || {
-        updates
+        if signals.update_active() {
+            return None;
+        }
+        signals
+            .updates
             .get()
             .filter(|status| status.available)
             .and_then(|status| {
@@ -62,7 +67,432 @@ pub(super) fn UpdateLink() -> impl IntoView {
 }
 
 /// Time between reads of the status while an update or rollback runs.
-const RUN_POLL_MS: u32 = 3_000;
+const RUN_POLL_MS: u32 = 1_000;
+/// Pause after a run succeeds before reloading into the new dashboard bundle.
+const RELOAD_DELAY_MS: u32 = 900;
+/// Tick interval for the live elapsed counter in the update banner.
+const ELAPSED_TICK_MS: u32 = 1_000;
+
+/// Follows any in-progress update, rollback or restore from `DashboardLayout`
+/// until it finishes, even across route navigation. Transient errors while the
+/// daemon restarts mark the banner as reconnecting rather than failing; once
+/// the run succeeds, the page reloads into the new dashboard bundle.
+pub(super) fn follow_updates() {
+    let signals = dashboard_context().signals;
+    let following = RwSignal::new(false);
+    let active = Alive::new();
+    Effect::new(move |_| {
+        let started_at = signals.updates.with(|status| {
+            status
+                .as_ref()
+                .and_then(|status| status.run.as_ref())
+                .filter(|run| run.in_progress())
+                .map(|run| run.started_at_ms)
+        });
+        let Some(started_at) = started_at else {
+            return;
+        };
+        signals.update_followed_run.set(Some(started_at));
+        signals.update_legacy_notice.set(false);
+        if following.get_untracked() {
+            return;
+        }
+        following.set(true);
+        let active = active.clone();
+        spawn_local(async move {
+            while active.get() {
+                TimeoutFuture::new(RUN_POLL_MS).await;
+                if !active.get() {
+                    break;
+                }
+                let status = match Client::browser().update_status().await {
+                    Ok(status) => {
+                        signals.update_reconnecting.try_set(false);
+                        status
+                    }
+                    Err(error) if error.is_not_found() => {
+                        signals.update_reconnecting.try_set(false);
+                        signals.update_legacy_notice.try_set(true);
+                        break;
+                    }
+                    Err(_) => {
+                        signals.update_reconnecting.try_set(true);
+                        continue;
+                    }
+                };
+                let finished = !status.run.as_ref().is_some_and(UpdateRun::in_progress);
+                let completed = finished
+                    .then(|| {
+                        status
+                            .run
+                            .as_ref()
+                            .filter(|run| run.state == UpdateRunState::Succeeded)
+                            .map(|_| completion_title(&status))
+                    })
+                    .flatten();
+                if signals.updates.try_set(Some(status)).is_some() || finished {
+                    if let Some(title) = completed {
+                        signals.update_reloading.try_set(Some(title));
+                        TimeoutFuture::new(RELOAD_DELAY_MS).await;
+                        if active.get() {
+                            super::reload();
+                        }
+                    }
+                    break;
+                }
+            }
+            following.try_set(false);
+        });
+    });
+}
+
+/// Prominent progress banner shown at the top of the dashboard while an
+/// update, rollback or restore is running, briefly while reloading into the
+/// new version, or when a followed run fails.
+#[component]
+pub(super) fn UpdateProgressBanner() -> impl IntoView {
+    let signals = dashboard_context().signals;
+    let now = RwSignal::new(now_ms());
+    let ticking = RwSignal::new(false);
+    let active = Alive::new();
+    Effect::new(move |_| {
+        let running = signals.updates.with(|status| {
+            status
+                .as_ref()
+                .and_then(|status| status.run.as_ref())
+                .is_some_and(UpdateRun::in_progress)
+        });
+        if !running || ticking.get_untracked() {
+            return;
+        }
+        now.set(now_ms());
+        ticking.set(true);
+        let active = active.clone();
+        spawn_local(async move {
+            while active.get() {
+                TimeoutFuture::new(ELAPSED_TICK_MS).await;
+                if !active.get() {
+                    break;
+                }
+                let still_running = signals.updates.with_untracked(|status| {
+                    status
+                        .as_ref()
+                        .and_then(|status| status.run.as_ref())
+                        .is_some_and(UpdateRun::in_progress)
+                });
+                if !still_running {
+                    break;
+                }
+                now.try_set(now_ms());
+            }
+            ticking.try_set(false);
+        });
+    });
+
+    move || {
+        if let Some(title) = signals.update_reloading.get() {
+            return Some(reloading_banner(title));
+        }
+        if signals.update_legacy_notice.get() {
+            return Some(legacy_banner());
+        }
+        let run = signals.updates.get().and_then(|status| status.run)?;
+        if run.in_progress() {
+            let elapsed = format_elapsed(now.get().saturating_sub(run.started_at_ms));
+            return Some(in_progress_banner(
+                &run,
+                signals.update_reconnecting.get(),
+                &elapsed,
+            ));
+        }
+        let followed = signals.update_followed_run.get() == Some(run.started_at_ms);
+        let dismissed = signals.update_failure_dismissed.get() == Some(run.started_at_ms);
+        if followed && !dismissed && run.state == UpdateRunState::Failed {
+            let started_at = run.started_at_ms;
+            let dismiss = Callback::new(move |()| {
+                signals.update_failure_dismissed.set(Some(started_at));
+            });
+            return Some(failed_banner(&run, dismiss));
+        }
+        None
+    }
+}
+
+/// Banner shown while an update, rollback or restore is running, with elapsed
+/// time, stepped phase progress, and a cue not to reload.
+fn in_progress_banner(run: &UpdateRun, reconnecting: bool, elapsed: &str) -> AnyView {
+    let phase = run.phase.as_deref().and_then(UpdateRunPhase::parse);
+    let tone = if phase == Some(UpdateRunPhase::RollingBack) {
+        Tone::Warn
+    } else {
+        Tone::Info
+    };
+    let (steps, active_index, detail) = run_progress(run, phase, reconnecting);
+    let title = in_progress_title(run);
+    view! {
+        <section
+            class="update-banner mb-md"
+            data-tone={tone.attr()}
+            role="status"
+            aria-live="polite"
+        >
+            <div class="update-banner-head">
+                <div class="update-banner-title">
+                    <span class="update-banner-dot" aria-hidden="true"></span>
+                    <strong>{title}</strong>
+                </div>
+                <span class="update-banner-elapsed">{elapsed.to_owned()}</span>
+            </div>
+            <ol class="update-steps" aria-label="Update progress">
+                {steps
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, label)| {
+                        let state = match index.cmp(&active_index) {
+                            std::cmp::Ordering::Less => "done",
+                            std::cmp::Ordering::Equal => "active",
+                            std::cmp::Ordering::Greater => "pending",
+                        };
+                        view! {
+                            <li class="update-step" data-state={state}>
+                                <span class="update-step-bar" aria-hidden="true"></span>
+                                <span>{label}</span>
+                            </li>
+                        }
+                    })
+                    .collect_view()}
+            </ol>
+            <p class="update-banner-detail">{detail}</p>
+            <p class="update-banner-cue">
+                "Keep this page open — the dashboard reloads automatically once piqueld is back."
+            </p>
+        </section>
+    }
+    .into_any()
+}
+
+/// Banner shown briefly once a followed run succeeds, before the browser
+/// reloads into the new dashboard bundle.
+fn reloading_banner(title: String) -> AnyView {
+    view! {
+        <section
+            class="update-banner mb-md"
+            data-tone={Tone::Ok.attr()}
+            role="status"
+            aria-live="polite"
+        >
+            <div class="update-banner-head">
+                <div class="update-banner-title">
+                    <span class="update-banner-dot" data-done="" aria-hidden="true"></span>
+                    <strong>{title}</strong>
+                </div>
+            </div>
+            <p class="update-banner-detail">
+                "Reloading the dashboard to load the new version…"
+            </p>
+        </section>
+    }
+    .into_any()
+}
+
+/// Banner shown when a followed run failed, surfacing the updater's diagnostic
+/// message from `update.json`.
+fn failed_banner(run: &UpdateRun, dismiss: Callback<()>) -> AnyView {
+    let mut subject = run.subject();
+    if let Some(first) = subject.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
+    let detail = run
+        .message
+        .clone()
+        .unwrap_or_else(|| "See journalctl -u piqueld-update for details.".to_owned());
+    view! {
+        <section
+            class="update-banner mb-md"
+            data-tone={Tone::Bad.attr()}
+            role="alert"
+        >
+            <div class="update-banner-head">
+                <div class="update-banner-title">
+                    <strong>{format!("{subject} failed")}</strong>
+                </div>
+                <button
+                    type="button"
+                    class="btn btn-sm btn-ghost"
+                    on:click={move |_| dismiss.run(())}
+                >
+                    "Dismiss"
+                </button>
+            </div>
+            <p class="update-banner-detail">{detail}</p>
+        </section>
+    }
+    .into_any()
+}
+
+/// Banner shown when a rollback landed on a build that predates the updates API.
+fn legacy_banner() -> AnyView {
+    view! {
+        <section
+            class="update-banner mb-md"
+            data-tone={Tone::Info.attr()}
+            role="status"
+            aria-live="polite"
+        >
+            <div class="update-banner-head">
+                <div class="update-banner-title">
+                    <strong>"piqueld restarted on an older build"</strong>
+                </div>
+                <button
+                    type="button"
+                    class="btn btn-sm"
+                    on:click={move |_| super::reload()}
+                >
+                    {Icon::Refresh.view()}
+                    "Reload page"
+                </button>
+            </div>
+            <p class="update-banner-detail">
+                "This version cannot report update status. Reload the page to load its dashboard."
+            </p>
+        </section>
+    }
+    .into_any()
+}
+
+/// Step labels, active step index and detail copy for an in-progress run.
+fn run_progress(
+    run: &UpdateRun,
+    phase: Option<UpdateRunPhase>,
+    reconnecting: bool,
+) -> ([&'static str; 4], usize, &'static str) {
+    match UpdateAction::parse(&run.action) {
+        Some(UpdateAction::Rollback) => {
+            let steps = ["Prepare", "Restart", "Reconnect", "Complete"];
+            if reconnecting {
+                return (
+                    steps,
+                    2,
+                    "Waiting for piqueld to restart on the previous build…",
+                );
+            }
+            match phase {
+                Some(UpdateRunPhase::Restarting) => (
+                    steps,
+                    1,
+                    "Switching to the previous build and restarting piqueld…",
+                ),
+                Some(UpdateRunPhase::RollingBack) => (
+                    steps,
+                    2,
+                    "The previous build didn't start — recovering the prior version…",
+                ),
+                _ => (steps, 0, "Preparing rollback…"),
+            }
+        }
+        Some(UpdateAction::Restore) => {
+            let steps = ["Restore backup", "Restart", "Reconnect", "Complete"];
+            if reconnecting {
+                return (
+                    steps,
+                    2,
+                    "Waiting for piqueld to restart on the restored database…",
+                );
+            }
+            match phase {
+                Some(UpdateRunPhase::Restarting) => {
+                    (steps, 1, "Restarting piqueld on the restored database…")
+                }
+                _ => (steps, 0, "Restoring the pre-migration database backup…"),
+            }
+        }
+        Some(UpdateAction::Update) | None => {
+            let steps = ["Download", "Backup & restart", "Reconnect", "Complete"];
+            if reconnecting {
+                return (
+                    steps,
+                    2,
+                    "Waiting for piqueld to finish migrating and come back online…",
+                );
+            }
+            match phase {
+                Some(UpdateRunPhase::Downloading) => {
+                    (steps, 0, "Downloading and verifying the new build…")
+                }
+                Some(UpdateRunPhase::Restarting) => (
+                    steps,
+                    1,
+                    "Backing up the database, migrating if needed, and restarting piqueld…",
+                ),
+                Some(UpdateRunPhase::RollingBack) => (
+                    steps,
+                    2,
+                    "The new build didn't start — rolling back to the previous version…",
+                ),
+                Some(UpdateRunPhase::Restoring) => {
+                    (steps, 1, "Restoring the pre-migration database backup…")
+                }
+                None => (steps, 0, "Starting the updater…"),
+            }
+        }
+    }
+}
+
+/// Headline for an in-progress update, rollback or restore.
+fn in_progress_title(run: &UpdateRun) -> String {
+    let target = run
+        .version
+        .as_deref()
+        .map(|version| InstalledBuild::from(version).describe());
+    match UpdateAction::parse(&run.action) {
+        Some(UpdateAction::Rollback) => match target {
+            Some(build) => format!("Rolling back to {build}"),
+            None => "Rolling back piqueld".to_owned(),
+        },
+        Some(UpdateAction::Restore) => match &run.backup {
+            Some(backup) => format!("Restoring backup {backup}"),
+            None => "Restoring database backup".to_owned(),
+        },
+        Some(UpdateAction::Update) | None => match target {
+            Some(build) => format!("Updating to {build}"),
+            None => "Updating piqueld".to_owned(),
+        },
+    }
+}
+
+/// Headline shown briefly once a followed run finishes cleanly.
+fn completion_title(status: &UpdateStatus) -> String {
+    let version = &status.current.number;
+    match status
+        .run
+        .as_ref()
+        .and_then(|run| UpdateAction::parse(&run.action))
+    {
+        Some(UpdateAction::Rollback) => format!("Rolled back to piqueld {version}"),
+        Some(UpdateAction::Restore) => format!("Backup restored — running piqueld {version}"),
+        Some(UpdateAction::Update) | None => format!("Updated to piqueld {version}"),
+    }
+}
+
+/// Formats elapsed milliseconds as `12s` or `1m 05s`.
+fn format_elapsed(milliseconds: i64) -> String {
+    let seconds = u64::try_from(milliseconds.max(0)).unwrap_or(0) / 1_000;
+    if seconds < 60 {
+        format!("{seconds}s")
+    } else {
+        format!("{}m {:02}s", seconds / 60, seconds % 60)
+    }
+}
+
+/// Human-readable label for a run's current phase, for the Updates panel row.
+const fn phase_label(phase: UpdateRunPhase) -> &'static str {
+    match phase {
+        UpdateRunPhase::Downloading => "downloading",
+        UpdateRunPhase::Restoring => "restoring backup",
+        UpdateRunPhase::Restarting => "restarting",
+        UpdateRunPhase::RollingBack => "rolling back",
+    }
+}
 
 /// A request of the panel's that returns the update status.
 type StatusRequest = std::pin::Pin<Box<dyn Future<Output = Result<UpdateStatus, ClientError>>>>;
@@ -76,8 +506,6 @@ struct Panel {
     busy: RwSignal<bool>,
     /// Why the last request failed.
     error: RwSignal<Option<String>>,
-    /// Whether it is following a running update or rollback.
-    following: RwSignal<bool>,
 }
 
 impl Panel {
@@ -99,49 +527,6 @@ impl Panel {
                 }
             }
             self.busy.try_set(false);
-        });
-    }
-
-    /// Follows a running update or rollback until it finishes, or the panel
-    /// closes. The daemon doesn't answer while it restarts, so failed reads
-    /// are retried; a build from before piqueld updated itself answers that
-    /// it has no update status, which ends it.
-    fn follow_runs(self) {
-        Effect::new(move |_| {
-            let running = self.updates.with(|status| {
-                status
-                    .as_ref()
-                    .and_then(|status| status.run.as_ref())
-                    .is_some_and(UpdateRun::in_progress)
-            });
-            if !running || self.following.get_untracked() {
-                return;
-            }
-            self.following.set(true);
-            spawn_local(async move {
-                loop {
-                    TimeoutFuture::new(RUN_POLL_MS).await;
-                    if self.following.try_get_untracked().is_none() {
-                        break;
-                    }
-                    let status = match Client::browser().update_status().await {
-                        Ok(status) => status,
-                        Err(error) if error.is_not_found() => {
-                            self.error.try_set(Some(
-                                "piqueld now runs a version that can't report updates; reload the page"
-                                    .into(),
-                            ));
-                            break;
-                        }
-                        Err(_) => continue,
-                    };
-                    let finished = !status.run.as_ref().is_some_and(UpdateRun::in_progress);
-                    if self.updates.try_set(Some(status)).is_some() || finished {
-                        break;
-                    }
-                }
-                self.following.try_set(false);
-            });
         });
     }
 
@@ -287,19 +672,20 @@ struct Controls {
 /// daemon's latest check.
 #[component]
 pub(super) fn UpdatesPanel() -> impl IntoView {
+    let signals = dashboard_context().signals;
     let operate = can(Permission::Global(GlobalPermission::SystemOperate));
     let manage = can(Permission::Global(GlobalPermission::SettingsManage));
     let panel = Panel {
-        updates: dashboard_context().signals.updates,
+        updates: signals.updates,
         busy: RwSignal::new(false),
         error: RwSignal::new(None),
-        following: RwSignal::new(false),
     };
-    panel.send(
-        false,
-        Box::pin(async { Client::browser().update_status().await }),
-    );
-    panel.follow_runs();
+    if !signals.update_active_untracked() {
+        panel.send(
+            false,
+            Box::pin(async { Client::browser().update_status().await }),
+        );
+    }
     let check = move |_| {
         panel.send(
             true,
@@ -581,6 +967,15 @@ fn last_run(run: UpdateRun) -> AnyView {
     if let Some(first) = subject.get_mut(..1) {
         first.make_ascii_uppercase();
     }
+    let phase = run
+        .in_progress()
+        .then(|| {
+            run.phase
+                .as_deref()
+                .and_then(UpdateRunPhase::parse)
+                .map(|phase| format!(" ({})", phase_label(phase)))
+        })
+        .flatten();
     view! {
         <li class="status-row" data-tone={tone.attr()}>
             <strong>"Last update"</strong>
@@ -588,6 +983,7 @@ fn last_run(run: UpdateRun) -> AnyView {
             <span class="status-summary">
                 {format!("{subject}, ")}
                 {when(run.finished_at_ms.unwrap_or(run.started_at_ms))}
+                {phase}
                 {run.message.map(|message| format!(": {message}"))}
             </span>
         </li>

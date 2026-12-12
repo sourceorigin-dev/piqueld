@@ -443,6 +443,27 @@ async fn the_dashboard_hostname_is_a_private_host_forwarded_to_the_daemon() {
         route["handle"][0]["headers"]["request"]["set"]["X-Forwarded-For"],
         json!(["{http.request.remote.host}"])
     );
+    let error_route = &servers["private"]["errors"]["routes"][0];
+    assert_eq!(
+        error_route["match"],
+        json!([{
+            "host":[dashboard.as_str()],
+            "expression":"{http.error.status_code} in [502, 503, 504]",
+            "not":[{"path":["/api","/api/*"]}]
+        }])
+    );
+    assert_eq!(error_route["handle"][0]["status_code"], json!(503));
+    assert_eq!(
+        error_route["handle"][0]["headers"]["Retry-After"],
+        json!(["2"])
+    );
+    assert!(
+        error_route["handle"][0]["body"]
+            .as_str()
+            .is_some_and(
+                |body| body.contains("http-equiv=\"refresh\"") && body.contains("restarting")
+            )
+    );
     assert_eq!(
         ingress.dns01_hostnames(&RoutingTable::new()),
         [dashboard.clone().into()].into()

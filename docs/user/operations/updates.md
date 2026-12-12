@@ -107,8 +107,10 @@ piqueld, as the panel and `piquelctl` say:
   had already updated the database, it first restores the backup the new
   version took before, with `piqueld restore-compatible`, which keeps the
   state it replaces in a `rolled-back-<time>` directory of the data
-  directory, so nothing is lost. The panel's **Last update** row, and
-  `piquelctl`, which waits for it, say how it went, and destinations
+  directory, so nothing is lost. The panel's **Last update** row, the
+  dashboard's update progress banner (which follows the run and reloads
+  automatically once the new version answers), and `piquelctl`, which waits
+  for it, say how it went, and destinations
   receiving the **Installed updates** or **Failed updates**
   [notification categories](notifications.md) are told, however the update
   was started.

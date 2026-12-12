@@ -10210,6 +10210,11 @@ export interface components {
             /** @description What happened, such as why it failed. */
             message?: string | null;
             /**
+             * @description The [`UpdateRunPhase`] while the run is in progress; absent before
+             *     the updater starts or once it finishes.
+             */
+            phase?: string | null;
+            /**
              * Format: int64
              * @description When it was requested or started, in Unix milliseconds.
              */

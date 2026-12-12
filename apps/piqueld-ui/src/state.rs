@@ -19,6 +19,8 @@ pub enum ConnectionState {
     Loading,
     /// The most recent refresh reached the daemon.
     Reachable,
+    /// An update, rollback or restore is running and the daemon is restarting.
+    Updating,
     /// The daemon answered, but the requested resource failed.
     Failed,
     /// The browser could not reach the daemon.
@@ -169,13 +171,40 @@ impl PaginationState {
     }
 }
 
+/// Whether background polling is active, hidden, or suspended for an update.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum PollGate {
+    /// Normal background and manual polling.
+    Active,
+    /// The document is hidden: background polls pause, manual refreshes run.
+    Hidden,
+    /// All polling is paused (such as during a daemon update); remembers `hidden`
+    /// to restore when resumed.
+    Paused {
+        /// Whether the document is hidden while paused.
+        hidden: bool,
+    },
+}
+
+impl PollGate {
+    /// Whether the document is currently hidden.
+    const fn is_hidden(self) -> bool {
+        matches!(self, Self::Hidden | Self::Paused { hidden: true })
+    }
+
+    /// Whether all polling is paused.
+    const fn is_paused(self) -> bool {
+        matches!(self, Self::Paused { .. })
+    }
+}
+
 /// Single-flight polling controller with visibility and failure backoff.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PollController {
     /// A refresh request is currently running.
     in_flight: bool,
-    /// The document is hidden, pausing background polls.
-    hidden: bool,
+    /// Visibility and update-pause state.
+    gate: PollGate,
     /// A manual refresh was requested and has not started yet.
     manual_pending: bool,
     /// Consecutive failed requests, driving the backoff.
@@ -196,7 +225,7 @@ impl PollController {
     pub const fn new() -> Self {
         Self {
             in_flight: false,
-            hidden: false,
+            gate: PollGate::Active,
             manual_pending: false,
             failures: 0,
             delay: POLL_INTERVAL,
@@ -205,22 +234,59 @@ impl PollController {
 
     /// Marks the document visibility used to pause background polling.
     pub const fn set_hidden(&mut self, hidden: bool) {
-        self.hidden = hidden;
+        self.gate = match self.gate {
+            PollGate::Paused { .. } => PollGate::Paused { hidden },
+            PollGate::Active | PollGate::Hidden => {
+                if hidden {
+                    PollGate::Hidden
+                } else {
+                    PollGate::Active
+                }
+            }
+        };
+    }
+
+    /// Pauses or resumes all polling, such as while a daemon update runs.
+    pub const fn set_paused(&mut self, paused: bool) {
+        let hidden = self.gate.is_hidden();
+        if paused {
+            self.gate = PollGate::Paused { hidden };
+            self.manual_pending = false;
+        } else {
+            self.gate = if hidden {
+                PollGate::Hidden
+            } else {
+                PollGate::Active
+            };
+        }
     }
 
     /// Requests an immediate refresh, including while the page is hidden.
     pub const fn request_manual_refresh(&mut self) {
-        self.manual_pending = true;
+        if !self.gate.is_paused() {
+            self.manual_pending = true;
+        }
     }
 
     /// Attempts to claim the one in-flight request slot.
     pub const fn begin_request(&mut self) -> bool {
-        if self.in_flight || (self.hidden && !self.manual_pending) {
+        let blocked = match self.gate {
+            PollGate::Active => false,
+            PollGate::Hidden => !self.manual_pending,
+            PollGate::Paused { .. } => true,
+        };
+        if self.in_flight || blocked {
             return false;
         }
         self.in_flight = true;
         self.manual_pending = false;
         true
+    }
+
+    /// Releases the in-flight slot without changing failure backoff, for a
+    /// request superseded by a pause.
+    pub const fn cancel_in_flight(&mut self) {
+        self.in_flight = false;
     }
 
     /// Marks a successful request and returns to the normal interval.
@@ -319,6 +385,19 @@ mod tests {
         assert!(poller.begin_request());
         poller.record_success();
         poller.set_hidden(false);
+        assert!(poller.begin_request());
+    }
+
+    #[test]
+    fn paused_poller_blocks_requests_and_cancellation_preserves_delay() {
+        let mut poller = PollController::new();
+        assert!(poller.begin_request());
+        poller.set_paused(true);
+        poller.cancel_in_flight();
+        assert_eq!(poller.delay(), POLL_INTERVAL);
+        poller.request_manual_refresh();
+        assert!(!poller.begin_request());
+        poller.set_paused(false);
         assert!(poller.begin_request());
     }
 }

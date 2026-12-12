@@ -9,7 +9,7 @@ pub use piqueld_core::api::{
     SettingChange, SettingKind, SettingSource, SnapshotLimits, SystemCheck, SystemCheckId,
     SystemChecks, SystemStatus, TailnetHostname, TailnetHostnameError, TailnetNodeRequest,
     TailnetStatus, TailscaleProgram, TelemetryDestinationStatus, TelemetryReceiver,
-    TelemetryStatus, UpdateAction, UpdateRun, UpdateRunState, UpdateStatus,
+    TelemetryStatus, UpdateAction, UpdateRun, UpdateRunPhase, UpdateRunState, UpdateStatus,
 };
 
 use crate::{

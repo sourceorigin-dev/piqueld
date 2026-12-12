@@ -37,6 +37,44 @@ use serde_json::{Value, json};
 /// configuration change, in nanoseconds: five minutes.
 const STREAM_CLOSE_DELAY_NS: u64 = 300_000_000_000;
 
+/// Lightweight auto-refreshing `503` page Caddy serves for the dashboard host
+/// while `dashboard.sock` refuses connections during a daemon restart.
+const DASHBOARD_RESTARTING_HTML: &str = concat!(
+    "<!doctype html>",
+    "<html lang=\"en\">",
+    "<head>",
+    "<meta charset=\"utf-8\">",
+    "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">",
+    "<meta http-equiv=\"refresh\" content=\"2\">",
+    "<title>piqueld is restarting…</title>",
+    "<style>",
+    ":root{color-scheme:dark}",
+    "body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;",
+    "background:#0b0b0e;color:#ececf1;",
+    "font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",sans-serif}",
+    "main{max-width:420px;width:100%;padding:24px;border:1px solid #24242b;",
+    "border-radius:8px;background:#121216}",
+    "h1{margin:0 0 8px;display:flex;align-items:center;gap:10px;",
+    "font-size:16px;font-weight:600;letter-spacing:-.01em}",
+    ".dot{width:8px;height:8px;border-radius:999px;background:#a78bfa;flex:none;",
+    "animation:pulse 1.4s ease-in-out infinite}",
+    "p{margin:0 0 16px;color:#b6b6bf}",
+    "a{color:#a78bfa;text-decoration:none;font-size:13px;font-weight:500}",
+    "a:hover{text-decoration:underline}",
+    "@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}",
+    "@media(prefers-reduced-motion:reduce){.dot{animation:none}}",
+    "</style>",
+    "</head>",
+    "<body>",
+    "<main role=\"status\" aria-live=\"polite\">",
+    "<h1><span class=\"dot\" aria-hidden=\"true\"></span>piqueld is restarting…</h1>",
+    "<p>This usually takes a few seconds. This page will reload automatically once the daemon is back.</p>",
+    "<a href=\"\">Reload now</a>",
+    "</main>",
+    "</body>",
+    "</html>",
+);
+
 /// The routes of one listener, as Caddy route objects.
 #[derive(Default)]
 struct Listener {
@@ -171,6 +209,9 @@ impl Ingress {
             policy["curves"] = json!(["x25519mlkem768"]);
             https["listener_wrappers"] = json!([wrapper, {"wrapper":"tls"}]);
             https["automatic_https"] = json!({"disable":true});
+            if let Some(dashboard) = self.dashboard_hostname() {
+                https["errors"] = json!({"routes":[Self::dashboard_restarting_route(dashboard)]});
+            }
             servers["private"] = https;
             let mut redirects = private.http_routes();
             redirects.insert(0, Listener::refuse_others(&tailnet));
@@ -250,6 +291,30 @@ impl Ingress {
         }
         routes
     }
+    /// Error route on the private server for browser requests to `dashboard`
+    /// while `dashboard.sock` refuses connections during a restart: serves a
+    /// lightweight auto-refreshing `503` page, leaving `/api/*` untouched.
+    fn dashboard_restarting_route(dashboard: &Hostname) -> Value {
+        json!({
+            "match":[{
+                "host":[dashboard],
+                "expression":"{http.error.status_code} in [502, 503, 504]",
+                "not":[{"path":["/api","/api/*"]}]
+            }],
+            "handle":[{
+                "handler":"static_response",
+                "status_code":503,
+                "headers":{
+                    "Content-Type":["text/html; charset=utf-8"],
+                    "Retry-After":["2"],
+                    "Cache-Control":["no-store"]
+                },
+                "body":DASHBOARD_RESTARTING_HTML
+            }],
+            "terminal":true
+        })
+    }
+
     /// Makes `configuration`'s HTTPS and tunnel servers log each request to
     /// the daemon's traffic socket, for it to count. Times and
     /// durations are integers, in ns. Caddy dials the socket again at most
