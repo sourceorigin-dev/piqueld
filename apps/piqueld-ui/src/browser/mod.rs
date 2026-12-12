@@ -113,6 +113,8 @@ struct DashboardSignals {
     /// The release channel and its newest build, once loaded (see
     /// `updates::load_updates`).
     updates: RwSignal<Option<UpdateStatus>>,
+    /// Whether the full-screen updates dialog is open.
+    updates_open: RwSignal<bool>,
     /// The updater run `updates::follow_updates` follows, if any.
     update: RwSignal<UpdateView>,
     /// Whether an update, rollback or restore is running or about to reload
@@ -141,6 +143,7 @@ impl DashboardSignals {
             detail_request: RwSignal::new(0),
             detail_error: RwSignal::new(None),
             updates: RwSignal::new(None),
+            updates_open: RwSignal::new(false),
             update,
             updating: Memo::new(move |_| update.with(UpdateView::active)),
         }
@@ -330,11 +333,9 @@ impl DashboardSignals {
         )
     }
 
-    /// Update progress banner, plus the alert shown while the last refresh
-    /// failed and the stale-data notice, both suppressed while an update runs.
+    /// The refresh error and stale-data notices, hidden during updates.
     fn refresh_notices(self) -> impl IntoView {
         view! {
-            <updates::UpdateProgressBanner />
             <div
                 class="stack-sm mb-md"
                 hidden={move || self.updating.get() || self.refresh_error.get().is_none()}
@@ -530,6 +531,7 @@ fn DashboardLayout() -> impl IntoView {
             "Skip to main content"
         </a>
         <Sidebar />
+        <updates::UpdatesDialog />
 
         <main id="dashboard-main" class="dashboard-main" tabindex="-1">
             {signals.refresh_notices()}

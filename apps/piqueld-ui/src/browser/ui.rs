@@ -706,6 +706,9 @@ pub(super) fn Modal(
     /// Whether to show the dialog wider.
     #[prop(optional)]
     wide: bool,
+    /// Whether the dialog fills the viewport.
+    #[prop(optional)]
+    fullscreen: bool,
     /// Makes it an `alertdialog`, described by the element with this ID: a
     /// question that interrupts what the user was doing.
     #[prop(optional)]
@@ -744,6 +747,7 @@ pub(super) fn Modal(
         <dialog
             class="modal"
             class:modal-wide={wide}
+            class:modal-fullscreen={fullscreen}
             node_ref={dialog}
             role={alert.map(|_| "alertdialog")}
             aria-labelledby={labelled_by}

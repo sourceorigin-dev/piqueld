@@ -1,16 +1,12 @@
-//! The release channel the daemon follows, and whether it has a newer build:
-//! a sidebar link while one is available, and a panel on the daemon status
-//! page to read it, check now, choose the channel, which sets the daemon
-//! setting `updates.channel`, and update or roll back.
+//! Check the release channel, update piqueld, roll back or restore a backup,
+//! and follow the run through the daemon restart in one dashboard dialog.
 
 use super::format::{now_ms, timestamp};
-use super::ui::confirm;
-use super::ui::{Icon, Tone, when};
+use super::ui::{Icon, Modal, Tone, confirm, when};
 use super::{Alive, ClientErrorExt, DashboardSignals, access::can, dashboard_context};
 use gloo_timers::future::TimeoutFuture;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use leptos_router::components::A;
 use piqueld_client::access::{GlobalPermission, Permission};
 use piqueld_client::system::{
     DatabaseBackup, InstallMethod, InstalledBuild, UpdateAction, UpdateRun, UpdateRunPhase,
@@ -41,7 +37,7 @@ pub(super) fn load_updates() {
     });
 }
 
-/// Sidebar link to the updates panel, shown while the daemon's channel has a
+/// Sidebar shortcut to the updates dialog, shown while the daemon's channel has a
 /// newer build and no update is already running.
 #[component]
 pub(super) fn UpdateLink() -> impl IntoView {
@@ -57,13 +53,18 @@ pub(super) fn UpdateLink() -> impl IntoView {
             .and_then(|status| {
                 status.latest.map(|latest| {
                     view! {
-                        <A attr:class="update-link" href="/dashboard/system#updates">
+                        <button
+                            type="button"
+                            class="update-link"
+                            aria-haspopup="dialog"
+                            on:click={move |_| signals.updates_open.set(true)}
+                        >
                             {Icon::Download.view()}
                             <span>
                                 "Update available"
                                 <small>{latest.version.number}</small>
                             </span>
-                        </A>
+                        </button>
                     }
                 })
             })
@@ -74,9 +75,9 @@ pub(super) fn UpdateLink() -> impl IntoView {
 const RUN_POLL_MS: u32 = 1_000;
 /// Pause after a run succeeds before reloading into the new dashboard bundle.
 const RELOAD_DELAY_MS: u32 = 900;
-/// How many steps the progress banner shows.
+/// How many steps the progress view shows.
 const STEPS: usize = 3;
-/// How long piqueld may stay silent during a run before the banner says so.
+/// How long piqueld may stay silent during a run before the dialog says so.
 const STALLED_MS: i64 = 120_000;
 
 /// What the dashboard shows of the updater's run, beside the status in
@@ -86,12 +87,12 @@ pub(super) enum UpdateView {
     /// No run is followed.
     #[default]
     Idle,
-    /// A run is in progress: polling pauses and the progress banner shows.
+    /// A run is in progress and dashboard polling pauses.
     Following(Progress),
-    /// The run finished or piqueld signed the browser out: the banner shows
+    /// The run finished or piqueld signed the browser out: the dialog shows
     /// this headline until the page reloads.
     Reloading(String),
-    /// The followed run failed: the banner shows it until dismissed.
+    /// The followed run failed: the dialog shows it until dismissed.
     Failed(UpdateRun),
     /// piqueld now runs a build that can't report updates, so the page needs
     /// a reload.
@@ -155,7 +156,7 @@ impl Progress {
         self
     }
 
-    /// What the progress banner shows of it.
+    /// What the progress view shows of it.
     fn shown(&self) -> Shown {
         let run = &self.run;
         let phase = run.phase.as_deref().and_then(UpdateRunPhase::parse);
@@ -185,10 +186,10 @@ impl Progress {
     }
 }
 
-/// What the progress banner shows of a followed run.
+/// What the progress view shows of a followed run.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Shown {
-    /// The banner's tone: bad once piqueld stalls, warn while rolling back.
+    /// The dialog's tone: bad once piqueld stalls, warn while rolling back.
     tone: Tone,
     /// The headline, such as `Updating to 1.2.0`.
     title: String,
@@ -291,17 +292,21 @@ pub(super) fn follow_updates() {
             link: Link::Up,
         };
         signals.update.set(UpdateView::Following(progress.clone()));
+        signals.updates_open.set(true);
         spawn_local(signals.follow(alive.clone(), progress));
     });
 }
 
-/// Banner at the top of the dashboard while an update, rollback or restore
-/// runs, briefly while reloading into the new version, and when a followed
-/// run fails. A followed run's banner stays mounted while its progress
-/// changes.
+/// One dialog for choosing a build and following the run, including runs
+/// detected while another dashboard page is open.
 #[component]
-pub(super) fn UpdateProgressBanner() -> impl IntoView {
+pub(super) fn UpdatesDialog() -> impl IntoView {
     let signals = dashboard_context().signals;
+    let panel = Panel {
+        updates: signals.updates,
+        pending: RwSignal::new(None),
+        error: RwSignal::new(None),
+    };
     let shown = Memo::new(move |_| {
         signals.update.with(|view| match view {
             UpdateView::Following(progress) => Some(progress.shown()),
@@ -317,39 +322,68 @@ pub(super) fn UpdateProgressBanner() -> impl IntoView {
             view => Some(view.clone()),
         })
     });
-    move || match settled.get() {
-        None => Some(in_progress_banner(shown)),
-        Some(UpdateView::Idle | UpdateView::Following(_)) => None,
-        Some(UpdateView::Reloading(title)) => Some(reloading_banner(title)),
-        Some(UpdateView::Failed(run)) => Some(failed_banner(&run, move || {
-            signals.update.set(UpdateView::Idle);
-        })),
-        Some(UpdateView::Legacy) => Some(legacy_banner()),
+    view! {
+        <Modal
+            title="piqueld updates"
+            opened={signals.updates_open}
+            fullscreen=true
+            busy={Signal::derive(move || signals.updating.get() || panel.pending.get().is_some())}
+            on_close={Callback::new(move |()| {
+                signals.update.set(UpdateView::Idle);
+                panel.error.set(None);
+            })}
+        >
+            {move || match settled.get() {
+                None => in_progress(shown),
+                Some(UpdateView::Idle | UpdateView::Following(_)) => signals.updates_open.get().then(|| panel.options()).into_any(),
+                Some(UpdateView::Reloading(title)) => Tone::Ok.update_outcome(
+                    title,
+                    "Reloading the dashboard…",
+                    reload_button("Reload now"),
+                ),
+                Some(UpdateView::Failed(run)) => Tone::Bad.update_outcome(
+                    format!("{} failed", headline(&run)),
+                    run.message.unwrap_or_else(|| "See journalctl -u piqueld-update for details.".to_owned()),
+                    view! {
+                        <button
+                            type="button"
+                            class="btn"
+                            on:click={move |_| signals.update.set(UpdateView::Idle)}
+                        >
+                            {Icon::ArrowLeft.view()}
+                            "Back to updates"
+                        </button>
+                    },
+                ),
+                Some(UpdateView::Legacy) => Tone::Info.update_outcome(
+                    "piqueld restarted on an older build",
+                    "This version cannot report update status. Reload the page to load its dashboard.",
+                    reload_button("Reload page"),
+                ),
+            }}
+        </Modal>
     }
 }
 
-/// Frame shared by every update banner: `tone`, a head with `title` and
-/// `aside`, such as the elapsed time or a button, then `body`.
-fn banner(
-    tone: Signal<Tone>,
-    title: impl IntoView,
-    aside: impl IntoView,
-    body: impl IntoView,
-) -> AnyView {
-    view! {
-        <section
-            class="update-banner mb-md"
-            data-tone={move || tone.get().attr()}
-            role={move || if tone.get() == Tone::Bad { "alert" } else { "status" }}
-        >
-            <div class="update-banner-head">
-                <div class="update-banner-title">{title}</div>
-                {aside}
-            </div>
-            {body}
-        </section>
+impl Tone {
+    /// A finished run's result and the action to take next.
+    fn update_outcome(
+        self,
+        title: impl IntoView,
+        detail: impl IntoView,
+        action: impl IntoView,
+    ) -> AnyView {
+        view! {
+            <section class="update-flow" data-tone={self.attr()}>
+                <div role={if self == Tone::Bad { "alert" } else { "status" }}>
+                    <h3>{title}</h3>
+                    <p class="update-detail">{detail}</p>
+                </div>
+                <div>{action}</div>
+            </section>
+        }
+        .into_any()
     }
-    .into_any()
 }
 
 /// Button reading `label` that reloads the page.
@@ -362,10 +396,10 @@ fn reload_button(label: &'static str) -> impl IntoView {
     }
 }
 
-/// Banner shown while a run is in progress, with elapsed time, stepped
+/// Progress shown while a run is in progress, with elapsed time, stepped
 /// progress, and a cue not to reload. Its text and step states follow
 /// `shown`.
-fn in_progress_banner(shown: Memo<Option<Shown>>) -> AnyView {
+fn in_progress(shown: Memo<Option<Shown>>) -> AnyView {
     let text = move |read: fn(&Shown) -> String| {
         move || shown.with(|shown| shown.as_ref().map_or_default(read))
     };
@@ -389,84 +423,38 @@ fn in_progress_banner(shown: Memo<Option<Shown>>) -> AnyView {
                 )
             };
             view! {
-                <li class="update-step" data-state={state}>
+                <li
+                    class="update-step"
+                    data-state={state}
+                    aria-current={move || (state() == "active").then_some("step")}
+                >
                     <span class="update-step-bar" aria-hidden="true"></span>
                     <span>{label}</span>
                 </li>
             }
         })
         .collect_view();
-    banner(
-        Signal::derive(move || {
-            shown.with(|shown| shown.as_ref().map_or(Tone::Info, |shown| shown.tone))
-        }),
-        view! {
-            <span class="update-banner-dot" aria-hidden="true"></span>
-            <strong>{text(|shown| shown.title.clone())}</strong>
-        },
-        view! {
-            <span class="update-banner-elapsed" aria-hidden="true">
-                {text(|shown| shown.elapsed.clone())}
-            </span>
-        },
-        view! {
+    let tone = move || shown.with(|shown| shown.as_ref().map_or(Tone::Info, |shown| shown.tone));
+    view! {
+        <section class="update-flow" data-tone={move || tone().attr()}>
+            <div class="update-heading">
+                <h3>{text(|shown| shown.title.clone())}</h3>
+                <span class="update-elapsed" role="timer">
+                    {text(|shown| shown.elapsed.clone())}
+                </span>
+            </div>
             <ol class="update-steps" aria-label="Update progress">{steps}</ol>
-            <p class="update-banner-detail">{text(|shown| shown.detail.to_owned())}</p>
-            <p class="update-banner-cue">
-                "Keep this page open — the dashboard reloads automatically once piqueld is back."
-            </p>
-        },
-    )
-}
-
-/// Banner shown briefly once a followed run succeeds, before the browser
-/// reloads into the new dashboard bundle.
-fn reloading_banner(title: String) -> AnyView {
-    banner(
-        Tone::Ok.into(),
-        view! {
-            <span class="update-banner-dot" data-done="" aria-hidden="true"></span>
-            <strong>{title}</strong>
-        },
-        reload_button("Reload now"),
-        view! {
-            <p class="update-banner-detail">"Reloading the dashboard…"</p>
-        },
-    )
-}
-
-/// Banner shown when a followed run failed, with the updater's message,
-/// which says why and what runs now; `dismiss` hides it.
-fn failed_banner(run: &UpdateRun, dismiss: impl Fn() + 'static) -> AnyView {
-    let detail = run
-        .message
-        .clone()
-        .unwrap_or_else(|| "See journalctl -u piqueld-update for details.".to_owned());
-    banner(
-        Tone::Bad.into(),
-        view! { <strong>{format!("{} failed", headline(run))}</strong> },
-        view! {
-            <button type="button" class="btn btn-sm btn-ghost" on:click={move |_| dismiss()}>
-                "Dismiss"
-            </button>
-        },
-        view! { <p class="update-banner-detail">{detail}</p> },
-    )
-}
-
-/// Banner shown when piqueld restarted on a build that predates the updates
-/// API.
-fn legacy_banner() -> AnyView {
-    banner(
-        Tone::Info.into(),
-        view! { <strong>"piqueld restarted on an older build"</strong> },
-        reload_button("Reload page"),
-        view! {
-            <p class="update-banner-detail">
-                "This version cannot report update status. Reload the page to load its dashboard."
-            </p>
-        },
-    )
+            <div>
+                <p role={move || if tone() == Tone::Bad { "alert" } else { "status" }}>
+                    {text(|shown| shown.detail.to_owned())}
+                </p>
+                <p class="update-detail">
+                    "Keep this page open. The dashboard reloads automatically when piqueld is ready."
+                </p>
+            </div>
+        </section>
+    }
+    .into_any()
 }
 
 /// Step labels, the active step's index and the detail for a run in
@@ -569,31 +557,31 @@ type StatusRequest = std::pin::Pin<Box<dyn Future<Output = Result<UpdateStatus, 
 struct Panel {
     /// The dashboard's update status, which every view of it shares.
     updates: RwSignal<Option<UpdateStatus>>,
-    /// Whether an action, a check or a change, is waiting for the daemon.
-    busy: RwSignal<bool>,
+    /// The action waiting for the daemon, shown as the dialog's headline.
+    pending: RwSignal<Option<&'static str>>,
     /// Why the last request failed.
     error: RwSignal<Option<String>>,
 }
 
 impl Panel {
-    /// Sends the action `request`, marking the panel busy, then shows the
-    /// status it returns, or why it failed. On failure it shows the last
+    /// Shows `action` while waiting for `request`, then the status it
+    /// returns or why it failed. On failure it shows the last
     /// status again, which resets the channel picker to the channel the
     /// daemon follows.
-    fn send(self, request: StatusRequest) {
-        self.busy.set(true);
+    fn send(self, action: &'static str, request: StatusRequest) {
+        self.pending.set(Some(action));
+        self.error.set(None);
         spawn_local(async move {
             match request.await {
                 Ok(status) => {
                     self.updates.try_set(Some(status));
-                    self.error.try_set(None);
                 }
                 Err(failure) => {
                     self.error.try_set(Some(failure.user_message()));
                     self.updates.try_update(|_| {});
                 }
             }
-            self.busy.try_set(false);
+            self.pending.try_set(None);
         });
     }
 
@@ -621,17 +609,20 @@ impl Panel {
     fn controls(self, status: &UpdateStatus, operate: bool, manage: bool) -> Controls {
         let choose = Callback::new(move |value: String| {
             if let Some(channel) = Channel::parse(&value) {
-                self.send(Box::pin(async move {
-                    let client = Client::browser();
-                    client
-                        .put_setting("updates.channel", channel.as_str().into())
-                        .await?;
-                    if operate {
-                        client.check_for_updates().await
-                    } else {
-                        client.update_status().await
-                    }
-                }));
+                self.send(
+                    "Changing channel…",
+                    Box::pin(async move {
+                        let client = Client::browser();
+                        client
+                            .put_setting("updates.channel", channel.as_str().into())
+                            .await?;
+                        if operate {
+                            client.check_for_updates().await
+                        } else {
+                            client.update_status().await
+                        }
+                    }),
+                );
             }
         });
         let install = Callback::new(move |()| {
@@ -644,7 +635,10 @@ impl Panel {
                 "Update piqueld to {target}? It restarts on it, and goes back to this version if it doesn't start."
             );
             confirm("Update piqueld", message, move || {
-                self.send(Box::pin(async { Client::browser().apply_update().await }));
+                self.send(
+                    "Starting update…",
+                    Box::pin(async { Client::browser().apply_update().await }),
+                );
             });
         });
         let roll_back = Callback::new(move |()| {
@@ -665,33 +659,38 @@ impl Panel {
                         timestamp(taken)
                     );
                     confirm("Restore and roll back", message, move || {
-                        self.send(Box::pin(async move {
-                            Client::browser().restore_backup(&backup).await
-                        }));
+                        self.send(
+                            "Starting restore…",
+                            Box::pin(
+                                async move { Client::browser().restore_backup(&backup).await },
+                            ),
+                        );
                     });
                 }
                 None => confirm(
                     "Roll back piqueld",
                     format!("Go back to {target}? It restarts on it."),
                     move || {
-                        self.send(Box::pin(async {
-                            Client::browser().rollback_update().await
-                        }));
+                        self.send(
+                            "Starting rollback…",
+                            Box::pin(async { Client::browser().rollback_update().await }),
+                        );
                     },
                 ),
             }
         });
         let restore = Callback::new(move |backup: DatabaseBackup| {
             confirm("Restore backup", self.restore_message(&backup), move || {
-                self.send(Box::pin(async move {
-                    Client::browser().restore_backup(&backup.name).await
-                }));
+                self.send(
+                    "Starting restore…",
+                    Box::pin(async move { Client::browser().restore_backup(&backup.name).await }),
+                );
             });
         });
         Controls {
             editable: manage,
             act: operate && status.install == InstallMethod::Script,
-            busy: self.busy,
+            busy: Signal::derive(move || self.pending.get().is_some()),
             choose,
             install,
             roll_back,
@@ -710,7 +709,7 @@ struct Controls {
     /// script set up, and `system:operate`.
     act: bool,
     /// Whether a request is waiting, which disables the controls.
-    busy: RwSignal<bool>,
+    busy: Signal<bool>,
     /// Follows the channel picked.
     choose: Callback<String>,
     /// Installs the newest build, once confirmed.
@@ -722,65 +721,48 @@ struct Controls {
     restore: Callback<DatabaseBackup>,
 }
 
-/// The updates panel: the running build, the channel and its newest build,
-/// how to install it, and the latest update or rollback, which it follows
-/// while it runs. `load_updates` keeps the status it shows current.
-#[component]
-pub(super) fn UpdatesPanel() -> impl IntoView {
-    let signals = dashboard_context().signals;
-    let operate = can(Permission::Global(GlobalPermission::SystemOperate));
-    let manage = can(Permission::Global(GlobalPermission::SettingsManage));
-    let panel = Panel {
-        updates: signals.updates,
-        busy: RwSignal::new(false),
-        error: RwSignal::new(None),
-    };
-    let check = move |_| {
-        panel.send(Box::pin(async {
-            Client::browser().check_for_updates().await
-        }));
-    };
-    view! {
-        <section class="card card-flush" id="updates" aria-labelledby="updates-heading">
-            <header>
-                <div>
-                    <h3 id="updates-heading">"Updates"</h3>
-                    <p>
-                        {move || {
-                            if panel.updates.get().is_some_and(|status| !status.checks) {
-                                "piqueld checks its release channel only when you ask: the setting updates.check is off. It never updates itself."
-                            } else {
-                                "piqueld checks its release channel for newer builds every six hours. It never updates itself."
-                            }
-                        }}
-                    </p>
+impl Panel {
+    /// The release check and build controls before a run starts.
+    fn options(self) -> AnyView {
+        let operate = can(Permission::Global(GlobalPermission::SystemOperate));
+        let manage = can(Permission::Global(GlobalPermission::SettingsManage));
+        let check = move |_| {
+            self.send(
+                "Checking for updates…",
+                Box::pin(async { Client::browser().check_for_updates().await }),
+            );
+        };
+        view! {
+            <section class="update-flow">
+                <div class="update-heading">
+                    <h3 aria-live="polite">
+                        {move || self.pending.get().unwrap_or_else(|| self.updates.with(|status| match status {
+                            Some(status) if status.available => "Update available",
+                            Some(status) if status.error.is_some() => "Update check failed",
+                            Some(status) if status.latest.is_some() => "Up to date",
+                            _ => "Check for updates",
+                        }))}
+                    </h3>
+                    <Show when={move || operate.get()}>
+                        <button
+                            type="button"
+                            class="btn"
+                            disabled={move || self.pending.get().is_some()}
+                            on:click={check}
+                        >
+                            {Icon::Refresh.view()}
+                            "Check now"
+                        </button>
+                    </Show>
                 </div>
-                <Show when={move || operate.get()}>
-                    <button
-                        type="button"
-                        class="btn btn-sm"
-                        disabled={move || panel.busy.get() || signals.updating.get()}
-                        on:click={check}
-                    >
-                        {Icon::Refresh.view()}
-                        "Check now"
-                    </button>
-                </Show>
-            </header>
-            <div class="updates-notice" hidden={move || panel.error.get().is_none()}>
-                {move || panel.error.get().map(|message| Tone::Bad.notice(message))}
-            </div>
-            {move || {
-                panel
-                    .updates
-                    .get()
-                    .map(|status| {
-                        panel
-                            .controls(&status, operate.get(), manage.get())
-                            .rows(&status)
-                    })
-            }}
-        </section>
+                {move || self.error.get().map(|message| Tone::Bad.notice(message))}
+                {move || self.updates.get().map_or_else(
+                    || view! { <p role="status">"Waiting for update status…"</p> }.into_any(),
+                    |status| self.controls(&status, operate.get(), manage.get()).rows(&status),
+                )}
+            </section>
+        }
+        .into_any()
     }
 }
 
@@ -802,24 +784,27 @@ impl Controls {
                     <span class="update-how">{how}</span>
                 })
             });
-        let has_how = how.is_some();
+        let schedule = if status.checks {
+            "piqueld checks for updates every six hours. You choose when to install them."
+        } else {
+            "Automatic checks are off. piqueld only checks when you ask."
+        };
         view! {
-            <ul class="status-list">
+            <ul class="status-list update-builds">
                 <li class="status-row">
                     <strong>"Running"</strong>
                     <code>{status.current.number.clone()}</code>
                     <span class="status-summary">{commit}</span>
                 </li>
-                {self.channel(status)}
                 {self.newest(status)}
+                {self.channel(status)}
                 {checked(status)}
                 {self.previous(status)}
                 {self.backups(status)}
                 {status.run.clone().map(last_run)}
             </ul>
-            <div class="updates-notice" hidden={!has_how}>
-                {how}
-            </div>
+            {how}
+            <p class="update-detail">{schedule}</p>
         }
         .into_any()
     }
@@ -863,19 +848,13 @@ impl Controls {
     /// The channel's newest build, with its release notes, and the button
     /// that installs it.
     fn newest(self, status: &UpdateStatus) -> AnyView {
-        let (tone, state) = match (&status.latest, status.available) {
-            (Some(_), true) => (Tone::Info, "Update available"),
-            (Some(_), false) => (Tone::Ok, "Up to date"),
-            (None, _) => (Tone::Neutral, "Not checked"),
-        };
         let newest = status.latest.as_ref().map(|latest| {
             view! {
                 <code>{latest.version.number.clone()}</code>
-                " "
-                <a href={latest.notes_url.clone()} target="_blank" rel="noreferrer">
+                <a class="status-summary" href={latest.notes_url.clone()} target="_blank" rel="noreferrer">
                     "Release notes"
                 </a>
-            }
+            }.into_any()
         });
         let (waiting, install) = (self.waiting(status), self.install);
         let button = (self.act && status.installable()).then(|| {
@@ -892,10 +871,9 @@ impl Controls {
             }
         });
         view! {
-            <li class="status-row" data-tone={tone.attr()}>
+            <li class="status-row">
                 <strong>"Newest build"</strong>
-                {tone.badge(state)}
-                <span class="status-summary">{newest}</span>
+                {newest.unwrap_or_else(|| view! { <span>"Not checked"</span> }.into_any())}
                 {button}
             </li>
         }

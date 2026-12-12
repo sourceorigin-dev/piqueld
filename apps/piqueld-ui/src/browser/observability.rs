@@ -853,6 +853,13 @@ fn DiagnosticDetails(
 /// auto-refreshing daemon resource usage.
 #[component]
 pub(super) fn SystemPage() -> impl IntoView {
+    let opened = dashboard_context().signals.updates_open;
+    let hash = use_location().hash;
+    Effect::new(move |_| {
+        if hash.get() == "#updates" {
+            opened.set(true);
+        }
+    });
     let refresh = Refresh::new();
     let data = LocalResource::new(move || {
         refresh.track();
@@ -863,13 +870,21 @@ pub(super) fn SystemPage() -> impl IntoView {
             title="Daemon status"
             description="Deployment prerequisites and live resource usage of the piqueld process."
         >
+            <button
+                type="button"
+                class="btn"
+                aria-haspopup="dialog"
+                on:click={move |_| opened.set(true)}
+            >
+                {Icon::Download.view()}
+                "Updates"
+            </button>
             <button type="button" class="btn" on:click={move |_| refresh.request()}>
                 {Icon::Refresh.view()}
                 "Refresh"
             </button>
         </PageHeader>
         <div class="stack">
-            <super::updates::UpdatesPanel />
             <super::dashboard::ReadinessPanel />
             <ChecksPanel />
             {loaded(data, "Collecting resource usage…", |stats| resource_stats(&stats))}

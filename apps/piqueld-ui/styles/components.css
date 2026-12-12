@@ -130,24 +130,21 @@
     }
 
     .badge[data-tone="ok"],
-    .notice[data-tone="ok"],
-    .update-banner[data-tone="ok"] {
+    .notice[data-tone="ok"] {
         background: var(--ok-bg);
         color: var(--ok);
         border-color: var(--ok-line);
     }
 
     .badge[data-tone="warn"],
-    .notice[data-tone="warn"],
-    .update-banner[data-tone="warn"] {
+    .notice[data-tone="warn"] {
         background: var(--warn-bg);
         color: var(--warn);
         border-color: var(--warn-line);
     }
 
     .badge[data-tone="bad"],
-    .notice[data-tone="bad"],
-    .update-banner[data-tone="bad"] {
+    .notice[data-tone="bad"] {
         background: var(--bad-bg);
         color: var(--bad);
         border-color: var(--bad-line);
@@ -160,8 +157,7 @@
     }
 
     .badge[data-tone="info"],
-    .notice[data-tone="info"],
-    .update-banner[data-tone="info"] {
+    .notice[data-tone="info"] {
         background: var(--info-bg);
         color: var(--info);
         border-color: var(--info-line);
@@ -979,12 +975,6 @@
         color: var(--muted);
     }
 
-    /* Updates panel: the channel picker sits in a status row, and notices
-       below the rows keep the card's inset. */
-    .updates-notice {
-        padding: 0 16px 16px;
-    }
-
     .inline-select {
         appearance: none;
         padding: 5px 30px 5px 10px;
@@ -1018,6 +1008,8 @@
     /* The sidebar's way to an available update: quiet, but the one accent
        in the footer. */
     .update-link {
+        text-align: left;
+        cursor: pointer;
         display: flex;
         align-items: center;
         gap: 8px;
@@ -1048,30 +1040,16 @@
         overflow-wrap: anywhere;
     }
 
-    /* Update progress banner shown across dashboard pages while an update,
-       rollback or restore runs, reloads, or reports a failure. */
-    .update-banner {
+    /* The same column holds release controls, progress and the outcome. */
+    .update-flow {
         display: grid;
-        gap: 10px;
-        padding: 14px 16px;
-        border: 1px solid;
-        border-radius: var(--radius);
-        --banner-accent: var(--info);
+        gap: 24px;
+        min-width: 0;
+        overflow-wrap: anywhere;
+        --step-color: var(--accent);
     }
 
-    .update-banner[data-tone="ok"] {
-        --banner-accent: var(--ok);
-    }
-
-    .update-banner[data-tone="warn"] {
-        --banner-accent: var(--warn);
-    }
-
-    .update-banner[data-tone="bad"] {
-        --banner-accent: var(--bad);
-    }
-
-    .update-banner-head {
+    .update-heading {
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -1079,50 +1057,117 @@
         flex-wrap: wrap;
     }
 
-    .update-banner-title {
-        display: flex;
-        align-items: center;
-        gap: 9px;
-        font-size: 14px;
+    .update-flow h3 {
+        font-size: clamp(22px, 4vw, 28px);
+        font-weight: 600;
+        line-height: 1.25;
+        letter-spacing: -.025em;
     }
 
-    .update-banner-dot {
-        flex: none;
-        width: 8px;
-        height: 8px;
-        border-radius: 999px;
-        background: var(--banner-accent);
-        animation: pulse 1.4s ease-in-out infinite;
+    .update-flow[data-tone="ok"] h3 {
+        color: var(--ok);
     }
 
-    .update-banner-dot[data-done] {
-        animation: none;
+    .update-flow[data-tone="warn"] {
+        --step-color: var(--warn);
     }
 
-    .update-banner-elapsed {
-        font-family: var(--font-mono);
-        font-size: 12px;
+    .update-flow[data-tone="bad"] {
+        --step-color: var(--bad);
+        color: var(--bad);
+    }
+
+    .update-detail {
+        font-size: 13px;
+        color: var(--ink-soft);
+        white-space: pre-wrap;
+    }
+
+    .update-flow p + p,
+    .update-flow h3 + p {
+        margin-top: 6px;
+    }
+
+    .update-builds {
+        border-block: 1px solid var(--line-strong);
+    }
+
+    .update-builds .status-row {
+        padding: 14px 0;
+        grid-template-columns: 130px auto minmax(0, 1fr) auto;
+    }
+
+    .update-builds a {
+        color: var(--accent);
+    }
+
+    .update-builds code,
+    .update-builds .badge {
+        justify-self: start;
+    }
+
+    @media (min-width: 681px) {
+        .update-builds .status-summary:last-child {
+            grid-column: 3 / -1;
+        }
+
+        .update-builds .status-summary:nth-child(2):last-child {
+            grid-column: 2 / -1;
+        }
+    }
+
+    .update-builds .inline-select {
+        grid-column: 2 / -1;
+        justify-self: start;
+        max-width: 100%;
+    }
+
+    @media (max-width: 680px) {
+        .update-builds .status-row {
+            grid-template-columns: minmax(0, 1fr) auto;
+        }
+
+        .update-builds .status-row > strong:first-child {
+            grid-column: 1 / -1;
+        }
+
+        .update-builds .inline-select {
+            grid-column: 1 / -1;
+        }
+
+        .update-builds .status-summary {
+            grid-column: 1 / -1;
+        }
+
+        .update-builds button {
+            grid-area: 2 / 2;
+        }
+    }
+
+    .update-elapsed {
         font-variant-numeric: tabular-nums;
+        font-size: 18px;
         color: var(--ink-soft);
     }
 
     .update-steps {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 8px;
+        gap: 10px;
     }
 
     .update-step {
         display: grid;
-        gap: 5px;
-        font-size: 12px;
+        align-content: start;
+        gap: 8px;
+        font-size: 13px;
         color: var(--muted);
     }
 
     .update-step-bar {
-        height: 3px;
+        height: 5px;
         border-radius: 999px;
-        background: var(--line);
+        background: var(--line-strong);
     }
 
     .update-step[data-state="done"] {
@@ -1130,30 +1175,17 @@
     }
 
     .update-step[data-state="done"] .update-step-bar {
-        background: var(--banner-accent);
-        opacity: .65;
+        background: var(--ok);
     }
 
     .update-step[data-state="active"] {
-        color: var(--ink);
+        color: var(--step-color);
         font-weight: 600;
     }
 
     .update-step[data-state="active"] .update-step-bar {
-        background: var(--banner-accent);
+        background: currentcolor;
         animation: pulse 1.4s ease-in-out infinite;
-    }
-
-    .update-banner-detail {
-        font-size: 13px;
-        color: var(--ink-soft);
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-    }
-
-    .update-banner-cue {
-        font-size: 12px;
-        color: var(--muted);
     }
 
     /* A version's pre-release, such as a nightly's `-nightly.20261125T143012`, on
@@ -1632,6 +1664,35 @@
         display: grid;
         gap: 14px;
         padding: 20px;
+    }
+
+    .modal-fullscreen[open] {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        height: 100dvh;
+        max-width: none;
+        max-height: none;
+        border: 0;
+        border-radius: 0;
+        background: var(--page);
+        overscroll-behavior: contain;
+    }
+
+    .modal-fullscreen > header {
+        min-height: 62px;
+        background: var(--surface);
+    }
+
+    .modal-fullscreen > header button:disabled {
+        visibility: hidden;
+    }
+
+    .modal-fullscreen .modal-body {
+        width: min(100%, 720px);
+        margin: auto;
+        padding-block: 36px;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .modal .form-actions {
