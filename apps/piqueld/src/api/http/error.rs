@@ -708,6 +708,11 @@ impl From<ApplicationError> for ApiError {
                 ApiErrorCode::PreconditionRequired,
                 "Supply the inspected revision and application identity, or explicitly set force=true",
             ),
+            error @ ApplicationError::AppsNodeName(_) => Self::new(
+                StatusCode::BAD_REQUEST,
+                ApiErrorCode::NameInvalid,
+                error.to_string(),
+            ),
             ApplicationError::InvalidPagination => Self::new(
                 StatusCode::BAD_REQUEST,
                 ApiErrorCode::PaginationInvalid,

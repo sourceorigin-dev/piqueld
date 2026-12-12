@@ -7,12 +7,11 @@
 //! from, each on its own port.
 
 use super::TailnetError;
-use super::{ProxyListener, Subcommand, Tailscaled};
+use super::{Diagnostic, ProxyListener, Subcommand, Tailscaled};
 use axum::serve::{ListenerExt, TapIo};
 use piqueld_config::tailscale::PortUse;
 use piqueld_config::{CredentialFile, DaemonConfig};
-use piqueld_core::api::TailnetStatus;
-use piqueld_core::names::TailnetHostname;
+use piqueld_core::api::{TailnetNodeRequest, TailnetStatus};
 use piqueld_core::tailnet::BackendState;
 use piqueld_core::wait;
 use std::{
@@ -89,12 +88,24 @@ async fn cancelled(cancellation: Option<&CancellationToken>) {
 pub type NodeListener = TapIo<ProxyListener, fn(&mut TcpStream)>;
 
 impl Node {
+    /// Returns the dedicated node's pending login link while startup waits.
+    ///
+    /// # Errors
+    /// Returns an error when the node is unreachable or has no login pending.
+    pub async fn login_url(config: &DaemonConfig) -> Result<String, TailnetError> {
+        let status = Tailscaled::dedicated(config).api.status().await?;
+        if status.auth_url.is_empty() {
+            return Err(TailnetError::NoLoginPending(status.backend_state));
+        }
+        Ok(status.auth_url)
+    }
+
     /// Starts the node when `tailscale.enabled` is set and waits until it is
     /// logged in, holds a certificate, and forwards `tailscale.https_port` to
     /// piqueld. An unset `auth.public_url` becomes the node's HTTPS origin.
     ///
     /// Without an auth key or saved state, a dedicated node needs an
-    /// interactive login; the login URL is logged and startup waits for it. A
+    /// interactive login; `piqueld tailnet-login-url` shows the link while startup waits. A
     /// shared node must already be logged in.
     ///
     /// # Errors
@@ -131,9 +142,8 @@ impl Node {
         Ok(Some(node))
     }
 
-    /// Starts a dedicated node named `hostname`, with state in the data
-    /// directory, and waits until it is logged in and forwards
-    /// `tailscale.https_port` to piqueld. Each step is published on
+    /// Starts a dedicated node or shares a running node and waits until it
+    /// forwards HTTPS to piqueld. Each step is published on
     /// `status`, with the login URL while the node waits for one, and the
     /// node keeps publishing there once it runs. Returns `Ok(None)` when
     /// `cancellation` stops startup, after killing and waiting for
@@ -144,16 +154,30 @@ impl Node {
     /// errors.
     pub async fn connect(
         config: &DaemonConfig,
-        hostname: &TailnetHostname,
+        request: &TailnetNodeRequest,
         status: watch::Sender<TailnetStatus>,
         cancellation: &CancellationToken,
     ) -> Result<Option<Self>, TailnetError> {
-        let Some((daemon, tailscaled)) =
-            Self::start(config, hostname.as_str(), None, &status, Some(cancellation)).await?
-        else {
-            return Ok(None);
+        request.check_name(&config.ingress.private.hostname)?;
+        let (daemon, tailscaled, https_port) = match request {
+            TailnetNodeRequest::Dedicated { hostname } => {
+                let Some((daemon, tailscaled)) =
+                    Self::start(config, hostname.as_str(), None, &status, Some(cancellation))
+                        .await?
+                else {
+                    return Ok(None);
+                };
+                (daemon, tailscaled, config.tailscale.https_port.get())
+            }
+            TailnetNodeRequest::Shared { shared_port } => {
+                let socket = config
+                    .tailscale
+                    .socket
+                    .clone()
+                    .unwrap_or_else(|| piqueld_config::tailscale::HOST_SOCKET.into());
+                (Daemon::Shared, Tailscaled::at(socket), shared_port.get())
+            }
         };
-        let https_port = config.tailscale.https_port.get();
         let public_url = config.public_url();
         Self::forward(
             daemon,
@@ -209,6 +233,11 @@ impl Node {
         tracing::info!(%url, "tailnet node is serving HTTPS");
         let observation = Observation {
             state: Some(state),
+            shared_port: if matches!(daemon, Daemon::Shared) {
+                std::num::NonZeroU16::new(https_port)
+            } else {
+                None
+            },
             certificate_error: false,
             expires_at_ms,
         };
@@ -241,6 +270,9 @@ impl Node {
         tailscaled: &Tailscaled,
         https_port: u16,
     ) -> Result<(BackendState, String, i64, TcpListener, SocketAddr), TailnetError> {
+        if matches!(daemon, Daemon::Shared) {
+            tailscaled.check_shared_user().await?;
+        }
         let backend = tailscaled.api.status().await?;
         if !backend.running() {
             return Err(TailnetError::NotRunning {
@@ -302,7 +334,7 @@ impl Node {
                 dir: dir.clone(),
                 source,
             })?;
-        let tailscaled = Tailscaled::at(dir.join("tailscaled.sock"));
+        let tailscaled = Tailscaled::dedicated(config);
         let Some(mut daemon) = Self::spawn(&dir, tailscaled.api.socket(), cancellation).await?
         else {
             return Ok(None);
@@ -369,7 +401,9 @@ impl Node {
         let mut logs = BufReader::new(stderr).lines();
         tokio::spawn(async move {
             while let Ok(Some(line)) = logs.next_line().await {
-                tracing::debug!("tailscaled: {line}");
+                if let Diagnostic::Message(line) = Diagnostic::from(line.as_str()) {
+                    tracing::debug!("tailscaled: {line}");
+                }
             }
         });
         let ready = tokio::select! {
@@ -580,6 +614,7 @@ impl Monitor {
             state,
             certificate_error,
             expires_at_ms: self.expires_at_ms,
+            shared_port: self.status.borrow().shared_port,
         };
         self.status.send_replace(observation.report(
             &self.dns_name,
@@ -592,6 +627,8 @@ impl Monitor {
 
 /// One refresh of the node's login state and certificate.
 struct Observation {
+    /// The reserved Serve port on a shared node.
+    shared_port: Option<std::num::NonZeroU16>,
     /// The node's backend state; `None` when it couldn't be read.
     state: Option<BackendState>,
     /// Whether reading the certificate failed.
@@ -633,6 +670,7 @@ impl Observation {
             enabled: true,
             healthy,
             state,
+            shared_port: self.shared_port,
             dns_name: Some(dns_name.to_owned()),
             url: Some(url.to_owned()),
             certificate_expires_at_ms: Some(self.expires_at_ms),
@@ -706,6 +744,7 @@ mod tests {
     ) -> Observation {
         Observation {
             state,
+            shared_port: None,
             certificate_error,
             expires_at_ms,
         }

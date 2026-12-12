@@ -7662,6 +7662,11 @@
                 "description": "Whether automatic Tailscale Service management is configured.",
                 "type": "boolean"
               },
+              "login_url": {
+                "description": "Pending apps-node login, visible only with `settings:manage`.",
+                "nullable": true,
+                "type": "string"
+              },
               "oauth_client_id": {
                 "description": "The active Tailscale OAuth client ID, when configured.",
                 "nullable": true,
@@ -7781,6 +7786,14 @@
               "public_url_matches": {
                 "description": "Whether `auth.public_url` is the node's HTTPS origin.",
                 "type": "boolean"
+              },
+              "shared_port": {
+                "description": "The HTTPS port requested on an existing node, when sharing one.",
+                "format": "int32",
+                "maximum": 65535,
+                "minimum": 1,
+                "nullable": true,
+                "type": "integer"
               },
               "source": {
                 "$ref": "#/components/schemas/SettingSource",
@@ -10452,7 +10465,7 @@
         "description": "Managed gateway health, per listener, and route diagnostics.",
         "properties": {
           "enabled": {
-            "description": "Effective read-only daemon setting.",
+            "description": "Whether the gateway is enabled.",
             "type": "boolean"
           },
           "gateway": {
@@ -12513,7 +12526,7 @@
             "type": "string"
           },
           "enabled": {
-            "description": "Effective read-only daemon setting, `[ingress.private] enabled`.",
+            "description": "Whether private ingress is enabled for the gateway.",
             "type": "boolean"
           },
           "healthy": {
@@ -12521,7 +12534,7 @@
             "type": "boolean"
           },
           "message": {
-            "description": "Safe diagnostic: what to do while the node needs login (its login URL\nis only logged), or the failed step, with detailed causes in daemon\nlogs.",
+            "description": "Next step or failure without a login URL. Operators with\n`settings:manage` can get the pending link from Tailscale Services.",
             "type": "string"
           },
           "services_api": {
@@ -15243,17 +15256,38 @@
         "type": "string"
       },
       "TailnetNodeRequest": {
-        "description": "What `PUT /api/v1/system/tailnet` takes: the name piqueld's tailnet node\njoins the tailnet as.",
-        "properties": {
-          "hostname": {
-            "$ref": "#/components/schemas/TailnetHostname",
-            "description": "The node's name, which becomes `<hostname>.<tailnet>.ts.net`."
+        "description": "Connect a dedicated node by name or share the host's logged-in node on one port.",
+        "oneOf": [
+          {
+            "description": "Start a dedicated node.",
+            "properties": {
+              "hostname": {
+                "$ref": "#/components/schemas/TailnetHostname",
+                "description": "The node's name, which becomes `<hostname>.<tailnet>.ts.net`."
+              }
+            },
+            "required": [
+              "hostname"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Use the node at `tailscale.socket` or the host's standard socket.",
+            "properties": {
+              "shared_port": {
+                "description": "A free HTTPS port in that node's Serve configuration.",
+                "format": "int32",
+                "maximum": 65535,
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "shared_port"
+            ],
+            "type": "object"
           }
-        },
-        "required": [
-          "hostname"
-        ],
-        "type": "object"
+        ]
       },
       "TailnetServicesApiStatus": {
         "description": "Status of the Tailscale API credentials piqueld uses to create and delete\nTailscale Services for private routes on `ts.net` hostnames.",
@@ -15279,6 +15313,11 @@
           "configured": {
             "description": "Whether automatic Tailscale Service management is configured.",
             "type": "boolean"
+          },
+          "login_url": {
+            "description": "Pending apps-node login, visible only with `settings:manage`.",
+            "nullable": true,
+            "type": "string"
           },
           "oauth_client_id": {
             "description": "The active Tailscale OAuth client ID, when configured.",
@@ -15428,6 +15467,14 @@
           "public_url_matches": {
             "description": "Whether `auth.public_url` is the node's HTTPS origin.",
             "type": "boolean"
+          },
+          "shared_port": {
+            "description": "The HTTPS port requested on an existing node, when sharing one.",
+            "format": "int32",
+            "maximum": 65535,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
           },
           "source": {
             "$ref": "#/components/schemas/SettingSource",
@@ -37617,7 +37664,7 @@
             "description": "Structured, sanitized error"
           }
         },
-        "summary": "Connects piqueld's tailnet node as `hostname`, or renames it.",
+        "summary": "Connects piqueld's tailnet node by `hostname` or shares an existing node on `shared_port`.",
         "x-piqueld-access": "settings:manage"
       }
     },

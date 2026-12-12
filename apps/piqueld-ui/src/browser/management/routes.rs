@@ -307,7 +307,7 @@ pub(super) fn RouteSettings() -> impl IntoView {
                             .filter(|status| !status.ingress.enabled)
                             .map(|_| {
                                 Tone::Info.notice(
-                                    "Ingress is disabled in the daemon configuration. Routes can still be saved and deployed; they are served once ingress is enabled.",
+                                    "Ingress is disabled. Save and deploy routes here, then turn on Enable ingress in Settings to serve them.",
                                 )
                             })
                     }}
@@ -319,7 +319,7 @@ pub(super) fn RouteSettings() -> impl IntoView {
                             })
                             .map(|_| {
                                 Tone::Info.notice(
-                                    "Private ingress is disabled in the daemon configuration ([ingress.private]). Private routes can still be saved and deployed; they are served on the tailnet once it is enabled.",
+                                    "Private ingress is off. Turn on Enable private ingress in Settings to serve private routes on the tailnet.",
                                 )
                             })
                     }}

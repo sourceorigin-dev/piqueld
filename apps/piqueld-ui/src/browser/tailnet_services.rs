@@ -11,6 +11,9 @@ use piqueld_client::{
     system::{SettingSource, TailnetServicesIntegration, TailnetServicesRequest, TailnetTag},
 };
 
+/// Refresh the pending login link as often as the gateway checks the apps node.
+const SERVICES_REFRESH: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// Direct link to Tailscale's OAuth client creation page.
 const OAUTH_CLIENTS_URL: &str = "https://login.tailscale.com/admin/settings/oauth";
 
@@ -22,7 +25,7 @@ const DEFAULT_TAG: &str = "tag:piqueld";
 /// accounts with `settings:manage`.
 #[component]
 pub(super) fn TailnetServices() -> impl IntoView {
-    let refresh = Refresh::new();
+    let refresh = Refresh::every(SERVICES_REFRESH);
     let data = LocalResource::new(move || {
         refresh.track();
         async move { Client::browser().tailnet_services().await.user_error() }
@@ -56,9 +59,9 @@ pub(super) fn TailnetServices() -> impl IntoView {
                 <div>
                     <h3>"Tailscale Services"</h3>
                     <p>
-                        "Creates Tailscale Services, approves the apps node, and joins it automatically so private "
+                        "Connect the apps node for private "
                         <code>"ts.net"</code>
-                        " routes need no domain or manual setup."
+                        " routes. Enable both switches under Ingress to serve them."
                     </p>
                 </div>
                 <Show when={move || card.changeable.get()}>
@@ -102,6 +105,13 @@ pub(super) fn TailnetServices() -> impl IntoView {
                     (!card.opened.get())
                         .then(|| card.outcome.message.get().map(|(tone, message)| tone.notice(message)))
                 }}
+                {move || integration.get().and_then(|status| status.login_url).map(|url| {
+                    super::tailnet::login_notice(
+                        url,
+                        "Log in the apps node",
+                        "For automatic login, connect an OAuth client with a tag. Otherwise, sign in to the apps node here.",
+                    )
+                })}
                 {loaded(data, "Loading Tailscale Services…", move |status| body(&status))}
             </div>
             {card.dialog()}
@@ -287,7 +297,10 @@ impl Card {
                     </div>
                     {text_field("Tag (optional)", self.tag)}
                     <p class="hint">
-                        "piqueld verifies the credentials with Tailscale before saving, stores the secret encrypted, and never shows it again."
+                        "Use the same tag as the OAuth client. piqueld applies it to new Services and to the apps node at first login. It leaves signed-in devices unchanged."
+                    </p>
+                    <p class="hint">
+                        "Leave the tag blank to manage node login yourself. The client secret is stored encrypted."
                     </p>
                 </div>
                 {move || self.outcome.message.get().map(|(tone, message)| tone.notice(message))}

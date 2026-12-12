@@ -120,9 +120,8 @@ pub struct McpSocket {
 
 /// Serializes gateway configuration, lifecycle, and durable route projection.
 pub struct Ingress {
-    /// Whether the daemon configuration enables ingress; disabled ingress stops
-    /// the gateway and withdraws routes.
-    pub(crate) enabled: bool,
+    /// Listener switches for the current gateway pass, updated under the writer lock.
+    listeners: parking_lot::RwLock<piqueld_core::settings::IngressSettings>,
     /// Store instance identity, served by the probe endpoint to verify DNS.
     instance_id: String,
     /// Gateway container and edge network name, derived from the instance identity.
@@ -158,7 +157,7 @@ pub struct Ingress {
     /// DNS providers and the DNS-01 certificates loaded into Caddy.
     certificates: Certificates,
     /// The apps tailnet node, while `[ingress.private]` is enabled.
-    node: Option<node::Node>,
+    node: node::Node,
     /// Automatic Tailscale Service management through the Tailscale API,
     /// from `[ingress.private.services]` or stored credentials.
     tailnet_services: parking_lot::RwLock<Option<Arc<tailnet_services::TailnetServices>>>,
@@ -205,7 +204,12 @@ impl Ingress {
     /// ```
     /// # Errors
     /// Returns invalid local client configuration errors.
-    pub fn new(enabled: bool, socket: &Path, data_dir: &Path, store: Arc<Store>) -> Result<Self> {
+    fn configured(
+        private: &PrivateIngressConfig,
+        socket: &Path,
+        data_dir: &Path,
+        store: Arc<Store>,
+    ) -> Result<Self> {
         let directory = data_dir.join("ingress");
         let request_timeout = piqueld_docker::DockerTimeout::Request.duration();
         let certificates = Certificates::new(
@@ -213,8 +217,11 @@ impl Ingress {
             AcmeConfig::default(),
             directory.clone(),
         );
+        let listeners = store.settings().ingress;
+        let enabled = listeners.enabled;
         Ok(Self {
-            enabled,
+            listeners: parking_lot::RwLock::new(listeners),
+            node: node::Node::new(private, &directory),
             instance_id: store.instance_id().to_string(),
             name: format!(
                 "piqueld-ingress-{}",
@@ -247,9 +254,8 @@ impl Ingress {
                 .duration_since(std::time::UNIX_EPOCH)?
                 .as_secs(),
             certificates,
-            node: None,
             tailnet_services: parking_lot::RwLock::new(None),
-            dashboard: None,
+            dashboard: private.dashboard_hostname.clone(),
             tunnel: None,
             public_addresses: Vec::new(),
             records: parking_lot::RwLock::default(),
@@ -272,14 +278,13 @@ impl Ingress {
     /// # Errors
     /// Returns invalid local client configuration errors.
     pub fn from_config(config: &piqueld_config::DaemonConfig, store: Arc<Store>) -> Result<Self> {
-        Ok(Self::new(
-            config.ingress.enabled,
+        Ok(Self::configured(
+            &config.ingress.private,
             &config.docker.socket,
             &config.server.data_dir,
             store,
         )?
         .with_dns(&config.dns, &config.ingress.acme)?
-        .with_private(&config.ingress.private)
         .with_tailnet_services(&config.ingress.private.services)?
         .with_tunnel(&config.ingress.tunnel)
         .with_public_addresses(&config.ingress.public_addresses)
@@ -320,29 +325,36 @@ impl Ingress {
         Ok(running.len())
     }
 
+    /// Whether the current gateway pass serves routes.
+    pub(crate) fn enabled(&self) -> bool {
+        self.listeners.read().enabled
+    }
+
+    /// The apps node while private ingress is selected.
+    fn node(&self) -> Option<&node::Node> {
+        let current = self.listeners.read();
+        (current.enabled && current.private_enabled).then_some(&self.node)
+    }
+
     /// Whether the gateway logs each routed request for the daemon to count:
     /// the `ingress.traffic` setting in effect now, while ingress is
     /// enabled. The next gateway pass applies a change.
     #[must_use]
     pub fn counts_traffic(&self) -> bool {
-        self.enabled && self.store.settings().ingress.traffic
+        self.enabled() && self.store.settings().ingress.traffic
     }
 
     /// Binds the socket the gateway writes its access log to while it
-    /// [counts traffic](Self::counts_traffic), whenever ingress is enabled,
-    /// since the `ingress.traffic` setting can turn counting on at any time,
+    /// [counts traffic](Self::counts_traffic), even before ingress is enabled,
     /// and returns its reader.
     ///
     /// # Errors
     /// Returns directory preparation or binding errors.
-    pub async fn bind_traffic(&self) -> Result<Option<Traffic>> {
-        if !self.enabled {
-            return Ok(None);
-        }
+    pub async fn bind_traffic(&self) -> Result<Traffic> {
         let listener = Self::bind_control(&self.directory, traffic::TRAFFIC_SOCKET)
             .await
             .map_err(IngressError::BindTraffic)?;
-        Ok(Some(Traffic::new(listener, Arc::clone(&self.store))))
+        Ok(Traffic::new(listener, Arc::clone(&self.store)))
     }
 
     /// Points direct public routes' managed A/AAAA records at `addresses`.
@@ -363,7 +375,7 @@ impl Ingress {
     /// ingress is enabled.
     #[must_use]
     pub fn webhook_hostname(&self) -> Option<&Hostname> {
-        self.webhooks.as_ref().filter(|_| self.enabled)
+        self.webhooks.as_ref().filter(|_| self.enabled())
     }
 
     /// Forwards the MCP endpoint and its OAuth paths on `hostname` to the
@@ -378,7 +390,7 @@ impl Ingress {
     /// ingress is enabled.
     #[must_use]
     pub fn mcp_hostname(&self) -> Option<&Hostname> {
-        self.mcp.as_ref().filter(|_| self.enabled)
+        self.mcp.as_ref().filter(|_| self.enabled())
     }
 
     /// Binds the socket webhook deliveries arrive on whenever a webhook
@@ -472,19 +484,7 @@ impl Ingress {
     /// socket. Configuration only allows one with private ingress enabled.
     #[must_use]
     pub fn dashboard_hostname(&self) -> Option<&Hostname> {
-        self.dashboard.as_ref().filter(|_| self.enabled)
-    }
-
-    /// Serves private routes through the apps tailnet node when
-    /// `[ingress.private]` enables it.
-    #[must_use]
-    pub fn with_private(mut self, config: &PrivateIngressConfig) -> Self {
-        self.node = node::Node::new(config, &self.directory);
-        self.dashboard = config
-            .dashboard_hostname
-            .clone()
-            .filter(|_| self.node.is_some());
-        self
+        self.dashboard.as_ref().filter(|_| self.enabled())
     }
 
     /// Creates and deletes Tailscale Services automatically through the
@@ -586,6 +586,7 @@ impl Ingress {
         {
             return Ok(());
         }
+        self.refresh_listeners();
         self.synchronize_for(Some(id)).await
     }
 
@@ -633,7 +634,7 @@ impl Ingress {
             .values()
             .flatten()
             .filter(|route| match route.visibility {
-                Visibility::Private => self.node.is_some(),
+                Visibility::Private => self.node().is_some(),
                 Visibility::Public => self.tunnel.is_none() && route.hostname.wildcard().is_some(),
             })
             .map(|route| route.hostname.clone())
@@ -646,7 +647,7 @@ impl Ingress {
     async fn run_certificates(&self, cancellation: &CancellationToken) {
         let mut ticks = Ticker::new(CERTIFICATE_PERIOD);
         while ticks.tick(cancellation).await {
-            let desired = if self.enabled {
+            let desired = if self.enabled() {
                 match self.store.routing_table().await {
                     Ok(table) => self.certified_hostnames(&table),
                     Err(error) => {
@@ -662,24 +663,24 @@ impl Ingress {
         }
     }
 
-    /// Every 10s, and as soon as the `ingress.traffic` setting changes,
+    /// Every 10s, and as soon as any ingress setting changes,
     /// reconciles the gateway (see [`Self::refresh`]) and relays Caddy logs.
     /// Failures are logged and retried on the next tick.
     async fn run_gateway(&self, cancellation: &CancellationToken) {
         let mut ticks = Ticker::new(GATEWAY_PERIOD);
         let mut settings = self.store.settings_changes();
-        let mut traffic = settings.borrow_and_update().effective().ingress.traffic;
+        let mut current = settings.borrow_and_update().effective().ingress.clone();
         loop {
             tokio::select! {
                 ticked = ticks.tick(cancellation) => if !ticked {
                     return;
                 },
                 Ok(()) = settings.changed() => {
-                    let changed = settings.borrow_and_update().effective().ingress.traffic;
-                    if changed == traffic {
+                    let changed = settings.borrow_and_update().effective().ingress.clone();
+                    if changed == current {
                         continue;
                     }
-                    traffic = changed;
+                    current = changed;
                 }
             }
             let pass = async {
@@ -720,7 +721,20 @@ impl Ingress {
     pub(crate) async fn refresh(&self) -> Result<()> {
         let _guard = self.update.lock().await;
         *self.requester.lock().await = None;
+        self.refresh_listeners();
         self.synchronize().await
+    }
+
+    /// Holds managed DNS records steady until the gateway has applied the new listeners.
+    fn refresh_listeners(&self) {
+        let next = self.store.settings().ingress;
+        let mut current = self.listeners.write();
+        if current.enabled != next.enabled || current.private_enabled != next.private_enabled {
+            self.node.clear_status();
+            self.gateway_converged
+                .store(false, std::sync::atomic::Ordering::SeqCst);
+        }
+        *current = next;
     }
 
     /// Reconciles the gateway for all applications.
@@ -744,7 +758,7 @@ impl Ingress {
         let mut accepted = RoutingTable::new();
         let result: Result<()> = async {
             let table = self.store.served_table().await?;
-            if self.enabled {
+            if self.enabled() {
                 stage = "verify application ingress networks";
                 let (routes, networks, rejected) = self.prepare_routes(&table).await?;
                 accepted = routes;
@@ -782,7 +796,7 @@ impl Ingress {
         });
         let private = self.private_status(gateway, &accepted).await;
         let public = self.public_status().await;
-        let disconnected = self.enabled
+        let disconnected = self.enabled()
             && matches!(
                 public,
                 PublicIngressStatus::Tunnel {
@@ -793,6 +807,7 @@ impl Ingress {
         let healthy = result.is_ok() && failures.is_empty() && !disconnected;
         self.observe_availability(healthy, &private).await;
         let mut health = self.health.write().await;
+        health.enabled = self.enabled();
         health.healthy = healthy;
         health.gateway = gateway;
         health.public = public;
@@ -803,10 +818,10 @@ impl Ingress {
                 failures.len()
             ),
             Ok(()) if disconnected => "Caddy is running, but the Cloudflare Tunnel is not connected, so public routes are unreachable. See the tunnel's status".into(),
-            Ok(()) if self.enabled => {
+            Ok(()) if self.enabled() => {
                 "Caddy is running and routing configuration is applied".into()
             }
-            Ok(()) => "Ingress is disabled in daemon TOML; its listeners are stopped".into(),
+            Ok(()) => "Ingress is disabled in Settings; its listeners are stopped".into(),
             Err(error) => {
                 log_error!(ERROR, *error, "managed ingress is unhealthy");
                 let cause = error
@@ -864,16 +879,16 @@ impl Ingress {
     /// runs. Callers hold the writer lock.
     async fn private_status(&self, gateway: bool, accepted: &RoutingTable) -> PrivateIngressStatus {
         let status = |healthy: bool, message: &str| PrivateIngressStatus {
-            enabled: self.node.is_some(),
+            enabled: self.listeners.read().private_enabled,
             healthy,
             message: message.into(),
             ..PrivateIngressStatus::default()
         };
-        if !self.enabled {
+        if !self.enabled() {
             return if gateway {
                 status(
                     true,
-                    "Ingress is disabled in daemon TOML; the apps node is stopped",
+                    "Ingress is disabled in Settings; the apps node is stopped",
                 )
             } else {
                 status(
@@ -882,11 +897,11 @@ impl Ingress {
                 )
             };
         }
-        let Some(node) = &self.node else {
+        let Some(node) = self.node() else {
             return match self.ensure_node(accepted).await {
                 Ok(()) => status(
                     true,
-                    "Private ingress is disabled in daemon TOML ([ingress.private]); the apps node is stopped",
+                    "Private ingress is disabled in Settings; the apps node is stopped",
                 ),
                 Err(error) => {
                     log_error!(
@@ -1029,20 +1044,24 @@ impl Ingress {
         healthy: bool,
         private: &PrivateIngressStatus,
     ) -> (RouteState, String) {
-        if !self.enabled {
+        if !self.enabled() {
             return if healthy {
                 (
                     RouteState::Disabled,
-                    "Ingress is disabled in daemon configuration".into(),
+                    "Ingress is disabled in Settings".into(),
                 )
             } else {
                 (RouteState::Failed, "Gateway shutdown is not confirmed; routing may still be active. See ingress health".into())
             };
         }
         let is_private = route.visibility == Visibility::Private;
-        if is_private && self.node.is_none() {
+        if is_private && self.node().is_none() {
             return if private.healthy {
-                (RouteState::Disabled, "Private ingress is disabled in daemon TOML ([ingress.private]), so this private route is not served".into())
+                (
+                    RouteState::Disabled,
+                    "Private ingress is disabled in Settings, so this private route is not served"
+                        .into(),
+                )
             } else {
                 (RouteState::Failed, private.message.clone())
             };

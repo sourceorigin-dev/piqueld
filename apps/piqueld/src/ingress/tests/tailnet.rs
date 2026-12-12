@@ -26,7 +26,7 @@ async fn the_first_pass_keeps_services_the_running_node_already_advertises() {
     ]).expect("fake serves");
     let engine = Engine::unused().await;
     let ingress = ingress_with_node(&engine, &fake);
-    let node = ingress.node.as_ref().expect("apps node");
+    let node = ingress.node().expect("apps node");
     let notes = private_ts_route(NOTES);
     let service = notes.hostname.tailnet_service().expect("Service");
     let table = [(EnvironmentId::parse("env-notes").expect("id"), vec![notes])].into();
@@ -345,8 +345,7 @@ async fn tailnet_services_create_leave_manual_alone_and_delete_owned() {
         .with_private(&private_config())
         .with_tailnet_services_api(api, Some(tag));
     ingress
-        .node
-        .as_ref()
+        .node()
         .expect("apps node")
         .set_node_id("n12345CNTRL");
     ingress.health.write().await.private.dns_name = Some("piqueld-apps.tail1234.ts.net".into());
@@ -463,6 +462,11 @@ async fn tailnet_services_mints_auth_key_for_waiting_apps_node() {
     let fake_node = FakeLocalApi::serve(&[
         ("/localapi/v0/start", 204, ""),
         ("/localapi/v0/login-interactive", 204, ""),
+        (
+            "/localapi/v0/status?peers=false",
+            200,
+            r#"{"BackendState":"NeedsLogin","AuthURL":"https://login.example.com/apps"}"#,
+        ),
     ])
     .expect("fake serves");
     let engine = Engine::unused().await;
@@ -474,7 +478,16 @@ async fn tailnet_services_mints_auth_key_for_waiting_apps_node() {
     .expect("client builds");
     let tag = piqueld_config::tailscale::TailnetTag::parse("tag:piqueld").expect("tag parses");
     let ingress = ingress_with_node(&engine, &fake_node).with_tailnet_services_api(api, Some(tag));
-    ingress.health.write().await.private.state = "NeedsLogin".into();
+    let waiting = ingress
+        .node_status(&ingress.node)
+        .await
+        .expect("login pending");
+    assert_eq!(
+        ingress.apps_login_url().as_deref(),
+        Some("https://login.example.com/apps")
+    );
+    assert!(!waiting.message.contains("login.example.com"));
+    ingress.health.write().await.private = waiting;
 
     ingress
         .maintain_tailnet_services(std::time::Instant::now(), now_ms())

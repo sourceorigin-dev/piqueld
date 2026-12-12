@@ -3168,7 +3168,7 @@ export interface paths {
          */
         get: operations["tailnet"];
         /**
-         * Connects piqueld's tailnet node as `hostname`, or renames it.
+         * Connects piqueld's tailnet node by `hostname` or shares an existing node on `shared_port`.
          * @description The node starts in the background: poll `GET /api/v1/system/tailnet`
          *     for the URL that logs it in, then for its address. Connecting again
          *     retries a node that failed. Fails with 409 `integration_pinned` while
@@ -6577,6 +6577,8 @@ export interface components {
             data: {
                 /** @description Whether automatic Tailscale Service management is configured. */
                 configured: boolean;
+                /** @description Pending apps-node login, visible only with `settings:manage`. */
+                login_url?: string | null;
                 /** @description The active Tailscale OAuth client ID, when configured. */
                 oauth_client_id?: string | null;
                 /**
@@ -6616,6 +6618,11 @@ export interface components {
                 message: string;
                 /** @description Whether `auth.public_url` is the node's HTTPS origin. */
                 public_url_matches: boolean;
+                /**
+                 * Format: int32
+                 * @description The HTTPS port requested on an existing node, when sharing one.
+                 */
+                shared_port?: number | null;
                 /**
                  * @description Who sets the node: nobody, the API, or the configuration file's
                  *     `[tailscale]`, which the API can't change.
@@ -7723,7 +7730,7 @@ export interface components {
         };
         /** @description Managed gateway health, per listener, and route diagnostics. */
         IngressStatus: {
-            /** @description Effective read-only daemon setting. */
+            /** @description Whether the gateway is enabled. */
             enabled: boolean;
             /**
              * @description Whether the gateway accepted its desired configuration (or is
@@ -8677,14 +8684,13 @@ export interface components {
             addresses: string[];
             /** @description The node's fully qualified `MagicDNS` name. */
             dns_name?: string | null;
-            /** @description Effective read-only daemon setting, `[ingress.private] enabled`. */
+            /** @description Whether private ingress is enabled for the gateway. */
             enabled: boolean;
             /** @description The node is logged in and the gateway serves the private listener. */
             healthy: boolean;
             /**
-             * @description Safe diagnostic: what to do while the node needs login (its login URL
-             *     is only logged), or the failed step, with detailed causes in daemon
-             *     logs.
+             * @description Next step or failure without a login URL. Operators with
+             *     `settings:manage` can get the pending link from Tailscale Services.
              */
             message: string;
             services_api?: components["schemas"]["TailnetServicesApiStatus"] | (null);
@@ -9903,13 +9909,16 @@ export interface components {
          *     becomes `<name>.<tailnet>.ts.net`.
          */
         TailnetHostname: string;
-        /**
-         * @description What `PUT /api/v1/system/tailnet` takes: the name piqueld's tailnet node
-         *     joins the tailnet as.
-         */
+        /** @description Connect a dedicated node by name or share the host's logged-in node on one port. */
         TailnetNodeRequest: {
             /** @description The node's name, which becomes `<hostname>.<tailnet>.ts.net`. */
             hostname: components["schemas"]["TailnetHostname"];
+        } | {
+            /**
+             * Format: int32
+             * @description A free HTTPS port in that node's Serve configuration.
+             */
+            shared_port: number;
         };
         /**
          * @description Status of the Tailscale API credentials piqueld uses to create and delete
@@ -9925,6 +9934,8 @@ export interface components {
         TailnetServicesIntegration: {
             /** @description Whether automatic Tailscale Service management is configured. */
             configured: boolean;
+            /** @description Pending apps-node login, visible only with `settings:manage`. */
+            login_url?: string | null;
             /** @description The active Tailscale OAuth client ID, when configured. */
             oauth_client_id?: string | null;
             /**
@@ -9975,6 +9986,11 @@ export interface components {
             message: string;
             /** @description Whether `auth.public_url` is the node's HTTPS origin. */
             public_url_matches: boolean;
+            /**
+             * Format: int32
+             * @description The HTTPS port requested on an existing node, when sharing one.
+             */
+            shared_port?: number | null;
             /**
              * @description Who sets the node: nobody, the API, or the configuration file's
              *     `[tailscale]`, which the API can't change.

@@ -177,28 +177,13 @@ require it: a Docker failure or restart leaves piqueld serving, and it resumes
 deploying once Docker is back. The module opens no firewall port, and
 `networking.firewall` doesn't govern the HTTPS gateway's ports 80 and 443,
 which Docker publishes through its own iptables rules: see
-[enabling the gateway](../networking/routes.md#enable-the-gateway). TCP is
-disabled by default. Use `settings.server.listen_mode = "localhost";` for local HTTP,
-or configure Tailscale explicitly:
+[enabling the gateway](../networking/routes.md#enable-the-gateway). Plain HTTP is
+disabled by default. Set `settings.server.listen_mode = "localhost";` to
+serve plain HTTP on loopback for local access or
+[your own reverse proxy](../getting-started/install.md#your-own-reverse-proxy).
 
-```nix
-services.tailscale.enable = true;
-services.piqueld.settings.server = {
-  listen_mode = "tailscale"; # or "both" to also serve localhost
-  port = 7845;
-};
-```
-
-Join the host to your tailnet separately. The module orders piqueld after
-`tailscaled` for these modes, which piqueld reads through its socket; it does
-not enable or configure Tailscale itself. Ordering does not guarantee connectivity: if
-Tailscale is unavailable at startup, piqueld warns and requires a restart to
-activate remote listening. Ensure your firewall and tailnet policy permit the
-selected port on the Tailscale interface. All callers must authenticate. Configure
-`settings.auth.public_url` with a stable HTTPS hostname and terminate TLS externally;
-see [your own reverse proxy](../getting-started/install.md#your-own-reverse-proxy).
-
-For HTTPS without a proxy, let piqueld join the tailnet as its own node instead.
+For remote HTTPS access, [connect a tailnet node](../networking/tailscale.md)
+in Settings or configure it at startup as shown below. In this example,
 piqueld runs a dedicated, unprivileged `tailscaled` from
 `services.tailscale.package` rather than using the host's, and its state lives
 in `dataDir`. The host does not need `services.tailscale.enable`:
@@ -231,6 +216,12 @@ credential, required while the tunnel is enabled), `ingress.webhook_hostname`,
 `telemetry.containers`, with the daemon's defaults. Unknown settings are
 rejected; [daemon settings](daemon-settings.md) go in `daemonSettings`, as
 above.
+
+Leave `settings.ingress.enabled` and `settings.ingress.private.enabled` unset
+to control [both switches in Settings](../operations/settings.md#serve-deployed-routes).
+Setting either one, even to `false`, pins it. To automate Tailscale Services
+with a file pin, use `settings.ingress.private.services.oauth_client_id`,
+`oauth_client_secret_file` and `tag` together.
 
 [Notification destinations](../operations/notifications.md) are managed with
 `piquelctl notification` or the dashboard, not the module.

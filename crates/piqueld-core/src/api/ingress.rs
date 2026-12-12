@@ -11,7 +11,7 @@ pub use crate::tailnet::BackendState;
 /// Managed gateway health, per listener, and route diagnostics.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct IngressStatus {
-    /// Effective read-only daemon setting.
+    /// Whether the gateway is enabled.
     pub enabled: bool,
     /// Whether the gateway has accepted its desired configuration (or is
     /// stopped), and in tunnel mode whether the tunnel is connected. Public
@@ -59,7 +59,7 @@ pub enum PublicIngressStatus {
 /// A broken node degrades only private routes.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct PrivateIngressStatus {
-    /// Effective read-only daemon setting, `[ingress.private] enabled`.
+    /// Whether private ingress is enabled for the gateway.
     pub enabled: bool,
     /// The node is logged in and the gateway serves the private listener.
     pub healthy: bool,
@@ -69,9 +69,8 @@ pub struct PrivateIngressStatus {
     pub dns_name: Option<String>,
     /// The node's tailnet addresses, which private hostnames must resolve to.
     pub addresses: Vec<String>,
-    /// Safe diagnostic: what to do while the node needs login (its login URL
-    /// is only logged), or the failed step, with detailed causes in daemon
-    /// logs.
+    /// Next step or failure without a login URL. Operators with
+    /// `settings:manage` can get the pending link from Tailscale Services.
     pub message: String,
     /// Status of automatic Tailscale Service management through the Tailscale
     /// API, when `[ingress.private.services]` is configured.
@@ -92,6 +91,9 @@ pub struct TailnetServicesApiStatus {
 /// Stored or configured Tailscale Services API integration and its live health.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct TailnetServicesIntegration {
+    /// Pending apps-node login, visible only with `settings:manage`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login_url: Option<String>,
     /// Whether automatic Tailscale Service management is configured.
     pub configured: bool,
     /// Where the active credentials come from: absent (`default`), stored
@@ -130,6 +132,15 @@ pub struct TailnetServicesRequest {
     /// mint a single-use auth key for the apps node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag: Option<TailnetTag>,
+}
+
+impl TailnetServicesRequest {
+    /// Returns the client ID if it is nonempty and contains no whitespace.
+    #[must_use]
+    pub fn client_id(&self) -> Option<&str> {
+        let id = self.oauth_client_id.trim();
+        (!id.is_empty() && !id.contains(char::is_whitespace)).then_some(id)
+    }
 }
 
 impl std::fmt::Debug for TailnetServicesRequest {
@@ -246,6 +257,10 @@ pub struct TailnetStatus {
     /// the node.
     #[serde(default)]
     pub hostname: Option<TailnetHostname>,
+    /// The HTTPS port requested on an existing node, when sharing one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<u16>, minimum = 1, maximum = 65535)]
+    pub shared_port: Option<std::num::NonZeroU16>,
     /// The URL that logs the node in, while it waits for a login.
     #[serde(default)]
     pub login_url: Option<String>,
@@ -268,12 +283,50 @@ pub struct TailnetStatus {
     pub message: String,
 }
 
-/// What `PUT /api/v1/system/tailnet` takes: the name piqueld's tailnet node
-/// joins the tailnet as.
+/// Connect a dedicated node by name or share the host's logged-in node on one port.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
-pub struct TailnetNodeRequest {
-    /// The node's name, which becomes `<hostname>.<tailnet>.ts.net`.
-    pub hostname: TailnetHostname,
+#[serde(untagged, deny_unknown_fields)]
+pub enum TailnetNodeRequest {
+    /// Start a dedicated node.
+    Dedicated {
+        /// The node's name, which becomes `<hostname>.<tailnet>.ts.net`.
+        hostname: TailnetHostname,
+    },
+    /// Use the node at `tailscale.socket` or the host's standard socket.
+    Shared {
+        /// A free HTTPS port in that node's Serve configuration.
+        #[schema(value_type = u16, minimum = 1, maximum = 65535)]
+        shared_port: std::num::NonZeroU16,
+    },
+}
+
+/// A dedicated dashboard node would take the apps node's name.
+#[derive(Debug, thiserror::Error)]
+#[error("Choose a dedicated node name different from ingress.private.hostname")]
+pub struct AppsNodeNameConflict;
+
+impl TailnetNodeRequest {
+    /// Checks a dedicated name against the reserved apps node name.
+    ///
+    /// # Errors
+    /// Returns an error when the two names match, ignoring ASCII case.
+    pub fn check_name(&self, apps_hostname: &str) -> Result<(), AppsNodeNameConflict> {
+        if let Self::Dedicated { hostname } = self
+            && hostname.as_str().eq_ignore_ascii_case(apps_hostname)
+        {
+            return Err(AppsNodeNameConflict);
+        }
+        Ok(())
+    }
+}
+
+impl std::fmt::Display for TailnetNodeRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Dedicated { hostname } => hostname.fmt(f),
+            Self::Shared { shared_port } => write!(f, "a shared node on port {shared_port}"),
+        }
+    }
 }
 
 /// The DNS providers piqueld uses, from the configuration file or stored in

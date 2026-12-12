@@ -27,11 +27,14 @@ Notifications lists [destinations](operations/notifications.md) and
 deliveries. With `notifications:manage` it adds, edits, tests and deletes
 destinations: their kind, URL (write-only), categories with an optional message
 each, applications and previews.
-Settings has four tabs: General and Retention hold the
-[daemon settings](operations/settings.md), Retention those that keep history
-and images; Integrations holds the DNS providers, the tailnet node and the
-[GitHub App](applications/github.md), which, with `settings:manage`, it creates
-on GitHub and disconnects; and Host shows the host's settings, read-only.
+Settings has four tabs. **General** includes the [ingress switches](operations/settings.md#serve-deployed-routes)
+and other daemon settings. **Retention** controls how long to keep history
+and images. **Integrations** lists DNS providers, the
+[dashboard’s tailnet node](networking/tailscale.md),
+[Tailscale Services](networking/private-routes.md#use-a-tailscale-service-instead-of-a-domain)
+and the [GitHub App](applications/github.md). With `settings:manage`, you can
+connect or disconnect these integrations. **Host** shows the host's read-only
+settings.
 Its footer shows daemon connectivity and the signed-in account with a sign-out
 button. On a narrow screen, such as a phone, the sidebar is a bar at the top
 whose **Menu** button opens the navigation and the footer. The home page and Applications show the five most recent deployments
@@ -353,9 +356,10 @@ version, and edited ones keep their edits until saved or discarded, discarding
 back to the latest version. Navigation warns about unsaved edits. The host's
 settings are read-only. There is no raw manifest editor.
 
-The daemon serves the dashboard only on the
-configured localhost or Tailscale TCP listeners and, with a
-[dashboard hostname](networking/private-routes.md#serve-the-dashboard-on-your-own-domain), through private ingress.
+The daemon can serve the dashboard over HTTP on loopback or over HTTPS on a
+[dedicated or shared Tailscale node](networking/tailscale.md). To serve it
+on your own domain through private ingress, set a
+[dashboard hostname](networking/private-routes.md#serve-the-dashboard-on-your-own-domain).
 The API Unix socket is API-only, and the daemon does not add CORS, browser telemetry,
 or a public binding. Passkey login
 establishes an HTTP-only session cookie; the Accounts page manages accounts and

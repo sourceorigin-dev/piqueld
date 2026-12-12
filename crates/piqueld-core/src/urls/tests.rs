@@ -130,7 +130,7 @@ fn listener_problems_outdate_route_checks() {
                 ingress.enabled = false;
                 ingress.routes.clear();
             }),
-            vec![https("Ingress is disabled in daemon configuration")],
+            vec![https("Ingress is disabled in Settings")],
         ),
         (
             "another application's network failed",

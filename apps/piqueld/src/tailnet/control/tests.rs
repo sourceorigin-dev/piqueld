@@ -1,4 +1,5 @@
 use super::*;
+use piqueld_core::names::TailnetHostname;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::sync::Notify;
 
@@ -53,7 +54,9 @@ async fn crashes_publish_failed_and_stale_updates_are_dropped() {
     };
 
     let mut status_rx = control.status.clone();
-    let first = TailnetHostname::parse("first").expect("the name parses");
+    let first = TailnetNodeRequest::Dedicated {
+        hostname: TailnetHostname::parse("first").expect("the name parses"),
+    };
     control.connect(Some(first.clone()));
     status_rx
         .wait_for(|status| status.state == BackendState::Running)
@@ -69,7 +72,9 @@ async fn crashes_publish_failed_and_stale_updates_are_dropped() {
     assert!(!failed.healthy);
     assert!(failed.message.contains("The tailnet node failed:"));
 
-    let second = TailnetHostname::parse("second").expect("the name parses");
+    let second = TailnetNodeRequest::Dedicated {
+        hostname: TailnetHostname::parse("second").expect("the name parses"),
+    };
     control.connect(Some(second.clone()));
     status_rx
         .wait_for(|status| status.dns_name.as_deref() == Some("second.tail.ts.net"))

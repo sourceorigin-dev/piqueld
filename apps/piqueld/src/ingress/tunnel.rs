@@ -148,7 +148,7 @@ impl Ingress {
         let Some(credentials) = &self.tunnel else {
             return PublicIngressStatus::Direct;
         };
-        let (connected, message) = if self.enabled {
+        let (connected, message) = if self.enabled() {
             match self.tunnel_health().await {
                 Ok(Some(HealthStatusEnum::HEALTHY)) => (
                     true,
@@ -180,7 +180,7 @@ impl Ingress {
         } else {
             (
                 false,
-                "Ingress is disabled in daemon TOML; cloudflared is stopped",
+                "Ingress is disabled in Settings; cloudflared is stopped",
             )
         };
         PublicIngressStatus::Tunnel {

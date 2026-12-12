@@ -37,6 +37,24 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
 /// How often a node waiting for its login reports its state.
 const LOGIN_POLL: Duration = Duration::from_secs(1);
 
+/// A line from the Tailscale CLI, daemon or apps container.
+pub(crate) enum Diagnostic<'a> {
+    /// A pending login belongs only in the operator's login flow.
+    Login,
+    /// A diagnostic suitable for the daemon log.
+    Message(&'a str),
+}
+
+impl<'a> From<&'a str> for Diagnostic<'a> {
+    fn from(line: &'a str) -> Self {
+        if line.contains("https://login.tailscale.com/") {
+            Self::Login
+        } else {
+            Self::Message(line)
+        }
+    }
+}
+
 /// The node's `tailscaled`: read through its `LocalAPI`, and changed with the
 /// `tailscale` CLI pointed at the same socket.
 struct Tailscaled {
@@ -64,11 +82,34 @@ impl Subcommand {
 }
 
 impl Tailscaled {
+    /// The dedicated node with state in the daemon's data directory.
+    fn dedicated(config: &piqueld_config::DaemonConfig) -> Self {
+        Self::at(config.server.tailscale_dir().join("tailscaled.sock"))
+    }
+
     /// The `tailscaled` listening on `socket`.
     fn at(socket: PathBuf) -> Self {
         Self {
             api: LocalApi::new(socket, COMMAND_TIMEOUT),
         }
+    }
+
+    /// Checks that a shared node can forward connections to the listener
+    /// before requesting its certificate or changing its Serve ports.
+    async fn check_shared_user(&self) -> Result<(), TailnetError> {
+        let socket = self.api.socket();
+        let failure = |source| TailnetError::SharedSocket {
+            socket: socket.to_owned(),
+            source,
+        };
+        let peer = tokio::net::UnixStream::connect(socket)
+            .await
+            .and_then(|stream| stream.peer_cred())
+            .map_err(failure)?;
+        if peer.uid() != rustix::process::geteuid().as_raw() {
+            return Err(TailnetError::SharedUser);
+        }
+        Ok(())
     }
 
     /// Fails unless piqueld may take `port`, served as `serving`, over: it
@@ -124,6 +165,11 @@ impl Tailscaled {
             } else {
                 format!("Tailscale is {}", backend.backend_state)
             };
+            if login_url.is_some() && status.borrow().login_url.is_none() {
+                tracing::info!(
+                    "Tailnet login pending. Open Settings → Integrations → Tailnet or run piqueld tailnet-login-url on the host."
+                );
+            }
             status.send_replace(TailnetStatus {
                 enabled: true,
                 state: backend.backend_state.clone(),
@@ -139,10 +185,8 @@ impl Tailscaled {
         Ok(self.api.serve_config().await?.port(port))
     }
 
-    /// Runs `tailscale <args>` to completion and returns its stdout. Stderr is
-    /// logged as it arrives, which is how interactive login URLs from `up`
-    /// reach the operator, and is included in the error on failure. Only `up`
-    /// may wait indefinitely for interactive approval.
+    /// Runs `tailscale <args>` to completion and returns stdout. Only
+    /// `up` may wait indefinitely for interactive approval.
     async fn run(&self, subcommand: Subcommand, args: &[&str]) -> Result<Vec<u8>, CommandError> {
         Self::run_command(
             Command::new("tailscale")
@@ -194,9 +238,9 @@ impl Tailscaled {
             async {
                 let (mut lines, mut output) = (BufReader::new(stderr).lines(), String::new());
                 while let Some(line) = lines.next_line().await? {
-                    let line = line.trim();
-                    if !line.is_empty() {
-                        tracing::info!("tailscale {operation}: {line}");
+                    if let Diagnostic::Message(line) = Diagnostic::from(line.trim())
+                        && !line.is_empty()
+                    {
                         output.push_str(line);
                         output.push('\n');
                     }

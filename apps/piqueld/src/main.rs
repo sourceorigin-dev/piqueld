@@ -40,6 +40,11 @@ async fn main() -> Result<()> {
             println!("configuration {} is valid", config.display());
             Ok(())
         }
+        Some(Command::TailnetLoginUrl) => {
+            let config = load_config(args.config.as_deref(), DaemonConfig::load_structural)?;
+            println!("{}", Node::login_url(&config).await?);
+            Ok(())
+        }
         Some(Command::Restore {
             backup,
             data_dir,
@@ -119,19 +124,21 @@ async fn main() -> Result<()> {
             )
             .await
         }
-        None => {
-            let config = load_config(args.config.as_deref(), DaemonConfig::load)?;
-            let telemetry =
-                Telemetry::new(&config.telemetry, Sockets::new(&config.server.data_dir))
-                    .context("failed to prepare telemetry export")?;
-            telemetry
-                .init_tracing(args.open_log_file()?)
-                .context("failed to initialize tracing")?;
-            let result = serve(config, telemetry.clone()).await;
-            telemetry.shutdown(TELEMETRY_GRACE).await;
-            result
-        }
+        None => run_daemon(&args).await,
     }
+}
+
+/// Starts telemetry, serves the daemon and flushes telemetry on exit.
+async fn run_daemon(args: &Args) -> Result<()> {
+    let config = load_config(args.config.as_deref(), DaemonConfig::load)?;
+    let telemetry = Telemetry::new(&config.telemetry, Sockets::new(&config.server.data_dir))
+        .context("failed to prepare telemetry export")?;
+    telemetry
+        .init_tracing(args.open_log_file()?)
+        .context("failed to initialize tracing")?;
+    let result = serve(config, telemetry.clone()).await;
+    telemetry.shutdown(TELEMETRY_GRACE).await;
+    result
 }
 
 /// Starts the daemon with loaded configuration and runs until a shutdown signal.

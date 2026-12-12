@@ -49,7 +49,7 @@ Defaults to the login you saved last for this daemon. \fBPIQUELD_TOKEN\fR takes 
 Allow sending credentials over plain HTTP to a remote daemon.
 .RS
 .PP
-Only use it when something else encrypts the connection, such as Tailscale: \fBpiquelctl\fR adds no encryption and doesn\*(Aqt check. HTTPS, loopback addresses and the Unix socket don\*(Aqt need it.
+Only use this for an HTTP proxy over a separately encrypted connection. \fBpiquelctl\fR adds no encryption and doesn\*(Aqt check for it. HTTPS, loopback addresses and the Unix socket don\*(Aqt need it.
 .RE
 .TP
 \fB\-\-url\fR \fI<URL>\fR

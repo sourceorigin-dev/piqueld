@@ -132,7 +132,7 @@ export const test = base.extend<{ gitHost: GitHost }>({
     // The fixture runs no ingress gateway, which reads as unhealthy. Report
     // it as a daemon with the default configuration does: disabled.
     await rewrite(page, '/api/v1/system/readiness', data => {
-      if (!data.ingress.enabled) Object.assign(data.ingress, { healthy: true, message: 'Ingress is disabled in daemon TOML; its listeners are stopped' });
+      if (!data.ingress.enabled) Object.assign(data.ingress, { healthy: true, message: 'Ingress is disabled in Settings; its listeners are stopped' });
     });
     await use(page);
   },

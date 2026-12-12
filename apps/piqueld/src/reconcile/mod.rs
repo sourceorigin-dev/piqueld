@@ -91,7 +91,9 @@ impl<D> Controller<D> {
 
     /// Whether route intent should be projected onto runtime networks.
     fn ingress_enabled(&self) -> bool {
-        self.ingress.as_ref().is_some_and(|ingress| ingress.enabled)
+        self.ingress
+            .as_ref()
+            .is_some_and(|ingress| ingress.enabled())
     }
 
     /// `target` as reconciliation plans it against `observed`: with the

@@ -736,12 +736,14 @@ async fn disabled_ingress_deletes_records_once_the_gateway_stopped() {
     harness.applied("www.example.com").await;
     assert!(harness.pass().await);
     harness.forget_changes();
-    let mut disabled = harness.restart(None).await;
-    disabled.enabled = false;
-    assert!(Harness::pass_of(&disabled).await);
+    harness
+        .store
+        .assume_settings(|settings| settings.ingress.enabled = false);
+    harness.ingress.refresh_listeners();
+    assert!(harness.pass().await);
     harness.unchanged();
-    disabled.converged();
-    assert!(Harness::pass_of(&disabled).await);
+    harness.ingress.converged();
+    assert!(harness.pass().await);
     assert_eq!(harness.provider.dump(), Vec::<String>::new());
 }
 

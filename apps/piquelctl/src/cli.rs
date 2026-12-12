@@ -318,9 +318,9 @@ pub(crate) struct AuthArgs {
 
     /// Allow sending credentials over plain HTTP to a remote daemon.
     ///
-    /// Only use it when something else encrypts the connection, such as
-    /// Tailscale: `piquelctl` adds no encryption and doesn't check. HTTPS,
-    /// loopback addresses and the Unix socket don't need it.
+    /// Only use this for an HTTP proxy over a separately encrypted
+    /// connection. `piquelctl` adds no encryption and doesn't check for it.
+    /// HTTPS, loopback addresses and the Unix socket don't need it.
     #[arg(long, global = true, help_heading = GLOBAL)]
     pub(crate) allow_insecure_http: bool,
 }

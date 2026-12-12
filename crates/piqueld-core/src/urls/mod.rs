@@ -107,9 +107,9 @@ impl RouteUrl {
             pending.push(UrlCondition::Ingress);
         }
         let listener = match (route.visibility, &ingress.public) {
-            _ if !ingress.enabled => Some("Ingress is disabled in daemon configuration"),
+            _ if !ingress.enabled => Some("Ingress is disabled in Settings"),
             (Visibility::Private, _) if !ingress.private.enabled => {
-                Some("Private ingress is disabled in daemon configuration")
+                Some("Private ingress is disabled in Settings")
             }
             (Visibility::Public, _) if !ingress.gateway => Some(ingress.message.as_str()),
             (

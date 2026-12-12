@@ -36,6 +36,13 @@ pub(crate) enum TailnetCommand {
         #[arg(default_value = "piqueld")]
         hostname: TailnetHostname,
     },
+    /// Serve the dashboard on a free HTTPS port of an existing, logged-in
+    /// node. Uses the daemon host's Tailscale socket or `tailscale.socket`.
+    /// Needs `settings:manage`. Disconnect releases just this port.
+    Share {
+        /// Unused Serve port on the shared node.
+        port: std::num::NonZeroU16,
+    },
     /// Disconnect the node and stop it.
     ///
     /// Its login stays in the daemon's data directory, so connecting it
@@ -98,9 +105,12 @@ pub(crate) struct SetServicesArgs {
     #[arg(long)]
     replace_secret: bool,
     /// Optional Tailscale ACL tag attached to created Services and minted
-    /// apps-node auth keys, such as `tag:piqueld`.
+    /// apps-node auth keys, such as `tag:piqueld`. Omit to keep the current tag.
     #[arg(long, value_name = "TAG")]
     tag: Option<TailnetTag>,
+    /// Clear the stored tag and stop automatic apps-node login.
+    #[arg(long, conflicts_with = "tag")]
+    no_tag: bool,
 }
 
 impl TailnetCommand {
@@ -109,12 +119,22 @@ impl TailnetCommand {
         match self {
             Self::Status => console.emit(&client.tailnet().await?),
             Self::Connect { hostname } => {
-                let request = TailnetNodeRequest {
-                    hostname: hostname.clone(),
-                };
-                client.connect_tailnet(&request).await?;
-                let status = Self::follow(client, console).await?;
-                console.emit(&status)
+                Self::connect(
+                    client,
+                    console,
+                    TailnetNodeRequest::Dedicated {
+                        hostname: hostname.clone(),
+                    },
+                )
+                .await
+            }
+            Self::Share { port } => {
+                Self::connect(
+                    client,
+                    console,
+                    TailnetNodeRequest::Shared { shared_port: *port },
+                )
+                .await
             }
             Self::Disconnect { yes } => {
                 console
@@ -127,6 +147,17 @@ impl TailnetCommand {
             }
             Self::Services { command } => command.run(client, console).await,
         }
+    }
+
+    /// Requests the connection and prints the address once it runs.
+    async fn connect(
+        client: &Client,
+        console: &mut Console,
+        request: TailnetNodeRequest,
+    ) -> Result<()> {
+        client.connect_tailnet(&request).await?;
+        let status = Self::follow(client, console).await?;
+        console.emit(&status)
     }
 
     /// Waits until a connecting node runs, warning with its login URL each
@@ -187,7 +218,11 @@ impl ServicesCommand {
                 let request = TailnetServicesRequest {
                     oauth_client_id: args.client_id.clone(),
                     oauth_client_secret,
-                    tag: args.tag.clone(),
+                    tag: if args.no_tag {
+                        None
+                    } else {
+                        args.tag.clone().or(current.tag)
+                    },
                 };
                 console.emit(&client.put_tailnet_services(&request).await?)
             }
