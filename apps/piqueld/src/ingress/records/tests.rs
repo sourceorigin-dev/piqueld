@@ -319,7 +319,7 @@ fn failed_hostnames_back_off_while_others_wait_for_a_repair() {
         (failing.clone(), Plan::Manual),
         (working.clone(), Plan::Manual),
     ]);
-    let mut schedule = Schedule::default();
+    let mut schedule = Schedule::new(REPAIR, RETRY);
     let start = Instant::now();
     let ms = |seconds: u64| i64::try_from(seconds * 1000).expect("the seconds fit");
     let mut pass =

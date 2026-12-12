@@ -287,6 +287,7 @@ impl Store {
         for extra in [
             Self::probe_dns_providers_on(tx, cipher).await?,
             Self::probe_github_app_on(tx, cipher).await?,
+            Self::probe_tailnet_services_api_on(tx, cipher).await?,
         ] {
             match extra {
                 Ciphertext::Decrypts => return Ok(Ciphertext::Decrypts),
@@ -295,6 +296,51 @@ impl Store {
             }
         }
         Ok(probed)
+    }
+
+    /// Probes `tailnet_services_api` when the table exists, so pre-migration
+    /// backups and older snapshots that predate migration 0022 still verify
+    /// their key.
+    async fn probe_tailnet_services_api_on(
+        tx: &mut SqliteConnection,
+        cipher: Option<&SecretCipher>,
+    ) -> Result<Ciphertext, StoreError> {
+        let exists = sqlx::query_scalar!(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='tailnet_services_api')"
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
+        if exists == 0 {
+            return Ok(Ciphertext::None);
+        }
+        let Some(row) = sqlx::query!("SELECT nonce,ciphertext FROM tailnet_services_api")
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(StoreError::database)?
+        else {
+            return Ok(Ciphertext::None);
+        };
+        let Some(cipher) = cipher else {
+            return Ok(Ciphertext::Undecryptable);
+        };
+        let envelope = Envelope {
+            nonce: row.nonce,
+            ciphertext: row.ciphertext,
+        };
+        if cipher
+            .decrypt(
+                SecretOwner::TailnetServicesApi,
+                "oauth_client_secret",
+                1,
+                &envelope,
+            )
+            .is_ok()
+        {
+            Ok(Ciphertext::Decrypts)
+        } else {
+            Ok(Ciphertext::Undecryptable)
+        }
     }
 
     /// Probes `github_app` when the table exists, so pre-migration backups
@@ -492,13 +538,18 @@ impl Store {
             .await
             .map_err(StoreError::database)?
             .rows_affected();
+        let tailnet_services_api = sqlx::query!("DELETE FROM tailnet_services_api")
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::database)?
+            .rows_affected();
         sqlx::query!("DELETE FROM secret_key_verification")
             .execute(&mut *tx)
             .await
             .map_err(StoreError::database)?;
         let discarded = usage.versions + stored.versions;
         let counts = format!(
-            "{discarded} values across {} environments and {} applications, {destinations} notification destinations, {dns_providers} DNS provider accounts, and {github_apps} GitHub Apps",
+            "{discarded} values across {} environments and {} applications, {destinations} notification destinations, {dns_providers} DNS provider accounts, {github_apps} GitHub Apps, and {tailnet_services_api} Tailscale Services credentials",
             usage.environments, stored.applications
         );
         let message = format!("Recovered the secret master key; discarded {counts}");
@@ -520,6 +571,7 @@ impl Store {
             deleted_destinations: destinations,
             deleted_dns_providers: i64::try_from(dns_providers).map_err(StoreError::corrupt)?,
             disconnected_github_app: github_apps > 0,
+            disconnected_tailnet_services: tailnet_services_api > 0,
         })
     }
 }

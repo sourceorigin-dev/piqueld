@@ -149,10 +149,12 @@ impl DaemonConfig {
         ])
     }
 
-    /// Builds the `Private ingress` group. The auth key appears only as its file.
+    /// Builds the `Private ingress` group. The auth key and OAuth secret
+    /// appear only as their files.
     fn private_ingress_view(&self) -> Group {
         let private = &self.ingress.private;
         let state = self.server.data_dir.join("ingress/tailscale");
+        let services = private.services.api.as_ref();
         group([
             ("Enabled (restart required)", private.enabled.to_string()),
             ("Hostname", private.hostname.clone()),
@@ -161,6 +163,18 @@ impl DaemonConfig {
                 or_none(private.dashboard_hostname.as_ref()),
             ),
             ("Auth key", or_none(private.auth_key.as_ref())),
+            (
+                "Services OAuth client",
+                or_none(services.map(|api| &api.oauth_client_id)),
+            ),
+            (
+                "Services OAuth credentials",
+                or_none(services.map(|api| &api.oauth_client_secret)),
+            ),
+            (
+                "Services tag",
+                or_none(services.and_then(|api| api.tag.as_ref())),
+            ),
             ("State directory", state.display().to_string()),
         ])
     }

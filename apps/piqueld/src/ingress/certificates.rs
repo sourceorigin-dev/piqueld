@@ -45,7 +45,7 @@ use piqueld_core::{
     manifest::{Hostname, RouteHostname, TailnetService},
     observability::DiagnosticCode,
 };
-use piqueld_store::ingress::AcmeChallenge;
+use piqueld_store::{ingress::AcmeChallenge, now_ms};
 use rcgen::{CertificateParams, DistinguishedName, KeyPair, PKCS_ECDSA_P384_SHA384};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -379,16 +379,35 @@ impl Certificates {
         }
     }
 
-    /// Certificate chains and keys for Caddy to load. Only certificates that
-    /// a route needs are loaded.
-    pub(super) fn loaded(&self) -> Vec<(String, Zeroizing<String>)> {
+    /// Certificate chains and keys for the gateway's accepted routes, even
+    /// before the first DNS discovery pass finishes.
+    pub(super) fn loaded(
+        &self,
+        desired: &BTreeSet<RouteHostname>,
+    ) -> Vec<(String, Zeroizing<String>)> {
+        let now = now_ms();
+        let names: BTreeSet<_> = desired
+            .iter()
+            .map(|host| self.stored_covering(host, now))
+            .collect();
         let entries = self.entries.read();
-        entries
-            .values()
-            .filter(|entry| !entry.hostnames.is_empty())
-            .filter_map(|entry| entry.stored.as_ref())
+        names
+            .iter()
+            .filter_map(|name| entries.get(name)?.stored.as_ref())
             .map(|stored| (stored.chain.clone(), stored.key.clone()))
             .collect()
+    }
+
+    /// Retries a pending certificate on the next pass after host approval.
+    pub(super) fn retry_tailnet_service(&self, service: &TailnetService) {
+        if let Some(entry) = self.entries.write().values_mut().find(|entry| {
+            entry
+                .hostnames
+                .iter()
+                .any(|name| name.tailnet_service().as_ref() == Some(service))
+        }) {
+            entry.backoff = Backoff::default();
+        }
     }
 
     /// Why `hostname` has no certificate to serve: no provider zone owns it,
@@ -421,7 +440,7 @@ impl Certificates {
             let name = match &owner {
                 Ok(Issuer::Dns { zone, .. }) => CertificateName::covering(hostname, &zone.name),
                 Ok(Issuer::Tailnet(_)) => CertificateName::Exact(hostname.domain()),
-                Err(_) => self.stored_covering(hostname),
+                Err(_) => self.stored_covering(hostname, now_ms),
             };
             wanted
                 .entry(name)
@@ -476,20 +495,33 @@ impl Certificates {
         self.challenge_backoff.lock().clear();
     }
 
-    /// The stored certificate covering `hostname`: its parent's wildcard or
-    /// its exact name. Without one, its exact name. A wildcard route has only
-    /// its own wildcard.
-    fn stored_covering(&self, hostname: &RouteHostname) -> CertificateName {
-        let hostname = match hostname.wildcard() {
-            Some(parent) => return CertificateName::Wildcard(parent),
-            None => hostname.domain(),
-        };
+    /// Selects a currently valid certificate first, then the one assigned
+    /// by DNS discovery, preferring a wildcard on ties. Tailscale Services
+    /// always use their exact names.
+    fn stored_covering(&self, hostname: &RouteHostname, now_ms: i64) -> CertificateName {
+        if let Some(parent) = hostname.wildcard() {
+            return CertificateName::Wildcard(parent);
+        }
+        let exact = CertificateName::Exact(hostname.domain());
+        if hostname.tailnet_service().is_some() {
+            return exact;
+        }
         let entries = self.entries.read();
-        hostname
-            .parent()
-            .map(CertificateName::Wildcard)
-            .filter(|wildcard| entries.get(wildcard).is_some_and(|e| e.stored.is_some()))
-            .unwrap_or(CertificateName::Exact(hostname))
+        let priority = |name: &CertificateName| {
+            let entry = entries.get(name)?;
+            let stored = entry.stored.as_ref()?;
+            let valid = (stored.not_before_ms..stored.not_after_ms).contains(&now_ms);
+            Some((valid, entry.hostnames.contains(hostname)))
+        };
+        if let Some(parent) = exact.domain().parent() {
+            let wildcard = CertificateName::Wildcard(parent);
+            if let Some(rank) = priority(&wildcard)
+                && priority(&exact).is_none_or(|other| rank >= other)
+            {
+                return wildcard;
+            }
+        }
+        exact
     }
 
     /// Where the certificate for `name` is stored.
@@ -580,7 +612,8 @@ impl Ingress {
     /// One maintenance pass over the certificates `desired` hostnames need:
     ///
     /// 1. Issues missing certificates and renews due ones (see
-    ///    [`Certificates::due`]), one at a time.
+    ///    [`Certificates::due`]), one at a time. Tailscale Services wait
+    ///    until the apps node is healthy on the matching tailnet.
     /// 2. Deletes certificates no route needs once they have expired.
     /// 3. Raises `certificate_renewal_failed` while a needed certificate that
     ///    failed to renew expires within 14 days.
@@ -604,6 +637,12 @@ impl Ingress {
         };
         self.delete_leftover_challenges(now_ms).await;
         for due in due {
+            if let Issuer::Tailnet(service) = &due.issuer {
+                let private = &self.health.read().await.private;
+                if !private.healthy || private.tailnet().as_ref() != Some(service.tailnet()) {
+                    continue;
+                }
+            }
             let phase = if due.renewal {
                 Phase::IngressCertificateRenew
             } else {
@@ -1230,7 +1269,7 @@ mod tests {
         let desired = [route("admin.piquel.fr"), route("other.fr")].into();
         assert!(certificates.due(&desired, 0).await.is_empty());
         assert_eq!(
-            certificates.loaded(),
+            certificates.loaded(&desired),
             [("chain".to_owned(), Zeroizing::new("key".to_owned()))]
         );
         assert_eq!(certificates.problem(&route("admin.piquel.fr")), None);

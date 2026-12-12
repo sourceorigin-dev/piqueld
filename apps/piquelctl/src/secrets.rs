@@ -351,10 +351,11 @@ pub(crate) enum KeyAction {
     ///
     /// Use it only when the daemon's `secrets.key` is lost and you have no
     /// backup. It discards the stored and generated secret values of ALL
-    /// applications and environments, and every notification destination,
-    /// and disconnects the GitHub App.
-    /// Afterwards, set the secrets and destinations again, connect a GitHub
-    /// App again, and deploy. Needs `system:operate`; a passkey
+    /// applications and environments, every notification destination and
+    /// stored DNS provider account. It disconnects the GitHub App and the
+    /// stored Tailscale Services OAuth client. File settings stay in effect.
+    /// Restore the values and integrations before deploying again.
+    /// Needs `system:operate`. A passkey
     /// sign-in older than 2 minutes asks you to confirm in a browser first.
     RecoverKey {
         /// Skip the confirmation prompt.
@@ -367,7 +368,7 @@ impl KeyAction {
     /// Discards every stored secret value after printing the scope and confirming.
     pub(crate) async fn run(&self, client: &Client, console: &mut Console) -> Result<()> {
         let Self::RecoverKey { yes } = self;
-        let message = "Discard stored and generated secret values for ALL applications and environments, delete every notification destination, and disconnect the GitHub App? Running services keep their Docker secrets. Afterwards, set the secrets again and deploy, add destinations again with `notification set`, and connect a GitHub App again in the dashboard.";
+        let message = "Discard stored and generated secret values for ALL applications and environments, delete all notification destinations and stored DNS providers, and disconnect the GitHub App and stored Tailscale Services OAuth client? Running services keep their Docker secrets. Restore values and integrations before deploying again.";
         console.warning(message)?;
         console.confirm(*yes, message).await?;
         let action = SensitiveAction::RecoverSecretKey;

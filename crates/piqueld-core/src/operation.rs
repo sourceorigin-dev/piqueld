@@ -290,6 +290,12 @@ string_enum! {
         IngressDnsUpdate => "ingress_dns_update",
         /// Delete DNS records of a site.
         IngressDnsDelete => "ingress_dns_delete",
+        /// Create a Tailscale Service through the Tailscale API.
+        IngressTailnetServiceCreate => "ingress_tailnet_service_create",
+        /// Update a Tailscale Service through the Tailscale API.
+        IngressTailnetServiceUpdate => "ingress_tailnet_service_update",
+        /// Delete a Tailscale Service through the Tailscale API.
+        IngressTailnetServiceDelete => "ingress_tailnet_service_delete",
         /// Issue a certificate through DNS-01.
         IngressCertificateIssue => "ingress_certificate_issue",
         /// Renew a certificate through DNS-01.

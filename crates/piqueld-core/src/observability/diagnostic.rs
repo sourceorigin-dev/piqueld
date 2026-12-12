@@ -87,6 +87,8 @@ string_enum! {
     CertificateRenewalFailed => "certificate_renewal_failed",
     /// A route's DNS records could not be written or deleted.
     DnsRecordsFailed => "dns_records_failed",
+    /// A route's Tailscale Service could not be created, updated or deleted.
+    TailnetServicesFailed => "tailnet_services_failed",
     /// A telemetry collector has not accepted exports for a while.
     TelemetryExportFailed => "telemetry_export_failed",
     }
@@ -97,6 +99,8 @@ const INSPECT_DIAGNOSTIC: &str =
     "Inspect the diagnostic and related events; resolve the cause before retrying.";
 /// Guidance for failed route DNS record changes.
 const DNS_RECORDS_RETRY: &str = "Check DNS provider credentials, permissions and route DNS states. Records are reconciled again within minutes.";
+/// Guidance for failed Tailscale Service API changes.
+const TAILNET_SERVICES_RETRY: &str = "Check the Tailscale OAuth client credentials, its `services` scope, and its tag ownership. Services are reconciled again within minutes.";
 /// Guidance for deployments whose retained image is gone.
 const IMAGE_UNAVAILABLE: &str = "The image was removed and could not be pulled again. Deploy a release whose images are present, or deploy again to rebuild.";
 /// Guidance for builds requested before their environment was made promoted.
@@ -137,6 +141,7 @@ impl DiagnosticCode {
                 "Check DNS provider credentials, zones and certificate status. Renewal retries with backoff.",
             ),
             Self::DnsRecordsFailed => (Daemon, true, DNS_RECORDS_RETRY),
+            Self::TailnetServicesFailed => (Daemon, true, TAILNET_SERVICES_RETRY),
             Self::TelemetryExportFailed => (Daemon, true, TELEMETRY_EXPORT),
             Self::JournalUnavailable | Self::StorageUnavailable => (
                 Daemon,
@@ -276,6 +281,7 @@ impl DiagnosticCode {
             | Self::IngressUnavailable
             | Self::CertificateRenewalFailed
             | Self::DnsRecordsFailed
+            | Self::TailnetServicesFailed
             | Self::TelemetryExportFailed => None,
         }
     }
@@ -344,6 +350,7 @@ mod tests {
             DiagnosticCode::IngressUnavailable,
             DiagnosticCode::CertificateRenewalFailed,
             DiagnosticCode::DnsRecordsFailed,
+            DiagnosticCode::TailnetServicesFailed,
             DiagnosticCode::TelemetryExportFailed,
         ] {
             let diagnostic = Diagnostic::new("occurrence".into(), code, "failure".into());
@@ -367,6 +374,7 @@ mod tests {
             (DiagnosticCode::IngressUnavailable, true),
             (DiagnosticCode::CertificateRenewalFailed, true),
             (DiagnosticCode::DnsRecordsFailed, true),
+            (DiagnosticCode::TailnetServicesFailed, true),
             (DiagnosticCode::HostnameConflict, false),
             (DiagnosticCode::ImageResolutionRejected, false),
             (DiagnosticCode::OwnershipConflict, false),

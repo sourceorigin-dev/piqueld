@@ -238,11 +238,15 @@ impl<T: Clone + Default + Send + Sync + 'static> RowDialog<T> {
     }
 
     /// `rows` with the draft in place of the edited row, or appended.
-    pub(super) fn apply(self, mut rows: Vec<T>) -> Vec<T> {
-        let draft = self.draft.get_untracked();
+    pub(super) fn apply(self, rows: Vec<T>) -> Vec<T> {
+        self.apply_row(rows, self.draft.get_untracked())
+    }
+
+    /// Replaces the edited row or appends a row after converting the draft.
+    pub(super) fn apply_row<R>(self, mut rows: Vec<R>, row: R) -> Vec<R> {
         match self.index.get_untracked() {
-            Some(index) if index < rows.len() => rows[index] = draft,
-            _ => rows.push(draft),
+            Some(index) if index < rows.len() => rows[index] = row,
+            _ => rows.push(row),
         }
         rows
     }
@@ -258,7 +262,9 @@ impl<T: Clone + Default + Send + Sync + 'static> RowDialog<T> {
             remove,
         )
     }
+}
 
+impl<T: Send + Sync + 'static> RowDialog<T> {
     /// `rows` without the one at `index`, for the list's Remove buttons.
     pub(super) fn without(mut rows: Vec<T>, index: usize) -> Vec<T> {
         if index < rows.len() {

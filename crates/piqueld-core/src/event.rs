@@ -225,6 +225,9 @@ string_enum! {
         /// piqueld's tailnet node was connected, renamed or disconnected
         /// through the API.
         TailnetNodeChanged => "tailnet_node_changed",
+        /// The Tailscale Services API integration was connected, changed or
+        /// disconnected through the API.
+        TailnetServicesChanged => "tailnet_services_changed",
     }
 }
 

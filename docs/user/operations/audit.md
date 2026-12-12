@@ -59,7 +59,8 @@ Deleting a secret takes two records: one when piqueld reserves it for
 deletion, and one once its copies are removed and it is deleted. If removing
 them fails, the reservation's record stays, followed by the failed request.
 Recovering the secret key records how many values, notification
-destinations and GitHub Apps it discarded.
+destinations, DNS provider accounts, GitHub Apps and Tailscale Services
+credentials it discarded.
 
 An account change's record names what it changed and how it is now: an
 account's new name, its grants, a new token or link with its grants and
@@ -174,6 +175,7 @@ happen:
 | `dns_provider_changed` | A DNS provider account piqueld stores was added, changed or removed. Whoever controls one can issue certificates and change records in its zones |
 | `github_app_changed` | The [GitHub App](../applications/github.md) was connected or disconnected, which changes the repositories piqueld can read |
 | `tailnet_node_changed` | piqueld's tailnet node was connected, renamed or disconnected from the dashboard or `piquelctl`. A connected node serves the dashboard to the tailnet |
+| `tailnet_services_changed` | Tailscale Services OAuth credentials were connected, changed or removed from the dashboard or `piquelctl`. Whoever controls them manages Tailscale Services on the tailnet |
 
 An unexpected `admin_recovery_issued` or `operator_sign_in_issued` means
 someone with root, or the daemon's user, is acting on the host: treat it as a
