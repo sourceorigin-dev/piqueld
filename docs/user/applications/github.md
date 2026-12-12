@@ -80,7 +80,8 @@ to `piquelctl` on that machine's `127.0.0.1`.
 
 3. Open the `Install` address. Choose **All repositories**, or **Only select
    repositories** and the repositories piqueld may read, then select
-   **Install**. GitHub then opens the dashboard's **Settings** page.
+   **Install**. GitHub then opens the **Integrations** tab of the
+   dashboard's **Settings** page.
 
 ## Check that it works
 

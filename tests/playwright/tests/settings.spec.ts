@@ -163,4 +163,10 @@ test('daemon settings change in their fields, say why a value is refused, and re
   // The host's settings have their own tab, read-only.
   await tab('Host');
   await expect(page.getByRole('heading', { name: 'Server', exact: true })).toBeVisible();
+
+  // GitHub sends the browser back without a tab: the page opens
+  // Integrations, which the address then names.
+  await page.goto('/dashboard/settings?installation_id=1');
+  await expect(page.getByRole('tab', { name: 'Integrations', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/\/dashboard\/settings\?tab=integrations$/);
 });

@@ -1,4 +1,4 @@
-import { register, card, environmentTab } from '../fixtures.js';
+import { register, card, environmentTab, rewrite } from '../fixtures.js';
 import { test, environment, manifest, Piquelctl, routes, shoot } from './docs.js';
 
 // docs/user/networking: hello from the first application, with the route its
@@ -20,6 +20,9 @@ test('networking', async ({ page, daemon, cli, passkeys }) => {
   await shoot(page, 'networking/environment-visibility', visibility);
   // Unsaved, the edit would hold the reader on this page.
   await ceiling.selectOption('public');
+  // The Host tab stays in the page while hidden, and its settings name this
+  // run's directories and port, never the same: leave them out.
+  await rewrite(page, '/api/v1/system/configuration', data => { data.groups = {}; });
   await page.goto('/dashboard/settings?tab=integrations');
   await card(page, 'DNS providers').getByRole('button', { name: 'Add provider' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add DNS provider' });

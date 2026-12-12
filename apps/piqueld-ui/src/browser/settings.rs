@@ -30,8 +30,9 @@ const REFRESH: Duration = Duration::from_secs(30);
 const SETTINGS_TABS: [Tab; 4] = [Tab::General, Tab::Retention, Tab::Integrations, Tab::Host];
 
 /// `/settings` page, opening the tab `?tab=` names, or Integrations when
-/// GitHub sends the browser back. Every tab stays on the page while another
-/// is shown, so a number being typed keeps its field.
+/// GitHub sends the browser back. The daemon settings stay on the page while
+/// another tab is shown, so a number being typed keeps its field; the
+/// integrations, which poll, are only there while their tab is.
 #[component]
 pub(super) fn SettingsPage() -> impl IntoView {
     let daemon = Daemon::new();
@@ -76,11 +77,18 @@ pub(super) fn SettingsPage() -> impl IntoView {
                 Tab::Integrations,
                 view! {
                     {lead("External services this installation connects to.")}
-                    <div class="stack">
-                        <super::dns::DnsProviders />
-                        <super::tailnet::Tailnet />
-                        <GithubCard />
-                    </div>
+                    {move || {
+                        (tabs.selected.get() == Tab::Integrations)
+                            .then(|| {
+                                view! {
+                                    <div class="stack">
+                                        <super::dns::DnsProviders />
+                                        <super::tailnet::Tailnet />
+                                        <GithubCard />
+                                    </div>
+                                }
+                            })
+                    }}
                 },
             )}
         {tabs

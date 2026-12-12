@@ -105,8 +105,8 @@ to 10 seconds after the daemon is back. Docker keeps that log, capped at
 ## Troubleshooting
 
 - **The tab says piqueld isn't counting traffic.** Turn on **Count traffic**
-  on the **Settings** page, and check that the daemon's configuration sets
-  `ingress.enabled`. Counts recorded before stay readable.
+  on the **General** tab of the **Settings** page, and check that the
+  daemon's configuration sets `ingress.enabled`. Counts recorded before stay readable.
 - **Nothing appears.** New requests appear within a minute. Only routes to a
   service are counted: check the environment's **URLs** card, or
   `piquelctl env url`, for its routes.

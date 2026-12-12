@@ -23,18 +23,18 @@ pub(super) const SETTINGS: &str = "/dashboard/settings?tab=integrations";
 /// Why GitHub's page couldn't be opened.
 const UNOPENED: &str = "Couldn't open GitHub's page.";
 
+/// Whether `query`, the settings page's, is GitHub sending the browser back:
+/// with `code` and `state` once it created the app, or with
+/// `installation_id` once the app was installed.
+pub(super) fn returning(query: &ParamsMap) -> bool {
+    query.get("code").zip(query.get("state")).is_some() || query.get("installation_id").is_some()
+}
+
 /// The GitHub integration card: shows the connected app with links to choose
 /// repositories and open its settings on GitHub, or, for accounts with
 /// `settings:manage`, a compact setup panel creating one on a personal account
 /// or organization. Back from GitHub, it connects the app GitHub created, or
 /// notes that it was installed, then drops GitHub's query.
-/// Whether `query`, the settings page's, is GitHub sending the browser back:
-/// with `code` and `state` once it created the app, or with
-/// `installation_id` once the app was installed.
-pub(super) fn returning(query: &ParamsMap) -> bool {
-    query.get("code").is_some() || query.get("installation_id").is_some()
-}
-
 #[component]
 pub(super) fn GithubCard() -> impl IntoView {
     let refresh = Refresh::every(REFRESH);
