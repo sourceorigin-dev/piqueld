@@ -139,6 +139,24 @@ string_enum! {
     }
 }
 
+string_enum! {
+    #[serde]
+    /// A Tailscale program the daemon runs, by name from its `PATH`, for a
+    /// tailnet node it starts itself.
+    pub enum TailscaleProgram {
+        /// The daemon that owns the node.
+        Tailscaled => "tailscaled",
+        /// The CLI that logs the node in and changes what it serves.
+        Tailscale => "tailscale",
+    }
+}
+
+impl TailscaleProgram {
+    /// How to make Tailscale available to piqueld.
+    pub const INSTALL: &str = "Install Tailscale on the daemon's host and check the service's PATH. \
+                               On NixOS, update the piqueld flake input and rebuild.";
+}
+
 /// Login and certificate state of the daemon's own tailnet node.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct TailnetStatus {
@@ -173,6 +191,11 @@ pub struct TailnetStatus {
     pub public_url_matches: bool,
     /// Safe diagnostic, with detailed causes in daemon logs.
     pub message: String,
+    /// A Tailscale program the node needs that isn't on the daemon's `PATH`,
+    /// for a node the API connects. Until it is installed, the API refuses to
+    /// connect the node with 409 `tailscale_missing`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missing_program: Option<TailscaleProgram>,
 }
 
 /// What `PUT /api/v1/system/tailnet` takes: the name piqueld's tailnet node

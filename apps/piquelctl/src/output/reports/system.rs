@@ -6,9 +6,9 @@ use piqueld_client::{
     DnsStatus, ImageStatus, PreviewUsage, RegistryImageStatus, SystemStatus, TelemetryStatus,
     observability::{Bytes, DaemonStats, Elapsed, Timestamp, Uptime},
     system::{
-        BuilderCheck, BuilderStatus, DnsProviderAccount, DnsProviders, HostConfiguration,
-        IngressStatus, PublicIngressStatus, SettingSource, SystemCheck, TailnetStatus,
-        UpdateStatus,
+        BackendState, BuilderCheck, BuilderStatus, DnsProviderAccount, DnsProviders,
+        HostConfiguration, IngressStatus, PublicIngressStatus, SettingSource, SystemCheck,
+        TailnetStatus, TailscaleProgram, UpdateStatus,
     },
 };
 use serde::Serialize;
@@ -361,6 +361,15 @@ report!(DnsStatus, self, out, {
 });
 
 report!(TailnetStatus, self, out, {
+    if let Some(program) = self.missing_program {
+        out.label(
+            "Tailscale",
+            format_args!("piqueld can't run {program}. {}", TailscaleProgram::INSTALL),
+        )?;
+        if self.state == BackendState::Failed {
+            return Ok(());
+        }
+    }
     if !self.enabled {
         return out.line("No tailnet node is connected.");
     }

@@ -57,7 +57,13 @@ host, the only platform with release builds, and the default `runtimeDir`,
 ```
 
 It installs the builds of the channel the daemon setting `updates.channel`
-names. The module still writes the configuration and the units. Builds go to
+names. Managed updates leave the configuration and systemd units at the
+version in your flake. If **Connect** on the **Tailnet** card is disabled
+because piqueld can't find Tailscale, update the piqueld flake input and
+rebuild NixOS. Older modules add Tailscale to the service's `PATH` only
+when you set `settings.tailscale.enabled`.
+
+Builds go to
 `/var/lib/piqueld-builds`, and the service runs the current one, or the
 flake's package before the first update; `piqueld` and `piquelctl` on the
 host are the running build's. A rollback returns to the build before, and

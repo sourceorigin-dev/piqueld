@@ -10,12 +10,14 @@
 mod control;
 mod error;
 mod node;
+mod programs;
 mod proxy;
 mod whois;
 
 pub use control::{Supervisor, TailnetControl};
 pub use error::{CommandError, TailnetError};
 pub use node::{Node, NodeListener};
+pub use programs::{MissingProgram, ProgramPath};
 pub use proxy::ProxyListener;
 pub use whois::{LookupTimedOut, TailnetLookup, Whois};
 

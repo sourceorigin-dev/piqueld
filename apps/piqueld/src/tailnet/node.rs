@@ -6,7 +6,7 @@
 //! it shares one that is already logged in, which several daemons can serve
 //! from, each on its own port.
 
-use super::TailnetError;
+use super::{MissingProgram, ProgramPath, TailnetError};
 use super::{ProxyListener, Subcommand, Tailscaled};
 use axum::serve::{ListenerExt, TapIo};
 use piqueld_config::tailscale::PortUse;
@@ -295,6 +295,9 @@ impl Node {
         status: &watch::Sender<TailnetStatus>,
         cancellation: Option<&CancellationToken>,
     ) -> Result<Option<(Daemon, Tailscaled)>, TailnetError> {
+        if let Some(program) = ProgramPath::from_env().missing() {
+            return Err(MissingProgram(program).into());
+        }
         let dir = config.server.tailscale_dir();
         piqueld_config::directories::prepare_data_dir(&dir)
             .await

@@ -56,6 +56,9 @@ pub enum CommandError {
 /// Why the daemon's tailnet node failed to start or keep running.
 #[derive(Debug, Error)]
 pub enum TailnetError {
+    /// A program the dedicated node needs is missing.
+    #[error(transparent)]
+    MissingProgram(#[from] super::MissingProgram),
     /// The `LocalAPI` could not be read.
     #[error(transparent)]
     LocalApi(#[from] LocalApiError),

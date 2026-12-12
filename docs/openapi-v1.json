@@ -584,6 +584,7 @@
           "dns_provider_change_failed",
           "tailnet_change_failed",
           "integration_pinned",
+          "tailscale_missing",
           "github_app_connected",
           "github_flow_unknown",
           "github_start_failed",
@@ -7675,6 +7676,25 @@
               "message": {
                 "description": "Safe diagnostic, with detailed causes in daemon logs.",
                 "type": "string"
+              },
+              "missing_program": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/TailscaleProgram"
+                      }
+                    ],
+                    "description": "A Tailscale program the node needs that isn't on the daemon's `PATH`,\nfor a node the API connects. Until it is installed, the API refuses to\nconnect the node with 409 `tailscale_missing`."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
               },
               "public_url_matches": {
                 "description": "Whether `auth.public_url` is the node's HTTPS origin.",
@@ -15182,6 +15202,25 @@
             "description": "Safe diagnostic, with detailed causes in daemon logs.",
             "type": "string"
           },
+          "missing_program": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/TailscaleProgram"
+                  }
+                ],
+                "description": "A Tailscale program the node needs that isn't on the daemon's `PATH`,\nfor a node the API connects. Until it is installed, the API refuses to\nconnect the node with 409 `tailscale_missing`."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
           "public_url_matches": {
             "description": "Whether `auth.public_url` is the node's HTTPS origin.",
             "type": "boolean"
@@ -15208,6 +15247,14 @@
           "message"
         ],
         "type": "object"
+      },
+      "TailscaleProgram": {
+        "description": "A Tailscale program the daemon runs, by name from its `PATH`, for a\ntailnet node it starts itself.",
+        "enum": [
+          "tailscaled",
+          "tailscale"
+        ],
+        "type": "string"
       },
       "TaskLane": {
         "allOf": [
@@ -37286,7 +37333,7 @@
         "x-piqueld-access": "authenticated"
       },
       "put": {
-        "description": "The node starts in the background: poll `GET /api/v1/system/tailnet`\nfor the URL that logs it in, then for its address. Connecting again\nretries a node that failed. Fails with 409 `integration_pinned` while\nthe configuration file sets `[tailscale]`.",
+        "description": "The node starts in the background: poll `GET /api/v1/system/tailnet`\nfor the URL that logs it in, then for its address. Connecting again\nretries a node that failed. Fails with 409 `integration_pinned` while\nthe configuration file sets `[tailscale]`, or 409 `tailscale_missing`\nif piqueld can't run `tailscaled` or `tailscale` from its `PATH`.",
         "operationId": "connectTailnet",
         "requestBody": {
           "content": {

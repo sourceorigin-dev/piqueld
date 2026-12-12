@@ -247,6 +247,7 @@ impl Carrier for ApplicationError {
             | Self::DnsProviderCheck(_)
             | Self::DnsProviderChange(_)
             | Self::TailnetChange(_)
+            | Self::TailscaleMissing(_)
             | Self::UpdateFile { .. }
             | Self::Github(_) => FreeText::NONE,
         }
@@ -292,7 +293,8 @@ impl Carrier for TailnetError {
     fn free_text(&self) -> FreeText<'_> {
         match self {
             Self::Command(command) => command.free_text(),
-            Self::LocalApi(_)
+            Self::MissingProgram(_)
+            | Self::LocalApi(_)
             | Self::NotRunning { .. }
             | Self::NoDnsName
             | Self::Certificate(_)

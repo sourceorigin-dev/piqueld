@@ -8,8 +8,8 @@ pub use piqueld_core::api::{
     ReadinessStatus, RegistryImageStatus, RestoreBackupRequest, RouteState, RouteStatus, Setting,
     SettingChange, SettingKind, SettingSource, SnapshotLimits, SystemCheck, SystemCheckId,
     SystemChecks, SystemStatus, TailnetHostname, TailnetHostnameError, TailnetNodeRequest,
-    TailnetStatus, TelemetryDestinationStatus, TelemetryReceiver, TelemetryStatus, UpdateAction,
-    UpdateRun, UpdateRunState, UpdateStatus,
+    TailnetStatus, TailscaleProgram, TelemetryDestinationStatus, TelemetryReceiver,
+    TelemetryStatus, UpdateAction, UpdateRun, UpdateRunState, UpdateStatus,
 };
 
 use crate::{

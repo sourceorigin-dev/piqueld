@@ -476,6 +476,13 @@ Next, [create your account](first-account.md).
   loaded from the system`.** piqueld and `piquelctl` trust the operating
   system's certificate authorities, even for the socket. Install them (the
   `ca-certificates` package), or set `SSL_CERT_FILE` to a CA bundle.
+- **Connect is disabled on the Tailnet card.** In **Settings** under
+  **Integrations**, the card names the program piqueld can't run.
+  [Install Tailscale](https://tailscale.com/download/linux) on the daemon's
+  host and check that its service can run both `tailscaled` and `tailscale`
+  from its `PATH`. On NixOS, [update the flake and
+  rebuild](../reference/nixos.md#update-without-rebuilding) if a managed
+  update added the feature before you updated the module.
 - **Builds or `tailscaled` keep running after the daemon stopped.** systemd
   stops every process the daemon started along with it. A daemon started
   outside systemd and killed with `SIGKILL` can't: stop its leftover `git`,

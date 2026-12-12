@@ -7,7 +7,7 @@ use tokio::sync::Notify;
 /// status update cannot overwrite a newer connection.
 #[tokio::test]
 async fn crashes_publish_failed_and_stale_updates_are_dropped() {
-    let (control, supervisor) = TailnetControl::connectable();
+    let (control, supervisor) = TailnetControl::connectable(ProgramPath::default());
     let cancellation = CancellationToken::new();
     let crash = Arc::new(Notify::new());
     let release_stale = Arc::new(Notify::new());

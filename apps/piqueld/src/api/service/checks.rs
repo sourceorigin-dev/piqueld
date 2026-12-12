@@ -7,6 +7,7 @@ use super::{ApplicationError, ApplicationService};
 use crate::{backup::Backups, ingress::Ingress};
 use piqueld_core::ErrorChain as _;
 use piqueld_core::api::{CheckStatus, SystemCheck, SystemCheckId, SystemChecks, TailnetStatus};
+use piqueld_core::tailnet::BackendState;
 use std::{os::unix::fs::MetadataExt, path::PathBuf, time::Duration};
 
 /// Longest a check that talks to the network or Docker may take.
@@ -276,6 +277,11 @@ impl ApplicationService {
         } = status;
         match (enabled, healthy, public_url_matches) {
             (false, ..) => check(CheckStatus::Skip, "no tailnet node is connected"),
+            (true, false, _)
+                if status.state == BackendState::Failed && status.missing_program.is_some() =>
+            {
+                check(CheckStatus::Fail, &status.message)
+            }
             (true, false, _) => check(CheckStatus::Fail, &status.message).next_step(
                 "Log the node in and make sure HTTPS certificates are enabled for the tailnet; daemon logs have details.",
             ),
