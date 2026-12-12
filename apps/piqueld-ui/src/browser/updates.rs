@@ -31,8 +31,17 @@ pub(super) fn load_updates() {
             return;
         }
         spawn_local(async move {
-            if let Ok(status) = Client::browser().update_status().await {
-                signals.updates.try_set(Some(status));
+            let Ok(status) = Client::browser().update_status().await else {
+                return;
+            };
+            if signals.update.try_with_untracked(UpdateView::active) == Some(false) {
+                signals.updates.try_maybe_update(|current| {
+                    let changed = current.as_ref() != Some(&status);
+                    if changed {
+                        *current = Some(status);
+                    }
+                    (changed, ())
+                });
             }
         });
     });
@@ -175,6 +184,7 @@ async fn follow(signals: DashboardSignals, alive: Alive, mut progress: Progress)
         let status = match Client::browser().update_status().await {
             Ok(status) => status,
             Err(error) if error.is_not_found() => {
+                signals.updates.try_set(None);
                 signals.update.try_set(UpdateView::Legacy);
                 return;
             }
@@ -229,14 +239,41 @@ pub(super) fn UpdateProgressBanner() -> impl IntoView {
     }
 }
 
+/// Frame shared by every update banner: `tone`, a head with `title` and
+/// `aside`, such as the elapsed time or a button, then `body`.
+fn banner(tone: Tone, title: impl IntoView, aside: impl IntoView, body: impl IntoView) -> AnyView {
+    let role = if tone == Tone::Bad { "alert" } else { "status" };
+    view! {
+        <section class="update-banner mb-md" data-tone={tone.attr()} role={role}>
+            <div class="update-banner-head">
+                <div class="update-banner-title">{title}</div>
+                {aside}
+            </div>
+            {body}
+        </section>
+    }
+    .into_any()
+}
+
+/// Button reading `label` that reloads the page.
+fn reload_button(label: &'static str) -> impl IntoView {
+    view! {
+        <button type="button" class="btn btn-sm" on:click={move |_| super::reload()}>
+            {Icon::Refresh.view()}
+            {label}
+        </button>
+    }
+}
+
 /// Banner shown while a run is in progress, with elapsed time, stepped
 /// progress, and a cue not to reload.
 fn in_progress_banner(run: &UpdateRun, progress: Progress) -> AnyView {
     let phase = run.phase.as_deref().and_then(UpdateRunPhase::parse);
-    let stalled = match progress.link {
-        Link::Down { since } => progress.now.saturating_sub(since) >= STALLED_MS,
-        Link::Up | Link::Back => false,
+    let down_for = match progress.link {
+        Link::Down { since } => progress.now.saturating_sub(since),
+        Link::Up | Link::Back => 0,
     };
+    let stalled = down_for >= STALLED_MS;
     let tone = if stalled {
         Tone::Bad
     } else if phase == Some(UpdateRunPhase::RollingBack) {
@@ -248,80 +285,63 @@ fn in_progress_banner(run: &UpdateRun, progress: Progress) -> AnyView {
     let detail = if stalled {
         format!(
             "piqueld hasn't answered for {}. See journalctl -u piqueld-update on the host.",
-            format_elapsed(progress.now.saturating_sub(run.started_at_ms))
+            format_elapsed(down_for)
         )
     } else {
         detail.to_owned()
     };
-    let elapsed = format_elapsed(progress.now.saturating_sub(run.started_at_ms));
-    view! {
-        <section
-            class="update-banner mb-md"
-            data-tone={tone.attr()}
-            role="status"
-            aria-live="polite"
-        >
-            <div class="update-banner-head">
-                <div class="update-banner-title">
-                    <span class="update-banner-dot" aria-hidden="true"></span>
-                    <strong>{in_progress_title(run)}</strong>
-                </div>
-                <span class="update-banner-elapsed">{elapsed}</span>
-            </div>
-            <ol class="update-steps" aria-label="Update progress">
-                {steps
-                    .into_iter()
-                    .enumerate()
-                    .map(|(index, label)| {
-                        let state = match index.cmp(&active_index) {
-                            std::cmp::Ordering::Less => "done",
-                            std::cmp::Ordering::Equal => "active",
-                            std::cmp::Ordering::Greater => "pending",
-                        };
-                        view! {
-                            <li class="update-step" data-state={state}>
-                                <span class="update-step-bar" aria-hidden="true"></span>
-                                <span>{label}</span>
-                            </li>
-                        }
-                    })
-                    .collect_view()}
-            </ol>
+    let steps = steps
+        .into_iter()
+        .enumerate()
+        .map(|(index, label)| {
+            let state = match index.cmp(&active_index) {
+                std::cmp::Ordering::Less => "done",
+                std::cmp::Ordering::Equal => "active",
+                std::cmp::Ordering::Greater => "pending",
+            };
+            view! {
+                <li class="update-step" data-state={state}>
+                    <span class="update-step-bar" aria-hidden="true"></span>
+                    <span>{label}</span>
+                </li>
+            }
+        })
+        .collect_view();
+    banner(
+        tone,
+        view! {
+            <span class="update-banner-dot" aria-hidden="true"></span>
+            <strong>{in_progress_title(run)}</strong>
+        },
+        view! {
+            <span class="update-banner-elapsed">
+                {format_elapsed(progress.now.saturating_sub(run.started_at_ms))}
+            </span>
+        },
+        view! {
+            <ol class="update-steps" aria-label="Update progress">{steps}</ol>
             <p class="update-banner-detail">{detail}</p>
             <p class="update-banner-cue">
                 "Keep this page open — the dashboard reloads automatically once piqueld is back."
             </p>
-        </section>
-    }
-    .into_any()
+        },
+    )
 }
 
 /// Banner shown briefly once a followed run succeeds, before the browser
 /// reloads into the new dashboard bundle.
 fn reloading_banner(title: String) -> AnyView {
-    view! {
-        <section
-            class="update-banner mb-md"
-            data-tone={Tone::Ok.attr()}
-            role="status"
-            aria-live="polite"
-        >
-            <div class="update-banner-head">
-                <div class="update-banner-title">
-                    <span class="update-banner-dot" data-done="" aria-hidden="true"></span>
-                    <strong>{title}</strong>
-                </div>
-                <button type="button" class="btn btn-sm" on:click={move |_| super::reload()}>
-                    {Icon::Refresh.view()}
-                    "Reload now"
-                </button>
-            </div>
-            <p class="update-banner-detail">
-                "Reloading the dashboard to load the new version…"
-            </p>
-        </section>
-    }
-    .into_any()
+    banner(
+        Tone::Ok,
+        view! {
+            <span class="update-banner-dot" data-done="" aria-hidden="true"></span>
+            <strong>{title}</strong>
+        },
+        reload_button("Reload now"),
+        view! {
+            <p class="update-banner-detail">"Reloading the dashboard to load the new version…"</p>
+        },
+    )
 }
 
 /// Banner shown when a followed run failed, with the updater's message,
@@ -331,56 +351,37 @@ fn failed_banner(run: &UpdateRun, dismiss: impl Fn() + 'static) -> AnyView {
         .message
         .clone()
         .unwrap_or_else(|| "See journalctl -u piqueld-update for details.".to_owned());
-    view! {
-        <section
-            class="update-banner mb-md"
-            data-tone={Tone::Bad.attr()}
-            role="alert"
-        >
-            <div class="update-banner-head">
-                <div class="update-banner-title">
-                    <strong>{format!("{} failed", headline(run))}</strong>
-                </div>
-                <button type="button" class="btn btn-sm btn-ghost" on:click={move |_| dismiss()}>
-                    "Dismiss"
-                </button>
-            </div>
-            <p class="update-banner-detail">{detail}</p>
-        </section>
-    }
-    .into_any()
+    banner(
+        Tone::Bad,
+        view! { <strong>{format!("{} failed", headline(run))}</strong> },
+        view! {
+            <button type="button" class="btn btn-sm btn-ghost" on:click={move |_| dismiss()}>
+                "Dismiss"
+            </button>
+        },
+        view! { <p class="update-banner-detail">{detail}</p> },
+    )
 }
 
 /// Banner shown when piqueld restarted on a build that predates the updates
 /// API.
 fn legacy_banner() -> AnyView {
-    view! {
-        <section
-            class="update-banner mb-md"
-            data-tone={Tone::Info.attr()}
-            role="status"
-            aria-live="polite"
-        >
-            <div class="update-banner-head">
-                <div class="update-banner-title">
-                    <strong>"piqueld restarted on an older build"</strong>
-                </div>
-                <button type="button" class="btn btn-sm" on:click={move |_| super::reload()}>
-                    {Icon::Refresh.view()}
-                    "Reload page"
-                </button>
-            </div>
+    banner(
+        Tone::Info,
+        view! { <strong>"piqueld restarted on an older build"</strong> },
+        reload_button("Reload page"),
+        view! {
             <p class="update-banner-detail">
                 "This version cannot report update status. Reload the page to load its dashboard."
             </p>
-        </section>
-    }
-    .into_any()
+        },
+    )
 }
 
 /// Step labels, the active step's index and the detail for a run in
-/// progress. Once piqueld stops answering, the run is on its last step,
-/// reconnecting, until it finishes.
+/// progress. While piqueld doesn't answer, and once it answers again, the run
+/// is on its last step, reconnecting, unless it still reports downloading or
+/// restoring.
 fn run_progress(
     run: &UpdateRun,
     phase: Option<UpdateRunPhase>,
@@ -398,13 +399,13 @@ fn run_progress(
             "The new build didn't start — going back to the previous one…",
         ),
         (Link::Down { .. }, _, _) => (2, "Waiting for piqueld to restart…"),
-        (Link::Back, _, _) => (2, "piqueld is back; the updater is checking its health…"),
-        (Link::Up, Some(UpdateRunPhase::Downloading), _) => {
+        (Link::Up | Link::Back, Some(UpdateRunPhase::Downloading), _) => {
             (0, "Downloading and verifying the new build…")
         }
-        (Link::Up, Some(UpdateRunPhase::Restoring), _) => {
+        (Link::Up | Link::Back, Some(UpdateRunPhase::Restoring), _) => {
             (0, "Restoring the pre-migration database backup…")
         }
+        (Link::Back, _, _) => (2, "piqueld is back; the updater is checking its health…"),
         (Link::Up, Some(UpdateRunPhase::Restarting), Some(UpdateAction::Rollback)) => {
             (1, "Switching to the previous build and restarting piqueld…")
         }

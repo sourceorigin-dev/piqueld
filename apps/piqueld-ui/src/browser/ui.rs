@@ -1,6 +1,7 @@
 //! Shared presentational primitives: icons, badges, notices, page chrome, dialogs, and inputs.
 use super::BestEffort;
 use super::format::{relative, timestamp};
+use super::updates::UpdateView;
 use crate::application::{Tab, slug};
 use crate::state::ApplicationHealth;
 use crate::terminal::KeyName;
@@ -565,13 +566,15 @@ pub(super) fn loading(message: impl Into<String>) -> AnyView {
 }
 
 /// A loaded resource: `pending` until it loads, then `show` of its value. A
-/// failed refetch keeps showing the last value under its error, marked stale.
+/// failed refetch keeps showing the last value under its error, marked stale,
+/// or without them while an update restarts the daemon.
 pub(super) fn loaded<T: Clone + Send + Sync + 'static>(
     data: LocalResource<Result<T, String>>,
     pending: &'static str,
     show: impl Fn(T) -> AnyView + Send + Sync + 'static,
 ) -> impl Fn() -> AnyView + Send + Sync + 'static {
     let last = StoredValue::new(None::<T>);
+    let update = use_context::<super::DashboardContext>().map(|context| context.signals.update);
     move || match data.get() {
         None => loading(pending),
         Some(Ok(value)) => {
@@ -580,6 +583,9 @@ pub(super) fn loaded<T: Clone + Send + Sync + 'static>(
         }
         Some(Err(error)) => match last.get_value() {
             None => Tone::Bad.notice(error),
+            Some(value) if update.is_some_and(|update| update.with(UpdateView::active)) => {
+                show(value)
+            }
             Some(value) => view! {
                 <div class="stack-sm mb-md">
                     {Tone::Bad.notice(view! {
