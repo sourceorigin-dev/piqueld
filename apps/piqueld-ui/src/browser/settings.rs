@@ -77,18 +77,13 @@ pub(super) fn SettingsPage() -> impl IntoView {
                 Tab::Integrations,
                 view! {
                     {lead("External services this installation connects to.")}
-                    {move || {
-                        (tabs.selected.get() == Tab::Integrations)
-                            .then(|| {
-                                view! {
-                                    <div class="stack">
-                                        <super::dns::DnsProviders />
-                                        <super::tailnet::Tailnet />
-                                        <GithubCard />
-                                    </div>
-                                }
-                            })
-                    }}
+                    <Show when={move || tabs.selected.get() == Tab::Integrations}>
+                        <div class="stack">
+                            <super::dns::DnsProviders />
+                            <super::tailnet::Tailnet />
+                            <GithubCard />
+                        </div>
+                    </Show>
                 },
             )}
         {tabs

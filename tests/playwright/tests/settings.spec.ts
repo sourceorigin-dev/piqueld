@@ -172,4 +172,9 @@ test('GitHub sending the browser back opens the Integrations tab', async ({ page
   await page.goto('/dashboard/settings?installation_id=1');
   await expect(page.getByRole('tab', { name: 'Integrations', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page).toHaveURL(/\/dashboard\/settings\?tab=integrations$/);
+  // Selecting the shown tab again keeps the card and what it says.
+  const saved = page.getByText('Saved the repositories the GitHub App may read.');
+  await expect(saved).toBeVisible();
+  await page.getByRole('tab', { name: 'Integrations', exact: true }).click();
+  await expect(saved).toBeVisible();
 });
