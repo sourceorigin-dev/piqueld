@@ -672,6 +672,7 @@
           "route_redirect_invalid",
           "route_redirect_status_invalid",
           "route_redirect_loop",
+          "route_visibility_invalid",
           "secrets_excessive",
           "secret_target_invalid",
           "secret_name_duplicate",

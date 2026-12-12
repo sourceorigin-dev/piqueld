@@ -66,8 +66,8 @@ pub use rollout::{
 };
 pub use routes::{
     Hostname, HostnameError, RedirectStatus, RedirectStatusError, RedirectUrl, RedirectUrlError,
-    RouteHostname, RouteHostnameError, RouteTarget, ValidatedRedirect, ValidatedRoute, Visibility,
-    VisibilityError,
+    RouteHostname, RouteHostnameError, RouteTarget, TailnetService, ValidatedRedirect,
+    ValidatedRoute, Visibility, VisibilityError,
 };
 pub use security::{ContainerUser, ServiceSecurity};
 pub use template::{ApplicationTemplate, Rendering, ValidatedTemplate};
