@@ -5,6 +5,7 @@ use super::StartupError;
 use crate::{operations::OperationError, reconcile::Controller};
 use piqueld_config::DaemonConfig;
 use piqueld_core::Phase;
+use piqueld_core::api::SettingSource;
 use piqueld_core::manifest::Hostname;
 use piqueld_core::wait;
 use piqueld_docker::{BollardDocker, DockerApi};
@@ -34,11 +35,12 @@ impl ApplicationService {
     /// # Errors
     /// Returns contextual storage, authentication, or client initialization errors.
     pub async fn start(
-        config: &DaemonConfig,
+        config: &mut DaemonConfig,
         telemetry: crate::telemetry::Telemetry,
         cancellation: CancellationToken,
     ) -> Result<(Self, crate::auth::Auth, JoinHandle<Result<(), StoreError>>), StartupError> {
         let (store, journaled) = Self::open_store(config, &telemetry).await?;
+        let address_sources = AddressSources::resolve(&store, config).await?;
         let auth = crate::auth::Auth::initialize(&store, config).await?;
         let reserved = Self::installation_hostnames(config)?;
         for hostname in store.reserve_installation_hostnames(&reserved).await? {
@@ -74,6 +76,7 @@ impl ApplicationService {
             .with_webhook_hostname(config.ingress.webhook_hostname.clone())
             .with_mcp_hostname(config.ingress.mcp_hostname.clone())
             .with_public_url(config.public_url())
+            .with_address_sources(address_sources)
             .with_telemetry(telemetry)
             .with_shutdown(cancellation.clone());
         let webhook_listener = ingress
@@ -264,5 +267,109 @@ impl ApplicationService {
             .chain(mcp)
             .collect();
         Ok(hostnames.into_iter().collect())
+    }
+
+}
+
+/// Where each address piqueld serves itself at comes from: the
+/// configuration file, the stored addresses, or the default.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct AddressSources {
+    /// Where `auth.public_url` comes from. The configuration file sets it
+    /// directly, through `ingress.private.dashboard_hostname`, or through
+    /// `[tailscale]`.
+    pub(crate) public_url: SettingSource,
+    /// Where `ingress.mcp_hostname` comes from.
+    pub(crate) mcp_hostname: SettingSource,
+}
+
+impl AddressSources {
+    /// Applies the stored addresses to `config` where its configuration file
+    /// set none, and returns where each comes from. A stored MCP hostname
+    /// that collides with another of the installation's hostnames is logged
+    /// and left unused.
+    async fn resolve(store: &Store, config: &mut DaemonConfig) -> Result<Self, StartupError> {
+        let stored = store.addresses().await?;
+        let public_url = match (&config.auth.public_url, stored.public_url) {
+            (Some(_), _) => SettingSource::Configured,
+            (None, Some(url)) => {
+                let origin = piqueld_config::AuthConfig::validate_origin(&url)?;
+                config.auth.public_url = Some(origin.origin().ascii_serialization());
+                SettingSource::Changed
+            }
+            (None, None) => SettingSource::Default,
+        };
+        let mcp_hostname = match (&config.ingress.mcp_hostname, stored.mcp_hostname) {
+            (Some(_), _) => SettingSource::Configured,
+            (None, Some(hostname)) => {
+                config.ingress.mcp_hostname = Some(hostname);
+                if let Err(error) = config.check_mcp_hostname() {
+                    tracing::error!(%error, "the stored MCP hostname is not served");
+                    config.ingress.mcp_hostname = None;
+                    SettingSource::Default
+                } else {
+                    SettingSource::Changed
+                }
+            }
+            (None, None) => SettingSource::Default,
+        };
+        Ok(Self {
+            public_url,
+            mcp_hostname,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use piqueld_store::Actor;
+
+    #[tokio::test]
+    async fn stored_addresses_apply_only_where_the_file_sets_none() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = Store::open_unsynced(dir.path().join("state.db"))
+            .await
+            .expect("open store");
+        let mcp = Hostname::parse("mcp.example.com").expect("hostname");
+        let stored = piqueld_store::Addresses {
+            public_url: Some("https://piqueld.tail.ts.net/".into()),
+            mcp_hostname: Some(mcp.clone()),
+        };
+        store
+            .set_addresses(Actor::Setup, &stored, None)
+            .await
+            .expect("store addresses");
+
+        let mut unpinned = DaemonConfig::validated_default().expect("default config");
+        let sources = AddressSources::resolve(&store, &mut unpinned)
+            .await
+            .expect("resolve unpinned");
+        assert_eq!(
+            sources,
+            AddressSources {
+                public_url: SettingSource::Changed,
+                mcp_hostname: SettingSource::Changed,
+            }
+        );
+        assert_eq!(unpinned.public_url(), "https://piqueld.tail.ts.net");
+        assert_eq!(unpinned.ingress.mcp_hostname, Some(mcp));
+
+        let mut configured = DaemonConfig::validated_default().expect("default config");
+        configured.auth.public_url = Some("https://pinned.example.com".into());
+        configured.ingress.webhook_hostname =
+            Some(Hostname::parse("mcp.example.com").expect("hostname"));
+        let sources = AddressSources::resolve(&store, &mut configured)
+            .await
+            .expect("resolve pinned");
+        assert_eq!(
+            sources,
+            AddressSources {
+                public_url: SettingSource::Configured,
+                mcp_hostname: SettingSource::Default,
+            }
+        );
+        assert_eq!(configured.public_url(), "https://pinned.example.com");
+        assert_eq!(configured.ingress.mcp_hostname, None);
     }
 }

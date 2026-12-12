@@ -759,7 +759,8 @@ impl Timeline {
             | EventKind::NotificationDestinationChanged
             | EventKind::DnsProviderChanged
             | EventKind::GithubAppChanged
-            | EventKind::TailnetNodeChanged => {}
+            | EventKind::TailnetNodeChanged
+            | EventKind::AddressesChanged => {}
         }
     }
 

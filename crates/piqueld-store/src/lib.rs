@@ -4,6 +4,8 @@
 //! to the daemon's controller.
 
 mod acceptance;
+mod addresses;
+pub use addresses::Addresses;
 mod application;
 mod audit;
 mod auth;

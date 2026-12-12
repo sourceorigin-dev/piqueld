@@ -28,7 +28,7 @@
       "properties": {
         "public_url": {
           "default": null,
-          "description": "The website's canonical origin, such as `https://piqueld.example.com`.\nPasskeys only work on this origin, and API mutations and WebSocket\nupgrades that send an `Origin` header must match it. It must be HTTPS,\nexcept `http://localhost` or a subdomain of it, such as\n`http://dev.localhost`, for development. When unset, it is\n`https://` followed by `ingress.private.dashboard_hostname` if that is\nset, otherwise the tailnet node's HTTPS URL if `tailscale.enabled` is\nset, otherwise `http://localhost:7845`.",
+          "description": "The website's canonical origin, such as `https://piqueld.example.com`.\nPasskeys only work on this origin, and API mutations and WebSocket\nupgrades that send an `Origin` header must match it. It must be HTTPS,\nexcept `http://localhost` or a subdomain of it, such as\n`http://dev.localhost`, for development. When unset, it is\n`https://` followed by `ingress.private.dashboard_hostname` if that is\nset, otherwise the tailnet node's HTTPS URL if `tailscale.enabled` is\nset, otherwise the address chosen during onboarding, otherwise\n`http://localhost:7845`.",
           "type": [
             "string",
             "null"
@@ -329,7 +329,7 @@
             },
             {
               "$ref": "#/definitions/Hostname",
-              "description": "A public hostname, such as `mcp.example.com`, that serves the MCP\nendpoint and its OAuth discovery and sign-in endpoints, and nothing\nelse, so that MCP clients on the internet, such as claude.ai, can\nreach it, while `ingress.enabled` is set. No application may route it\nor its subdomains. Must differ from `ingress.webhook_hostname`,\n`ingress.private.dashboard_hostname` and `auth.public_url`'s host."
+              "description": "A public hostname, such as `mcp.example.com`, that serves the MCP\nendpoint and its OAuth discovery and sign-in endpoints, and nothing\nelse, so that MCP clients on the internet, such as claude.ai, can\nreach it, while `ingress.enabled` is set. No application may route it\nor its subdomains. Must differ from `ingress.webhook_hostname`,\n`ingress.private.dashboard_hostname` and `auth.public_url`'s host.\nWhen unset, the hostname chosen during onboarding or in the\ndashboard's Settings applies, after a restart."
             }
           ]
         },
