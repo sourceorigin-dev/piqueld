@@ -16,6 +16,7 @@ pub(crate) use throttle::bucket as network;
 mod tests;
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use piqueld_core::ErrorChain as _;
 use piqueld_core::auth::CredentialKind;
 use piqueld_core::auth::{AuthStatus, SetupLink};
 use piqueld_store::{NewCredential, now_secs};
@@ -589,7 +590,7 @@ impl StagedSetupLink {
             .write(format!("{previous}\n"))
             .await
         {
-            tracing::warn!(%error, path = %path.display(), "could not restore previous setup-link after failed address change");
+            tracing::warn!(error = %error.chain_line(), path = %path.display(), "could not restore previous setup-link after failed address change");
         }
     }
 }

@@ -4,6 +4,7 @@ use super::ApplicationService;
 use super::StartupError;
 use crate::{operations::OperationError, reconcile::Controller};
 use piqueld_config::DaemonConfig;
+use piqueld_core::ErrorChain as _;
 use piqueld_core::Phase;
 use piqueld_core::api::SettingSource;
 use piqueld_core::manifest::Hostname;
@@ -310,7 +311,7 @@ impl AddressSources {
             (None, Some(hostname)) => {
                 config.ingress.mcp_hostname = Some(hostname);
                 if let Err(error) = config.check_mcp_hostname() {
-                    tracing::error!(%error, "the stored MCP hostname is not served");
+                    tracing::error!(error = %error.chain_line(), "the stored MCP hostname is not served");
                     config.ingress.mcp_hostname = None;
                     SettingSource::Default
                 } else {
