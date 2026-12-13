@@ -16,8 +16,9 @@ pub(crate) enum AddressesCommand {
     ///
     /// The hostname's DNS record must point at this server, and the gateway
     /// serve public routes. Refused while the configuration file sets
-    /// `ingress.mcp_hostname`, or when the hostname is the dashboard's or the
-    /// webhooks'. Needs `settings:manage`.
+    /// `ingress.mcp_hostname`, when the hostname is the dashboard's or the
+    /// webhooks', or when an application's route uses it, a name below it or
+    /// a wildcard covering it. Needs `settings:manage`.
     SetMcp {
         /// The public hostname, such as `mcp.example.com`.
         #[arg(value_parser = Hostname::parse_canonical)]

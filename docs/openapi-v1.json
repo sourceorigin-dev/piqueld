@@ -37841,7 +37841,7 @@
     },
     "/api/v1/setup/address": {
       "post": {
-        "description": "Stores the new dashboard origin, its optional private hostname and\nthe MCP hostname when either address changes.\nA custom domain needs a running apps node and a matching DNS zone.\nThe daemon rotates the onboarding link for the dashboard's origin,\nreturns that link and triggers a graceful\nrestart so the daemon comes back serving them. Returns 409\n`hostname_conflict` for an MCP hostname another of the installation's\nhostnames uses.",
+        "description": "Stores the new dashboard origin, its optional private hostname and\nthe MCP hostname when either address changes.\nA custom domain needs a running apps node and a matching DNS zone.\nThe daemon rotates the onboarding link for the dashboard's origin,\nreturns that link and triggers a graceful\nrestart so the daemon comes back serving them. Returns 409\n`hostname_conflict` for an MCP hostname another of the installation's\nhostnames uses, or an address an application route overlaps.",
         "operationId": "setupSetAddress",
         "requestBody": {
           "content": {
@@ -38780,7 +38780,7 @@
         "x-piqueld-access": "settings:manage"
       },
       "put": {
-        "description": "Saves the hostname and restarts piqueld when it changes. Fails with 409\n`integration_pinned` while the configuration file sets\n`ingress.mcp_hostname`, and 409 `hostname_conflict` when it is another of\nthe installation's hostnames.",
+        "description": "Saves the hostname and restarts piqueld when it changes. Fails with 409\n`integration_pinned` while the configuration file sets\n`ingress.mcp_hostname`, and 409 `hostname_conflict` when it is another of\nthe installation's hostnames or an application route overlaps it.",
         "operationId": "setMcpHostname",
         "requestBody": {
           "content": {

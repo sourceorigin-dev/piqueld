@@ -2919,7 +2919,7 @@ export interface paths {
          *     returns that link and triggers a graceful
          *     restart so the daemon comes back serving them. Returns 409
          *     `hostname_conflict` for an MCP hostname another of the installation's
-         *     hostnames uses.
+         *     hostnames uses, or an address an application route overlaps.
          */
         post: operations["setupSetAddress"];
         delete?: never;
@@ -3079,7 +3079,7 @@ export interface paths {
          * @description Saves the hostname and restarts piqueld when it changes. Fails with 409
          *     `integration_pinned` while the configuration file sets
          *     `ingress.mcp_hostname`, and 409 `hostname_conflict` when it is another of
-         *     the installation's hostnames.
+         *     the installation's hostnames or an application route overlaps it.
          */
         put: operations["setMcpHostname"];
         post?: never;

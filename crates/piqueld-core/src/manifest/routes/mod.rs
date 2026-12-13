@@ -228,10 +228,7 @@ impl RouteHostname {
     /// ```
     #[must_use]
     pub fn overlaps(&self, domain: &Hostname) -> bool {
-        self.is_within(domain)
-            || self
-                .wildcard()
-                .is_some_and(|parent| domain.parent().is_some_and(|other| other == parent))
+        self.is_within(domain) || self.matches(domain)
     }
 
     /// The Tailscale Service this hostname names when it is exactly

@@ -476,8 +476,8 @@ publish it`. A `public_url` host that isn't a public DNS name, such as
 `localhost`, isn't reserved. The webhook, MCP and dashboard hostnames must
 all differ; nothing checks them against `auth.public_url`.
 
-Startup takes configuration-file hostnames over routes, but a stored address
-never does. `Store::set_addresses`, which the Settings MCP hostname and
+Startup takes the installation's hostnames over routes, but an address change
+is never accepted over one. `Store::set_addresses`, which the Settings MCP hostname and
 first-run setup write through, checks each hostname it adds against every
 reservation in the same transaction
 (`Store::claim_installation_hostnames_on`): a route that

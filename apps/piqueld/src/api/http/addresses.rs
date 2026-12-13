@@ -29,7 +29,7 @@ pub(super) async fn status(
 /// Saves the hostname and restarts piqueld when it changes. Fails with 409
 /// `integration_pinned` while the configuration file sets
 /// `ingress.mcp_hostname`, and 409 `hostname_conflict` when it is another of
-/// the installation's hostnames.
+/// the installation's hostnames or an application route overlaps it.
 #[utoipa::path(put,path="/api/v1/system/addresses/mcp",operation_id="setMcpHostname",request_body=McpHostnameRequest,responses((status=200,body=Envelope<AddressesChange>),ApiErrors<400, 409, 415, 503>))]
 pub(super) async fn set_mcp(
     State(state): State<ApiState>,

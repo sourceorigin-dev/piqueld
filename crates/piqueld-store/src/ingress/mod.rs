@@ -224,7 +224,7 @@ impl Store {
     ) -> Result<(), StoreError> {
         let installation = Self::installation_hostnames(&mut *connection).await?;
         let routes = sqlx::query!(
-            r#"SELECT r.hostname, r.environment_id, e.name AS "environment!", a.name AS "application!" FROM hostname_reservations r JOIN environments e ON e.id=r.environment_id JOIN applications a ON a.id=e.application_id"#
+            r#"SELECT r.hostname, r.environment_id, e.name AS "environment!", a.name AS "application!" FROM hostname_reservations r JOIN environments e ON e.id=r.environment_id JOIN applications a ON a.id=e.application_id ORDER BY r.hostname"#
         )
         .fetch_all(&mut *connection)
         .await
