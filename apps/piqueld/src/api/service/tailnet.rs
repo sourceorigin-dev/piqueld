@@ -155,14 +155,14 @@ impl ApplicationService {
         self.tailnet_services.require_unpinned()?;
         let request = (request.trimmed())
             .ok_or_else(|| StoreError::from(TailnetServicesError::CredentialEmpty))?;
+        let secret = if let Some(secret) = &request.oauth_client_secret {
+            Credential::from(secret.as_str())
+        } else {
+            let existing = (self.store.tailnet_services_api_credentials().await?)
+                .ok_or_else(|| StoreError::from(TailnetServicesError::SecretRequired))?;
+            Credential::from(existing.oauth_client_secret.as_str())
+        };
         if let Some(ingress) = &self.ingress {
-            let secret = if let Some(secret) = &request.oauth_client_secret {
-                Credential::from(secret.as_str())
-            } else {
-                let existing = (self.store.tailnet_services_api_credentials().await?)
-                    .ok_or_else(|| StoreError::from(TailnetServicesError::SecretRequired))?;
-                Credential::from(existing.oauth_client_secret.as_str())
-            };
             let candidate = TailscaleApiConfig {
                 oauth_client_id: request.oauth_client_id.clone(),
                 oauth_client_secret: secret,
