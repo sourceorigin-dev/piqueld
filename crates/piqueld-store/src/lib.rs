@@ -1148,7 +1148,7 @@ impl Paging {
     /// ```
     fn cursor(cursor: Option<&str>) -> Result<Option<&str>, StoreError> {
         cursor
-            .map(|cursor| Cursor::parse(cursor).map(Cursor::key))
+            .map(|cursor| cursor.strip_prefix("v1:").ok_or(StoreError::InvalidInput))
             .transpose()
     }
 
@@ -1167,7 +1167,7 @@ impl Paging {
         key: impl FnOnce(&R) -> K,
     ) -> Option<String> {
         if self.truncate(rows) {
-            rows.last().map(|row| Cursor::after(key(row)))
+            rows.last().map(|row| format!("v1:{}", key(row)))
         } else {
             None
         }
@@ -1234,32 +1234,6 @@ impl<'a> CreationCursor<'a> {
 impl std::fmt::Display for CreationCursor<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}:{}", self.created_at_ms, self.id)
-    }
-}
-
-/// An opaque page cursor, `v1:<key>`, naming the last row already returned.
-#[derive(Clone, Copy)]
-struct Cursor<'a>(&'a str);
-
-impl<'a> Cursor<'a> {
-    /// What every cursor starts with.
-    const PREFIX: &'static str = "v1:";
-
-    /// The cursor `text` is, or [`StoreError::InvalidInput`].
-    fn parse(text: &'a str) -> Result<Self, StoreError> {
-        text.strip_prefix(Self::PREFIX)
-            .map(Self)
-            .ok_or(StoreError::InvalidInput)
-    }
-
-    /// The cursor after the row `key` names.
-    fn after(key: impl std::fmt::Display) -> String {
-        format!("{}{key}", Self::PREFIX)
-    }
-
-    /// The key of the last row returned.
-    fn key(self) -> &'a str {
-        self.0
     }
 }
 
@@ -1351,20 +1325,18 @@ impl EnvironmentRow {
             (None, None) => EnvironmentSource::Saved,
             (Some(_), Some(_)) => return Err(StoreError::Corrupt),
         };
-        let kind = match (application::Kind::parse(&self.kind), source.branch()) {
-            (Some(application::Kind::Environment), _) => EnvironmentKind::Environment,
-            (Some(application::Kind::Preview), Some(branch)) => {
-                EnvironmentKind::Preview(Box::new(Preview {
-                    branch: piqueld_core::GitBranch::parse(branch.branch())
-                        .map_err(StoreError::corrupt)?,
-                    slot: self
-                        .preview_slot
-                        .map(PreviewSlot::parse)
-                        .transpose()
-                        .map_err(StoreError::corrupt)?,
-                    slug: PreviewSlug::parse(self.name.as_str()).map_err(StoreError::corrupt)?,
-                }))
-            }
+        let kind = match (self.kind.as_str(), source.branch()) {
+            ("environment", _) => EnvironmentKind::Environment,
+            ("preview", Some(branch)) => EnvironmentKind::Preview(Box::new(Preview {
+                branch: piqueld_core::GitBranch::parse(branch.branch())
+                    .map_err(StoreError::corrupt)?,
+                slot: self
+                    .preview_slot
+                    .map(PreviewSlot::parse)
+                    .transpose()
+                    .map_err(StoreError::corrupt)?,
+                slug: PreviewSlug::parse(self.name.as_str()).map_err(StoreError::corrupt)?,
+            })),
             _ => return Err(StoreError::Corrupt),
         };
         Ok(EnvironmentView {

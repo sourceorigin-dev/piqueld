@@ -50,15 +50,6 @@ impl RankKind {
             Self::Referrer => "referrer",
         }
     }
-
-    /// The kind a stored value names.
-    fn parse(value: &str) -> Option<Self> {
-        match value {
-            "page" => Some(Self::Page),
-            "referrer" => Some(Self::Referrer),
-            _ => None,
-        }
-    }
 }
 
 /// Request totals as stored, and summed: [`TrafficCounts`] without the mean.
@@ -326,9 +317,10 @@ impl Store {
                 value: row.value,
                 page_views: row.page_views,
             };
-            match RankKind::parse(&row.kind).ok_or(StoreError::Corrupt)? {
-                RankKind::Page => pages.push(rank),
-                RankKind::Referrer => referrers.push(rank),
+            match row.kind.as_str() {
+                "page" => pages.push(rank),
+                "referrer" => referrers.push(rank),
+                _ => return Err(StoreError::Corrupt),
             }
         }
         Ok((pages, referrers))

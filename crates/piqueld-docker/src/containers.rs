@@ -105,26 +105,6 @@ pub type ContainerLogs = BoxStream<'static, Result<LogLines, DockerError>>;
 /// The IDs of containers starting, when Docker names them.
 pub type ContainerStarts = BoxStream<'static, Result<Option<String>, DockerError>>;
 
-/// The block I/O operations a container's stats count.
-#[derive(Clone, Copy)]
-enum BlockOp {
-    /// Bytes read.
-    Read,
-    /// Bytes written.
-    Write,
-}
-
-impl BlockOp {
-    /// The operation a stats entry names, in either case; others are `None`.
-    fn parse(value: &str) -> Option<Self> {
-        match value.to_ascii_lowercase().as_str() {
-            "read" => Some(Self::Read),
-            "write" => Some(Self::Write),
-            _ => None,
-        }
-    }
-}
-
 impl BollardDocker {
     /// Lists every container `instance` runs. Task containers carry Swarm's
     /// labels rather than piqueld's, so they take their service's labels.
@@ -350,10 +330,10 @@ impl BollardDocker {
             .map(|entries| {
                 entries.iter().fold((0, 0), |(read, write), entry| {
                     let value = entry.value.unwrap_or_default();
-                    match entry.op.as_deref().and_then(BlockOp::parse) {
-                        Some(BlockOp::Read) => (read + value, write),
-                        Some(BlockOp::Write) => (read, write + value),
-                        None => (read, write),
+                    match entry.op.as_deref().map(str::to_ascii_lowercase).as_deref() {
+                        Some("read") => (read + value, write),
+                        Some("write") => (read, write + value),
+                        _ => (read, write),
                     }
                 })
             });

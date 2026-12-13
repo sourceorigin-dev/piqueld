@@ -29,15 +29,6 @@ impl Kind {
             Self::Preview => "preview",
         }
     }
-
-    /// The kind a stored value names.
-    pub(crate) fn parse(value: &str) -> Option<Self> {
-        match value {
-            "environment" => Some(Self::Environment),
-            "preview" => Some(Self::Preview),
-            _ => None,
-        }
-    }
 }
 
 impl Store {

@@ -77,23 +77,19 @@ impl Template {
         while let Some(index) = rest.find('$') {
             text.push_str(&rest[..index]);
             rest = &rest[index..];
-            match Marker::from(rest) {
-                Marker::Escaped(after) => {
-                    text.push_str(OPEN);
-                    rest = after;
+            if let Some(after) = rest.strip_prefix(ESCAPED_OPEN) {
+                text.push_str(OPEN);
+                rest = after;
+            } else if let Some(after) = rest.strip_prefix(OPEN) {
+                let end = after.find(CLOSE).ok_or(TemplateError::Unterminated)?;
+                if !text.is_empty() {
+                    segments.push(Segment::Text(std::mem::take(&mut text)));
                 }
-                Marker::Open(after) => {
-                    let closed = Closed::try_from(after)?;
-                    if !text.is_empty() {
-                        segments.push(Segment::Text(std::mem::take(&mut text)));
-                    }
-                    segments.push(Segment::Reference(Reference::parse(closed.inside.trim())?));
-                    rest = closed.rest;
-                }
-                Marker::Plain => {
-                    text.push('$');
-                    rest = &rest[1..];
-                }
+                segments.push(Segment::Reference(Reference::parse(after[..end].trim())?));
+                rest = &after[end + CLOSE.len()..];
+            } else {
+                text.push('$');
+                rest = &rest[1..];
             }
         }
         text.push_str(rest);
@@ -1128,47 +1124,5 @@ impl<'a> Scope<'a> {
                 }
             }
         }
-    }
-}
-
-/// What a dollar sign starts in a template.
-enum Marker<'a> {
-    /// The escaped opening, a literal opening delimiter, with the text after it.
-    Escaped(&'a str),
-    /// The opening delimiter of a reference, with the text after it.
-    Open(&'a str),
-    /// A plain dollar sign.
-    Plain,
-}
-
-impl<'a> From<&'a str> for Marker<'a> {
-    fn from(rest: &'a str) -> Self {
-        if let Some(after) = rest.strip_prefix(ESCAPED_OPEN) {
-            Self::Escaped(after)
-        } else if let Some(after) = rest.strip_prefix(OPEN) {
-            Self::Open(after)
-        } else {
-            Self::Plain
-        }
-    }
-}
-
-/// A reference's text and what follows it, split at its closing delimiter.
-struct Closed<'a> {
-    /// Between the delimiters.
-    inside: &'a str,
-    /// After the closing delimiter.
-    rest: &'a str,
-}
-
-impl<'a> TryFrom<&'a str> for Closed<'a> {
-    type Error = TemplateError;
-
-    fn try_from(after_open: &'a str) -> Result<Self, TemplateError> {
-        let end = after_open.find(CLOSE).ok_or(TemplateError::Unterminated)?;
-        Ok(Self {
-            inside: &after_open[..end],
-            rest: &after_open[end + CLOSE.len()..],
-        })
     }
 }

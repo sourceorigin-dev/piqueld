@@ -5,7 +5,6 @@ use super::{
     ServiceSpecUpdateConfigFailureActionEnum, TaskSpec, TaskSpecContainerSpec,
     TaskSpecRestartPolicyConditionEnum, spec::ALL_CAPABILITIES,
 };
-use crate::wire::TaskRuntime;
 use piqueld_core::manifest::{ContainerUser, ServiceSecurity};
 
 /// The runtime policy emitted by the desired-service Docker specification builder.
@@ -60,7 +59,7 @@ impl ServiceRuntimePolicy {
     ) -> bool {
         task.runtime
             .as_deref()
-            .is_none_or(|runtime| TaskRuntime::from(runtime) == TaskRuntime::Container)
+            .is_none_or(|runtime| runtime.is_empty() || runtime == "container")
             && task.log_driver.is_none()
             && task.plugin_spec.is_none()
             && task.network_attachment_spec.is_none()

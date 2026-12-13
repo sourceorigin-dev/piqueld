@@ -10,16 +10,7 @@ use utoipa::ToSchema;
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(try_from = "String", into = "String")]
 #[schema(value_type = String, example = "tag:ci")]
-pub struct TailnetBinding(Binding);
-
-/// What a [`TailnetBinding`] names, each as written.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-enum Binding {
-    /// `tag:…`: every node with the tag.
-    Tag(String),
-    /// A login name: the nodes signed in as that user.
-    Login(String),
-}
+pub struct TailnetBinding(String);
 
 impl TailnetBinding {
     /// Parses a login name (containing `@`) or a `tag:` followed by letters,
@@ -28,35 +19,37 @@ impl TailnetBinding {
     /// # Errors
     /// Describes why `value` is neither.
     pub fn parse(value: &str) -> Result<Self, &'static str> {
-        let binding = match value.strip_prefix("tag:") {
-            Some(tag) => (!tag.is_empty()
-                && tag.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
-            .then(|| Binding::Tag(value.to_owned())),
-            None => (value.contains('@')
-                && value.len() <= 256
-                && !value.chars().any(|c| c.is_whitespace() || c.is_control()))
-            .then(|| Binding::Login(value.to_owned())),
+        let valid = match value.strip_prefix("tag:") {
+            Some(tag) => {
+                !tag.is_empty() && tag.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            }
+            None => {
+                value.contains('@')
+                    && value.len() <= 256
+                    && !value.chars().any(|c| c.is_whitespace() || c.is_control())
+            }
         };
-        binding
-            .map(Self)
-            .ok_or("a tailnet binding is a login name like alice@example.com or a tag like tag:ci")
+        if valid {
+            Ok(Self(value.to_owned()))
+        } else {
+            Err("a tailnet binding is a login name like alice@example.com or a tag like tag:ci")
+        }
     }
 
     /// Whether a connection from `peer` satisfies this binding.
     #[must_use]
     pub fn matches(&self, peer: &TailnetPeer) -> bool {
-        match &self.0 {
-            Binding::Tag(tag) => peer.tags.contains(tag),
-            Binding::Login(login) => peer.login.as_ref() == Some(login),
+        if self.0.starts_with("tag:") {
+            peer.tags.contains(&self.0)
+        } else {
+            peer.login.as_ref() == Some(&self.0)
         }
     }
 
     /// The binding as written.
     #[must_use]
     pub fn as_str(&self) -> &str {
-        match &self.0 {
-            Binding::Tag(binding) | Binding::Login(binding) => binding,
-        }
+        &self.0
     }
 }
 
@@ -69,15 +62,13 @@ impl TryFrom<String> for TailnetBinding {
 
 impl From<TailnetBinding> for String {
     fn from(binding: TailnetBinding) -> Self {
-        match binding.0 {
-            Binding::Tag(binding) | Binding::Login(binding) => binding,
-        }
+        binding.0
     }
 }
 
 impl std::fmt::Display for TailnetBinding {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
+        f.write_str(&self.0)
     }
 }
 

@@ -17,29 +17,6 @@ pub(crate) enum KeyBinding {
     Matches,
 }
 
-/// The `kind` of a row `probe_ciphertext_on` reads.
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum SecretRowKind {
-    /// A value of an environment's secret.
-    Environment,
-    /// A value of an application's secret.
-    Application,
-    /// A notification destination's URL.
-    Destination,
-}
-
-impl SecretRowKind {
-    /// The kind a `probe_ciphertext_on` row names.
-    fn parse(value: &str) -> Option<Self> {
-        match value {
-            "environment" => Some(Self::Environment),
-            "application" => Some(Self::Application),
-            "destination" => Some(Self::Destination),
-            _ => None,
-        }
-    }
-}
-
 /// What a master key makes of the stored secrets.
 enum Ciphertext {
     /// Nothing is stored.
@@ -265,18 +242,17 @@ impl Store {
                 ciphertext: row.ciphertext,
             };
             let decrypt = |owner| cipher.decrypt(owner, &row.name, row.generation, &envelope);
-            let decrypted = match SecretRowKind::parse(&row.kind).ok_or(StoreError::Corrupt)? {
-                SecretRowKind::Environment => {
+            let decrypted = match row.kind.as_str() {
+                "environment" => {
                     let id = EnvironmentId::parse(row.owner).map_err(StoreError::corrupt)?;
                     decrypt(SecretOwner::Environment(&id)).is_ok()
                 }
-                SecretRowKind::Destination => {
-                    decrypt(SecretOwner::NotificationDestination(&row.owner)).is_ok()
-                }
-                SecretRowKind::Application => {
+                "destination" => decrypt(SecretOwner::NotificationDestination(&row.owner)).is_ok(),
+                "application" => {
                     let id = ApplicationId::parse(row.owner).map_err(StoreError::corrupt)?;
                     decrypt(SecretOwner::Application(&id)).is_ok()
                 }
+                _ => return Err(StoreError::Corrupt),
             };
             if decrypted {
                 return Ok(Ciphertext::Decrypts);
