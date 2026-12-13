@@ -1378,7 +1378,9 @@ If the daemon's `secrets.key` is lost and no backup exists, recover by discardin
 every value it encrypted: the stored and generated values of ALL applications
 and environments, every notification destination and each stored DNS provider
 account. Recovery disconnects the GitHub App and the stored Tailscale Services
-OAuth client. Reconnect these integrations and restore the DNS provider
+OAuth client. It removes stored Cloudflare Tunnel credentials and keeps the
+selected public route mode. The `disconnected_tunnel` field reports whether
+credentials were removed. Reconnect these integrations and restore the DNS provider
 accounts before deploying again. File pins stay in effect.
 
 ```sh

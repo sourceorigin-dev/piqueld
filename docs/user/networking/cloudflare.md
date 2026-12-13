@@ -12,8 +12,8 @@ piqueld works with Cloudflare in two independent ways:
 
 - Your domain's DNS zone is hosted on Cloudflare. Its registrar can be
   another company.
-- The gateway is enabled; see
-  [Serving an application over HTTPS](routes.md#enable-the-gateway).
+- Creating or importing a tunnel enables the [gateway](routes.md#enable-the-gateway).
+  If the configuration file pins it off, enable it there first.
 
 ## Use Cloudflare as a DNS provider
 
@@ -161,7 +161,33 @@ Consider the trade-offs first:
   classical key agreement. It still falls back from QUIC, over
   UDP, to HTTP/2, over TCP.
 
-### Create the tunnel
+### Create the tunnel with piquelctl
+
+Use a stored [Cloudflare DNS provider](#use-cloudflare-as-a-dns-provider).
+Its token also needs **Account › Cloudflare Tunnel › Edit** on the account
+that owns your public routes' zones. A successful zone check alone cannot
+verify that permission. piqueld checks it when creating the tunnel.
+
+```console
+piquelctl tunnel accounts cloudflare
+piquelctl tunnel create cloudflare --name piqueld
+piquelctl tunnel status
+```
+
+With several accounts, add `--account-id <id>` to `create` using an ID from
+`accounts`. To connect an existing locally managed tunnel, use
+`piquelctl tunnel import --credentials-file <path>` with its JSON file.
+piqueld encrypts the saved credentials, enables the gateway and starts
+the connector. The gateway briefly interrupts existing routes as it changes
+mode. Turn on [Always Use HTTPS](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/always-use-https/)
+in Cloudflare.
+
+### Pin a tunnel in the configuration file
+
+An enabled `[ingress.tunnel]` with a credentials file overrides any stored
+tunnel and prevents changes from the API. Use this method for a declarative
+installation. Removing the override and restarting restores the stored
+selection.
 
 The tunnel is locally managed: piqueld configures it, and you never add
 hostnames to it in Cloudflare.
@@ -191,7 +217,7 @@ hostnames to it in Cloudflare.
 4. Turn on [Always Use HTTPS](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/always-use-https/)
    for the zone in Cloudflare.
 
-### Set it up
+#### Load the credentials file
 
 1. Point piqueld at the credentials file:
 
@@ -222,18 +248,20 @@ hostnames to it in Cloudflare.
    sudo systemctl restart piqueld
    ```
 
-3. Point each public hostname at the tunnel with a proxied CNAME record to
-   `<tunnel-id>.cfargotunnel.com`:
+### Point public hostnames at the tunnel
 
-   ```text
-   notes.example.com.   CNAME   6ff42ae2-765d-4adf-8112-31c55c1551ef.cfargotunnel.com.   ; proxied
-   ```
+Point each public hostname at the tunnel with a proxied CNAME record to
+`<tunnel-id>.cfargotunnel.com`:
 
-   If piqueld [manages your DNS records](dns-records.md), it creates them.
-   Otherwise, create them in Cloudflare, or, on the machine where you ran
-   `cloudflared tunnel login`, with
-   `cloudflared tunnel route dns piqueld notes.example.com`.
-   `piquelctl app route list` shows the record each route needs.
+```text
+notes.example.com.   CNAME   6ff42ae2-765d-4adf-8112-31c55c1551ef.cfargotunnel.com.   ; proxied
+```
+
+If piqueld [manages your DNS records](dns-records.md), it creates them.
+Otherwise, create them in Cloudflare, or, on the machine where you ran
+`cloudflared tunnel login`, with
+`cloudflared tunnel route dns piqueld notes.example.com`.
+`piquelctl app route list` shows the record each route needs.
 
 ### Check that the tunnel works
 
@@ -253,17 +281,28 @@ once piqueld reached it through the tunnel over trusted HTTPS.
 
 ### Leave the tunnel
 
+To pause the gateway, use `piquelctl settings set ingress.enabled false`.
+This stops both public and private routes and keeps the tunnel. To resume,
+use `piquelctl tunnel connect <id>` with the ID from `piquelctl tunnel status`.
+
 To serve public routes on ports 80 and 443 again:
 
-1. Set `ingress.tunnel.enabled = false`, and rebuild the system or restart the
-   daemon. piqueld replaces the gateway again, stops `cloudflared`, and
-   deletes its copy of the credentials.
+1. Run `piquelctl tunnel ports <id>`. For a file-pinned tunnel, disable the
+   file override and restart first. Check the restored selection before
+   opening ports.
 2. Make sure nothing in front of the server, such as a cloud provider's
    firewall, blocks TCP ports 80 and 443; see
    [Enable the gateway](routes.md#enable-the-gateway).
 3. Replace each proxied CNAME record to the tunnel with A and AAAA records to
    your server. If piqueld [manages your DNS records](dns-records.md) and you
    listed your `public_addresses`, it does that itself.
+
+Once stopped or switched to ports, `piquelctl tunnel forget <id>` removes
+the connector locally. To delete a tunnel piqueld created, use
+`piquelctl tunnel delete <id>` **instead**. This also deletes it at
+Cloudflare and needs the original DNS provider with Tunnel Edit. Cloudflare
+may take a moment to see the last connector disconnect. Imported tunnels
+can only be forgotten locally.
 
 ## Troubleshooting
 

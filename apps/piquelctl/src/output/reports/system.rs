@@ -8,7 +8,8 @@ use piqueld_client::{
     system::{
         Addresses, AddressesChange, BackendState, BuilderCheck, BuilderStatus, DnsProviderAccount,
         DnsProviders, HostConfiguration, IngressStatus, PublicIngressStatus, SettingSource,
-        SystemCheck, TailnetServicesIntegration, TailnetStatus, TailscaleProgram, UpdateStatus,
+        SystemCheck, TailnetServicesIntegration, TailnetStatus, TailscaleProgram, TunnelAccounts,
+        TunnelSource, TunnelState, UpdateStatus,
     },
 };
 use serde::Serialize;
@@ -406,6 +407,47 @@ report!(DnsStatus, self, out, {
         if let Some(error) = &certificate.error {
             out.label("Certificate problem", error)?;
         }
+    }
+    Ok(())
+});
+
+report!(TunnelAccounts, self, out, {
+    if self.accounts.is_empty() {
+        return out.line("No Cloudflare accounts visible to this provider.");
+    }
+    for account in &self.accounts {
+        out.label(&account.name, &account.id)?;
+    }
+    Ok(())
+});
+
+report!(TunnelState, self, out, {
+    let mode = if !self.gateway.enabled {
+        "off"
+    } else if self.tunnel.as_ref().is_some_and(|tunnel| tunnel.selected) {
+        "Cloudflare Tunnel"
+    } else {
+        "ports 80 and 443"
+    };
+    out.label("Public gateway", mode)?;
+    if let Some(tunnel) = &self.tunnel {
+        out.label("Tunnel ID", &tunnel.id)?;
+        if let Some(owner) = &tunnel.owner {
+            out.label("Tunnel name", &owner.name)?;
+            out.label("DNS provider", &owner.provider)?;
+            out.label("Cloudflare account", &owner.account_id)?;
+        }
+        if tunnel.owner.is_none() || tunnel.source == TunnelSource::Missing {
+            out.label(
+                "Credentials",
+                match tunnel.source {
+                    TunnelSource::Configured => "configuration file",
+                    TunnelSource::Stored => "imported",
+                    TunnelSource::Missing => "removed during key recovery",
+                },
+            )?;
+        }
+        out.label("Status", &tunnel.message)?;
     }
     Ok(())
 });

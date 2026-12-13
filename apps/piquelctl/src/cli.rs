@@ -468,6 +468,12 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: crate::dns::DnsCommand,
     },
+    /// Manage the public gateway's Cloudflare Tunnel. Changes need settings:manage.
+    Tunnel {
+        /// The tunnel operation to run.
+        #[command(subcommand)]
+        command: crate::tunnel::TunnelCommand,
+    },
     /// Show where piqueld serves the dashboard and the MCP endpoint, and set
     /// the public MCP hostname agents on the internet connect to.
     Addresses {
