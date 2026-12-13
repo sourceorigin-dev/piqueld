@@ -323,7 +323,7 @@ impl Ingress {
     /// direct public one without `[ingress] public_addresses`. Private ones
     /// only ever get the apps node's tailnet `addresses`.
     fn desired_records(&self, visibility: Visibility, addresses: &[IpAddr]) -> Desired {
-        let addresses = match (visibility, &self.tunnel) {
+        let addresses = match (visibility, self.tunnel()) {
             (Visibility::Private, _) if self.node().is_none() => {
                 return Desired::Pending("Private ingress is disabled, so the route is not served");
             }

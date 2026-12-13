@@ -831,6 +831,21 @@
       "rustType": "piqueld_core::api::Envelope<piqueld_core::api::SetupStatus>"
     },
     {
+      "schema": "TunnelChange",
+      "name": "TunnelChange",
+      "rustType": "piqueld_core::api::TunnelChange"
+    },
+    {
+      "schema": "Envelope_TunnelAccounts",
+      "name": "EnvelopeTunnelAccounts",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::TunnelAccounts>"
+    },
+    {
+      "schema": "Envelope_TunnelState",
+      "name": "EnvelopeTunnelState",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::TunnelState>"
+    },
+    {
       "schema": "SetupRouteChange",
       "name": "SetupRouteChange",
       "rustType": "piqueld_core::api::SetupRouteChange"

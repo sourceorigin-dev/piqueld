@@ -91,6 +91,17 @@ impl ApplicationService {
         key: &str,
         value: Option<serde_json::Value>,
     ) -> Result<piqueld_core::api::Setting, ApplicationError> {
+        let _applying = self.addresses_applying.lock().await;
+        self.apply_setting_locked(author, key, value).await
+    }
+
+    /// Applies a setting with the caller's routing and address lock held.
+    pub(super) async fn apply_setting_locked(
+        &self,
+        author: impl Into<piqueld_store::Author<'_>>,
+        key: &str,
+        value: Option<serde_json::Value>,
+    ) -> Result<piqueld_core::api::Setting, ApplicationError> {
         if [super::setup::GATEWAY, super::setup::PRIVATE].contains(&key)
             && value.as_ref().and_then(serde_json::Value::as_bool) != Some(true)
             && self

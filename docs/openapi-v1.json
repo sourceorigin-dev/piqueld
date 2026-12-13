@@ -641,6 +641,7 @@
           "dns_provider_credentials_required",
           "dns_provider_credential_empty",
           "dns_provider_check_failed",
+          "tunnel_change_failed",
           "dns_provider_change_failed",
           "tailnet_change_failed",
           "tailnet_services_credentials_required",
@@ -2187,6 +2188,24 @@
           "skip"
         ],
         "type": "string"
+      },
+      "CloudflareAccount": {
+        "description": "A Cloudflare account that owns one or more zones visible to a DNS token.",
+        "properties": {
+          "id": {
+            "description": "Cloudflare's account ID.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Account name as shown by Cloudflare.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
       },
       "Convergence": {
         "description": "Aggregate health state derived from observed tasks.",
@@ -7648,6 +7667,25 @@
           "data": {
             "description": "Route settings and apps node status during first-run setup.",
             "properties": {
+              "cloudflare": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/TunnelStatus"
+                      }
+                    ],
+                    "description": "The selected or saved Cloudflare connector."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              },
               "gateway": {
                 "$ref": "#/components/schemas/SetupRouteSwitch",
                 "description": "The public gateway."
@@ -8222,6 +8260,72 @@
               "routes",
               "pages",
               "referrers"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_TunnelAccounts": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "The accounts a Cloudflare DNS provider can see.",
+            "properties": {
+              "accounts": {
+                "description": "Each account owning a visible zone, once.",
+                "items": {
+                  "$ref": "#/components/schemas/CloudflareAccount"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "accounts"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_TunnelState": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "The connector and current public traffic mode.",
+            "properties": {
+              "gateway": {
+                "$ref": "#/components/schemas/SetupRouteSwitch",
+                "description": "Whether the gateway is enabled and whether the configuration file fixes that setting."
+              },
+              "tunnel": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/TunnelStatus"
+                      }
+                    ],
+                    "description": "The saved or configured connector, if any."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "gateway"
             ],
             "type": "object"
           }
@@ -15259,6 +15363,25 @@
       "SetupRoutes": {
         "description": "Route settings and apps node status during first-run setup.",
         "properties": {
+          "cloudflare": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/TunnelStatus"
+                  }
+                ],
+                "description": "The selected or saved Cloudflare connector."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
           "gateway": {
             "$ref": "#/components/schemas/SetupRouteSwitch",
             "description": "The public gateway."
@@ -16686,6 +16809,270 @@
           "routes",
           "pages",
           "referrers"
+        ],
+        "type": "object"
+      },
+      "TunnelAccounts": {
+        "description": "The accounts a Cloudflare DNS provider can see.",
+        "properties": {
+          "accounts": {
+            "description": "Each account owning a visible zone, once.",
+            "items": {
+              "$ref": "#/components/schemas/CloudflareAccount"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "accounts"
+        ],
+        "type": "object"
+      },
+      "TunnelChange": {
+        "description": "A change to the public transport. Changes to a saved tunnel name its ID.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "Create a new locally managed tunnel and enable it.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "create"
+                ],
+                "type": "string"
+              },
+              "owner": {
+                "$ref": "#/components/schemas/TunnelOwner",
+                "description": "DNS provider, Cloudflare account and tunnel name."
+              }
+            },
+            "required": [
+              "owner",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Connect a locally managed tunnel created elsewhere.",
+            "properties": {
+              "credentials": {
+                "description": "Contents of the credentials JSON file. Never returned.",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "import"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "credentials",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Use the saved tunnel for public routes.",
+            "properties": {
+              "id": {
+                "description": "The saved tunnel ID.",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "connect"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Publish host ports 80 and 443 and keep the tunnel for later.",
+            "properties": {
+              "id": {
+                "description": "The tunnel to stop using.",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "ports"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Remove local credentials, leaving Cloudflare unchanged.",
+            "properties": {
+              "id": {
+                "description": "The disconnected tunnel ID.",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "forget"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Delete a disconnected tunnel piqueld created, including at Cloudflare.",
+            "properties": {
+              "id": {
+                "description": "The tunnel ID confirmed for deletion.",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "delete"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "TunnelOwner": {
+        "additionalProperties": false,
+        "description": "Where piqueld created a Cloudflare Tunnel. An imported tunnel has no owner here.",
+        "properties": {
+          "account_id": {
+            "description": "Cloudflare account that owns the tunnel.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Tunnel name in Cloudflare.",
+            "type": "string"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/DnsProviderName",
+            "description": "Stored Cloudflare DNS provider used to manage the tunnel."
+          }
+        },
+        "required": [
+          "provider",
+          "account_id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "TunnelSource": {
+        "description": "Where the connector gets its credentials.",
+        "enum": [
+          "configured",
+          "stored",
+          "missing"
+        ],
+        "type": "string"
+      },
+      "TunnelState": {
+        "description": "The connector and current public traffic mode.",
+        "properties": {
+          "gateway": {
+            "$ref": "#/components/schemas/SetupRouteSwitch",
+            "description": "Whether the gateway is enabled and whether the configuration file fixes that setting."
+          },
+          "tunnel": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/TunnelStatus"
+                  }
+                ],
+                "description": "The saved or configured connector, if any."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "gateway"
+        ],
+        "type": "object"
+      },
+      "TunnelStatus": {
+        "description": "A connector, without its secret.",
+        "properties": {
+          "connected": {
+            "description": "The connector has reached Cloudflare.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "Tunnel ID as shown in Cloudflare.",
+            "type": "string"
+          },
+          "message": {
+            "description": "The latest connection diagnostic.",
+            "type": "string"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/TunnelOwner"
+                  }
+                ],
+                "description": "The account used to create it. Absent for imports and file credentials."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
+          "selected": {
+            "description": "Use the tunnel instead of host ports when the gateway runs.",
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/components/schemas/TunnelSource",
+            "description": "Source of the tunnel credentials."
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "selected",
+          "connected",
+          "message"
         ],
         "type": "object"
       },
@@ -37853,7 +38240,7 @@
             "description": "Structured, sanitized error"
           }
         },
-        "summary": "Changes the gateway or apps node before the first account exists.\nThe chosen public mode must match the host's tunnel configuration.",
+        "summary": "Changes the gateway or apps node before the first account exists.\nThe chosen public mode must match the selected connector or host ports.",
         "x-piqueld-access": "setup"
       }
     },
@@ -38113,6 +38500,204 @@
           }
         },
         "summary": "Connects or changes piqueld's tailnet node during onboarding: a dedicated\nnode, or a port on the host's shared node.",
+        "x-piqueld-access": "setup"
+      }
+    },
+    "/api/v1/setup/tunnel": {
+      "post": {
+        "operationId": "setupChangeTunnel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TunnelChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TunnelState"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Chooses the public connector before the first account exists.",
+        "x-piqueld-access": "setup"
+      }
+    },
+    "/api/v1/setup/tunnel/accounts/{provider}": {
+      "get": {
+        "operationId": "setupTunnelAccounts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TunnelAccounts"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Lists Cloudflare accounts visible during first-run setup.",
         "x-piqueld-access": "setup"
       }
     },
@@ -38743,7 +39328,7 @@
     },
     "/api/v1/system/secrets/recover-key": {
       "post": {
-        "description": "Discards every stored and generated secret value, deletes notification\ndestinations and stored DNS providers, and disconnects the GitHub App and\nstored Tailscale Services OAuth client. Running services are kept. Only a lost key is\nrecovered: while something is encrypted, one that is missing, not 32 bytes, or\ndecrypts none of it. Fails with 409 otherwise, and with 503\n`secret_storage_unavailable`, discarding nothing, when the key cannot be read.\nWhen nothing is encrypted and the key file is not 32 bytes, moves it aside.\nThe next value write generates a new key. Accounts need a passkey sign-in\nwithin the last 2 minutes; API tokens cannot recover the key.",
+        "description": "Discards stored and generated secrets, notification destinations, stored DNS\nproviders and Cloudflare Tunnel credentials. Disconnects the GitHub App and\nstored Tailscale Services OAuth client. Keeps running services and route mode.\nWhile encrypted values exist, the key must be missing, the wrong length or\nunable to decrypt any value (409 otherwise). An unreadable key returns 503\n`secret_storage_unavailable` without changes. With no values, recovery moves\naside a wrong-length key. The next write generates a key. Accounts require\na passkey sign-in within 2 minutes. API tokens cannot recover the key.",
         "operationId": "recoverSecretKey",
         "responses": {
           "200": {
@@ -39390,6 +39975,221 @@
           }
         },
         "summary": "Stores or updates Tailscale Services OAuth credentials, checks them with\nTailscale, and applies them at once without a restart.",
+        "x-piqueld-access": "settings:manage"
+      }
+    },
+    "/api/v1/system/tunnel": {
+      "get": {
+        "operationId": "tunnelState",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TunnelState"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Gets the public route mode and connector status without credentials.\nNeeds `system:read` or `settings:manage`.",
+        "x-piqueld-access": "authenticated"
+      },
+      "post": {
+        "operationId": "changeTunnel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TunnelChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TunnelState"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Creates, imports, selects or removes the public connector.\nRemoving a connector requires a stopped gateway or an explicit switch to ports.",
+        "x-piqueld-access": "settings:manage"
+      }
+    },
+    "/api/v1/system/tunnel/accounts/{provider}": {
+      "get": {
+        "operationId": "tunnelAccounts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TunnelAccounts"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Lists Cloudflare accounts owning zones visible to this DNS provider.",
         "x-piqueld-access": "settings:manage"
       }
     },

@@ -22,6 +22,7 @@ mod sync;
 mod system;
 mod tailnet;
 mod telemetry;
+mod tunnel;
 mod updates;
 mod views;
 mod volumes;
@@ -105,6 +106,15 @@ pub enum ApplicationError {
     /// change it.
     #[error("{0} are set in the configuration file, so the API can't change them")]
     IntegrationPinned(&'static str),
+    /// The tunnel change conflicts with the current public route mode.
+    #[error("{0}")]
+    TunnelConflict(&'static str),
+    /// A Cloudflare Tunnel request, input check or secret generation failed.
+    #[error(transparent)]
+    Tunnel(#[from] piqueld_config::dns::provider::CloudflareTunnelError),
+    /// The task changing public routing stopped unexpectedly.
+    #[error("the tunnel change stopped before it finished")]
+    TunnelChange(#[source] tokio::task::JoinError),
     /// The DNS provider refused the credentials, or couldn't be reached to
     /// check them.
     #[error("the DNS provider's credentials could not be checked")]
@@ -536,7 +546,14 @@ impl ApplicationService {
         &self,
         author: impl Into<Author<'_>>,
     ) -> Result<piqueld_core::api::SecretKeyRecovery, ApplicationError> {
+        let _applying = self.addresses_applying.lock().await;
         let recovery = self.store.recover_secret_key(author).await?;
+        if recovery.disconnected_tunnel
+            && self.pinned_tunnel().is_none()
+            && let Some(ingress) = &self.ingress
+        {
+            Self::restore_tunnel(ingress, &self.store).await?;
+        }
         self.apply_dns_providers(None).await;
         self.apply_tailnet_services().await;
         Ok(recovery)

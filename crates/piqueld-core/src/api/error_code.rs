@@ -267,6 +267,9 @@ string_enum! {
         /// 422: the DNS provider refused the credentials, or couldn't be
         /// reached to check them.
         DnsProviderCheckFailed => "dns_provider_check_failed",
+        /// 422 for invalid tunnel input, secret generation failure or a Cloudflare
+        /// API error. 500 if the tunnel change stopped unexpectedly.
+        TunnelChangeFailed => "tunnel_change_failed",
         /// 500: a DNS provider change stopped in the daemon before it
         /// finished.
         DnsProviderChangeFailed => "dns_provider_change_failed",

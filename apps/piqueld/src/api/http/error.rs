@@ -774,7 +774,9 @@ impl From<ApplicationError> for ApiError {
             error @ (E::SetupAddressNotReady(_) | E::DashboardZone(_)) => {
                 conflict(ApiErrorCode::SetupAddressNotReady, error.to_string())
             }
-            E::DashboardInUse(why) => conflict(ApiErrorCode::SettingUnavailable, why.into()),
+            E::DashboardInUse(why) | E::TunnelConflict(why) => {
+                conflict(ApiErrorCode::SettingUnavailable, why.into())
+            }
             error @ E::IntegrationPinned(_) => {
                 conflict(ApiErrorCode::IntegrationPinned, error.to_string())
             }
@@ -789,21 +791,21 @@ impl From<ApplicationError> for ApiError {
                 "an update or rollback is running; wait for it to finish".into(),
             ),
             E::TailscaleMissing(error) => error.into(),
-            E::DnsProviderCheck(error) => Self::new(
+            E::Tunnel(error) => Self::new(
                 StatusCode::UNPROCESSABLE_ENTITY,
-                ApiErrorCode::DnsProviderCheckFailed,
-                format!(
-                    "the DNS provider could not list the account's zones: {}",
-                    piqueld_core::ErrorChain::chain(&error)
-                ),
+                ApiErrorCode::TunnelChangeFailed,
+                error.to_string(),
             ),
-            E::TailnetServicesCheck(error) => Self::new(
-                StatusCode::UNPROCESSABLE_ENTITY,
+            error @ E::TunnelChange(_) => Self::internal_kind(&error, InternalKind::Tunnel),
+            E::DnsProviderCheck(error) => Self::provider_check(
+                ApiErrorCode::DnsProviderCheckFailed,
+                "the DNS provider could not list the account's zones",
+                &error,
+            ),
+            E::TailnetServicesCheck(error) => Self::provider_check(
                 ApiErrorCode::TailnetServicesCheckFailed,
-                format!(
-                    "Tailscale refused the OAuth credentials: {}",
-                    piqueld_core::ErrorChain::chain(&error)
-                ),
+                "Tailscale refused the OAuth credentials",
+                &error,
             ),
             E::ManifestSerialization(error) => Self::internal_kind(&error, InternalKind::Manifest),
             error @ E::DnsProviderChange(_) => Self::internal_kind(&error, InternalKind::Dns),
@@ -822,6 +824,8 @@ enum InternalKind {
     Manifest,
     /// Detached DNS provider change stopped before finishing.
     Dns,
+    /// Detached tunnel change stopped before finishing.
+    Tunnel,
     /// Detached tailnet change stopped before finishing.
     Tailnet,
     /// Detached MCP hostname change stopped before finishing.
@@ -833,6 +837,19 @@ enum InternalKind {
 }
 
 impl ApiError {
+    /// Reports why a provider refused the supplied credentials.
+    fn provider_check(
+        code: ApiErrorCode,
+        message: &str,
+        error: &(impl std::error::Error + 'static),
+    ) -> Self {
+        Self::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            code,
+            format!("{message}: {}", piqueld_core::ErrorChain::chain(error)),
+        )
+    }
+
     /// Logs `error` and builds the sanitized 500 response for `kind`.
     fn internal_kind(error: &(impl std::error::Error + 'static), kind: InternalKind) -> Self {
         let (log, code, message) = match kind {
@@ -845,6 +862,11 @@ impl ApiError {
                 "DNS provider change failed",
                 ApiErrorCode::DnsProviderChangeFailed,
                 "the DNS provider change stopped before it finished; see the daemon's log",
+            ),
+            InternalKind::Tunnel => (
+                "tunnel change failed",
+                ApiErrorCode::TunnelChangeFailed,
+                "The tunnel change stopped before it finished. Check the daemon log.",
             ),
             InternalKind::Tailnet => (
                 "tailnet change failed",

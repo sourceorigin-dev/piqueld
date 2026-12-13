@@ -462,7 +462,7 @@ impl Ingress {
         host["Sysctls"] = json!({"net.ipv4.ip_unprivileged_port_start":"0"});
         host["Tmpfs"] = json!({"/tmp": TMPFS});
         spec["NetworkingConfig"] = json!({"EndpointsConfig":{&self.name:{"GwPriority":1}}});
-        if self.tunnel.is_none() {
+        if self.tunnel().is_none() {
             spec["ExposedPorts"] = json!({"80/tcp":{},"443/tcp":{}});
             spec["HostConfig"]["PortBindings"] = json!({"80/tcp":[{"HostIp":"","HostPort":"80"}],"443/tcp":[{"HostIp":"","HostPort":"443"}]});
         }
@@ -662,7 +662,7 @@ impl Ingress {
             let Some(container) = self.container().await?.filter(Self::running) else {
                 return Err(IngressError::ReplaceNotRunning { id: id.clone() });
             };
-            if Self::publishes_ports(&container) != self.tunnel.is_none() {
+            if Self::publishes_ports(&container) != self.tunnel().is_none() {
                 return Err(IngressError::SwitchBlocked { id: id.clone() });
             }
             tracing::warn!(environment_id=%id,
@@ -807,7 +807,7 @@ impl Ingress {
         Ok(self
             .container()
             .await?
-            .is_some_and(|container| Self::publishes_ports(&container) == self.tunnel.is_some()))
+            .is_some_and(|container| Self::publishes_ports(&container) == self.tunnel().is_some()))
     }
 
     /// Whether an inspected gateway publishes host ports, as in direct mode.

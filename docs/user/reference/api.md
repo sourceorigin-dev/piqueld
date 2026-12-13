@@ -122,6 +122,11 @@ when the complete normalized manifest is needed.
 | GET | `/api/v1/system/tailnet-services` | The [Tailscale Services](../networking/private-routes.md#use-a-tailscale-service-instead-of-a-domain) OAuth integration (`system:read` or `settings:manage`): `configured`, `source` (`default`, `changed` or `configured`), `stored`, `oauth_client_id`, optional `tag`, live `status` and pending apps-node `login_url` (`settings:manage` only) |
 | PUT | `/api/v1/system/tailnet-services` | Store or update Tailscale Services OAuth credentials `{"oauth_client_id": "…", "oauth_client_secret": "…", "tag": "tag:piqueld"}`, verified against Tailscale and applied at once (`settings:manage`). Omitting `oauth_client_secret` keeps the stored secret on updates. 400 `tailnet_services_credentials_required` or `tailnet_services_credential_empty`, 409 `integration_pinned` while `[ingress.private.services]` is set, 422 `tailnet_services_check_failed` when Tailscale refuses them |
 | DELETE | `/api/v1/system/tailnet-services` | Remove the stored Tailscale Services OAuth credentials at once; existing Services stay in Tailscale (`settings:manage`). Works while `[ingress.private.services]` pins credentials. 404 when none are stored |
+| GET | `/api/v1/system/tunnel` | Gateway switch and [Cloudflare Tunnel](../networking/cloudflare.md#serve-public-routes-through-a-cloudflare-tunnel) selection, connection state and owner, without credentials (`system:read` or `settings:manage`) |
+| GET | `/api/v1/system/tunnel/accounts/{provider}` | Cloudflare accounts owning zones visible to this stored DNS provider (`settings:manage`). Creating a tunnel also needs Cloudflare Tunnel Edit on the chosen account. |
+| POST | `/api/v1/system/tunnel` | Change the public transport (`settings:manage`). Send `{"kind":"create","owner":{"provider":"cloudflare","account_id":"…","name":"piqueld"}}` or `{"kind":"import","credentials":"…"}` with the credentials JSON as a string. Both enable the gateway. Use `connect` or `ports` with the saved `id` to change transport. Once stopped or switched to ports, `forget` with that ID removes the local connector, and `delete` also deletes a tunnel piqueld created at Cloudflare. File credentials pin the choice. |
+| GET | `/api/v1/setup/tunnel/accounts/{provider}` | List the same accounts during first-run setup with the setup session. |
+| POST | `/api/v1/setup/tunnel` | Make the same changes during first-run setup. `GET /api/v1/setup` includes the connector status under `routes.cloudflare`. |
 | GET | `/api/v1/system/addresses` | Where piqueld serves itself (`system:read` or `settings:manage`): `public_url`, the dashboard's origin, and `mcp_hostname`, the [public MCP hostname](../networking/mcp.md) when set, each with its `source`: `default`, `changed` once stored here or during onboarding, or `configured` while the configuration file sets it |
 | PUT | `/api/v1/system/addresses/mcp` | Store `{"hostname": "mcp.example.com"}` as the public MCP hostname and restart piqueld to apply it (`settings:manage`). Returns the `addresses` once applied and whether piqueld is `restart`ing. 409 `integration_pinned` while `ingress.mcp_hostname` is set, 409 `hostname_conflict` when it is the website's, the webhooks' or the dashboard's hostname |
 | DELETE | `/api/v1/system/addresses/mcp` | Remove the stored public MCP hostname and restart piqueld to apply it (`settings:manage`); `restart` is `false` when none was set. 409 `integration_pinned` while `ingress.mcp_hostname` is set |
@@ -1135,13 +1140,15 @@ preserved. Every [notification destination](../operations/notifications.md) is d
 too, and so is every DNS provider account piqueld stores, but not those in the
 configuration file; create them again. The [GitHub App](../applications/github.md) is
 disconnected. Recovery also removes the stored Tailscale Services OAuth client.
-Reconnect both as needed. Supplying replacement stored values creates new versions, and an
+Reconnect both as needed. Recovery removes stored Cloudflare Tunnel credentials
+and preserves the selected public route mode. A tunnel with `source: missing`
+accepts `import` or `create` while the gateway remains enabled. Supplying replacement stored values creates new versions, and an
 explicit new deployment is required to adopt them; that deployment also generates
 new values for discarded generated secrets it mounts. Deployments that need
 discarded stored values fail with `secret_unavailable` and the logical names. The response contains
 `affected_environments`, `affected_applications`, `affected_secrets`,
-`discarded_versions`, `deleted_destinations`, `deleted_dns_providers`, `disconnected_github_app`
-and `disconnected_tailnet_services`. No key or
+`discarded_versions`, `deleted_destinations`, `deleted_dns_providers`, `disconnected_github_app`,
+`disconnected_tailnet_services` and `disconnected_tunnel`. No key or
 secret value is returned. Repeating the request after a lost response returns
 `secret_key_usable`, because no stored value then needs the old key; it never
 creates a key.

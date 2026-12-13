@@ -23,7 +23,6 @@ pub use gateway::UnmetRequirement;
 use piqueld_config::dns::Dns;
 use piqueld_config::{
     AcmeConfig, DnsConfig, PrivateIngressConfig, TailnetServicesConfig, TunnelConfig,
-    TunnelCredentials,
 };
 use piqueld_core::{
     EnvironmentId, InstanceId,
@@ -167,9 +166,10 @@ pub struct Ingress {
     /// Private hostname the gateway forwards to the daemon's dashboard
     /// socket, `ingress.private.dashboard_hostname`.
     dashboard: Option<Hostname>,
-    /// The Cloudflare Tunnel serving public routes instead of ports 80/443,
-    /// while `[ingress.tunnel]` is enabled.
-    tunnel: Option<TunnelCredentials>,
+    /// The tunnel selected for public routes, if any.
+    tunnel: parking_lot::RwLock<Option<Arc<tunnel::Selected>>>,
+    /// Wakes the gateway after a public route mode change.
+    tunnel_changed: tokio::sync::Notify,
     /// `[ingress] public_addresses`, which direct public routes' managed
     /// A/AAAA records point at.
     public_addresses: Vec<IpAddr>,
@@ -260,7 +260,8 @@ impl Ingress {
             certificates,
             tailnet_services: parking_lot::RwLock::new(None),
             dashboard: private.dashboard_hostname.clone(),
-            tunnel: None,
+            tunnel: parking_lot::RwLock::default(),
+            tunnel_changed: tokio::sync::Notify::new(),
             public_addresses: Vec::new(),
             records: parking_lot::RwLock::default(),
             withdrawing: parking_lot::Mutex::default(),
@@ -522,8 +523,12 @@ impl Ingress {
     /// Serves public routes through a Cloudflare Tunnel, instead of ports
     /// 80/443, when `[ingress.tunnel]` enables it.
     #[must_use]
-    pub fn with_tunnel(mut self, config: &TunnelConfig) -> Self {
-        self.tunnel.clone_from(&config.credentials);
+    pub fn with_tunnel(self, config: &TunnelConfig) -> Self {
+        *self.tunnel.write() = config
+            .credentials
+            .clone()
+            .map(tunnel::Selected::configured)
+            .map(Arc::new);
         self
     }
 
@@ -637,7 +642,9 @@ impl Ingress {
             .flatten()
             .filter(|route| match route.visibility {
                 Visibility::Private => self.node().is_some(),
-                Visibility::Public => self.tunnel.is_none() && route.hostname.wildcard().is_some(),
+                Visibility::Public => {
+                    self.tunnel().is_none() && route.hostname.wildcard().is_some()
+                }
             })
             .map(|route| route.hostname.clone())
             .chain(self.dashboard_hostname().cloned().map(RouteHostname::from))
@@ -677,6 +684,7 @@ impl Ingress {
                 ticked = ticks.tick(cancellation) => if !ticked {
                     return;
                 },
+                () = self.tunnel_changed.notified() => {},
                 Ok(()) = settings.changed() => {
                     let changed = settings.borrow_and_update().effective().ingress.clone();
                     if changed == current {
@@ -1045,7 +1053,7 @@ impl Ingress {
                         Some(_) => DnsRecordState::Tailscale,
                         None => dns.state,
                     },
-                    dns: match (service, route.visibility, &self.tunnel) {
+                    dns: match (service, route.visibility, self.tunnel()) {
                         (Some(service), ..) => DnsRecords::TailnetService {
                             service: service.to_string(),
                         },
@@ -1173,7 +1181,7 @@ impl Ingress {
         match result {
             Ok(()) if let Some(service) = &service => (RouteState::Ready, format!("The apps node holds the certificate of {service} and the private listener serves trusted HTTPS; the tailnet hop and backend health are reported separately")),
             Ok(()) if is_private => (RouteState::Ready, "DNS points at the apps node and the private listener serves trusted HTTPS; the tailnet hop and backend health are reported separately".into()),
-            Ok(()) if self.tunnel.is_some() => (RouteState::Ready, "DNS and trusted HTTPS through the Cloudflare Tunnel verified from this daemon; backend health is reported separately".into()),
+            Ok(()) if self.tunnel().is_some() => (RouteState::Ready, "DNS and trusted HTTPS through the Cloudflare Tunnel verified from this daemon; backend health is reported separately".into()),
             Ok(()) => (RouteState::Ready, "DNS and trusted HTTPS verified from this daemon; backend health is reported separately".into()),
             Err(error) => {
                 log_error!(
@@ -1183,7 +1191,7 @@ impl Ingress {
                     visibility=%route.visibility,
                     "HTTPS is not ready",
                 );
-                let message = match &self.tunnel {
+                let message = match self.tunnel() {
                     _ if let Some(service) = &service => format!("Private HTTPS is not verified yet. Check that {service} is approved for the apps node in the Tailscale admin console, and certificate diagnostics in daemon logs"),
                     _ if is_private => "Private HTTPS is not verified yet. Check that DNS A/AAAA records point at the apps node's tailnet addresses, and DNS-01 certificate diagnostics in daemon logs".into(),
                     Some(tunnel) => format!("Public HTTPS is not verified yet. Check the proxied CNAME record to {}, the tunnel's connection state, and daemon logs", tunnel.hostname()),

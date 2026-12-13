@@ -53,7 +53,7 @@ impl Ingress {
         if !self.enabled() {
             return check(CheckStatus::Skip, "ingress is disabled");
         }
-        if self.tunnel.is_some() {
+        if self.tunnel().is_some() {
             return check(
                 CheckStatus::Skip,
                 "public routes arrive through the Cloudflare Tunnel, which needs no host ports",

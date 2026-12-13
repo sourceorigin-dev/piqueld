@@ -186,6 +186,12 @@ pub fn build_logs(id: i64) -> String {
     format!("/api/v1/builds/{id}/logs")
 }
 
+/// `POST /api/v1/system/tunnel`
+#[must_use]
+pub fn change_tunnel() -> String {
+    String::from("/api/v1/system/tunnel")
+}
+
 /// `POST /api/v1/system/builder/check`
 #[must_use]
 pub fn check_builder() -> String {
@@ -1242,6 +1248,12 @@ pub fn set_service_source(id: &str, service: &str) -> String {
     )
 }
 
+/// `POST /api/v1/setup/tunnel`
+#[must_use]
+pub fn setup_change_tunnel() -> String {
+    String::from("/api/v1/setup/tunnel")
+}
+
 /// `PUT /api/v1/setup/tailnet`
 #[must_use]
 pub fn setup_connect_tailnet() -> String {
@@ -1294,6 +1306,15 @@ pub fn setup_start_session() -> String {
 #[must_use]
 pub fn setup_status() -> String {
     String::from("/api/v1/setup")
+}
+
+/// `GET /api/v1/setup/tunnel/accounts/{provider}`
+#[must_use]
+pub fn setup_tunnel_accounts(provider: &str) -> String {
+    format!(
+        "/api/v1/setup/tunnel/accounts/{provider}",
+        provider = encode_path(provider)
+    )
 }
 
 /// `POST /api/v1/environments/{id}/start`
@@ -1387,6 +1408,21 @@ pub fn test_notification_destination(name: &str) -> String {
         "/api/v1/notifications/destinations/{name}/test",
         name = encode_path(name)
     )
+}
+
+/// `GET /api/v1/system/tunnel/accounts/{provider}`
+#[must_use]
+pub fn tunnel_accounts(provider: &str) -> String {
+    format!(
+        "/api/v1/system/tunnel/accounts/{provider}",
+        provider = encode_path(provider)
+    )
+}
+
+/// `GET /api/v1/system/tunnel`
+#[must_use]
+pub fn tunnel_state() -> String {
+    String::from("/api/v1/system/tunnel")
 }
 
 /// `GET /api/v1/system/updates`

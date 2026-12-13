@@ -28,7 +28,8 @@ use piqueld_config::directories::PrivateFile;
 use piqueld_core::Phase;
 use piqueld_core::api::PublicIngressStatus;
 use serde_json::{Value, json};
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
+use uuid::Uuid;
 
 /// Port of the gateway's tunnel listener, never published on the host.
 pub(super) const TUNNEL_PORT: u16 = 8080;
@@ -41,7 +42,71 @@ const CREDENTIALS_LABEL: &str = "io.piqueld.ingress-tunnel-credentials";
 /// Where the container reads its files.
 const MOUNT: &str = "/etc/cloudflared";
 
+/// The selected tunnel stays selected even if its key was lost.
+pub(super) struct Selected {
+    /// Cloudflare tunnel ID.
+    id: Uuid,
+    /// Absent after lost-key recovery.
+    pub(super) credentials: Option<TunnelCredentials>,
+}
+
+impl Selected {
+    /// A connector from the configuration file.
+    pub(super) fn configured(credentials: TunnelCredentials) -> Self {
+        Self {
+            id: credentials.id,
+            credentials: Some(credentials),
+        }
+    }
+
+    /// The proxied DNS record target.
+    pub(super) fn hostname(&self) -> String {
+        TunnelCredentials::target(self.id)
+    }
+
+    /// Connection state until the gateway observes this selection.
+    fn pending(&self) -> PublicIngressStatus {
+        let message = if self.credentials.is_some() {
+            Ingress::TUNNEL_STARTING
+        } else {
+            "The connector credentials are unavailable. Restore the key or complete key recovery and replace the tunnel in Settings."
+        };
+        PublicIngressStatus::Tunnel {
+            id: self.id.to_string(),
+            connected: false,
+            message: message.into(),
+        }
+    }
+}
+
 impl Ingress {
+    /// Initial diagnostic for a connector awaiting its first gateway pass.
+    pub(crate) const TUNNEL_STARTING: &'static str = "Waiting for the connector to start.";
+
+    /// A snapshot of the current selection.
+    pub(super) fn tunnel(&self) -> Option<Arc<Selected>> {
+        self.tunnel.read().clone()
+    }
+
+    /// Applies a stored choice between gateway passes and wakes the gateway.
+    pub(crate) async fn select_tunnel(&self, selected: Option<(Uuid, Option<TunnelCredentials>)>) {
+        let _guard = self.update.lock().await;
+        self.gateway_converged
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+        let selected = selected.map(|(id, credentials)| Selected { id, credentials });
+        let mut health = self.health.write().await;
+        health.public = selected
+            .as_ref()
+            .map_or(PublicIngressStatus::Direct, Selected::pending);
+        *self.tunnel.write() = selected.map(Arc::new);
+        self.tunnel_changed.notify_one();
+    }
+
+    /// Bounded client used for Cloudflare API calls.
+    pub(crate) fn cloudflare_http(&self) -> &reqwest::Client {
+        self.certificates.dns.http()
+    }
+
     /// The `cloudflared` container's name.
     pub(super) fn tunnel_name(&self) -> String {
         format!("{}-cloudflared", self.name)
@@ -106,7 +171,11 @@ impl Ingress {
     /// Runs after the gateway, whose edge network it joins.
     pub(super) async fn ensure_tunnel(&self) -> Result<()> {
         let name = self.tunnel_name();
-        let Some(credentials) = &self.tunnel else {
+        let selected = self.tunnel();
+        let Some(credentials) = selected
+            .as_ref()
+            .and_then(|tunnel| tunnel.credentials.as_ref())
+        else {
             let removed = self.remove_stale_container(&name).await;
             return removed.and(self.remove_tunnel_credentials().await);
         };
@@ -145,9 +214,12 @@ impl Ingress {
     /// connection state. When disabled, reports a stop only once the
     /// gateway pass confirms container removal.
     pub(super) async fn public_status(&self, stopped: bool) -> PublicIngressStatus {
-        let Some(credentials) = &self.tunnel else {
+        let Some(selected) = self.tunnel() else {
             return PublicIngressStatus::Direct;
         };
+        if selected.credentials.is_none() {
+            return selected.pending();
+        }
         let (connected, message) = if self.enabled() {
             match self.tunnel_health().await {
                 Ok(health) if health == "healthy" => (
@@ -182,7 +254,7 @@ impl Ingress {
             )
         };
         PublicIngressStatus::Tunnel {
-            id: credentials.id.to_string(),
+            id: selected.id.to_string(),
             connected,
             message: message.into(),
         }

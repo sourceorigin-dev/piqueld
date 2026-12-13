@@ -98,12 +98,12 @@ impl Ingress {
     /// Wildcards leave alone the exact hostnames of every route, stopped
     /// environments' included, which `table` omits.
     pub(super) async fn configuration(&self, table: &RoutingTable) -> Result<Value> {
-        let edge = if self.node().is_some() || self.tunnel.is_some() {
+        let edge = if self.node().is_some() || self.tunnel().is_some() {
             Some(self.edge_subnets().await?)
         } else {
             None
         };
-        let tunnel = self.tunnel.as_ref().and(edge.clone());
+        let tunnel = self.tunnel().and(edge.clone());
         let proxies = self.node().and(edge);
         #[cfg(test)]
         let proxies = proxies.map(|mut proxies| {
