@@ -309,7 +309,7 @@ impl Card {
                 busy={self.outcome.busy}
                 on_close={Callback::new(move |()| self.close())}
             >
-                {self.form.view()}
+                {move || self.opened.get().then(|| self.form.view())}
                 {move || self.outcome.message.get().map(|(tone, message)| tone.notice(message))}
                 <div class="form-actions">
                     <button
@@ -365,7 +365,7 @@ draft_form! {
 impl DnsProviderForm {
     /// The link to the provider's page creating credentials, following the
     /// provider, region and records choice.
-    fn link(self) -> impl IntoView {
+    fn link(self, tunnel: RwSignal<bool>) -> impl IntoView {
         let label = move || match self.kind.get() {
             DnsProviderKind::Cloudflare => "Create a token at Cloudflare",
             DnsProviderKind::Ovh => "Create keys at OVH",
@@ -377,7 +377,7 @@ impl DnsProviderForm {
                 manage_records: self.manage_records.get(),
                 ..self.draft()
             }
-            .credentials_link()
+            .credentials_link(tunnel.get())
         };
         view! {
             <a href={href} target="_blank" rel="noopener noreferrer">
@@ -403,12 +403,16 @@ impl DnsProviderForm {
                 </label>
             }
         };
+        let tunnel = RwSignal::new(false);
         let credentials = move || {
             match self.kind.get() {
             DnsProviderKind::Cloudflare => view! {
+                {checkbox("Include Cloudflare Tunnel Edit in the token link", tunnel)}
                 <p class="hint">
-                    {self.link()}
-                    ", with Zone Read and DNS Edit on the zones piqueld should use, then paste it here."
+                    {self.link(tunnel)}
+                    " with Zone Read and DNS Edit"
+                    {move || if tunnel.get() { ", plus Cloudflare Tunnel Edit for the account that owns your zones" } else { "" }}
+                    ". Paste it here."
                 </p>
                 {secret("API token", self.api_token)}
             }
@@ -432,7 +436,7 @@ impl DnsProviderForm {
                     </select>
                 </label>
                 <p class="hint">
-                    {self.link()}
+                    {self.link(tunnel)}
                     ": its form asks for the rights piqueld needs and gives all three keys."
                 </p>
                 {secret("Application key", self.application_key)}

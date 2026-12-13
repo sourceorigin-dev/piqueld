@@ -44,9 +44,11 @@ needs the `settings:manage` [permission](../accounts/permissions.md#grants).
 2. Enter a **Name**, such as `cloudflare`.
 3. To let piqueld manage your routes' DNS records, check **Create, update and
    delete routes' DNS records in its zones**.
-4. Keep **Cloudflare** as the **Provider**, and select **Create a token at
-   Cloudflare**. Cloudflare's token form opens with Zone Read and DNS Edit
-   filled in. Create the token, then paste it into **API token**.
+4. Keep **Cloudflare** as the **Provider**. If you want piqueld to create
+   a tunnel, check **Include Cloudflare Tunnel Edit in the token link**.
+   Select **Create a token at Cloudflare**. Check the permissions and limit
+   them to the intended zones and account. Create the token, then paste it
+   into **API token**.
 5. Select **Save provider**. piqueld lists the token's zones first, and
    refuses a token Cloudflare rejects, saying why.
 
@@ -160,6 +162,32 @@ Consider the trade-offs first:
   computer can't decrypt traffic recorded today. It doesn't fall back to a
   classical key agreement. It still falls back from QUIC, over
   UDP, to HTTP/2, over TCP.
+
+### Create the tunnel
+
+1. Save a [Cloudflare DNS provider](#use-cloudflare-as-a-dns-provider)
+   with **Account › Cloudflare Tunnel › Edit** on the account that owns
+   your public routes' zones. Enable route records to automate the DNS step.
+2. In onboarding, open **Routes** and select **Cloudflare Tunnel**. After
+   setup, open **Settings → Integrations → Cloudflare Tunnel** and select
+   **Connect tunnel**.
+3. Choose the provider. piqueld lists the accounts that own its zones.
+   If several appear, choose the one to use. Check **Tunnel name**, then
+   select **Create and connect tunnel**. The gateway applies the change
+   without restarting piqueld. You can follow the connection on this page.
+
+![The Routes step showing the Cloudflare provider, account and tunnel name before creation](../../images/getting-started/onboarding-tunnel.png)
+
+Already have a locally managed tunnel? Select **Import an existing tunnel**,
+paste the credentials JSON and select **Import and connect**. This works
+even when the DNS providers are pinned in the configuration file.
+
+To pause the gateway, select **Turn off gateway**. To keep public routes
+running on the host instead, choose **Switch to ports 80 and 443** in
+Settings. Both keep the saved tunnel. **Forget tunnel** removes it from
+piqueld. **Delete in Cloudflare** also deletes the remote tunnel and is
+available only for tunnels piqueld created. Stop using the tunnel before
+either action.
 
 ### Create the tunnel with piquelctl
 
@@ -303,6 +331,14 @@ the connector locally. To delete a tunnel piqueld created, use
 Cloudflare and needs the original DNS provider with Tunnel Edit. Cloudflare
 may take a moment to see the last connector disconnect. Imported tunnels
 can only be forgotten locally.
+
+### Replace credentials after key recovery
+
+If secret key recovery removed your connector, select **Replace tunnel** in
+Settings. Import the original credentials or create a tunnel with an unused
+name. The CLI accepts `tunnel import` and `tunnel create` in this state too.
+The gateway can keep serving private routes throughout. The old tunnel stays
+in Cloudflare. If the ID changes, update any manual CNAME records.
 
 ## Troubleshooting
 

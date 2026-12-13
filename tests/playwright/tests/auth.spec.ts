@@ -46,7 +46,9 @@ test('onboarding starts a scoped setup session, survives reload, walks every ste
   await expect(page.getByRole('heading', { name: 'Routes', exact: true })).toBeVisible();
   await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
   await page.getByRole('radio', { name: /Cloudflare Tunnel/ }).check();
-  await expect(page.getByText(/credentials_file/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add a DNS provider' })).toBeVisible();
+  await page.getByRole('button', { name: 'Import an existing tunnel' }).click();
+  await expect(page.getByLabel('Tunnel credentials JSON')).toHaveAttribute('type', 'password');
   await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
   await expect(page.getByLabel('MCP hostname (optional)')).toBeDisabled();
   await expect(page.getByRole('radio', { name: /Custom domain/ })).toBeDisabled();
@@ -74,6 +76,39 @@ test('onboarding starts a scoped setup session, survives reload, walks every ste
   await expect(page).toHaveURL(/\/dashboard\/$/);
   await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
   expect((await page.request.get(`${daemon.origin}/api/v1/setup`)).status()).toBe(401);
+});
+
+test('onboarding hides the previous tunnel account while another provider loads or fails', async ({ page, daemon }) => {
+  await page.route(/\/setup(\/session)?$/, async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.data.dns_providers.accounts = ['alpha', 'beta'].map(name => ({
+      name, kind: 'cloudflare', manage_records: true, created_at_ms: 0, updated_at_ms: 0,
+    }));
+    await route.fulfill({ response, json });
+  });
+  await page.route('**/setup/tunnel/accounts/alpha', route => route.fulfill({
+    json: { data: { accounts: [{ id: 'a'.repeat(32), name: 'Alpha' }] } },
+  }));
+  let failLookup!: () => void;
+  const lookup = new Promise<void>(resolve => { failLookup = resolve; });
+  await page.route('**/setup/tunnel/accounts/beta', async route => {
+    await lookup;
+    await route.fulfill({ status: 422, json: {
+      code: 'tunnel_change_failed', message: 'Beta lookup failed', request_id: 'beta',
+    } });
+  });
+
+  await page.goto(daemon.setup);
+  await page.getByRole('button', { name: /Routes/ }).click();
+  await page.getByRole('radio', { name: /Cloudflare Tunnel/ }).check();
+  const create = page.getByRole('button', { name: 'Create and connect tunnel' });
+  await expect(create).toBeEnabled();
+  await page.getByRole('combobox', { name: 'Cloudflare DNS provider' }).selectOption('beta');
+  await expect(create).toHaveCount(0);
+  failLookup();
+  await expect(page.getByText('Beta lookup failed')).toBeVisible();
+  await expect(create).toHaveCount(0);
 });
 
 test('onboarding switches to the tailnet address, probes cross-origin health, and lands on account creation', async ({ page, daemon, passkeys }) => {

@@ -65,10 +65,10 @@ leak.
    - **Routes (optional):** select **Skip for now** to leave the gateway off
      on a fresh installation. To publish HTTP and HTTPS on the host, select
      **Ports 80 and 443**, then **Open ports 80 and 443**. To keep those
-     ports closed, [configure a Cloudflare Tunnel](../networking/cloudflare.md#serve-public-routes-through-a-cloudflare-tunnel),
-     restart piqueld and reopen your setup link. Return to **Routes** and
-     select **Cloudflare Tunnel**, then **Enable Cloudflare Tunnel**.
-     A Cloudflare DNS account alone does not configure a tunnel.
+     ports closed, select [Cloudflare Tunnel](../networking/cloudflare.md#create-the-tunnel).
+     Choose a Cloudflare DNS provider and account, then **Create and connect
+     tunnel**. The token needs **Cloudflare Tunnel Edit** on that account.
+     Use **Add a DNS provider** to go back if you skipped the DNS step.
 
      ![Routes with neither public option selected and private routes waiting for the gateway](../../images/getting-started/onboarding-routes.png)
 

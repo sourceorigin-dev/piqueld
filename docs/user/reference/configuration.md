@@ -661,6 +661,10 @@ to resume Service management. Existing Services and file pins remain.
 Recovery discards stored Cloudflare Tunnel credentials but keeps the selected
 public route mode. A disconnected tunnel never switches to ports 80 and 443
 on its own. Recovery leaves the tunnel in your Cloudflare account.
+To reconnect, open **Settings → Integrations → Cloudflare Tunnel** and
+select **Replace tunnel**. Import a backup of the credentials or create
+a new tunnel. You can also use `piquelctl tunnel import` or `piquelctl tunnel create`.
+The gateway can stay on throughout, including when it serves the dashboard.
 Docker secrets and running services are left in
 place. An unusable key file is renamed to `secrets.key.retired-<ms>` rather than
 deleted, since it may match another database backup.
@@ -738,7 +742,10 @@ enabled = true
 credentials_file = "cloudflared-tunnel.json"   # from `cloudflared tunnel create piqueld`
 ```
 
-It is read once at startup. Each public hostname then needs a proxied CNAME to
+The file is read once at startup. It pins the tunnel and overrides any
+selection saved in onboarding or **Settings → Integrations**. Remove the
+override and restart to restore that selection. Each public hostname needs a
+proxied CNAME to
 `<tunnel-id>.cfargotunnel.com`, and Cloudflare sees public traffic in plaintext.
 See [Cloudflare Tunnel](../networking/cloudflare.md#serve-public-routes-through-a-cloudflare-tunnel).
 

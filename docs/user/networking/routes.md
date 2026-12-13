@@ -35,6 +35,11 @@ The gateway also counts each route's requests, so you can
 Review existing public routes first. Turning on the gateway serves all
 deployed public routes, even ones deployed while it was off.
 
+To use a [Cloudflare Tunnel](cloudflare.md#create-the-tunnel), connect it
+from **Routes** in onboarding or **Settings → Integrations**. That starts
+the gateway with both host ports closed. To listen on the host instead,
+follow these steps.
+
 1. Check that the host has Docker Engine 28 or later.
 2. Make sure nothing in front of the server, such as a cloud provider's
    firewall, blocks TCP ports 80 and 443. The gateway publishes them through
