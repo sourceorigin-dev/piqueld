@@ -18,13 +18,16 @@ accounts, which the card marks as unused rather than listing the file's
 providers. It can also connect, rename and disconnect piqueld's
 [tailnet node](../reference/configuration.md#tailnet-node) and connect a
 [Tailscale Services](../networking/private-routes.md#use-a-tailscale-service-instead-of-a-domain)
-OAuth client without a restart. The
+OAuth client without a restart. It also sets the
+[public MCP hostname](../networking/mcp.md#set-it-up), which restarts piqueld. The
 configuration file can also pin a daemon setting; see
 [pin a setting in the configuration file](#pin-a-setting-in-the-configuration-file).
 
 ## Before you start
 
-- Reading settings needs the `system:read` permission.
+- Reading the daemon settings and host configuration needs `system:read`.
+  With only `settings:manage`, **Settings** opens directly to **Integrations**.
+  You can manage the connections and addresses there.
 - Changing them needs `settings:manage`. It can shorten how long the audit
   trail is kept, so granting it needs a recent passkey sign-in, like
   `accounts:manage`; see [permissions](../accounts/permissions.md).

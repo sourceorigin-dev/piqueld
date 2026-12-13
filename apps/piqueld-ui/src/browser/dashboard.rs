@@ -71,6 +71,7 @@ pub(super) fn Sidebar() -> impl IntoView {
         opened.set(false);
     });
     let system = can(Permission::Global(GlobalPermission::SystemRead));
+    let settings = can(Permission::Global(GlobalPermission::SettingsManage));
     let display_name = move || who.get().map(|who| who.name().to_owned());
     let initial = move || {
         who.get()
@@ -117,10 +118,10 @@ pub(super) fn Sidebar() -> impl IntoView {
                     </div>
                     <div class="nav-group">
                         <span class="nav-group-label">"System"</span>
-                        <Show when={move || {
-                            system.get()
-                        }}>
+                        <Show when={move || system.get()}>
                             {nav_link("/dashboard/system", Icon::Daemon, "Daemon status", false)}
+                        </Show>
+                        <Show when={move || system.get() || settings.get()}>
                             {nav_link(
                                 "/dashboard/settings",
                                 Icon::Settings,
