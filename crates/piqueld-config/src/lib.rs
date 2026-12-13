@@ -307,6 +307,10 @@ impl DaemonConfig {
         )
     }
 
+    /// Default website origin when `auth.public_url`, `dashboard_hostname`, and
+    /// `[tailscale]` are all unset.
+    pub const DEFAULT_PUBLIC_URL: &str = piqueld_core::DEFAULT_PUBLIC_URL;
+
     /// Effective website origin. The dashboard hostname fills an unset value
     /// at load, and otherwise a tailnet node does when it joins, before
     /// authentication starts.
@@ -315,7 +319,7 @@ impl DaemonConfig {
         self.auth
             .public_url
             .as_deref()
-            .unwrap_or("http://localhost:7845")
+            .unwrap_or(Self::DEFAULT_PUBLIC_URL)
     }
 
     /// Checks that `ingress.mcp_hostname`, when set, differs from

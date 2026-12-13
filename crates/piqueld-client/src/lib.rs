@@ -49,6 +49,8 @@ pub mod operations;
 pub mod paths;
 /// Preview lifecycle and branch state contracts.
 pub mod previews;
+/// First-run onboarding session and address selection contracts.
+pub mod setup;
 /// Deploying on push: environment opt-out and GitHub webhooks.
 pub mod sync;
 /// Control-plane status contracts.

@@ -39,6 +39,8 @@ impl ApplicationService {
         if let Some(config) = &self.configuration {
             connection.check_name(&config.apps_hostname)?;
         }
+        let _applying = self.setup_address_applying.lock().await;
+        self.check_tailnet_change(Some(&connection)).await?;
         self.store.put_tailnet_node(author, &connection).await?;
         self.apply_tailnet_node().await;
         Ok(self.tailnet_status())
@@ -58,9 +60,32 @@ impl ApplicationService {
         author: impl Into<Author<'_>>,
     ) -> Result<TailnetStatus, ApplicationError> {
         let _ = self.connectable_tailnet()?;
+        let _applying = self.setup_address_applying.lock().await;
+        self.check_tailnet_change(None).await?;
         self.store.delete_tailnet_node(author).await?;
         self.apply_tailnet_node().await;
         Ok(self.tailnet_status())
+    }
+
+    /// Rejects removing or replacing the node serving the dashboard. Retrying
+    /// its existing connection is safe even while the node is offline.
+    async fn check_tailnet_change(
+        &self,
+        next: Option<&TailnetNodeRequest>,
+    ) -> Result<(), ApplicationError> {
+        if self.restart_requested() {
+            return Err(ApplicationError::SetupRestarting);
+        }
+        let stored = self.address_sources.public_url == SettingSource::Changed
+            && self.store.addresses().await?.public_url.is_some();
+        if (stored || self.tailnet_status().url.as_deref() == Some(self.public_url.as_str()))
+            && (next.is_none() || self.store.tailnet_node().await?.as_ref() != next)
+        {
+            return Err(ApplicationError::DashboardInUse(
+                "Move the dashboard to another address before changing or disconnecting its Tailscale node.",
+            ));
+        }
+        Ok(())
     }
 
     /// Hands the stored node, if any, to the running supervisor, unless the

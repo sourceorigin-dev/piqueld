@@ -48,6 +48,7 @@ mod openapi;
 mod operations;
 mod previews;
 mod secrets;
+mod setup;
 mod system;
 mod tailnet;
 mod traffic;
@@ -156,14 +157,16 @@ impl ApiState {
         };
         let router = finish_router(
             router,
-            self,
+            self.clone(),
             &openapi,
             auth,
             Some(browser::BrowserPolicy::new(allowed_hosts)),
         );
         match ui_assets {
             UiAssets::Disabled => router,
-            UiAssets::Embedded(_) => router.layer(middleware::from_fn(ui::security_headers)),
+            UiAssets::Embedded(_) => {
+                router.layer(middleware::from_fn_with_state(self, ui::security_headers))
+            }
         }
     }
 }
@@ -351,11 +354,13 @@ fn finish_router(
 /// Axum, the generated `OpenAPI` document, and the access table receive the
 /// same method, path, and requirement together.
 pub(crate) fn documented_router() -> OpenApiRouter<ApiState> {
-    OpenApiRouter::with_openapi(openapi::base_document())
-        .merge(editing::router())
-        .merge(volumes::router())
-        .merge(auth::router())
-        .merge(oauth::api_router())
+    setup::mount(
+        OpenApiRouter::with_openapi(openapi::base_document())
+            .merge(editing::router())
+            .merge(volumes::router())
+            .merge(auth::router())
+            .merge(oauth::api_router()),
+    )
         .routes(authenticated!(system::status))
         .routes(authenticated!(system::readiness))
         .routes(granted!(Global(SystemRead) => system::configuration))
@@ -677,6 +682,15 @@ impl AllowRoutes {
             .collect();
         Arc::new(Self(routes))
     }
+}
+
+/// Completes a stored change even when its client disconnects. Maps a
+/// failed task through `stopped` and returns the change's result.
+async fn detached<T: Send + 'static>(
+    change: impl Future<Output = Result<T, crate::api::ApplicationError>> + Send + 'static,
+    stopped: fn(tokio::task::JoinError) -> crate::api::ApplicationError,
+) -> Result<T, crate::api::ApplicationError> {
+    tokio::spawn(change).await.map_err(stopped)?
 }
 
 /// Wraps `data` in the `{"data": ...}` envelope with 200 OK.

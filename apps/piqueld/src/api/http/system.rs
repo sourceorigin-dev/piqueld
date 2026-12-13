@@ -236,10 +236,24 @@ struct HealthResponse {
     status: &'static str,
 }
 
-/// Liveness probe. Always succeeds once the listener is serving and
-/// deliberately touches no dependencies; see `readiness` for those.
-pub(super) async fn health() -> impl IntoResponse {
-    (StatusCode::OK, axum::Json(HealthResponse { status: "ok" }))
+/// Liveness probe. Always succeeds once the listener is serving; while
+/// first-run setup is still open, allows cross-origin reads so onboarding can
+/// probe the newly chosen origin after restarting. See `readiness` for
+/// dependency checks.
+pub(super) async fn health(State(state): State<ApiState>) -> Response {
+    let mut response =
+        (StatusCode::OK, axum::Json(HealthResponse { status: "ok" })).into_response();
+    if state
+        .auth_initialized()
+        .await
+        .is_ok_and(|initialized| !initialized)
+    {
+        response.headers_mut().insert(
+            http::header::ACCESS_CONTROL_ALLOW_ORIGIN,
+            http::header::HeaderValue::from_static("*"),
+        );
+    }
+    response
 }
 
 /// Gets the daemon's settings.

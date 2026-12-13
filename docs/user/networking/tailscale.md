@@ -157,6 +157,11 @@ the shared node at startup, pin both `socket` and `https_port` and enable
 
 ## Change or disconnect a node
 
+If the dashboard uses this node's address, move it first. During onboarding,
+choose another address in **Address**. After setup, set `auth.public_url`
+to a working replacement and restart piqueld. You will need to
+[enroll a passkey for the new address](routes.md#move-the-dashboard-off-the-gateway).
+
 Use another connection first. Changing modes or ports stops the previous
 forward before the replacement is ready. A failed replacement can leave
 that address unavailable.
