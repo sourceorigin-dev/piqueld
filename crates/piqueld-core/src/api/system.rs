@@ -411,17 +411,25 @@ pub struct ReadinessStatus {
 /// installation with a bounded timeout.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct SystemChecks {
-    /// One verdict per check, in a stable order.
+    /// One verdict per check of the host, in a stable order.
     pub checks: Vec<SystemCheck>,
+    /// One verdict per optional feature, such as ingress, in a stable order.
+    /// They are listed apart from [`Self::checks`], whose check IDs clients
+    /// released before them can name; absent from older daemons.
+    #[serde(default)]
+    pub features: Vec<SystemCheck>,
 }
 
 impl SystemChecks {
+    /// Every check, the host's then the features'.
+    pub fn all(&self) -> impl Iterator<Item = &SystemCheck> {
+        self.checks.iter().chain(&self.features)
+    }
+
     /// Whether any check failed, which makes `piquelctl doctor` exit nonzero.
     #[must_use]
     pub fn failed(&self) -> bool {
-        self.checks
-            .iter()
-            .any(|check| check.status == CheckStatus::Fail)
+        self.all().any(|check| check.status == CheckStatus::Fail)
     }
 }
 
@@ -536,7 +544,9 @@ pub enum CheckAction {
     Other,
 }
 
-/// Identifies a check. New features add their own variant.
+/// Identifies a check. A new check adds its own variant, and goes in
+/// [`SystemChecks::features`], since older clients can't read a variant they
+/// lack.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SystemCheckId {
@@ -546,6 +556,14 @@ pub enum SystemCheckId {
     Docker,
     /// Ports 80 and 443 are free, or held by the managed gateway.
     IngressPorts,
+    /// The managed gateway serves routes while ingress is on.
+    Ingress,
+    /// DNS providers answered their latest zone discovery with zones.
+    Dns,
+    /// The build machine and its registry answered their latest check.
+    Builder,
+    /// The `[telemetry]` collector accepts the daemon's exports.
+    Telemetry,
     /// `secrets.key` is private and matches the stored verifier.
     SecretKey,
     /// The runtime directory and API socket have the expected permissions.
@@ -567,6 +585,10 @@ impl SystemCheckId {
             Self::PublicUrl => "Public URL",
             Self::Docker => "Docker Engine",
             Self::IngressPorts => "Ports 80/443",
+            Self::Ingress => "Ingress",
+            Self::Dns => "DNS providers",
+            Self::Builder => "Build machine",
+            Self::Telemetry => "Telemetry export",
             Self::SecretKey => "Secret key",
             Self::RuntimeDirectory => "API socket",
             Self::Tailnet => "Tailnet node",

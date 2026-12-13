@@ -4,15 +4,18 @@ use crate::ingress::Ingress;
 use piqueld_store::Store;
 use std::{path::Path, sync::Arc};
 
-/// A service with an ingress, over an empty store in `directory` and a
-/// Docker socket nobody serves.
-async fn service(directory: &Path) -> (ApplicationService, Arc<Ingress>) {
+/// A service with an ingress, turned on when `enabled`, over an empty store
+/// in `directory` and a Docker socket nobody serves.
+pub(in crate::api::service) async fn service(
+    directory: &Path,
+    enabled: bool,
+) -> (ApplicationService, Arc<Ingress>) {
     let store =
         Arc::new((Store::open_unsynced(directory.join("db")).await).expect("the store opens"));
     let socket = directory.join("docker.sock");
     drop(tokio::net::UnixListener::bind(&socket).expect("the socket binds"));
     let ingress = Arc::new(
-        Ingress::new(true, &socket, directory, Arc::clone(&store)).expect("the value is valid"),
+        Ingress::new(enabled, &socket, directory, Arc::clone(&store)).expect("the value is valid"),
     );
     let docker =
         Arc::new(piqueld_docker::BollardDocker::connect(&socket).expect("the client builds"));
@@ -34,7 +37,7 @@ async fn stored_accounts_reach_the_ingress_unless_pinned() {
     let name = DnsProviderName::parse("main").expect("the name parses");
     for pinned in [false, true] {
         let directory = tempfile::tempdir().expect("the temp dir is created");
-        let (mut service, ingress) = service(directory.path()).await;
+        let (mut service, ingress) = service(directory.path(), true).await;
         service.dns = service.dns.pinned_by(pinned.then_some(()));
         let request = DnsProviderRequest {
             credentials: Some(DnsCredentials::Cloudflare {

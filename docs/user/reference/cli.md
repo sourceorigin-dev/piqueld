@@ -765,6 +765,10 @@ installation (`GET /api/v1/system/checks`, which needs `system:read`):
 | Tailnet node | The daemon's node is logged in, holds a valid certificate, and serves `auth.public_url` |
 | Docker Engine | Docker answers; with ingress enabled, it is Engine 28+ with API 1.48+ |
 | Ports 80/443 | With direct ingress, they are held by the running managed Caddy gateway, or nothing on the host listens on them |
+| Ingress | The managed gateway serves routes, in tunnel mode the tunnel is connected, and the private listener is as Settings has it. `unconfigured` while `ingress.enabled` is unset, `disabled` once it is set off, `pending` while a change to a listener or the tunnel applies, `degraded` when the gateway, the tunnel (including one still connecting) or the private listener fails, including a gateway that did not stop |
+| DNS providers | Every DNS provider answered its latest zone discovery with its zones; `pending` while saved providers wait for Docker Swarm or one has no zone yet, `degraded` when none is loaded and the saved ones can't be read, `unconfigured` without a provider. A failed certificate shows on its route instead |
+| Build machine | Its `BuildKit` daemon and build registry answered the latest check; `pending` before the first, and when unreachable, `blocked` while `build.unavailable` is `fail` or `degraded` while it is `local`; `unconfigured` without `[build]` |
+| Telemetry export | The `[telemetry]` collector accepted the last export; `pending` until it does, and while a later export has failed for less than a minute; `degraded` after a minute of failures; `unconfigured` without an endpoint. Environments that receive telemetry aren't checked |
 | Secret key | `secrets.key` is a private file matching the stored verifier, or not needed yet |
 | API socket | The runtime directory passes startup's checks, and the socket is `0660` with the daemon's group |
 | Backups | Always `unconfigured`, so skipped: piqueld only backs up its data directory, on the same disk, before an upgrade. The message names the latest such backup |
@@ -789,7 +793,12 @@ setting, `{"kind": "command", "command": "piquelctl …"}` for a command, or
 `{"kind": "restart"}`; it is absent when the fix lies outside piqueld, such as
 in Docker. An older daemon sends neither `state` nor `action`, and `doctor`
 then prints the status. `doctor` exits 6 when any check fails; warnings keep
-exit 0. Checks never change the installation. `doctor` makes a single request bounded by
+exit 0. Checks never change the installation.
+
+The API lists the host's checks under `checks` and the optional features'
+checks (Ingress, DNS providers, Build machine and Telemetry export) under
+`features`, which older `piquelctl` releases ignore; `doctor` prints and
+returns them as one `checks` list. `doctor` makes a single request bounded by
 `--timeout`; when it fails, the connection is still reported, with `checks`
 null in JSON, before the error.
 

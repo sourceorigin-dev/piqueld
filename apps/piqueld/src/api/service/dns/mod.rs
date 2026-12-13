@@ -8,7 +8,7 @@ use piqueld_core::api::{
 };
 
 #[cfg(test)]
-mod tests;
+pub(in crate::api::service) mod tests;
 
 impl ApplicationService {
     /// The stored accounts, without credentials, and whether the

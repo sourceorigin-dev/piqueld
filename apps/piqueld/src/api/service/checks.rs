@@ -7,8 +7,10 @@ use super::{ApplicationError, ApplicationService};
 use crate::{backup::Backups, ingress::Ingress};
 use piqueld_core::ErrorChain as _;
 use piqueld_core::api::{
-    CheckAction, CheckState, SettingSource, SystemCheck, SystemCheckId, SystemChecks, TailnetStatus,
+    CheckAction, CheckState, PublicIngressStatus, SettingSource, SystemCheck, SystemCheckId,
+    SystemChecks, TailnetStatus,
 };
+use piqueld_core::build_machine::WhenUnavailable;
 use piqueld_core::tailnet::BackendState;
 use std::{os::unix::fs::MetadataExt, path::PathBuf, time::Duration};
 
@@ -254,13 +256,15 @@ impl ApplicationService {
     pub async fn system_checks(&self) -> Result<SystemChecks, ApplicationError> {
         let settings = &self.configuration()?.checks;
         let ingress = self.ingress.as_deref();
-        let (public_url, docker, ports, secret_key, runtime) = tokio::join!(
+        let (public_url, docker, ports, gateway, dns, secret_key, runtime) = tokio::join!(
             settings.public_url_check(),
             Self::ingress_check(SystemCheckId::Docker, ingress.map(Ingress::docker_check)),
             Self::ingress_check(
                 SystemCheckId::IngressPorts,
                 ingress.map(Ingress::ports_check)
             ),
+            self.gateway_check(),
+            self.dns_check(),
             self.store.secret_key_check(),
             settings.runtime_check(),
         );
@@ -274,6 +278,7 @@ impl ApplicationService {
                 runtime,
                 settings.backups_check(),
             ],
+            features: vec![gateway, dns, self.builder_check(), self.telemetry_check()],
         })
     }
 
@@ -327,6 +332,257 @@ impl ApplicationService {
         }
     }
 
+    /// Reports whether the managed gateway serves routes: unconfigured
+    /// while `ingress.enabled` is unset, disabled once it is set off, each
+    /// only while the gateway stopped or has not run yet, pending while a
+    /// listener or tunnel switch applies, degraded while the gateway, its
+    /// tunnel or the private listener fails.
+    async fn gateway_check(&self) -> SystemCheck {
+        let check = |state, message: &str| SystemCheck::new(SystemCheckId::Ingress, state, message);
+        let details =
+            "The ingress status on the Daemon status page and the daemon logs have details.";
+        let ingress = self.ingress_status().await;
+        let saved = self.store.settings().ingress;
+        if let Some(gateway) = &self.ingress {
+            if saved.enabled != ingress.enabled
+                || (saved.enabled && saved.private_enabled != ingress.private.enabled)
+            {
+                return check(
+                    CheckState::Pending,
+                    "the gateway is applying a change to its listeners",
+                );
+            }
+            if !ingress.enabled && !ingress.healthy && gateway.reconciled() {
+                return check(CheckState::Degraded, &ingress.message).next_step(details);
+            }
+        }
+        if !ingress.enabled {
+            let source = self
+                .store
+                .setting_views()
+                .into_iter()
+                .find(|setting| setting.key == super::setup::GATEWAY)
+                .map_or_default(|setting| setting.source);
+            return if source == SettingSource::Default {
+                check(
+                    CheckState::Unconfigured,
+                    "ingress is off, as it is by default, so piqueld serves no route",
+                )
+            } else {
+                check(
+                    CheckState::Disabled,
+                    "ingress is turned off, so piqueld serves no route",
+                )
+            };
+        }
+        if !ingress.healthy {
+            return check(CheckState::Degraded, &ingress.message).next_step(details);
+        }
+        if self
+            .ingress
+            .as_ref()
+            .is_some_and(|gateway| !gateway.is_converged())
+        {
+            return check(
+                CheckState::Pending,
+                "the gateway is applying a change to how routes arrive",
+            );
+        }
+        if let PublicIngressStatus::Tunnel {
+            connected: false,
+            message,
+            ..
+        } = &ingress.public
+        {
+            return check(CheckState::Degraded, message).next_step(details);
+        }
+        if !ingress.private.healthy {
+            return check(
+                CheckState::Degraded,
+                &format!("private routes: {}", ingress.private.message),
+            )
+            .next_step(details);
+        }
+        check(CheckState::Ready, "the managed gateway serves routes")
+    }
+
+    /// Reports the DNS providers' latest zone discovery: unconfigured
+    /// without a provider, pending while saved ones wait for Swarm or one has
+    /// no zone yet, degraded while one fails.
+    async fn dns_check(&self) -> SystemCheck {
+        let check = |state, message: String| SystemCheck::new(SystemCheckId::Dns, state, message);
+        let providers = match &self.ingress {
+            Some(ingress) => ingress.dns_status().await.providers,
+            None => Vec::new(),
+        };
+        if providers.is_empty() {
+            let saved = if self.dns.is_pinned() {
+                Ok(Vec::new())
+            } else {
+                self.store.dns_provider_credentials().await
+            };
+            return match saved {
+                Ok(saved) if saved.is_empty() => check(
+                    CheckState::Unconfigured,
+                    "no DNS provider is set up, so routes' DNS records and certificates come from elsewhere".to_owned(),
+                ),
+                Ok(saved) => check(
+                    CheckState::Pending,
+                    format!(
+                        "{} saved DNS provider(s) aren't loaded yet; piqueld loads them once Docker Swarm is ready",
+                        saved.len()
+                    ),
+                )
+                .next_step("If Docker Swarm is ready and this stays, restart piqueld to load them.")
+                .action(CheckAction::Restart),
+                Err(error) => check(CheckState::Degraded, error.chain()),
+            };
+        }
+        let describe = |provider: &&piqueld_core::api::DnsProviderStatus| {
+            let name = provider
+                .name
+                .as_ref()
+                .map_or(provider.kind.as_str(), |name| name.as_str());
+            format!("{name}: {}", provider.message)
+        };
+        let failing = providers
+            .iter()
+            .filter(|provider| !provider.healthy)
+            .map(|provider| describe(&provider))
+            .collect::<Vec<_>>();
+        let waiting = providers
+            .iter()
+            .filter(|provider| provider.healthy && provider.zones.is_empty())
+            .map(|provider| describe(&provider))
+            .collect::<Vec<_>>();
+        let refresh = CheckAction::Command {
+            command: "piquelctl dns refresh".to_owned(),
+        };
+        if !failing.is_empty() {
+            return check(CheckState::Degraded, failing.join("; "))
+                .next_step(
+                    "Fix the provider's credentials or zones, then run `piquelctl dns refresh`.",
+                )
+                .action(refresh);
+        }
+        if !waiting.is_empty() {
+            return check(CheckState::Pending, waiting.join("; "))
+                .next_step(
+                    "Wait for discovery, or run `piquelctl dns refresh`; if it still finds none, give the credentials access to a zone.",
+                )
+                .action(refresh);
+        }
+        check(
+            CheckState::Ready,
+            match providers.len() {
+                1 => "the DNS provider answered with its zones".to_owned(),
+                count => format!("all {count} DNS providers answered with their zones"),
+            },
+        )
+    }
+
+    /// Reports the build machine's latest check: pending before the first,
+    /// ready when it answered, and when it didn't, blocked if
+    /// `build.unavailable` fails deployments or degraded if they build on
+    /// this host instead.
+    fn builder_check(&self) -> SystemCheck {
+        let check =
+            |state, message: String| SystemCheck::new(SystemCheckId::Builder, state, message);
+        let Some(builder) = &self.builder else {
+            return check(
+                CheckState::Unconfigured,
+                "no build machine is set up, so images build on this host's Docker Engine"
+                    .to_owned(),
+            );
+        };
+        let status = builder.status();
+        let again = CheckAction::Command {
+            command: "piquelctl builder check".to_owned(),
+        };
+        match status.last_check {
+            None => check(
+                CheckState::Pending,
+                format!(
+                    "{} has not been checked yet; the next build checks it",
+                    status.endpoint
+                ),
+            )
+            .next_step("Run `piquelctl builder check`.")
+            .action(again),
+            Some(last) if last.reachable => check(
+                CheckState::Ready,
+                format!(
+                    "{} and its build registry answered, as of {}",
+                    status.endpoint,
+                    piqueld_core::observability::UtcTime(last.checked_at_ms).rfc3339()
+                ),
+            ),
+            Some(last) => {
+                let (state, effect) = match self.store.settings().build.unavailable {
+                    WhenUnavailable::Fail => (CheckState::Blocked, "deployments that build fail"),
+                    WhenUnavailable::Local => (
+                        CheckState::Degraded,
+                        "deployments build on this host instead",
+                    ),
+                };
+                check(
+                    state,
+                    format!(
+                        "{}: {}, so {effect}",
+                        status.endpoint,
+                        last.message.as_deref().unwrap_or("did not answer")
+                    ),
+                )
+                .next_step(
+                    "Start the build machine or its registry, then run `piquelctl builder check`.",
+                )
+                .action(again)
+            }
+        }
+    }
+
+    /// Reports export to the installation's `[telemetry]` collector:
+    /// unconfigured without an endpoint, pending until connected, degraded
+    /// while exports fail.
+    fn telemetry_check(&self) -> SystemCheck {
+        let check =
+            |state, message: String| SystemCheck::new(SystemCheckId::Telemetry, state, message);
+        let Some(destination) = self
+            .telemetry
+            .status()
+            .destinations
+            .into_iter()
+            .find(|destination| destination.receiver.is_none())
+        else {
+            return check(
+                CheckState::Unconfigured,
+                "no [telemetry] endpoint is set".to_owned(),
+            );
+        };
+        let state = match (destination.failing, destination.connected) {
+            (true, _) => CheckState::Degraded,
+            (false, true) => CheckState::Ready,
+            (false, false) => CheckState::Pending,
+        };
+        let dropped = match destination.dropped {
+            0 => String::new(),
+            dropped => format!(", with {dropped} records dropped since the daemon started"),
+        };
+        let check = check(
+            state,
+            format!(
+                "{} is {}{dropped}",
+                destination.endpoint,
+                destination.state()
+            ),
+        );
+        if state == CheckState::Degraded {
+            check.next_step("Check the collector and the network to it; daemon logs have details.")
+        } else {
+            check
+        }
+    }
+
     /// Runs an ingress `check`, failing check `id` if it takes longer than
     /// [`CHECK_TIMEOUT`]. Skipped without ingress, as in tests.
     async fn ingress_check(
@@ -356,6 +612,19 @@ impl ApplicationService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Ingress left at its default is unconfigured until the gateway's first
+    /// pass, then degraded when that pass can't stop the gateway.
+    #[tokio::test]
+    async fn default_ingress_is_unconfigured_until_a_pass_fails_to_stop_it() {
+        let directory = tempfile::tempdir().expect("the temp dir is created");
+        let (service, ingress) = super::super::dns::tests::service(directory.path(), false).await;
+        let check = service.gateway_check().await;
+        assert_eq!(check.state, Some(CheckState::Unconfigured), "{check:?}");
+        drop(ingress.refresh().await);
+        let check = service.gateway_check().await;
+        assert_eq!(check.state, Some(CheckState::Degraded), "{check:?}");
+    }
 
     #[tokio::test]
     async fn only_piqueld_liveness_responses_pass() {

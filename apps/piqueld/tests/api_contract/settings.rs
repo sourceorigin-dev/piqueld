@@ -107,3 +107,51 @@ async fn a_configured_setting_is_refused_with_its_source() {
     }
     assert_eq!(store.settings().retention.event_days, 30);
 }
+
+#[tokio::test]
+async fn optional_features_are_skipped_until_set_up_and_disabled_once_turned_off() {
+    use piqueld_core::api::{CheckState, CheckStatus, SystemCheckId};
+    let temp = tempfile::tempdir().expect("the temporary directory is created");
+    let store = open_store(&temp).await;
+    let config = DaemonConfig::default();
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
+    let server = Server::tcp(state.with_configuration(&config).router(FakeAuth)).await;
+    let client = server.client();
+    let state_of = |checks: &piqueld_core::api::SystemChecks, id| {
+        let check = checks
+            .features
+            .iter()
+            .find(|check| check.id == id)
+            .expect("every check runs");
+        (check.state, check.status)
+    };
+
+    let checks = client.system_checks().await.expect("the checks run");
+    assert_eq!(
+        checks.checks.len(),
+        7,
+        "clients released before the features' checks name only the host's seven"
+    );
+    for id in [
+        SystemCheckId::Ingress,
+        SystemCheckId::Dns,
+        SystemCheckId::Builder,
+        SystemCheckId::Telemetry,
+    ] {
+        assert_eq!(
+            state_of(&checks, id),
+            (Some(CheckState::Unconfigured), CheckStatus::Skip),
+            "{id:?}"
+        );
+    }
+
+    client
+        .put_setting("ingress.enabled", serde_json::json!(false))
+        .await
+        .expect("ingress is turned off");
+    let checks = client.system_checks().await.expect("the checks run");
+    assert_eq!(
+        state_of(&checks, SystemCheckId::Ingress),
+        (Some(CheckState::Disabled), CheckStatus::Skip)
+    );
+}
