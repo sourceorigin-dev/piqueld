@@ -53,6 +53,7 @@ mod setup;
 mod system;
 mod tailnet;
 mod traffic;
+mod tunnel;
 mod ui;
 mod volumes;
 mod webhooks;
@@ -368,6 +369,9 @@ pub(crate) fn documented_router() -> OpenApiRouter<ApiState> {
         .routes(granted!(Global(SettingsManage) => system::put_setting, system::reset_setting))
         .routes(granted!(Global(SystemRead) => system::checks))
         .routes(granted!(Global(SystemOperate) => system::refresh_dns))
+        .routes(authenticated!(tunnel::status))
+        .routes(granted!(Global(SettingsManage) => tunnel::accounts))
+        .routes(granted!(Global(SettingsManage) => tunnel::change))
         .routes(authenticated!(dns::providers))
         .routes(granted!(Global(SettingsManage) => dns::put_provider, dns::delete_provider))
         .routes(authenticated!(addresses::status))

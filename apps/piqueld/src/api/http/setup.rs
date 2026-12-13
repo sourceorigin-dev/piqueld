@@ -26,6 +26,8 @@ pub(super) fn mount(router: OpenApiRouter<ApiState>) -> OpenApiRouter<ApiState> 
         .routes(setup!(status))
         .routes(setup!(connect_tailnet, disconnect_tailnet))
         .routes(setup!(put_dns_provider, delete_dns_provider))
+        .routes(setup!(super::tunnel::setup_accounts))
+        .routes(setup!(super::tunnel::setup_change))
         .routes(setup!(set_routes))
         .routes(setup!(set_address))
 }
@@ -127,7 +129,7 @@ pub(super) async fn delete_dns_provider(
 }
 
 /// Changes the gateway or apps node before the first account exists.
-/// The chosen public mode must match the host's tunnel configuration.
+/// The chosen public mode must match the selected connector or host ports.
 #[utoipa::path(put,path="/api/v1/setup/routes",operation_id="setupSetRoutes",request_body=SetupRouteChange,responses((status=200,body=Envelope<SetupRoutes>),ApiErrors<400, 401, 409, 415, 503>))]
 pub(super) async fn set_routes(
     State(state): State<ApiState>,
@@ -183,7 +185,7 @@ pub(super) async fn set_address(
 
 /// Author for an onboarding change: the host operator over the Unix socket, or
 /// [`Actor::Setup`] for a browser setup session.
-fn setup_author<'a>(audited: &'a Audited, identity: Option<&'a Identity>) -> Author<'a> {
+pub(super) fn setup_author<'a>(audited: &'a Audited, identity: Option<&'a Identity>) -> Author<'a> {
     Author {
         actor: identity.map_or(Actor::Setup, Identity::actor),
         request: audited.request(),

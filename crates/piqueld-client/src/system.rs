@@ -1,17 +1,18 @@
 //! Control-plane status, configuration, and readiness.
 pub use piqueld_core::api::{
     Addresses, AddressesChange, BackendState, BuilderCheck, BuilderStatus, BuiltOn,
-    CertificateStatus, CheckStatus, DatabaseBackup, DependencyStatus, DnsCredentials,
-    DnsProviderAccount, DnsProviderKind, DnsProviderName, DnsProviderNameError, DnsProviderRequest,
-    DnsProviderStatus, DnsProviders, DnsRecordState, DnsRecords, DnsStatus, HostConfiguration,
-    ImageStatus, IngressStatus, InstallMethod, InstalledBuild, McpHostnameRequest, OvhEndpoint,
-    PrivateIngressStatus, Pruning, PublicIngressStatus, ReadinessStatus, RegistryImageStatus,
-    RestoreBackupRequest, RouteState, RouteStatus, Setting, SettingChange, SettingKind,
-    SettingSource, SnapshotLimits, SystemCheck, SystemCheckId, SystemChecks, SystemStatus,
-    TailnetHostname, TailnetHostnameError, TailnetNodeRequest, TailnetServicesApiStatus,
-    TailnetServicesIntegration, TailnetServicesRequest, TailnetStatus, TailnetTag, TailnetTagError,
-    TailscaleProgram, TelemetryDestinationStatus, TelemetryReceiver, TelemetryStatus, UpdateAction,
-    UpdateRun, UpdateRunPhase, UpdateRunState, UpdateStatus,
+    CertificateStatus, CheckStatus, CloudflareAccount, DatabaseBackup, DependencyStatus,
+    DnsCredentials, DnsProviderAccount, DnsProviderKind, DnsProviderName, DnsProviderNameError,
+    DnsProviderRequest, DnsProviderStatus, DnsProviders, DnsRecordState, DnsRecords, DnsStatus,
+    HostConfiguration, ImageStatus, IngressStatus, InstallMethod, InstalledBuild,
+    McpHostnameRequest, OvhEndpoint, PrivateIngressStatus, Pruning, PublicIngressStatus,
+    ReadinessStatus, RegistryImageStatus, RestoreBackupRequest, RouteState, RouteStatus, Setting,
+    SettingChange, SettingKind, SettingSource, SnapshotLimits, SystemCheck, SystemCheckId,
+    SystemChecks, SystemStatus, TailnetHostname, TailnetHostnameError, TailnetNodeRequest,
+    TailnetServicesApiStatus, TailnetServicesIntegration, TailnetServicesRequest, TailnetStatus,
+    TailnetTag, TailnetTagError, TailscaleProgram, TelemetryDestinationStatus, TelemetryReceiver,
+    TelemetryStatus, TunnelAccounts, TunnelChange, TunnelOwner, TunnelSource, TunnelState,
+    TunnelStatus, UpdateAction, UpdateRun, UpdateRunPhase, UpdateRunState, UpdateStatus,
 };
 
 use crate::{
@@ -20,6 +21,30 @@ use crate::{
 };
 
 impl Client {
+    /// Gets the gateway mode and connector status.
+    ///
+    /// # Errors
+    /// Returns transport, authorization, decoding or API errors.
+    pub async fn tunnel_state(&self) -> Result<TunnelState, ClientError> {
+        self.generated.tunnel_state().data().await
+    }
+
+    /// Lists the accounts owning zones visible to this Cloudflare provider.
+    ///
+    /// # Errors
+    /// Returns transport, authorization, decoding or API errors.
+    pub async fn tunnel_accounts(&self, provider: &str) -> Result<TunnelAccounts, ClientError> {
+        self.generated.tunnel_accounts(provider).data().await
+    }
+
+    /// Changes the public transport and returns the resulting gateway state.
+    ///
+    /// # Errors
+    /// Returns transport, authorization, decoding or API errors.
+    pub async fn change_tunnel(&self, change: &TunnelChange) -> Result<TunnelState, ClientError> {
+        self.generated.change_tunnel(change).data().await
+    }
+
     /// Fetches control-plane status.
     ///
     /// # Errors

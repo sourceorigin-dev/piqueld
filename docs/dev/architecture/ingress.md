@@ -38,8 +38,8 @@ replaced when a piqueld release changes the pin:
 - the Caddy **gateway**, `piqueld-ingress-<16 hex digits of the instance ID's SHA-256>`;
 - the **apps tailnet node**, `<gateway>-tailscale`, while `[ingress.private]`
   is enabled;
-- **`cloudflared`**, `<gateway>-cloudflared`, while `[ingress.tunnel]` is
-  enabled.
+- **`cloudflared`**, `<gateway>-cloudflared`, while tunnel mode is
+  selected.
 
 All three run as the daemon's UID and GID. They drop every capability and
 set `no-new-privileges`. Their root filesystem is read-only. Their `local` logs
@@ -302,7 +302,17 @@ secret with `config_src = "local"`, and uses the returned ID to assemble
 the connector JSON. Only the tunnel secret goes to the connector. The
 Cloudflare API token stays with the DNS provider.
 
-The credentials file is read at startup only when `enabled = true`. It must be
+The setup and system tunnel endpoints share the same service. Changes
+serialize with gateway and DNS changes. Creation saves the encrypted
+connector before enabling the gateway. A failed save attempts to delete
+the new remote tunnel. Changing mode takes the gateway writer lock, clears
+convergence and wakes the gateway loop. Record reconciliation waits for
+convergence. Recovery leaves a selected tunnel without credentials in
+tunnel mode, so a missing secret cannot publish host ports.
+
+At startup a configured credentials file takes precedence over stored
+credentials. The file pins the connector until the operator removes that
+override. The credentials file is read at startup only when `enabled = true`. It must be
 JSON with `AccountTag` and `TunnelSecret` present and `TunnelID` a UUID.
 piqueld writes it, mode 0600, to `<data_dir>/ingress/tunnel/credentials.json`
 beside the generated `config.json`, both mounted read-only at

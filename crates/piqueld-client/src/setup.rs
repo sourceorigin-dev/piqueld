@@ -4,8 +4,9 @@
 //! account.
 pub use piqueld_core::DEFAULT_PUBLIC_URL;
 pub use piqueld_core::api::{
-    SetupAddress, SetupAddressRequest, SetupAddressResult, SetupRouteChange, SetupRoutes,
-    SetupSessionRequest, SetupStatus,
+    CloudflareAccount, SetupAddress, SetupAddressRequest, SetupAddressResult, SetupRouteChange,
+    SetupRoutes, SetupSessionRequest, SetupStatus, TunnelAccounts, TunnelChange, TunnelOwner,
+    TunnelSource, TunnelState, TunnelStatus,
 };
 
 use crate::{
@@ -15,6 +16,28 @@ use crate::{
 };
 
 impl Client {
+    /// Lists the accounts owning zones visible to this Cloudflare provider.
+    ///
+    /// # Errors
+    /// Returns transport, authorization, decoding or API errors.
+    pub async fn setup_tunnel_accounts(
+        &self,
+        provider: &str,
+    ) -> Result<TunnelAccounts, ClientError> {
+        self.generated.setup_tunnel_accounts(provider).data().await
+    }
+
+    /// Changes the public transport and returns the resulting gateway state.
+    ///
+    /// # Errors
+    /// Returns transport, authorization, decoding or API errors.
+    pub async fn setup_change_tunnel(
+        &self,
+        change: &TunnelChange,
+    ) -> Result<TunnelState, ClientError> {
+        self.generated.setup_change_tunnel(change).data().await
+    }
+
     /// Exchanges the `piquelctl setup` secret for a short-lived setup session
     /// cookie and returns the current onboarding status.
     ///

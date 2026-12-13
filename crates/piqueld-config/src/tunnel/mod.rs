@@ -43,7 +43,13 @@ impl TunnelCredentials {
     /// ```
     #[must_use]
     pub fn hostname(&self) -> String {
-        format!("{}.cfargotunnel.com", self.id)
+        Self::target(self.id)
+    }
+
+    /// The DNS target even if the connector file has been lost.
+    #[must_use]
+    pub fn target(id: Uuid) -> String {
+        format!("{id}.cfargotunnel.com")
     }
 
     /// Reads and checks the credentials file, unless a structural check

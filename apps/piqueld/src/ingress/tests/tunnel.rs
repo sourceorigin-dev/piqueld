@@ -48,10 +48,33 @@ fn owned_container(store: &Store, mut fields: Value) -> Value {
 }
 
 #[tokio::test]
+async fn only_an_explicit_switch_to_ports_publishes_the_gateway_after_key_loss() {
+    let (_engine, ingress) = tunnel_ingress().await;
+    ingress
+        .select_tunnel(Some((ID.parse().expect("tunnel ID"), None)))
+        .await;
+    assert!(
+        ingress.container_spec()["HostConfig"]
+            .get("PortBindings")
+            .is_none()
+    );
+    ingress.select_tunnel(None).await;
+    assert!(
+        ingress.container_spec()["HostConfig"]
+            .get("PortBindings")
+            .is_some()
+    );
+}
+
+#[tokio::test]
 async fn cloudflared_forwards_everything_to_the_tunnel_listener_without_privileges() {
     let (engine, ingress) = tunnel_ingress().await;
     let gateway = &ingress.name;
-    let credentials = ingress.tunnel.as_ref().expect("the tunnel is configured");
+    let selected = ingress.tunnel().expect("tunnel selected");
+    let credentials = selected
+        .credentials
+        .as_ref()
+        .expect("the tunnel is configured");
     assert_eq!(
         ingress.tunnel_configuration(credentials),
         json!({

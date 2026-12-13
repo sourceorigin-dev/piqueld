@@ -55,6 +55,9 @@ impl ApplicationService {
             config,
             Arc::clone(&store),
         )?);
+        if config.ingress.tunnel.credentials.is_none() {
+            Self::restore_tunnel(&ingress, &store).await?;
+        }
         let sources = Arc::new(
             crate::git::Sources::open(&config.server.data_dir, Arc::clone(&store))
                 .await?

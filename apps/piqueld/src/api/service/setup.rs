@@ -45,26 +45,28 @@ impl ApplicationService {
             addresses: self.addresses(),
             tailnet: self.tailnet_status(),
             dns_providers: self.dns_providers().await?,
-            routes: self.setup_routes().await,
+            routes: self.setup_routes().await?,
         })
     }
 
     /// Effective switches and the apps node's progress joining the tailnet.
-    async fn setup_routes(&self) -> SetupRoutes {
+    async fn setup_routes(&self) -> Result<SetupRoutes, ApplicationError> {
         let config = self.configuration.as_ref().map(|config| &config.daemon);
         let switches = self.store.settings().ingress;
         let ingress = self.ingress_status().await;
+        let cloudflare = self.tunnel_status(&ingress.public).await?;
         let private = ingress.private;
         let switch = |key, enabled| SetupRouteSwitch {
             enabled,
             pinned: config.is_some_and(|config| config.settings.pins(key)),
         };
-        SetupRoutes {
+        Ok(SetupRoutes {
             gateway: switch(GATEWAY, switches.enabled),
             private: switch(PRIVATE, switches.private_enabled),
             private_message: (private.enabled && !private.healthy && !private.message.is_empty())
                 .then_some(private.message),
-            tunnel: config.is_some_and(|config| config.ingress.tunnel.credentials.is_some()),
+            tunnel: cloudflare.as_ref().is_some_and(|tunnel| tunnel.selected),
+            cloudflare,
             private_addresses: private.addresses,
             private_ready: ingress.enabled
                 && switches.enabled
@@ -75,7 +77,7 @@ impl ApplicationService {
                 .ingress
                 .as_ref()
                 .and_then(|ingress| ingress.apps_login_url()),
-        }
+        })
     }
 
     /// Applies one route switch and returns the new setup state.
@@ -91,13 +93,13 @@ impl ApplicationService {
         if self.restart_requested() {
             return Err(ApplicationError::SetupRestarting);
         }
-        let current = self.setup_routes().await;
+        let current = self.setup_routes().await?;
         let (key, enabled) = match change {
             SetupRouteChange::Off => (GATEWAY, false),
             SetupRouteChange::Ports | SetupRouteChange::Tunnel => {
                 if current.tunnel != (change == SetupRouteChange::Tunnel) {
                     return Err(ApplicationError::SetupAddressNotReady(
-                        "The public route choice must match [ingress.tunnel] in the configuration file.",
+                        "Select the public route mode before enabling the gateway.",
                     ));
                 }
                 (GATEWAY, true)
@@ -111,8 +113,9 @@ impl ApplicationService {
                 (PRIVATE, enabled)
             }
         };
-        self.set_setting(author, key, Some(enabled.into())).await?;
-        Ok(self.setup_routes().await)
+        self.apply_setting_locked(author, key, Some(enabled.into()))
+            .await?;
+        self.setup_routes().await
     }
 
     /// Applies the chosen onboarding `address` and `mcp_hostname`. When
@@ -193,7 +196,7 @@ impl ApplicationService {
 
     /// Checks the private listener and DNS zone before moving the dashboard.
     async fn check_custom_domain(&self, hostname: &Hostname) -> Result<(), ApplicationError> {
-        let routes = self.setup_routes().await;
+        let routes = self.setup_routes().await?;
         if !routes.private_ready {
             return Err(ApplicationError::SetupAddressNotReady(
                 "Enable private routes and sign in the apps node before using a custom domain.",

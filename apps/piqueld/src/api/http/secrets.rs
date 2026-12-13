@@ -310,15 +310,14 @@ pub(super) async fn delete_stored(
 
 /// Recovers from a lost secret master key.
 ///
-/// Discards every stored and generated secret value, deletes notification
-/// destinations and stored DNS providers, and disconnects the GitHub App and
-/// stored Tailscale Services OAuth client. Running services are kept. Only a lost key is
-/// recovered: while something is encrypted, one that is missing, not 32 bytes, or
-/// decrypts none of it. Fails with 409 otherwise, and with 503
-/// `secret_storage_unavailable`, discarding nothing, when the key cannot be read.
-/// When nothing is encrypted and the key file is not 32 bytes, moves it aside.
-/// The next value write generates a new key. Accounts need a passkey sign-in
-/// within the last 2 minutes; API tokens cannot recover the key.
+/// Discards stored and generated secrets, notification destinations, stored DNS
+/// providers and Cloudflare Tunnel credentials. Disconnects the GitHub App and
+/// stored Tailscale Services OAuth client. Keeps running services and route mode.
+/// While encrypted values exist, the key must be missing, the wrong length or
+/// unable to decrypt any value (409 otherwise). An unreadable key returns 503
+/// `secret_storage_unavailable` without changes. With no values, recovery moves
+/// aside a wrong-length key. The next write generates a key. Accounts require
+/// a passkey sign-in within 2 minutes. API tokens cannot recover the key.
 #[utoipa::path(post,path="/api/v1/system/secrets/recover-key",operation_id="recoverSecretKey",
     responses((status=200,description="Values discarded; the next value write generates a new key",body=Envelope<piqueld_core::api::SecretKeyRecovery>),
     (status=403,response=inline(super::openapi::ReauthenticationResponse)),ApiErrors<409, 503>))]

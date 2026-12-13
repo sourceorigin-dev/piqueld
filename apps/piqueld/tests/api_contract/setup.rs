@@ -286,6 +286,61 @@ async fn setup_only_opens_ports_when_explicitly_requested() {
     );
 }
 
+#[tokio::test]
+async fn setup_can_replace_lost_tunnel_credentials_without_stopping_the_gateway() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let (_tx, rx) = tokio::sync::watch::channel(TailnetStatus::default());
+    let (router, state, secret, _) =
+        onboarding_fixture(&temp, TailnetControl::pinned(rx), AddressSources::default()).await;
+    let (_, cookie) = start_setup_cookie(&router, &secret).await;
+    let change = |body| {
+        send_json(
+            &router,
+            Method::POST,
+            "/api/v1/setup/tunnel",
+            Some(&cookie),
+            Some(SETUP_ORIGIN),
+            body,
+        )
+    };
+    let id = "49351d5a-055d-4c8f-bcb0-fc619a822341";
+    let key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+    let credentials = json!({"AccountTag":"a".repeat(32),"TunnelID":id,"TunnelSecret":key});
+    let invalid = change(json!({"kind":"import","credentials":key})).await;
+    assert!(!invalid.text().contains(key));
+    invalid.assert_error(StatusCode::UNPROCESSABLE_ENTITY, "tunnel_change_failed");
+    let import = json!({"kind":"import","credentials":credentials.to_string()});
+    let imported = change(import.clone()).await;
+    assert_eq!(imported.status, StatusCode::OK, "{}", imported.text());
+    assert!(!imported.text().contains(key));
+    assert_eq!(imported.json()["data"]["gateway"]["enabled"], true);
+    assert_eq!(imported.json()["data"]["tunnel"]["selected"], true);
+    change(json!({"kind":"forget","id":id}))
+        .await
+        .assert_error(StatusCode::CONFLICT, "setting_unavailable");
+    change(import.clone())
+        .await
+        .assert_error(StatusCode::CONFLICT, "setting_unavailable");
+    std::fs::write(temp.path().join("secrets.key"), [42; 32]).expect("lose key");
+    state.recover_secret_key(Daemon).await.expect("recover");
+    let restored = change(import).await;
+    assert_eq!(restored.status, StatusCode::OK, "{}", restored.text());
+    assert_eq!(restored.json()["data"]["gateway"]["enabled"], true);
+    assert_eq!(restored.json()["data"]["tunnel"]["selected"], true);
+    assert_eq!(restored.json()["data"]["tunnel"]["source"], "stored");
+    change_routes(&router, &cookie, json!({"kind":"off"})).await;
+    change_routes(&router, &cookie, json!({"kind":"ports"}))
+        .await
+        .assert_error(StatusCode::CONFLICT, "setup_address_not_ready");
+    change(json!({"kind":"delete","id":id}))
+        .await
+        .assert_error(StatusCode::CONFLICT, "setting_unavailable");
+    let removed = change(json!({"kind":"forget","id":id})).await;
+    assert_eq!(removed.status, StatusCode::OK, "{}", removed.text());
+    assert!(removed.json()["data"]["tunnel"].is_null());
+    assert_eq!(removed.json()["data"]["gateway"]["enabled"], false);
+}
+
 /// A private dashboard needs both switches during setup and after registration.
 #[tokio::test]
 async fn the_gateway_cannot_stop_while_it_serves_the_dashboard() {

@@ -48,6 +48,8 @@ pub struct SetupRoutes {
     pub private: SetupRouteSwitch,
     /// Whether the gateway uses a Cloudflare Tunnel instead of host ports.
     pub tunnel: bool,
+    /// The selected or saved Cloudflare connector.
+    pub cloudflare: Option<super::TunnelStatus>,
     /// Diagnostic or next step from the private listener while it is unavailable.
     pub private_message: Option<String>,
     /// Whether the apps node can serve private routes.

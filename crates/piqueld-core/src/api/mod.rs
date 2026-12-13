@@ -20,6 +20,7 @@ mod system;
 mod telemetry;
 #[cfg(test)]
 mod tests;
+mod tunnel;
 mod updates;
 mod volumes;
 
@@ -38,6 +39,7 @@ pub use setup::*;
 pub use streams::*;
 pub use system::*;
 pub use telemetry::*;
+pub use tunnel::*;
 pub use updates::*;
 pub use volumes::*;
 
