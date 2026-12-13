@@ -73,6 +73,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
+        with:
+          # v3.25.0 adds a `provenance` column to the store's ValidPaths, which
+          # the cache action's merge can't insert into its fixed 9-column
+          # table, so every restore fails. Unpin once
+          # nix-community/cache-nix-action#372 is fixed.
+          source-tag: v3.24.5
       - name: Hash the Nix store database schema
         id: nix-db
         run: |
