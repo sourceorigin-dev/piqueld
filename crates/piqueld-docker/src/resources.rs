@@ -118,17 +118,7 @@ impl From<BuildError> for DockerError {
             BuildError::Builder(super::engine::ReachError::Unavailable(unavailable)) => {
                 unavailable.into()
             }
-            source @ (BuildError::Inputs
-            | BuildError::Directory(_)
-            | BuildError::Builder(_)
-            | BuildError::Platform(_)
-            | BuildError::Command(_)
-            | BuildError::ReadMetadata(_)
-            | BuildError::DecodeMetadata(_)
-            | BuildError::Digest(_)
-            | BuildError::Tag(_)
-            | BuildError::Pull(_)
-            | BuildError::Log(_)) => DockerError::request("build Docker image", source),
+            source => DockerError::request("build Docker image", source),
         }
     }
 }

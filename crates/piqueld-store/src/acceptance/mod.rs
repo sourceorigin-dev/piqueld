@@ -930,22 +930,7 @@ impl Store {
                 Some(name.as_str())
             }
             ApplicationEdit::AddService(service) => Some(service.name.as_str()),
-            ApplicationEdit::Name(_)
-            | ApplicationEdit::Repository(_)
-            | ApplicationEdit::RepositoryUrl(_)
-            | ApplicationEdit::RepositoryPath(_)
-            | ApplicationEdit::RepositorySync(_)
-            | ApplicationEdit::AddVolume(_)
-            | ApplicationEdit::Volumes(_)
-            | ApplicationEdit::Routes(_)
-            | ApplicationEdit::Jobs(_)
-            | ApplicationEdit::GeneratedSecrets(_)
-            | ApplicationEdit::Exports(_)
-            | ApplicationEdit::Imports(_)
-            | ApplicationEdit::RemoveVolume(_)
-            | ApplicationEdit::Variables(_)
-            | ApplicationEdit::EnvironmentVisibility { .. }
-            | ApplicationEdit::EnvironmentRollback { .. } => None,
+            _ => None,
         };
         let saved = if let ApplicationEdit::Name(_) = edit {
             let name = application.metadata().name.clone();

@@ -248,41 +248,7 @@ impl OperationError {
     pub fn deployment_failure(&self) -> Option<DeploymentFailure> {
         match self {
             Self::ServiceTimeout => Some(DeploymentFailure::Rollout),
-            Self::HostnameConflict(_)
-            | Self::Ingress(_)
-            | Self::Docker(_)
-            | Self::Journal(_)
-            | Self::SecretStorageUnavailable(_)
-            | Self::SecretUnavailable { .. }
-            | Self::SecretMissing(_)
-            | Self::SecretAccessDenied(_)
-            | Self::EnvironmentPromoted(_)
-            | Self::ManifestInput { .. }
-            | Self::ManifestFile(_)
-            | Self::Cancelled
-            | Self::Superseded
-            | Self::OwnershipConflict
-            | Self::DockerConfigurationConflict
-            | Self::SwarmManagerUnavailable
-            | Self::SwarmTopologyUnsupported
-            | Self::DockerUnavailable(_)
-            | Self::ImageResolutionFailed(_)
-            | Self::ImageResolutionRejected(_)
-            | Self::ImageUnavailable { .. }
-            | Self::GitBuildFailed(_)
-            | Self::BuilderUnavailable
-            | Self::RegistryDeleteFailed
-            | Self::DockerRequestFailed(_)
-            | Self::ValidationFailed(_)
-            | Self::ManifestNotFound
-            | Self::ManifestFetchFailed(_)
-            | Self::ManifestInvalid
-            | Self::JobFailed { .. }
-            | Self::JobTimeout(_)
-            | Self::ServiceUpdateFailed(_)
-            | Self::PlanBlocked(_)
-            | Self::ConvergenceTimeout
-            | Self::PreparationTimeout => self.diagnostic_code().deployment_failure(),
+            _ => self.diagnostic_code().deployment_failure(),
         }
     }
 
@@ -393,7 +359,7 @@ impl OperationError {
         let source: &(dyn std::error::Error + 'static) = match self {
             Self::GitBuildFailed(error) => error,
             Self::ManifestFetchFailed(error) => error,
-            other => other,
+            _ => self,
         };
         Self::diagnostic_from(self.diagnostic_code(), self.message(), source)
     }
@@ -416,46 +382,7 @@ impl OperationError {
             DiagnosticCode::TailnetServicesFailed => {
                 "a route's Tailscale Service could not be updated; see route status and daemon logs"
             }
-            DiagnosticCode::DockerUnavailable
-            | DiagnosticCode::SwarmManagerUnavailable
-            | DiagnosticCode::SwarmTopologyUnsupported
-            | DiagnosticCode::JournalUnavailable
-            | DiagnosticCode::StorageUnavailable
-            | DiagnosticCode::StoredStateCorrupt
-            | DiagnosticCode::SchemaMismatch
-            | DiagnosticCode::InternalError
-            | DiagnosticCode::ApplicationCompilationFailed
-            | DiagnosticCode::ImageResolutionFailed
-            | DiagnosticCode::ImageResolutionRejected
-            | DiagnosticCode::ImageUnavailable
-            | DiagnosticCode::DockerRequestFailed
-            | DiagnosticCode::ConvergenceTimeout
-            | DiagnosticCode::PreparationTimeout
-            | DiagnosticCode::GitBuildFailed
-            | DiagnosticCode::BuilderUnavailable
-            | DiagnosticCode::RegistryDeleteFailed
-            | DiagnosticCode::ServiceUpdateFailed
-            | DiagnosticCode::JobFailed
-            | DiagnosticCode::JobTimeout
-            | DiagnosticCode::OwnershipConflict
-            | DiagnosticCode::DockerConfigurationConflict
-            | DiagnosticCode::ManifestNotFound
-            | DiagnosticCode::ManifestInvalid
-            | DiagnosticCode::ManifestFetchFailed
-            | DiagnosticCode::ManifestSerializationFailed
-            | DiagnosticCode::SecretStorageUnavailable
-            | DiagnosticCode::SecretUnavailable
-            | DiagnosticCode::SecretMissing
-            | DiagnosticCode::SecretAccessDenied
-            | DiagnosticCode::EnvironmentPromoted
-            | DiagnosticCode::ValidationFailed
-            | DiagnosticCode::PlanBlocked
-            | DiagnosticCode::Cancelled
-            | DiagnosticCode::Superseded
-            | DiagnosticCode::ServiceDegraded
-            | DiagnosticCode::HostnameConflict
-            | DiagnosticCode::IngressUnavailable
-            | DiagnosticCode::TelemetryExportFailed => {
+            _ => {
                 "managed ingress could not apply a gateway change; see ingress health and daemon logs"
             }
         };
