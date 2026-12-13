@@ -349,14 +349,13 @@ impl GeneratedSecretAction {
 pub(crate) enum KeyAction {
     /// Recover from a lost secret key by discarding every value it encrypted.
     ///
-    /// Use it only when the daemon's `secrets.key` is lost and you have no
-    /// backup. It discards the stored and generated secret values of ALL
-    /// applications and environments, every notification destination and
-    /// stored DNS provider account. It disconnects the GitHub App and the
-    /// stored Tailscale Services OAuth client. File settings stay in effect.
-    /// Restore the values and integrations before deploying again.
-    /// Needs `system:operate`. A passkey
-    /// sign-in older than 2 minutes asks you to confirm in a browser first.
+    /// Use only if `secrets.key` is lost with no backup. Discards stored and
+    /// generated secrets for ALL applications and environments, notification
+    /// destinations, stored DNS providers and Cloudflare Tunnel credentials.
+    /// Disconnects the GitHub App and stored Tailscale Services OAuth client.
+    /// File settings and public route mode stay unchanged. Restore values and
+    /// integrations before deploying again. Requires `system:operate` and asks
+    /// for browser confirmation if your passkey sign-in is over 2 minutes old.
     RecoverKey {
         /// Skip the confirmation prompt.
         #[arg(long, short)]
@@ -368,7 +367,7 @@ impl KeyAction {
     /// Discards every stored secret value after printing the scope and confirming.
     pub(crate) async fn run(&self, client: &Client, console: &mut Console) -> Result<()> {
         let Self::RecoverKey { yes } = self;
-        let message = "Discard stored and generated secret values for ALL applications and environments, delete all notification destinations and stored DNS providers, and disconnect the GitHub App and stored Tailscale Services OAuth client? Running services keep their Docker secrets. Restore values and integrations before deploying again.";
+        let message = "Discard stored and generated secret values for ALL applications and environments, delete all notification destinations, stored DNS providers and stored Cloudflare Tunnel credentials, and disconnect the GitHub App and stored Tailscale Services OAuth client? Public route mode stays unchanged. Running services keep their Docker secrets. Restore values and integrations before deploying again.";
         console.warning(message)?;
         console.confirm(*yes, message).await?;
         let action = SensitiveAction::RecoverSecretKey;

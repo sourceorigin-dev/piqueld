@@ -82,6 +82,7 @@ Commands:
 - [`piquelctl settings`](#piquelctl-settings): Show and change the daemon's settings.
 - [`piquelctl doctor`](#piquelctl-doctor): Check this CLI's connection and the installation's health.
 - [`piquelctl dns`](#piquelctl-dns): Check the daemon's DNS providers, and store their accounts.
+- [`piquelctl tunnel`](#piquelctl-tunnel): Manage the public gateway's Cloudflare Tunnel. Changes need settings:manage.
 - [`piquelctl addresses`](#piquelctl-addresses): Show where piqueld serves the dashboard and the MCP endpoint, and set the public MCP hostname agents on the internet connect to.
 - [`piquelctl tailnet`](#piquelctl-tailnet): Connect piqueld to your tailnet, and show its node.
 - [`piquelctl builder`](#piquelctl-builder): Inspect the build machine images build on.
@@ -871,7 +872,7 @@ Commands:
 
 Recover from a lost secret key by discarding every value it encrypted.
 
-Use it only when the daemon's `secrets.key` is lost and you have no backup. It discards the stored and generated secret values of ALL applications and environments, every notification destination and stored DNS provider account. It disconnects the GitHub App and the stored Tailscale Services OAuth client. File settings stay in effect. Restore the values and integrations before deploying again. Needs `system:operate`. A passkey sign-in older than 2 minutes asks you to confirm in a browser first.
+Use only if `secrets.key` is lost with no backup. Discards stored and generated secrets for ALL applications and environments, notification destinations, stored DNS providers and Cloudflare Tunnel credentials. Disconnects the GitHub App and stored Tailscale Services OAuth client. File settings and public route mode stay unchanged. Restore values and integrations before deploying again. Requires `system:operate` and asks for browser confirmation if your passkey sign-in is over 2 minutes old.
 
 ```text
 piquelctl secrets recover-key [OPTIONS]
@@ -1245,6 +1246,134 @@ piquelctl dns provider delete [OPTIONS] <NAME>
 Arguments:
 
 - `<NAME>`: Account name.
+
+Options:
+
+- `-y, --yes`: Skip the confirmation prompt.
+
+## `piquelctl tunnel`
+
+Manage the public gateway's Cloudflare Tunnel. Changes need settings:manage.
+
+```text
+piquelctl tunnel [OPTIONS] <COMMAND>
+```
+
+Commands:
+
+- [`piquelctl tunnel status`](#piquelctl-tunnel-status): Show the gateway, tunnel ID and connection state without credentials.
+- [`piquelctl tunnel accounts`](#piquelctl-tunnel-accounts): List the Cloudflare accounts visible to a stored DNS provider.
+- [`piquelctl tunnel create`](#piquelctl-tunnel-create): Create a tunnel with the DNS provider's token and enable the gateway. The token needs Cloudflare Tunnel Edit on the account.
+- [`piquelctl tunnel import`](#piquelctl-tunnel-import): Import a locally managed Cloudflare Tunnel and enable the gateway.
+- [`piquelctl tunnel connect`](#piquelctl-tunnel-connect): Start using the saved tunnel for public routes and enable the gateway.
+- [`piquelctl tunnel ports`](#piquelctl-tunnel-ports): Publish ports 80 and 443 on the host. Keep the saved tunnel.
+- [`piquelctl tunnel forget`](#piquelctl-tunnel-forget): Forget a stopped tunnel locally. It stays in Cloudflare.
+- [`piquelctl tunnel delete`](#piquelctl-tunnel-delete): Delete a stopped tunnel piqueld created, including at Cloudflare.
+
+## `piquelctl tunnel status`
+
+Show the gateway, tunnel ID and connection state without credentials.
+
+```text
+piquelctl tunnel status [OPTIONS]
+```
+
+## `piquelctl tunnel accounts`
+
+List the Cloudflare accounts visible to a stored DNS provider.
+
+```text
+piquelctl tunnel accounts [OPTIONS] <PROVIDER>
+```
+
+Arguments:
+
+- `<PROVIDER>`: Stored Cloudflare DNS provider.
+
+## `piquelctl tunnel create`
+
+Create a tunnel with the DNS provider's token and enable the gateway. The token needs Cloudflare Tunnel Edit on the account.
+
+```text
+piquelctl tunnel create [OPTIONS] <PROVIDER>
+```
+
+Arguments:
+
+- `<PROVIDER>`: Stored Cloudflare DNS provider.
+
+Options:
+
+- `--account-id <ACCOUNT_ID>`: Account ID from `tunnel accounts`. Optional with just one account.
+- `--name <NAME>`: Name for the tunnel in Cloudflare. Default: `piqueld`.
+
+## `piquelctl tunnel import`
+
+Import a locally managed Cloudflare Tunnel and enable the gateway.
+
+```text
+piquelctl tunnel import [OPTIONS] --credentials-file <PATH>
+```
+
+Options:
+
+- `--credentials-file <PATH>`: Path to the tunnel credentials JSON file. Required.
+
+## `piquelctl tunnel connect`
+
+Start using the saved tunnel for public routes and enable the gateway.
+
+```text
+piquelctl tunnel connect [OPTIONS] <ID>
+```
+
+Arguments:
+
+- `<ID>`: Saved tunnel ID from `tunnel status`.
+
+## `piquelctl tunnel ports`
+
+Publish ports 80 and 443 on the host. Keep the saved tunnel.
+
+```text
+piquelctl tunnel ports [OPTIONS] <ID>
+```
+
+Arguments:
+
+- `<ID>`: Saved tunnel ID from `tunnel status`.
+
+Options:
+
+- `-y, --yes`: Skip the confirmation prompt.
+
+## `piquelctl tunnel forget`
+
+Forget a stopped tunnel locally. It stays in Cloudflare.
+
+```text
+piquelctl tunnel forget [OPTIONS] <ID>
+```
+
+Arguments:
+
+- `<ID>`: Saved tunnel ID from `tunnel status`.
+
+Options:
+
+- `-y, --yes`: Skip the confirmation prompt.
+
+## `piquelctl tunnel delete`
+
+Delete a stopped tunnel piqueld created, including at Cloudflare.
+
+```text
+piquelctl tunnel delete [OPTIONS] <ID>
+```
+
+Arguments:
+
+- `<ID>`: Saved tunnel ID from `tunnel status`.
 
 Options:
 

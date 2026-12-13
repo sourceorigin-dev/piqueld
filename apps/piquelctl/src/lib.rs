@@ -26,6 +26,7 @@ mod snapshot;
 mod support;
 mod tailnet;
 mod traffic;
+mod tunnel;
 mod volumes;
 
 use clap::{CommandFactory, FromArgMatches};
