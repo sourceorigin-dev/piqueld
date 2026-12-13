@@ -2179,6 +2179,93 @@
         ],
         "type": "object"
       },
+      "CheckAction": {
+        "description": "What a check's next step changes in piqueld.",
+        "oneOf": [
+          {
+            "description": "Change the setting `key`, such as `auth.public_url`.",
+            "properties": {
+              "key": {
+                "description": "The setting, as `section.field`.",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "configure"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Run `command`, a `piquelctl` command line, such as\n`piquelctl dns refresh`.",
+            "properties": {
+              "command": {
+                "description": "The command line.",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "command"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "command",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Restart piqueld.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "restart"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "An action a newer daemon added, which this client can't name.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "other"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "CheckState": {
+        "description": "Where a checked feature stands; [`CheckState::status`] gives its\nverdict.",
+        "enum": [
+          "ready",
+          "pending",
+          "degraded",
+          "blocked",
+          "disabled",
+          "unconfigured"
+        ],
+        "type": "string"
+      },
       "CheckStatus": {
         "description": "A check's verdict. Only `fail` makes `piquelctl doctor` exit nonzero.",
         "enum": [
@@ -15936,6 +16023,25 @@
       "SystemCheck": {
         "description": "One check's verdict, what was found, and what to do about it.",
         "properties": {
+          "action": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/CheckAction"
+                  }
+                ],
+                "description": "What [`Self::next_step`] changes, for a client to act on; absent when\nnothing is needed, or the fix lies outside piqueld, such as in Docker."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
           "id": {
             "$ref": "#/components/schemas/SystemCheckId",
             "description": "Which check this is."
@@ -15949,9 +16055,28 @@
             "nullable": true,
             "type": "string"
           },
+          "state": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/CheckState"
+                  }
+                ],
+                "description": "Where the checked feature stands; absent from older daemons."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
           "status": {
             "$ref": "#/components/schemas/CheckStatus",
-            "description": "The verdict."
+            "description": "The verdict, which follows from [`Self::state`]."
           }
         },
         "required": [
@@ -15970,7 +16095,8 @@
           "secret_key",
           "runtime_directory",
           "tailnet",
-          "backups"
+          "backups",
+          "other"
         ],
         "type": "string"
       },
@@ -39045,7 +39171,7 @@
     },
     "/api/v1/system/checks": {
       "get": {
-        "description": "Inspects the live installation read-only: the public URL and its\ncertificate, Docker against ingress requirements, ports 80/443, the secret\nkey, the API socket's permissions, the tailnet node, and backups. Each\ncheck passes, warns, fails, or is skipped, with a next step when action is\nneeded. Returns 503 when the daemon has no effective configuration, or\n`server_busy` while two runs are already in progress.",
+        "description": "Inspects the live installation read-only: the public URL and its\ncertificate, Docker against ingress requirements, ports 80/443, the secret\nkey, the API socket's permissions, the tailnet node, and backups. Each\ncheck's state (ready, pending, degraded, blocked, disabled or\nunconfigured) sets whether it passes, warns, fails or is skipped. When\naction is needed, it carries a next step and what that step changes.\nReturns 503 when the daemon has no effective configuration, or\n`server_busy` while two runs are already in progress.",
         "operationId": "systemChecks",
         "responses": {
           "200": {

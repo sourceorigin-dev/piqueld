@@ -3132,8 +3132,10 @@ export interface paths {
          * @description Inspects the live installation read-only: the public URL and its
          *     certificate, Docker against ingress requirements, ports 80/443, the secret
          *     key, the API socket's permissions, the tailnet node, and backups. Each
-         *     check passes, warns, fails, or is skipped, with a next step when action is
-         *     needed. Returns 503 when the daemon has no effective configuration, or
+         *     check's state (ready, pending, degraded, blocked, disabled or
+         *     unconfigured) sets whether it passes, warns, fails or is skipped. When
+         *     action is needed, it carries a next step and what that step changes.
+         *     Returns 503 when the daemon has no effective configuration, or
          *     `server_busy` while two runs are already in progress.
          */
         get: operations["systemChecks"];
@@ -4472,6 +4474,30 @@ export interface components {
             /** @description Covered name: a wildcard such as `*.example.com`, or an exact hostname. */
             name: string;
         };
+        /** @description What a check's next step changes in piqueld. */
+        CheckAction: {
+            /** @description The setting, as `section.field`. */
+            key: string;
+            /** @enum {string} */
+            kind: "configure";
+        } | {
+            /** @description The command line. */
+            command: string;
+            /** @enum {string} */
+            kind: "command";
+        } | {
+            /** @enum {string} */
+            kind: "restart";
+        } | {
+            /** @enum {string} */
+            kind: "other";
+        };
+        /**
+         * @description Where a checked feature stands; [`CheckState::status`] gives its
+         *     verdict.
+         * @enum {string}
+         */
+        CheckState: "ready" | "pending" | "degraded" | "blocked" | "disabled" | "unconfigured";
         /**
          * @description A check's verdict. Only `fail` makes `piquelctl doctor` exit nonzero.
          * @enum {string}
@@ -10462,20 +10488,22 @@ export interface components {
         SystemActor: "sync:poll" | "sync:webhook";
         /** @description One check's verdict, what was found, and what to do about it. */
         SystemCheck: {
+            action?: components["schemas"]["CheckAction"] | (null);
             /** @description Which check this is. */
             id: components["schemas"]["SystemCheckId"];
             /** @description What was found, without secrets. */
             message: string;
             /** @description What to do next; absent when nothing is needed. */
             next_step?: string | null;
-            /** @description The verdict. */
+            state?: components["schemas"]["CheckState"] | (null);
+            /** @description The verdict, which follows from [`Self::state`]. */
             status: components["schemas"]["CheckStatus"];
         };
         /**
          * @description Identifies a check. New features add their own variant.
          * @enum {string}
          */
-        SystemCheckId: "public_url" | "docker" | "ingress_ports" | "secret_key" | "runtime_directory" | "tailnet" | "backups";
+        SystemCheckId: "public_url" | "docker" | "ingress_ports" | "secret_key" | "runtime_directory" | "tailnet" | "backups" | "other";
         /**
          * @description Installation health from `GET /api/v1/system/checks`, rendered by
          *     `piquelctl doctor` and the dashboard. Each check runs against the live
