@@ -145,7 +145,7 @@ impl Heads {
             .lines()
         {
             let (commit, reference) = line.split_once('\t').ok_or(GitError::ParseListing)?;
-            if let RefName::Branch(branch) = RefName::from(reference) {
+            if let Some(branch) = reference.strip_prefix("refs/heads/") {
                 heads.insert(branch.to_owned(), commit.to_owned());
             }
         }
@@ -545,9 +545,7 @@ impl Checkouts {
         let mut bytes = 0_u64;
         for (files, entry) in output.lines().enumerate() {
             let size = match entry.split_once(' ') {
-                Some((kind, size)) if ObjectKind::parse(kind) == Some(ObjectKind::Blob) => {
-                    size.parse().map_err(GitError::ParseSize)?
-                }
+                Some(("blob", size)) => size.parse().map_err(GitError::ParseSize)?,
                 _ => 0,
             };
             let cost = piqueld_core::api::SnapshotLimits::file_cost(size);
@@ -861,60 +859,6 @@ impl Checkout {
             return Err(GitError::PathEscapes);
         }
         Ok(path)
-    }
-}
-
-/// A Git object's type.
-#[derive(Eq, PartialEq)]
-enum ObjectKind {
-    /// A file's contents.
-    Blob,
-    /// A directory.
-    Tree,
-    /// A commit, which a tree lists for a submodule.
-    Commit,
-    /// An annotated tag.
-    Tag,
-}
-
-impl ObjectKind {
-    /// The kind a `git ls-tree` type column names; `None` for one Git
-    /// doesn't define.
-    fn parse(column: &str) -> Option<Self> {
-        match column {
-            "blob" => Some(Self::Blob),
-            "tree" => Some(Self::Tree),
-            "commit" => Some(Self::Commit),
-            "tag" => Some(Self::Tag),
-            _ => None,
-        }
-    }
-}
-
-/// A reference `git ls-remote` lists, by its namespace.
-enum RefName<'a> {
-    /// `HEAD`: the remote's default branch.
-    Head,
-    /// `refs/heads/<branch>`, with the branch.
-    Branch(&'a str),
-    /// `refs/tags/…`: a tag.
-    Tag,
-    /// A reference in a namespace Git doesn't define, such as a forge's
-    /// `refs/pull/…`.
-    Unknown,
-}
-
-impl<'a> From<&'a str> for RefName<'a> {
-    fn from(reference: &'a str) -> Self {
-        if reference == "HEAD" {
-            Self::Head
-        } else if let Some(branch) = reference.strip_prefix("refs/heads/") {
-            Self::Branch(branch)
-        } else if reference.starts_with("refs/tags/") {
-            Self::Tag
-        } else {
-            Self::Unknown
-        }
     }
 }
 

@@ -51,10 +51,7 @@ pub(super) async fn security_headers(
     request: Request,
     next: Next,
 ) -> Response {
-    let dashboard = matches!(
-        Route::from(request.uri().path()),
-        Route::Dashboard(_) | Route::Other
-    );
+    let dashboard = !is_api_path(request.uri().path()) && request.uri().path() != "/health";
     let mut response = next.run(request).await;
     if dashboard {
         let onboarding = state
@@ -111,34 +108,7 @@ impl UiAssets {
 
 /// Returns whether a path belongs to the versioned API namespace.
 pub(super) fn is_api_path(path: &str) -> bool {
-    Route::from(path) == Route::Api
-}
-
-/// Which part of the daemon's URL space a path belongs to.
-#[derive(Eq, PartialEq)]
-pub(super) enum Route<'a> {
-    /// `/api` and below.
-    Api,
-    /// `/health`.
-    Health,
-    /// Below `/dashboard/`, with the path relative to it.
-    Dashboard(&'a str),
-    /// Anything else.
-    Other,
-}
-
-impl<'a> From<&'a str> for Route<'a> {
-    fn from(path: &'a str) -> Self {
-        if path == "/api" || path.starts_with("/api/") {
-            Self::Api
-        } else if path == "/health" {
-            Self::Health
-        } else if let Some(relative) = path.strip_prefix("/dashboard/") {
-            Self::Dashboard(relative)
-        } else {
-            Self::Other
-        }
-    }
+    path == "/api" || path.starts_with("/api/")
 }
 
 /// Returns a permanent redirect to the canonical dashboard root.
@@ -159,7 +129,7 @@ pub(super) fn serve(bundle: &'static EmbeddedBundle, request: &Request) -> Respo
             .headers_mut()
             .insert(header::ALLOW, header::HeaderValue::from_static("GET, HEAD"));
         response
-    } else if let Route::Dashboard(relative) = Route::from(request.uri().path()) {
+    } else if let Some(relative) = request.uri().path().strip_prefix("/dashboard/") {
         match lookup(bundle, relative) {
             Some((name, body)) => asset_response(name, body),
             None if Path::new(relative).extension().is_none() => shell_response(bundle),
@@ -197,7 +167,7 @@ fn asset_response(name: &str, body: &'static [u8]) -> Response {
     } else {
         "no-cache"
     };
-    file_response(body, AssetKind::of(name).content_type(), cache)
+    file_response(body, content_type(name), cache)
 }
 
 /// Serves the dashboard shell for extensionless client-side routes such as
@@ -226,91 +196,28 @@ fn file_response(
         .into_response()
 }
 
-/// What a bundle file's extension says it is, which fixes its `Content-Type`.
-#[derive(Clone, Copy)]
-enum AssetKind {
-    /// `.css`.
-    Css,
-    /// `.gif`.
-    Gif,
-    /// `.htm` or `.html`.
-    Html,
-    /// `.ico`.
-    Icon,
-    /// `.jpeg` or `.jpg`.
-    Jpeg,
-    /// `.js` or `.mjs`.
-    JavaScript,
-    /// `.json` or `.map`.
-    Json,
-    /// `.otf`.
-    Otf,
-    /// `.png`.
-    Png,
-    /// `.svg`.
-    Svg,
-    /// `.ttf`.
-    Ttf,
-    /// `.txt`.
-    Text,
-    /// `.wasm`.
-    Wasm,
-    /// `.webp`.
-    Webp,
-    /// `.woff`.
-    Woff,
-    /// `.woff2`.
-    Woff2,
-    /// Any other extension, or none.
-    Other,
-}
-
-impl AssetKind {
-    /// The kind of file `name` is, by its extension.
-    fn of(name: &str) -> Self {
-        match name.rsplit_once('.').map_or("", |(_, tail)| tail) {
-            "css" => Self::Css,
-            "gif" => Self::Gif,
-            "htm" | "html" => Self::Html,
-            "ico" => Self::Icon,
-            "jpeg" | "jpg" => Self::Jpeg,
-            "js" | "mjs" => Self::JavaScript,
-            "json" | "map" => Self::Json,
-            "otf" => Self::Otf,
-            "png" => Self::Png,
-            "svg" => Self::Svg,
-            "ttf" => Self::Ttf,
-            "txt" => Self::Text,
-            "wasm" => Self::Wasm,
-            "webp" => Self::Webp,
-            "woff" => Self::Woff,
-            "woff2" => Self::Woff2,
-            _ => Self::Other,
-        }
-    }
-
-    /// The conservative static `Content-Type`; unknown extensions are
-    /// `application/octet-stream`.
-    const fn content_type(self) -> &'static str {
-        match self {
-            Self::Css => "text/css; charset=utf-8",
-            Self::Gif => "image/gif",
-            Self::Html => "text/html; charset=utf-8",
-            Self::Icon => "image/x-icon",
-            Self::Jpeg => "image/jpeg",
-            Self::JavaScript => "text/javascript; charset=utf-8",
-            Self::Json => "application/json",
-            Self::Otf => "font/otf",
-            Self::Png => "image/png",
-            Self::Svg => "image/svg+xml",
-            Self::Ttf => "font/ttf",
-            Self::Text => "text/plain; charset=utf-8",
-            Self::Wasm => "application/wasm",
-            Self::Webp => "image/webp",
-            Self::Woff => "font/woff",
-            Self::Woff2 => "font/woff2",
-            Self::Other => "application/octet-stream",
-        }
+/// The `Content-Type` of the bundle file `name`, by its extension;
+/// `application/octet-stream` for an unknown extension or none.
+fn content_type(name: &str) -> &'static str {
+    let extension = name.rsplit_once('.').map_or("", |(_, tail)| tail);
+    match extension {
+        "css" => "text/css; charset=utf-8",
+        "gif" => "image/gif",
+        "htm" | "html" => "text/html; charset=utf-8",
+        "ico" => "image/x-icon",
+        "jpeg" | "jpg" => "image/jpeg",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "json" | "map" => "application/json",
+        "otf" => "font/otf",
+        "png" => "image/png",
+        "svg" => "image/svg+xml",
+        "ttf" => "font/ttf",
+        "txt" => "text/plain; charset=utf-8",
+        "wasm" => "application/wasm",
+        "webp" => "image/webp",
+        "woff" => "font/woff",
+        "woff2" => "font/woff2",
+        _ => "application/octet-stream",
     }
 }
 

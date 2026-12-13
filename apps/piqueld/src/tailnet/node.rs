@@ -6,7 +6,7 @@
 //! it shares one that is already logged in, which several daemons can serve
 //! from, each on its own port.
 
-use super::{Diagnostic, ProxyListener, Subcommand, Tailscaled};
+use super::{Diagnostic, ProxyListener, Tailscaled};
 use super::{ProgramPath, TailnetError};
 use axum::serve::{ListenerExt, TapIo};
 use piqueld_config::tailscale::PortUse;
@@ -336,7 +336,7 @@ impl Node {
 
         let hostname = format!("--hostname={hostname}");
         let auth_key = auth_key.map(|file| format!("--auth-key=file:{}", file.path().display()));
-        let mut up = vec!["--reset", hostname.as_str()];
+        let mut up = vec!["up", "--reset", &hostname];
         up.extend(auth_key.as_deref());
         tokio::select! {
             () = cancelled(cancellation) => {
@@ -346,7 +346,7 @@ impl Node {
             exit = daemon.wait() => {
                 return Err(TailnetError::ExitedDuringLogin(exit.map_err(TailnetError::Process)?));
             }
-            result = tailscaled.run(Subcommand::Up, &up) => {
+            result = tailscaled.run(&up) => {
                 if let Err(error) = result {
                     stop_child(&mut daemon).await;
                     return Err(TailnetError::Login(error));
@@ -511,15 +511,13 @@ impl Monitor {
         let https_port = self.https_port;
         let address = self.address;
         self.tailscaled
-            .run(
-                Subcommand::Serve,
-                &[
-                    "--bg",
-                    &format!("--tls-terminated-tcp={https_port}"),
-                    "--proxy-protocol=2",
-                    &format!("tcp://{address}"),
-                ],
-            )
+            .run(&[
+                "serve",
+                "--bg",
+                &format!("--tls-terminated-tcp={https_port}"),
+                "--proxy-protocol=2",
+                &format!("tcp://{address}"),
+            ])
             .await
             .map_err(TailnetError::Forward)?;
         let serving = tokio::select! {
@@ -571,7 +569,7 @@ impl Monitor {
             }
             let port = format!("--tls-terminated-tcp={}", self.https_port);
             self.tailscaled
-                .run(Subcommand::Serve, &[&port, "off"])
+                .run(&["serve", &port, "off"])
                 .await
                 .map(drop)
                 .map_err(TailnetError::from)

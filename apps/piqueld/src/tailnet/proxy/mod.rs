@@ -6,7 +6,7 @@
 //! own user, like the `tailscaled` it starts. Those could already read the
 //! daemon's database; anyone else could otherwise pose as any tailnet peer.
 
-use crate::tcp_state::{TcpRow, TcpState};
+use crate::tcp_state::TcpRow;
 use axum::serve::Listener;
 use std::{
     io::{Error, ErrorKind},
@@ -202,7 +202,7 @@ impl ProxyListener {
         TcpRow::rows(table).find_map(|row| {
             let open = row.local() == Some(local.as_str())
                 && row.remote() == Some(remote.as_str())
-                && row.state() == Some(TcpState::Established)
+                && row.state() == Some(TcpRow::ESTABLISHED)
                 && row.inode().is_some_and(|inode| inode != 0);
             open.then(|| row.uid()).flatten()
         })

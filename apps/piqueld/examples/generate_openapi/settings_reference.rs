@@ -11,13 +11,9 @@
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use piqueld_generated::Page;
-use serde::{
-    Deserialize,
-    de::{self, IgnoredAny, IntoDeserializer},
-};
+use serde::{Deserialize, de::IgnoredAny};
 use serde_json::Value;
 use std::{collections::BTreeMap, fmt::Write as _};
-use utoipa::openapi::schema::Type;
 
 /// A settings reference page: where it goes, and its hand-written parts.
 pub(crate) struct SettingsPage {
@@ -190,30 +186,9 @@ struct Schema {
 #[serde(untagged)]
 enum Types {
     /// A single type name.
-    One(TypeName),
+    One(String),
     /// Several type names, such as `["integer", "null"]`.
-    Many(Vec<TypeName>),
-}
-
-/// A name in a schema's `type`, as written, and the JSON Schema type it
-/// names, if any. A setting whose type has an unknown name fails to render.
-#[derive(Deserialize)]
-#[serde(from = "String")]
-struct TypeName {
-    /// The name as written.
-    name: String,
-    /// The JSON Schema type it names.
-    known: Option<Type>,
-}
-
-impl From<String> for TypeName {
-    fn from(name: String) -> Self {
-        let known = Type::deserialize(IntoDeserializer::<de::value::Error>::into_deserializer(
-            name.as_str(),
-        ))
-        .ok();
-        Self { name, known }
-    }
+    Many(Vec<String>),
 }
 
 /// A schema's `additionalProperties`.
@@ -228,27 +203,21 @@ enum AdditionalProperties {
 
 impl Schema {
     /// The types it allows besides `null`.
-    fn types(&self) -> Vec<&TypeName> {
+    fn types(&self) -> Vec<&str> {
         match &self.types {
-            Some(Types::One(name)) => vec![name],
-            Some(Types::Many(names)) => names.iter().collect(),
+            Some(Types::One(name)) => vec![name.as_str()],
+            Some(Types::Many(names)) => names.iter().map(String::as_str).collect(),
             None => Vec::new(),
         }
         .into_iter()
-        .filter(|name| name.known != Some(Type::Null))
+        .filter(|name| *name != "null")
         .collect()
     }
 
     /// Whether it only allows `null`, as the alternative utoipa adds to
     /// optional values.
     fn is_null(&self) -> bool {
-        matches!(
-            &self.types,
-            Some(Types::One(TypeName {
-                known: Some(Type::Null),
-                ..
-            }))
-        )
+        matches!(&self.types, Some(Types::One(name)) if name == "null")
     }
 
     /// Whether it is a plain value, such as a string, that a definition
@@ -726,36 +695,29 @@ impl<'a> Renderer<'a> {
         ensure!(!types.is_empty(), "schema has no type");
         types
             .into_iter()
-            .map(|ty| match ty.known {
-                Some(Type::String) => Ok(word("string")),
-                Some(Type::Boolean) => Ok(word("boolean")),
-                Some(Type::Integer) => Ok(
+            .map(|name| match name {
+                "string" | "boolean" => Ok(word(name)),
+                "integer" => Ok(
                     match (
                         schema.minimum.filter(|minimum| *minimum > 0),
                         schema.maximum,
                     ) {
                         (Some(minimum), Some(maximum)) => {
-                            format!("{} from {minimum} to {maximum}", word("integer"))
+                            format!("{} from {minimum} to {maximum}", word(name))
                         }
-                        (Some(minimum), None) => {
-                            format!("{} of at least {minimum}", word("integer"))
-                        }
-                        (None, Some(maximum)) => {
-                            format!("{} of at most {maximum}", word("integer"))
-                        }
-                        (None, None) => word("integer"),
+                        (Some(minimum), None) => format!("{} of at least {minimum}", word(name)),
+                        (None, Some(maximum)) => format!("{} of at most {maximum}", word(name)),
+                        (None, None) => word(name),
                     },
                 ),
-                Some(Type::Array) => {
+                "array" => {
                     let items = schema.items.as_deref().context("array has no items")?;
                     Ok(format!(
                         "array of {}",
                         Self::join_or(self.alternatives(items, true)?)
                     ))
                 }
-                Some(Type::Object | Type::Number | Type::Null) | None => {
-                    bail!("unexpected schema type {}", ty.name)
-                }
+                _ => bail!("unexpected schema type {name}"),
             })
             .collect()
     }

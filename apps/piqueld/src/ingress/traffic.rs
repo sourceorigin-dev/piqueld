@@ -16,7 +16,6 @@
 //! on shutdown, as hourly [`TrafficTally`] rows. Nothing about a single
 //! request is kept: visitors are told apart by a hash of their address and
 //! user agent, keyed by a random key replaced every UTC day.
-use http::Method;
 use piqueld_core::EnvironmentId;
 use piqueld_core::wait;
 use piqueld_store::Store;
@@ -278,9 +277,8 @@ struct LoggedRequest {
     /// The client's address: the peer's, the tailnet client's from the apps
     /// node's PROXY header, or `Cf-Connecting-IP` through the tunnel.
     client_ip: String,
-    /// HTTP method; `None` for one that isn't a valid method.
-    #[serde(deserialize_with = "LoggedRequest::method")]
-    method: Option<Method>,
+    /// HTTP method.
+    method: String,
     /// Host the client requested.
     host: String,
     /// Path and query.
@@ -295,16 +293,6 @@ struct LoggedRequest {
 #[derive(Default, Deserialize)]
 #[serde(transparent)]
 struct Headers(HashMap<String, Vec<String>>);
-
-impl LoggedRequest {
-    /// Reads a logged method, `None` when it isn't a valid one.
-    fn method<'de, D: serde::Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Option<Method>, D::Error> {
-        let method = String::deserialize(deserializer)?;
-        Ok(Method::from_bytes(method.as_bytes()).ok())
-    }
-}
 
 impl Headers {
     /// The first value of header `name`.
@@ -345,7 +333,7 @@ impl AccessLine {
                 .get("Content-Type")
                 .is_some_and(|kind| kind.starts_with("text/html")),
         };
-        self.request.method == Some(Method::GET)
+        self.request.method == "GET"
             && (matches!(self.status, 200..300) || self.status == 304)
             && document
             && self.request.headers.get("Sec-Purpose").is_none()

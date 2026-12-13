@@ -621,10 +621,7 @@ async fn ui_fallback(bundle: &'static EmbeddedBundle, request: Request) -> Respo
     if ui::is_api_path(request.uri().path()) {
         return api_fallback(request).await;
     }
-    if matches!(
-        ui::Route::from(request.uri().path()),
-        ui::Route::Dashboard(_)
-    ) {
+    if request.uri().path().starts_with("/dashboard/") {
         return ui::serve(bundle, &request);
     }
     ui::not_found()
@@ -647,12 +644,11 @@ impl AllowRoutes {
             ApiErrorCode::MethodNotAllowed,
             "HTTP method is not allowed",
         );
-        error.allow =
-            if matched.is_some_and(|path| ui::Route::from(path.as_str()) == ui::Route::Health) {
-                Some("GET, HEAD".into())
-            } else {
-                matched.and_then(|path| self.0.get(path.as_str()).cloned())
-            };
+        error.allow = if matched.is_some_and(|path| path.as_str() == "/health") {
+            Some("GET, HEAD".into())
+        } else {
+            matched.and_then(|path| self.0.get(path.as_str()).cloned())
+        };
         error
     }
 }
