@@ -17,9 +17,15 @@ The dialog also shows planned actions by stage,
 rollout order and monitor window for each service, and any warnings.
 When network, volume and service changes depend on image resolution or
 builds, the dialog says which actions piqueld can only plan during
-deployment. Select **Deploy to \<environment>** to continue or close the
-dialog without deploying. Image tags and runtime state can still change
-before deployment.
+deployment. For a saved manifest, select **Deploy to \<environment>** to
+continue or close the dialog without deploying. Image tags and runtime
+state can still change before deployment.
+
+For an environment that follows a Git branch, the preview is read-only.
+It shows the last known configuration. **Deploy** fetches the repository
+again, so it can pick up changes made since the preview. To deploy a
+specific commit, close the preview, select **Deploy revision** and enter
+its full commit hash.
 
 ![The deployment preview for hello in production, with the saved revision, changes and deploy button](../images/getting-started/deployment-preview.png)
 
@@ -168,11 +174,11 @@ environment. On the application page they target its only environment; with
 several, **Deploy** opens a list of every environment, each with its own **Deploy** or
 **Promote from \<source>** button; with none, **Deploy** opens the **Create
 environment** dialog. On an environment's own page the button is just **Deploy**. Deployment actions
-are disabled for deleting environments. Preview plans the manifest the
-environment deploys: the saved one for an environment following the branch
+are disabled for deleting environments. Preview uses the saved manifest
+for an environment following the branch
 `spec.manifest` names, once the application has read a manifest from it (it is
-deployed until a push changes the manifest there); for one that follows another
-branch, the one last fetched from it, so Preview is disabled until its first
+deployed until a push changes the manifest there). For one that follows another
+branch, it uses the one last fetched from it, so Preview is disabled until its first
 deployment. When the manifest builds a service from Git, **Rebuild** deploys
 like **Deploy**, but [builds every image
 again](applications/git-builds.md#build-an-image-again) instead of reusing the
@@ -510,7 +516,11 @@ given number of seconds, or the [GitHub App](applications/github.md)'s
 webhooks. While it is on, the card shows the last check of the repository's
 branches and why it failed. When you choose webhooks, the dialog shows the GitHub App status before
 you save. Its link opens the **Settings** page in another tab,
-where the GitHub App is connected. On an environment's Settings tab, the **Source** card says
+where the GitHub App is connected. If the dashboard loses the connection
+while saving, choose **Reload saved configuration** in the dialog.
+Your draft stays open so you can check whether the save went through.
+
+On an environment's Settings tab, the **Source** card says
 whether pushes deploy it (following, off, pinned, not opted in, stopped, or
 waiting for a deployment, with the reason) and the branch head of its last
 deployment ("Not pushed" when a local snapshot was deployed before its branch

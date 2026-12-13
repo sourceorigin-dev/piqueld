@@ -807,6 +807,7 @@ pub(super) fn focus(element: &web_sys::Element) {
 /// Native dialogs contain focus and restore it on close. Opening focuses the first
 /// input, select or text area, skipping checkboxes, radio buttons and inline selects. If none
 /// matches, the browser chooses the focus. Busy dialogs stay open on Escape.
+/// Session recovery suspends the dialog without discarding its contents.
 #[component]
 pub(super) fn Modal(
     /// The dialog's title.
@@ -831,11 +832,12 @@ pub(super) fn Modal(
     children: Children,
 ) -> impl IntoView {
     let dialog = NodeRef::<leptos::html::Dialog>::new();
+    let expired = super::auth::expired();
     let heading = format!("dialog-{}-{}", next_id(), slug(title.get_untracked()));
     let labelled_by = heading.clone();
     Effect::new(move |_| {
         if let Some(dialog) = dialog.get() {
-            if opened.get() {
+            if opened.get() && !expired.get() {
                 if let Err(error) = dialog.show_modal() {
                     leptos::logging::error!("Could not open dialog: {error:?}");
                 }

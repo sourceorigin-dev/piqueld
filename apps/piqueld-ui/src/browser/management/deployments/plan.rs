@@ -92,6 +92,11 @@ pub(super) fn DeploymentPreview(
 ) -> impl IntoView {
     let context = editor();
     let opened = RwSignal::new(false);
+    let branch = Memo::new(move |_| {
+        context
+            .selected_environment()
+            .and_then(|environment| environment.source.branch().map(ToString::to_string))
+    });
     Effect::new(move |_| opened.set(preview.with(Option::is_some)));
     view! {
         <Modal
@@ -109,13 +114,15 @@ pub(super) fn DeploymentPreview(
                                 <strong>{format!("{} / {}", context.name(), context.selected_name())}</strong>
                                 <span>{format!("Revision #{}", plan.generation)}</span>
                             </div>
-                            {plan
-                                .identical
-                                .then(|| {
-                                    Tone::Info.notice(
-                                        "Saved configuration matches the latest deployment snapshot. Deploying refreshes image resolution only.",
-                                    )
-                                })}
+                            {match branch.get() {
+                                Some(source) => Some(Tone::Warn.notice(format!(
+                                    "This preview uses the last known configuration for {source}. Deploy fetches the repository again and may pick up newer changes. Close this preview and use Deploy revision to choose a specific commit."
+                                ))),
+                                None if plan.identical => Some(Tone::Info.notice(
+                                    "Saved configuration matches the latest deployment snapshot. Deploying refreshes image resolution only.",
+                                )),
+                                None => None,
+                            }}
                             <PlanDetails plan={plan} />
                         }
                     })
@@ -124,7 +131,7 @@ pub(super) fn DeploymentPreview(
                 {guide("dashboard", "Deployment guide")}
                 <button type="button" class="btn" on:click={move |_| preview.set(None)}>"Close"</button>
                 <button type="button" class="btn btn-primary"
-                    hidden={move || !context.can(AppPermission::Deploy)}
+                    hidden={move || branch.with(Option::is_some) || !context.can(AppPermission::Deploy)}
                     disabled={move || context.environment_action_blocked() || preview.with(Option::is_none)}
                     on:click={move |_| {
                         preview.set(None);

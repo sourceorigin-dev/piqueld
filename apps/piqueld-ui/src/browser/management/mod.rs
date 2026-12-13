@@ -690,6 +690,20 @@ impl EditorContext {
         );
     }
 
+    /// Reloads the saved configuration while keeping unsaved form edits.
+    fn reload_button(self) -> impl IntoView {
+        view! {
+            <button
+                type="button"
+                class="btn btn-sm"
+                disabled={move || self.busy.get()}
+                on:click={move |_| self.reload()}
+            >
+                "Reload saved configuration"
+            </button>
+        }
+    }
+
     /// Reloads the saved configuration in place. Forms without edits show
     /// it; edited ones keep their edits, now compared against it (see
     /// `Draft::synced`). Clears an unknown request outcome and refreshes
@@ -1151,18 +1165,6 @@ fn EditorFeedback() -> impl IntoView {
     let show_status = move || {
         context.busy.get() || (context.dirty.get().is_empty() && !context.notice.get().is_empty())
     };
-    let reload_button = move || {
-        view! {
-            <button
-                type="button"
-                class="btn btn-sm"
-                disabled={move || context.busy.get()}
-                on:click={move |_| context.reload()}
-            >
-                "Reload saved configuration"
-            </button>
-        }
-    };
     let conflict = move || {
         signals.applications.with(|rows| {
             rows.iter().any(|row| {
@@ -1189,7 +1191,7 @@ fn EditorFeedback() -> impl IntoView {
                                     "Your form edits have been kept. Reload to review the latest saved configuration; edits stay until you save or discard them."
                                 </span>
                                 <div class="btn-group">
-                                    {reload_button()}
+                                    {context.reload_button()}
                                     {context
                                         .diagnostic_id
                                         .get()
@@ -1215,7 +1217,7 @@ fn EditorFeedback() -> impl IntoView {
                                 <span>
                                     "Configuration changed elsewhere. Your edits are preserved; reload to review the latest version."
                                 </span>
-                                <div class="btn-group">{reload_button()}</div>
+                                <div class="btn-group">{context.reload_button()}</div>
                             })
                     })
             }}

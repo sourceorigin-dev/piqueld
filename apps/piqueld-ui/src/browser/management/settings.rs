@@ -172,7 +172,10 @@ pub(super) fn RepositorySettings() -> impl IntoView {
                 <Modal title="Repository manifest" wide=true opened={opened} busy={context.busy}
                     on_close={Callback::new(move |()| discard())}
                 >
-                    {move || context.error.get().map(|message| Tone::Bad.notice(message))}
+                    {move || context.error.get().map(|message| Tone::Bad.notice(view! {
+                        <span>{message}</span>
+                        <div class="btn-group">{context.reload_button()}</div>
+                    }))}
                     <Show when={undeployable}>
                         {Tone::Warn.notice(
                             "Deploying on push also requires the apps:deploy permission.",

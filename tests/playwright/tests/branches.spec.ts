@@ -71,6 +71,8 @@ test('Preview plans the saved manifest on the connection branch, and the one las
   await preview.click();
   expect((await plan).postDataJSON().manifest.spec.volumes.map((volume: { name: string }) => volume.name)).toEqual(['cache']);
   await expect(dialog).toContainText('volumes.cache');
+  await expect(dialog).toContainText('last known configuration for main');
+  await expect(dialog.getByRole('button', { name: 'Deploy to production' })).toHaveCount(0);
 
   // Staging follows `release`, from which nothing has been fetched yet.
   await page.goto(`/dashboard/applications/${app}/environments/${staging}`);
@@ -104,6 +106,8 @@ test('Preview plans the saved manifest on the connection branch, and the one las
   await preview.click();
   expect((await plan).postDataJSON().manifest.spec.services.map((service: { name: string }) => service.name)).toEqual(['worker']);
   await expect(dialog.getByTitle('services.worker.source')).toBeVisible();
+  await expect(dialog).toContainText('last known configuration for release');
+  await expect(dialog.getByRole('button', { name: 'Deploy to staging' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 
