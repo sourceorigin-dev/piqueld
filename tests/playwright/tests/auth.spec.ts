@@ -49,6 +49,13 @@ test('onboarding starts a scoped setup session, survives reload, walks every ste
   await expect(page.getByText(/credentials_file/)).toBeVisible();
   await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
   await expect(page.getByLabel('MCP hostname (optional)')).toBeDisabled();
+  await expect(page.getByRole('radio', { name: /Custom domain/ })).toBeDisabled();
+  await page.getByRole('button', { name: 'Add a DNS provider' }).click();
+  await expect(page.getByRole('heading', { name: 'DNS providers' })).toBeVisible();
+  await page.getByRole('button', { name: /Address/ }).click();
+  await page.getByRole('button', { name: 'Set up private routes' }).click();
+  await expect(page.getByRole('heading', { name: 'Routes', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /Address/ }).click();
   await expect(page.getByRole('heading', { name: 'Dashboard address', exact: true })).toBeVisible();
   await expect(page.getByRole('radio', { name: /Keep current address/ })).toBeChecked();
   await expect(page.getByRole('radio', { name: /Use Tailscale address/ })).toBeDisabled();

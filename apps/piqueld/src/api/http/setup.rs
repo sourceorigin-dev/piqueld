@@ -144,9 +144,11 @@ pub(super) async fn set_routes(
 
 /// Chooses the dashboard's address, and the MCP hostname, during onboarding.
 ///
-/// When either differs from what the daemon serves, stores them as
-/// `auth.public_url` and `ingress.mcp_hostname`, rotates the onboarding link
-/// for the dashboard's origin, returns that link, and triggers a graceful
+/// Stores the new dashboard origin, its optional private hostname and
+/// the MCP hostname when either address changes.
+/// A custom domain needs a running apps node and a matching DNS zone.
+/// The daemon rotates the onboarding link for the dashboard's origin,
+/// returns that link and triggers a graceful
 /// restart so the daemon comes back serving them. Returns 409
 /// `hostname_conflict` for an MCP hostname another of the installation's
 /// hostnames uses.

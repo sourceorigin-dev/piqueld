@@ -35,6 +35,7 @@ pub(super) async fn providers(
 /// 422 `dns_provider_check_failed` when the provider refuses them. The
 /// change applies at once, without a restart. Fails with 409
 /// `integration_pinned` while the configuration file lists DNS providers,
+/// 409 `setting_unavailable` if the private dashboard would lose its DNS zone,
 /// and 400 `dns_provider_credentials_required` or
 /// `dns_provider_credential_empty` for missing or empty credentials.
 #[utoipa::path(put,path="/api/v1/system/dns/providers/{name}",operation_id="putDnsProvider",params(("name"=String,Path)),request_body=DnsProviderRequest,responses((status=200,body=Envelope<DnsProviderAccount>),ApiErrors<400, 409, 415, 422, 503>))]
@@ -56,8 +57,9 @@ pub(super) async fn put_provider(
 ///
 /// piqueld stops using it at once. Records it created stay in its zones.
 /// While the configuration file lists DNS providers, deleting one only
-/// removes its stored credentials.
-#[utoipa::path(delete,path="/api/v1/system/dns/providers/{name}",operation_id="deleteDnsProvider",params(("name"=String,Path)),responses((status=200,body=Envelope<bool>),ApiErrors<400, 404, 503>))]
+/// removes its stored credentials. Returns 409 if the change would leave
+/// the private dashboard without a unique DNS provider for certificate renewal.
+#[utoipa::path(delete,path="/api/v1/system/dns/providers/{name}",operation_id="deleteDnsProvider",params(("name"=String,Path)),responses((status=200,body=Envelope<bool>),ApiErrors<400, 404, 409, 503>))]
 pub(super) async fn delete_provider(
     State(state): State<ApiState>,
     Extension(identity): Extension<Identity>,

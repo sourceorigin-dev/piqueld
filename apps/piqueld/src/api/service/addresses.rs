@@ -70,10 +70,13 @@ impl ApplicationService {
         mcp_hostname: Option<Hostname>,
     ) -> Result<(), ApplicationError> {
         let mut candidate = self.configuration()?.daemon.clone();
+        if public_url != self.public_url {
+            candidate.ingress.private.dashboard_hostname = None;
+        }
         candidate.auth.public_url = Some(public_url.to_owned());
         candidate.ingress.mcp_hostname = mcp_hostname;
         candidate
             .check_mcp_hostname()
-            .map_err(ApplicationError::McpHostnameConflict)
+            .map_err(ApplicationError::HostnameConflict)
     }
 }

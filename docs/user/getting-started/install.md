@@ -96,10 +96,11 @@ To install without questions, such as from a provisioning script, pass
 curl -fsSL https://piqueld.dev/install.sh | sh -s -- --yes
 ```
 
-Then open the link the script printed to
-[set up piqueld and create your account](first-account.md): onboarding lets you
-connect Tailscale, add DNS providers, and switch the dashboard to its tailnet
-address before creating your passkey. Run `piquelctl setup` to print the link
+Open the link the script printed to
+[set up piqueld and create your account](first-account.md). You can connect
+Tailscale, add DNS providers, and configure public and private routes.
+Choose localhost, a Tailscale address, or a private domain for the dashboard
+before creating your passkey. Run `piquelctl setup` to print the link
 again, with `sudo` unless you're in the `piqueld` group. If you instead
 [pin an address in the configuration file](#choose-how-to-reach-the-dashboard)
 and restart piqueld, run `piquelctl setup` again for the updated link.

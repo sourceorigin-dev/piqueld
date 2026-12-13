@@ -4,15 +4,15 @@
 use super::{ApplicationError, ApplicationService, Author};
 use crate::auth::{Auth, AuthError};
 use piqueld_core::api::{
-    BackendState, SettingSource, SetupAddress, SetupAddressResult, SetupRouteChange,
-    SetupRouteSwitch, SetupRoutes, SetupStatus,
+    BackendState, SetupAddress, SetupAddressResult, SetupRouteChange, SetupRouteSwitch,
+    SetupRoutes, SetupStatus,
 };
 use piqueld_core::manifest::Hostname;
 
 /// Gateway switch shared with Settings.
-const GATEWAY: &str = "ingress.enabled";
+pub(super) const GATEWAY: &str = "ingress.enabled";
 /// Apps node switch shared with Settings.
-const PRIVATE: &str = "ingress.private_enabled";
+pub(super) const PRIVATE: &str = "ingress.private_enabled";
 
 impl ApplicationService {
     /// Whether the first account exists, latched in memory once `true` so
@@ -65,6 +65,7 @@ impl ApplicationService {
             private_message: (private.enabled && !private.healthy && !private.message.is_empty())
                 .then_some(private.message),
             tunnel: config.is_some_and(|config| config.ingress.tunnel.credentials.is_some()),
+            private_addresses: private.addresses,
             private_ready: ingress.enabled
                 && switches.enabled
                 && switches.private_enabled
@@ -138,11 +139,24 @@ impl ApplicationService {
         }
         let current = self.addresses();
         let mut stored = self.store.addresses().await?;
-        if address != SetupAddress::Current {
-            if current.public_url_pinned() {
-                return Err(ApplicationError::IntegrationPinned("auth.public_url"));
+        if address != SetupAddress::Current && current.public_url_pinned() {
+            return Err(ApplicationError::IntegrationPinned("auth.public_url"));
+        }
+        match address {
+            SetupAddress::Custom { hostname } => {
+                self.check_custom_domain(&hostname).await?;
+                stored.dashboard_hostname = Some(hostname);
+                stored.public_url = None;
             }
-            stored.public_url = self.chosen_public_url(address)?;
+            SetupAddress::Localhost | SetupAddress::Tailnet => {
+                stored.dashboard_hostname = None;
+                stored.public_url = if address == SetupAddress::Tailnet {
+                    Some(self.tailnet_origin()?)
+                } else {
+                    None
+                };
+            }
+            SetupAddress::Current => {}
         }
         if mcp_hostname != current.mcp_hostname {
             if current.mcp_hostname_pinned() {
@@ -150,10 +164,12 @@ impl ApplicationService {
             }
             stored.mcp_hostname = mcp_hostname.clone();
         }
-        let url = match (current.public_url_source, &stored.public_url) {
-            (SettingSource::Configured, _) => current.public_url.clone(),
-            (_, Some(url)) => url.clone(),
-            (_, None) => piqueld_core::DEFAULT_PUBLIC_URL.to_owned(),
+        let url = if current.public_url_pinned() {
+            current.public_url.clone()
+        } else {
+            stored
+                .origin()
+                .unwrap_or_else(|| piqueld_core::DEFAULT_PUBLIC_URL.to_owned())
         };
         if url == current.public_url && mcp_hostname == current.mcp_hostname {
             return Ok(SetupAddressResult {
@@ -175,12 +191,31 @@ impl ApplicationService {
             .await
     }
 
-    /// The stored dashboard address `address` chooses: the running tailnet
-    /// node's HTTPS origin, or none for localhost.
-    fn chosen_public_url(&self, address: SetupAddress) -> Result<Option<String>, ApplicationError> {
-        if address != SetupAddress::Tailnet {
-            return Ok(None);
+    /// Checks the private listener and DNS zone before moving the dashboard.
+    async fn check_custom_domain(&self, hostname: &Hostname) -> Result<(), ApplicationError> {
+        let routes = self.setup_routes().await;
+        if !routes.private_ready {
+            return Err(ApplicationError::SetupAddressNotReady(
+                "Enable private routes and sign in the apps node before using a custom domain.",
+            ));
         }
+        let mut candidate = self.configuration()?.daemon.ingress.clone();
+        candidate.private.dashboard_hostname = Some(hostname.clone());
+        candidate
+            .check_dashboard(routes.gateway.enabled, routes.private.enabled)
+            .map_err(ApplicationError::HostnameConflict)?;
+        let ingress = self
+            .ingress
+            .as_ref()
+            .ok_or(ApplicationError::ConfigurationUnavailable)?;
+        ingress
+            .check_dashboard_zone(hostname)
+            .await
+            .map_err(ApplicationError::DashboardZone)
+    }
+
+    /// The running tailnet node's HTTPS origin.
+    fn tailnet_origin(&self) -> Result<String, ApplicationError> {
         let tailnet = self.tailnet_status();
         let Some(url) = tailnet.url.filter(|_| {
             tailnet.enabled && tailnet.healthy && tailnet.state == BackendState::Running
@@ -190,7 +225,7 @@ impl ApplicationService {
             ));
         };
         let origin = piqueld_config::AuthConfig::validate_origin(&url).map_err(AuthError::from)?;
-        Ok(Some(origin.origin().ascii_serialization()))
+        Ok(origin.origin().ascii_serialization())
     }
 
     /// Stages the rotated `setup-link` file for the dashboard at `url` before

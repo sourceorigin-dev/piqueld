@@ -432,8 +432,7 @@ impl Ingress {
     }
 
     /// Binds the socket the private listener forwards the dashboard hostname
-    /// to, when `config` sets one. Called before the daemon opens its state,
-    /// like its other listeners.
+    /// to, once the daemon has applied its stored addresses.
     ///
     /// # Errors
     /// Returns directory preparation or binding errors.

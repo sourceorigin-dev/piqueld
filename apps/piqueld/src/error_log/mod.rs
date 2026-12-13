@@ -252,10 +252,11 @@ impl Carrier for ApplicationError {
             | Self::TailscaleMissing(_)
             | Self::TailnetServicesCheck(_)
             | Self::AddressesChange(_)
+            | Self::DashboardZone(_)
             | Self::DashboardInUse(_)
             | Self::SetupAddressNotReady(_)
             | Self::SetupRestarting
-            | Self::McpHostnameConflict(_)
+            | Self::HostnameConflict(_)
             | Self::SetupChange(_)
             | Self::Auth(_)
             | Self::UpdateFile { .. }

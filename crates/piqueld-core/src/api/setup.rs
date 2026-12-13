@@ -52,6 +52,9 @@ pub struct SetupRoutes {
     pub private_message: Option<String>,
     /// Whether the apps node can serve private routes.
     pub private_ready: bool,
+    /// Tailnet addresses for manual DNS records.
+    #[serde(default)]
+    pub private_addresses: Vec<String>,
     /// Pending Tailscale login for the apps node.
     pub login_url: Option<String>,
 }
@@ -75,8 +78,8 @@ pub enum SetupRouteChange {
 }
 
 /// Which address the dashboard should be reached from.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SetupAddress {
     /// Keep the dashboard's current address; no restart is needed.
     Current,
@@ -86,6 +89,11 @@ pub enum SetupAddress {
     /// Reset a stored dashboard address back to `http://localhost:7845` and
     /// restart to apply it.
     Localhost,
+    /// Serve the dashboard over HTTPS through the private gateway.
+    Custom {
+        /// Exact hostname in a zone managed by a DNS provider.
+        hostname: Hostname,
+    },
 }
 
 /// Selects the dashboard's address, and the MCP hostname, during

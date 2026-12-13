@@ -529,9 +529,20 @@ impl IngressConfig {
     fn validate(&self, settings: &ConfiguredSettings) -> Result<(), ConfigError> {
         self.acme.validate()?;
         dns_label("ingress.private.hostname", &self.private.hostname)?;
+        self.check_dashboard(
+            settings.enabled("ingress.enabled"),
+            settings.enabled("ingress.private_enabled"),
+        )
+    }
+
+    /// Checks the dashboard hostname against the effective gateway switches and webhook hostname.
+    ///
+    /// # Errors
+    /// Returns the conflicting setting when the private listener cannot serve this hostname.
+    pub fn check_dashboard(&self, enabled: bool, private: bool) -> Result<(), ConfigError> {
         if let Some(dashboard) = &self.private.dashboard_hostname {
             ConfigError::require(
-                settings.enabled("ingress.enabled") && settings.enabled("ingress.private_enabled"),
+                enabled && private,
                 "ingress.private.dashboard_hostname requires ingress.enabled and ingress.private.enabled",
             )?;
             ConfigError::require(
@@ -601,7 +612,9 @@ struct RawPrivateIngressConfig {
     /// DNS-01 certificate. An unset `auth.public_url` becomes its HTTPS
     /// origin. No application may route it or its subdomains. Requires
     /// `ingress.enabled` and `ingress.private.enabled`, and must differ from
-    /// `ingress.webhook_hostname` and `ingress.mcp_hostname`.
+    /// `ingress.webhook_hostname` and `ingress.mcp_hostname`. When the file
+    /// leaves the dashboard origin unset, a custom domain saved during
+    /// onboarding also sets this hostname.
     #[serde(default)]
     dashboard_hostname: Option<piqueld_core::manifest::Hostname>,
     /// Automatic creation and deletion of Tailscale Services for private

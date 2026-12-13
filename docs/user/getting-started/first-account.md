@@ -86,7 +86,20 @@ leak.
 
      ![The Dashboard address step, with the Tailscale address chosen and the MCP hostname mcp.example.com](../../images/getting-started/onboarding-address.png)
 
-     Changing either one turns **Continue** into **Save and restart**, which
+     To use your own domain on the tailnet, select **Custom domain**.
+     **Add a DNS provider** takes you back to DNS. **Set up private routes**
+     takes you to Routes. The option becomes available once you have a
+     provider and the apps node is connected.
+
+     Enter a **Dashboard hostname** such as `dashboard.example.com` in a
+     zone your provider knows. If you manage DNS yourself, point its A and
+     AAAA records at the apps node addresses shown here. Otherwise piqueld
+     creates the records. Stay connected to your tailnet while piqueld
+     obtains a certificate and restarts.
+
+     ![Custom domain selected with a private dashboard hostname](../../images/getting-started/onboarding-domain.png)
+
+     Changing either address turns **Continue** into **Save and restart**, which
      saves it and restarts piqueld. Your browser waits, then opens the
      dashboard address with a fresh onboarding link once it responds.
 

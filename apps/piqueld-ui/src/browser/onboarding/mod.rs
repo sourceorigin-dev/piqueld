@@ -706,9 +706,7 @@ fn DnsStep(
             </button>
             <div class="onboarding-actions-end">
                 {move || {
-                    let has_any = wizard.status.with(|status| {
-                        status.dns_providers.pinned || !status.dns_providers.accounts.is_empty()
-                    });
+                    let has_any = wizard.status.with(|status| status.dns_providers.configured());
                     view! {
                         <button
                             type="button"
@@ -724,6 +722,19 @@ fn DnsStep(
     }
 }
 
+/// Address selected before a custom hostname has been validated.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Choice {
+    /// Keep the current origin.
+    Current,
+    /// Use the dashboard node.
+    Tailnet,
+    /// Reset to localhost.
+    Localhost,
+    /// Use the private gateway.
+    Custom,
+}
+
 /// Step 4: choose the dashboard's canonical address before creating the first
 /// account and passkey.
 #[component]
@@ -732,13 +743,16 @@ fn AddressStep(
     wizard: Wizard,
 ) -> impl IntoView {
     let initial_choice = wizard.status.with_untracked(|status| {
-        if OnboardingStep::tailnet_switch_url(status).is_some() {
-            SetupAddress::Tailnet
+        if OnboardingStep::is_loopback(&status.addresses.public_url)
+            && OnboardingStep::tailnet_switch_url(status).is_some()
+        {
+            Choice::Tailnet
         } else {
-            SetupAddress::Current
+            Choice::Current
         }
     });
     let choice = RwSignal::new(initial_choice);
+    let custom = RwSignal::new(String::new());
     let mcp_hostname = RwSignal::new(wizard.status.with_untracked(|status| {
         status
             .addresses
@@ -749,11 +763,16 @@ fn AddressStep(
     let effective_choice = move || {
         let selected = choice.get();
         wizard.status.with(|status| match selected {
-            SetupAddress::Tailnet if OnboardingStep::tailnet_switch_url(status).is_none() => {
-                SetupAddress::Current
+            Choice::Tailnet if OnboardingStep::tailnet_switch_url(status).is_none() => {
+                Choice::Current
             }
-            SetupAddress::Localhost if OnboardingStep::localhost_switch_url(status).is_none() => {
-                SetupAddress::Current
+            Choice::Localhost if OnboardingStep::localhost_switch_url(status).is_none() => {
+                Choice::Current
+            }
+            Choice::Custom
+                if !status.dns_providers.configured() || !status.routes.private_ready =>
+            {
+                Choice::Current
             }
             other => other,
         })
@@ -762,10 +781,17 @@ fn AddressStep(
         let current = wizard
             .status
             .with_untracked(|status| status.addresses.clone());
-        let address = if current.public_url_pinned() {
-            SetupAddress::Current
-        } else {
-            effective_choice()
+        let address = match effective_choice() {
+            Choice::Current => SetupAddress::Current,
+            Choice::Tailnet => SetupAddress::Tailnet,
+            Choice::Localhost => SetupAddress::Localhost,
+            Choice::Custom => match Hostname::parse_canonical(custom.get_untracked().trim()) {
+                Ok(hostname) => SetupAddress::Custom { hostname },
+                Err(error) => {
+                    wizard.error.set(format!("Dashboard hostname: {error}"));
+                    return;
+                }
+            },
         };
         let mcp_hostname = match mcp_hostname.get_untracked().trim() {
             "" => None,
@@ -822,6 +848,8 @@ fn AddressStep(
             let tailnet_current = OnboardingStep::tailnet_is_current(&status);
             let tailnet_url = OnboardingStep::tailnet_switch_url(&status).map(str::to_owned);
             let localhost_url = OnboardingStep::localhost_switch_url(&status);
+            let dns = status.dns_providers.configured();
+            let private = status.routes.private_ready;
             let current_note = if tailnet_current {
                 "Serving the dashboard on Tailscale. No restart needed."
             } else {
@@ -834,8 +862,8 @@ fn AddressStep(
                             <input
                                 type="radio"
                                 name="dashboard-address"
-                                prop:checked={move || effective_choice() == SetupAddress::Current}
-                                on:change={move |_| choice.set(SetupAddress::Current)}
+                                prop:checked={move || effective_choice() == Choice::Current}
+                                on:change={move |_| choice.set(Choice::Current)}
                             />
                             "Keep current address"
                         </span>
@@ -851,8 +879,8 @@ fn AddressStep(
                                         type="radio"
                                         name="dashboard-address"
                                         disabled={!tailnet_available}
-                                        prop:checked={move || effective_choice() == SetupAddress::Tailnet}
-                                        on:change={move |_| choice.set(SetupAddress::Tailnet)}
+                                        prop:checked={move || effective_choice() == Choice::Tailnet}
+                                        on:change={move |_| choice.set(Choice::Tailnet)}
                                     />
                                     "Use Tailscale address"
                                 </span>
@@ -874,8 +902,8 @@ fn AddressStep(
                                     <input
                                         type="radio"
                                         name="dashboard-address"
-                                        prop:checked={move || effective_choice() == SetupAddress::Localhost}
-                                        on:change={move |_| choice.set(SetupAddress::Localhost)}
+                                        prop:checked={move || effective_choice() == Choice::Localhost}
+                                        on:change={move |_| choice.set(Choice::Localhost)}
                                     />
                                     "Switch back to localhost"
                                 </span>
@@ -886,7 +914,50 @@ fn AddressStep(
                             </label>
                         }
                     })}
+                    <label class="address-choice">
+                        <span class="address-choice-head">
+                            <input type="radio" name="dashboard-address"
+                                disabled={!dns || !private}
+                                prop:checked={move || effective_choice() == Choice::Custom}
+                                on:change={move |_| choice.set(Choice::Custom)}
+                            />
+                            "Custom domain"
+                        </span>
+                        <span class="address-choice-note">
+                            "Serve the dashboard on your tailnet through the apps node. Requires a DNS provider and private routes."
+                        </span>
+                    </label>
                 </div>
+                {(!dns || !private).then(|| view! {
+                    <div class="form-actions">
+                        {(!dns).then(|| view! {
+                            <button type="button" class="btn btn-sm" on:click={move |_| wizard.go(OnboardingStep::Dns)}>
+                                "Add a DNS provider"
+                            </button>
+                        })}
+                        {(!private).then(|| view! {
+                            <button type="button" class="btn btn-sm" on:click={move |_| wizard.go(OnboardingStep::Routes)}>
+                                "Set up private routes"
+                            </button>
+                        })}
+                    </div>
+                })}
+                {move || (effective_choice() == Choice::Custom).then(|| view! {
+                    <div class="onboarding-subsection">
+                        <label class="field">
+                            <span>"Dashboard hostname"</span>
+                            <input type="text" placeholder="dashboard.example.com" autocomplete="off" spellcheck="false"
+                                prop:value={move || custom.get()}
+                                on:input={move |event| custom.set(event_target_value(&event))}
+                            />
+                        </label>
+                        <p class="hint">
+                            "Use a domain in your provider’s zone. If you manage DNS yourself, point the hostname at "
+                            <code>{status.routes.private_addresses.join(", ")}</code>
+                            " before restarting. Open the new address from your tailnet."
+                        </p>
+                    </div>
+                })}
             }
             .into_any()
         }}
@@ -951,15 +1022,11 @@ fn AddressStep(
                     {move || {
                         let restarts = wizard.status.with(|status| {
                             let mcp = mcp_hostname.get();
-                            let mcp_changed = mcp.trim()
-                                != status
-                                    .addresses
-                                    .mcp_hostname
-                                    .as_ref()
-                                    .map_or("", Hostname::as_str);
+                            let current = status.addresses.mcp_hostname.as_ref().map_or("", Hostname::as_str);
+                            let mcp_changed = !mcp.trim().eq_ignore_ascii_case(current);
                             mcp_changed
                                 || (!status.addresses.public_url_pinned()
-                                    && effective_choice() != SetupAddress::Current)
+                                    && effective_choice() != Choice::Current)
                         });
                         if restarts { "Save and restart" } else { "Continue" }
                     }}

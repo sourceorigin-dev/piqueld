@@ -138,9 +138,12 @@ pub enum ApplicationError {
     /// The daemon is already restarting to apply a chosen address.
     #[error("piqueld is already restarting to apply the new addresses")]
     SetupRestarting,
-    /// The chosen MCP hostname is another of the installation's hostnames.
+    /// The dashboard hostname has no unique DNS zone.
     #[error(transparent)]
-    McpHostnameConflict(piqueld_config::ConfigError),
+    DashboardZone(piqueld_config::dns::ZoneError),
+    /// A chosen address conflicts with another installation hostname.
+    #[error(transparent)]
+    HostnameConflict(piqueld_config::ConfigError),
     /// The task applying a setup change panicked, or the daemon stopped it
     /// while shutting down.
     #[error("the setup change stopped before it finished")]

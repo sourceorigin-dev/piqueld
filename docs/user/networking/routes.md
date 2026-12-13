@@ -374,9 +374,10 @@ passkeys you have stop working, and the steps below add a new one.
    enabled = false
    ```
 
-   If you set `auth.public_url` to the dashboard's hostname, set it to the new
-   address. Left unset, it becomes piqueld's tailnet node's address if
-   `tailscale.enabled` is set, and `http://localhost:7845` otherwise.
+   Set `auth.public_url` to the new address. If you chose a custom domain
+   during onboarding, keep this override in place. Otherwise the saved
+   hostname takes effect again when the configuration file leaves the
+   dashboard address unset.
 
 4. Rebuild the system, or restart the daemon.
 
