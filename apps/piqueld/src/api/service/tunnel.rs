@@ -115,9 +115,7 @@ impl ApplicationService {
         &self,
         name: &DnsProviderName,
     ) -> Result<(Cloudflare, &reqwest::Client), ApplicationError> {
-        if self.dns_pinned {
-            return Err(ApplicationError::IntegrationPinned("DNS providers"));
-        }
+        self.dns.require_unpinned()?;
         let http = self
             .ingress
             .as_ref()
