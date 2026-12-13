@@ -183,7 +183,23 @@ impl Daemon {
     fn cards(self, tab: Tab, description: &'static str) -> impl IntoView {
         let retention = tab == Tab::Retention;
         let query = RwSignal::new(String::new());
-        let groups = Memo::new(move |_| sections(self.settings.get(), retention, &query.get()));
+        let groups = Memo::new(move |_| sections(self.settings.get(), retention));
+        let matches = move |setting: &Setting| {
+            query.with(|query| {
+                query.is_empty()
+                    || setting.section.to_lowercase().contains(query)
+                    || setting.label.to_lowercase().contains(query)
+                    || setting.key.contains(query)
+            })
+        };
+        let no_matches = move || {
+            groups.with(|groups| {
+                !groups.is_empty()
+                    && !groups
+                        .iter()
+                        .any(|(_, settings)| settings.iter().any(matches))
+            })
+        };
         view! {
             <div class="settings-tools">
                 {lead(description)}
@@ -191,8 +207,7 @@ impl Daemon {
             </div>
             {self.status()}
             <div class="stack">
-                {move || (!self.settings.with(Vec::is_empty) && !query.with(String::is_empty) && groups.with(Vec::is_empty))
-                    .then(|| empty("No settings match this search."))}
+                {move || no_matches().then(|| empty("No settings match this search."))}
                 <For
                     each={move || groups.get()}
                     key={|(title, settings)| {
@@ -203,20 +218,19 @@ impl Daemon {
                         (title.clone(), keys)
                     }}
                     children={move |(title, initial)| {
+                        let fields = initial.into_iter().map(|setting| {
+                            Field::new(self.settings, self.refresh, self.manage, setting)
+                        }).collect::<Vec<_>>();
+                        let visible = move |field: &Field| field.setting.with(matches);
+                        let rows = fields.iter().copied().map(|field| {
+                            field.row(Signal::derive(move || !visible(&field)))
+                        }).collect_view();
                         view! {
-                            <section class="card">
+                            <section class="card" hidden={move || !fields.iter().any(visible)}>
                                 <header>
                                     <h3>{title}</h3>
                                 </header>
-                                <ul class="setting-list">
-                                    {initial
-                                        .into_iter()
-                                        .map(|initial| {
-                                            Field::new(self.settings, self.refresh, self.manage, initial)
-                                                .row()
-                                        })
-                                        .collect_view()}
-                                </ul>
+                                <ul class="setting-list">{rows}</ul>
                             </section>
                         }
                     }}
@@ -257,7 +271,7 @@ impl Daemon {
 /// The daemon settings by section, in the order the daemon lists them: the
 /// sections with a setting that keeps history or images when `retention`,
 /// else the others.
-fn sections(settings: Vec<Setting>, retention: bool, query: &str) -> Vec<(String, Vec<Setting>)> {
+fn sections(settings: Vec<Setting>, retention: bool) -> Vec<(String, Vec<Setting>)> {
     let mut sections: Vec<(String, Vec<Setting>)> = Vec::new();
     for setting in settings {
         match sections.last_mut() {
@@ -265,16 +279,8 @@ fn sections(settings: Vec<Setting>, retention: bool, query: &str) -> Vec<(String
             _ => sections.push((setting.section.clone(), vec![setting])),
         }
     }
-    sections.retain_mut(|(title, settings)| {
-        if settings.iter().any(|setting| setting.prunes.is_some()) != retention {
-            return false;
-        }
-        if !query.is_empty() && !title.to_lowercase().contains(query) {
-            settings.retain(|setting| {
-                setting.label.to_lowercase().contains(query) || setting.key.contains(query)
-            });
-        }
-        !settings.is_empty()
+    sections.retain(|(_, settings)| {
+        settings.iter().any(|setting| setting.prunes.is_some()) == retention
     });
     sections
 }
@@ -422,7 +428,7 @@ impl Field {
 
     /// Sends `request`, which changes the setting, unless one is running.
     /// On success the note says `done`; a refusal shows there instead, and
-    /// the field keeps what was typed, but not a switch or a choice.
+    /// the editor keeps the draft for another attempt. Switches revert.
     fn send(
         self,
         done: String,
@@ -453,7 +459,7 @@ impl Field {
                 Err(error) => {
                     self.refused.try_set(Some(error.user_message()));
                     if let Some(setting) = self.setting.try_get_untracked()
-                        && !matches!(setting.kind, SettingKind::Integer { .. })
+                        && matches!(setting.kind, SettingKind::Boolean)
                     {
                         self.draft.try_set(text(&setting.value));
                     }
@@ -570,7 +576,7 @@ impl Field {
     }
 
     /// The current value and its editor, or a switch for a boolean.
-    fn row(self) -> impl IntoView {
+    fn row(self, hidden: Signal<bool>) -> impl IntoView {
         let setting = self.setting.get_untracked();
         let switch = matches!(setting.kind, SettingKind::Boolean);
         let label = setting.label.clone();
@@ -579,7 +585,7 @@ impl Field {
                 .with(|setting| display(setting, &setting.value))
         };
         view! {
-            <li>
+            <li hidden={move || hidden.get()}>
                 <div class="setting-name">
                     {help(&setting.label, prose(&setting.description))}
                     <div>

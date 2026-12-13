@@ -24,8 +24,9 @@ state can still change before deployment.
 For an environment that follows a Git branch, the preview is read-only.
 It shows the last known configuration. **Deploy** fetches the repository
 again, so it can pick up changes made since the preview. To deploy a
-specific commit, close the preview, select **Deploy revision** and enter
-its full commit hash.
+specific commit, close the preview and select **Deploy revision**.
+Under **Deploy**, choose **A commit**, then enter the full commit hash
+and select **Deploy**.
 
 ![The deployment preview for hello in production, with the saved revision, changes and deploy button](../images/getting-started/deployment-preview.png)
 
