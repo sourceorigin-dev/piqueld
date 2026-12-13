@@ -52,6 +52,11 @@
         cursor: help;
     }
 
+    .help-body.above {
+        top: auto;
+        bottom: 100%;
+    }
+
     .help-body {
         position: absolute;
         z-index: 5;
@@ -1944,11 +1949,6 @@
     .plan-target strong {
         color: var(--ink);
         font-size: 19px;
-    }
-
-    .modal-body h3 .help-body {
-        top: auto;
-        bottom: 100%;
     }
 
     .modal .plan-actions {

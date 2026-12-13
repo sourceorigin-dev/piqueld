@@ -123,21 +123,20 @@ impl Progress {
     /// it, `None` when it didn't answer. A read during download or restore
     /// doesn't confirm the new daemon has started.
     fn read(mut self, now: i64, run: Option<UpdateRun>) -> Self {
-        self.link = match (self.link, run.is_some()) {
-            (Link::Up, true) => Link::Up,
-            (Link::Down { .. } | Link::Back, true) => Link::Back,
-            (Link::Down { since }, false) => Link::Down { since },
-            (Link::Up | Link::Back, false) => Link::Down { since: now },
-        };
         self.now = now;
         if let Some(run) = run {
-            if matches!(
-                run.phase.as_deref().and_then(UpdateRunPhase::parse),
-                Some(UpdateRunPhase::Downloading | UpdateRunPhase::Restoring)
-            ) {
-                self.link = Link::Up;
-            }
+            let restarting = |run: &UpdateRun| {
+                run.phase.as_deref().and_then(UpdateRunPhase::parse)
+                    == Some(UpdateRunPhase::Restarting)
+            };
+            self.link = if self.link != Link::Up && restarting(&self.run) && restarting(&run) {
+                Link::Back
+            } else {
+                Link::Up
+            };
             self.run = run;
+        } else if !matches!(self.link, Link::Down { .. }) {
+            self.link = Link::Down { since: now };
         }
         self
     }

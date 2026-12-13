@@ -650,12 +650,19 @@ pub(super) fn help(label: &str, description: impl IntoView + 'static) -> AnyView
     let id = format!("help-{}", next_id());
     let visible = RwSignal::new(false);
     let pinned = RwSignal::new(false);
+    let button = NodeRef::<leptos::html::Button>::new();
+    let above = RwSignal::new(false);
     let dismiss = move || {
         visible.set(false);
         pinned.set(false);
     };
     Effect::new(move |_| {
         if visible.get() {
+            if let (Some(button), Some(root)) = (button.get(), document().document_element()) {
+                above.set(
+                    button.get_bounding_client_rect().top() > f64::from(root.client_height()) / 2.0,
+                );
+            }
             let listener = window_event_listener(ev::keydown, move |event| {
                 if event.key() == "Escape" {
                     event.prevent_default();
@@ -670,7 +677,7 @@ pub(super) fn help(label: &str, description: impl IntoView + 'static) -> AnyView
             on:mouseenter={move |_| visible.set(true)}
             on:mouseleave={move |_| dismiss()}
         >
-            <button type="button" aria-label={format!("About {label}")} aria-describedby={id.clone()}
+            <button type="button" node_ref={button} aria-label={format!("About {label}")} aria-describedby={id.clone()}
                 on:focus={move |_| visible.set(true)}
                 on:blur={move |_| dismiss()}
                 on:click={move |_| {
@@ -682,7 +689,7 @@ pub(super) fn help(label: &str, description: impl IntoView + 'static) -> AnyView
                     }
                 }}
             >"?"</button>
-            <span class="help-body" role="tooltip" id={id} hidden={move || !visible.get()}>
+            <span class="help-body" class:above={above} role="tooltip" id={id} hidden={move || !visible.get()}>
                 {description}
             </span>
         </span>

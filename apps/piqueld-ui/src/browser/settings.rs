@@ -191,7 +191,7 @@ impl Daemon {
             </div>
             {self.status()}
             <div class="stack">
-                {move || (!query.with(String::is_empty) && groups.with(Vec::is_empty))
+                {move || (!self.settings.with(Vec::is_empty) && !query.with(String::is_empty) && groups.with(Vec::is_empty))
                     .then(|| empty("No settings match this search."))}
                 <For
                     each={move || groups.get()}
@@ -617,9 +617,13 @@ impl Field {
             self.revert();
             self.opened.set(false);
         };
-        let about = self
-            .setting
-            .with_untracked(|setting| setting.description.clone());
+        let about = self.setting.with_untracked(|setting| {
+            let mut about = setting.description.clone();
+            if matches!(setting.kind, SettingKind::Integer { nullable: true, .. }) {
+                about.push_str(" Leave empty for no limit.");
+            }
+            about
+        });
         let action = format!("Edit {label}");
         view! {
             <button type="button" class="btn btn-ghost" aria-label={move || format!("{action}, {}", value())}
@@ -839,7 +843,6 @@ impl Field {
                         _ => {}
                     }}
                 />
-                {nullable.then(|| view! { <span class="hint">"Leave empty for no limit."</span> })}
             </span>
         }
     }

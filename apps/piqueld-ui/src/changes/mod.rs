@@ -19,14 +19,25 @@ impl ChangeDisplay {
     /// Returns the changed field or its changed nested values, preserving literal variable text.
     #[must_use]
     pub fn of(change: &ManifestChange) -> Vec<Self> {
-        let variable = change.field.starts_with("variables.")
-            || (change.field.starts_with("environments.") && change.field.contains(".variables."));
+        let field = change.field.as_str();
+        let literal = field.starts_with("variables.")
+            || (field.starts_with("environments.")
+                && (field.contains(".variables.")
+                    || field.ends_with(".branch")
+                    || field.ends_with(".promote_from")))
+            || (field.starts_with("jobs.") && field.ends_with(".service"));
         let parse = |text: &str| {
-            if !variable {
-                match text {
-                    "null" => return Value::Null,
-                    "<redacted>" => return Value::String("Value hidden".into()),
-                    _ => {}
+            if text == "<redacted>"
+                && matches!(
+                    field.rsplit('.').next(),
+                    Some("environment" | "command" | "arguments" | "healthcheck")
+                )
+            {
+                return Value::String("Value hidden".into());
+            }
+            if !literal {
+                if text == "null" {
+                    return Value::Null;
                 }
                 if let Ok(value @ (Value::Object(_) | Value::Array(_))) = serde_json::from_str(text)
                 {

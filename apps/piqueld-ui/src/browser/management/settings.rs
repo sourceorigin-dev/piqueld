@@ -8,6 +8,7 @@ use super::super::ui::{
 };
 use super::{Draft, RowDialog, editor};
 use crate::editor::{Choice, FileForm, HealthKind, Section, ServiceForm, SourceKind};
+use leptos::ev;
 use leptos::prelude::*;
 use piqueld_client::{
     ApplicationManifest, Client, FileSource, GitRepository, Mount, RepositoryManifest, Rollout,
@@ -334,6 +335,8 @@ fn GithubWebhookStatus(
             }
         }
     });
+    let listener = window_event_listener(ev::focus, move |_| status.refetch());
+    on_cleanup(move || listener.remove());
     let settings_link = |label: &'static str| {
         view! {
             <a class="btn btn-sm" href={SETTINGS} target="_blank" rel="noreferrer">
@@ -369,7 +372,7 @@ fn GithubWebhookStatus(
                         </div>
                         <div class="btn-group">
                             <a class="btn btn-sm" href={app.install_url()} target="_blank" rel="noreferrer">
-                                "Choose repositories"
+                                "Choose repositories" {Icon::ExternalLink.view()}
                             </a>
                             {settings_link("Settings")}
                         </div>
