@@ -12,25 +12,6 @@ use piqueld_client::{
     system::{DnsRecordState, RouteState, RouteStatus},
 };
 
-/// A value of the Destination select.
-#[derive(Clone, Copy)]
-enum Destination {
-    /// `service`: a service of the environment.
-    Service,
-    /// `redirect`: a redirect to another URL.
-    Redirect,
-}
-
-impl Destination {
-    /// The destination `value` names; [`Self::Service`] for any other.
-    fn parse(value: &str) -> Self {
-        match value {
-            "redirect" => Self::Redirect,
-            _ => Self::Service,
-        }
-    }
-}
-
 /// One route as the dialog edits it. Domain vs Tailnet and service vs
 /// redirect keep their fields so switching between modes does not discard
 /// typed values.
@@ -518,10 +499,7 @@ pub(super) fn RouteSettings() -> impl IntoView {
                             on:change={move |event| {
                                 draft
                                     .update(|r| {
-                                        r.redirect = matches!(
-                                            Destination::parse(&event_target_value(&event)),
-                                            Destination::Redirect
-                                        );
+                                        r.redirect = event_target_value(&event) == "redirect";
                                     });
                             }}
                         >
