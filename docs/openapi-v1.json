@@ -7470,6 +7470,10 @@
               "disconnected_tailnet_services": {
                 "description": "Whether the Tailscale Services OAuth integration was disconnected,\nsince its client secret was encrypted.",
                 "type": "boolean"
+              },
+              "disconnected_tunnel": {
+                "description": "Whether recovery discarded the stored Cloudflare Tunnel credentials.",
+                "type": "boolean"
               }
             },
             "required": [
@@ -14352,6 +14356,10 @@
           },
           "disconnected_tailnet_services": {
             "description": "Whether the Tailscale Services OAuth integration was disconnected,\nsince its client secret was encrypted.",
+            "type": "boolean"
+          },
+          "disconnected_tunnel": {
+            "description": "Whether recovery discarded the stored Cloudflare Tunnel credentials.",
             "type": "boolean"
           }
         },

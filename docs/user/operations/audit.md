@@ -172,6 +172,7 @@ happen:
 | `credential_new_address` | A session, CLI login or token is used from a network address it hasn't used before (IPv6 by /64). Its first address, and the Unix socket, don't alert |
 | `secret_key_recovered` | The secret key was recovered, discarding stored values |
 | `notification_destination_changed` | A notification destination was created, changed, disabled, enabled or deleted. A destination whose URL or kind changed doesn't receive it, as it's a new receiver |
+| `tunnel_changed` | The stored Cloudflare Tunnel or the choice between the tunnel and public ports changed |
 | `dns_provider_changed` | A DNS provider account piqueld stores was added, changed or removed. Whoever controls one can issue certificates and change records in its zones |
 | `github_app_changed` | The [GitHub App](../applications/github.md) was connected or disconnected, which changes the repositories piqueld can read |
 | `tailnet_node_changed` | piqueld's tailnet node was connected, renamed or disconnected from the dashboard or `piquelctl`. A connected node serves the dashboard to the tailnet |

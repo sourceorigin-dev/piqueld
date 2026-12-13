@@ -658,6 +658,9 @@ configuration file stay. The [GitHub App](../applications/github.md), whose priv
 is encrypted with it too, is disconnected; delete it on GitHub, and connect a new one.
 Recovery also removes the stored Tailscale Services OAuth client. Reconnect it
 to resume Service management. Existing Services and file pins remain.
+Recovery discards stored Cloudflare Tunnel credentials but keeps the selected
+public route mode. A disconnected tunnel never switches to ports 80 and 443
+on its own. Recovery leaves the tunnel in your Cloudflare account.
 Docker secrets and running services are left in
 place. An unusable key file is renamed to `secrets.key.retired-<ms>` rather than
 deleted, since it may match another database backup.

@@ -220,6 +220,8 @@ string_enum! {
         /// A DNS provider account stored in the database was created,
         /// changed or deleted.
         DnsProviderChanged => "dns_provider_changed",
+        /// Cloudflare Tunnel credentials or the public route mode changed.
+        TunnelChanged => "tunnel_changed",
         /// The GitHub App was connected or disconnected.
         GithubAppChanged => "github_app_changed",
         /// piqueld's tailnet node was connected, renamed or disconnected

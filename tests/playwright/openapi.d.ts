@@ -6715,6 +6715,8 @@ export interface components {
                  *     since its client secret was encrypted.
                  */
                 disconnected_tailnet_services?: boolean;
+                /** @description Whether recovery discarded the stored Cloudflare Tunnel credentials. */
+                disconnected_tunnel?: boolean;
             };
         };
         /** @description Successful API response envelope. */
@@ -9693,6 +9695,8 @@ export interface components {
              *     since its client secret was encrypted.
              */
             disconnected_tailnet_services?: boolean;
+            /** @description Whether recovery discarded the stored Cloudflare Tunnel credentials. */
+            disconnected_tunnel?: boolean;
         };
         /** @description Metadata only: secret values are never returned. */
         SecretMetadata: {

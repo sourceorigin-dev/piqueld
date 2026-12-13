@@ -64,6 +64,7 @@ mod status;
 mod stopped;
 mod sync;
 mod tailnet;
+pub mod tunnel;
 pub use tailnet::{StoredTailnetServices, StoredTailnetServicesMeta, TailnetServicesError};
 mod telemetry;
 mod timeline;

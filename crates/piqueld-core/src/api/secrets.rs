@@ -284,4 +284,7 @@ pub struct SecretKeyRecovery {
     /// since its client secret was encrypted.
     #[serde(default)]
     pub disconnected_tailnet_services: bool,
+    /// Whether recovery discarded the stored Cloudflare Tunnel credentials.
+    #[serde(default)]
+    pub disconnected_tunnel: bool,
 }

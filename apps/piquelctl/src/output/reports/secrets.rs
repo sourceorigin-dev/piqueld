@@ -104,6 +104,9 @@ report!(piqueld_client::SecretKeyRecovery, self, out, {
             "The GitHub App was disconnected with its private key; delete it on GitHub, then connect a new one.",
         )?;
     }
+    if self.disconnected_tunnel {
+        out.line("Cloudflare Tunnel credentials were removed. The public route mode is unchanged. Reconnect the tunnel before serving traffic through it.")?;
+    }
     if self.disconnected_tailnet_services {
         out.line(
             "Tailscale Services OAuth credentials were removed; connect them again from Settings or `piquelctl tailnet services set`.",

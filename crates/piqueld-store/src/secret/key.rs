@@ -264,6 +264,7 @@ impl Store {
             Self::probe_dns_providers_on(tx, cipher).await?,
             Self::probe_github_app_on(tx, cipher).await?,
             Self::probe_tailnet_services_api_on(tx, cipher).await?,
+            Self::probe_tunnel_on(tx, cipher).await?,
         ] {
             match extra {
                 Ciphertext::Decrypts => return Ok(Ciphertext::Decrypts),
@@ -272,6 +273,36 @@ impl Store {
             }
         }
         Ok(probed)
+    }
+
+    /// Checks the connector when the backup contains a stored tunnel.
+    async fn probe_tunnel_on(
+        tx: &mut SqliteConnection,
+        cipher: Option<&SecretCipher>,
+    ) -> Result<Ciphertext, StoreError> {
+        let exists = sqlx::query_scalar!("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='cloudflare_tunnel')")
+            .fetch_one(&mut *tx).await.map_err(StoreError::database)?;
+        if exists == 0 {
+            return Ok(Ciphertext::None);
+        }
+        let Some(row) = sqlx::query!(r#"SELECT tunnel_id,nonce AS "nonce!",ciphertext AS "ciphertext!" FROM cloudflare_tunnel WHERE nonce IS NOT NULL"#)
+            .fetch_optional(&mut *tx).await.map_err(StoreError::database)? else {return Ok(Ciphertext::None)};
+        let envelope = Envelope {
+            nonce: row.nonce,
+            ciphertext: row.ciphertext,
+        };
+        let owner = SecretOwner::CloudflareTunnel(&row.tunnel_id);
+        Ok(
+            if cipher.is_some_and(|cipher| {
+                cipher
+                    .decrypt(owner, crate::tunnel::FIELD, 1, &envelope)
+                    .is_ok()
+            }) {
+                Ciphertext::Decrypts
+            } else {
+                Ciphertext::Undecryptable
+            },
+        )
     }
 
     /// Probes `tailnet_services_api` when the table exists, so pre-migration
@@ -452,6 +483,30 @@ impl Store {
         }
     }
 
+    /// Cancels pending notifications and removes destinations whose URLs were lost.
+    async fn discard_destinations(db: &mut SqliteConnection, now: i64) -> Result<i64, StoreError> {
+        let destinations = sqlx::query_scalar!("SELECT COUNT(*) FROM notification_destinations")
+            .fetch_one(&mut *db)
+            .await
+            .map_err(StoreError::database)?;
+        let deleted = crate::DESTINATION_CHANGED;
+        sqlx::query!(
+            "UPDATE notification_deliveries
+            SET state='cancelled',last_error=?2,updated_at_ms=?1
+            WHERE state='pending'",
+            now,
+            deleted,
+        )
+        .execute(&mut *db)
+        .await
+        .map_err(StoreError::database)?;
+        sqlx::query!("DELETE FROM notification_destinations")
+            .execute(&mut *db)
+            .await
+            .map_err(StoreError::database)?;
+        Ok(destinations)
+    }
+
     /// Discards every stored secret in `tx`, the key
     /// recovery `author` requested, and moves the lost key aside once
     /// committed, still holding the writer's turn, so no other writer loads
@@ -485,25 +540,7 @@ impl Store {
         .execute(&mut *tx)
         .await
         .map_err(StoreError::database)?;
-        let destinations = sqlx::query_scalar!("SELECT COUNT(*) FROM notification_destinations")
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(StoreError::database)?;
-        let deleted = crate::DESTINATION_CHANGED;
-        sqlx::query!(
-            "UPDATE notification_deliveries
-            SET state='cancelled',last_error=?2,updated_at_ms=?1
-            WHERE state='pending'",
-            now,
-            deleted,
-        )
-        .execute(&mut *tx)
-        .await
-        .map_err(StoreError::database)?;
-        sqlx::query!("DELETE FROM notification_destinations")
-            .execute(&mut *tx)
-            .await
-            .map_err(StoreError::database)?;
+        let destinations = Self::discard_destinations(&mut tx, now).await?;
         let dns_providers = sqlx::query!("DELETE FROM dns_providers")
             .execute(&mut *tx)
             .await
@@ -519,14 +556,24 @@ impl Store {
             .await
             .map_err(StoreError::database)?
             .rows_affected();
+        let disconnected_tunnel = sqlx::query!(
+            "UPDATE cloudflare_tunnel SET nonce=NULL,ciphertext=NULL WHERE nonce IS NOT NULL"
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(StoreError::database)?
+        .rows_affected()
+            > 0;
         sqlx::query!("DELETE FROM secret_key_verification")
             .execute(&mut *tx)
             .await
             .map_err(StoreError::database)?;
         let discarded = usage.versions + stored.versions;
         let counts = format!(
-            "{discarded} values across {} environments and {} applications, {destinations} notification destinations, {dns_providers} DNS provider accounts, {github_apps} GitHub Apps, and {tailnet_services_api} Tailscale Services credentials",
-            usage.environments, stored.applications
+            "{discarded} values across {} environments and {} applications, {destinations} notification destinations, {dns_providers} DNS provider accounts, {github_apps} GitHub Apps, {tailnet_services_api} Tailscale Services credentials, and {} Cloudflare Tunnel credentials",
+            usage.environments,
+            stored.applications,
+            u8::from(disconnected_tunnel)
         );
         let message = format!("Recovered the secret master key; discarded {counts}");
         let recovered = crate::SecurityEvent::SecretKeyRecovered;
@@ -548,6 +595,7 @@ impl Store {
             deleted_dns_providers: i64::try_from(dns_providers).map_err(StoreError::corrupt)?,
             disconnected_github_app: github_apps > 0,
             disconnected_tailnet_services: tailnet_services_api > 0,
+            disconnected_tunnel,
         })
     }
 }
