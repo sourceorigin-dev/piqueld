@@ -212,7 +212,7 @@ impl Store {
     /// replaces them with [`Self::reserve_installation_hostnames`]. Returns at
     /// the first one not yet reserved that an application route
     /// [overlaps](RouteHostname::overlaps), naming the route when `actor` can
-    /// read its application; the caller rolls back the hostnames inserted
+    /// read its application, which a setup session never can; the caller rolls back the hostnames inserted
     /// before it.
     ///
     /// # Errors
@@ -241,19 +241,27 @@ impl Store {
                 }
                 let environment = EnvironmentId::parse(row.environment_id.as_str())
                     .map_err(StoreError::corrupt)?;
-                let route = match actor
-                    .require_on_environment(&mut *connection, AppPermission::Read, &environment)
-                    .await
-                {
-                    Ok(()) => RouteHolder::Visible {
+                let visible = match actor {
+                    Actor::Setup => false,
+                    actor => match actor
+                        .require_on_environment(&mut *connection, AppPermission::Read, &environment)
+                        .await
+                    {
+                        Ok(()) => true,
+                        Err(StoreError::Denied(_)) => false,
+                        Err(error) => return Err(error),
+                    },
+                };
+                let route = if visible {
+                    RouteHolder::Visible {
                         route,
                         application: piqueld_core::ApplicationName::parse(row.application.as_str())
                             .map_err(StoreError::corrupt)?,
                         environment: piqueld_core::EnvironmentName::parse(row.environment.as_str())
                             .map_err(StoreError::corrupt)?,
-                    },
-                    Err(StoreError::Denied(_)) => RouteHolder::Hidden,
-                    Err(error) => return Err(error),
+                    }
+                } else {
+                    RouteHolder::Hidden
                 };
                 return Err(HostnameConflict::Routed {
                     hostname,

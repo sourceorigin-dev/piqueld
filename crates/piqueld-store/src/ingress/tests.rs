@@ -921,6 +921,12 @@ async fn installation_addresses_never_take_over_routes() {
         [Hostname::parse("old.example.com").expect("the hostname parses")]
     );
 
+    assert!(matches!(
+        store.check_addresses(Actor::Setup, &mcp("mcp.example.com")).await,
+        Err(StoreError::Hostname(HostnameConflict::Routed { route, .. }))
+            if *route == RouteHolder::Hidden
+    ));
+
     let mut grants = piqueld_core::access::Grants::default();
     grants
         .grant(
@@ -932,9 +938,7 @@ async fn installation_addresses_never_take_over_routes() {
         .expect("the permission is granted");
     let manager = store.seed_caller("manager", &grants).await;
     assert!(matches!(
-        store
-            .check_addresses(manager, &mcp("mcp.example.com"))
-            .await,
+        store.check_addresses(manager, &mcp("mcp.example.com")).await,
         Err(StoreError::Hostname(HostnameConflict::Routed { route, .. }))
             if *route == RouteHolder::Hidden
     ));
