@@ -36,7 +36,17 @@ async fn onboarding_fixture(
         .with_configuration(&DaemonConfig::validated_default().expect("default config"))
         .with_address_sources(sources)
         .with_tailnet(tailnet);
-    let auth = Auth::new(&store, SETUP_ORIGIN).expect("auth builds");
+    let (router, secret, link_path) = setup_router(temp, &store, &state).await;
+    (router, state, secret, link_path)
+}
+
+/// Starts setup on an uninitialized service and reads the link it issued.
+async fn setup_router(
+    temp: &TempDir,
+    store: &Store,
+    state: &ApiState,
+) -> (axum::Router, String, PathBuf) {
+    let auth = Auth::new(store, SETUP_ORIGIN).expect("auth builds");
     let link_path = temp.path().join("setup-link");
     auth.prepare_setup(&link_path)
         .await
@@ -51,7 +61,7 @@ async fn onboarding_fixture(
     let router = state
         .clone()
         .web_router(UiAssets::Embedded(TEST_BUNDLE), auth);
-    (router, state, secret, link_path)
+    (router, secret, link_path)
 }
 
 /// Extracts the `name=value` cookie pair from `Set-Cookie` headers starting
@@ -276,6 +286,51 @@ async fn setup_only_opens_ports_when_explicitly_requested() {
     );
 }
 
+/// A private dashboard needs both switches during setup and after registration.
+#[tokio::test]
+async fn the_gateway_cannot_stop_while_it_serves_the_dashboard() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let store = open_store(&temp).await;
+    let mut config = DaemonConfig::validated_default().expect("default config");
+    config.ingress.private.dashboard_hostname =
+        Some(Hostname::parse("dashboard.example.com").expect("hostname"));
+    let runtime = Arc::new(FakeRuntime::new(&store));
+    let state = api_state(&temp, Arc::clone(&store), runtime)
+        .await
+        .with_public_url(SETUP_ORIGIN)
+        .with_configuration(&config);
+    let (router, secret, _) = setup_router(&temp, &store, &state).await;
+    let (_, cookie) = start_setup_cookie(&router, &secret).await;
+    for change in [
+        json!({"kind":"ports"}),
+        json!({"kind":"private","enabled":true}),
+    ] {
+        let response = change_routes(&router, &cookie, change).await;
+        assert_eq!(response.status, StatusCode::OK, "{}", response.text());
+    }
+    change_routes(&router, &cookie, json!({"kind":"off"}))
+        .await
+        .assert_error(StatusCode::CONFLICT, "setting_unavailable");
+
+    seed_account(&database(&temp), "contract-admin", &[("admin", None)]).await;
+    let server = Server::tcp(state.router(FakeAuth)).await;
+    let client = server.client();
+    for key in ["ingress.enabled", "ingress.private_enabled"] {
+        for change in [
+            client.put_setting(key, false.into()).await,
+            client.reset_setting(key).await,
+        ] {
+            let error = api_error(change.expect_err("dashboard needs the gateway"));
+            assert_eq!(
+                (error.status, error.code.as_str()),
+                (409, "setting_unavailable")
+            );
+        }
+    }
+    let ingress = store.settings().ingress;
+    assert!(ingress.enabled && ingress.private_enabled);
+}
+
 /// Choosing the tailnet address checks readiness, saves the new URL, rotates
 /// the setup link for the new origin, clears setup sessions, and requests a
 /// daemon restart.
@@ -374,6 +429,7 @@ async fn choosing_tailnet_address_saves_url_rotates_setup_link_and_requests_rest
     assert_eq!(
         open_store(&temp).await.addresses().await.expect("read"),
         piqueld_store::Addresses {
+            dashboard_hostname: None,
             public_url: Some("https://piqueld.tail.ts.net".into()),
             mcp_hostname: Some(Hostname::parse("mcp.example.com").expect("hostname")),
         }
@@ -404,6 +460,7 @@ async fn pinned_addresses_refuse_changes() {
     let (_, cookie) = start_setup_cookie(&router, &secret).await;
     for request in [
         json!({ "address": { "kind": "tailnet" } }),
+        json!({ "address": { "kind": "custom", "hostname": "dashboard.example.com" } }),
         json!({ "address": { "kind": "current" }, "mcp_hostname": "mcp.example.com" }),
     ] {
         let pinned = send_json(

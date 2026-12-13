@@ -397,11 +397,19 @@ const TAILNET_ORIGIN = 'https://piqueld.tail1234.ts.net';
  * tailnet node's states and the restart are mocked; nothing is saved. */
 export async function onboardingSteps(page: Page, link: string) {
   let tailnet: object | null = null;
+  let privateDomain = false;
   const status = async (route: Route) => {
     const response = await route.fetch();
     const json = await response.json();
     json.data.addresses.public_url = 'http://localhost:7845';
     if (tailnet) json.data.tailnet = { ...json.data.tailnet, ...tailnet };
+    if (privateDomain) {
+      json.data.dns_providers.pinned = true;
+      Object.assign(json.data.routes, {
+        gateway: { enabled: true, pinned: false }, private: { enabled: true, pinned: false }, private_ready: true,
+        private_addresses: ['100.92.15.8', 'fd7a:115c:a1e0::8'],
+      });
+    }
     await route.fulfill({ response, json });
   };
   const address = (route: Route) => route.fulfill({
@@ -454,11 +462,17 @@ export async function onboardingSteps(page: Page, link: string) {
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await expect(page.getByRole('radio', { name: /Use Tailscale address/ })).toBeChecked();
     await page.getByLabel('MCP hostname (optional)').fill('mcp.example.com');
-    await shoot(page, 'getting-started/onboarding-address');
+    await shoot(page, 'getting-started/onboarding-address', page.locator('.onboarding-card'));
 
     await page.getByRole('button', { name: 'Save and restart', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Restarting…', exact: true })).toBeVisible();
     await shoot(page, 'getting-started/onboarding-restarting');
+    privateDomain = true;
+    await page.reload();
+    await page.getByRole('button', { name: /Address/ }).click();
+    await page.getByRole('radio', { name: /Custom domain/ }).check();
+    await page.getByLabel('Dashboard hostname').fill('dashboard.example.com');
+    await shoot(page, 'getting-started/onboarding-domain', page.locator('.onboarding-card'));
     await page.goto('about:blank');
   } finally {
     await page.unroute('**/api/v1/setup/session', status);

@@ -288,9 +288,16 @@ impl AddressSources {
     /// and left unused.
     async fn resolve(store: &Store, config: &mut DaemonConfig) -> Result<Self, StartupError> {
         let stored = store.addresses().await?;
-        let public_url = match (&config.auth.public_url, stored.public_url) {
+        let public_url = match (&config.auth.public_url, stored.origin()) {
             (Some(_), _) => SettingSource::Configured,
             (None, Some(url)) => {
+                if let Some(hostname) = stored.dashboard_hostname {
+                    let switches = store.settings().ingress;
+                    config.ingress.private.dashboard_hostname = Some(hostname);
+                    config
+                        .ingress
+                        .check_dashboard(switches.enabled, switches.private_enabled)?;
+                }
                 let origin = piqueld_config::AuthConfig::validate_origin(&url)?;
                 config.auth.public_url = Some(origin.origin().ascii_serialization());
                 SettingSource::Changed
@@ -325,6 +332,43 @@ mod tests {
     use piqueld_store::Actor;
 
     #[tokio::test]
+    async fn a_stored_dashboard_binds_the_private_gateway_unless_the_file_overrides_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = Store::open_unsynced(dir.path().join("state.db"))
+            .await
+            .expect("open store");
+        let hostname = Hostname::parse("dashboard.example.com").expect("hostname");
+        let stored = piqueld_store::Addresses {
+            dashboard_hostname: Some(hostname.clone()),
+            ..piqueld_store::Addresses::default()
+        };
+        store
+            .set_addresses(Actor::Setup, &stored, None)
+            .await
+            .expect("store");
+        let mut config = DaemonConfig::validated_default().expect("default");
+        store.assume_settings(|settings| {
+            settings.ingress.enabled = true;
+            settings.ingress.private_enabled = true;
+        });
+        let sources = AddressSources::resolve(&store, &mut config)
+            .await
+            .expect("resolve");
+        assert_eq!(sources.public_url, SettingSource::Changed);
+        assert_eq!(config.public_url(), "https://dashboard.example.com");
+        assert_eq!(config.ingress.private.dashboard_hostname, Some(hostname));
+
+        let mut override_config =
+            DaemonConfig::from_toml("[auth]\npublic_url = 'https://other.example.com'")
+                .expect("override");
+        AddressSources::resolve(&store, &mut override_config)
+            .await
+            .expect("resolve override");
+        assert_eq!(override_config.public_url(), "https://other.example.com");
+        assert_eq!(override_config.ingress.private.dashboard_hostname, None);
+    }
+
+    #[tokio::test]
     async fn stored_addresses_apply_only_where_the_file_sets_none() {
         let dir = tempfile::tempdir().expect("tempdir");
         let store = Store::open_unsynced(dir.path().join("state.db"))
@@ -332,6 +376,7 @@ mod tests {
             .expect("open store");
         let mcp = Hostname::parse("mcp.example.com").expect("hostname");
         let stored = piqueld_store::Addresses {
+            dashboard_hostname: None,
             public_url: Some("https://piqueld.tail.ts.net/".into()),
             mcp_hostname: Some(mcp.clone()),
         };

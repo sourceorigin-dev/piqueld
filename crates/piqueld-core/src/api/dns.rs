@@ -183,3 +183,11 @@ pub struct DnsProviders {
     /// The stored accounts, by name.
     pub accounts: Vec<DnsProviderAccount>,
 }
+
+impl DnsProviders {
+    /// Whether the host file or the database provides a DNS account.
+    #[must_use]
+    pub fn configured(&self) -> bool {
+        self.pinned || !self.accounts.is_empty()
+    }
+}

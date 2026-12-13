@@ -446,6 +446,22 @@ instead, through the apps node. Like a private route, the hostname is then
 only reachable from your tailnet, and gets its certificate through your DNS
 provider. Applications can't route it, or any name below it.
 
+Keep one DNS account for the dashboard's zone so piqueld can renew its
+certificate. You can rotate the account's credentials if the new ones
+cover the zone. To remove the account, move the dashboard first. piqueld
+refuses changes that would leave the dashboard without a matching zone
+or with two providers claiming it. If you delegated `apps.example.com`,
+a provider for `example.com` alone cannot renew the certificate for
+`dashboard.apps.example.com`.
+
+For a new installation, use **Custom domain** in
+[onboarding](../getting-started/first-account.md). The hostname is saved
+across restarts. To leave this address before creating an account, go back
+to **Address** and choose localhost or the dashboard node. After setup,
+use the configuration below to override the saved address. To stop private
+routes, [move the dashboard off the gateway](routes.md#move-the-dashboard-off-the-gateway)
+first. Keep the new address in your configuration to override the saved one.
+
 **Switching breaks your passkeys.** The dashboard only works at the address
 `auth.public_url` names, so leave it unset or set it to
 `https://dashboard.example.com`. A passkey only works at the address it was

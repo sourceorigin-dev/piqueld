@@ -205,7 +205,7 @@ async fn serve(mut config: DaemonConfig, telemetry: Telemetry) -> Result<Exit> {
     let started = async {
         let service =
             ApplicationService::start(&mut config, telemetry.clone(), cancellation.clone()).await?;
-        let listeners = listeners.with_mcp(&config).await?;
+        let listeners = listeners.with_gateway(&config).await?;
         Ok::<_, anyhow::Error>((service, listeners))
     }
     .await;
@@ -305,9 +305,7 @@ enum Tailnet {
     Connectable(Supervisor),
 }
 
-/// Every endpoint the daemon serves, bound before it opens any state, so
-/// misconfiguration fails before anything else starts, except the MCP socket,
-/// whose hostname may be stored.
+/// Daemon listeners. Gateway sockets bind after the stored addresses apply.
 struct Listeners {
     /// The website on `server.listen_mode`'s addresses.
     tcp: Vec<TcpListener>,
@@ -320,8 +318,7 @@ struct Listeners {
 }
 
 impl Listeners {
-    /// Binds the TCP listeners from `config`, the API socket in `runtime_dir`,
-    /// and the dashboard socket.
+    /// Binds the TCP listeners and the API socket in `runtime_dir`.
     async fn bind(
         config: &DaemonConfig,
         runtime_dir: &piqueld_config::runtime_dir::RuntimeDir,
@@ -329,16 +326,16 @@ impl Listeners {
         Ok(Self {
             tcp: config.server.bind_tcp().await?,
             unix: runtime_dir.bind_api().await?,
-            dashboard: Ingress::bind_dashboard(config)
-                .await
-                .context("failed to bind the dashboard socket")?,
+            dashboard: None,
             mcp: None,
         })
     }
 
-    /// Binds the MCP socket when `config`, with the stored addresses applied,
-    /// sets an MCP hostname.
-    async fn with_mcp(mut self, config: &DaemonConfig) -> Result<Self> {
+    /// Binds the dashboard and MCP sockets for the effective hostnames.
+    async fn with_gateway(mut self, config: &DaemonConfig) -> Result<Self> {
+        self.dashboard = Ingress::bind_dashboard(config)
+            .await
+            .context("failed to bind the dashboard socket")?;
         self.mcp = Ingress::bind_mcp(config)
             .await
             .context("failed to bind the MCP socket")?;

@@ -499,7 +499,7 @@
             },
             {
               "$ref": "#/definitions/Hostname",
-              "description": "A private hostname, such as `piqueld.example.com`, on which the\ngateway serves the website (dashboard and API) to the tailnet, with a\nDNS-01 certificate. An unset `auth.public_url` becomes its HTTPS\norigin. No application may route it or its subdomains. Requires\n`ingress.enabled` and `ingress.private.enabled`, and must differ from\n`ingress.webhook_hostname` and `ingress.mcp_hostname`."
+              "description": "A private hostname, such as `piqueld.example.com`, on which the\ngateway serves the website (dashboard and API) to the tailnet, with a\nDNS-01 certificate. An unset `auth.public_url` becomes its HTTPS\norigin. No application may route it or its subdomains. Requires\n`ingress.enabled` and `ingress.private.enabled`, and must differ from\n`ingress.webhook_hostname` and `ingress.mcp_hostname`. When the file\nleaves the dashboard origin unset, a custom domain saved during\nonboarding also sets this hostname."
             }
           ]
         },

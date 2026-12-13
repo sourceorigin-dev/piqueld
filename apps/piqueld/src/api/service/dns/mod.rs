@@ -49,6 +49,10 @@ impl ApplicationService {
             ),
             _ => None,
         };
+        let _applying = self.addresses_applying.lock().await;
+        if let Some(replacement) = &checked {
+            self.check_dashboard_dns(name, Some(replacement)).await?;
+        }
         let account = self.store.put_dns_provider(author, name, request).await?;
         self.apply_dns_providers(checked).await;
         Ok(account)
@@ -67,8 +71,30 @@ impl ApplicationService {
         author: impl Into<Author<'_>>,
         name: &DnsProviderName,
     ) -> Result<(), ApplicationError> {
+        let _applying = self.addresses_applying.lock().await;
+        self.check_dashboard_dns(name, None).await?;
         self.store.delete_dns_provider(author, name).await?;
         self.apply_dns_providers(None).await;
+        Ok(())
+    }
+
+    /// Protects the dashboard's certificate renewal across DNS account changes.
+    async fn check_dashboard_dns(
+        &self,
+        name: &DnsProviderName,
+        checked: Option<&Checked>,
+    ) -> Result<(), ApplicationError> {
+        if self.restart_requested() {
+            return Err(ApplicationError::SetupRestarting);
+        }
+        if !self.dns_pinned
+            && let Some(ingress) = &self.ingress
+            && !ingress.preserves_dashboard_dns(name, checked).await
+        {
+            return Err(ApplicationError::DashboardInUse(
+                "Keep exactly one DNS provider for the dashboard's zone so its certificate can renew. A parent zone alone won't work. To remove the current provider, move the dashboard to another address first.",
+            ));
+        }
         Ok(())
     }
 

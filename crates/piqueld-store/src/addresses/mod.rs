@@ -13,8 +13,9 @@ const MANAGE: Permission = Permission::Global(GlobalPermission::SettingsManage);
 /// address to its default.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Addresses {
-    /// The dashboard's origin (`auth.public_url`); `None` serves it at
-    /// `http://localhost:7845`.
+    /// Private gateway hostname, mutually exclusive with `public_url`.
+    pub dashboard_hostname: Option<Hostname>,
+    /// Dashboard origin served directly. Both fields unset means localhost.
     pub public_url: Option<String>,
     /// The public hostname serving the MCP endpoint (`ingress.mcp_hostname`);
     /// `None` serves none.
@@ -22,11 +23,21 @@ pub struct Addresses {
 }
 
 impl Addresses {
+    /// The chosen dashboard origin, or none for localhost.
+    #[must_use]
+    pub fn origin(&self) -> Option<String> {
+        self.dashboard_hostname
+            .as_ref()
+            .map(|host| format!("https://{host}"))
+            .or_else(|| self.public_url.clone())
+    }
+
     /// Describes what changed from `previous`, a sentence per address, or
     /// `None` when nothing did.
     fn changes(&self, previous: &Self) -> Option<String> {
-        let public_url = (self.public_url != previous.public_url).then(|| {
-            self.public_url.as_ref().map_or_else(
+        let origin = self.origin();
+        let public_url = (origin != previous.origin()).then(|| {
+            origin.map_or_else(
                 || "The dashboard address was reset to localhost.".to_owned(),
                 |url| format!("The dashboard address was set to {url}."),
             )
@@ -92,15 +103,18 @@ impl Store {
                 .map_err(StoreError::database)?;
         } else {
             let now = now_ms();
+            let dashboard_hostname = addresses.dashboard_hostname.as_ref().map(Hostname::as_str);
             let mcp_hostname = addresses.mcp_hostname.as_ref().map(ToString::to_string);
             sqlx::query!(
-                "INSERT INTO addresses(id,public_url,mcp_hostname,created_at_ms,updated_at_ms)
-                VALUES(1,?1,?2,?3,?3)
+                "INSERT INTO addresses(id,public_url,mcp_hostname,created_at_ms,updated_at_ms,dashboard_hostname)
+                VALUES(1,?1,?2,?3,?3,?4)
                 ON CONFLICT(id) DO UPDATE SET public_url=excluded.public_url,
+                dashboard_hostname=excluded.dashboard_hostname,
                 mcp_hostname=excluded.mcp_hostname,updated_at_ms=excluded.updated_at_ms",
                 addresses.public_url,
                 mcp_hostname,
                 now,
+                dashboard_hostname,
             )
             .execute(&mut *tx)
             .await
@@ -127,15 +141,20 @@ impl Store {
     async fn load_addresses<'e>(
         db: impl sqlx::SqliteExecutor<'e>,
     ) -> Result<Addresses, StoreError> {
-        let Some(row) = sqlx::query!("SELECT public_url, mcp_hostname FROM addresses")
-            .fetch_optional(db)
-            .await
-            .map_err(StoreError::database)?
+        let Some(row) =
+            sqlx::query!("SELECT public_url, mcp_hostname, dashboard_hostname FROM addresses")
+                .fetch_optional(db)
+                .await
+                .map_err(StoreError::database)?
         else {
             return Ok(Addresses::default());
         };
         Ok(Addresses {
             public_url: row.public_url,
+            dashboard_hostname: row
+                .dashboard_hostname
+                .map(|name| Hostname::parse(name).map_err(StoreError::corrupt))
+                .transpose()?,
             mcp_hostname: row
                 .mcp_hostname
                 .map(|hostname| Hostname::parse(hostname).map_err(StoreError::corrupt))

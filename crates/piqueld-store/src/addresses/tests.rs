@@ -13,6 +13,7 @@ async fn stored_addresses_rotate_setup_secret_and_reject_setup_after_init() {
     assert_eq!(store.addresses().await.expect("read"), Addresses::default());
 
     let tailnet = Addresses {
+        dashboard_hostname: None,
         public_url: Some("https://piqueld.tail.ts.net".into()),
         mcp_hostname: Some(Hostname::parse("mcp.example.com").expect("hostname")),
     };

@@ -15,7 +15,11 @@ mod zones;
 pub use propagation::PropagationError;
 pub use zones::ZoneError;
 
-use piqueld_core::{ErrorChain as _, api::DnsProviderStatus, manifest::Hostname};
+use piqueld_core::{
+    ErrorChain as _,
+    api::{DnsProviderName, DnsProviderStatus},
+    manifest::Hostname,
+};
 use provider::{DnsError, DnsProvider, DnsProviderConfig, Zone};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -265,6 +269,30 @@ impl Dns {
         Account::zones(&accounts)
             .owner(hostname)
             .map(|(index, zone)| (Arc::clone(&accounts[index].config), zone.clone()))
+    }
+
+    /// Whether replacing account `name` with `checked` (or deleting it with
+    /// `None`) keeps a unique owner for `hostname` in the same or a more
+    /// specific zone. An already broken configuration can still be repaired.
+    pub async fn preserves_zone(
+        &self,
+        hostname: &Hostname,
+        name: &DnsProviderName,
+        checked: Option<&Checked>,
+    ) -> bool {
+        self.refresh().await;
+        let accounts = self.accounts.read().await;
+        let Ok((_, current)) = Account::zones(&accounts).owner(hostname) else {
+            return true;
+        };
+        let remaining = accounts
+            .iter()
+            .filter(|account| account.config.name.as_ref() != Some(name))
+            .map(|account| account.discovery.zones.as_slice())
+            .chain(checked.map(|replacement| replacement.zones.as_slice()));
+        Zones(remaining.collect())
+            .owner(hostname)
+            .is_ok_and(|(_, next)| next.name.is_within(&current.name))
     }
 
     /// Per-provider kind, zones and discovery health.

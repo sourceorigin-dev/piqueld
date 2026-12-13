@@ -548,7 +548,7 @@ impl OnboardingStep {
                 status.tailnet.source == SettingSource::Configured
                     || (status.tailnet.enabled && status.tailnet.healthy)
             }
-            Self::Dns => status.dns_providers.pinned || !status.dns_providers.accounts.is_empty(),
+            Self::Dns => status.dns_providers.configured(),
             Self::Routes => {
                 status.routes.gateway.enabled
                     || (status.routes.gateway.pinned && status.routes.private.pinned)

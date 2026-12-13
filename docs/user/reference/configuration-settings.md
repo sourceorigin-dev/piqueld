@@ -283,7 +283,7 @@ Auth key used only for the apps node's first login. Leave unset for automatic ta
 
 Type: [hostname](#hostname). Optional.
 
-A private hostname, such as `piqueld.example.com`, on which the gateway serves the website (dashboard and API) to the tailnet, with a DNS-01 certificate. An unset `auth.public_url` becomes its HTTPS origin. No application may route it or its subdomains. Requires `ingress.enabled` and `ingress.private.enabled`, and must differ from `ingress.webhook_hostname` and `ingress.mcp_hostname`.
+A private hostname, such as `piqueld.example.com`, on which the gateway serves the website (dashboard and API) to the tailnet, with a DNS-01 certificate. An unset `auth.public_url` becomes its HTTPS origin. No application may route it or its subdomains. Requires `ingress.enabled` and `ingress.private.enabled`, and must differ from `ingress.webhook_hostname` and `ingress.mcp_hostname`. When the file leaves the dashboard origin unset, a custom domain saved during onboarding also sets this hostname.
 
 ### `ingress.private.enabled`
 

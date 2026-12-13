@@ -771,14 +771,14 @@ impl From<ApplicationError> for ApiError {
                 ),
             ),
             E::UpdateUnavailable(why) => conflict(ApiErrorCode::UpdateUnavailable, why),
-            E::DashboardInUse(why) => conflict(ApiErrorCode::SettingUnavailable, why.into()),
-            E::SetupAddressNotReady(why) => {
-                conflict(ApiErrorCode::SetupAddressNotReady, why.into())
+            error @ (E::SetupAddressNotReady(_) | E::DashboardZone(_)) => {
+                conflict(ApiErrorCode::SetupAddressNotReady, error.to_string())
             }
+            E::DashboardInUse(why) => conflict(ApiErrorCode::SettingUnavailable, why.into()),
             error @ E::IntegrationPinned(_) => {
                 conflict(ApiErrorCode::IntegrationPinned, error.to_string())
             }
-            E::McpHostnameConflict(error) => {
+            E::HostnameConflict(error) => {
                 conflict(ApiErrorCode::HostnameConflict, error.to_string())
             }
             error @ E::SetupRestarting => {

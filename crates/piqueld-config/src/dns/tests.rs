@@ -60,3 +60,20 @@ async fn checked_credentials_replace_a_failed_discovery() {
     assert_eq!(status.zones, ["fixed.test"]);
     assert!(status.healthy, "{}", status.message);
 }
+
+#[tokio::test]
+async fn dashboard_zone_survives_credential_rotation_but_not_removal_or_duplicate_ownership() {
+    let name = DnsProviderName::parse("main").expect("account");
+    let other = DnsProviderName::parse("other").expect("account");
+    let hostname = host("dashboard.apps.example.com");
+    let mut account = provider("apps.example.com");
+    account.name = Some(name.clone());
+    let dns = Dns::new(vec![provider("example.com"), account]).expect("the client builds");
+    let rotated = dns
+        .check(provider("apps.example.com").provider)
+        .await
+        .expect("checked");
+    assert!(dns.preserves_zone(&hostname, &name, Some(&rotated)).await);
+    assert!(!dns.preserves_zone(&hostname, &name, None).await);
+    assert!(!dns.preserves_zone(&hostname, &other, Some(&rotated)).await);
+}

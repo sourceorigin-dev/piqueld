@@ -2912,9 +2912,11 @@ export interface paths {
         put?: never;
         /**
          * Chooses the dashboard's address, and the MCP hostname, during onboarding.
-         * @description When either differs from what the daemon serves, stores them as
-         *     `auth.public_url` and `ingress.mcp_hostname`, rotates the onboarding link
-         *     for the dashboard's origin, returns that link, and triggers a graceful
+         * @description Stores the new dashboard origin, its optional private hostname and
+         *     the MCP hostname when either address changes.
+         *     A custom domain needs a running apps node and a matching DNS zone.
+         *     The daemon rotates the onboarding link for the dashboard's origin,
+         *     returns that link and triggers a graceful
          *     restart so the daemon comes back serving them. Returns 409
          *     `hostname_conflict` for an MCP hostname another of the installation's
          *     hostnames uses.
@@ -3168,6 +3170,7 @@ export interface paths {
          *     422 `dns_provider_check_failed` when the provider refuses them. The
          *     change applies at once, without a restart. Fails with 409
          *     `integration_pinned` while the configuration file lists DNS providers,
+         *     409 `setting_unavailable` if the private dashboard would lose its DNS zone,
          *     and 400 `dns_provider_credentials_required` or
          *     `dns_provider_credential_empty` for missing or empty credentials.
          */
@@ -3177,7 +3180,8 @@ export interface paths {
          * Deletes a stored DNS provider account.
          * @description piqueld stops using it at once. Records it created stay in its zones.
          *     While the configuration file lists DNS providers, deleting one only
-         *     removes its stored credentials.
+         *     removes its stored credentials. Returns 409 if the change would leave
+         *     the private dashboard without a unique DNS provider for certificate renewal.
          */
         delete: operations["deleteDnsProvider"];
         options?: never;
@@ -6789,6 +6793,8 @@ export interface components {
                 login_url?: string | null;
                 /** @description The private apps node. */
                 private: components["schemas"]["SetupRouteSwitch"];
+                /** @description Tailnet addresses for manual DNS records. */
+                private_addresses?: string[];
                 /** @description Diagnostic or next step from the private listener while it is unavailable. */
                 private_message?: string | null;
                 /** @description Whether the apps node can serve private routes. */
@@ -10007,6 +10013,11 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "localhost";
+        } | {
+            /** @description Exact hostname in a zone managed by a DNS provider. */
+            hostname: components["schemas"]["Hostname"];
+            /** @enum {string} */
+            kind: "custom";
         };
         /**
          * @description Selects the dashboard's address, and the MCP hostname, during
@@ -10065,6 +10076,8 @@ export interface components {
             login_url?: string | null;
             /** @description The private apps node. */
             private: components["schemas"]["SetupRouteSwitch"];
+            /** @description Tailnet addresses for manual DNS records. */
+            private_addresses?: string[];
             /** @description Diagnostic or next step from the private listener while it is unavailable. */
             private_message?: string | null;
             /** @description Whether the apps node can serve private routes. */
@@ -26644,6 +26657,15 @@ export interface operations {
             };
             /** @description Structured, sanitized error */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

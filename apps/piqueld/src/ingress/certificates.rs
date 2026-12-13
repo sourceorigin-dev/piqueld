@@ -577,6 +577,31 @@ impl Certificates {
 }
 
 impl Ingress {
+    /// Checks whether one DNS account owns the dashboard's longest matching zone.
+    pub(crate) async fn check_dashboard_zone(
+        &self,
+        hostname: &Hostname,
+    ) -> std::result::Result<(), ZoneError> {
+        self.certificates.dns.refresh().await;
+        self.certificates.dns.zone_for(hostname).await.map(|_| ())
+    }
+
+    /// Whether the dashboard can still renew its certificate after changing
+    /// the named DNS account or removing it with `None`.
+    pub(crate) async fn preserves_dashboard_dns(
+        &self,
+        name: &piqueld_core::api::DnsProviderName,
+        checked: Option<&Checked>,
+    ) -> bool {
+        let Some(hostname) = self.dashboard_hostname() else {
+            return true;
+        };
+        self.certificates
+            .dns
+            .preserves_zone(hostname, name, checked)
+            .await
+    }
+
     /// DNS providers and certificates for system status.
     pub async fn dns_status(&self) -> DnsStatus {
         DnsStatus {
@@ -1295,6 +1320,23 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn dashboard_discovers_its_zone_before_the_first_background_refresh() {
+        use piqueld_config::dns::provider::test_provider::TestProvider;
+        let engine = crate::ingress::tests::Engine::unused().await;
+        let dns = piqueld_config::DnsConfig {
+            providers: vec![DnsProvider::Test(TestProvider::new(&["example.com"])).into()],
+        };
+        let ingress = engine
+            .ingress(true)
+            .with_dns(&dns, &AcmeConfig::default())
+            .expect("DNS client");
+        ingress
+            .check_dashboard_zone(&host("dashboard.example.com"))
+            .await
+            .expect("discover the zone on demand");
     }
 
     #[tokio::test]
