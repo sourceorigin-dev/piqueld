@@ -6,7 +6,10 @@ use crate::{
     output::{Console, reports::report},
 };
 use clap::Subcommand;
-use piqueld_client::{Client, system::Setting};
+use piqueld_client::{
+    Client,
+    system::{Setting, SettingApplies},
+};
 
 /// `piquelctl settings` subcommands.
 #[derive(Debug, Subcommand)]
@@ -103,6 +106,30 @@ fn parse_value(value: &str) -> serde_json::Value {
     }
 }
 
+/// What `settings list` says beside a setting's value: where it comes
+/// from, then the value the configuration file overrides, a restart an
+/// editable setting's change needs, and what the installation lacks, where
+/// they apply.
+///
+/// ```text
+/// configuration file, overrides stored 4
+/// changed, applies after a restart
+/// default, applies only with a build machine, build.builder
+/// ```
+pub(crate) fn notes(setting: &Setting) -> Vec<String> {
+    let mut notes = vec![setting.source.label().to_owned()];
+    if let Some(overridden) = &setting.overridden {
+        notes.push(format!("overrides stored {}", display_value(overridden)));
+    }
+    if setting.editable && setting.applies == SettingApplies::OnRestart {
+        notes.push(format!("applies {}", setting.applies.label()));
+    }
+    if let Some(needs) = &setting.needs {
+        notes.push(format!("applies only with {needs}"));
+    }
+    notes
+}
+
 /// A setting's value as people read it: `none` for no limit.
 pub(crate) fn display_value(value: &serde_json::Value) -> String {
     match value {
@@ -116,7 +143,17 @@ report!(Setting, self, out, {
     out.label(&self.key, display_value(&self.value))?;
     out.label("  Name", &self.label)?;
     out.label("  Source", self.source.label())?;
+    if let Some(overridden) = &self.overridden {
+        out.label(
+            "  Overrides",
+            format_args!(
+                "{}, which applies again once the configuration file no longer sets it and the daemon restarts",
+                display_value(overridden)
+            ),
+        )?;
+    }
     out.label("  Default", display_value(&self.default))?;
+    out.label("  Applies", self.applies.label())?;
     out.label("  Takes", &self.kind)?;
     if let Some(needs) = &self.needs {
         out.label("  Applies only with", needs)?;

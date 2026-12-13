@@ -205,7 +205,11 @@ fn a_configured_value_beats_a_stored_one_and_is_pinned() {
         met: BTreeSet::new(),
     };
     assert_eq!(layers.effective().retention.audit_days, 30);
-    assert_eq!(layers.view(audit).source, SettingSource::Configured);
+    let pinned = layers.view(audit);
+    assert_eq!(
+        (pinned.source, pinned.overridden, pinned.editable),
+        (SettingSource::Configured, Some(json!(60)), false)
+    );
     for change in [Some(&json!(90)), None] {
         assert_eq!(
             layers.check(audit, change),
@@ -218,5 +222,30 @@ fn a_configured_value_beats_a_stored_one_and_is_pinned() {
 
     layers.configured = ConfiguredSettings::default();
     assert_eq!(layers.effective().retention.audit_days, 60);
-    assert_eq!(layers.view(audit).source, SettingSource::Changed);
+    let unpinned = layers.view(audit);
+    assert_eq!(
+        (unpinned.source, unpinned.overridden, unpinned.editable),
+        (SettingSource::Changed, None, true)
+    );
+}
+
+/// A stored `null`, no limit, that the configuration file overrides reads
+/// back as overridden, not as nothing stored.
+#[test]
+fn an_overridden_null_survives_the_wire() {
+    let tokens = setting("auth.max_token_days");
+    let mut configured = ConfiguredSettings::default();
+    configured
+        .pin_legacy(tokens.key, "[auth] max_token_days", Some(json!(7)))
+        .expect("nothing else pins it");
+    let layers = SettingLayers {
+        configured,
+        stored: BTreeMap::from([(tokens.key.to_owned(), Value::Null)]),
+        met: BTreeSet::new(),
+    };
+    let view = layers.view(tokens);
+    assert_eq!(view.overridden, Some(Value::Null));
+    let wire = serde_json::to_value(&view).expect("the view serializes");
+    let read: Setting = serde_json::from_value(wire).expect("the view deserializes");
+    assert_eq!(read, view);
 }

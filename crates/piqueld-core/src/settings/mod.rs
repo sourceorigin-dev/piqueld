@@ -6,7 +6,7 @@
 //! [`SettingLayers`] resolves them: the configuration file's value
 //! ([`ConfiguredSettings`]), else the stored one, else the default.
 
-use crate::api::{Pruning, Setting, SettingKind, SettingSource};
+use crate::api::{Pruning, Setting, SettingApplies, SettingKind, SettingSource};
 use crate::build_machine::WhenUnavailable;
 use crate::version::Channel;
 use serde::{Deserialize, Serialize};
@@ -199,6 +199,17 @@ macro_rules! values {
     };
 }
 
+/// When a change to a setting applies: at once, unless it declares
+/// `applies OnRestart`.
+macro_rules! applies {
+    () => {
+        SettingApplies::Live
+    };
+    ($applies:ident) => {
+        SettingApplies::$applies
+    };
+}
+
 /// A setting's requirement, if it declares one.
 macro_rules! requirement {
     () => {
@@ -230,7 +241,8 @@ macro_rules! keeps {
 /// /// The section's description.
 /// section("Title") SectionType {
 ///     /// The setting's description.
-///     field("Label"): type = default, from min to max, needs Requirement, keeps history;
+///     field("Label"): type = default, from min to max, needs Requirement, keeps history,
+///         applies OnRestart;
 /// }
 /// ```
 ///
@@ -238,8 +250,9 @@ macro_rules! keeps {
 /// bounds are token trees, which `utoipa`'s derive reads unlike `literal`s;
 /// one beyond `i32` needs a suffix, such as `_u64`. `needs` names a
 /// [`Requirement`]. `keeps history` or `keeps images` marks a setting whose
-/// lower value deletes what a higher one kept (see [`Pruning`]). The type
-/// implements [`SettingType`].
+/// lower value deletes what a higher one kept (see [`Pruning`]). `applies
+/// OnRestart` marks a setting the daemon reads only when it starts; without
+/// it, a change applies at once. The type implements [`SettingType`].
 macro_rules! settings {
     ($(
         $(#[doc = $section_doc:literal])*
@@ -248,7 +261,8 @@ macro_rules! settings {
                 $(#[doc = $doc:literal])*
                 $field:ident($label:literal): $type:ty = $default:expr
                     $(, from $min:tt to $max:tt)? $(, at least $least:tt)?
-                    $(, needs $requirement:ident)? $(, keeps $kept:ident)?;
+                    $(, needs $requirement:ident)? $(, keeps $kept:ident)?
+                    $(, applies $applies:ident)?;
             )*
         }
     )*) => {
@@ -296,6 +310,7 @@ macro_rules! settings {
                 values: values!($type $(, $min, $max)? $(, $least)?),
                 requires: requirement!($($requirement)?),
                 prunes: keeps!($($kept)?),
+                applies: applies!($($applies)?),
                 value: |settings| settings.$section.$field.to_json(),
                 apply: |settings, value| {
                     settings.$section.$field = serde_json::from_value(value.clone())?;
@@ -484,6 +499,8 @@ pub struct SettingSpec {
     pub requires: Option<Requirement>,
     /// What it keeps, if a lower value deletes what a higher one kept.
     pub prunes: Option<Pruning>,
+    /// When a change applies.
+    pub applies: SettingApplies,
     /// Reads its value.
     value: fn(&Settings) -> Value,
     /// Sets its value, already [`Self::check`]ed.
@@ -506,6 +523,16 @@ pub enum SettingError {
         key: &'static str,
         /// What it needs.
         needs: Requirement,
+    },
+    /// The configuration file pins the setting in two places: under
+    /// `[settings]` and at its path outside it.
+    #[error("{key} is set both under [settings] and as {legacy}: keep one")]
+    PinnedTwice {
+        /// The setting.
+        key: &'static str,
+        /// Its place in the configuration file outside `[settings]`, as its
+        /// table and field, such as `[ingress.private] enabled`.
+        legacy: &'static str,
     },
     /// The configuration file pins the setting.
     #[error(
@@ -601,22 +628,25 @@ impl From<BTreeMap<String, BTreeMap<String, Value>>> for ConfiguredSettings {
 }
 
 impl ConfiguredSettings {
-    /// Merges the host file's ingress switches into the daemon settings.
+    /// Pins `key`, `section.field`, to `value` when it is set at `legacy`,
+    /// the setting's place in the configuration file outside `[settings]`,
+    /// such as `[ingress.private] enabled` for `ingress.private_enabled`.
+    /// `None`, an omitted value, pins nothing.
     ///
     /// # Errors
-    /// Returns the field if it was also set under `[settings.ingress]`.
-    pub fn pin_ingress(
+    /// [`SettingError::PinnedTwice`] when `[settings]` also sets `key`.
+    pub fn pin_legacy(
         &mut self,
-        enabled: Option<bool>,
-        private: Option<bool>,
-    ) -> Result<(), &'static str> {
-        for (field, value) in [("enabled", enabled), ("private_enabled", private)] {
-            if let Some(value) = value {
-                let fields = self.0.entry("ingress".into()).or_default();
-                if fields.insert(field.into(), value.into()).is_some() {
-                    return Err(field);
-                }
-            }
+        key: &'static str,
+        legacy: &'static str,
+        value: Option<Value>,
+    ) -> Result<(), SettingError> {
+        let (Some(value), Some((section, field))) = (value, key.split_once('.')) else {
+            return Ok(());
+        };
+        let fields = self.0.entry(section.into()).or_default();
+        if fields.insert(field.into(), value).is_some() {
+            return Err(SettingError::PinnedTwice { key, legacy });
         }
         Ok(())
     }
@@ -755,6 +785,7 @@ impl SettingLayers {
     #[must_use]
     pub fn view(&self, spec: &SettingSpec) -> Setting {
         let (source, value) = self.layer(spec);
+        let configured = source == SettingSource::Configured;
         Setting {
             key: spec.key.to_owned(),
             section: spec.section.to_owned(),
@@ -763,6 +794,13 @@ impl SettingLayers {
             value,
             default: spec.default_value(),
             source,
+            overridden: self
+                .stored
+                .get(spec.key)
+                .filter(|stored| configured && spec.check(stored).is_ok())
+                .cloned(),
+            editable: !configured && self.unmet(spec).is_none(),
+            applies: spec.applies,
             kind: spec.kind(),
             needs: self.unmet(spec).map(|needs| needs.to_string()),
             prunes: spec.prunes,

@@ -189,6 +189,25 @@ pub struct Setting {
     pub default: serde_json::Value,
     /// Where `value` comes from.
     pub source: SettingSource,
+    /// The value set through the API that the configuration file overrides,
+    /// which applies again once the file no longer sets the setting. `null`
+    /// is a value here: no limit. Absent unless the file overrides a value
+    /// set through the API.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "Setting::present"
+    )]
+    pub overridden: Option<serde_json::Value>,
+    /// Whether the API takes a new value: the configuration file doesn't
+    /// set it, and the installation has what it needs. A setting the file
+    /// doesn't set can be reset even without what it needs, to clear a value
+    /// stored while it had it.
+    #[serde(default)]
+    pub editable: bool,
+    /// When a change applies.
+    #[serde(default)]
+    pub applies: SettingApplies,
     /// The values it takes.
     pub kind: SettingKind,
     /// What the installation lacks for the setting to apply, such as a
@@ -214,6 +233,13 @@ pub enum Pruning {
 }
 
 impl Setting {
+    /// Reads a value that is present, `null` included.
+    fn present<'de, D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<serde_json::Value>, D::Error> {
+        serde_json::Value::deserialize(deserializer).map(Some)
+    }
+
     /// Whether changing it to `value` keeps less than it does now, which
     /// deletes the rest for good.
     #[must_use]
@@ -248,6 +274,28 @@ impl SettingSource {
             Self::Default => "default",
             Self::Changed => "changed",
             Self::Configured => "configuration file",
+        }
+    }
+}
+
+/// When a change to a daemon setting applies.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SettingApplies {
+    /// At once, without a restart.
+    #[default]
+    Live,
+    /// When the daemon next starts.
+    OnRestart,
+}
+
+impl SettingApplies {
+    /// How the CLI and the dashboard say it.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Live => "at once",
+            Self::OnRestart => "after a restart",
         }
     }
 }

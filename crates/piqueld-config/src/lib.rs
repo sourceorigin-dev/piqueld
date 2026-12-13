@@ -191,16 +191,35 @@ impl DaemonConfig {
                 .as_ref()
                 .map(|hostname| format!("https://{hostname}"));
         }
-        config
-            .settings
-            .pin_ingress(config.ingress.enabled, config.ingress.private.enabled)
-            .map_err(|field| {
-                ConfigError::Invalid(format!(
-                    "settings.ingress.{field} is also set under [ingress]"
-                ))
-            })?;
+        config.pin_legacy_settings()?;
         config.validate()?;
         Ok(config)
+    }
+
+    /// Pins the daemon settings set at their paths outside `[settings]`,
+    /// such as `ingress.enabled`, as though `[settings]` set them.
+    ///
+    /// # Errors
+    /// [`ConfigError::Invalid`] when `[settings]` also sets one.
+    fn pin_legacy_settings(&mut self) -> Result<(), ConfigError> {
+        let legacy = [
+            (
+                "ingress.enabled",
+                "[ingress] enabled",
+                self.ingress.enabled.map(Value::from),
+            ),
+            (
+                "ingress.private_enabled",
+                "[ingress.private] enabled",
+                self.ingress.private.enabled.map(Value::from),
+            ),
+        ];
+        for (key, path, value) in legacy {
+            self.settings
+                .pin_legacy(key, path, value)
+                .map_err(|error| ConfigError::Invalid(format!("[settings]: {error}")))?;
+        }
+        Ok(())
     }
 
     /// Reads the `[settings]` table, by section and field, refusing a

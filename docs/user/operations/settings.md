@@ -169,7 +169,7 @@ The [HTTP API](../reference/api.md) takes `{"value":true}` at
 
 The file can pin these switches under `[settings.ingress]` or with
 `[ingress] enabled` and `[ingress.private] enabled`. Use one spelling per
-switch. A private dashboard hostname requires both pinned on, so you
+switch: setting both fails, naming them. A private dashboard hostname requires both pinned on, so you
 can't turn off access to it from the dashboard.
 
 ## Reset a setting
@@ -201,8 +201,13 @@ the configuration file** under it. `piquelctl settings` shows its source as
 `setting_configured`.
 
 A value changed through the API before stays stored, unused, while the file
-sets the setting. Remove the setting from the file and restart the daemon,
-and that value applies again; without one, the default does.
+sets the setting. The dashboard names it under the value, as in **Set in the
+configuration file, over 30**, and `piquelctl settings` as `overrides stored 30`.
+Remove the setting from the file and restart the daemon, and that value
+applies again; without one, the default does. For example, with
+`retention.audit_days` changed to 730 and pinned to 1095 in the file, the
+daemon keeps 1095 days. Unpinning it brings back 730, and resetting it then
+brings back the default, 365.
 
 TOML has no null, so a setting that allows no limit, such as
 `auth.max_token_days`, can only be pinned to a number.
@@ -213,7 +218,9 @@ value it doesn't take, or one needing what the installation lacks.
 
 ## Check that it works
 
-`piquelctl settings get <key>` shows the value in effect and its source. The
+`piquelctl settings get <key>` shows the value in effect, its source, any
+value the configuration file overrides, and whether a change applies at once
+or after a restart. The
 [audit trail](audit.md) shows who changed it, and when:
 
 ```console
