@@ -108,19 +108,19 @@ impl ApplicationService {
         let Some(ingress) = &self.ingress else {
             return;
         };
-        let Some((_applying, stored)) =
-            self.dns.stored(self.store.dns_provider_credentials()).await
-        else {
-            return;
-        };
-        let providers = stored
-            .into_iter()
-            .map(|stored| DnsProviderConfig {
-                provider: stored.credentials.into(),
-                manage_records: stored.manage_records,
-                name: Some(stored.name),
+        let read = self.store.dns_provider_credentials();
+        (self.dns)
+            .apply(read, async |stored| {
+                let providers = stored
+                    .into_iter()
+                    .map(|stored| DnsProviderConfig {
+                        provider: stored.credentials.into(),
+                        manage_records: stored.manage_records,
+                        name: Some(stored.name),
+                    })
+                    .collect();
+                ingress.replace_dns(providers, checked).await;
             })
-            .collect();
-        ingress.replace_dns(providers, checked).await;
+            .await;
     }
 }

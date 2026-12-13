@@ -1,7 +1,7 @@
 //! What every stored integration shares: a change needs `settings:manage`
 //! and records a security event and an audit entry, and its credentials are
 //! write-only, encrypted with the secret master key.
-use crate::secrets::{Envelope, SecretOwner};
+use crate::secrets::{Envelope, SecretCipher, SecretOwner};
 use crate::{Author, SecurityEvent, Store, StoreError, WriteTransaction};
 use piqueld_core::access::{GlobalPermission, Permission};
 use zeroize::Zeroizing;
@@ -105,6 +105,11 @@ impl Sealed<'_> {
         (store.verified_secret_cipher(tx).await?)
             .encrypt(self.owner, self.field, 1, plaintext)
             .map_err(StoreError::secret)
+    }
+
+    /// Whether `cipher` decrypts `envelope`, for checking a master key.
+    pub(crate) fn opens(&self, cipher: &SecretCipher, envelope: &Envelope) -> bool {
+        cipher.decrypt(self.owner, self.field, 1, envelope).is_ok()
     }
 
     /// Decrypts `envelope`.

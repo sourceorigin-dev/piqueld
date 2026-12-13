@@ -416,15 +416,7 @@ impl Store {
                 nonce: row.nonce,
                 ciphertext: row.ciphertext,
             };
-            if cipher
-                .decrypt(
-                    SecretOwner::DnsProvider(&row.id),
-                    "credentials",
-                    1,
-                    &envelope,
-                )
-                .is_ok()
-            {
+            if crate::dns::Credentials::sealed(&row.id).opens(cipher, &envelope) {
                 return Ok(Ciphertext::Decrypts);
             }
             probed = Ciphertext::Undecryptable;

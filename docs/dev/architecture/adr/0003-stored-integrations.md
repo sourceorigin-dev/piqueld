@@ -67,24 +67,25 @@ installation can't be set up from the dashboard.
      `require_unpinned` refuses every change but removal while it is set.
    - **Write-only credentials:** the store's `Replacement` decides each
      change: creating a row needs credentials, and a change without them
-     keeps the stored ones. `Sealed` encrypts them under the row's
-     `SecretOwner` and field.
+     keeps the stored ones. `Sealed` names the row's `SecretOwner` and
+     field, and encrypts, decrypts and checks the master key with them.
    - **Removal:** deleting stored credentials works while the file pins
      the integration, so none are left behind unused.
    - **Auditing:** `Store::begin_integration_change` checks
      `settings:manage` in the change's transaction, and its `commit`
      records the security event and the audit entry, never a credential.
-   - **Applying:** `Integration::stored` reads the stored integration
-     under a lock held until the subsystem uses it, so concurrent changes
-     apply in the order they were stored. A failed read, such as after
+   - **Applying:** `Integration::apply` reads the stored integration and
+     hands it to the subsystem under one lock, so concurrent changes apply
+     in the order they were stored. A failed read, such as after
      the master key is lost, is logged and the subsystem keeps what it
      uses.
 
 DNS providers move first (PQD-262), and are the first to use the shared
 rules. The tailnet node, the gateway, the tunnel, the apps node, the webhook
 hostname, the build machine and telemetry follow the same pattern, and adopt
-the shared rules as they move onto them. Until then, an integration may differ:
-the Cloudflare Tunnel refuses every change while pinned, removal included.
+the shared rules as they move onto them. Until then, an integration may
+differ: the Cloudflare Tunnel refuses every change while pinned, removal
+included.
 
 ## Consequences
 
@@ -105,8 +106,8 @@ the Cloudflare Tunnel refuses every change while pinned, removal included.
 - **The daemon writes the configuration file.** The daemon can't write
   `/etc/piqueld`, and on NixOS the file is generated and read-only.
 - **A `settings!` entry per field.** Settings are single numbers, flags or
-  choices, and none of them is secret. An integration is a list of accounts
-  with credentials.
+  choices, and none of them is secret. An integration is structured and holds
+  credentials.
 - **Watching the database.** One writer, the API service, already knows
   when an integration changes. A watcher would add a second path for the
   same change.

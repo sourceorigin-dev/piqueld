@@ -32,7 +32,7 @@ pub struct StoredDnsProvider {
 
 /// An account's credentials, without surrounding whitespace, and never
 /// empty.
-struct Credentials(DnsCredentials);
+pub(crate) struct Credentials(DnsCredentials);
 
 impl Credentials {
     /// Trims every credential of `credentials`, refusing an empty one.
@@ -43,7 +43,7 @@ impl Credentials {
     }
 
     /// Where the credentials of the account `id` are encrypted.
-    const fn sealed(id: &str) -> Sealed<'_> {
+    pub(crate) const fn sealed(id: &str) -> Sealed<'_> {
         Sealed {
             owner: SecretOwner::DnsProvider(id),
             field: "credentials",

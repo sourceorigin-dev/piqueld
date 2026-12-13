@@ -4,7 +4,7 @@
 use super::ApplicationError;
 use piqueld_store::StoreError;
 use std::sync::Arc;
-use tokio::sync::{Mutex, MutexGuard};
+use tokio::sync::Mutex;
 
 /// A stored integration the configuration file can pin. `P` is what the
 /// service keeps of the file's section that pins it. Build it with
@@ -54,30 +54,29 @@ impl<P> Integration<P> {
         Ok(())
     }
 
-    /// Reads the stored integration with `read`, and returns it with a guard
-    /// on the lock that orders changes. Drop the guard once the running
-    /// daemon uses the value. `None` while the configuration file pins it, or
-    /// when `read` fails, such as after the master key is lost; it logs the
-    /// failure.
-    pub(crate) async fn stored<T>(
+    /// Reads the stored integration with `read`, then hands it to `apply`,
+    /// which gives it to the running daemon. Holds the lock that orders
+    /// changes from the read until `apply` finishes, so concurrent changes
+    /// apply in the order they were stored. Does nothing while the
+    /// configuration file pins it. When `read` fails, such as after the
+    /// master key is lost, it logs the failure and skips `apply`.
+    pub(crate) async fn apply<T>(
         &self,
         read: impl Future<Output = Result<T, StoreError>>,
-    ) -> Option<(MutexGuard<'_, ()>, T)> {
+        apply: impl AsyncFnOnce(T),
+    ) {
         if self.is_pinned() {
-            return None;
+            return;
         }
-        let applying = self.applying.lock().await;
+        let _applying = self.applying.lock().await;
         match read.await {
-            Ok(stored) => Some((applying, stored)),
-            Err(error) => {
-                log_error!(
-                    ERROR,
-                    error,
-                    integration = self.name,
-                    "could not read a stored integration"
-                );
-                None
-            }
+            Ok(stored) => apply(stored).await,
+            Err(error) => log_error!(
+                ERROR,
+                error,
+                integration = self.name,
+                "could not read a stored integration"
+            ),
         }
     }
 }
