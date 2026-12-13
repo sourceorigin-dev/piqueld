@@ -562,6 +562,8 @@ in
         RuntimeDirectoryMode = "0750";
         UMask = "0077";
         Restart = "on-failure";
+        RestartForceExitStatus = "75";
+        SuccessExitStatus = "75";
         RestartSec = "5s";
         TimeoutStopSec = "180s";
         NoNewPrivileges = true;

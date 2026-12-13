@@ -1,0 +1,148 @@
+//! The stored addresses piqueld serves itself at, chosen during onboarding,
+//! `piquelctl setup` or in Settings, and read when the daemon starts: the
+//! dashboard's origin (`auth.public_url`) and the public MCP hostname
+//! (`ingress.mcp_hostname`).
+use crate::{Author, SecurityEvent, Store, StoreError, now_ms};
+use piqueld_core::access::{GlobalPermission, Permission};
+use piqueld_core::manifest::Hostname;
+
+/// The permission changing the stored addresses needs.
+const MANAGE: Permission = Permission::Global(GlobalPermission::SettingsManage);
+
+/// The addresses piqueld serves itself at, as stored. `None` leaves an
+/// address to its default.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Addresses {
+    /// The dashboard's origin (`auth.public_url`); `None` serves it at
+    /// `http://localhost:7845`.
+    pub public_url: Option<String>,
+    /// The public hostname serving the MCP endpoint (`ingress.mcp_hostname`);
+    /// `None` serves none.
+    pub mcp_hostname: Option<Hostname>,
+}
+
+impl Addresses {
+    /// Describes what changed from `previous`, a sentence per address, or
+    /// `None` when nothing did.
+    fn changes(&self, previous: &Self) -> Option<String> {
+        let public_url = (self.public_url != previous.public_url).then(|| {
+            self.public_url.as_ref().map_or_else(
+                || "The dashboard address was reset to localhost.".to_owned(),
+                |url| format!("The dashboard address was set to {url}."),
+            )
+        });
+        let mcp_hostname = (self.mcp_hostname != previous.mcp_hostname).then(|| {
+            self.mcp_hostname.as_ref().map_or_else(
+                || "The MCP hostname was removed.".to_owned(),
+                |hostname| format!("The MCP hostname was set to {hostname}."),
+            )
+        });
+        let changes: Vec<_> = public_url.into_iter().chain(mcp_hostname).collect();
+        (!changes.is_empty()).then(|| changes.join(" "))
+    }
+}
+
+impl Store {
+    /// The stored addresses, each `None` when none has been saved.
+    ///
+    /// # Errors
+    /// Returns storage errors, or a corruption error for an unparsable
+    /// stored hostname.
+    pub async fn addresses(&self) -> Result<Addresses, StoreError> {
+        Self::load_addresses(&self.pool).await
+    }
+
+    /// Saves `addresses` as the stored addresses, which the author's actor
+    /// needs `settings:manage` for, checked in the same transaction. When
+    /// `setup_secret_hash` is set, rotates `auth_setup.secret_hash`
+    /// atomically and returns `Ok(false)` without writing if the first
+    /// account already exists. Records an `addresses_changed` security event
+    /// and the change in the audit trail when an address changed.
+    ///
+    /// # Errors
+    /// Returns refusal or database errors.
+    pub async fn set_addresses(
+        &self,
+        author: impl Into<Author<'_>>,
+        addresses: &Addresses,
+        setup_secret_hash: Option<&str>,
+    ) -> Result<bool, StoreError> {
+        let author = author.into();
+        let actor = author.actor;
+        let mut tx = self.begin_immediate().await?;
+        actor.require_on(&mut tx, MANAGE, None).await?;
+        if let Some(hash) = setup_secret_hash {
+            let rotated = sqlx::query!(
+                "UPDATE auth_setup SET secret_hash=?1 WHERE singleton=1 AND initialized=0",
+                hash
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::constraint)?
+            .rows_affected();
+            if rotated == 0 {
+                return Ok(false);
+            }
+        }
+        let previous = Self::load_addresses(&mut *tx).await?;
+        if *addresses == Addresses::default() {
+            sqlx::query!("DELETE FROM addresses")
+                .execute(&mut *tx)
+                .await
+                .map_err(StoreError::database)?;
+        } else {
+            let now = now_ms();
+            let mcp_hostname = addresses.mcp_hostname.as_ref().map(ToString::to_string);
+            sqlx::query!(
+                "INSERT INTO addresses(id,public_url,mcp_hostname,created_at_ms,updated_at_ms)
+                VALUES(1,?1,?2,?3,?3)
+                ON CONFLICT(id) DO UPDATE SET public_url=excluded.public_url,
+                mcp_hostname=excluded.mcp_hostname,updated_at_ms=excluded.updated_at_ms",
+                addresses.public_url,
+                mcp_hostname,
+                now,
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::database)?;
+        }
+        let change = addresses.changes(&previous);
+        if let Some(message) = &change {
+            Self::security_event_on(
+                &mut tx,
+                SecurityEvent::AddressesChanged,
+                None,
+                message,
+                actor.attribution(),
+            )
+            .await?;
+        }
+        author
+            .commit_recorded(tx, change.as_deref(), (None, None))
+            .await?;
+        Ok(true)
+    }
+
+    /// Reads the stored addresses through `db`.
+    async fn load_addresses<'e>(
+        db: impl sqlx::SqliteExecutor<'e>,
+    ) -> Result<Addresses, StoreError> {
+        let Some(row) = sqlx::query!("SELECT public_url, mcp_hostname FROM addresses")
+            .fetch_optional(db)
+            .await
+            .map_err(StoreError::database)?
+        else {
+            return Ok(Addresses::default());
+        };
+        Ok(Addresses {
+            public_url: row.public_url,
+            mcp_hostname: row
+                .mcp_hostname
+                .map(|hostname| Hostname::parse(hostname).map_err(StoreError::corrupt))
+                .transpose()?,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -228,6 +228,10 @@ string_enum! {
         /// The Tailscale Services API integration was connected, changed or
         /// disconnected through the API.
         TailnetServicesChanged => "tailnet_services_changed",
+        /// A stored address piqueld serves itself at, the dashboard's
+        /// (`auth.public_url`) or the MCP endpoint's
+        /// (`ingress.mcp_hostname`), was changed or cleared.
+        AddressesChanged => "addresses_changed",
     }
 }
 
