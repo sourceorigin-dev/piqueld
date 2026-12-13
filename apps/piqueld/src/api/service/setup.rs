@@ -4,7 +4,7 @@
 use super::{ApplicationError, ApplicationService, Author};
 use crate::auth::{Auth, AuthError};
 use piqueld_core::api::{
-    Addresses, BackendState, SettingSource, SetupAddress, SetupAddressResult, SetupStatus,
+    BackendState, SettingSource, SetupAddress, SetupAddressResult, SetupStatus,
 };
 use piqueld_core::manifest::Hostname;
 
@@ -34,23 +34,12 @@ impl ApplicationService {
     ///
     /// # Errors
     /// Returns storage errors when listing stored DNS providers fails.
-    pub async fn setup_status(&self, auth: &Auth) -> Result<SetupStatus, ApplicationError> {
+    pub async fn setup_status(&self) -> Result<SetupStatus, ApplicationError> {
         Ok(SetupStatus {
-            addresses: self.addresses(auth),
+            addresses: self.addresses(),
             tailnet: self.tailnet_status(),
             dns_providers: self.dns_providers().await?,
         })
-    }
-
-    /// The addresses piqueld serves itself at, and where each comes from.
-    #[must_use]
-    pub fn addresses(&self, auth: &Auth) -> Addresses {
-        Addresses {
-            public_url: auth.origin().to_owned(),
-            public_url_source: self.address_sources.public_url,
-            mcp_hostname: self.mcp_hostname.clone(),
-            mcp_hostname_source: self.address_sources.mcp_hostname,
-        }
     }
 
     /// Applies the chosen onboarding `address` and `mcp_hostname`. When
@@ -68,14 +57,14 @@ impl ApplicationService {
         address: SetupAddress,
         mcp_hostname: Option<Hostname>,
     ) -> Result<SetupAddressResult, ApplicationError> {
-        let _applying = self.setup_address_applying.lock().await;
+        let _applying = self.addresses_applying.lock().await;
         if self.restart_requested() {
             return Err(ApplicationError::SetupRestarting);
         }
         if self.store.auth_initialized().await? {
             return Err(AuthError::SetupCompleted.into());
         }
-        let current = self.addresses(auth);
+        let current = self.addresses();
         let mut stored = self.store.addresses().await?;
         if address != SetupAddress::Current {
             if current.public_url_pinned() {
@@ -122,21 +111,6 @@ impl ApplicationService {
         };
         let origin = piqueld_config::AuthConfig::validate_origin(&url).map_err(AuthError::from)?;
         Ok(Some(origin.origin().ascii_serialization()))
-    }
-
-    /// Checks `mcp_hostname` against the installation's other hostnames, with
-    /// the dashboard at `public_url`.
-    fn check_mcp_hostname(
-        &self,
-        public_url: &str,
-        mcp_hostname: Option<Hostname>,
-    ) -> Result<(), ApplicationError> {
-        let mut candidate = self.configuration()?.daemon.clone();
-        candidate.auth.public_url = Some(public_url.to_owned());
-        candidate.ingress.mcp_hostname = mcp_hostname;
-        candidate
-            .check_mcp_hostname()
-            .map_err(ApplicationError::McpHostnameConflict)
     }
 
     /// Stages the rotated `setup-link` file for the dashboard at `url` before

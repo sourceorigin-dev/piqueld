@@ -362,7 +362,8 @@ pub struct AuthConfig {
     /// `http://dev.localhost`, for development. When unset, it is
     /// `https://` followed by `ingress.private.dashboard_hostname` if that is
     /// set, otherwise the tailnet node's HTTPS URL if `tailscale.enabled` is
-    /// set, otherwise `http://localhost:7845`.
+    /// set, otherwise the address chosen during onboarding, otherwise
+    /// `http://localhost:7845`.
     pub public_url: Option<String>,
 }
 
@@ -515,6 +516,8 @@ pub struct IngressConfig {
     /// reach it, while `ingress.enabled` is set. No application may route it
     /// or its subdomains. Must differ from `ingress.webhook_hostname`,
     /// `ingress.private.dashboard_hostname` and `auth.public_url`'s host.
+    /// When unset, the hostname stored during onboarding, with `piquelctl
+    /// addresses set-mcp` or through the API applies.
     #[serde(default)]
     pub mcp_hostname: Option<piqueld_core::manifest::Hostname>,
 }

@@ -541,6 +541,7 @@ async fn dns_providers_are_listed_by_their_managers_and_readers() {
     let reader = seed_account(&database, "reader", &[("system:read", None)]).await;
     let notifier = seed_account(&database, "notifier", &[("notifications:manage", None)]).await;
     for path in [
+        "/api/v1/system/addresses",
         "/api/v1/system/dns/providers",
         "/api/v1/system/tailnet-services",
         "/api/v1/github",
