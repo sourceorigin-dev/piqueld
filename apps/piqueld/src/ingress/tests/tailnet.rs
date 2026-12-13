@@ -350,10 +350,6 @@ async fn tailnet_services_create_leave_manual_alone_and_delete_owned() {
         .ingress(true)
         .with_private(&private_config())
         .with_tailnet_services_api(api, Some(tag));
-    ingress
-        .node()
-        .expect("apps node")
-        .set_node_id("n12345CNTRL");
     ingress.health.write().await.private.dns_name = Some("piqueld-apps.tail1234.ts.net".into());
 
     let app = application("notes", "notes.example.com", "ok");
@@ -368,6 +364,15 @@ async fn tailnet_services_create_leave_manual_alone_and_delete_owned() {
     let start = std::time::Instant::now();
     ingress.maintain_tailnet_services(start, now_ms()).await;
 
+    assert!(state.services.lock().await.contains_key("svc:notes"));
+    assert!(state.approvals.lock().await.is_empty());
+    ingress
+        .node()
+        .expect("apps node")
+        .set_node_id("n12345CNTRL");
+    ingress
+        .maintain_tailnet_services(start + Duration::from_secs(10), now_ms())
+        .await;
     let api_status = ingress.status().await.private.services_api.expect("status");
     assert!(api_status.healthy, "{api_status:?}");
 

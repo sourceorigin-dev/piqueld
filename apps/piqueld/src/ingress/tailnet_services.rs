@@ -241,7 +241,7 @@ impl Ingress {
         if manager.retired.is_cancelled() {
             return;
         }
-        let plan = match self.plan_tailnet_services().await {
+        let mut plan = match self.plan_tailnet_services().await {
             Ok(plan) => plan,
             Err(error) => {
                 log_error!(WARN, error, "could not plan Tailscale Services; will retry");
@@ -259,10 +259,16 @@ impl Ingress {
             };
             let result = match action {
                 Action::Ensure => self.ensure_tailnet_service(&manager, service).await,
-                Action::Delete => self.delete_tailnet_service(&manager, service).await,
+                Action::Delete => self
+                    .delete_tailnet_service(&manager, service)
+                    .await
+                    .map(Some),
             };
             match result {
-                Ok(()) => {
+                Ok(None) => {
+                    plan.remove(service);
+                }
+                Ok(Some(())) => {
                     manager.errors.write().remove(service);
                 }
                 Err(error) => {
@@ -399,15 +405,17 @@ impl Ingress {
 
     /// Ensures `service` exists in Tailscale with this installation's tag and
     /// ports. Only approves the apps node for Services this instance owns.
+    /// Returns `None` if the pass was interrupted before approval, so the
+    /// next pass retries it as soon as the apps node is ready.
     async fn ensure_tailnet_service(
         &self,
         manager: &TailnetServices,
         service: &TailnetService,
-    ) -> Result<()> {
+    ) -> Result<Option<()>> {
         let name = service.to_string();
         let existing = manager.api.get_service(service).await?;
         if manager.retired.is_cancelled() {
-            return Ok(());
+            return Ok(None);
         }
         let mut desired = VipService {
             name: name.clone(),
@@ -464,20 +472,22 @@ impl Ingress {
                     journal.finish(result).await?;
                 }
             }
-            Some(_) => return Ok(()),
+            Some(_) => return Ok(Some(())),
         }
-        if !manager.retired.is_cancelled()
-            && let Some(device_id) = self.node().and_then(Node::node_id)
-        {
-            manager
-                .api
-                .set_service_device_approval(service, &device_id, true)
-                .await?;
-            if changed || manager.errors.read().contains_key(service) {
-                self.certificates.retry_tailnet_service(service);
-            }
+        let Some(device_id) = self.node().and_then(Node::node_id) else {
+            return Ok(None);
+        };
+        if manager.retired.is_cancelled() {
+            return Ok(None);
         }
-        Ok(())
+        manager
+            .api
+            .set_service_device_approval(service, &device_id, true)
+            .await?;
+        if changed || manager.errors.read().contains_key(service) {
+            self.certificates.retry_tailnet_service(service);
+        }
+        Ok(Some(()))
     }
 
     /// Deletes a tracked `service` if it still exists and belongs to this

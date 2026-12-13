@@ -144,6 +144,9 @@ pub struct Ingress {
     requester: Mutex<Option<String>>,
     /// The gateway's last reported status.
     health: RwLock<IngressStatus>,
+    /// Invalidates in-flight route probes when a completed pass changes
+    /// listener availability. Read and advanced under the health lock.
+    probe_generation: std::sync::atomic::AtomicUsize,
     /// Unix timestamp (seconds) up to which each container's logs were relayed.
     logs_since: Mutex<BTreeMap<String, u64>>,
     /// Unix timestamp (seconds) of the daemon's start, where relaying a
@@ -247,6 +250,7 @@ impl Ingress {
                 private: PrivateIngressStatus::default(),
                 routes: Vec::new(),
             }),
+            probe_generation: std::sync::atomic::AtomicUsize::new(0),
             logs_since: Mutex::default(),
             unavailable: parking_lot::Mutex::new(None),
             relays: std::sync::atomic::AtomicUsize::new(0),
@@ -755,6 +759,7 @@ impl Ingress {
         let mut failures = BTreeMap::new();
         let mut stage = "read deployed routing configuration";
         let mut gateway = false;
+        let mut stopped = false;
         let mut accepted = RoutingTable::new();
         let result: Result<()> = async {
             let table = self.store.served_table().await?;
@@ -776,9 +781,10 @@ impl Ingress {
                 self.ensure_tunnel().await?;
             } else {
                 stage = "stop the disabled Caddy gateway";
-                let stopped = self.stop_gateway().await;
+                let shutdown = self.stop_gateway().await;
                 let removed = self.remove_tunnel_credentials().await;
-                stopped?;
+                shutdown?;
+                stopped = true;
                 stage = "remove the Cloudflare Tunnel credentials";
                 removed?;
                 stage = "record withdrawn routes";
@@ -795,7 +801,7 @@ impl Ingress {
             source: Box::new(source),
         });
         let private = self.private_status(gateway, &accepted).await;
-        let public = self.public_status().await;
+        let public = self.public_status(stopped).await;
         let disconnected = self.enabled()
             && matches!(
                 public,
@@ -807,11 +813,9 @@ impl Ingress {
         let healthy = result.is_ok() && failures.is_empty() && !disconnected;
         self.observe_availability(healthy, &private).await;
         let mut health = self.health.write().await;
-        health.enabled = self.enabled();
-        health.healthy = healthy;
+        self.record_listener_health(&mut health, healthy, private);
         health.gateway = gateway;
         health.public = public;
-        health.private = private;
         health.message = match &result {
             Ok(()) if !failures.is_empty() => format!(
                 "Ingress degraded: {} application network(s) unavailable. See daemon logs for details.",
@@ -839,6 +843,33 @@ impl Ingress {
             }
         }
         Ok(())
+    }
+
+    /// Publishes the switches together with their observed health. Discards
+    /// stale probe results when a switch changes or shutdown is confirmed or lost.
+    fn record_listener_health(
+        &self,
+        health: &mut IngressStatus,
+        healthy: bool,
+        private: PrivateIngressStatus,
+    ) {
+        let enabled = self.enabled();
+        let all = health.enabled != enabled || (!enabled && health.healthy != healthy);
+        let private_changed = health.private.enabled != private.enabled
+            || (!private.enabled && health.private.healthy != private.healthy);
+        if all || private_changed {
+            self.probe_generation
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            for route in &mut health.routes {
+                if all || route.visibility == Visibility::Private {
+                    route.state = RouteState::Pending.into();
+                    route.message = "Waiting for a route check after a listener change".into();
+                }
+            }
+        }
+        health.enabled = enabled;
+        health.healthy = healthy;
+        health.private = private;
     }
 
     /// Records whether ingress is available: the public side is `healthy` and
@@ -875,8 +906,8 @@ impl Ingress {
     /// The private listener's health once the gateway is up: the apps node's
     /// state. Ensures the node, and once it runs, that it serves exactly the
     /// Services in `accepted`. While private ingress is disabled, removes a
-    /// leftover node even when the gateway fails, and is healthy once none
-    /// runs. Callers hold the writer lock.
+    /// leftover node even when the gateway fails. Reports a stop once both
+    /// the listener and node are gone. Callers hold the writer lock.
     async fn private_status(&self, gateway: bool, accepted: &RoutingTable) -> PrivateIngressStatus {
         let status = |healthy: bool, message: &str| PrivateIngressStatus {
             enabled: self.listeners.read().private_enabled,
@@ -899,9 +930,13 @@ impl Ingress {
         }
         let Some(node) = self.node() else {
             return match self.ensure_node(accepted).await {
-                Ok(()) => status(
+                Ok(()) if gateway => status(
                     true,
                     "Private ingress is disabled in Settings; the apps node is stopped",
+                ),
+                Ok(()) => status(
+                    false,
+                    "Stopping the private listener is not confirmed. See ingress health",
                 ),
                 Err(error) => {
                     log_error!(
@@ -959,6 +994,20 @@ impl Ingress {
     /// the rest stay pending; when disabled, routes report disabled (or failed while
     /// shutdown is unconfirmed).
     async fn probe_routes(&self) {
+        let (generation, observed) = {
+            let health = self.health.read().await;
+            let observed = IngressStatus {
+                enabled: health.enabled,
+                healthy: health.healthy,
+                private: health.private.clone(),
+                ..IngressStatus::default()
+            };
+            (
+                self.probe_generation
+                    .load(std::sync::atomic::Ordering::Relaxed),
+                observed,
+            )
+        };
         let (Ok(table), Ok(everything), Ok(applied)) = (
             self.store.served_table().await,
             self.store.routing_table().await,
@@ -971,19 +1020,15 @@ impl Ingress {
             return;
         };
         let exact = &exact;
-        let (healthy, private) = {
-            let health = self.health.read().await;
-            (health.healthy, health.private.clone())
-        };
         let routes: Vec<_> = table
             .into_iter()
             .flat_map(|(id, routes)| routes.into_iter().map(move |route| (id.clone(), route)))
             .collect();
-        let private = &private;
+        let observed = &observed;
         let mut probes = stream::iter(routes)
             .map(|(id, route)| async move {
                 let (state, mut message) = self
-                    .route_state(&id, &route, exact, applied, healthy, private)
+                    .route_state(&id, &route, exact, applied, observed)
                     .await;
                 let dns = self.route_dns(&route.hostname);
                 if let Some(problem) = dns.message.filter(|_| state != RouteState::Ready) {
@@ -1017,7 +1062,7 @@ impl Ingress {
                             target: tunnel.hostname(),
                         },
                         (None, Visibility::Private, _) => DnsRecords::TailnetAddresses {
-                            addresses: private.addresses.clone(),
+                            addresses: observed.private.addresses.clone(),
                         },
                     },
                     target: route.target,
@@ -1031,7 +1076,14 @@ impl Ingress {
             statuses.push(status);
         }
         statuses.sort_by(|a, b| a.hostname.cmp(&b.hostname));
-        self.health.write().await.routes = statuses;
+        let mut health = self.health.write().await;
+        if generation
+            == self
+                .probe_generation
+                .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            health.routes = statuses;
+        }
     }
 
     /// One route's state and message. Private routes are disabled without
@@ -1044,11 +1096,11 @@ impl Ingress {
         route: &ValidatedRoute,
         exact: &[Hostname],
         applied: &RoutingTable,
-        healthy: bool,
-        private: &PrivateIngressStatus,
+        observed: &IngressStatus,
     ) -> (RouteState, String) {
-        if !self.enabled() {
-            return if healthy {
+        let private = &observed.private;
+        if !observed.enabled {
+            return if observed.healthy {
                 (
                     RouteState::Disabled,
                     "Ingress is disabled in Settings".into(),
@@ -1063,7 +1115,7 @@ impl Ingress {
             let message = "To use a Tailscale Service, set this route to private and redeploy";
             return (RouteState::Failed, message.into());
         }
-        if is_private && self.node().is_none() {
+        if is_private && !private.enabled {
             return if private.healthy {
                 (
                     RouteState::Disabled,

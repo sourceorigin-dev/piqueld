@@ -247,3 +247,35 @@ async fn log_relays_take_turns_starting_with_each_container() {
         ]
     );
 }
+
+#[tokio::test]
+async fn a_request_to_stop_is_not_a_confirmed_shutdown() {
+    let engine = Engine::failing().await;
+    let ingress = engine.ingress(true).with_private(&private_config());
+    let app = application("notes", "notes.example.com", "ok");
+    let (id, _) = save(&engine.store, Actor::Daemon, &app, false).await;
+    let routes = routes(Visibility::Private, "notes.example.com");
+    engine
+        .store
+        .stage_routes(&id, &routes, true, None)
+        .await
+        .expect("stage");
+    {
+        let mut health = ingress.health.write().await;
+        health.healthy = true;
+        health.private.enabled = true;
+        health.private.healthy = true;
+    }
+    for enabled in [true, false] {
+        engine.store.assume_settings(|settings| {
+            settings.ingress.enabled = enabled;
+            settings.ingress.private_enabled = false;
+        });
+        ingress.refresh_listeners();
+        ingress.probe_routes().await;
+        let status = ingress.status().await;
+        assert_ne!(status.routes[0].state, "disabled");
+        ingress.synchronize().await.expect_err("the engine fails");
+        assert_ne!(ingress.status().await.routes[0].state, "disabled");
+    }
+}
