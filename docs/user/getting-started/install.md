@@ -218,7 +218,17 @@ manage.
 **The key is used only for the first login.** Keep the file available until
 you remove the setting and service credential. To sign in by hand, omit
 `auth_key_file` and run `sudo piqueld tailnet-login-url` on the host while
-startup waits. For a dashboard you already use, you can also
+startup waits. Open the printed link.
+
+On NixOS, run `systemctl cat piqueld.service` and find the path after
+`--config` on the `ExecStart=` line. Use that same file so the command finds
+the node in the service's data directory. Replace `<path>` below with it.
+
+```console
+sudo piqueld --config <path> tailnet-login-url
+```
+
+For a dashboard you already use, you can also
 [connect from Settings](../networking/tailscale.md) without a key or restart.
 
 ### Localhost

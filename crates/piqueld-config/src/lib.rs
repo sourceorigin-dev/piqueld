@@ -401,12 +401,11 @@ pub struct TailscaleConfig {
     /// `<hostname>.<tailnet>.ts.net`. Unused with `socket`, whose node
     /// already has a name.
     pub hostname: String,
-    /// The key is used only for the first login. Without it, run
-    /// `piqueld tailnet-login-url` on the host while startup waits. Later
-    /// starts reuse the node's state in the data directory. piqueld passes
-    /// the file to Tailscale on every start without reading it, so it must
-    /// exist at every start; its key is only used for the first login. Not
-    /// allowed with `socket`.
+    /// The key is used only for the first login. Later starts reuse the
+    /// node's state, but the file must exist until you remove this setting.
+    /// Without a key, run `piqueld tailnet-login-url` on the host while
+    /// startup waits. If the daemon uses `--config`, pass the same file
+    /// before `tailnet-login-url`. Not allowed with `socket`.
     pub auth_key_file: Option<CredentialFile>,
     /// The absolute path of the socket of a logged-in `tailscaled` to share
     /// instead of starting one. piqueld then only adds `https_port` to that

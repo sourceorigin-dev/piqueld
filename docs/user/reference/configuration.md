@@ -460,6 +460,8 @@ auth_key_file = "ts-auth-key" # $CREDENTIALS_DIRECTORY/ts-auth-key
   is set, the file must exist on every start. Remove the setting before
   removing the file. Without a saved login or a key, startup waits. Run
   `sudo piqueld tailnet-login-url` on the host and open the printed link.
+  If the daemon starts with `--config`, pass the same file, for example
+  `sudo piqueld --config /etc/piqueld/custom.toml tailnet-login-url`.
 - An unset `auth.public_url` becomes `https://<hostname>.<tailnet>.ts.net`,
   unless `ingress.private.dashboard_hostname` is set. A value that differs is
   allowed, but is reported in `piquelctl status`

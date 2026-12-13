@@ -25,7 +25,8 @@ allowed_hosts = []
 # Join the tailnet as piqueld-dev.<tailnet>.ts.net and serve HTTPS on its port
 # 443 through a dedicated tailscaled, which must be on PATH with the tailscale
 # CLI. Node state lives in <data_dir>/tailscale. The key is used only on first
-# login. Without one, run piqueld tailnet-login-url while startup waits.
+# login. Without one, run this from the repository root while startup waits:
+# piqueld --config examples/piqueld.toml tailnet-login-url
 enabled = false
 hostname = "piqueld-dev"
 # auth_key_file = "/tmp/piqueld-dev-ts-auth-key"
