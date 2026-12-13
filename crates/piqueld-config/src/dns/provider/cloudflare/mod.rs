@@ -1,10 +1,12 @@
 //! Cloudflare API v4 with a bearer token scoped to Zone:Read and DNS:Edit.
+mod tunnel;
 use super::{ApiError, Found, Provider, Record, RecordId, Zone, send};
 use crate::{Credential, CredentialFile, schema_from_raw};
 use piqueld_core::ErrorChain as _;
 use piqueld_core::manifest::Hostname;
 use serde::Deserialize;
 use serde_json::json;
+pub use tunnel::CloudflareTunnelError;
 
 /// API base URL.
 const API: &str = "https://api.cloudflare.com/client/v4";

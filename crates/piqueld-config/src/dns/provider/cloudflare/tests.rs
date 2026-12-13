@@ -288,3 +288,45 @@ async fn a_failed_discovery_reports_each_cause_once() {
         format!("DNS zone discovery failed error={failure}\n")
     );
 }
+
+#[tokio::test]
+async fn local_tunnel_keeps_the_generated_secret_and_uses_the_zone_owner() {
+    let recorded = Recorded::serve(vec![
+        (Method::GET, "/zones?per_page=50&page=1", 200,
+         r#"{"result":[{"account":{"id":"0123456789abcdef0123456789abcdef","name":"Home"}},{"account":{"id":"0123456789abcdef0123456789abcdef","name":"Home"}}]}"#),
+        (Method::POST, "/accounts/0123456789abcdef0123456789abcdef/cfd_tunnel", 200,
+         r#"{"result":{"id":"6ff42ae2-765d-4adf-8112-31c55c1551ef"}}"#),
+        (Method::DELETE, "/accounts/0123456789abcdef0123456789abcdef/cfd_tunnel/6ff42ae2-765d-4adf-8112-31c55c1551ef", 403,
+         r#"{"errors":[{"message":"sensitive provider response"}]}"#),
+    ]).await;
+    let cf = Cloudflare {
+        api_token: "token".into(),
+        api: recorded.url.clone(),
+    };
+    let http = reqwest::Client::new();
+    let accounts = cf
+        .tunnel_accounts(&http)
+        .await
+        .expect("the account is visible");
+    let [account] = accounts.as_slice() else {
+        panic!("zones share an account")
+    };
+    let tunnel = cf
+        .create_tunnel(&http, &account.id, "piqueld")
+        .await
+        .expect("the tunnel is created");
+    let file: serde_json::Value =
+        serde_json::from_str(tunnel.file.expose()).expect("valid connector JSON");
+    let imported = crate::TunnelCredentials::import(tunnel.file.expose())
+        .expect("can import connector credentials");
+    assert_eq!(imported, tunnel);
+    let error = cf
+        .delete_tunnel(&http, &account.id, tunnel.id)
+        .await
+        .expect_err("the token cannot delete");
+    assert!(!format!("{error:?}").contains("sensitive provider response"));
+    let requests = recorded.requests().await;
+    assert_eq!(requests[2].body["config_src"], "local");
+    assert_eq!(requests[2].body["tunnel_secret"], file["TunnelSecret"]);
+    assert_eq!(file["AccountTag"], account.id);
+}

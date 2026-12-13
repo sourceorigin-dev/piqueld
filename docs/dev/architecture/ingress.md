@@ -296,6 +296,12 @@ locally managed: piqueld generates `cloudflared`'s configuration with a single
 catch-all rule to `http://<gateway>:8080`, so adding or removing routes never
 touches Cloudflare, and hostnames the gateway doesn't know get Caddy's 404.
 
+The Cloudflare client in `piqueld-config` lists the owners of the token's
+zones. For a new tunnel it generates 32 random bytes, sends the base64
+secret with `config_src = "local"`, and uses the returned ID to assemble
+the connector JSON. Only the tunnel secret goes to the connector. The
+Cloudflare API token stays with the DNS provider.
+
 The credentials file is read at startup only when `enabled = true`. It must be
 JSON with `AccountTag` and `TunnelSecret` present and `TunnelID` a UUID.
 piqueld writes it, mode 0600, to `<data_dir>/ingress/tunnel/credentials.json`
