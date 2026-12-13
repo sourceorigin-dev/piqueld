@@ -51,10 +51,10 @@ installation can't be set up from the dashboard.
    replace, so work already running finishes with the snapshot it started
    with. Nothing watches the database, and nothing restarts.
 
-5. **Every integration follows the same rules**, which two small pieces
-   of code hold. Its own request and response types, tables, checks and
-   running subsystem stay its own: there is no generic integration table,
-   form or plugin.
+5. **Integrations share one set of rules**, which two small pieces of
+   code hold. An integration that uses them keeps its own request and
+   response types, tables, checks and running subsystem: there is no
+   generic integration table, form or plugin.
    - **Precedence:** the file's section, else what is stored, else none.
      The API reports which one is in use: a [`SettingSource`] for a single
      integration, or `pinned` beside the stored accounts of a list such as
@@ -80,9 +80,11 @@ installation can't be set up from the dashboard.
      the master key is lost, is logged and the subsystem keeps what it
      uses.
 
-DNS providers move first (PQD-262). The tailnet node, the gateway, the
-tunnel, the apps node, the webhook hostname, the build machine and telemetry
-follow the same pattern.
+DNS providers move first (PQD-262), and are the first to use the shared
+rules. The tailnet node, the gateway, the tunnel, the apps node, the webhook
+hostname, the build machine and telemetry follow the same pattern, and adopt
+the shared rules as they move onto them. Until then, an integration may differ:
+the Cloudflare Tunnel refuses every change while pinned, removal included.
 
 ## Consequences
 
