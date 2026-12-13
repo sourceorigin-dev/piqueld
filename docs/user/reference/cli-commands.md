@@ -1594,7 +1594,7 @@ Commands:
 
 Show the release channel the daemon follows, and whether it has a newer build, as of the daemon's last check.
 
-While the daemon setting `updates.check` is on, the daemon checks every six hours, and at once after `piquelctl settings set updates.channel nightly` follows another channel. Needs `system:read`.
+While the daemon setting `updates.check` is on, the daemon checks every `updates.check_interval_minutes` minutes, an hour by default, and at once after an `updates` setting changes, such as with `piquelctl settings set updates.channel nightly`. Needs `system:read`.
 
 ```text
 piquelctl update status [OPTIONS]

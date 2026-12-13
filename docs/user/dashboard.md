@@ -71,8 +71,9 @@ when it opens and on demand, showing each with its next step, and lists the
 no environment binds, such as those of deleted environments, each with a **Delete** button for accounts with
 `system:operate`. Select **Updates** on **Daemon status** to check the
 [release channel](operations/updates.md), install a build, roll back or
-restore a database backup. When a new build is available, **Update available**
-in the sidebar opens the same dialog. The dialog stays open
+restore a database backup. **Check for updates** at the foot of the sidebar,
+which reads **Update available** while a new build is out, opens the same
+dialog from any page. The dialog stays open
 through the restart and the dashboard reloads on success.
 
 Applications also has a clickable directory with each application's health (its

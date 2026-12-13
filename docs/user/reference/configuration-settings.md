@@ -660,7 +660,13 @@ The release channel to follow: `stable`, the versions maintainers release, or `n
 
 Type: boolean. Default: `true`.
 
-Check the release channel for a newer build every six hours, and at once when this setting or the channel changes. The first check to find one notifies the `update_available` category.
+Check the release channel for a newer build every `check_interval_minutes` minutes, and at once when an `updates` setting changes. The first check to find one notifies the `update_available` category.
+
+### `settings.updates.check_interval_minutes`
+
+Type: integer from 1 to 10080. Default: `60`.
+
+Minutes between checks of the release channel while `check` is on. After a failed check, the next comes after ten minutes, doubling with each failure in a row, and never later than this.
 
 ## `[tailscale]` table
 

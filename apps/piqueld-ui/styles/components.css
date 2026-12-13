@@ -1190,8 +1190,8 @@
         overflow-wrap: anywhere;
     }
 
-    /* The sidebar's way to an available update: quiet, but the one accent
-       in the footer. */
+    /* The sidebar's way to the updates dialog: the one accent in the footer
+       while an update is out, quiet otherwise. */
     .update-link {
         text-align: left;
         cursor: pointer;
@@ -1216,6 +1216,18 @@
         flex: none;
         width: 14px;
         height: 14px;
+    }
+
+    .update-link-quiet {
+        border-color: var(--line);
+        background: transparent;
+        color: var(--ink-soft);
+        font-weight: 500;
+    }
+
+    .update-link-quiet:hover {
+        border-color: var(--line-strong);
+        color: var(--ink);
     }
 
     .update-link small {

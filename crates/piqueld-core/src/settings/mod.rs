@@ -310,10 +310,15 @@ settings! {
     /// Checks for newer piqueld builds, on the release channel's feed under
     /// `updates.feed_url` in the configuration file.
     updates("Updates") UpdatesSettings {
-        /// Check the release channel for a newer build every six hours, and at
-        /// once when this setting or the channel changes. The first check to
-        /// find one notifies the `update_available` category.
+        /// Check the release channel for a newer build every
+        /// `check_interval_minutes` minutes, and at once when an `updates`
+        /// setting changes. The first check to find one notifies the
+        /// `update_available` category.
         check("Check for updates"): bool = true;
+        /// Minutes between checks of the release channel while `check` is on.
+        /// After a failed check, the next comes after ten minutes, doubling
+        /// with each failure in a row, and never later than this.
+        check_interval_minutes("Check interval (minutes)"): u32 = 60, from 1 to 10_080;
         /// The release channel to follow: `stable`, the versions maintainers
         /// release, or `nightly`, a build of `main` every night. It starts as
         /// the channel this build was published on, else `stable`.

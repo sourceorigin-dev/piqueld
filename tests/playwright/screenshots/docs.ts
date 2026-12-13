@@ -138,6 +138,14 @@ export const test = base.extend<{ gitHost: GitHost }>({
     await rewrite(page, '/api/v1/system/addresses', data => {
       data.public_url = 'http://localhost:7845';
     });
+    // The sidebar and Overview show the running version, which each release
+    // changes.
+    await rewrite(page, '/api/v1/system/updates', data => {
+      data.current = { number: '0.2.0' };
+    });
+    await rewrite(page, '/api/v1/system/status', data => {
+      data.daemon_version = '0.2.0';
+    });
     await use(page);
   },
 });
