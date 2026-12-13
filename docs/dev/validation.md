@@ -259,7 +259,10 @@ action's garbage collection keeps them: without roots it deletes them, and
 every run rebuilds every dependency. Cache keys are immutable, so each build of
 `main` saves a fresh one, and the newest with the same Nix store database schema
 and lockfiles restores first; hashing the store schema prevents restoring a
-cache whose SQLite schema an upgraded Nix can no longer merge. Superseded caches
+cache saved by a Nix with another SQLite schema. The cache action merges the
+restored store database into the runner's with a fixed list of columns, so the
+job pins the Nix installer to a release whose schema it knows: upgrading to one
+that adds a column fails every restore. Superseded caches
 are purged, but only those no run restored for a day,
 so a failed save never purges the last usable cache. The NixOS VM tests boot
 through the runner's KVM.
