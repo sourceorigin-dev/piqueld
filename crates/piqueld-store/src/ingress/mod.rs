@@ -45,8 +45,8 @@ pub enum HostnameConflict {
         /// Sibling environment holding the reservation.
         environment: piqueld_core::EnvironmentName,
     },
-    /// A hostname the installation is to serve itself is, or covers, an
-    /// application route's, which serving it would take over.
+    /// An installation hostname that an application route
+    /// [overlaps](RouteHostname::overlaps).
     #[error("hostname {hostname} is in use by {route}")]
     Routed {
         /// The installation hostname refused.
@@ -208,12 +208,12 @@ impl Store {
         Ok(conflicts)
     }
 
-    /// Reserves `hostnames` for the installation ahead of the restart that
-    /// serves them, so no route claims them meanwhile; the next start
-    /// replaces them with [`Self::reserve_installation_hostnames`]. Refuses,
-    /// before writing, one not yet reserved that an application route
+    /// Reserves `hostnames` for the installation until the next start
+    /// replaces them with [`Self::reserve_installation_hostnames`]. Returns at
+    /// the first one not yet reserved that an application route
     /// [overlaps](RouteHostname::overlaps), naming the route when `actor` can
-    /// read its application.
+    /// read its application; the caller rolls back the hostnames inserted
+    /// before it.
     ///
     /// # Errors
     /// Returns [`HostnameConflict::Routed`] or a storage error.

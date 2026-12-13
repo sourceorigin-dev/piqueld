@@ -121,8 +121,8 @@ impl ApplicationService {
     /// Applies the chosen onboarding `address` and `mcp_hostname`. When
     /// either differs from what piqueld serves, stores them, rotates the
     /// setup secret and `setup-link`, clears setup sessions, and requests a
-    /// graceful restart. A hostname an application route uses is refused
-    /// before the setup link is touched.
+    /// graceful restart. Refuses a hostname an application route uses,
+    /// changing nothing.
     ///
     /// # Errors
     /// Returns setup-completed, restarting, pinned, hostname-conflict or

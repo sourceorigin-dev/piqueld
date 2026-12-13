@@ -35,7 +35,7 @@ impl Addresses {
     }
 
     /// The hostnames these addresses serve the installation at: the
-    /// dashboard origin's domain and the MCP hostname.
+    /// dashboard origin's domain, if it has one, and the MCP hostname.
     fn hostnames(&self) -> BTreeSet<Hostname> {
         self.origin()
             .and_then(|origin| url::Url::parse(&origin).ok())
@@ -80,8 +80,8 @@ impl Store {
     }
 
     /// Checks that [`Self::set_addresses`] would accept `addresses` from
-    /// `actor`, writing nothing, so a caller can refuse them before preparing
-    /// side effects of its own.
+    /// `actor`, in an immediate transaction it rolls back, so it writes
+    /// nothing.
     ///
     /// # Errors
     /// Returns refusal, hostname-conflict or database errors.
@@ -111,9 +111,9 @@ impl Store {
     }
 
     /// Saves `addresses` as the stored addresses, which the author's actor
-    /// needs `settings:manage` for, checked in the same transaction. The
-    /// hostnames they add are reserved for the installation at once, and
-    /// refused while an application route overlaps one. When
+    /// needs `settings:manage` for, checked in the same transaction, which
+    /// also reserves the hostnames they add for the installation; if an
+    /// application route overlaps one, nothing is saved. When
     /// `setup_secret_hash` is set, rotates `auth_setup.secret_hash`
     /// atomically and returns `Ok(false)` without writing if the first
     /// account already exists. Records an `addresses_changed` security event

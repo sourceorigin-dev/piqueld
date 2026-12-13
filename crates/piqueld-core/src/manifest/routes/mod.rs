@@ -219,12 +219,11 @@ impl RouteHostname {
         self.domain().is_within(domain)
     }
 
-    /// Whether it matches `domain` or one of its subdomains, which a
-    /// hostname newly served as `domain` would take over.
+    /// Whether this route serves `domain` or one of its subdomains.
     ///
     /// ```text
-    /// "api.example.com" overlaps "example.com"     -> true
-    /// "*.example.com"   overlaps "api.example.com" -> true
+    /// "api.example.com" overlaps "example.com"       -> true
+    /// "*.example.com"   overlaps "api.example.com"   -> true
     /// "*.example.com"   overlaps "a.api.example.com" -> false
     /// ```
     #[must_use]
