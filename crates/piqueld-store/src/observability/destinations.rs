@@ -37,9 +37,12 @@ struct WebhookUrl(Zeroizing<String>);
 
 impl WebhookUrl {
     /// Checks `url`, see [`WebhookUrl`].
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the destination URL can carry credentials, so it is reported only as invalid"
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            map_err_ignore,
+            reason = "the destination URL can carry credentials, so it is reported only as invalid"
+        )
     )]
     fn parse(url: String) -> Result<Self, DestinationError> {
         let url = Zeroizing::new(url);

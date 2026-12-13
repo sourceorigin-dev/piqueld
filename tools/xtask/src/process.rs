@@ -2,10 +2,10 @@
 
 use piqueld_core::wait;
 use std::io::Write;
-use std::process::{ExitCode, ExitStatus, Output};
+use std::process::{ExitCode, ExitStatus};
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, bail};
 use rustix::io::Errno;
 use rustix::process::{Pid, Signal, kill_process_group};
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -148,28 +148,6 @@ pub(crate) fn exit_code(status: ExitStatus) -> ExitCode {
         .code()
         .and_then(|code| u8::try_from(code).ok())
         .map_or(ExitCode::FAILURE, ExitCode::from)
-}
-
-/// Runs `command` and returns its trimmed standard output, or an error
-/// naming `name` when it can't start or fails, as [`checked_stdout`] does.
-pub(crate) fn stdout(name: &str, command: &mut std::process::Command) -> Result<String> {
-    let output = command.output().with_context(|| format!("run {name}"))?;
-    checked_stdout(name, output)
-}
-
-/// The trimmed standard output of `name`, a finished command, or an error
-/// with its status and standard error when it failed.
-pub(crate) fn checked_stdout(name: &str, output: Output) -> Result<String> {
-    ensure!(
-        output.status.success(),
-        "{name} failed ({}): {}",
-        output.status,
-        String::from_utf8_lossy(&output.stderr).trim()
-    );
-    Ok(String::from_utf8(output.stdout)
-        .with_context(|| format!("{name} printed invalid UTF-8"))?
-        .trim()
-        .to_owned())
 }
 
 /// SIGINT, SIGTERM, and SIGHUP, each asking xtask to stop its jobs and clean

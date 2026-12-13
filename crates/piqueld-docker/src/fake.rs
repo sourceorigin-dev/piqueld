@@ -38,7 +38,7 @@ pub struct FakeDocker {
     /// Every service, network, and volume the engine runs.
     pub observed: Arc<Mutex<ObservedApplication>>,
     /// Where each watcher of container starts hears of one.
-    pub starts: Arc<std::sync::Mutex<Vec<tokio::sync::mpsc::UnboundedSender<String>>>>,
+    pub starts: Arc<parking_lot::Mutex<Vec<tokio::sync::mpsc::UnboundedSender<String>>>>,
     /// Secrets by Docker secret name.
     pub secrets: Arc<Mutex<BTreeMap<String, Secret>>>,
     /// Fails removing secrets.
@@ -300,13 +300,6 @@ impl RegistryState {
     }
 
     /// The digest `reference` points at: its own when pinned, else the one set for it, else the base digest.
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            string_literal_logic,
-            reason = "the fake registry reads an image reference's text as tests write it; `@sha256:` pins a digest"
-        )
-    )]
     fn digest(&self, reference: &str) -> String {
         match reference.split_once("@sha256:") {
             Some((_, pinned)) => pinned.to_owned(),
@@ -343,13 +336,6 @@ struct RegistryView {
 
 #[async_trait]
 impl ImageSource for RegistryView {
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            string_literal_logic,
-            reason = "the fake engine shortens a repository's text as Docker Hub's engine reports it, without `docker.io/` and `library/`"
-        )
-    )]
     async fn repo_digests(&self, reference: &str) -> Result<Option<Vec<String>>, DockerError> {
         let state = self.registry.lock().await;
         if state.missing.contains(reference) {
@@ -567,9 +553,9 @@ impl FakeDocker {
     /// Tells every watcher of container starts that container `id` started,
     /// forgetting those that stopped watching.
     fn started(&self, id: &str) {
-        if let Ok(mut watchers) = self.starts.lock() {
-            watchers.retain(|watcher| watcher.send(id.to_owned()).is_ok());
-        }
+        self.starts
+            .lock()
+            .retain(|watcher| watcher.send(id.to_owned()).is_ok());
     }
 }
 
@@ -722,9 +708,7 @@ impl DockerApi for FakeDocker {
     /// Reports the containers of the tasks ensured services start from now.
     fn container_starts(&self, _since: i64) -> super::ContainerStarts {
         let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
-        if let Ok(mut watchers) = self.starts.lock() {
-            watchers.push(sender);
-        }
+        self.starts.lock().push(sender);
         futures_util::stream::unfold(receiver, async |mut receiver| {
             Some((Ok(Some(receiver.recv().await?)), receiver))
         })
@@ -765,13 +749,6 @@ impl DockerApi for FakeDocker {
         let contents = tokio::fs::read_to_string(&build.dockerfile)
             .await
             .map_err(|source| DockerError::request("read the Dockerfile", source))?;
-        #[cfg_attr(
-            dylint_lib = "standard_lints",
-            expect(
-                string_literal_logic,
-                reason = "the fake engine reads a marker tests write in a Dockerfile's free text"
-            )
-        )]
         if contents.contains("build-fails") {
             return Err(DockerError::Request("build Docker image"));
         }
@@ -867,13 +844,6 @@ impl DockerApi for FakeDocker {
 
     async fn resolve_image(&self, reference: &str) -> Result<String, DockerError> {
         let _probe = self.images.enter().await;
-        #[cfg_attr(
-            dylint_lib = "standard_lints",
-            expect(
-                string_literal_logic,
-                reason = "the fake engine reads a marker tests write in an image reference's free text"
-            )
-        )]
         if reference.contains("/slow:")
             && let Some(gate) = &self.resolution_gate
         {

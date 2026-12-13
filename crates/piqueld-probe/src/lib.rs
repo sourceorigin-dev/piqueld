@@ -115,9 +115,12 @@ impl HttpProbe {
     /// Returns an [`ArgumentError`] for a missing subcommand, unknown,
     /// repeated, or missing flags, a zero port or timeout, or a path that does
     /// not start with `/` or contains whitespace or control characters.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the error names the flag and the rejected value, which a parse error cannot improve on"
+    #[cfg_attr(
+        dylint_lib = "standard_lints",
+        expect(
+            map_err_ignore,
+            reason = "the error names the flag and the rejected value, which a parse error cannot improve on"
+        )
     )]
     pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Self, ArgumentError> {
         let mut arguments = arguments.into_iter();
@@ -239,25 +242,11 @@ impl HttpProbe {
             .position(|pair| pair == b"\r\n")
             .map_or(head, |line| &head[..line]);
         let line = String::from_utf8_lossy(line).into_owned();
-        line.parse::<StatusLine>()
-            .map(|status| status.0)
-            .map_err(|()| ProbeError::Malformed(line))
-    }
-}
-
-/// A response's status line, `HTTP/1.1 200 OK`, reduced to its code.
-struct StatusLine(u16);
-
-impl std::str::FromStr for StatusLine {
-    type Err = ();
-
-    fn from_str(line: &str) -> Result<Self, ()> {
         line.strip_prefix("HTTP/")
             .and_then(|rest| rest.split(' ').nth(1))
             .filter(|code| code.len() == 3)
             .and_then(|code| code.parse().ok())
-            .map(Self)
-            .ok_or(())
+            .ok_or(ProbeError::Malformed(line))
     }
 }
 

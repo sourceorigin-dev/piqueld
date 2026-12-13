@@ -151,7 +151,6 @@ fn missing_release(
 /// availability and deployments follow `release`, which a refresh updates;
 /// the rest of a release never changes.
 #[component]
-#[expect(clippy::too_many_lines, reason = "flat view! markup")]
 pub(super) fn ReleaseCard(
     /// The release to show.
     release: Signal<ReleaseView>,

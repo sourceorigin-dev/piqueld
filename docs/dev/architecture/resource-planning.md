@@ -12,7 +12,7 @@ manifest + resolved image digests -> desired resources
 ```
 
 Desired resources carry ownership labels and deterministic names based on the
-internal environment ID. Services additionally carry their logical service name.
+internal environment ID. Services also carry their logical service name.
 The manifest remains portable; runtime names and resolved image references are
 separate from its user-facing fields.
 

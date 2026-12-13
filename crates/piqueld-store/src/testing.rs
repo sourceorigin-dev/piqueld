@@ -3,6 +3,7 @@ use super::{
     Actor, ApplicationId, Caller, MIGRATIONS, NewCredential, OperationState, Store, StoreError,
 };
 use crate::{Mutation, MutationResponse};
+use parking_lot::Mutex;
 use piqueld_core::{
     EnvironmentId, InstanceId, NormalizedApplication, ResolutionSet, ResolvedApplication,
     ResolvedSource, ServiceName,
@@ -14,7 +15,7 @@ use piqueld_core::{
 use sqlx::{SqlitePool, sqlite::SqlitePoolOptions};
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use tokio::sync::oneshot;
 
 /// Parses the application manifest named `name`, with `spec`, TOML following
@@ -216,7 +217,7 @@ impl Store {
                 .await
                 .expect("lock handle succeeds");
             handle.set_progress_handler(8, move || {
-                let pause = next.lock().ok().and_then(|mut next| next.take());
+                let pause = next.lock().take();
                 if let Some((reaching, resumed)) = pause
                     && reaching.send(()).is_ok()
                 {

@@ -159,7 +159,6 @@ fn bounds(bounds: Vec<DiagnosticView>) -> AnyView {
 /// its own, after the page. "Prune gone" deletes those whose branch is gone,
 /// with `previews:delete`.
 #[component]
-#[expect(clippy::too_many_lines, reason = "flat view! markup")]
 pub(super) fn PreviewList() -> impl IntoView {
     let context = editor();
     let data = LocalResource::new(move || {

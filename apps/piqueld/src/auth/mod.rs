@@ -12,23 +12,11 @@ pub(crate) use sessions::OPERATOR_SESSION_LIFETIME;
 pub use sessions::{Credential, Identity};
 pub(crate) use throttle::bucket as network;
 
-/// The invitation secret a setup link carries after `#invite=`.
-struct InviteFragment<'a>(&'a str);
-
-impl<'a> TryFrom<&'a str> for InviteFragment<'a> {
-    type Error = ();
-
-    fn try_from(link: &'a str) -> std::result::Result<Self, ()> {
-        link.split_once("#invite=")
-            .map(|(_, secret)| Self(secret))
-            .ok_or(())
-    }
-}
-
 #[cfg(test)]
 mod tests;
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use piqueld_core::ErrorChain as _;
 use piqueld_core::auth::CredentialKind;
 use piqueld_core::auth::{AuthStatus, SetupLink};
 use piqueld_store::{NewCredential, now_secs};
@@ -312,8 +300,8 @@ impl Auth {
             })?,
         };
         let existing = String::from_utf8_lossy(&existing);
-        let preserved = match InviteFragment::try_from(existing.trim()) {
-            Ok(InviteFragment(secret)) if self.invitation(secret).await?.is_some() => Some(secret),
+        let preserved = match existing.trim().split_once("#invite=") {
+            Some((_, secret)) if self.invitation(secret).await?.is_some() => Some(secret),
             _ => None,
         };
         let secret = match preserved {
@@ -602,7 +590,7 @@ impl StagedSetupLink {
             .write(format!("{previous}\n"))
             .await
         {
-            tracing::warn!(%error, path = %path.display(), "could not restore previous setup-link after failed address change");
+            tracing::warn!(error = %error.chain_line(), path = %path.display(), "could not restore previous setup-link after failed address change");
         }
     }
 }

@@ -338,13 +338,6 @@ impl AccessLine {
     /// it, answered with HTML. Prefetches and prerenders, which
     /// `Sec-Purpose` marks, may never be seen, so they aren't.
     fn page_view(&self) -> bool {
-        #[cfg_attr(
-            dylint_lib = "standard_lints",
-            expect(
-                string_literal_logic,
-                reason = "a logged header is the text Caddy wrote, which may hold bytes a header value can't; a page is requested as a `document` and answered with `text/html`"
-            )
-        )]
         let document = match self.request.headers.get("Sec-Fetch-Dest") {
             Some(destination) => destination == "document",
             None => self

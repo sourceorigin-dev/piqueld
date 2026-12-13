@@ -308,7 +308,6 @@ impl PairRows {
 /// down, and added and edited in a dialog. Every change validates the list
 /// and saves it whole.
 #[component]
-#[expect(clippy::too_many_lines, reason = "flat view! markup")]
 pub(super) fn JobSettings() -> impl IntoView {
     let context = editor();
     let dialog = RowDialog::<JobDraft>::new("jobs");

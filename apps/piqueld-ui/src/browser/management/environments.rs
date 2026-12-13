@@ -997,7 +997,6 @@ fn EnvironmentRollback() -> impl IntoView {
 /// `apps:delete`, deleting `apps:delete`, and retrying a deletion, which
 /// reconciles, `apps:deploy`.
 #[component]
-#[expect(clippy::too_many_lines, reason = "flat view! markup")]
 pub(super) fn EnvironmentSettings() -> impl IntoView {
     let context = editor();
     let navigate = use_navigate();

@@ -182,13 +182,6 @@ impl NestedCargo {
         if let Some(config) = config {
             command.arg("--config").arg(config);
         }
-        #[cfg_attr(
-            dylint_lib = "standard_lints",
-            expect(
-                string_literal_logic,
-                reason = "an environment variable's name is free text; these are the ones that change how Cargo compiles"
-            )
-        )]
         for (key, _) in env::vars_os() {
             if key.to_str().is_some_and(|key| {
                 HOST_SETTINGS.contains(&key) || key.starts_with("CARGO_PROFILE_")

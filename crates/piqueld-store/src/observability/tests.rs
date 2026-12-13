@@ -47,7 +47,6 @@ async fn notify(store: &Store) {
     store.add_destination("test", url, settings()).await;
 }
 #[tokio::test]
-#[expect(clippy::too_many_lines, reason = "one scenario reads top to bottom")]
 async fn interrupted_actions_and_diagnostics_survive_restart_and_scope_controls_deletion() {
     let temp = tempfile::tempdir().expect("the temp dir is created");
     let path = temp.path().join("db");
@@ -740,7 +739,6 @@ async fn sustained_observation_requires_continuity_and_emits_one_recovery() {
     );
 }
 #[tokio::test]
-#[expect(clippy::too_many_lines, reason = "one scenario reads top to bottom")]
 async fn open_incidents_survive_retention_until_recovery_is_delivered() {
     for daemon in [false, true] {
         let temp = tempfile::tempdir().expect("the temp dir is created");
@@ -914,7 +912,6 @@ async fn pruning_marks_stream_gaps_and_analytics_coverage() {
 }
 
 #[tokio::test]
-#[expect(clippy::too_many_lines, reason = "one scenario reads top to bottom")]
 async fn recovery_waits_for_its_destination_failure_across_restart_and_pruning() {
     let temp = tempfile::tempdir().expect("the temp dir is created");
     let path = temp.path().join("db");
