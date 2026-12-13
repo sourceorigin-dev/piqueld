@@ -182,6 +182,7 @@ test('a service receives telemetry once its environment is granted it', async ({
   const { app, env } = await apply(page, webManifest('collector'));
   await page.goto(`/dashboard/applications/${app}/services/web`);
   await serviceTab(page, 'Security').click();
+  await page.getByRole('button', { name: 'Show Telemetry', exact: true }).click();
   await page.getByLabel('Receive telemetry', { exact: true }).check();
   await page.getByRole('button', { name: 'Save changes', exact: true }).locator('visible=true').click();
   await expect(page.getByText('Saved.', { exact: true })).toBeVisible();

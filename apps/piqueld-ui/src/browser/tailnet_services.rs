@@ -2,7 +2,7 @@
 //! client so piqueld creates Tailscale Services, approves the apps node, and
 //! logs it in automatically for private `ts.net` routes.
 use super::observability::{Outcome, Refresh};
-use super::ui::{Modal, Tone, checkbox, empty, loaded, text_field};
+use super::ui::{Modal, Tone, checkbox, loaded, text_field};
 use super::{UserError, access::can, confirm, dashboard_context};
 use leptos::prelude::*;
 use piqueld_client::{
@@ -58,11 +58,8 @@ pub(super) fn TailnetServices() -> impl IntoView {
             <header>
                 <div>
                     <h3>"Tailscale Services"</h3>
-                    <p>
-                        "Connect the apps node for private "
-                        <code>"ts.net"</code>
-                        " routes. Enable both switches under Ingress to serve them."
-                    </p>
+                    <p>"Serve private ts.net routes through the apps node."</p>
+                    {super::ui::guide("networking/private-routes", "Private routes guide")}
                 </div>
                 <Show when={move || card.changeable.get()}>
                     <span class="btn-group btn-group-end">
@@ -72,7 +69,7 @@ pub(super) fn TailnetServices() -> impl IntoView {
                                 view! {
                                     <button
                                         type="button"
-                                        class="btn btn-sm btn-primary"
+                                        class="btn btn-sm"
                                         on:click={move |_| card.edit(integration.get())}
                                     >
                                         "Connect"
@@ -338,9 +335,7 @@ fn body(status: &TailnetServicesIntegration) -> AnyView {
     let content = if status.configured {
         summary(status)
     } else {
-        empty(
-            "Not connected. Connect a Tailscale OAuth client to create, approve and clean up Tailscale Services automatically.",
-        )
+        Tone::Neutral.badge("Not connected")
     };
     view! {
         {pinned}

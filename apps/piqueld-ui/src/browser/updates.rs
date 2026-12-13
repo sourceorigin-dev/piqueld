@@ -123,21 +123,20 @@ impl Progress {
     /// it, `None` when it didn't answer. A read during download or restore
     /// doesn't confirm the new daemon has started.
     fn read(mut self, now: i64, run: Option<UpdateRun>) -> Self {
-        self.link = match (self.link, run.is_some()) {
-            (Link::Up, true) => Link::Up,
-            (Link::Down { .. } | Link::Back, true) => Link::Back,
-            (Link::Down { since }, false) => Link::Down { since },
-            (Link::Up | Link::Back, false) => Link::Down { since: now },
-        };
         self.now = now;
         if let Some(run) = run {
-            if matches!(
-                run.phase.as_deref().and_then(UpdateRunPhase::parse),
-                Some(UpdateRunPhase::Downloading | UpdateRunPhase::Restoring)
-            ) {
-                self.link = Link::Up;
-            }
+            let restarting = |run: &UpdateRun| {
+                run.phase.as_deref().and_then(UpdateRunPhase::parse)
+                    == Some(UpdateRunPhase::Restarting)
+            };
+            self.link = if self.link != Link::Up && restarting(&self.run) && restarting(&run) {
+                Link::Back
+            } else {
+                Link::Up
+            };
             self.run = run;
+        } else if !matches!(self.link, Link::Down { .. }) {
+            self.link = Link::Down { since: now };
         }
         self
     }
@@ -387,7 +386,7 @@ pub(super) fn UpdatesDialog() -> impl IntoView {
         <Modal
             title="piqueld updates"
             opened={signals.updates_open}
-            fullscreen=true
+            wide=true
             busy={busy}
             on_close={Callback::new(move |()| {
                 signals.update.set(UpdateView::Idle);
@@ -492,7 +491,9 @@ fn in_progress(shown: Memo<Option<Shown>>) -> AnyView {
                     data-state={state}
                     aria-current={move || position().is_eq().then_some("step")}
                 >
-                    <span class="update-step-bar" aria-hidden="true"></span>
+                    <span class="update-step-bar" aria-hidden="true">
+                        {move || if position().is_lt() { "✓".into() } else { (index + 1).to_string() }}
+                    </span>
                     <span>{label}</span>
                 </li>
             }
@@ -533,7 +534,7 @@ fn run_progress(
     let steps = match action {
         Some(UpdateAction::Rollback) => ["Prepare", "Restart", "Reconnect"],
         Some(UpdateAction::Restore) => ["Restore backup", "Restart", "Reconnect"],
-        Some(UpdateAction::Update) | None => ["Download", "Back up & restart", "Reconnect"],
+        Some(UpdateAction::Update) | None => ["Download", "Back up and restart", "Reconnect"],
     };
     let (index, detail) = match (link, phase, action) {
         (_, Some(UpdateRunPhase::RollingBack), _) => (
@@ -543,11 +544,16 @@ fn run_progress(
         (_, Some(UpdateRunPhase::Restoring), _) => {
             (0, "Restoring the pre-migration database backup…")
         }
-        (Link::Down { .. }, _, _) => (2, "Waiting for piqueld to restart…"),
+        (Link::Down { .. }, phase, _) => (
+            usize::from(phase == Some(UpdateRunPhase::Restarting)),
+            "Waiting for piqueld to reconnect. Showing the last reported step…",
+        ),
         (Link::Up | Link::Back, Some(UpdateRunPhase::Downloading), _) => {
             (0, "Downloading and verifying the new build…")
         }
-        (Link::Back, _, _) => (2, "piqueld is back; the updater is checking its health…"),
+        (Link::Back, Some(UpdateRunPhase::Restarting), _) => {
+            (2, "piqueld is back; the updater is checking its health…")
+        }
         (Link::Up, Some(UpdateRunPhase::Restarting), Some(UpdateAction::Rollback)) => {
             (1, "Switching to the previous build and restarting piqueld…")
         }
@@ -558,8 +564,12 @@ fn run_progress(
             1,
             "Backing up the database, migrating if needed, and restarting piqueld…",
         ),
-        (Link::Up, None, _) => (0, "Starting the updater…"),
+        (Link::Up | Link::Back, None, _) => (0, "Starting the updater…"),
     };
+    let mut steps = steps;
+    if phase == Some(UpdateRunPhase::RollingBack) {
+        steps[2] = "Roll back";
+    }
     (steps, index, detail)
 }
 
@@ -858,21 +868,33 @@ impl Controls {
             "Automatic checks are off. piqueld only checks when you ask."
         };
         view! {
-            <ul class="status-list update-builds">
-                <li class="status-row">
-                    <strong>"Running"</strong>
-                    <code>{status.current.number.clone()}</code>
-                    <span class="status-summary">{commit}</span>
-                </li>
+            <div class="build-pair">
+                <div>
+                    <span>"Running"</span>
+                    <strong>{status.current.number.clone()}</strong>
+                    <small>{commit}</small>
+                </div>
                 {self.newest(status)}
-                {self.channel(status)}
-                {checked(status)}
-                {self.previous(status)}
-                {self.backups(status)}
-                {status.run.clone().map(last_run)}
-            </ul>
+            </div>
             {how}
-            <p class="update-detail">{schedule}</p>
+            <div>
+                <ul class="status-list update-builds">
+                    {self.channel(status)}
+                    {checked(status)}
+                    {status.run.clone().map(last_run)}
+                </ul>
+                <p class="update-detail">{schedule}</p>
+            </div>
+            {(status.previous.is_some() || !status.backups.is_empty()).then(|| view! {
+                <details class="recovery">
+                    <summary>"Rollback and backups"</summary>
+                    <ul class="status-list update-builds">
+                        {self.previous(status)}
+                        {self.backups(status)}
+                    </ul>
+                </details>
+            })}
+            {super::ui::guide("operations/updates", "Update guide")}
         }
         .into_any()
     }
@@ -918,18 +940,19 @@ impl Controls {
     fn newest(self, status: &UpdateStatus) -> AnyView {
         let newest = status.latest.as_ref().map(|latest| {
             view! {
-                <code>{latest.version.number.clone()}</code>
-                <a class="status-summary" href={latest.notes_url.clone()} target="_blank" rel="noreferrer">
+                <strong>{latest.version.number.clone()}</strong>
+                <a href={latest.notes_url.clone()} target="_blank" rel="noreferrer">
                     "Release notes"
                 </a>
-            }.into_any()
+            }
+            .into_any()
         });
         let (waiting, install) = (self.waiting(status), self.install);
         let button = (self.act && status.installable()).then(|| {
             view! {
                 <button
                     type="button"
-                    class="btn btn-sm btn-primary"
+                    class="btn btn-primary"
                     disabled={waiting}
                     on:click={move |_| install.run(())}
                 >
@@ -939,11 +962,11 @@ impl Controls {
             }
         });
         view! {
-            <li class="status-row">
-                <strong>"Newest build"</strong>
-                {newest.unwrap_or_else(|| view! { <span>"Not checked"</span> }.into_any())}
+            <div class:available={status.available}>
+                <span>"Newest build"</span>
+                {newest.unwrap_or_else(|| view! { <strong>"Not checked"</strong> }.into_any())}
                 {button}
-            </li>
+            </div>
         }
         .into_any()
     }

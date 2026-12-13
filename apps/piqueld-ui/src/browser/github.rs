@@ -3,7 +3,7 @@
 //! sends the browser back to this page with `code` and `state` once it
 //! created the app, and with `installation_id` once the app was installed.
 use super::observability::{Outcome, Refresh};
-use super::ui::{Icon, Tone, confirm, loaded, when};
+use super::ui::{Icon, Modal, Tone, confirm, loaded, when};
 use super::{ClientErrorExt, UserError, access::can};
 use leptos::prelude::*;
 use leptos_router::NavigateOptions;
@@ -56,6 +56,7 @@ pub(super) fn GithubCard() -> impl IntoView {
         refresh.track();
         async move { Client::browser().github().await.user_error() }
     });
+    let opened = RwSignal::new(false);
     let in_organization = RwSignal::new(false);
     let organization = RwSignal::new(String::new());
     let query = use_query_map().get_untracked();
@@ -87,8 +88,24 @@ pub(super) fn GithubCard() -> impl IntoView {
 
     view! {
         <section class="card card-flush" id="github">
-            <CardHeader data={data} />
+            <CardHeader data={data} manage={manage} connect={Callback::new(move |()| {
+                outcome.message.set(None);
+                opened.set(true);
+            })} />
+            <Modal title="Connect GitHub" opened={opened} busy={outcome.busy}
+                on_close={Callback::new(move |()| {
+                    in_organization.set(false);
+                    organization.set(String::new());
+                    outcome.message.set(None);
+                })}
+            >
+                <Show when={move || opened.get()}>
+                    <Create in_organization={in_organization} organization={organization} outcome={outcome} />
+                    {move || outcome.message.get().map(|(tone, message)| tone.notice(message))}
+                </Show>
+            </Modal>
             {move || {
+                if opened.get() { return None; }
                 outcome
                     .message
                     .get()
@@ -104,16 +121,7 @@ pub(super) fn GithubCard() -> impl IntoView {
                         view! { <Connected app={app} manage={manage} outcome={outcome} refresh={refresh} /> }
                             .into_any()
                     }
-                    None if manage.get() => {
-                        view! {
-                            <Create
-                                in_organization={in_organization}
-                                organization={organization}
-                                outcome={outcome}
-                            />
-                        }
-                            .into_any()
-                    }
+                    None if manage.get() => ().into_any(),
                     None => {
                         view! {
                             <div class="integration-body">
@@ -134,6 +142,10 @@ pub(super) fn GithubCard() -> impl IntoView {
 /// connected.
 #[component]
 fn CardHeader(
+    /// Opens the setup dialog.
+    connect: Callback<()>,
+    /// Whether this account can connect an app.
+    manage: Signal<bool>,
     /// The loaded GitHub connection status.
     data: LocalResource<Result<GithubStatus, String>>,
 ) -> impl IntoView {
@@ -158,9 +170,14 @@ fn CardHeader(
                         <h3>"GitHub"</h3>
                         {status_badge}
                     </div>
-                    <p>"Access private repositories and deploy automatically on push."</p>
+                    <p>"Read private repositories and deploy on push."</p>
+                    {super::ui::guide("applications/github", "GitHub setup")}
                 </div>
             </div>
+            <Show when={move || manage.get() && data.with(|status| matches!(status, Some(Ok(status)) if status.app.is_none()))}>
+                <button type="button" class="btn btn-sm" aria-haspopup="dialog"
+                    on:click={move |_| connect.run(())}>"Connect GitHub"</button>
+            </Show>
             {move || {
                 app.get().map(|app| {
                     view! {
@@ -329,7 +346,7 @@ fn Create(
         });
     };
     view! {
-        <div class="integration-body">
+        <div class="stack">
             <div class="integration-scope">
                 <div class="field">
                     <span>"Account type"</span>

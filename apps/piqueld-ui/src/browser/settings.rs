@@ -1,11 +1,11 @@
-//! `/settings` page, in tabs: the daemon settings, each changed in its own
-//! field and applied at once, split into those that keep history and the
-//! rest; the integrations; then the host's settings, read-only.
+//! The `/dashboard/settings` page groups daemon settings into General and Retention tabs.
+//! It also shows integrations and read-only host settings.
 use super::github::{self, GithubCard};
 use super::management::remember_tab;
 use super::observability::Refresh;
 use super::ui::{
-    Icon, PageHeader, TabSet, Tone, confirm_if, empty, focus, key_values, loading, prose,
+    Icon, Modal, PageHeader, TabSet, Tone, confirm_if, empty, focus, guide, help, key_values,
+    loading, prose,
 };
 use super::{ClientErrorExt, UserError, access::can, live_row};
 use crate::application::{Tab, named_tab};
@@ -36,8 +36,9 @@ pub(super) fn SettingsPage() -> impl IntoView {
     view! {
         <PageHeader
             title="Settings"
-            description="How this installation runs, and the services it connects to."
-        />
+        >
+            {guide("operations/settings", "Settings guide")}
+        </PageHeader>
         <Show when={move || readable.get()} fallback={move || view! {
             <Show when={move || manage.get()}>
                 <h2>"Integrations"</h2>
@@ -53,13 +54,13 @@ pub(super) fn SettingsPage() -> impl IntoView {
 #[component]
 fn Integrations() -> impl IntoView {
     view! {
-        <div class="stack">
+        <div class="stack connections">
+            <GithubCard />
+            <super::addresses::Addresses />
             <super::dns::DnsProviders />
             <super::tunnel::Tunnel />
             <super::tailnet::Tailnet />
             <super::tailnet_services::TailnetServices />
-            <super::addresses::Addresses />
-            <GithubCard />
         </div>
     }
 }
@@ -86,28 +87,17 @@ fn SettingsTabs() -> impl IntoView {
         {tabs
             .panel(
                 Tab::General,
-                view! {
-                    {lead("Daemon settings apply as soon as they are saved.")}
-                    {daemon.status()}
-                    {daemon.cards(Tab::General)}
-                },
+                daemon.cards(Tab::General, "Daemon settings apply as soon as they are saved."),
             )}
         {tabs
             .panel(
                 Tab::Retention,
-                view! {
-                    {lead(
-                        "How long piqueld keeps history, build output and images. Keeping less asks first, then deletes the rest for good.",
-                    )}
-                    {daemon.status()}
-                    {daemon.cards(Tab::Retention)}
-                },
+                daemon.cards(Tab::Retention, "Shorter retention deletes older history, build output and images after confirmation."),
             )}
         {tabs
             .panel(
                 Tab::Integrations,
                 view! {
-                    {lead("External services this installation connects to.")}
                     <Show when={move || tabs.selected.get() == Tab::Integrations}>
                         <Integrations />
                     </Show>
@@ -190,12 +180,36 @@ impl Daemon {
 
     /// A card for each section of daemon settings: those keeping history
     /// or images on [`Tab::Retention`], else the others.
-    fn cards(self, tab: Tab) -> impl IntoView {
+    fn cards(self, tab: Tab, description: &'static str) -> impl IntoView {
         let retention = tab == Tab::Retention;
+        let query = RwSignal::new(String::new());
+        let groups = Memo::new(move |_| sections(self.settings.get(), retention));
+        let matches = move |setting: &Setting| {
+            query.with(|query| {
+                query.is_empty()
+                    || setting.section.to_lowercase().contains(query)
+                    || setting.label.to_lowercase().contains(query)
+                    || setting.key.contains(query)
+            })
+        };
+        let no_matches = move || {
+            groups.with(|groups| {
+                !groups.is_empty()
+                    && !groups
+                        .iter()
+                        .any(|(_, settings)| settings.iter().any(matches))
+            })
+        };
         view! {
+            <div class="settings-tools">
+                {lead(description)}
+                <super::ui::Search label="Find settings" hint="Name, section or key" query={query} />
+            </div>
+            {self.status()}
             <div class="stack">
+                {move || no_matches().then(|| empty("No settings match this search."))}
                 <For
-                    each={move || sections(self.settings.get(), retention)}
+                    each={move || groups.get()}
                     key={|(title, settings)| {
                         let keys: Vec<String> = settings
                             .iter()
@@ -204,20 +218,19 @@ impl Daemon {
                         (title.clone(), keys)
                     }}
                     children={move |(title, initial)| {
+                        let fields = initial.into_iter().map(|setting| {
+                            Field::new(self.settings, self.refresh, self.manage, setting)
+                        }).collect::<Vec<_>>();
+                        let visible = move |field: &Field| field.setting.with(matches);
+                        let rows = fields.iter().copied().map(|field| {
+                            field.row(Signal::derive(move || !visible(&field)))
+                        }).collect_view();
                         view! {
-                            <section class="card">
+                            <section class="card" hidden={move || !fields.iter().any(visible)}>
                                 <header>
                                     <h3>{title}</h3>
                                 </header>
-                                <ul class="setting-list">
-                                    {initial
-                                        .into_iter()
-                                        .map(|initial| {
-                                            Field::new(self.settings, self.refresh, self.manage, initial)
-                                                .row()
-                                        })
-                                        .collect_view()}
-                                </ul>
+                                <ul class="setting-list">{rows}</ul>
                             </section>
                         }
                     }}
@@ -324,9 +337,8 @@ struct Field {
     editable: Memo<bool>,
     /// What the field shows: the setting's value, until typed over.
     draft: RwSignal<String>,
-    /// Whether a number typed over the setting's value isn't saved, nor
-    /// being saved.
-    unsaved: Memo<bool>,
+    /// Whether the value editor is open.
+    opened: RwSignal<bool>,
     /// Whether a change is being sent.
     saving: RwSignal<bool>,
     /// What the last change did, such as `Saved` or `Reset, was 30`, and
@@ -354,13 +366,6 @@ impl Field {
                 })
         });
         let saving = RwSignal::new(false);
-        let unsaved = Memo::new(move |_| {
-            !saving.get()
-                && setting.with(|setting| {
-                    matches!(setting.kind, SettingKind::Integer { .. })
-                        && draft.with(|draft| draft.trim() != text(&setting.value))
-                })
-        });
         let done = RwSignal::new(None::<(String, Value)>);
         Effect::new(move |shown: Option<String>| {
             setting.with(|setting| {
@@ -384,7 +389,7 @@ impl Field {
             manage,
             editable,
             draft,
-            unsaved,
+            opened: RwSignal::new(false),
             saving,
             done,
             refused: RwSignal::new(None),
@@ -423,7 +428,7 @@ impl Field {
 
     /// Sends `request`, which changes the setting, unless one is running.
     /// On success the note says `done`; a refusal shows there instead, and
-    /// the field keeps what was typed, but not a switch or a choice.
+    /// the editor keeps the draft for another attempt. Switches revert.
     fn send(
         self,
         done: String,
@@ -440,6 +445,7 @@ impl Field {
             self.saving.try_set(false);
             match outcome {
                 Ok(saved) => {
+                    self.opened.try_set(false);
                     self.done.try_set(Some((done, saved.value.clone())));
                     self.settings.try_update(|settings| {
                         if let Some(setting) =
@@ -453,7 +459,7 @@ impl Field {
                 Err(error) => {
                     self.refused.try_set(Some(error.user_message()));
                     if let Some(setting) = self.setting.try_get_untracked()
-                        && !matches!(setting.kind, SettingKind::Integer { .. })
+                        && matches!(setting.kind, SettingKind::Boolean)
                     {
                         self.draft.try_set(text(&setting.value));
                     }
@@ -512,6 +518,7 @@ impl Field {
             .setting
             .with_untracked(|setting| (setting.key.clone(), setting.value == value));
         if same {
+            self.opened.set(false);
             self.revert();
             return;
         }
@@ -568,48 +575,33 @@ impl Field {
         });
     }
 
-    /// The setting's row: what it is, then its field with the button
-    /// resetting it and the note under them. The button's place and the
-    /// note keep their size, so a change moves nothing; only a refusal from
-    /// the daemon too long for the note takes a second line.
-    fn row(self) -> impl IntoView {
+    /// The current value and its editor, or a switch for a boolean.
+    fn row(self, hidden: Signal<bool>) -> impl IntoView {
         let setting = self.setting.get_untracked();
+        let switch = matches!(setting.kind, SettingKind::Boolean);
+        let label = setting.label.clone();
+        let value = move || {
+            self.setting
+                .with(|setting| display(setting, &setting.value))
+        };
         view! {
-            <li>
+            <li hidden={move || hidden.get()}>
                 <div class="setting-name">
-                    <label for={self.id("field")}>{setting.label}</label>
-                    <code>{setting.key}</code>
-                    <div id={self.id("about")}>
-                        {setting
-                            .description
-                            .lines()
-                            .map(|paragraph| view! { <p class="hint">{prose(paragraph)}</p> })
-                            .collect_view()}
+                    {help(&setting.label, prose(&setting.description))}
+                    <div>
+                        <label for={self.id("field")}>{setting.label}</label>
+                        <code>{setting.key}</code>
                     </div>
                 </div>
                 <div class="setting-value">
                     <div class="setting-control">
-                        <Show
-                            when={move || self.editable.get()}
-                            fallback={move || {
-                                view! {
-                                    <span class="setting-fixed">
-                                        {move || {
-                                            self.setting
-                                                .with(|setting| match &setting.value {
-                                                    Value::String(choice) => {
-                                                        view! { <code>{choice.clone()}</code> }
-                                                            .into_any()
-                                                    }
-                                                    value => display(setting, value).into_any(),
-                                                })
-                                        }}
-                                    </span>
-                                }
-                            }}
-                        >
-                            {self.control()}
-                        </Show>
+                        {move || if !self.editable.get() {
+                            view! { <span class="setting-fixed">{value}</span> }.into_any()
+                        } else if switch {
+                            self.switch().into_any()
+                        } else {
+                            self.editor(label.clone(), value).into_any()
+                        }}
                         {self.reset_button()}
                     </div>
                     <p class="setting-note" id={self.id("note")}>
@@ -621,10 +613,54 @@ impl Field {
         }
     }
 
-    /// The icon button resetting a changed setting, with its default as its
-    /// name. It keeps its place, hidden, while there is nothing to reset,
-    /// the account may not, or a number isn't saved, so that Tab goes from
-    /// the field to **Save**.
+    /// Opens a draft of one setting. Save submits the draft. Enter also submits a numeric value.
+    fn editor(
+        self,
+        label: String,
+        value: impl Fn() -> String + Copy + Send + Sync + 'static,
+    ) -> impl IntoView {
+        let cancel = move || {
+            self.revert();
+            self.opened.set(false);
+        };
+        let about = self.setting.with_untracked(|setting| {
+            let mut about = setting.description.clone();
+            if matches!(setting.kind, SettingKind::Integer { nullable: true, .. }) {
+                about.push_str(" Leave empty for no limit.");
+            }
+            about
+        });
+        let action = format!("Edit {label}");
+        view! {
+            <button type="button" class="btn btn-ghost" aria-label={move || format!("{action}, {}", value())}
+                aria-haspopup="dialog" id={self.id("field")} disabled={move || self.saving.get()}
+                on:click={move |_| {
+                    self.revert();
+                    self.opened.set(true);
+                }}
+            >
+                {value} {Icon::Pencil.view()}
+            </button>
+            <Modal title="Edit setting" opened={self.opened} busy={self.saving}
+                on_close={Callback::new(move |()| self.revert())}
+            >
+                <div class="stack-sm">
+                    <label class="field" for={self.id("input")}>{label}</label>
+                    <p class="hint" id={self.id("about")}>{prose(&about)}</p>
+                    {self.control()}
+                    {move || self.refused.get().map(|message| Tone::Bad.notice(message))}
+                </div>
+                <div class="form-actions">
+                    <button type="button" class="btn" disabled={move || self.saving.get()}
+                        on:click={move |_| cancel()}>"Cancel"</button>
+                    <button type="button" class="btn btn-primary" disabled={move || self.saving.get()}
+                        on:click={move |_| self.save()}>"Save"</button>
+                </div>
+            </Modal>
+        }
+    }
+
+    /// Resets a changed setting, keeping the column aligned when unavailable.
     fn reset_button(self) -> impl IntoView {
         let name = move || {
             self.setting.with(|setting| {
@@ -643,7 +679,7 @@ impl Field {
                 title={name}
                 disabled={move || {
                     !self.manage.get()
-                        || self.unsaved.get()
+                        || self.saving.get()
                         || self.setting.with(|setting| setting.source != SettingSource::Changed)
                 }}
                 on:click={move |click| self.reset(&click)}
@@ -679,39 +715,9 @@ impl Field {
         }
     }
 
-    /// The rest of the note, for a number that isn't saved: that it isn't,
-    /// unless its refusal says so, then **Save**, unless the page refused
-    /// a number that saving would refuse again, and **Cancel**.
-    /// Otherwise why the setting has no field, such as the configuration
-    /// file setting it, the default of a changed setting, or how to set no
-    /// limit.
+    /// The default of a changed setting or why the value is read-only.
     fn note(self) -> impl Fn() -> AnyView {
-        let button = move |name: &'static str, act: fn(Self)| {
-            view! {
-                <button
-                    type="button"
-                    on:click={move |click| {
-                        self.focus(&click);
-                        act(self);
-                    }}
-                >
-                    {name}
-                </button>
-            }
-        };
         move || {
-            let refused = self.refused.with(Option::is_some);
-            if self.unsaved.get() {
-                return view! {
-                    {(!refused).then(|| view! { <span class="setting-unsaved">"Not saved"</span> })}
-                    {(!refused || self.typed().is_ok()).then(|| button("Save", Self::save))}
-                    {button("Cancel", Self::revert)}
-                }
-                .into_any();
-            }
-            if refused {
-                return ().into_any();
-            }
             self.setting
                 .with(|setting| {
                     if setting.source == SettingSource::Configured {
@@ -720,10 +726,6 @@ impl Field {
                         Some(format!("Applies only with {needs}"))
                     } else if setting.source == SettingSource::Changed {
                         Some(format!("Default: {}", display(setting, &setting.default)))
-                    } else if self.editable.get()
-                        && matches!(setting.kind, SettingKind::Integer { nullable: true, .. })
-                    {
-                        Some("Empty for no limit".to_owned())
                     } else {
                         None
                     }
@@ -748,12 +750,6 @@ impl Field {
         }
     }
 
-    /// What describes the field to assistive technology: its note, then
-    /// the setting's description.
-    fn described(self) -> String {
-        format!("{} {}", self.id("note"), self.id("about"))
-    }
-
     /// A switch, with `On` or `Off` beside it. It saves when changed, and
     /// takes no other change until that is saved.
     fn switch(self) -> impl IntoView {
@@ -766,7 +762,7 @@ impl Field {
                 role="switch"
                 class="switch"
                 id={self.id("field")}
-                aria-describedby={self.described()}
+                aria-describedby={self.id("note")}
                 prop:checked={move || self.draft.with(|draft| draft == "true")}
                 on:click={move |click| {
                     if self.saving.get_untracked() {
@@ -781,22 +777,17 @@ impl Field {
         }
     }
 
-    /// A choice among `values`. It saves when changed, and takes no other
-    /// change until that is saved.
+    /// A draft choice among `values`.
     fn choice(self, values: Vec<String>) -> impl IntoView {
         view! {
             <span class="field">
                 <select
-                    id={self.id("field")}
-                    aria-describedby={self.described()}
+                    id={self.id("input")}
+                    aria-describedby={self.id("about")}
+                    disabled={move || self.saving.get()}
                     on:change={move |event| {
-                        if self.saving.get_untracked() {
-                            event_target::<web_sys::HtmlSelectElement>(&event)
-                                .set_value(&self.draft.get_untracked());
-                            return;
-                        }
                         self.draft.set(event_target_value(&event));
-                        self.save();
+                        self.refused.set(None);
                     }}
                 >
                     {values
@@ -818,11 +809,7 @@ impl Field {
         }
     }
 
-    /// A number, empty for no limit when `nullable`. It saves on Enter, or
-    /// with **Save** in the note, and Escape drops it: leaving the field
-    /// does neither, so a half-typed number is never saved. Enter goes no
-    /// further, so it never also answers the confirmation it may open. A size in
-    /// `bytes` shows its binary-prefixed size beside it.
+    /// A number, empty for no limit when `nullable`, with a size preview for bytes.
     fn number(self, nullable: bool, bytes: bool) -> impl IntoView {
         view! {
             {bytes
@@ -842,10 +829,9 @@ impl Field {
                     type="text"
                     inputmode="numeric"
                     autocomplete="off"
-                    id={self.id("field")}
-                    aria-describedby={self.described()}
+                    id={self.id("input")}
+                    aria-describedby={self.id("about")}
                     aria-invalid={move || self.refused.with(Option::is_some).then_some("true")}
-                    data-unsaved={move || self.unsaved.get()}
                     placeholder={nullable.then_some("No limit")}
                     readonly={move || self.saving.get()}
                     prop:value={move || self.draft.get()}

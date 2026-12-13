@@ -135,6 +135,7 @@ pub(super) fn Sidebar() -> impl IntoView {
                     </div>
                 </nav>
                 <div class="sidebar-footer">
+                    {super::ui::guide("dashboard", "Documentation")}
                     <super::updates::UpdateLink />
                     <span class="connection">
                         <span
@@ -169,6 +170,13 @@ fn nav_link(href: &'static str, glyph: Icon, label: &'static str, exact: bool) -
     .into_any()
 }
 
+impl ApplicationHealth {
+    /// Whether to direct the operator to a failing environment.
+    const fn needs_attention(self) -> bool {
+        matches!(self, Self::Failed | Self::Degraded)
+    }
+}
+
 /// Overview page: application counts by health, system readiness and the
 /// newest deployments, all read from the shared dashboard signals.
 #[component]
@@ -177,23 +185,19 @@ pub(super) fn OverviewPage() -> impl IntoView {
     let count = move |predicate: fn(ApplicationHealth) -> bool| {
         signals
             .applications
-            .get()
-            .iter()
-            .filter(|row| predicate(row.health()))
-            .count()
+            .with(|rows| rows.iter().filter(|row| predicate(row.health())).count())
     };
     view! {
         <PageHeader
             title="Overview"
-            description="Application health, deployment readiness, and the latest activity on this host."
         >
             <management::CreateApplication />
         </PageHeader>
         <div class="stack">
-            <div class="metrics">
+            <div class="metrics fleet">
                 <A href="/dashboard/applications" attr:class="metric">
                     <span>"Applications"</span>
-                    <strong>{move || signals.applications.get().len()}</strong>
+                    <strong>{move || signals.applications.with(Vec::len)}</strong>
                 </A>
                 {metric(
                     "Healthy",
@@ -202,14 +206,7 @@ pub(super) fn OverviewPage() -> impl IntoView {
                 )}
                 {metric(
                     "Needs attention",
-                    move || {
-                        count(|health| {
-                            matches!(
-                                health,
-                                ApplicationHealth::Failed | ApplicationHealth::Degraded
-                            )
-                        })
-                    },
+                    move || count(ApplicationHealth::needs_attention),
                     None::<&str>,
                 )}
                 {metric(
@@ -237,9 +234,46 @@ pub(super) fn OverviewPage() -> impl IntoView {
                     }),
                 )}
             </div>
-            <ReadinessPanel />
+            <Attention />
             <RecentDeployments />
+            <ReadinessPanel />
         </div>
+    }
+}
+
+/// Direct links to failed or degraded environments in the last dashboard refresh.
+#[component]
+fn Attention() -> impl IntoView {
+    let applications = dashboard_context().signals.applications;
+    move || {
+        let mut problems = Vec::new();
+        applications.with(|rows| {
+            for row in rows {
+                for env in &row.environments {
+                    let health = env.health();
+                    if !health.needs_attention() {
+                        continue;
+                    }
+                    let href =
+                        environment_href(row.application.id.as_str(), env.environment.id.as_str());
+                    let name = format!("{} / {}", row.application.name, env.environment.name);
+                    let message = env
+                        .status
+                        .as_ref()
+                        .and_then(|status| status.message.clone());
+                    problems.push(view! {
+                        <A attr:class="list-row" href={href}>
+                            {health.badge()}
+                            <span class="title">{name}<small>{message}</small></span>
+                            {Icon::ChevronRight.view()}
+                        </A>
+                    });
+                }
+            }
+        });
+        (!problems.is_empty()).then(|| view! {
+            <section class="list attention" aria-label="Environments needing attention">{problems}</section>
+        })
     }
 }
 
@@ -280,7 +314,7 @@ pub(super) fn ReadinessPanel() -> impl IntoView {
             <header>
                 <div>
                     <h3 id="system-readiness-heading">"System status"</h3>
-                    <p>"The daemon and what it needs to deploy and serve applications."</p>
+
                 </div>
                 <div class="btn-group">
                     {move || {
@@ -801,22 +835,26 @@ fn health_row(name: impl Into<String>, healthy: bool, message: impl Into<String>
 #[component]
 pub(super) fn ApplicationsPage() -> impl IntoView {
     let signals = dashboard_context().signals;
+    let query = RwSignal::new(String::new());
     view! {
         <PageHeader
             title="Applications"
-            description="Saved configuration, runtime health, and deployment history for every application."
         >
+            <super::ui::Search label="Find applications" hint="Name, environment or health" query={query} />
             <management::CreateApplication />
         </PageHeader>
         <div class="stack">
             <section class="list" aria-label="Applications">
                 {move || {
-                    signals
-                        .applications
-                        .get()
-                        .into_iter()
-                        .map(ApplicationRow::list_row)
-                        .collect_view()
+                    let query = query.get();
+                    let mut rows = signals.applications.get();
+                    if !rows.is_empty() && !query.is_empty() {
+                        rows.retain(|row| row.matches(&query));
+                        if rows.is_empty() {
+                            return empty("No applications match this search.");
+                        }
+                    }
+                    rows.into_iter().map(ApplicationRow::list_row).collect_view().into_any()
                 }}
                 {move || match signals.data_state.get() {
                     DataState::Loading => loading("Loading applications…"),
@@ -830,6 +868,16 @@ pub(super) fn ApplicationsPage() -> impl IntoView {
 }
 
 impl ApplicationRow {
+    /// Matches a lowercase query against the application and its environments.
+    fn matches(&self, query: &str) -> bool {
+        self.application.name.to_lowercase().contains(query)
+            || self.health().label().to_lowercase().contains(query)
+            || self
+                .environments
+                .iter()
+                .any(|env| env.environment.name.as_str().to_lowercase().contains(query))
+    }
+
     /// Directory row linking to the application's page, with its latest
     /// deployment and health.
     fn list_row(self) -> AnyView {
@@ -898,7 +946,7 @@ fn RecentDeployments() -> impl IntoView {
                                     return if signals.data_state.get() == DataState::Loading {
                                         loading("Loading deployments…")
                                     } else {
-                                        empty("No deployments yet.")
+                                        empty("No deployments yet. Deploy an environment to see its progress here.")
                                     };
                                 }
                                 view! {
@@ -906,6 +954,7 @@ fn RecentDeployments() -> impl IntoView {
                                         <thead>
                                             <tr>
                                                 <th>"Application"</th>
+                                                <th>"Environment"</th>
                                                 <th>"Status"</th>
                                                 <th class="num">"Revision"</th>
                                                 <th>"Phase"</th>
@@ -924,11 +973,15 @@ fn RecentDeployments() -> impl IntoView {
                                                         &op.id,
                                                     );
                                                     let name = application.name.clone();
+                                                    let environment = application.environments.iter()
+                                                        .find(|listed| listed.environment.id == op.environment_id)
+                                                        .map(|listed| listed.environment.name.to_string());
                                                     view! {
                                                         <tr>
                                                             <td>
                                                                 <A href={href}>{name}</A>
                                                             </td>
+                                                            <td>{environment}</td>
                                                             <td>{operation_badge(op.state)}</td>
                                                             <td class="num">{format!("#{}", op.generation)}</td>
                                                             <td class="muted">

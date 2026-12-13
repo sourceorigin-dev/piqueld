@@ -251,7 +251,8 @@ impl ManifestChange {
 
     /// Renders a field value for display, replacing non-null environment, process,
     /// and health check values with `<redacted>`. Strings are shown unquoted; other
-    /// JSON values use their compact JSON form.
+    /// JSON values use their compact JSON form. An imported environment named
+    /// `null` keeps its quotes to distinguish it from the default target.
     fn display(field: &str, value: &Value) -> String {
         if [".environment", ".command", ".arguments", ".healthcheck"]
             .iter()
@@ -259,7 +260,9 @@ impl ManifestChange {
             && !value.is_null()
         {
             REDACTED.into()
-        } else if let Some(value) = value.as_str() {
+        } else if let Some(value) = value.as_str()
+            && !(field.starts_with("imports.") && value == "null")
+        {
             value.into()
         } else {
             value.to_string()

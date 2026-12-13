@@ -58,20 +58,33 @@ page lists every account's agents, and the tag on each row names its owner.
 
 1. On the **Agents** page, select **New agent**.
 2. Pick your client (**Claude**, **ChatGPT**, **Claude Code**, **Codex**, or
-   **Somewhere else**). Each option shows the MCP endpoint URL or CLI command
-   to start OAuth sign-in, and web apps include a direct link to their
-   connector settings. When your client connects, piqueld opens its consent
-   page so you can choose the agent's access with your passkey.
-3. For headless environments, CI, or clients that don't support OAuth, select
-   **Create a token manually** at the bottom of the client picker:
-   - **Access**: pick a **Preset**, then adjust permissions and applications.
-     Only permissions agents may hold are offered, and **Effective access**
-     shows the grants within your own access. Select **Continue**.
-   - **Details**: enter an **Agent name**, keep **Expires in days** at 30 (or
-     choose fewer days), optionally set a **Tailnet user or tag**, and select
-     **Create agent** (confirming with your passkey if needed).
-   - **Token**: copy the one-time token, MCP endpoint URL, or JSON snippet,
-     then select **Done**.
+   **Somewhere else**).
+3. Choose how your client reaches piqueld.
+   - **Private network** uses the dashboard address. Choose it on a machine
+     that can reach your dashboard over your tailnet or local network.
+     The address is only private if the dashboard itself is private.
+   - **Public URL** uses the [public MCP hostname](../networking/mcp.md).
+     Hosted clients start here. If no hostname is set, a user with
+     `settings:manage` can select **Set MCP hostname** here. Applying it
+     restarts piqueld.
+4. Copy the URL or run the command shown. Web apps link to their connector
+   settings. On the consent page, approve the agent's access with your
+   passkey. The OAuth connection works only at the address you chose.
+
+![Claude Code setup with Public URL selected and the command for mcp.example.com](../../images/accounts/agent-connection.png)
+
+For headless environments, CI, or clients that do not support OAuth, select
+**Create a token manually** at the bottom of the client picker. These
+tokens work at the dashboard address only.
+
+- **Access**: pick a **Preset**, then adjust permissions and applications.
+  Only permissions agents may hold are offered, and **Effective access**
+  shows the grants within your own access. Select **Continue**.
+- **Details**: enter an **Agent name**, keep **Expires in days** at 30 (or
+  choose fewer days), optionally set a **Tailnet user or tag**, and select
+  **Create agent** (confirming with your passkey if needed).
+- **Token**: copy the one-time token, MCP endpoint URL, or JSON snippet,
+  then select **Done**.
 
 ![The New agent access step: the developer preset on blog, which agents hold without apps:exec and secrets:write](../../images/accounts/new-agent.png)
 

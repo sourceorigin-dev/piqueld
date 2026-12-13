@@ -86,7 +86,19 @@ pub(in crate::browser::management) fn DeploymentActions() -> impl IntoView {
                 .plan_application(&request, Some(&environment))
                 .await
             {
-                Ok(plan) => preview.set(Some(plan)),
+                Ok(plan) => {
+                    if context.environment_id() == environment
+                        && context
+                            .saved
+                            .with_untracked(|saved| saved.generation == plan.generation)
+                    {
+                        preview.set(Some(plan));
+                    } else {
+                        context.set_error(Some(
+                            "The deployment target changed. Preview again.".into(),
+                        ));
+                    }
+                }
                 Err(error) => context.set_error(Some(error.user_message())),
             }
             context.busy.set(false);
@@ -212,7 +224,7 @@ pub(in crate::browser::management) fn DeploymentActions() -> impl IntoView {
                 </button>
             </Show>
         </Show>
-        <DeploymentPreview preview={preview} />
+        <DeploymentPreview preview={preview} deploy={Callback::new(move |()| deploy(false))} />
     }
 }
 

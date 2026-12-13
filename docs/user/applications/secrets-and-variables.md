@@ -118,7 +118,7 @@ path from `SMTP_PASSWORD_FILE`. Deploy once it's mounted.
 2. Below the store, each service has a **secret files** card. On `web`'s,
    select **Add secret file**, enter the **Secret name** and the **Container
    path**, `/run/secrets/smtp-password`, then select **Save changes**.
-3. On `web`'s **Configuration** tab, under **Environment**, set
+3. On `web`'s **Configuration** tab, select **Show** on **Environment** and set
    `SMTP_PASSWORD_FILE` to `/run/secrets/smtp-password`.
 
 ### With piquelctl

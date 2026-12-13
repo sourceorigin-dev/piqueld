@@ -56,14 +56,17 @@ test('adds a service and edits it on the service page', async ({ page, account }
   await expect(page).toHaveURL(/\/services\/web$/);
   await expect(title(page)).toHaveText('web');
   await expect(visible(page, 'Save changes')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show Source & scaling', exact: true }).click();
   await page.getByLabel('Replicas', { exact: true }).fill('3');
   await expect(visible(page, 'Save changes')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Remove service', exact: true })).toBeDisabled();
   await save(page);
   await expect(page.getByRole('button', { name: 'Remove service', exact: true })).toBeEnabled();
   await page.reload();
+  await page.getByRole('button', { name: 'Show Source & scaling', exact: true }).click();
   await expect(page.getByLabel('Replicas', { exact: true })).toHaveValue('3');
   await serviceTab(page, 'Configuration').click();
+  await page.getByRole('button', { name: 'Show Environment', exact: true }).click();
   await page.getByRole('button', { name: 'Add variable', exact: true }).click();
   await page.getByLabel('Key', { exact: true }).fill('PORT');
   await page.getByLabel('Value', { exact: true }).fill('8080');
@@ -71,11 +74,15 @@ test('adds a service and edits it on the service page', async ({ page, account }
   // A section's draft compares only its own fields, also after another section saved.
   await serviceTab(page, 'Image & process').click();
   await page.getByLabel('Replicas', { exact: true }).fill('4');
+  await page.getByRole('button', { name: 'Hide Source & scaling' }).click();
+  await expect(page.locator('.service-group').filter({ hasText: 'Source & scaling' })).toContainText('Unsaved edits');
   await serviceTab(page, 'Configuration').click();
   await page.getByLabel('Value', { exact: true }).fill('9090');
   await visible(page, 'Save changes').click();
   await expect(visible(page, 'Save changes')).toHaveCount(0);
   await serviceTab(page, 'Image & process').click();
+  await page.getByRole('button', { name: 'Show Source & scaling' }).click();
+  await expect(page.getByLabel('Replicas', { exact: true })).toHaveValue('4');
   await page.getByLabel('Replicas', { exact: true }).fill('3');
   await expect(visible(page, 'Save changes')).toHaveCount(0);
   await page.locator('.breadcrumb').getByRole('link', { name: 'browser-test', exact: true }).click();
@@ -89,6 +96,7 @@ test('renames a service from its page and opens the renamed page', async ({ page
   await page.locator('a.list-row', { hasText: 'web' }).click();
   // Renaming remounts the page, so other unsaved edits block it.
   const rename = page.getByRole('button', { name: 'Rename service', exact: true });
+  await page.getByRole('button', { name: 'Show Source & scaling', exact: true }).click();
   await page.getByLabel('Replicas', { exact: true }).fill('3');
   await expect(rename).toBeDisabled();
   await visible(page, 'Discard').click();
@@ -107,6 +115,7 @@ test('mounts an inline file whose content is kept verbatim', async ({ page, acco
   await addService(page, 'web', 'nginx:1.27');
   await page.locator('a.list-row', { hasText: 'web' }).click();
   await serviceTab(page, 'Configuration').click();
+  await page.getByRole('button', { name: 'Show Files', exact: true }).click();
   await page.getByRole('button', { name: 'Add file', exact: true }).click();
   await page.getByLabel('Container path', { exact: true }).fill('/etc/prometheus/prometheus.yml');
   await page.getByLabel('Mode', { exact: true }).fill('0640');
@@ -114,6 +123,7 @@ test('mounts an inline file whose content is kept verbatim', async ({ page, acco
   await save(page);
   await page.reload();
   await serviceTab(page, 'Configuration').click();
+  await page.getByRole('button', { name: 'Show Files', exact: true }).click();
   await expect(page.getByLabel('Mode', { exact: true })).toHaveValue('0640');
   await expect(page.getByLabel('Content', { exact: true })).toHaveValue('target: ${{ vars.missing }} {{ .x }}');
 });
@@ -124,6 +134,7 @@ test('hardens a service with a numeric user and the security flags', async ({ pa
   await addService(page, 'web', 'nginx:1.27');
   await page.locator('a.list-row', { hasText: 'web' }).click();
   await serviceTab(page, 'Security').click();
+  await page.getByRole('button', { name: 'Show Security', exact: true }).click();
   const user = page.getByLabel('User (uid or uid:gid)', { exact: true });
   await user.fill('nginx');
   await visible(page, 'Save changes').click();
@@ -134,6 +145,7 @@ test('hardens a service with a numeric user and the security flags', async ({ pa
   await save(page);
   await page.reload();
   await serviceTab(page, 'Security').click();
+  await page.getByRole('button', { name: 'Show Security', exact: true }).click();
   await expect(user).toHaveValue('101:101');
   await expect(page.getByLabel('Read-only root filesystem, with a writable /tmp in memory', { exact: true })).toBeChecked();
   await expect(page.getByLabel('Drop every Linux capability', { exact: true })).not.toBeChecked();
@@ -219,12 +231,19 @@ test('saves volumes and routes, previews the plan, and records a deployment', as
   const preview = page.getByRole('dialog', { name: 'Deployment preview' });
   await expect(preview).toBeVisible();
   await expect(preview).toContainText('volumes.data');
-  await expect(preview).toContainText('services.web.source');
+  await expect(preview.getByTitle('services.web.source')).toBeVisible();
+  await expect(preview.getByTitle('services.web.command')).toBeHidden();
+  await preview.getByText(/Hidden or empty service settings/).click();
+  await expect(preview.getByTitle('services.web.command')).toBeVisible();
   await expect(preview).toContainText('Resolve image web');
+  await page.setViewportSize({ width: 360, height: 720 });
+  expect(await preview.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.keyboard.press('Escape');
   await expect(preview).toBeHidden();
 
-  await head(page).getByRole('button', { name: 'Deploy to production', exact: true }).click();
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  await preview.getByRole('button', { name: 'Deploy to production', exact: true }).click();
   await expect(environmentTab(page, 'Deployments')).toHaveAttribute('aria-selected', 'true');
   await openDeployment(page, deploymentRows(page));
   await deploymentTab(page, 'Details').click();

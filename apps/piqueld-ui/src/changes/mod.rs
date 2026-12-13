@@ -1,127 +1,140 @@
-//! How a plan's configuration changes are shown: a scalar's values side by
-//! side, and a structured value (a service's environment, a list of mounts)
-//! line by line, marking the lines only one side has.
+//! Before and after values for the fields a deployment or repository edit changes.
 
 use piqueld_client::ManifestChange;
 use serde_json::Value;
+use std::collections::BTreeSet;
 
-/// One changed manifest field, ready to render.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ChangeDisplay {
-    /// A value short enough to read in one line on each side; `None` is the
-    /// side that lacks the field.
-    Scalar {
-        /// The value before the change.
-        before: Option<String>,
-        /// The value after it.
-        after: Option<String>,
-    },
-    /// A structured value, pretty-printed, with the lines of both sides
-    /// merged and marked.
-    Lines(Vec<DiffLine>),
-}
-
-/// One line of a structured change.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DiffLine {
-    /// The line, without its sign.
-    pub text: String,
-    /// Which side has it.
-    pub mark: Mark,
-}
-
-/// Which side a line of a structured change belongs to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Mark {
-    /// On both sides.
-    Same,
-    /// Only before the change.
-    Removed,
-    /// Only after it.
-    Added,
-}
-
-impl Mark {
-    /// The sign a diff shows for the line.
-    #[must_use]
-    pub const fn sign(self) -> &'static str {
-        match self {
-            Self::Same => " ",
-            Self::Removed => "-",
-            Self::Added => "+",
-        }
-    }
+/// A changed value within a manifest field.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ChangeDisplay {
+    /// The path within the field, empty for a scalar.
+    pub label: String,
+    /// The previous value, absent for additions.
+    pub before: Option<String>,
+    /// The new value, absent for removals.
+    pub after: Option<String>,
 }
 
 impl ChangeDisplay {
-    /// How `change` is shown: line by line when either side is a JSON object
-    /// or array, else side by side.
+    /// Returns the changed field or its changed nested values, preserving literal variable text.
     #[must_use]
-    pub fn of(change: &ManifestChange) -> Self {
-        let structured = |value: &Option<String>| {
-            value
-                .as_deref()
-                .and_then(|text| serde_json::from_str::<Value>(text).ok())
-                .filter(|value| value.is_object() || value.is_array())
-                .map(|value| serde_json::to_string_pretty(&value).unwrap_or_default())
+    pub fn of(change: &ManifestChange) -> Vec<Self> {
+        let field = change.field.as_str();
+        let literal = field.starts_with("variables.")
+            || (field.starts_with("environments.")
+                && (field.contains(".variables.")
+                    || field.ends_with(".branch")
+                    || field.ends_with(".promote_from")))
+            || (field.starts_with("jobs.") && field.ends_with(".service"));
+        let parse = |text: &str| {
+            if text == "<redacted>"
+                && matches!(
+                    field.rsplit('.').next(),
+                    Some("environment" | "command" | "arguments" | "healthcheck")
+                )
+            {
+                return Value::String("Value hidden".into());
+            }
+            if !literal {
+                if text == "null" {
+                    return Value::Null;
+                }
+                if let Ok(value @ (Value::Object(_) | Value::Array(_))) = serde_json::from_str(text)
+                {
+                    return value;
+                }
+            }
+            Value::String(text.to_owned())
         };
-        match (structured(&change.before), structured(&change.after)) {
-            (None, None) => Self::Scalar {
-                before: change.before.clone(),
-                after: change.after.clone(),
-            },
-            (before, after) => Self::Lines(diff_lines(
-                before
-                    .or_else(|| change.before.clone())
-                    .as_deref()
-                    .unwrap_or_default(),
-                after
-                    .or_else(|| change.after.clone())
-                    .as_deref()
-                    .unwrap_or_default(),
-            )),
-        }
+        let before = change.before.as_deref().map(parse);
+        let after = change.after.as_deref().map(parse);
+        let mut rows = Vec::new();
+        Self::compare(&mut rows, String::new(), before.as_ref(), after.as_ref());
+        rows
     }
-}
 
-/// The lines of `before` and `after` merged: common lines once, the others
-/// marked by the side they belong to, in order. A longest common
-/// subsequence keeps unchanged lines aligned.
-fn diff_lines(before: &str, after: &str) -> Vec<DiffLine> {
-    let old: Vec<&str> = before.lines().collect();
-    let new: Vec<&str> = after.lines().collect();
-    let mut lengths = vec![vec![0_usize; new.len() + 1]; old.len() + 1];
-    for i in (0..old.len()).rev() {
-        for j in (0..new.len()).rev() {
-            lengths[i][j] = if old[i] == new[j] {
-                lengths[i + 1][j + 1] + 1
+    /// Appends changed leaves under `label`, matching object members by name.
+    fn compare(rows: &mut Vec<Self>, label: String, before: Option<&Value>, after: Option<&Value>) {
+        if !label.is_empty() && before == after {
+            return;
+        }
+        if let (Some(a), Some(b)) = (before, after)
+            && !a.is_null()
+            && !b.is_null()
+            && (a.is_object() != b.is_object() || a.is_array() != b.is_array())
+        {
+            Self::compare(rows, label.clone(), before, None);
+            Self::compare(rows, label, None, after);
+            return;
+        }
+        let child = |key: &str| {
+            if label.is_empty() {
+                key.to_owned()
             } else {
-                lengths[i + 1][j].max(lengths[i][j + 1])
-            };
+                format!("{label} / {key}")
+            }
+        };
+        let keys = [before, after]
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_object)
+            .flat_map(|map| map.keys())
+            .collect::<BTreeSet<_>>();
+        if !keys.is_empty() {
+            for key in keys {
+                Self::compare(
+                    rows,
+                    child(key),
+                    before.and_then(|v| v.get(key)),
+                    after.and_then(|v| v.get(key)),
+                );
+            }
+            return;
+        }
+        let old = before
+            .and_then(Value::as_array)
+            .map_or_default(Vec::as_slice);
+        let new = after
+            .and_then(Value::as_array)
+            .map_or_default(Vec::as_slice);
+        if !old.is_empty() || !new.is_empty() {
+            let (mut i, mut j) = (0, 0);
+            while i < old.len() || j < new.len() {
+                let (mut left, mut right) = (old.get(i), new.get(j));
+                if let (Some(a), Some(b)) = (left, right)
+                    && a != b
+                {
+                    if old[i + 1..].contains(b) {
+                        right = None;
+                    } else if new[j + 1..].contains(a) {
+                        left = None;
+                    }
+                }
+                let position = if right.is_some() { j + 1 } else { i + 1 };
+                Self::compare(rows, child(&format!("#{position}")), left, right);
+                i += usize::from(left.is_some());
+                j += usize::from(right.is_some());
+            }
+            return;
+        }
+        rows.push(Self {
+            label,
+            before: before.map(Self::display),
+            after: after.map(Self::display),
+        });
+    }
+
+    /// A leaf without serialization punctuation.
+    fn display(value: &Value) -> String {
+        match value {
+            Value::Array(_) => "Empty list".into(),
+            Value::Object(_) => "Empty map".into(),
+            Value::String(text) if text.is_empty() => "Empty string".into(),
+            Value::String(text) => text.clone(),
+            Value::Null => "Unset".into(),
+            Value::Bool(_) | Value::Number(_) => value.to_string(),
         }
     }
-    let mut lines = Vec::with_capacity(old.len().max(new.len()));
-    let (mut i, mut j) = (0, 0);
-    let line = |text: &str, mark| DiffLine {
-        text: text.to_owned(),
-        mark,
-    };
-    while i < old.len() && j < new.len() {
-        if old[i] == new[j] {
-            lines.push(line(old[i], Mark::Same));
-            i += 1;
-            j += 1;
-        } else if lengths[i + 1][j] >= lengths[i][j + 1] {
-            lines.push(line(old[i], Mark::Removed));
-            i += 1;
-        } else {
-            lines.push(line(new[j], Mark::Added));
-            j += 1;
-        }
-    }
-    lines.extend(old[i..].iter().map(|text| line(text, Mark::Removed)));
-    lines.extend(new[j..].iter().map(|text| line(text, Mark::Added)));
-    lines
 }
 
 #[cfg(test)]

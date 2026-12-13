@@ -162,7 +162,8 @@ replicas of `web`, and staging one.
    Fill in **Name** with
    `web_replicas`, **Default** with `1`, and the **production** column with
    `3`, then select **Save changes**.
-2. On `web`'s **Image & process** tab, under **Source & scaling**, set
+2. On `web`'s **Image & process** tab, select **Show** beside **Source &
+   scaling**. Set
    **Replicas** to `${{ vars.web_replicas }}`, and select **Save changes**.
 3. Deploy each environment, from its row on the application's **Overview**
    tab.

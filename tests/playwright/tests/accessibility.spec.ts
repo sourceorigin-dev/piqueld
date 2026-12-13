@@ -43,12 +43,10 @@ async function scanPage(page: Page, path: string) {
 }
 
 test('the main dashboard pages have no serious accessibility violations', async ({ page, account }) => {
-  const { app, env } = await apply(page, webManifest('shop'));
+  await apply(page, webManifest('shop'));
   for (const path of [
     '/dashboard/',
-    '/dashboard/applications',
-    `/dashboard/applications/${app}`,
-    `/dashboard/applications/${app}/environments/${env}`,
+    '/dashboard/settings',
     '/dashboard/builds',
     '/dashboard/accounts',
     `/dashboard/accounts/${account.id}`,
@@ -57,5 +55,14 @@ test('the main dashboard pages have no serious accessibility violations', async 
     '/dashboard/system',
   ]) {
     await scanPage(page, path);
+  }
+});
+
+test('the application, environment and service tabs have no serious accessibility violations', async ({ page, account }) => {
+  void account;
+  const { app, env } = await apply(page, webManifest('shop'));
+  const path = `/dashboard/applications/${app}`;
+  for (const route of ['/dashboard/applications', path, `${path}/environments/${env}`, `${path}/services/web`]) {
+    await scanPage(page, route);
   }
 });

@@ -3,9 +3,10 @@ use super::variable_values;
 use crate::browser::management::editor;
 use crate::browser::management::releases::ReleaseCard;
 use crate::browser::management::timeline::PlannedSteps;
-use crate::browser::ui::{Modal, Tone};
-use crate::changes::{ChangeDisplay, Mark};
+use crate::browser::ui::{Icon, Modal, Tone, guide, help};
+use crate::changes::ChangeDisplay;
 use leptos::prelude::*;
+use piqueld_client::access::AppPermission;
 use piqueld_client::{ManifestChange, PlanView, RuntimeCoverage, SecretProblem};
 
 /// A promotion plan: the release and where it comes from, the volumes it
@@ -86,9 +87,17 @@ pub(super) fn PromotionPlan(
 pub(super) fn DeploymentPreview(
     /// The plan to show; the panel closes while it is `None`.
     preview: RwSignal<Option<PlanView>>,
+    /// Deploys the reviewed generation to the selected environment.
+    deploy: Callback<()>,
 ) -> impl IntoView {
+    let context = editor();
     let opened = RwSignal::new(false);
-    Effect::new(move |_| opened.set(preview.get().is_some()));
+    let branch = Memo::new(move |_| {
+        context
+            .selected_environment()
+            .and_then(|environment| environment.source.branch().map(ToString::to_string))
+    });
+    Effect::new(move |_| opened.set(preview.with(Option::is_some)));
     view! {
         <Modal
             title="Deployment preview"
@@ -101,68 +110,130 @@ pub(super) fn DeploymentPreview(
                     .get()
                     .map(|plan| {
                         view! {
-                            {plan
-                                .identical
-                                .then(|| {
-                                    Tone::Info.notice(
-                                        "Saved configuration matches the latest deployment snapshot. Deploying refreshes image resolution only.",
-                                    )
-                                })}
-                            <p class="hint">
-                                "Image tags and runtime state may change before the deployment runs."
-                            </p>
+                            <div class="plan-target">
+                                <strong>{format!("{} / {}", context.name(), context.selected_name())}</strong>
+                                <span>{format!("Revision #{}", plan.generation)}</span>
+                            </div>
+                            {match branch.get() {
+                                Some(source) => Some(Tone::Warn.notice(format!(
+                                    "This preview uses the last known configuration for {source}. Deploy fetches the repository again and may pick up newer changes. Close this preview and use Deploy revision to choose a specific commit."
+                                ))),
+                                None if plan.identical => Some(Tone::Info.notice(
+                                    "Saved configuration matches the latest deployment snapshot. Deploying refreshes image resolution only.",
+                                )),
+                                None => None,
+                            }}
                             <PlanDetails plan={plan} />
                         }
                     })
             }}
+            <div class="form-actions plan-actions">
+                {guide("dashboard", "Deployment guide")}
+                <button type="button" class="btn" on:click={move |_| preview.set(None)}>"Close"</button>
+                <button type="button" class="btn btn-primary"
+                    hidden={move || branch.with(Option::is_some) || !context.can(AppPermission::Deploy)}
+                    disabled={move || context.environment_action_blocked() || preview.with(Option::is_none)}
+                    on:click={move |_| {
+                        preview.set(None);
+                        deploy.run(());
+                    }}
+                >
+                    {Icon::Rocket.view()}
+                    {move || format!("Deploy to {}", context.selected_name())}
+                </button>
+            </div>
         </Modal>
     }
 }
 
-/// One manifest field change: its path, then its value before and after,
-/// or line by line when the value is structured (see `ChangeDisplay`).
+/// A service field in a plan, including the daemon's placeholders for
+/// settings with no visible value.
+struct ServiceField<'a> {
+    /// Service name as declared in the manifest.
+    name: &'a str,
+    /// The setting, or a path within it.
+    key: &'a str,
+    /// A short description for an empty or redacted addition.
+    placeholder: Option<&'static str>,
+}
+
+impl<'a> ServiceField<'a> {
+    /// Parses a service path without splitting dots in a mounted file's path.
+    fn parse(change: &'a ManifestChange) -> Option<Self> {
+        let (name, key) = change.field.strip_prefix("services.")?.split_once('.')?;
+        let placeholder = match (change.before.as_deref(), change.after.as_deref()) {
+            (None, Some("<redacted>")) => Some("Value hidden"),
+            (None, Some("null")) => Some("Unset"),
+            (None, Some("[]" | "{}")) => Some("None"),
+            _ => None,
+        };
+        Some(Self {
+            name,
+            key,
+            placeholder,
+        })
+    }
+}
+
+/// A manifest field with its changed values, including additions and removals.
 pub(in crate::browser::management) fn change_row(change: ManifestChange) -> impl IntoView {
-    let display = ChangeDisplay::of(&change);
-    let block = matches!(display, ChangeDisplay::Lines(_));
+    let (tone, action) = match (&change.before, &change.after) {
+        (None, _) => (Tone::Ok, "Added"),
+        (_, None) => (Tone::Bad, "Removed"),
+        _ => (Tone::Info, "Changed"),
+    };
+    let field = ServiceField::parse(&change);
+    let values = if let Some(value) = field.as_ref().and_then(|field| field.placeholder) {
+        view! { <span class="hint">{value}</span> }.into_any()
+    } else {
+        ChangeDisplay::of(&change).into_iter().map(|row| view! {
+            <div class="diff-value">
+                {(!row.label.is_empty()).then(|| view! { <span class="diff-key">{row.label}</span> })}
+                {row.before.map(|value| view! { <del>{value}</del> })}
+                {row.after.map(|value| view! { <ins>{value}</ins> })}
+            </div>
+        }).collect_view().into_any()
+    };
+    let label = if let Some(field) = field {
+        let (name, key) = (field.name.to_owned(), field.key.to_owned());
+        view! { <span title={change.field}><strong>{name}</strong>" · "{key}</span> }.into_any()
+    } else {
+        view! { <code>{change.field}</code> }.into_any()
+    };
     view! {
-        <div class="diff-row" class:diff-block={block}>
-            <code>{change.field}</code>
-            {match display {
-                ChangeDisplay::Scalar { before, after } => {
-                    view! {
-                        <span class="before">{before.unwrap_or_else(|| "absent".into())}</span>
-                        <span class="arrow" aria-hidden="true">
-                            "→"
-                        </span>
-                        <span class="after">{after.unwrap_or_else(|| "absent".into())}</span>
-                    }
-                        .into_any()
-                }
-                ChangeDisplay::Lines(lines) => {
-                    view! {
-                        <pre class="diff-lines">
-                            {lines
-                                .into_iter()
-                                .map(|line| {
-                                    let class = match line.mark {
-                                        Mark::Same => "diff-line",
-                                        Mark::Removed => "diff-line removed",
-                                        Mark::Added => "diff-line added",
-                                    };
-                                    view! {
-                                        <span class={class}>
-                                            {format!("{} {}\n", line.mark.sign(), line.text)}
-                                        </span>
-                                    }
-                                })
-                                .collect_view()}
-                        </pre>
-                    }
-                        .into_any()
-                }
-            }}
+        <div class="diff-row">
+            <div class="diff-field">{tone.badge(action)}{label}</div>
+            <div class="stack-sm">{values}</div>
         </div>
     }
+}
+
+/// Groups newly added service settings with hidden values, unset values or empty collections.
+fn configuration(changes: Vec<ManifestChange>) -> AnyView {
+    if changes.is_empty() {
+        return view! { <p class="hint">"No configuration changes since the last deployment."</p> }
+            .into_any();
+    }
+    let count = changes.len();
+    let (additional, visible): (Vec<_>, Vec<_>) = changes.into_iter().partition(|change| {
+        ServiceField::parse(change).is_some_and(|field| field.placeholder.is_some())
+    });
+    view! {
+        <section>
+            <div class="section-header">
+                <h3>"Configuration changes" <span class="tag">{count}</span></h3>
+            </div>
+            <div class="plan-diff">
+                {visible.into_iter().map(change_row).collect_view()}
+                {(!additional.is_empty()).then(|| view! {
+                    <details>
+                        <summary>{format!("Hidden or empty service settings ({})", additional.len())}</summary>
+                        {additional.into_iter().map(change_row).collect_view()}
+                    </details>
+                })}
+            </div>
+        </section>
+    }.into_any()
 }
 
 /// What deploying a plan changes: configuration changes, variable values,
@@ -172,36 +243,30 @@ fn PlanDetails(
     /// The plan to show.
     plan: PlanView,
 ) -> impl IntoView {
+    let steps = plan.plan.steps();
     view! {
-        <section>
-            <div class="section-header">
-                <h3>"Configuration changes"</h3>
-            </div>
-            {if plan.changes.is_empty() {
-                view! { <p class="hint">"No configuration changes since the last deployment."</p> }
-                    .into_any()
-            } else {
-                plan.changes.into_iter().map(change_row).collect_view().into_any()
-            }}
-        </section>
-        {(!plan.variables.is_empty())
+        {(!plan.plan.diagnostics.is_empty())
             .then(|| {
                 view! {
-                    <section>
-                        <div class="section-header">
-                            <h3>"Variables"</h3>
-                        </div>
-                        {variable_values(&plan.variables)}
-                    </section>
+                    <div class="stack-sm">
+                        {plan
+                            .plan
+                            .diagnostics
+                            .into_iter()
+                            .map(|d| Tone::Warn.notice(format!("{}: {}", d.resource, d.message)))
+                            .collect_view()}
+                    </div>
                 }
             })}
+        {configuration(plan.changes)}
         <section>
             <div class="section-header">
-                <h3>"Planned actions"</h3>
+                <h3>"Planned actions" <span class="tag">{steps.len()}</span>
+                    {help("planned actions", "Image tags and runtime state may change before the deployment runs.")}
+                </h3>
             </div>
             {plan.runtime_coverage.note().map(|note| view! { <p class="hint">{note}</p> })}
             {
-                let steps = plan.plan.steps();
                 if steps.is_empty() {
                     (plan.runtime_coverage == RuntimeCoverage::Complete)
                         .then(|| view! { <p class="hint">"No runtime actions are required."</p> })
@@ -213,7 +278,7 @@ fn PlanDetails(
         </section>
         <section>
             <div class="section-header">
-                <h3>"Rollout"</h3>
+                <h3>"Rollout" {help("rollout", "Start-first starts the replacement before stopping the old task. Stop-first can interrupt traffic. The monitor window is how long Docker checks each new task for failure.")}</h3>
             </div>
             <ul class="stack-sm">
                 {plan
@@ -237,18 +302,11 @@ fn PlanDetails(
                     .collect_view()}
             </ul>
         </section>
-        {(!plan.plan.diagnostics.is_empty())
-            .then(|| {
-                view! {
-                    <div class="stack-sm">
-                        {plan
-                            .plan
-                            .diagnostics
-                            .into_iter()
-                            .map(|d| Tone::Warn.notice(format!("{}: {}", d.resource, d.message)))
-                            .collect_view()}
-                    </div>
-                }
-            })}
+        {(!plan.variables.is_empty()).then(|| view! {
+            <details class="plan-variables">
+                <summary>{format!("Variable values ({})", plan.variables.len())}</summary>
+                {variable_values(&plan.variables)}
+            </details>
+        })}
     }
 }

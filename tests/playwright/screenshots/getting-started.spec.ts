@@ -26,19 +26,24 @@ test('getting started', async ({ page, daemon, passkeys }) => {
   await expect(dialog).toBeHidden();
   await page.locator('a.list-row', { hasText: 'web' }).click();
   await serviceTab(page, 'Rollout').click();
+  await page.getByRole('button', { name: 'Show Health check', exact: true }).click();
   await page.getByRole('combobox', { name: 'Check type', exact: true }).selectOption({ label: 'HTTP' });
   await page.getByLabel('Port', { exact: true }).fill('80');
   await page.getByLabel('Path', { exact: true }).fill('/');
   await shoot(page, 'getting-started/health-check', page.getByLabel('Path', { exact: true }));
   await saveChanges(page);
   await page.locator('.breadcrumb').getByRole('link', { name: 'hello', exact: true }).click();
-  await page.getByRole('button', { name: 'Deploy to production', exact: true }).click();
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  const plan = page.getByRole('dialog', { name: 'Deployment preview' });
+  await expect(plan).toContainText('nginx:alpine');
+  await shoot(page, 'getting-started/deployment-preview');
+  await plan.getByRole('button', { name: 'Deploy to production', exact: true }).click();
   // Its deployments show once the daemon accepted it: leaving sooner could
   // cancel the request.
   await expect(environmentTab(page, 'Deployments')).toHaveAttribute('aria-selected', 'true');
 
   await overview(page);
-  await shoot(page, 'getting-started/overview', page.getByRole('region', { name: 'Recent deployments' }));
+  await shoot(page, 'getting-started/overview', page.getByRole('region', { name: 'System status' }));
   await environment(page, 'hello', 'production');
   await shoot(page, 'getting-started/environment', page.getByRole('region', { name: 'Observed services' }));
 });

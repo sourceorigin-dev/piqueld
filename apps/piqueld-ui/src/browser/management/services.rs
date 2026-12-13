@@ -193,6 +193,7 @@ pub(super) fn ServiceEditor(
                 <ServiceTitle name={name} />
             </div>
             <div class="page-actions">
+                {super::super::ui::guide("applications/services", "Service guide")}
                 <button
                     type="button"
                     class="btn btn-danger"

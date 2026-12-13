@@ -37,6 +37,10 @@ test('the overview sums up applications by their least healthy environment', asy
   await expect(metric(page, 'Applications')).toHaveText('3');
   await expect(metric(page, 'Healthy')).toHaveText('1');
   await expect(metric(page, 'Needs attention')).toHaveText('2');
+  const attention = page.getByRole('region', { name: 'Environments needing attention' });
+  await expect(attention.getByRole('link')).toHaveCount(2);
+  await expect(attention.getByRole('link', { name: /image pull failed/ }))
+    .toHaveAttribute('href', `/dashboard/applications/${shop.app}/environments/${staging.id}`);
   const recent = page.locator('section', { has: page.getByRole('heading', { name: 'Recent deployments', exact: true }) });
   await expect(recent.getByRole('row')).toHaveCount(3);
   expect(perEnvironment).toEqual([]);
@@ -51,6 +55,16 @@ test('the overview sums up applications by their least healthy environment', asy
   await expect(row('notes').locator('.badge')).toHaveText('Converged');
   await expect(row('blog').locator('.badge')).toHaveText('Degraded');
   await expect(row('blog')).toContainText('Never deployed');
+  const find = page.getByRole('button', { name: 'Find applications' });
+  await find.click();
+  const search = page.getByRole('searchbox');
+  await expect(search).toBeFocused();
+  await search.fill('Staging');
+  await expect(page.locator('a.list-row')).toHaveCount(1);
+  await expect(row('shop')).toBeVisible();
+  await search.press('Escape');
+  await expect(find).toBeFocused();
+  await expect(page.locator('a.list-row')).toHaveCount(3);
 });
 
 test('a failed refresh keeps the last successful view, marked stale, until one succeeds', async ({ page, account }) => {

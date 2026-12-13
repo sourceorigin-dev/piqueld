@@ -1,8 +1,10 @@
-import { apply, expect, test, webManifest } from '../fixtures.js';
+import { apply, expect, rewrite, test, webManifest } from '../fixtures.js';
 
 test('the dashboard creates an agent, pauses and resumes it, and shows what it was refused', async ({ page, account, cli }) => {
   void account;
   await apply(page, webManifest('blog'));
+  const endpoint = 'https://mcp.example.com/api/v1/mcp';
+  await rewrite(page, '/api/v1/system/status', data => { data.mcp_url = endpoint; });
   await page.goto('/dashboard/agents');
   await page.getByRole('link', { name: 'New agent', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard\/agents\/new$/);
@@ -10,6 +12,8 @@ test('the dashboard creates an agent, pauses and resumes it, and shows what it w
   // Hosted web app presets link to connector/plugin settings instead of creating a token.
   await page.getByRole('button', { name: /Claude\s+Connect from claude\.ai/ }).click();
   await expect(page.locator('.wizard-head h2')).toBeFocused();
+  await expect(page.getByRole('radio', { name: /Public URL/ })).toBeChecked();
+  await expect(page.locator('.wizard-card .secret-box')).toHaveText(endpoint);
   await expect(page.getByRole('link', { name: 'Open claude.ai connectors' })).toHaveAttribute(
     'href',
     'https://claude.ai/settings/connectors',
@@ -30,6 +34,8 @@ test('the dashboard creates an agent, pauses and resumes it, and shows what it w
   await expect(card.locator('.secret-box')).toHaveText(
     `claude mcp add --transport http piqueld ${new URL(page.url()).origin}/api/v1/mcp`,
   );
+  await card.getByRole('radio', { name: /Public URL/ }).check();
+  await expect(card.locator('.secret-box')).toHaveText(`claude mcp add --transport http piqueld ${endpoint}`);
   await page.getByRole('button', { name: 'Back', exact: true }).click();
 
   // Secondary manual token flow walks through Access -> Details -> Token.
@@ -84,4 +90,20 @@ test('the dashboard creates an agent, pauses and resumes it, and shows what it w
   await expect(head).toContainText('Active');
   const resumed = await cli.run(['app', 'list'], token);
   expect(resumed.code, resumed.stderr).toBe(0);
+});
+
+test('a missing public MCP hostname can be set up from the client wizard', async ({ page, account }) => {
+  void account;
+  await page.goto('/dashboard/agents/new');
+  await page.getByRole('button', { name: /Claude Code/ }).click();
+  const card = page.locator('.wizard-card');
+  await card.getByRole('radio', { name: /Public URL/ }).check();
+  await expect(card.locator('.secret-box')).toHaveCount(0);
+  await card.getByRole('button', { name: 'Set MCP hostname' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Public MCP hostname' });
+  await dialog.getByLabel('MCP hostname', { exact: true }).fill('assistant.example.com');
+  await expect(dialog).toContainText('https://assistant.example.com/api/v1/mcp');
+  await page.keyboard.press('Escape');
+  await card.getByRole('radio', { name: /Private network/ }).check();
+  await expect(card.locator('.secret-box')).toContainText(new URL(page.url()).origin);
 });

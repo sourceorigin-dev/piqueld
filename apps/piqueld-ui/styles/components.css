@@ -15,6 +15,78 @@
         }
     }
 
+    .guide {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 13px;
+        text-decoration: none;
+    }
+
+    .guide:hover {
+        text-decoration: underline;
+    }
+
+    .sidebar-footer .guide {
+        padding: 4px 10px;
+        color: var(--ink-soft);
+    }
+
+    .help {
+        position: relative;
+        display: inline-block;
+        vertical-align: middle;
+        margin-left: 6px;
+        text-align: left;
+    }
+
+    .help button {
+        display: grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        border: 1px solid var(--line-strong);
+        border-radius: 50%;
+        color: var(--muted);
+        font: 600 12px system-ui, sans-serif;
+        cursor: help;
+    }
+
+    .help-body.above {
+        top: auto;
+        bottom: 100%;
+    }
+
+    .help-body {
+        position: absolute;
+        z-index: 5;
+        top: 100%;
+        left: -8px;
+        width: min(340px, 60vw);
+        padding: 12px;
+        border-radius: var(--radius);
+        border: 1px solid var(--line-strong);
+        box-shadow: var(--shadow-panel);
+        background: var(--surface-muted);
+        color: var(--ink);
+        font-size: 13px;
+        font-weight: 400;
+        overflow-wrap: anywhere;
+        white-space: pre-line;
+    }
+
+    @media (max-width: 720px) {
+        .service-group > header > div:first-child,
+        .modal-body h3 {
+            position: relative;
+        }
+
+        .service-group .help,
+        .modal-body h3 .help {
+            position: static;
+        }
+    }
+
     /* Buttons */
     .btn {
         display: inline-flex;
@@ -42,7 +114,7 @@
 
     .btn:hover:not(:disabled) {
         background: var(--surface-hover);
-        border-color: #444450;
+        border-color: var(--muted);
     }
 
     .btn:disabled {
@@ -57,8 +129,8 @@
     }
 
     .btn-primary:hover:not(:disabled) {
-        background: #8b6ee4;
-        border-color: #8b6ee4;
+        background: #8159d5;
+        border-color: #8159d5;
     }
 
     .btn-danger {
@@ -85,7 +157,7 @@
     }
 
     .btn-sm {
-        padding: 4px 9px;
+        padding: 6px 10px;
         font-size: 12px;
     }
 
@@ -198,6 +270,32 @@
         justify-content: space-between;
         gap: 16px;
         margin-bottom: 14px;
+    }
+
+    .service-group > header {
+        align-items: center;
+        flex-wrap: wrap;
+        margin: 0;
+    }
+
+    .service-group > header > div:first-child {
+        min-width: 0;
+        flex: 1 1 15rem;
+        overflow-wrap: anywhere;
+    }
+
+    .service-group fieldset {
+        border-top: 1px solid var(--line);
+        margin-top: 16px;
+        padding-top: 16px;
+    }
+
+    .service-group button[aria-expanded="true"] .icon {
+        transform: rotate(90deg);
+    }
+
+    .card > header > div > h3:has(+ .help) {
+        display: inline;
     }
 
     .card > header p {
@@ -529,46 +627,60 @@
         user-select: all;
     }
 
-    /* Settings changed in place: what each one is, then its field. The
-       field's column, the reset button's place and the note under the field
-       keep their size, so a change never moves the page; only a refusal
-       from the daemon too long for the note's line takes a second one. */
+    .settings-tools,
+    .field.list-search {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .settings-tools {
+        justify-content: space-between;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+    }
+
+    .settings-tools .tab-lead {
+        margin: 0;
+    }
+
+    .field.list-search {
+        width: min(280px, 100%);
+        min-width: 0;
+    }
+
+    .field.list-search input {
+        min-width: 0;
+    }
+
+    /* Settings */
     .setting-list > li {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 352px;
-        gap: 6px 32px;
-        padding: 14px 0;
+        grid-template-columns: minmax(0, 1fr) minmax(250px, 38%);
+        align-items: center;
+        gap: 6px 16px;
+        padding: 10px 0;
         border-top: 1px solid var(--line);
     }
 
-    .setting-list > li:first-child {
-        padding-top: 0;
-        border-top: 0;
-    }
-
-    .setting-list > li:last-child {
-        padding-bottom: 0;
-    }
-
-    /* Puts the name on the field's line. */
     .setting-name {
-        padding-top: 6px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        overflow-wrap: anywhere;
     }
 
     .setting-name label {
-        font-size: 13.5px;
-        font-weight: 600;
+        display: block;
+        font-weight: 500;
     }
 
-    .setting-name > code {
-        margin-left: 8px;
+    .setting-name code {
+        padding: 0;
+        background: transparent;
         font-size: 11.5px;
         color: var(--muted);
-    }
-
-    .setting-name .hint {
-        max-width: 68ch;
-        margin-top: 3px;
     }
 
     .setting-value {
@@ -588,22 +700,19 @@
         font-variant-numeric: tabular-nums;
     }
 
-    .setting-control .field {
-        width: 132px;
+    .setting-control > .btn-ghost,
+    .plan-actions .btn {
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
     }
 
-    .setting-control input[type="text"] {
-        text-align: right;
+    .setting-control .modal {
+        text-align: left;
     }
 
-    /* A number that isn't saved, or was refused; the focus keeps its own
-       border. */
-    .setting-control input[data-unsaved]:not(:focus) {
-        border-color: var(--warn);
-    }
-
-    .setting-control input[aria-invalid="true"]:not(:focus) {
-        border-color: var(--bad);
+    .setting-control .btn-ghost .icon {
+        color: var(--muted);
     }
 
     .setting-control .btn-icon:disabled {
@@ -645,23 +754,6 @@
 
     .setting-status[data-tone="bad"] {
         color: var(--bad);
-    }
-
-    .setting-unsaved {
-        color: var(--warn);
-    }
-
-    /* Larger to press than to look at, without taking more room, nor
-       reaching over the field above. */
-    .setting-note button {
-        margin: -4px -4px -8px;
-        padding: 4px 4px 8px;
-        color: var(--accent);
-        cursor: pointer;
-    }
-
-    .setting-note button:hover {
-        text-decoration: underline;
     }
 
     /* Key/value lists */
@@ -849,7 +941,7 @@
     .table th {
         padding: 9px 14px;
         border-bottom: 1px solid var(--line);
-        background: #151519;
+        background: var(--surface-muted);
         text-align: left;
         font-size: 12px;
         font-weight: 500;
@@ -920,6 +1012,10 @@
         font-weight: 500;
         white-space: nowrap;
         cursor: pointer;
+    }
+
+    .tabs button:focus-visible {
+        outline-offset: -3px;
     }
 
     .tabs button:hover {
@@ -995,6 +1091,54 @@
         background: var(--surface);
         color: var(--ink);
         text-decoration: none;
+    }
+
+    .fleet {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0;
+        padding: 16px 0;
+        border-block: 1px solid var(--line-strong);
+    }
+
+    .fleet .metric {
+        align-content: start;
+        padding: 0 20px;
+        border: 0;
+        border-radius: 0;
+        border-left: 1px solid var(--line);
+        background: transparent;
+        gap: 6px;
+    }
+
+    .fleet .metric:first-child {
+        padding-left: 0;
+        border: 0;
+    }
+
+    .fleet .metric:first-child:hover {
+        color: var(--accent);
+    }
+
+    .fleet .metric:nth-child(2) strong {
+        color: var(--ok);
+    }
+
+    .attention {
+        max-height: 15rem;
+        overflow-y: auto;
+        border-color: var(--warn-line);
+    }
+
+    @media (max-width: 640px) {
+        .fleet {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            row-gap: 18px;
+        }
+
+        .fleet .metric:nth-child(odd) {
+            padding-left: 0;
+            border: 0;
+        }
     }
 
     .metric > span {
@@ -1129,8 +1273,56 @@
         margin-top: 6px;
     }
 
+    .build-pair {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+        gap: 12px;
+    }
+
+    .build-pair > div {
+        display: grid;
+        align-items: center;
+        gap: 4px 12px;
+        padding: 18px;
+        background: var(--page);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        font-size: 13px;
+        color: var(--muted);
+    }
+
+    .build-pair .available {
+        border-color: var(--accent);
+        background: var(--accent-bg);
+    }
+
+    .build-pair strong {
+        color: var(--ink);
+        font-size: 20px;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .build-pair button {
+        grid-area: 1 / 2 / span 3;
+    }
+
+    .build-pair a {
+        width: fit-content;
+    }
+
+    .recovery summary {
+        cursor: pointer;
+        color: var(--ink-soft);
+        font-weight: 600;
+    }
+
+    .recovery[open] summary {
+        margin-bottom: 12px;
+    }
+
     .update-builds {
-        border-block: 1px solid var(--line-strong);
+        margin-bottom: 10px;
+        border-block: 1px solid var(--line);
     }
 
     .update-builds .status-row {
@@ -1193,30 +1385,38 @@
 
     .update-steps {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 10px;
+        gap: 16px;
     }
 
     .update-step {
-        display: grid;
-        align-content: start;
-        gap: 8px;
-        font-size: 13px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
         color: var(--muted);
+        position: relative;
+    }
+
+    .update-step:not(:last-child)::after {
+        content: "";
+        position: absolute;
+        top: 100%;
+        left: 15px;
+        height: 16px;
+        border-left: 2px solid var(--line-strong);
     }
 
     .update-step-bar {
-        height: 5px;
-        border-radius: 999px;
-        background: var(--line-strong);
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        border: 1px solid currentColor;
+        font-variant-numeric: tabular-nums;
     }
 
     .update-step[data-state="done"] {
-        color: var(--ink-soft);
-    }
-
-    .update-step[data-state="done"] .update-step-bar {
-        background: var(--ok);
+        color: var(--ok);
     }
 
     .update-step[data-state="active"] {
@@ -1225,8 +1425,8 @@
     }
 
     .update-step[data-state="active"] .update-step-bar {
-        background: currentcolor;
-        animation: pulse 1.4s ease-in-out infinite;
+        outline: 4px solid color-mix(in srgb, currentColor 16%, transparent);
+        border-width: 2px;
     }
 
     /* A version's pre-release, such as a nightly's `-nightly.20261125T143012`, on
@@ -1668,7 +1868,8 @@
     /* Dialogs */
     .modal {
         width: min(480px, calc(100vw - 32px));
-        max-height: calc(100vh - 48px);
+        max-height: calc(100dvh - 40px);
+        overscroll-behavior: contain;
         margin: auto;
         padding: 0;
         border: 1px solid var(--line-strong);
@@ -1679,7 +1880,7 @@
     }
 
     .modal-wide {
-        width: min(760px, calc(100vw - 32px));
+        width: min(840px, calc(100vw - 32px));
     }
 
     /* No backdrop blur: the page below keeps animating, and blurring it
@@ -1689,6 +1890,10 @@
     }
 
     .modal > header {
+        position: sticky;
+        top: 0;
+        z-index: 3;
+        background: var(--surface);
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -1703,37 +1908,9 @@
 
     .modal-body {
         display: grid;
+        grid-template-columns: minmax(0, 1fr);
         gap: 14px;
         padding: 20px;
-    }
-
-    .modal-fullscreen[open] {
-        display: flex;
-        flex-direction: column;
-        width: 100%;
-        height: 100dvh;
-        max-width: none;
-        max-height: none;
-        border: 0;
-        border-radius: 0;
-        background: var(--page);
-        overscroll-behavior: contain;
-    }
-
-    .modal-fullscreen > header {
-        min-height: 62px;
-        background: var(--surface);
-    }
-
-    .modal-fullscreen > header button:disabled {
-        visibility: hidden;
-    }
-
-    .modal-fullscreen .modal-body {
-        width: min(100%, 720px);
-        margin: auto;
-        padding-block: 36px;
-        grid-template-columns: minmax(0, 1fr);
     }
 
     .modal .form-actions {
@@ -1743,67 +1920,131 @@
         border-top: 0;
     }
 
-    /* Change lists inside the deployment preview */
-    .diff-row {
-        display: grid;
-        grid-template-columns: minmax(120px, 1fr) minmax(0, 1fr) auto minmax(0, 1fr);
-        gap: 10px;
-        align-items: center;
-        padding: 8px 0;
-        border-bottom: 1px solid var(--line);
-        font-size: 13px;
+    .modal-wide:has(.update-steps) {
+        width: min(600px, calc(100vw - 32px));
     }
 
-    .diff-row:last-child {
-        border-bottom: 0;
+    .wizard-card .card > header {
+        flex-wrap: wrap;
     }
 
-    .diff-row .before {
-        color: var(--bad);
-        text-decoration: line-through;
+    .agent-network {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    }
+
+    .agent-network .address-choice:has(input:checked) {
+        background: var(--accent-bg);
+    }
+
+    .plan-target {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
         overflow-wrap: anywhere;
-    }
-
-    .diff-row .after {
-        color: var(--ok);
-        overflow-wrap: anywhere;
-    }
-
-    .diff-row .arrow {
         color: var(--muted);
     }
 
-    /* A structured value changes line by line, under its field */
-    .diff-row.diff-block {
-        grid-template-columns: 1fr;
+    .plan-target strong {
+        color: var(--ink);
+        font-size: 19px;
+    }
+
+    .modal .plan-actions {
+        position: sticky;
+        bottom: -1px;
+        background: var(--surface);
+        margin: 0 -20px -20px;
+        padding: 14px 20px;
+        border-top: 1px solid var(--line);
+    }
+
+    .plan-actions .guide {
+        margin-right: auto;
+    }
+
+    .plan-diff {
+        padding: 4px 14px;
+        background: var(--page);
+        border-radius: var(--radius);
+    }
+
+    .plan-diff summary,
+    .plan-variables summary {
+        color: var(--ink-soft);
+        font-size: 13px;
+        padding: 9px 0;
+        cursor: pointer;
+    }
+
+    .modal-body .section-header .tag {
+        margin-left: 8px;
+        vertical-align: middle;
+    }
+
+    .diff-row {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+        gap: 14px;
+        align-items: baseline;
+        padding: 10px 0;
+        border-bottom: 1px solid var(--line);
+        font-size: 13px;
+        color: var(--ink);
+        overflow-wrap: anywhere;
+    }
+
+    .diff-row:last-child {
+        border: 0;
+    }
+
+    .diff-field,
+    .diff-value {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
         gap: 6px;
     }
 
-    .diff-lines {
-        margin: 0;
-        padding: 8px 10px;
-        border: 1px solid var(--line);
-        border-radius: var(--radius-sm);
-        background: var(--surface-muted);
-        font-size: 12px;
-        line-height: 1.5;
-        overflow: auto;
-        tab-size: 2;
+    .diff-field .badge::before {
+        animation: none;
     }
 
-    .diff-line {
-        display: block;
-        white-space: pre;
+    .diff-field code {
+        background: transparent;
+        padding: 0;
     }
 
-    .diff-line.removed {
+    .diff-key {
+        color: var(--muted);
+        min-width: 7rem;
+    }
+
+    .diff-value del,
+    .diff-value ins {
+        padding: 1px 5px;
+        border-radius: 4px;
+        white-space: pre-wrap;
+        text-decoration: none;
+    }
+
+    .diff-value del {
         color: var(--bad);
         background: var(--bad-bg);
     }
 
-    .diff-line.added {
+    .diff-value ins {
         color: var(--ok);
         background: var(--ok-bg);
+    }
+
+    .diff-value del::before {
+        content: "− ";
+    }
+
+    .diff-value ins::before {
+        content: "+ ";
     }
 
     /* Log terminal */
@@ -3080,6 +3321,47 @@
         overflow-wrap: anywhere;
     }
 
+    .connections {
+        gap: 0;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--surface);
+    }
+
+    .connections > .card {
+        border: 0;
+        border-bottom: 1px solid var(--line);
+        border-radius: 0;
+        padding: 18px 20px;
+        background: transparent;
+    }
+
+    .connections > .card:last-child {
+        border: 0;
+    }
+
+    .connections > .card > header {
+        flex-wrap: wrap;
+        padding: 0;
+        margin: 0;
+        border: 0;
+        align-items: center;
+    }
+
+    .connections > .card > .stack-sm:not(:empty) {
+        margin-top: 12px;
+        justify-items: start;
+    }
+
+    .connections .table-wrap {
+        width: 100%;
+    }
+
+    .connections .guide {
+        margin-top: 5px;
+        font-size: 12px;
+    }
+
     /* External integrations, such as the GitHub App card. */
     .card > header.integration-head {
         align-items: center;
@@ -3192,7 +3474,7 @@
         gap: 10px 16px;
         padding: 12px 16px;
         border-top: 1px solid var(--line);
-        background: #101014;
+        background: var(--page);
         font-size: 12.5px;
     }
 
@@ -3284,54 +3566,19 @@
         }
     }
 
-    /* Below this, a description beside its field is a narrow ribbon:
-       the field goes under it. */
-    @media (max-width: 1100px) {
-        /* The note's line is room enough under each field. */
+    @media (max-width: 680px) {
         .setting-list > li {
             grid-template-columns: minmax(0, 1fr);
-            padding-bottom: 8px;
-        }
-
-        .setting-name {
-            padding-top: 0;
-        }
-
-        .setting-name label {
-            display: block;
-        }
-
-        .setting-name > code {
-            margin-left: 0;
         }
 
         .setting-value {
             justify-items: start;
             text-align: left;
+            padding-left: 42px;
         }
 
-        .setting-control input[type="text"] {
-            text-align: left;
-        }
-
-        /* After the field, so every field starts at the same edge, and
-           before the reset button, so it stays beside its number. */
-        .setting-aside {
-            order: 1;
-        }
-
-        .setting-control .btn-icon {
-            order: 2;
-        }
-
-        .setting-fixed {
-            padding-right: 0;
-        }
-
-        /* The note has the whole width here: its buttons stand apart. */
         .setting-note {
             justify-content: flex-start;
-            gap: 0 16px;
             margin-right: 0;
         }
     }
@@ -3383,8 +3630,8 @@
             gap: 2px;
         }
 
-        .diff-row .arrow {
-            display: none;
+        .diff-value {
+            padding-left: 8px;
         }
     }
 }

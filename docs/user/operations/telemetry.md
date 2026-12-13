@@ -102,9 +102,9 @@ any port.
 
 1. Mark the collector's service as the one that
    [receives telemetry](../reference/manifest-settings.md#specservicesreceives_telemetry).
-   An application can have one, with one replica. In the dashboard, tick
-   **Receive telemetry** under **Telemetry** on the service's **Security**
-   tab, and select **Save changes**. With `piquelctl`, run
+   An application can have one, with one replica. On the service's **Security**
+   tab, select **Show** beside **Telemetry**. Tick **Receive telemetry**
+   and select **Save changes**. With `piquelctl`, run
    `piquelctl app service telemetry <app> collector on`. In the manifest:
 
    ```toml
@@ -139,7 +139,8 @@ any port.
 
    Mount it as a file at the path your collector reads, such as
    `/etc/otelcol-contrib/config.yaml` for the OpenTelemetry Collector's
-   contrib image: under **Files** on the service's **Configuration** tab, with
+   contrib image. On the service's **Configuration** tab, select **Show** on
+   **Files**. You can also mount it with
    [`piquelctl app file add`](../reference/cli-commands.md#piquelctl-app-file-add),
    or as a [file](../reference/manifest.md#files) in the manifest.
 

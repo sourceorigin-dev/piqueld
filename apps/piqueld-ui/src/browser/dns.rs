@@ -1,7 +1,7 @@
 //! The DNS providers card on `/settings`: the accounts piqueld stores, their
 //! zones as of the last check, and the dialog adding or changing one.
 use super::observability::{Outcome, Refresh};
-use super::ui::{Icon, Modal, Tone, checkbox, draft_form, empty, loaded, text_field};
+use super::ui::{Icon, Modal, Tone, checkbox, draft_form, loaded, text_field};
 use super::{UserError, access::can, confirm, dashboard_context};
 use crate::overview::DnsProviderDraft;
 use leptos::prelude::*;
@@ -49,14 +49,13 @@ pub(super) fn DnsProviders() -> impl IntoView {
             <header>
                 <div>
                     <h3>"DNS providers"</h3>
-                    <p>
-                        "Accounts piqueld uses to prove your domains for certificates and, when you let it, to keep routes' DNS records. Changes apply at once."
-                    </p>
+                    <p>"Verify domains and manage DNS records for routes."</p>
+                    {super::ui::guide("networking/dns-records", "DNS guide")}
                 </div>
                 <Show when={move || card.changeable.get()}>
                     <button
                         type="button"
-                        class="btn btn-sm btn-primary"
+                        class="btn btn-sm"
                         on:click={move |_| card.edit(None)}
                     >
                         {Icon::Plus.view()}
@@ -83,9 +82,7 @@ pub(super) fn DnsProviders() -> impl IntoView {
                             return ().into_any();
                         }
                         if providers.accounts.is_empty() {
-                            return empty(
-                                "No DNS providers. Add one to issue wildcard certificates or let piqueld create routes' DNS records.",
-                            );
+                            return Tone::Neutral.badge("No providers");
                         }
                         view! {
                             <div class="table-wrap">

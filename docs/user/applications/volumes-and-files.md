@@ -33,7 +33,8 @@ content. Each environment gets its own volume: environments never share data.
 1. On the application's **Services** tab, select **Add volume** under **Named
    volumes**. In the dialog, enter `data` and select **Add volume**, which
    saves it.
-2. On `db`'s **Configuration** tab, under **Volume mounts**, select **Add
+2. On `db`'s **Configuration** tab, select **Show** beside **Volume mounts**.
+   Select **Add
    mount**, enter `data` under **Volume** and `/var/lib/postgresql/data` as
    the **Container path**, then select **Save changes**.
 
@@ -250,8 +251,8 @@ volumes, so back them up separately.
 piqueld can mount a configuration file you write, such as nginx's
 `/etc/nginx/conf.d/default.conf`, into a service:
 
-- **In the dashboard,** use **Files** on the service's **Configuration** tab:
-  select **Add file**, then enter the **Container path** and the **Content**,
+- **In the dashboard,** select **Show** beside **Files** on the service's
+  **Configuration** tab. Select **Add file**, then enter the **Container path** and the **Content**,
   and select **Save changes**.
 - **With `piquelctl`,** read the content from a file on your machine:
 

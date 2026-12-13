@@ -31,9 +31,9 @@ GitHub creates the app in your browser, from the dashboard or from
 ### In the dashboard
 
 1. Open **Settings** under System, then its **Integrations** tab. The
-   **GitHub** card offers to create an app.
+   **GitHub** card opens setup when you select **Connect GitHub**.
 
-   ![The GitHub card on the Settings page: a Not connected badge, Personal account and Organization toggle, and a Create GitHub App button](../../images/applications/github-create.png)
+   ![The Connect GitHub dialog with account type and Create GitHub App](../../images/applications/github-create.png)
 
 2. Leave **Account type** on **Personal account** to create the app on your
    own GitHub account, or choose **Organization** and enter its

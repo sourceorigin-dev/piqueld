@@ -108,7 +108,7 @@ pub(in crate::browser) fn remember_tab(tab: RwSignal<Tab>) {
 
 /// Asks for confirmation before leaving an editor with unsaved edits, covering
 /// page unload (`beforeunload`), back/forward (via `HistoryGuard`), and link clicks
-/// (a capturing document `click` listener; `download` links are exempt).
+/// (except links with a `download` attribute or `target="_blank"`).
 /// All listeners are removed when the editor unmounts.
 pub(super) fn guard_navigation(dirty: RwSignal<BTreeSet<String>>) {
     let listener = window_event_listener(ev::beforeunload, move |event| {
@@ -129,7 +129,10 @@ pub(super) fn guard_navigation(dirty: RwSignal<BTreeSet<String>>) {
             .target()
             .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
             .and_then(|element| element.closest("a[href]").ok().flatten())
-            .filter(|anchor| !anchor.has_attribute("download"));
+            .filter(|anchor| {
+                !anchor.has_attribute("download")
+                    && anchor.get_attribute("target").as_deref() != Some("_blank")
+            });
         if anchor.is_some()
             && !confirm_leave(
                 "Leave this application and discard unsaved form edits? Saved configuration is already stored.",

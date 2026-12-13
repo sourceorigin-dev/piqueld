@@ -38,12 +38,15 @@ configuration file can also pin a daemon setting; see
 
 In the dashboard, open **Settings** under System. Its **Retention** tab holds
 the daemon settings that keep history and images, which keeping less deletes,
-and its **General** tab the others. Each section of daemon settings, such as
-**History** or **Previews**, lists its settings, each with what it does and
-its value in a field. A setting someone changed shows its default under the
-field, and a button beside it to reset it.
+and its **General** tab the others. Select **Find settings** to filter the
+current tab by name, section or key. Escape clears the search.
+Each section of daemon settings, such as
+**History** or **Previews**, lists the name, key and current value of
+each setting. Hover over the question mark, focus it or tap it to see what
+the setting does. Escape hides the explanation. Changed values show their
+default and a reset button.
 
-![The Settings page's Retention tab: the History section lists each retention setting with its key, what it does and its value in a field; Application events (days), just changed to 30, says Saved and its default, 90, under the field, with a reset button beside it](../../images/operations/settings.png)
+![Retention settings after saving Application events (days) at 30, with its default of 90 and a reset button](../../images/operations/settings.png)
 
 The **Host** tab shows the host's settings, read-only.
 
@@ -78,12 +81,11 @@ piquelctl settings get retention.event_days
 
 ## Change a setting
 
-In the dashboard, type the new value in the setting's field, then press
-Enter or select **Save** under the field. Until then the field says
-**Not saved**, and leaving it saves nothing: Escape, or **Cancel**, brings
-the setting's value back. A switch or a choice saves as soon as you change
-it. A setting with no limit, such as **Longest token lifetime (days)**,
-takes an empty field.
+In the dashboard, select a value to open **Edit setting**. Enter a number
+or choose an option and select **Save**. You can also press Enter in a
+number field. Escape or **Cancel** discards your edit. A switch saves as
+soon as you change it. Leave **Longest token lifetime (days)** empty to
+set no limit.
 
 With `piquelctl`:
 
