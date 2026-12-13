@@ -135,11 +135,23 @@ pub struct TailnetServicesRequest {
 }
 
 impl TailnetServicesRequest {
-    /// Returns the client ID if it is nonempty and contains no whitespace.
+    /// The request without whitespace around the client ID and secret, or
+    /// `None` when either is empty or the client ID holds whitespace.
     #[must_use]
-    pub fn client_id(&self) -> Option<&str> {
+    pub fn trimmed(mut self) -> Option<Self> {
         let id = self.oauth_client_id.trim();
-        (!id.is_empty() && !id.contains(char::is_whitespace)).then_some(id)
+        if id.is_empty() || id.contains(char::is_whitespace) {
+            return None;
+        }
+        self.oauth_client_id = id.to_owned();
+        if let Some(secret) = &mut self.oauth_client_secret {
+            let trimmed = secret.trim();
+            if trimmed.is_empty() {
+                return None;
+            }
+            *secret = trimmed.to_owned();
+        }
+        Some(self)
     }
 }
 
