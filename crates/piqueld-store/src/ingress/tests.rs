@@ -35,7 +35,7 @@ async fn save(
 ) -> Result<piqueld_core::api::SavedApplication, StoreError> {
     let (response, _) = store
         .accept(
-            crate::Actor::Daemon,
+            Actor::Daemon,
             Mutation::Save {
                 delete_environments: Vec::new(),
                 application: Box::new(ApplicationTemplate::from(&application)),
@@ -172,7 +172,7 @@ async fn environments_render_their_own_hostnames_from_variables() {
     for environment in [&production, &staging.id] {
         let (MutationResponse::Operation(operation), _) = store
             .accept(
-                crate::Actor::Daemon,
+                Actor::Daemon,
                 Mutation::deploy(environment.clone()),
                 None,
                 true,
@@ -243,7 +243,7 @@ async fn hostname_conflict_rolls_back_deployment_and_replay_receipt() {
     let id = store.production(&saved.application_id).await;
     let result = store
         .accept(
-            crate::Actor::Daemon,
+            Actor::Daemon,
             Mutation::Save {
                 delete_environments: Vec::new(),
                 application: Box::new(ApplicationTemplate::from(&app(
@@ -282,7 +282,7 @@ async fn hostname_conflict_rolls_back_deployment_and_replay_receipt() {
     );
     store
         .accept(
-            crate::Actor::Daemon,
+            Actor::Daemon,
             Mutation::Save {
                 delete_environments: Vec::new(),
                 application: Box::new(ApplicationTemplate::from(&app(
@@ -346,7 +346,7 @@ async fn stopped_environments_keep_their_routes_unserved() {
         .await
         .expect("stage routes succeeds");
     let accept = async |mutation| {
-        let accepted = store.accept(crate::Actor::Daemon, mutation, None, true, None);
+        let accepted = store.accept(Actor::Daemon, mutation, None, true, None);
         accepted.await.expect("accepted is present");
     };
 
@@ -876,5 +876,73 @@ async fn renames_hand_their_hostnames_to_the_replacement() {
         .await
         .expect("the hostname is reserved");
         assert_eq!(owner, live.id.as_str(), "{application}");
+    }
+}
+
+#[tokio::test]
+async fn installation_addresses_never_take_over_routes() {
+    let (_directory, store) = Store::temporary().await;
+    save(&store, app("blog", Some("mcp.example.com")), false)
+        .await
+        .expect("save succeeds");
+    save(&store, app("tenants", Some("*.apps.example.com")), false)
+        .await
+        .expect("save succeeds");
+    let mcp = |name: &str| crate::Addresses {
+        mcp_hostname: Some(Hostname::parse(name).expect("the hostname parses")),
+        ..crate::Addresses::default()
+    };
+    let before = mcp("old.example.com");
+    store
+        .set_addresses(Actor::Daemon, &before, None)
+        .await
+        .expect("a free hostname is stored");
+
+    for (hostname, route) in [
+        ("mcp.example.com", "mcp.example.com"),
+        ("example.com", "mcp.example.com"),
+        ("x.apps.example.com", "*.apps.example.com"),
+    ] {
+        let refused = store
+            .set_addresses(Actor::Daemon, &mcp(hostname), None)
+            .await;
+        assert!(
+            matches!(
+                &refused,
+                Err(StoreError::Hostname(HostnameConflict::Routed { route: holder, .. }))
+                    if matches!(&**holder, RouteHolder::Visible { route: held, .. } if held.as_str() == route)
+            ),
+            "{hostname}: {refused:?}"
+        );
+    }
+    assert_eq!(store.addresses().await.expect("read"), before);
+    assert_eq!(
+        store.reserved_hostnames().await.expect("read"),
+        [Hostname::parse("old.example.com").expect("the hostname parses")]
+    );
+
+    let mut grants = piqueld_core::access::Grants::default();
+    grants
+        .grant(
+            piqueld_core::access::Permission::Global(
+                piqueld_core::access::GlobalPermission::SettingsManage,
+            ),
+            &Scope::All,
+        )
+        .expect("the permission is granted");
+    let manager = store.seed_caller("manager", &grants).await;
+    assert!(matches!(
+        store
+            .check_addresses(manager, &mcp("mcp.example.com"))
+            .await,
+        Err(StoreError::Hostname(HostnameConflict::Routed { route, .. }))
+            if *route == RouteHolder::Hidden
+    ));
+
+    for hostname in ["old.example.com", "a.old.example.com"] {
+        assert!(matches!(
+            save(&store, app("late", Some(hostname)), false).await,
+            Err(StoreError::Hostname(HostnameConflict::Reserved { .. }))
+        ));
     }
 }

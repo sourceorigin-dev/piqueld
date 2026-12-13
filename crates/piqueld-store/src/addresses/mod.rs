@@ -2,9 +2,11 @@
 //! `piquelctl setup` or in Settings, and read when the daemon starts: the
 //! dashboard's origin (`auth.public_url`) and the public MCP hostname
 //! (`ingress.mcp_hostname`).
-use crate::{Author, SecurityEvent, Store, StoreError, now_ms};
+use crate::{Actor, Author, SecurityEvent, Store, StoreError, now_ms};
 use piqueld_core::access::{GlobalPermission, Permission};
 use piqueld_core::manifest::Hostname;
+use sqlx::SqliteConnection;
+use std::collections::BTreeSet;
 
 /// The permission changing the stored addresses needs.
 const MANAGE: Permission = Permission::Global(GlobalPermission::SettingsManage);
@@ -30,6 +32,20 @@ impl Addresses {
             .as_ref()
             .map(|host| format!("https://{host}"))
             .or_else(|| self.public_url.clone())
+    }
+
+    /// The hostnames these addresses serve the installation at: the
+    /// dashboard origin's domain and the MCP hostname.
+    fn hostnames(&self) -> BTreeSet<Hostname> {
+        self.origin()
+            .and_then(|origin| url::Url::parse(&origin).ok())
+            .and_then(|url| {
+                url.domain()
+                    .and_then(|host| Hostname::parse_canonical(host).ok())
+            })
+            .into_iter()
+            .chain(self.mcp_hostname.clone())
+            .collect()
     }
 
     /// Describes what changed from `previous`, a sentence per address, or
@@ -63,15 +79,48 @@ impl Store {
         Self::load_addresses(&self.pool).await
     }
 
+    /// Checks that [`Self::set_addresses`] would accept `addresses` from
+    /// `actor`, writing nothing, so a caller can refuse them before preparing
+    /// side effects of its own.
+    ///
+    /// # Errors
+    /// Returns refusal, hostname-conflict or database errors.
+    pub async fn check_addresses(
+        &self,
+        actor: Actor<'_>,
+        addresses: &Addresses,
+    ) -> Result<(), StoreError> {
+        let mut tx = self.begin_immediate().await?;
+        actor.require_on(&mut tx, MANAGE, None).await?;
+        let previous = Self::load_addresses(&mut *tx).await?;
+        Self::claim_addresses_on(&mut tx, actor, addresses, &previous).await
+    }
+
+    /// Reserves the installation hostnames `addresses` add to `previous`
+    /// (see [`Self::claim_installation_hostnames_on`]).
+    async fn claim_addresses_on(
+        connection: &mut SqliteConnection,
+        actor: Actor<'_>,
+        addresses: &Addresses,
+        previous: &Addresses,
+    ) -> Result<(), StoreError> {
+        let added = addresses.hostnames();
+        let kept = previous.hostnames();
+        Self::claim_installation_hostnames_on(connection, actor, added.difference(&kept).cloned())
+            .await
+    }
+
     /// Saves `addresses` as the stored addresses, which the author's actor
-    /// needs `settings:manage` for, checked in the same transaction. When
+    /// needs `settings:manage` for, checked in the same transaction. The
+    /// hostnames they add are reserved for the installation at once, and
+    /// refused while an application route overlaps one. When
     /// `setup_secret_hash` is set, rotates `auth_setup.secret_hash`
     /// atomically and returns `Ok(false)` without writing if the first
     /// account already exists. Records an `addresses_changed` security event
     /// and the change in the audit trail when an address changed.
     ///
     /// # Errors
-    /// Returns refusal or database errors.
+    /// Returns refusal, hostname-conflict or database errors.
     pub async fn set_addresses(
         &self,
         author: impl Into<Author<'_>>,
@@ -96,6 +145,7 @@ impl Store {
             }
         }
         let previous = Self::load_addresses(&mut *tx).await?;
+        Self::claim_addresses_on(&mut tx, actor, addresses, &previous).await?;
         if *addresses == Addresses::default() {
             sqlx::query!("DELETE FROM addresses")
                 .execute(&mut *tx)

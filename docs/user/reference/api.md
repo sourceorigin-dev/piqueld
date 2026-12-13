@@ -61,7 +61,10 @@ A sibling hostname conflict returns `hostname_conflict` with the hostname and
 reserving environment name in `details.hostname` and `details.environment`;
 when the manifest no longer declares that environment, the message says to
 confirm its deletion in a save, or to delete it with `piquelctl env delete`
-once the manifest is saved.
+once the manifest is saved. A dashboard or MCP address that an application
+route uses, sits below, or a wildcard route covers returns `hostname_conflict`
+with `details.hostname`, and, when the caller can read that application,
+`details.route`, `details.application` and `details.environment`.
 
 A [preview](manifest.md#previews) is an environment whose `kind`
 is `{ "type": "preview", "branch": "feat/login", "slot": "agent-2", "slug":
@@ -128,7 +131,7 @@ when the complete normalized manifest is needed.
 | GET | `/api/v1/setup/tunnel/accounts/{provider}` | List the same accounts during first-run setup with the setup session. |
 | POST | `/api/v1/setup/tunnel` | Make the same changes during first-run setup. `GET /api/v1/setup` includes the connector status under `routes.cloudflare`. |
 | GET | `/api/v1/system/addresses` | Where piqueld serves itself (`system:read` or `settings:manage`): `public_url`, the dashboard's origin, and `mcp_hostname`, the [public MCP hostname](../networking/mcp.md) when set, each with its `source`: `default`, `changed` once stored here or during onboarding, or `configured` while the configuration file sets it |
-| PUT | `/api/v1/system/addresses/mcp` | Store `{"hostname": "mcp.example.com"}` as the public MCP hostname and restart piqueld to apply it (`settings:manage`). Returns the `addresses` once applied and whether piqueld is `restart`ing. 409 `integration_pinned` while `ingress.mcp_hostname` is set, 409 `hostname_conflict` when it is the website's, the webhooks' or the dashboard's hostname |
+| PUT | `/api/v1/system/addresses/mcp` | Store `{"hostname": "mcp.example.com"}` as the public MCP hostname and restart piqueld to apply it (`settings:manage`). Returns the `addresses` once applied and whether piqueld is `restart`ing. 409 `integration_pinned` while `ingress.mcp_hostname` is set, 409 `hostname_conflict` when it is the website's, the webhooks' or the dashboard's hostname, or an application route uses it, a name below it or a wildcard covering it, before anything is stored |
 | DELETE | `/api/v1/system/addresses/mcp` | Remove the stored public MCP hostname and restart piqueld to apply it (`settings:manage`); `restart` is `false` when none was set. 409 `integration_pinned` while `ingress.mcp_hostname` is set |
 | GET | `/api/v1/system/updates` | The [release channel](../operations/updates.md) the daemon follows, its newest build as of the last check, and whether it is newer than the daemon (`system:read`) |
 | POST | `/api/v1/system/updates/check` | Check the release channel now (`system:operate`); a feed it can't read is the status's `error` |

@@ -22,7 +22,7 @@ pub use github::{GithubAppKey, NewGithubApp};
 mod history;
 mod images;
 pub mod ingress;
-pub use ingress::HostnameConflict;
+pub use ingress::{HostnameConflict, RouteHolder};
 mod jobs;
 mod journal;
 mod links;

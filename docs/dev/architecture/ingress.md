@@ -476,6 +476,18 @@ publish it`. A `public_url` host that isn't a public DNS name, such as
 `localhost`, isn't reserved. The webhook, MCP and dashboard hostnames must
 all differ; nothing checks them against `auth.public_url`.
 
+Startup takes configuration-file hostnames over routes, but a stored address
+never does. `Store::set_addresses`, which the Settings MCP hostname and
+first-run setup write through, checks each hostname it adds against every
+reservation in the same transaction
+(`Store::claim_installation_hostnames_on`): a route that
+overlaps it (`RouteHostname::overlaps`), being the name, a name below it or a
+wildcard covering it, refuses the change with `HostnameConflict::Routed`,
+naming the route only to a caller who can read its application. An accepted
+hostname joins `installation_hostnames` at once, so no route save claims it
+before the restart that serves it. Setup runs the same check through
+`Store::check_addresses` before staging its rotated setup link.
+
 A wildcard reserves its pattern. An exact name below another application's
 wildcard is refused, unless that application reserved it first.
 

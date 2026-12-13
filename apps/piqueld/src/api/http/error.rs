@@ -14,8 +14,8 @@ use piqueld_core::{
     VolumeIdError, VolumeNameError,
 };
 use piqueld_store::{
-    EnvironmentError, HostnameConflict, PromotionError, RestoreError, SecretFailure, StoreError,
-    VolumeError,
+    EnvironmentError, HostnameConflict, PromotionError, RestoreError, RouteHolder, SecretFailure,
+    StoreError, VolumeError,
 };
 use serde_json::{Value, json};
 
@@ -341,8 +341,9 @@ impl ApiError {
         Self::new(StatusCode::CONFLICT, code, error.to_string()).details(details)
     }
 
-    /// Maps hostname reservation conflicts, naming the hostname, and the
-    /// sibling environment reserving it if any.
+    /// Maps hostname reservation conflicts, naming the hostname, the sibling
+    /// environment reserving it if any, and the route an installation
+    /// hostname would take over when the caller can read it.
     fn from_hostname_conflict(error: HostnameConflict) -> Self {
         match error {
             HostnameConflict::Reserved { hostname } => Self::new(
@@ -360,6 +361,26 @@ impl ApiError {
                 ref environment,
             }) => Self::new(StatusCode::CONFLICT, ApiErrorCode::HostnameConflict, error.to_string())
                 .details(json!({"hostname": hostname, "environment": environment})),
+            ref error @ HostnameConflict::Routed {
+                ref hostname,
+                ref route,
+            } => {
+                let details = match &**route {
+                    RouteHolder::Visible {
+                        route,
+                        application,
+                        environment,
+                    } => json!({
+                        "hostname": hostname,
+                        "route": route,
+                        "application": application,
+                        "environment": environment,
+                    }),
+                    RouteHolder::Hidden => json!({"hostname": hostname}),
+                };
+                Self::new(StatusCode::CONFLICT, ApiErrorCode::HostnameConflict, error.to_string())
+                    .details(details)
+            }
         }
     }
 }

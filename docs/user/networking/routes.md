@@ -408,8 +408,11 @@ Then check that the gateway stopped, as [above](#turn-the-gateway-off).
 - The hostnames of piqueld's website (`auth.public_url`),
   [dashboard](private-routes.md#serve-the-dashboard-on-your-own-domain),
   [webhooks](webhooks.md) and [MCP endpoint](mcp.md), and the names below
-  them, can't be routed. A route that already had one still deploys, but
-  isn't served.
+  them, can't be routed. Changing piqueld's dashboard or MCP address in the
+  dashboard or with `piquelctl` refuses a hostname a route uses, a name
+  above one, or one a wildcard route covers. A route that had the hostname
+  before piqueld's configuration file took it still deploys, but isn't
+  served.
 - Removing a service, with **Remove service** on its page or
   [`app service remove`](../reference/cli-commands.md#piquelctl-app-service-remove),
   also removes its routes from the saved configuration.

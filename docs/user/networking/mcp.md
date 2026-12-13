@@ -303,7 +303,11 @@ certificate: you create the records, and your proxy gets the certificate.
   ingress.webhook_hostname`, or `ingress.private.dashboard_hostname must
   differ from ingress.mcp_hostname`.** Use a different hostname for each.
 - **Setting the hostname is refused with `hostname_conflict`.** It is your
-  website's, the webhooks' or the dashboard's hostname. Use a different one.
+  website's, the webhooks' or the dashboard's hostname, or an application's
+  route uses it, a name below it, or a wildcard covering it. The message
+  names the route when you can read its application. Use a different
+  hostname, or remove that route and deploy first. Nothing is saved and
+  piqueld doesn't restart.
 - **Setting the hostname is refused with `integration_pinned`.** The
   configuration file sets `ingress.mcp_hostname`. Change it there instead.
 - **The daemon's log says `the stored MCP hostname is not served`.** The
