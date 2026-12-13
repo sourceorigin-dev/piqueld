@@ -13,7 +13,7 @@ pub mod challtestsrv;
 #[cfg(any(test, feature = "testing"))]
 pub mod test_provider;
 
-pub use cloudflare::Cloudflare;
+pub use cloudflare::{Cloudflare, CloudflareTunnelError};
 pub use ovh::Ovh;
 pub use piqueld_core::api::OvhEndpoint;
 

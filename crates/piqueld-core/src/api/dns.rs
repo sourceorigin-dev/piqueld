@@ -191,3 +191,12 @@ impl DnsProviders {
         self.pinned || !self.accounts.is_empty()
     }
 }
+
+/// A Cloudflare account that owns one or more zones visible to a DNS token.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct CloudflareAccount {
+    /// Cloudflare's account ID.
+    pub id: String,
+    /// Account name as shown by Cloudflare.
+    pub name: String,
+}
