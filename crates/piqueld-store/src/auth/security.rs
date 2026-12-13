@@ -29,6 +29,8 @@ pub enum SecurityEvent {
     /// A DNS provider account was created, changed or deleted, which
     /// changes who issues certificates and records for its zones.
     DnsProviderChanged,
+    /// Cloudflare Tunnel credentials or the public route mode changed.
+    TunnelChanged,
     /// The GitHub App was connected or disconnected, which changes the
     /// repositories the daemon can read.
     GithubAppChanged,
@@ -46,7 +48,7 @@ pub enum SecurityEvent {
 
 impl SecurityEvent {
     /// Every security event.
-    const ALL: [Self; 13] = [
+    const ALL: [Self; 14] = [
         Self::AdminGranted,
         Self::PrivilegedToken,
         Self::DenialBurst,
@@ -56,6 +58,7 @@ impl SecurityEvent {
         Self::SecretKeyRecovered,
         Self::DestinationChanged,
         Self::DnsProviderChanged,
+        Self::TunnelChanged,
         Self::GithubAppChanged,
         Self::TailnetNodeChanged,
         Self::TailnetServicesChanged,
@@ -75,6 +78,7 @@ impl SecurityEvent {
             Self::SecretKeyRecovered => EventKind::SecretKeyRecovered,
             Self::DestinationChanged => EventKind::NotificationDestinationChanged,
             Self::DnsProviderChanged => EventKind::DnsProviderChanged,
+            Self::TunnelChanged => EventKind::TunnelChanged,
             Self::GithubAppChanged => EventKind::GithubAppChanged,
             Self::TailnetNodeChanged => EventKind::TailnetNodeChanged,
             Self::TailnetServicesChanged => EventKind::TailnetServicesChanged,

@@ -200,3 +200,15 @@ pub struct CloudflareAccount {
     /// Account name as shown by Cloudflare.
     pub name: String,
 }
+
+/// Where piqueld created a Cloudflare Tunnel. An imported tunnel has no owner here.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TunnelOwner {
+    /// Stored Cloudflare DNS provider used to manage the tunnel.
+    pub provider: DnsProviderName,
+    /// Cloudflare account that owns the tunnel.
+    pub account_id: String,
+    /// Tunnel name in Cloudflare.
+    pub name: String,
+}

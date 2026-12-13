@@ -37,6 +37,7 @@ causes! {
         Described(String),
     }
     from {
+        Uuid(uuid::Error),
         Json(serde_json::Error),
         Int(std::num::TryFromIntError),
         Utf8(std::string::FromUtf8Error),
