@@ -25,6 +25,53 @@ pub struct SetupStatus {
     /// Stored DNS provider accounts, and whether the configuration file pins
     /// its own instead.
     pub dns_providers: DnsProviders,
+    /// The gateway and apps node, including a pending apps login.
+    #[serde(default)]
+    pub routes: SetupRoutes,
+}
+
+/// A route switch and whether setup can change it.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct SetupRouteSwitch {
+    /// Whether the switch is on.
+    pub enabled: bool,
+    /// Whether the configuration file controls the switch.
+    pub pinned: bool,
+}
+
+/// Route settings and apps node status during first-run setup.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct SetupRoutes {
+    /// The public gateway.
+    pub gateway: SetupRouteSwitch,
+    /// The private apps node.
+    pub private: SetupRouteSwitch,
+    /// Whether the gateway uses a Cloudflare Tunnel instead of host ports.
+    pub tunnel: bool,
+    /// Diagnostic or next step from the private listener while it is unavailable.
+    pub private_message: Option<String>,
+    /// Whether the apps node can serve private routes.
+    pub private_ready: bool,
+    /// Pending Tailscale login for the apps node.
+    pub login_url: Option<String>,
+}
+
+/// A single route change during setup. Enabling the gateway names how
+/// public traffic reaches it.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SetupRouteChange {
+    /// Publish ports 80 and 443 on the host.
+    Ports,
+    /// Serve through the configured Cloudflare Tunnel.
+    Tunnel,
+    /// Stop the gateway, including private routes.
+    Off,
+    /// Start or stop the apps node.
+    Private {
+        /// Start the node when true.
+        enabled: bool,
+    },
 }
 
 /// Which address the dashboard should be reached from.

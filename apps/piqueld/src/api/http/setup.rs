@@ -9,7 +9,8 @@ use crate::auth::{Auth, AuthCookie, Identity, SETUP_SESSION_LIFETIME};
 use axum::{Extension, extract::State, response::IntoResponse};
 use piqueld_core::api::{
     DnsProviderAccount, DnsProviderName, DnsProviderRequest, Envelope, SetupAddressRequest,
-    SetupAddressResult, SetupSessionRequest, SetupStatus, TailnetNodeRequest, TailnetStatus,
+    SetupAddressResult, SetupRouteChange, SetupRoutes, SetupSessionRequest, SetupStatus,
+    TailnetNodeRequest, TailnetStatus,
 };
 use piqueld_store::Author;
 use utoipa_axum::router::OpenApiRouter;
@@ -25,6 +26,7 @@ pub(super) fn mount(router: OpenApiRouter<ApiState>) -> OpenApiRouter<ApiState> 
         .routes(setup!(status))
         .routes(setup!(connect_tailnet, disconnect_tailnet))
         .routes(setup!(put_dns_provider, delete_dns_provider))
+        .routes(setup!(set_routes))
         .routes(setup!(set_address))
 }
 
@@ -122,6 +124,22 @@ pub(super) async fn delete_dns_provider(
     };
     detached(change, ApplicationError::SetupChange).await?;
     Ok(ok(true))
+}
+
+/// Changes the gateway or apps node before the first account exists.
+/// The chosen public mode must match the host's tunnel configuration.
+#[utoipa::path(put,path="/api/v1/setup/routes",operation_id="setupSetRoutes",request_body=SetupRouteChange,responses((status=200,body=Envelope<SetupRoutes>),ApiErrors<400, 401, 409, 415, 503>))]
+pub(super) async fn set_routes(
+    State(state): State<ApiState>,
+    identity: Option<Extension<Identity>>,
+    audited: Audited,
+    ApiJson(change): ApiJson<SetupRouteChange>,
+) -> Result<impl IntoResponse, ApiError> {
+    let change = async move {
+        let author = setup_author(&audited, identity.as_ref().map(|Extension(id)| id));
+        state.set_setup_routes(author, change).await
+    };
+    Ok(ok(detached(change, ApplicationError::SetupChange).await?))
 }
 
 /// Chooses the dashboard's address, and the MCP hostname, during onboarding.

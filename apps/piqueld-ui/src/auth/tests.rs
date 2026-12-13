@@ -318,6 +318,7 @@ fn onboarding_initial_step_and_tailnet_switch_url() {
             ..Addresses::default()
         },
         tailnet: TailnetStatus::default(),
+        routes: piqueld_client::setup::SetupRoutes::default(),
         dns_providers: DnsProviders {
             pinned: false,
             accounts: Vec::new(),
@@ -357,6 +358,8 @@ fn onboarding_initial_step_and_tailnet_switch_url() {
     assert_eq!(OnboardingStep::localhost_switch_url(&status), None);
     status.tailnet.source = SettingSource::Configured;
     status.dns_providers.pinned = true;
+    status.routes.gateway.pinned = true;
+    status.routes.private.pinned = true;
     assert_eq!(
         OnboardingStep::initial(&status, false),
         OnboardingStep::Account

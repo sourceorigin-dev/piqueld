@@ -621,6 +621,12 @@ impl ConfiguredSettings {
         Ok(())
     }
 
+    /// Whether the configuration file sets this key, even to false.
+    #[must_use]
+    pub fn pins(&self, key: &str) -> bool {
+        self.get(key).is_some()
+    }
+
     /// Whether the configuration pins this switch on.
     #[must_use]
     pub fn enabled(&self, key: &str) -> bool {

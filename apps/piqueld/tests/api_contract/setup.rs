@@ -241,6 +241,41 @@ async fn setup_session_is_scoped_csrf_protected_and_ends_after_first_account() {
     .assert_error(StatusCode::CONFLICT, "setup_completed");
 }
 
+/// Applies a single route choice from a setup session.
+async fn change_routes(router: &axum::Router, cookie: &str, change: serde_json::Value) -> Received {
+    send_json(
+        router,
+        Method::PUT,
+        "/api/v1/setup/routes",
+        Some(cookie),
+        Some(SETUP_ORIGIN),
+        change,
+    )
+    .await
+}
+
+/// Neither an unconfigured tunnel nor a private listener may open host ports.
+#[tokio::test]
+async fn setup_only_opens_ports_when_explicitly_requested() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let (_tx, rx) = tokio::sync::watch::channel(TailnetStatus::default());
+    let (router, _, secret, _) =
+        onboarding_fixture(&temp, TailnetControl::pinned(rx), AddressSources::default()).await;
+    let (_, cookie) = start_setup_cookie(&router, &secret).await;
+    for change in [
+        json!({"kind":"tunnel"}),
+        json!({"kind":"private","enabled":true}),
+    ] {
+        change_routes(&router, &cookie, change)
+            .await
+            .assert_error(StatusCode::CONFLICT, "setup_address_not_ready");
+    }
+    assert_eq!(
+        get_setup(&router, Some(&cookie)).await.json()["data"]["routes"]["gateway"]["enabled"],
+        false
+    );
+}
+
 /// Choosing the tailnet address checks readiness, saves the new URL, rotates
 /// the setup link for the new origin, clears setup sessions, and requests a
 /// daemon restart.
@@ -301,6 +336,13 @@ async fn choosing_tailnet_address_saves_url_rotates_setup_link_and_requests_rest
     )
     .await;
     colliding.assert_error(StatusCode::CONFLICT, "hostname_conflict");
+    let enabled = change_routes(&router, &cookie, json!({"kind":"ports"})).await;
+    assert_eq!(
+        enabled.json()["data"]["gateway"]["enabled"],
+        true,
+        "{}",
+        enabled.text()
+    );
     let switched = send_json(
         &router,
         Method::POST,

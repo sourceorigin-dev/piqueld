@@ -36,9 +36,9 @@ leak.
    ```
 
 2. Open the link in your browser. It starts a short-lived setup session and opens
-   onboarding, which walks through four steps before creating your passkey.
+   onboarding, which walks through five steps before creating your passkey.
    Anything already set in the configuration file (`[tailscale]`,
-   `[[dns.providers]]`, `[auth] public_url` or `ingress.mcp_hostname`) is
+   `[[dns.providers]]`, the ingress switches, `[auth] public_url` or `ingress.mcp_hostname`) is
    pinned and shown as done:
 
    - **Tailscale (optional):** choose a node name and select **Connect
@@ -62,8 +62,24 @@ leak.
 
      ![The DNS providers step of onboarding, with no providers added yet](../../images/getting-started/onboarding-dns.png)
 
+   - **Routes (optional):** select **Skip for now** to leave the gateway off
+     on a fresh installation. To publish HTTP and HTTPS on the host, select
+     **Ports 80 and 443**, then **Open ports 80 and 443**. To keep those
+     ports closed, [configure a Cloudflare Tunnel](../networking/cloudflare.md#serve-public-routes-through-a-cloudflare-tunnel),
+     restart piqueld and reopen your setup link. Return to **Routes** and
+     select **Cloudflare Tunnel**, then **Enable Cloudflare Tunnel**.
+     A Cloudflare DNS account alone does not configure a tunnel.
+
+     ![Routes with neither public option selected and private routes waiting for the gateway](../../images/getting-started/onboarding-routes.png)
+
+     For private domains, select **Enable private routes** and follow
+     **Log in the apps node** if prompted. This adds a separate device to
+     your tailnet. Changes apply immediately. **Turn off private routes**
+     stops that node. **Turn off gateway** stops both listeners until you
+     enable the gateway again. After setup, use [Settings](../networking/routes.md#enable-the-gateway).
+
    - **Dashboard address:** keep the current address, or switch to the tailnet
-     address once Tailscale is running. Under **Hosted AI agents**, you can
+     address once Tailscale is running. With the gateway enabled, under **Hosted AI agents** you can
      also enter an **MCP hostname**, such as `mcp.example.com`, for agents
      that connect over the internet, such as Claude on claude.ai; see
      [connecting agents](../networking/mcp.md).
