@@ -940,11 +940,18 @@ impl Ingress {
                 return Err(IngressError::ContainerField { field });
             }
         }
+        let host_field = |field: &'static str| {
+            if same(&current["HostConfig"][field], &spec["HostConfig"][field]) {
+                Ok(())
+            } else {
+                Err(IngressError::HostConfiguration { field })
+            }
+        };
+        host_field("Binds")?;
         if current["HostConfig"]["RestartPolicy"]["Name"] != "unless-stopped" {
             return Err(IngressError::RestartPolicy);
         }
         for field in [
-            "Binds",
             "ReadonlyRootfs",
             "CapDrop",
             "CapAdd",
@@ -953,9 +960,7 @@ impl Ingress {
             "Tmpfs",
             "NetworkMode",
         ] {
-            if !same(&current["HostConfig"][field], &spec["HostConfig"][field]) {
-                return Err(IngressError::HostConfiguration { field });
-            }
+            host_field(field)?;
         }
         if !same(
             &current["HostConfig"]["PortBindings"],
