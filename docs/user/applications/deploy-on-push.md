@@ -83,13 +83,13 @@ manifest. To connect an application you already run, skip creating it.
    name** with `blog`, and select **Create application**. The application
    opens, without services.
 
-2. On its **Settings** tab, under **Repository manifest**, check **Load
-   configuration from Git on deploy**.
+2. On its **Settings** tab, under **Repository manifest**, select
+   **Connect repository**.
    Fill in **Repository** with your repository's URL, **Branch** with `main`,
    and **Manifest path** with `infra/piqueld.toml`, then select **Save
    changes**.
 
-   ![The Settings tab of blog: Load configuration from Git on deploy is checked, Repository is https://github.com/example/blog.git, Branch is main, Manifest path is infra/piqueld.toml, and Deploy on push is Off](../../images/applications/repository-connect.png)
+   ![The Repository manifest dialog for blog. Repository is https://github.com/example/blog.git, Branch is main, Manifest path is infra/piqueld.toml, and Deploy on push is Off](../../images/applications/repository-connect.png)
 
 3. Select **Deploy to production**, at the top of the page.
 
@@ -156,8 +156,9 @@ The repository and the path belong to the application, and the branch to
 each environment. To deploy another branch to a staging environment, see
 [environments](environments.md#add-an-environment).
 
-To stop reading the manifest from Git, uncheck **Load configuration from Git
-on deploy** on the **Settings** tab and select **Save changes**, or run
+To stop reading the manifest from Git, select **Edit repository** on the
+**Settings** tab. Clear **Load configuration from Git on deploy** and
+select **Save changes**, or run
 `piquelctl app repository disconnect blog`. The application keeps its current
 manifest. Its services with `repository = "self"` build from the repository's
 URL and branch instead.
@@ -165,8 +166,8 @@ URL and branch instead.
 ## Edit a repository-backed application
 
 You can still edit the application. For example, to run two replicas of
-`web`, set **Replicas** to `2` under **Source & scaling**, on the service's
-**Image & process** tab, and select **Save changes**, or run:
+`web`, select **Show** beside **Source & scaling** on the service's **Image &
+process** tab. Set **Replicas** to `2` and select **Save changes**, or run:
 
 ```console
 piquelctl app service replicas blog web 2
@@ -226,8 +227,8 @@ instead.
 
 ### In the dashboard
 
-1. On the application's **Settings** tab, set **Deploy on push** to **Poll:
-   check the branches on an interval**, fill in **Poll interval (seconds)**
+1. On the application's **Settings** tab, select **Edit repository**. Set
+   **Deploy on push** to **Poll**, fill in **Poll interval (seconds)**
    with `120`, and select **Save changes**.
 
 2. Open the environment, such as **production** on the application's
@@ -318,9 +319,10 @@ applications that read the repository by that URL.
    [connecting GitHub](github.md#check-that-it-works). Install it on the
    repository with **Choose repositories** if it isn't yet.
 
-2. On the application's **Settings** tab, set **Deploy on push** to **GitHub
-   App webhook**, and select **Save changes**. The card shows the connected
-   GitHub App with links to **Choose repositories** and **Settings**.
+2. On the application's **Settings** tab, select **Edit repository**. Set
+   **Deploy on push** to **GitHub App webhook**, and select **Save changes**.
+   The card shows the connected GitHub App with links to **Choose
+   repositories** and **Settings**.
 
    ![The Settings tab of blog: Deploy on push is set to GitHub App webhook, and the Repository manifest card shows the active GitHub App piqueld-a1b2c3d4 with links to Choose repositories and Settings](../../images/applications/repository-webhook.png)
 

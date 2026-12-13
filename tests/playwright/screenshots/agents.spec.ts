@@ -1,4 +1,4 @@
-import { adminToken, confirmPasskey, expect, submitRegistration } from '../fixtures.js';
+import { adminToken, confirmPasskey, expect, rewrite, submitRegistration } from '../fixtures.js';
 import { test, accountForm, agent, agents, createAgent, newAgent, shoot } from './docs.js';
 
 // docs/user/accounts/agents.md: the New agent dialog, the Agents page with
@@ -19,6 +19,12 @@ test('agents', async ({ page, daemon, cli, passkeys }) => {
   const revoked = await cli.run(['logout'], admin);
   expect(revoked.code, revoked.stderr).toBe(0);
 
+  await rewrite(page, '/api/v1/system/status', data => { data.mcp_url = 'https://mcp.example.com/api/v1/mcp'; });
+  await page.goto('/dashboard/agents/new');
+  await page.getByRole('button', { name: /Claude Code/ }).click();
+  await page.getByRole('radio', { name: /Public URL/ }).check();
+  await expect(page.locator('.wizard-card .secret-box')).toContainText('https://mcp.example.com/api/v1/mcp');
+  await shoot(page, 'accounts/agent-connection', page.locator('.wizard-card'));
   const wizard = await newAgent(page, 'developer', ['blog']);
   await expect(wizard.getByText('apps:write on blog', { exact: true })).toBeVisible();
   await shoot(page, 'accounts/new-agent', wizard);

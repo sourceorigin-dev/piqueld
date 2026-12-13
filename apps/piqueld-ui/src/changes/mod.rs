@@ -1,127 +1,110 @@
-//! How a plan's configuration changes are shown: a scalar's values side by
-//! side, and a structured value (a service's environment, a list of mounts)
-//! line by line, marking the lines only one side has.
+//! Before and after values for the fields a deployment or repository edit changes.
 
 use piqueld_client::ManifestChange;
 use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
 
-/// One changed manifest field, ready to render.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ChangeDisplay {
-    /// A value short enough to read in one line on each side; `None` is the
-    /// side that lacks the field.
-    Scalar {
-        /// The value before the change.
-        before: Option<String>,
-        /// The value after it.
-        after: Option<String>,
-    },
-    /// A structured value, pretty-printed, with the lines of both sides
-    /// merged and marked.
-    Lines(Vec<DiffLine>),
+/// A nested field or a position in an ordered list.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum Part {
+    /// An object member, including user-defined names.
+    Key(String),
+    /// A one-based list position.
+    Item(usize),
 }
 
-/// One line of a structured change.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DiffLine {
-    /// The line, without its sign.
-    pub text: String,
-    /// Which side has it.
-    pub mark: Mark,
-}
-
-/// Which side a line of a structured change belongs to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Mark {
-    /// On both sides.
-    Same,
-    /// Only before the change.
-    Removed,
-    /// Only after it.
-    Added,
-}
-
-impl Mark {
-    /// The sign a diff shows for the line.
-    #[must_use]
-    pub const fn sign(self) -> &'static str {
-        match self {
-            Self::Same => " ",
-            Self::Removed => "-",
-            Self::Added => "+",
-        }
-    }
+/// A changed value within a manifest field. A missing side means added or removed.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ChangeDisplay {
+    /// The path within the field, empty for a scalar.
+    pub label: String,
+    /// The previous value, absent for additions.
+    pub before: Option<String>,
+    /// The new value, absent for removals.
+    pub after: Option<String>,
 }
 
 impl ChangeDisplay {
-    /// How `change` is shown: line by line when either side is a JSON object
-    /// or array, else side by side.
+    /// Returns the changed field or its changed nested values, paired by key and list position.
     #[must_use]
-    pub fn of(change: &ManifestChange) -> Self {
-        let structured = |value: &Option<String>| {
-            value
-                .as_deref()
-                .and_then(|text| serde_json::from_str::<Value>(text).ok())
-                .filter(|value| value.is_object() || value.is_array())
-                .map(|value| serde_json::to_string_pretty(&value).unwrap_or_default())
-        };
-        match (structured(&change.before), structured(&change.after)) {
-            (None, None) => Self::Scalar {
-                before: change.before.clone(),
-                after: change.after.clone(),
-            },
-            (before, after) => Self::Lines(diff_lines(
-                before
-                    .or_else(|| change.before.clone())
-                    .as_deref()
-                    .unwrap_or_default(),
-                after
-                    .or_else(|| change.after.clone())
-                    .as_deref()
-                    .unwrap_or_default(),
-            )),
-        }
+    pub fn of(change: &ManifestChange) -> Vec<Self> {
+        let before = Self::fields(change.before.as_deref());
+        let after = Self::fields(change.after.as_deref());
+        before
+            .keys()
+            .chain(after.keys())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .filter_map(|path| {
+                let old = before.get(path);
+                let new = after.get(path);
+                if !path.is_empty() && old == new {
+                    return None;
+                }
+                let label = path
+                    .iter()
+                    .map(|part| match part {
+                        Part::Key(key) => key.clone(),
+                        Part::Item(position) => format!("#{position}"),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" / ");
+                Some(Self {
+                    label,
+                    before: old.map(Self::display),
+                    after: new.map(Self::display),
+                })
+            })
+            .collect()
     }
-}
 
-/// The lines of `before` and `after` merged: common lines once, the others
-/// marked by the side they belong to, in order. A longest common
-/// subsequence keeps unchanged lines aligned.
-fn diff_lines(before: &str, after: &str) -> Vec<DiffLine> {
-    let old: Vec<&str> = before.lines().collect();
-    let new: Vec<&str> = after.lines().collect();
-    let mut lengths = vec![vec![0_usize; new.len() + 1]; old.len() + 1];
-    for i in (0..old.len()).rev() {
-        for j in (0..new.len()).rev() {
-            lengths[i][j] = if old[i] == new[j] {
-                lengths[i + 1][j + 1] + 1
-            } else {
-                lengths[i + 1][j].max(lengths[i][j + 1])
+    /// Reads only structured values as JSON. Top-level strings arrive unquoted.
+    fn fields(text: Option<&str>) -> BTreeMap<Vec<Part>, Value> {
+        let mut fields = BTreeMap::new();
+        if let Some(text) = text {
+            let value = match serde_json::from_str(text) {
+                Ok(value @ (Value::Object(_) | Value::Array(_))) => value,
+                _ => Value::String(text.to_owned()),
             };
+            Self::collect(&mut fields, &mut Vec::new(), value);
+        }
+        fields
+    }
+
+    /// Records each leaf of a structured value under its full path.
+    fn collect(fields: &mut BTreeMap<Vec<Part>, Value>, path: &mut Vec<Part>, value: Value) {
+        match value {
+            Value::Object(object) if !object.is_empty() => {
+                for (key, value) in object {
+                    path.push(Part::Key(key));
+                    Self::collect(fields, path, value);
+                    path.pop();
+                }
+            }
+            Value::Array(array) if !array.is_empty() => {
+                for (index, value) in array.into_iter().enumerate() {
+                    path.push(Part::Item(index + 1));
+                    Self::collect(fields, path, value);
+                    path.pop();
+                }
+            }
+            leaf => {
+                fields.insert(path.clone(), leaf);
+            }
         }
     }
-    let mut lines = Vec::with_capacity(old.len().max(new.len()));
-    let (mut i, mut j) = (0, 0);
-    let line = |text: &str, mark| DiffLine {
-        text: text.to_owned(),
-        mark,
-    };
-    while i < old.len() && j < new.len() {
-        if old[i] == new[j] {
-            lines.push(line(old[i], Mark::Same));
-            i += 1;
-            j += 1;
-        } else if lengths[i + 1][j] >= lengths[i][j + 1] {
-            lines.push(line(old[i], Mark::Removed));
-            i += 1;
-        } else {
-            lines.push(line(new[j], Mark::Added));
-            j += 1;
+
+    /// A leaf without serialization punctuation.
+    fn display(value: &Value) -> String {
+        match value {
+            Value::Array(_) => "Empty list".into(),
+            Value::Object(_) => "Empty map".into(),
+            Value::String(text) if text.is_empty() => "Empty string".into(),
+            Value::String(text) => text.clone(),
+            Value::Null => "Unset".into(),
+            Value::Bool(_) | Value::Number(_) => value.to_string(),
         }
     }
-    lines.extend(old[i..].iter().map(|text| line(text, Mark::Removed)));
-    lines.extend(new[j..].iter().map(|text| line(text, Mark::Added)));
-    lines
 }
 
 #[cfg(test)]

@@ -102,9 +102,9 @@ any port.
 
 1. Mark the collector's service as the one that
    [receives telemetry](../reference/manifest-settings.md#specservicesreceives_telemetry).
-   An application can have one, with one replica. In the dashboard, tick
-   **Receive telemetry** under **Telemetry** on the service's **Security**
-   tab, and select **Save changes**. With `piquelctl`, run
+   An application can have one, with one replica. On the service's **Security**
+   tab, select **Show** beside **Telemetry**. Tick **Receive telemetry**
+   and select **Save changes**. With `piquelctl`, run
    `piquelctl app service telemetry <app> collector on`. In the manifest:
 
    ```toml

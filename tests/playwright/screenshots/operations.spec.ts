@@ -104,6 +104,7 @@ test('settings', async ({ page, account }) => {
   // run's directories and port, never the same: leave them out.
   await rewrite(page, '/api/v1/system/configuration', data => { data.groups = {}; });
   await page.goto('/dashboard/settings?tab=retention');
+  await page.getByRole('button', { name: 'Edit Application events (days)' }).click();
   const days = page.getByRole('textbox', { name: 'Application events (days)', exact: true });
   await days.fill('30');
   // Keeping fewer days of history asks first.

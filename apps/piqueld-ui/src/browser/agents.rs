@@ -124,8 +124,9 @@ pub(super) fn AgentsPage() -> impl IntoView {
     view! {
         <PageHeader
             title="Agents"
-            description="AI agents that manage piqueld over MCP for an account. Each acts within its grants and its owner's access, and expires."
+            description="Manage MCP connections, permissions and activity."
         >
+            {super::ui::guide("accounts/agents", "Agent guide")}
             <Show when={move || account.get()}>
                 <A href="/dashboard/agents/new" attr:class="btn btn-primary btn-sm">
                     {Icon::Plus.view()}
@@ -138,8 +139,7 @@ pub(super) fn AgentsPage() -> impl IntoView {
             <section class="card card-flush" aria-labelledby="agents-heading">
                 <header>
                     <div>
-                        <h2 id="agents-heading">"Agents"</h2>
-                        <p>"Select an agent to change its access, pause it, or see what it did."</p>
+                        <h2 id="agents-heading">"Connections"</h2>
                     </div>
                 </header>
                 {move || match directory.get() {
@@ -449,7 +449,7 @@ fn ChooseClient(
                 <div>
                     <strong>"Need a static token instead?"</strong>
                     <p class="hint">
-                        "For headless environments, CI, or clients that don't support OAuth."
+                        "For CI and clients without OAuth. Manual tokens work only at the dashboard address."
                     </p>
                 </div>
                 <button
@@ -474,83 +474,109 @@ fn OAuthSetupStep(
     on_back: Callback<()>,
 ) -> impl IntoView {
     let origin = window().location().origin().unwrap_or_default();
-    let system = dashboard_context().signals.system;
-    let public_mcp = Signal::derive(move || system.get().and_then(|status| status.mcp_url));
-    let info = Signal::derive(move || {
-        let endpoint = public_mcp
-            .get()
-            .unwrap_or_else(|| format!("{origin}/api/v1/mcp"));
-        client.connect(&endpoint)
+    let signals = dashboard_context().signals;
+    let system = signals.system;
+    let ready = Memo::new(move |_| system.with(Option::is_some));
+    let local = format!("{origin}/api/v1/mcp");
+    let info = client.connect(&local);
+    let public = RwSignal::new(info.needs_public_url);
+    let endpoint = Memo::new(move |_| {
+        if public.get() {
+            system.with(|status| status.as_ref().and_then(|status| status.mcp_url.clone()))
+        } else {
+            Some(local.clone())
+        }
     });
+    let manage = super::access::can(piqueld_client::access::Permission::Global(
+        piqueld_client::access::GlobalPermission::SettingsManage,
+    ));
     view! {
-        {move || {
-            let info = info.get();
-            view! {
-                <div class="stack">
-                    <header class="wizard-head">
-                        <h2 tabindex="-1">{info.heading}</h2>
-                        <p class="hint">
-                            "No static token needed. When your client signs in, piqueld opens its consent page so you can choose this agent's grants."
-                        </p>
-                    </header>
-                    {(info.needs_public_url && public_mcp.get().is_none())
-                        .then(|| {
-                            Tone::Info.notice(
-                                "Hosted web apps need a public HTTPS endpoint. If your dashboard is only on a tailnet or private network, set an MCP hostname in Settings, under Integrations, on the Addresses card, first.",
-                            )
-                        })}
+        <div class="stack">
+            <header class="wizard-head">
+                <h2 tabindex="-1">{info.heading}</h2>
+                <p class="hint">"Choose access when piqueld asks you to approve the connection."</p>
+            </header>
+            <div class="address-choices agent-network" role="radiogroup" aria-label="MCP connection">
+                {[(false, "Private network", "Use the dashboard URL from your tailnet or local network."),
+                  (true, "Public URL", "Use the public MCP hostname with OAuth.")].into_iter().map(|(value, label, note)| view! {
+                    <label class="address-choice">
+                        <span class="address-choice-head">
+                            <input type="radio" name="agent-network" prop:checked={move || public.get() == value}
+                                on:change={move |_| public.set(value)} />
+                            {label}
+                        </span>
+                        <span class="address-choice-note">{note}</span>
+                    </label>
+                }).collect_view()}
+            </div>
+            {move || (!public.get() && client.needs_public_url()).then(|| Tone::Warn.notice(
+                "Hosted clients cannot reach a private network. Use Public URL unless this dashboard already has a public HTTPS address."
+            ))}
+            {move || match endpoint.get() {
+                Some(endpoint) => {
+                    let info = client.connect(&endpoint);
+                    view! {
+                        <div class="stack-sm">
+                            <h3>{info.box_label}</h3>
+                            <pre class="secret-box">{info.snippet.clone()}</pre>
+                            <div class="btn-group">{copy_button(info.copy_label, info.snippet)}</div>
+                        </div>
+                        <ol class="wizard-guide">
+                            {info.steps.iter().map(|instruction| view! { <li>{*instruction}</li> }).collect_view()}
+                        </ol>
+                    }.into_any()
+                }
+                None if !ready.get() => match signals.refresh_error.get() {
+                    Some(message) => Tone::Bad.notice(message),
+                    None => loading("Checking the public MCP address…"),
+                },
+                None => view! {
                     <div class="stack-sm">
-                        <h3>{info.box_label}</h3>
-                        <pre class="secret-box">{info.snippet.clone()}</pre>
-                        <div class="btn-group">
-                            {copy_button(info.copy_label, info.snippet)}
-                        </div>
+                        <Show when={move || manage.get()} fallback={move || view! {
+                            {Tone::Info.notice("Ask an administrator to set the public MCP hostname under Settings, Integrations, Addresses.")}
+                            {super::ui::guide("networking/mcp", "Public MCP setup")}
+                        }}>
+                            <super::addresses::Addresses />
+                        </Show>
                     </div>
-                    <ol class="wizard-guide">
-                        {info
-                            .steps
-                            .iter()
-                            .map(|instruction| view! { <li>{*instruction}</li> })
-                            .collect_view()}
-                    </ol>
-                    <div class="wizard-actions">
-                        <button type="button" class="btn" on:click={move |_| on_back.run(())}>
-                            {Icon::ArrowLeft.view()}
-                            "Back"
-                        </button>
-                        <div class="btn-group">
-                            {match info.external {
-                                Some(action) => {
-                                    view! {
-                                        <A href="/dashboard/agents" attr:class="btn">
-                                            "Done"
-                                        </A>
-                                        <a
-                                            class="btn btn-primary"
-                                            href={action.url}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                        >
-                                            {action.label}
-                                            {Icon::ExternalLink.view()}
-                                        </a>
-                                    }
-                                        .into_any()
-                                }
-                                None => {
-                                    view! {
-                                        <A href="/dashboard/agents" attr:class="btn btn-primary">
-                                            "Done"
-                                        </A>
-                                    }
-                                        .into_any()
-                                }
-                            }}
-                        </div>
-                    </div>
+                }.into_any(),
+            }}
+            <div class="wizard-actions">
+                <button type="button" class="btn" on:click={move |_| on_back.run(())}>
+                    {Icon::ArrowLeft.view()}
+                    "Back"
+                </button>
+                <div class="btn-group">
+                    {match info.external {
+                        Some(action) => {
+                            view! {
+                                <A href="/dashboard/agents" attr:class="btn">
+                                    "Done"
+                                </A>
+                                <a
+                                    class="btn btn-primary"
+                                    href={action.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                >
+                                    {action.label}
+                                    {Icon::ExternalLink.view()}
+                                </a>
+                            }
+                                .into_any()
+                        }
+                        None => {
+                            view! {
+                                <A href="/dashboard/agents" attr:class="btn btn-primary">
+                                    "Done"
+                                </A>
+                            }
+                                .into_any()
+                        }
+                    }}
                 </div>
-            }
-        }}
+            </div>
+        </div>
     }
 }
 
@@ -738,11 +764,11 @@ fn TokenStep(
                                 <pre class="secret-box">{endpoint.clone()}</pre>
                                 <div class="btn-group">{copy_button("Copy URL", endpoint)}</div>
                             </div>
-                            <div class="stack-sm">
-                                <h3>"MCP client configuration"</h3>
+                            <details>
+                                <summary>"MCP client configuration"</summary>
                                 <pre class="secret-box">{json.clone()}</pre>
                                 <div class="btn-group">{copy_button("Copy JSON", json)}</div>
-                            </div>
+                            </details>
                             <div class="wizard-actions wizard-actions-end">
                                 <button
                                     type="button"

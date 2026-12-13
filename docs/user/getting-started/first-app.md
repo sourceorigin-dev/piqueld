@@ -31,8 +31,8 @@ once it answers on port 80. Create it in any of these three ways.
 
    ![The "Add service" dialog, with the service name web and the container image nginx:alpine](../../images/getting-started/add-service.png)
 
-3. Select `web` in the list, then its **Rollout** tab. Under **Health check**,
-   set **Check type** to **HTTP**, **Port** to `80` and **Path** to `/`, and
+3. Select `web` in the list, then its **Rollout** tab. Select **Show** beside
+   **Health check**. Set **Check type** to **HTTP**, **Port** to `80` and **Path** to `/`, and
    select **Save changes**.
 
    ![The Health check card on the Rollout tab of web: Check type is HTTP, on port 80 and path /](../../images/getting-started/health-check.png)
@@ -131,8 +131,8 @@ to `/`.
 
 To run two replicas of `web`:
 
-- **In the dashboard,** set **Replicas** to `2` under **Source & scaling**, on
-  the service's **Image & process** tab, and select **Save changes**. Go back
+- **In the dashboard,** select **Show** beside **Source & scaling** on
+  the service's **Image & process** tab. Set **Replicas** to `2` and select **Save changes**. Go back
   to the application through the **hello** breadcrumb, then select **Deploy to
   production**.
 - **With `piquelctl`,** run

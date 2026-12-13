@@ -54,9 +54,8 @@ pub(super) fn Addresses() -> impl IntoView {
             <header>
                 <div>
                     <h3>"Addresses"</h3>
-                    <p>
-                        "Where piqueld serves the dashboard and its MCP endpoint. A change restarts piqueld to apply it."
-                    </p>
+                    <p>"Manage the public MCP hostname for hosted agents."</p>
+                    {super::ui::guide("networking/mcp", "MCP setup")}
                 </div>
                 <Show when={changeable}>
                     <span class="btn-group btn-group-end">
@@ -66,7 +65,7 @@ pub(super) fn Addresses() -> impl IntoView {
                                 view! {
                                     <button
                                         type="button"
-                                        class="btn btn-sm btn-primary"
+                                        class="btn btn-sm"
                                         disabled={move || card.outcome.busy.get()}
                                         on:click={move |_| card.edit(None)}
                                     >
@@ -225,11 +224,6 @@ fn body(addresses: &Addresses) -> AnyView {
         || view! { <span class="muted">"None"</span> }.into_any(),
         |hostname| view! { <code>{format!("https://{hostname}{MCP_PATH}")}</code> }.into_any(),
     );
-    let hint = addresses.mcp_hostname.is_none().then(|| {
-        Tone::Info.notice(
-            "Agents hosted on the internet, such as claude.ai, need a public MCP endpoint. Set an MCP hostname whose DNS record points at this server.",
-        )
-    });
     view! {
         <dl class="kv">
             <dt>"Dashboard"</dt>
@@ -246,7 +240,6 @@ fn body(addresses: &Addresses) -> AnyView {
             <dt>"Public MCP endpoint"</dt>
             <dd>{public} {configured(addresses.mcp_hostname_pinned())}</dd>
         </dl>
-        {hint}
     }
     .into_any()
 }

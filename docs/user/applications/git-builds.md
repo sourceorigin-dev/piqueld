@@ -41,7 +41,8 @@ healthy once it answers on `/`, on port 3000.
    in [deploying your first application](../getting-started/first-app.md#in-the-dashboard).
    Its image doesn't matter: the next step replaces it.
 2. Open `web` on the application's **Services** tab. On its **Image &
-   process** tab, under **Source & scaling**, set **Source** to **Git
+   process** tab, select **Show** beside **Source & scaling**. Set
+   **Source** to **Git
    repository with Dockerfile**.
 3. Fill in **Repository** with
    `https://github.com/docker/welcome-to-docker.git`, **Branch** with `main`,
@@ -50,7 +51,8 @@ healthy once it answers on `/`, on port 3000.
 
    ![The Source & scaling card of the web service: Source is "Git repository with Dockerfile", Repository is https://github.com/docker/welcome-to-docker.git, Branch is main, Commit (optional) is empty, and Dockerfile path is Dockerfile](../../images/applications/service-git-source.png)
 
-4. On its **Rollout** tab, under **Health check**, set **Check type** to
+4. On its **Rollout** tab, select **Show** beside **Health check**. Set
+   **Check type** to
    **HTTP**, **Port** to `3000` and **Path** to `/`, then select **Save
    changes**.
 5. On the application's page, select **Deploy to production**.

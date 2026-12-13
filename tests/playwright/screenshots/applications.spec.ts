@@ -39,6 +39,7 @@ test('shipping applications', async ({ page, daemon, cli, passkeys, gitHost }) =
   await welcome.push('main', { Dockerfile: 'FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nCMD ["serve", "-s", "build"]\n' });
   await piquelctl.apply(await manifest(`${guides}/git-builds.md`));
   await service(page, 'welcome', 'web', 'Image & process');
+  await page.getByRole('button', { name: 'Show Source & scaling', exact: true }).click();
   await shoot(page, 'applications/service-git-source', page.getByLabel('Dockerfile path', { exact: true }));
   await lasting(page, 51_300, 144);
   // Its output names the checkout's random directory: show it where a host
@@ -56,11 +57,11 @@ test('shipping applications', async ({ page, daemon, cli, passkeys, gitHost }) =
   await blog.push('main', { ...site, 'infra/piqueld.toml': await manifest(pushed, 'Keep the manifest in the repository') });
   await createApplication(page, 'blog');
   await applicationTab(page, 'Settings').click();
-  await page.getByLabel('Load configuration from Git on deploy', { exact: true }).check();
+  await page.getByRole('button', { name: 'Connect repository' }).click();
   await page.getByLabel('Repository', { exact: true }).fill('https://github.com/example/blog.git');
   await page.getByLabel('Branch', { exact: true }).fill('main');
   await page.getByLabel('Manifest path', { exact: true }).fill('infra/piqueld.toml');
-  await shoot(page, 'applications/repository-connect', card(page, 'Repository manifest'));
+  await shoot(page, 'applications/repository-connect');
   await saveChanges(page);
   await piquelctl.run(['app', 'deploy', 'blog', '--yes']);
   await rewrite(page, '/api/v1/github', data => {
@@ -68,11 +69,13 @@ test('shipping applications', async ({ page, daemon, cli, passkeys, gitHost }) =
   });
   await application(page, 'blog', 'Settings');
   const sync = page.getByRole('combobox', { name: 'Deploy on push', exact: true });
+  await page.getByRole('button', { name: 'Edit repository' }).click();
   await sync.selectOption('webhook');
   await saveChanges(page);
   const repository = card(page, 'Repository manifest');
   await expect(repository.getByRole('link', { name: 'Choose repositories', exact: true })).toBeVisible();
   await shoot(page, 'applications/repository-webhook', repository);
+  await page.getByRole('button', { name: 'Edit repository' }).click();
   await sync.selectOption('poll');
   await page.getByLabel('Poll interval (seconds)', { exact: true }).fill('120');
   await saveChanges(page);
@@ -141,6 +144,7 @@ test('configuring applications', async ({ page, daemon, cli, passkeys }) => {
   let notes = await manifest(`${guides}/services.md`);
   await piquelctl.apply(notes);
   await service(page, 'notes', 'web', 'Rollout');
+  await page.getByRole('button', { name: 'Show Health check', exact: true }).click();
   await shoot(page, 'applications/service-health-check', page.getByLabel('Retries', { exact: true }));
 
   // Secrets and variables: smtp-password, stored and mounted in web.
@@ -183,6 +187,7 @@ server {
 `) + '\n[[spec.volumes]]\nname = "data"\n';
   await piquelctl.apply(notes);
   await service(page, 'notes', 'db', 'Configuration');
+  await page.getByRole('button', { name: 'Show Volume mounts', exact: true }).click();
   await shoot(page, 'applications/volume-mounts', card(page, 'Volume mounts'), card(page, 'Volume mounts'));
 
   // Running jobs: reader migrates its database before each rollout.
@@ -264,8 +269,9 @@ test('connecting GitHub', async ({ page, account }) => {
   await rewrite(page, '/api/v1/system/configuration', data => { data.groups = {}; });
   await page.goto('/dashboard/settings?tab=integrations');
   const github = card(page, 'GitHub');
-  await expect(github.getByRole('button', { name: 'Create GitHub App' })).toBeVisible();
-  await shoot(page, 'applications/github-create', github, github);
+  await github.getByRole('button', { name: 'Connect GitHub' }).click();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Create GitHub App' })).toBeVisible();
+  await shoot(page, 'applications/github-create');
 
   const connectedAt = Date.now() - 3 * 60_000;
   await rewrite(page, '/api/v1/github', data => {

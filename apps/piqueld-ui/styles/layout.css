@@ -22,7 +22,7 @@
         display: flex;
         flex-direction: column;
         padding: 20px 12px 16px;
-        background: #09090b;
+        background: var(--rail);
         border-right: 1px solid var(--line);
         overflow-y: auto;
     }
@@ -32,7 +32,7 @@
         align-items: center;
         gap: 10px;
         padding: 0 8px 22px;
-        font-size: 17px;
+        font-size: 20px;
         font-weight: 650;
         letter-spacing: -.01em;
         color: var(--ink);
@@ -63,7 +63,8 @@
 
     .nav {
         display: grid;
-        gap: 18px;
+        gap: 24px;
+        padding-bottom: 20px;
         align-content: start;
     }
 
@@ -74,10 +75,8 @@
 
     .nav-group-label {
         padding: 0 10px 6px;
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 600;
-        letter-spacing: .08em;
-        text-transform: uppercase;
         color: var(--muted);
     }
 
@@ -85,7 +84,7 @@
         display: flex;
         align-items: center;
         gap: 10px;
-        padding: 7px 10px;
+        padding: 9px 10px;
         border-radius: var(--radius-sm);
         color: var(--ink-soft);
         text-decoration: none;
@@ -104,7 +103,8 @@
 
     .nav-link[aria-current="page"] {
         background: var(--accent-bg);
-        color: #dcd0fa;
+        color: #e3d9ff;
+        box-shadow: inset 3px 0 var(--accent);
     }
 
     .nav-link[aria-current="page"] .icon {
@@ -183,7 +183,7 @@
 
     .dashboard-main {
         margin-left: 232px;
-        padding: 28px 36px 56px;
+        padding: 30px clamp(24px, 3.4vw, 52px) 56px;
         max-width: 1280px;
         min-height: 100vh;
     }
@@ -255,7 +255,8 @@
     }
 
     .detail-title h1 {
-        font-size: 24px;
+        font-size: 26px;
+        line-height: 1.25;
         overflow-wrap: anywhere;
     }
 
@@ -341,7 +342,7 @@
         border: 1px solid var(--line);
         border-radius: var(--radius-sm);
         background: transparent;
-        color: var(--ink-muted);
+        color: var(--muted);
         font: inherit;
         font-size: 12px;
         text-align: left;
@@ -529,6 +530,21 @@
         background: rgb(0 0 0 / 70%);
     }
 
+    @media (min-width: 861px) and (max-height: 850px) {
+        .nav {
+            gap: 16px;
+            padding-bottom: 12px;
+        }
+
+        .nav-link {
+            padding-block: 7px;
+        }
+
+        .sidebar-footer {
+            gap: 8px;
+        }
+    }
+
     @media (max-width: 860px) {
         /* A bar with the brand and a menu button; the menu opens the
            navigation and the footer below it, over the page. */
@@ -574,7 +590,7 @@
             right: 0;
             max-height: calc(100vh - 44px);
             padding: 12px 16px 16px;
-            background: #09090b;
+            background: var(--rail);
             border-bottom: 1px solid var(--line);
             overflow-y: auto;
         }
@@ -585,6 +601,7 @@
         }
 
         .nav {
+            padding-bottom: 0;
             gap: 12px;
         }
 

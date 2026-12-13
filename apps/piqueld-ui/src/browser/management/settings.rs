@@ -9,7 +9,6 @@ use super::super::ui::{
 use super::{Draft, RowDialog, editor};
 use crate::editor::{Choice, FileForm, HealthKind, Section, ServiceForm, SourceKind};
 use leptos::prelude::*;
-use leptos_router::components::A;
 use piqueld_client::{
     ApplicationManifest, Client, FileSource, GitRepository, Mount, RepositoryManifest, Rollout,
     Service, ServiceSecurity, Source, Typed, Volume,
@@ -54,6 +53,23 @@ impl RepositoryDraft {
         }
     }
 
+    /// The saved source and how pushes trigger deployments.
+    fn summary(&self) -> AnyView {
+        if !self.enabled {
+            return Tone::Neutral.badge("Not connected");
+        }
+        let sync = match self.manifest.sync {
+            RepositorySync::Off => "Off".into(),
+            RepositorySync::Poll { interval_seconds } => format!("Poll every {interval_seconds}s"),
+            RepositorySync::Webhook => "GitHub App webhook".into(),
+        };
+        super::super::ui::key_values([
+            ("Repository", self.manifest.repository.url.clone()),
+            ("Manifest path", self.manifest.path.clone()),
+            ("Deploy on push", sync),
+        ])
+    }
+
     /// Whether the typed interval is valid, or unused by the chosen sync.
     fn interval_valid(&self) -> bool {
         !matches!(self.manifest.sync, RepositorySync::Poll { .. })
@@ -74,6 +90,7 @@ pub(super) fn RepositorySettings() -> impl IntoView {
         RepositoryDraft::new(manifest.spec.manifest.clone())
     });
     let form = draft.value;
+    let opened = RwSignal::new(false);
     let connected = move || draft.baseline.with(|saved| saved.enabled);
     let other_edits = move || context.other_edits(Some("repository"));
     let saved_sync = move || {
@@ -110,7 +127,10 @@ pub(super) fn RepositorySettings() -> impl IntoView {
         let sent = value.clone();
         context.save(
             ApplicationEdit::Repository(value.enabled.then_some(value.manifest)),
-            move |_| draft.baseline.set(sent),
+            move |_| {
+                draft.baseline.set(sent);
+                opened.set(false);
+            },
         );
     };
     view! {
@@ -118,10 +138,20 @@ pub(super) fn RepositorySettings() -> impl IntoView {
             <header>
                 <div>
                     <h3>"Repository manifest"</h3>
-                    <p>
-                        "Load the complete application manifest from Git on every deploy. The repository and manifest path are shared by every environment; each environment follows its own branch, set when connecting or on its page. Edits made here are deployed from the branch the connection names until a push changes the manifest there."
-                    </p>
+                    <p>"Deploy a shared manifest from Git. Each environment can follow its own branch."</p>
+                    {super::super::ui::guide("applications/deploy-on-push", "Repository guide")}
                 </div>
+                <button type="button" class="btn btn-sm" aria-haspopup="dialog"
+                    hidden={move || !context.can(AppPermission::Write)}
+                    disabled={move || context.action_blocked()}
+                    on:click={move |_| {
+                        context.set_error(None);
+                        form.update(|draft| draft.enabled = true);
+                        opened.set(true);
+                    }}
+                >
+                    {move || if connected() { "Edit repository" } else { "Connect repository" }}
+                </button>
             </header>
             <div class="stack-sm">
                 <Show when={other_edits}>
@@ -129,63 +159,75 @@ pub(super) fn RepositorySettings() -> impl IntoView {
                         "Save or discard edits in other settings before changing the repository connection.",
                     )}
                 </Show>
-                <Show when={undeployable}>
-                    {Tone::Warn.notice(
-                        "Deploying on push also requires the apps:deploy permission.",
-                    )}
-                </Show>
-                <fieldset
-                    class="stack-sm"
-                    disabled={move || context.blocked() || !context.can(AppPermission::Write)}
+                {move || draft.baseline.with(RepositoryDraft::summary)}
+                <Modal title="Repository manifest" wide=true opened={opened} busy={context.busy}
+                    on_close={Callback::new(move |()| draft.discard())}
                 >
-                    <label class="checkbox">
-                        <input
-                            type="checkbox"
-                            prop:checked={move || form.with(|v| v.enabled)}
-                            on:change={move |ev| {
-                                form.update(|v| v.enabled = event_target_checked(&ev));
-                            }}
-                        />
-                        "Load configuration from Git on deploy"
-                    </label>
-                    <div hidden={move || !form.with(|v| v.enabled)} class="form-grid">
-                        {text_input(
-                            "Repository",
-                            form,
-                            |v| v.manifest.repository.url.clone(),
-                            |v, s| v.manifest.repository.url = s,
+                    {move || context.error.get().map(|message| Tone::Bad.notice(message))}
+                    <Show when={undeployable}>
+                        {Tone::Warn.notice(
+                            "Deploying on push also requires the apps:deploy permission.",
                         )}
-                        <Show when={move || {
-                            !connected()
-                        }}>
+                    </Show>
+                    <fieldset
+                        class="stack-sm"
+                        disabled={move || context.blocked() || !context.can(AppPermission::Write)}
+                    >
+                        <label class="checkbox" hidden={move || !connected()}>
+                            <input
+                                type="checkbox"
+                                prop:checked={move || form.with(|v| v.enabled)}
+                                on:change={move |ev| {
+                                    form.update(|v| v.enabled = event_target_checked(&ev));
+                                }}
+                            />
+                            "Load configuration from Git on deploy"
+                        </label>
+                        <div hidden={move || !form.with(|v| v.enabled)} class="form-grid">
                             {text_input(
-                                "Branch",
+                                "Repository",
                                 form,
-                                |v| v.manifest.repository.branch.clone(),
-                                |v, s| v.manifest.repository.branch = s,
+                                |v| v.manifest.repository.url.clone(),
+                                |v, s| v.manifest.repository.url = s,
                             )}
+                            <Show when={move || !connected()}>
+                                {text_input(
+                                    "Branch",
+                                    form,
+                                    |v| v.manifest.repository.branch.clone(),
+                                    |v, s| v.manifest.repository.branch = s,
+                                )}
+                                {text_input(
+                                    "Commit (optional)",
+                                    form,
+                                    |v| v.manifest.repository.commit.clone().unwrap_or_default(),
+                                    |v, s| v.manifest.repository.commit = (!s.is_empty()).then_some(s),
+                                )}
+                            </Show>
                             {text_input(
-                                "Commit (optional)",
+                                "Manifest path",
                                 form,
-                                |v| v.manifest.repository.commit.clone().unwrap_or_default(),
-                                |v, s| v.manifest.repository.commit = (!s.is_empty()).then_some(s),
+                                |v| v.manifest.path.clone(),
+                                |v, s| v.manifest.path = s,
                             )}
+                            {sync_fields(form)}
+                        </div>
+                        <Show when={move || opened.get() && form.with(|draft| draft.enabled && draft.manifest.sync == RepositorySync::Webhook)}>
+                            <GithubWebhookStatus form={form} />
                         </Show>
-                        {text_input(
-                            "Manifest path",
-                            form,
-                            |v| v.manifest.path.clone(),
-                            |v, s| v.manifest.path = s,
-                        )}
-                        {sync_fields(form)}
-                    </div>
-                    <p class="hint" hidden={move || !form.with(|v| v.enabled)}>
-                        "When on, pushes deploy every preview, and every environment that opted in on its page and follows an unpinned branch, once it was deployed."
-                    </p>
-                    {draft.actions(save, move || other_edits() || undeployable())}
-                </fieldset>
-                <Show when={move || saved_sync() == Some(RepositorySync::Webhook)}>
-                    <GithubWebhookStatus />
+                        <div class="form-actions">
+                            <button type="button" class="btn" on:click={move |_| {
+                                draft.discard();
+                                opened.set(false);
+                            }}>"Cancel"</button>
+                            <button type="button" class="btn btn-primary"
+                                disabled={move || !draft.changed() || other_edits() || undeployable()}
+                                on:click={move |_| save()}>"Save changes"</button>
+                        </div>
+                    </fieldset>
+                </Modal>
+                <Show when={move || !opened.get() && saved_sync() == Some(RepositorySync::Webhook)}>
+                    <GithubWebhookStatus form={form} />
                 </Show>
                 <Show when={move || saved_sync().is_some_and(|sync| !sync.is_off())}>
                     <SyncCheck />
@@ -264,22 +306,17 @@ fn sync_fields(form: RwSignal<RepositoryDraft>) -> impl IntoView {
 /// when the caller holds `system:read` or `settings:manage`, with direct links
 /// to choose repositories and manage the connection in Settings.
 #[component]
-fn GithubWebhookStatus() -> impl IntoView {
-    let context = editor();
+fn GithubWebhookStatus(
+    /// The repository being connected, including unsaved edits.
+    form: RwSignal<RepositoryDraft>,
+) -> impl IntoView {
     let system_read = can(Permission::Global(GlobalPermission::SystemRead));
     let settings_manage = can(Permission::Global(GlobalPermission::SettingsManage));
     let readable = move || system_read.get() || settings_manage.get();
     let supported = move || {
-        context.saved.with(|saved| {
-            saved
-                .application
-                .spec()
-                .manifest
-                .as_ref()
-                .is_some_and(|manifest| {
-                    piqueld_client::github::GithubRepository::parse(&manifest.repository.url)
-                        .is_some()
-                })
+        form.with(|draft| {
+            piqueld_client::github::GithubRepository::parse(&draft.manifest.repository.url)
+                .is_some()
         })
     };
     let status = LocalResource::new(move || {
@@ -294,9 +331,9 @@ fn GithubWebhookStatus() -> impl IntoView {
     });
     let settings_link = |label: &'static str| {
         view! {
-            <A attr:class="btn btn-sm" href={SETTINGS}>
-                {label}
-            </A>
+            <a class="btn btn-sm" href={SETTINGS} target="_blank" rel="noreferrer">
+                {label} {Icon::ExternalLink.view()}
+            </a>
         }
     };
     move || {
@@ -586,6 +623,7 @@ pub(super) fn ServiceGroup(
     });
     let form = draft.value;
     let name = StoredValue::new(name);
+    let expanded = RwSignal::new(false);
     let save = move || {
         let mut manifest = context.manifest();
         let name = name.get_value();
@@ -622,14 +660,26 @@ pub(super) fn ServiceGroup(
         });
     };
     view! {
-        <section class="card">
+        <section class="card service-group">
             <header>
                 <div>
                     <h3>{section.title()}</h3>
-                    <p>{section.hint()}</p>
+                    {super::super::ui::help(section.title(), section.hint())}
+                    <p>{move || draft.baseline.with(|saved| section.summary(saved))}</p>
+                </div>
+                <div class="btn-group">
+                    {move || (!expanded.get() && draft.changed()).then(|| Tone::Warn.badge("Unsaved edits"))}
+                    <button type="button" class="btn btn-sm"
+                        aria-expanded={move || expanded.get().to_string()}
+                        aria-label={move || format!("{} {}", if expanded.get() { "Hide" } else { "Show" }, section.title())}
+                        on:click={move |_| expanded.update(|open| *open = !*open)}
+                    >
+                        {move || if expanded.get() { "Hide" } else { "Show" }}
+                        {Icon::ChevronRight.view()}
+                    </button>
                 </div>
             </header>
-            <fieldset disabled={move || context.blocked() || !context.can(AppPermission::Write)}>
+            <fieldset hidden={move || !expanded.get()} disabled={move || context.blocked() || !context.can(AppPermission::Write)}>
                 {section.service_fields(name.get_value(), form)} {draft.actions(save, || false)}
             </fieldset>
         </section>
@@ -637,6 +687,62 @@ pub(super) fn ServiceGroup(
 }
 
 impl Section {
+    /// The saved settings in this group, omitting environment and command values.
+    fn summary(self, form: &ServiceForm) -> String {
+        match self {
+            Self::General => {
+                let source = match form.source_kind {
+                    SourceKind::Image => form.image.as_str(),
+                    SourceKind::Git => &form.repository,
+                    SourceKind::Manifest => "Manifest repository",
+                };
+                format!("{source} · Replicas: {}", form.replicas)
+            }
+            Self::Environment => format!("Variables: {}", form.environment.len()),
+            Self::Process if form.command.is_empty() && form.arguments.is_empty() => {
+                "Image defaults".into()
+            }
+            Self::Process => format!(
+                "Command elements: {} · Arguments: {}",
+                form.command.len(),
+                form.arguments.len()
+            ),
+            Self::Storage => format!("Mounts: {}", form.mounts.len()),
+            Self::Files => format!("Read-only files: {}", form.files.len()),
+            Self::Health => match form.health_kind {
+                HealthKind::Disabled => "Disabled".into(),
+                HealthKind::Http => format!("HTTP on port {} at {}", form.port, form.path),
+                HealthKind::Command => "Command".into(),
+            },
+            Self::Dependencies if form.depends_on.is_empty() => "None".into(),
+            Self::Dependencies => form.depends_on.join(", "),
+            Self::Rollout => form.rollout_order.clone(),
+            Self::Telemetry if form.receives_telemetry => "Receiver enabled".into(),
+            Self::Telemetry => "Off".into(),
+            Self::Security
+                if form.security.settings == ServiceSecurity::default()
+                    && form.security.user.is_empty() =>
+            {
+                "Image defaults".into()
+            }
+            Self::Security => "Custom container settings".into(),
+            Self::Resources => {
+                let limit = |value: &str, unit: &str| {
+                    if value.is_empty() {
+                        "default".to_owned()
+                    } else {
+                        format!("{value} {unit}")
+                    }
+                };
+                format!(
+                    "CPU: {} · Memory: {}",
+                    limit(&form.cpu, "millicores"),
+                    limit(&form.memory, "bytes")
+                )
+            }
+        }
+    }
+
     /// What this section of a service configures.
     const fn hint(self) -> &'static str {
         match self {

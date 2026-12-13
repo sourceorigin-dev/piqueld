@@ -1,16 +1,29 @@
 # Application dashboard
 
-The dashboard manages application configuration through forms. Create an
-empty application in a modal, add services in a modal and declare named volumes, and edit images, Git builds
-(including Docker build arguments and targets), replicas, environment variables, commands, arguments, mounts, read-only files, health checks, startup
-dependencies, rollout order and monitor window, and resource limits. Each settings group has its own **Save changes** button, and lists edited row by row
-(routes, links, jobs and named volumes) save each change at once: a row's dialog, its **Remove**, or moving a job. Saving updates
-the database without changing running containers.
+Create an application with **New application**, then add its services and
+volumes. Open a service to edit its image, Git build, replicas, environment
+variables, command, mounts, files, health check, startup dependencies,
+rollout or resource limits. Each settings group has its own **Save changes**
+button. Lists of routes, links, jobs and volumes save each change as you
+make it. Saving leaves running containers alone.
 
-**Preview** opens a dialog with the planned changes, the variable values it
-renders, the steps deploying it runs, by stage (saying so when network, volume and service changes
-wait for image resolution and builds, which the deployment plans), each service's
-effective rollout order (derived or explicit) and monitor window, and plan warnings. **Deploy** captures the saved configuration
+**Preview** opens a dialog for the selected environment and revision.
+**Configuration changes** marks each field as **Added**, **Changed** or
+**Removed**. For lists and groups of settings it pairs values by position or
+name. A minus marks the previous value and a plus marks its replacement.
+Expand **Hidden or empty service settings** to see fields added with
+empty or protected values. **Variable values** shows what the plan uses.
+The dialog also shows planned actions by stage,
+rollout order and monitor window for each service, and any warnings.
+When network, volume and service changes depend on image resolution or
+builds, the dialog says which actions piqueld can only plan during
+deployment. Select **Deploy to \<environment>** to continue or close the
+dialog without deploying. Image tags and runtime state can still change
+before deployment.
+
+![The deployment preview for hello in production, with the saved revision, changes and deploy button](../images/getting-started/deployment-preview.png)
+
+**Deploy** captures the saved configuration
 in a persisted deployment and applies it. Both buttons require all local edits
 to be saved or discarded. Every deployment supersedes pending work and
 refreshes image resolution, including when configuration has not changed.
@@ -37,9 +50,12 @@ the **Addresses** card, which shows the dashboard's address and sets the
 [GitHub App](applications/github.md). With `settings:manage`, you can
 connect or disconnect these integrations. **Host** shows the host's read-only
 settings.
-Its footer shows daemon connectivity and the signed-in account with a sign-out
+The sidebar footer links to **Documentation** and shows daemon connectivity and the signed-in account with a sign-out
 button. On a narrow screen, such as a phone, the sidebar is a bar at the top
-whose **Menu** button opens the navigation and the footer. The home page and Applications show the five most recent deployments
+whose **Menu** button opens the navigation and the footer.
+
+The overview links directly to each failed or degraded environment, with its
+status message when available. The home page and Applications show the five most recent deployments
 across applications, the latest of each environment; each row opens that
 deployment in its environment's history.
 Daemon status also runs the [installation checks](reference/cli.md#installation-checks)
@@ -49,11 +65,13 @@ no environment binds, such as those of deleted environments, each with a **Delet
 `system:operate`. Select **Updates** on **Daemon status** to check the
 [release channel](operations/updates.md), install a build, roll back or
 restore a database backup. When a new build is available, **Update available**
-in the sidebar opens the same full-screen dialog. The dialog stays open
+in the sidebar opens the same dialog. The dialog stays open
 through the restart and the dashboard reloads on success.
 
 Applications also has a clickable directory with each application's health (its
-least healthy environment) and last deployment time.
+least healthy environment) and last deployment time. Select **Find
+applications** to filter by application name, environment name or health.
+Press Escape to clear the search.
 
 An application's page holds its shared configuration and history across all
 of its environments. Saving changes future deployments of every environment;
@@ -318,7 +336,9 @@ repository-backed manifest reads show their repository path. Startup dependencie
 application's other services as checkboxes. Rollout selects an order (derived
 from mounts, stop first, or start first) and an optional monitor window, blank
 for the 30-second default. Telemetry marks the service as the application's
-telemetry receiver. Service form drafts are retained when switching tabs.
+telemetry receiver. Select **Show** to open a service settings group.
+**Hide** and switching tabs both keep the draft. A collapsed group with a
+draft shows **Unsaved edits** beside its saved summary.
 Selecting None for a health check hides its remaining fields.
 The pencil beside the application name opens its rename form.
 The pencil beside a service's name, on its page, renames the service. Routes,
@@ -429,7 +449,10 @@ with a Dockerfile, or the manifest repository with a Dockerfile. Git settings in
 Dockerfile path, and build context relative to the repository root. Saving
 scaling or other service settings preserves the selected source.
 
-Repository manifest settings select the repository and exact manifest file,
+On the application's **Settings** tab, choose **Connect repository** or
+**Edit repository**. To disconnect, clear **Load configuration from Git on
+deploy** and select **Save changes**. The repository settings select the
+repository and exact manifest file,
 shared by every environment, and, when connecting, the branch and optional commit
 every environment starts following. Deploy fetches that file from the
 environment's branch before preparing service sources.
@@ -485,7 +508,8 @@ repository or path (`manifest_connection_ignored`); that section is ignored.
 [follows pushes](reference/manifest.md#deploying-on-push): off, polling every
 given number of seconds, or the [GitHub App](applications/github.md)'s
 webhooks. While it is on, the card shows the last check of the repository's
-branches and why it failed. With webhooks, it links to the **Settings** page,
+branches and why it failed. When you choose webhooks, the dialog shows the GitHub App status before
+you save. Its link opens the **Settings** page in another tab,
 where the GitHub App is connected. On an environment's Settings tab, the **Source** card says
 whether pushes deploy it (following, off, pinned, not opted in, stopped, or
 waiting for a deployment, with the reason) and the branch head of its last

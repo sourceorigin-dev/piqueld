@@ -103,7 +103,7 @@ test('Preview plans the saved manifest on the connection branch, and the one las
   plan = planned();
   await preview.click();
   expect((await plan).postDataJSON().manifest.spec.services.map((service: { name: string }) => service.name)).toEqual(['worker']);
-  await expect(dialog).toContainText('services.worker');
+  await expect(dialog.getByTitle('services.worker.source')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 
@@ -355,6 +355,7 @@ test('an application deploys on push by polling or webhook, and an environment o
   const mode = page.getByRole('combobox', { name: 'Deploy on push', exact: true });
   const save = page.getByRole('button', { name: 'Save changes', exact: true });
   const saved = () => page.waitForRequest(request => request.method() === 'PUT' && new URL(request.url()).pathname === `/api/v1/applications/${app}/repository`);
+  await page.getByRole('button', { name: 'Edit repository' }).click();
   await mode.selectOption('poll');
   await page.getByLabel('Poll interval (seconds)', { exact: true }).fill('600');
   let request = saved();
@@ -363,8 +364,10 @@ test('an application deploys on push by polling or webhook, and an environment o
   await expect(save).toBeHidden();
   await expect(page.getByText('Last sync check', { exact: true })).toBeVisible();
 
+  await page.getByRole('button', { name: 'Edit repository' }).click();
   await page.getByLabel('Repository', { exact: true }).fill('https://github.com/example/notes.git');
   await mode.selectOption('webhook');
+  await expect(page.getByRole('dialog').getByRole('link', { name: 'Connect in Settings' })).toBeVisible();
   request = saved();
   await save.click();
   expect((await request).postDataJSON().value.sync).toEqual({ mode: 'webhook' });

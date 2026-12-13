@@ -69,8 +69,7 @@ get one notification for it, and a reminder if it is still the newest once
 piqueld's [history](history.md) no longer holds the first.
 
 1. On **Daemon status**, select **Updates**. If the sidebar shows **Update
-   available**, you can select it from any page to open the same full-screen
-   dialog.
+   available**, you can select it from any page to open the same dialog.
 2. Select **Check now**. Compare **Running** with **Newest build** and open
    **Release notes** to see what changed.
 
@@ -155,9 +154,10 @@ Before a new version updates the database, the daemon backs up its data; see
 
 ## Go back to the previous version
 
-With the install script, an update keeps the version it replaced, which the
-**Updates** dialog shows as **Previous build**. Go back to it, and restart
-piqueld on it, with its **Roll back** button, or:
+With the install script, an update keeps the version it replaced. Open
+**Rollback and backups** in the **Updates** dialog to see it under
+**Previous build**. Select **Roll back** to restart piqueld on that build,
+or run the following command.
 
 ```console
 piquelctl update rollback
@@ -193,7 +193,7 @@ directory of the data directory, not deleted. That includes the
 [audit trail](audit.md) since the backup, with the record of the restore
 itself, so `piquelctl audit` no longer shows them.
 
-With the install script or NixOS's managed updates, select **Restore** on a
+With the install script or NixOS's managed updates, expand **Rollback and backups** and select **Restore** on a
 backup's row, or run the command below; both ask you to confirm, and
 `--yes` skips the question in a script:
 

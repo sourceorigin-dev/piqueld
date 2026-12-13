@@ -39,7 +39,9 @@ settings as the sections below describe.
 In the dashboard, open the application's **Services** tab, then the service.
 Its page spreads its settings over four tabs, **Image & process**,
 **Configuration**, **Rollout** and **Security**, with a card for each group of
-settings, then a **Logs** tab with its output. **Security** holds the
+settings, then a **Logs** tab with its output. Each group shows its saved
+values in brief. Select **Show** to open its fields. **Hide** keeps your
+draft and marks the group **Unsaved edits**. **Security** holds the
 container's [hardening](../reference/manifest.md#security) and the
 [telemetry](../operations/telemetry.md) it receives. Once you change a field,
 select **Save changes** below it.

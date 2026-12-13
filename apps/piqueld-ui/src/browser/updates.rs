@@ -387,7 +387,7 @@ pub(super) fn UpdatesDialog() -> impl IntoView {
         <Modal
             title="piqueld updates"
             opened={signals.updates_open}
-            fullscreen=true
+            wide=true
             busy={busy}
             on_close={Callback::new(move |()| {
                 signals.update.set(UpdateView::Idle);
@@ -492,7 +492,9 @@ fn in_progress(shown: Memo<Option<Shown>>) -> AnyView {
                     data-state={state}
                     aria-current={move || position().is_eq().then_some("step")}
                 >
-                    <span class="update-step-bar" aria-hidden="true"></span>
+                    <span class="update-step-bar" aria-hidden="true">
+                        {move || if position().is_lt() { "✓".into() } else { (index + 1).to_string() }}
+                    </span>
                     <span>{label}</span>
                 </li>
             }
@@ -533,7 +535,7 @@ fn run_progress(
     let steps = match action {
         Some(UpdateAction::Rollback) => ["Prepare", "Restart", "Reconnect"],
         Some(UpdateAction::Restore) => ["Restore backup", "Restart", "Reconnect"],
-        Some(UpdateAction::Update) | None => ["Download", "Back up & restart", "Reconnect"],
+        Some(UpdateAction::Update) | None => ["Download", "Back up and restart", "Reconnect"],
     };
     let (index, detail) = match (link, phase, action) {
         (_, Some(UpdateRunPhase::RollingBack), _) => (
@@ -560,6 +562,10 @@ fn run_progress(
         ),
         (Link::Up, None, _) => (0, "Starting the updater…"),
     };
+    let mut steps = steps;
+    if phase == Some(UpdateRunPhase::RollingBack) {
+        steps[2] = "Roll back";
+    }
     (steps, index, detail)
 }
 
@@ -802,8 +808,8 @@ impl Panel {
                 <div class="update-heading">
                     <h3 aria-live="polite">
                         {move || self.pending.get().unwrap_or_else(|| self.updates.with(|status| match status {
-                            Some(status) if status.available => "Update available",
                             Some(status) if status.error.is_some() => "Update check failed",
+                            Some(status) if status.available => "Update available",
                             Some(status) if status.latest.is_some() => "Up to date",
                             _ => "Check for updates",
                         }))}
@@ -858,21 +864,33 @@ impl Controls {
             "Automatic checks are off. piqueld only checks when you ask."
         };
         view! {
-            <ul class="status-list update-builds">
-                <li class="status-row">
-                    <strong>"Running"</strong>
-                    <code>{status.current.number.clone()}</code>
-                    <span class="status-summary">{commit}</span>
-                </li>
+            <div class="build-pair">
+                <div>
+                    <span>"Running"</span>
+                    <strong>{status.current.number.clone()}</strong>
+                    <small>{commit}</small>
+                </div>
                 {self.newest(status)}
-                {self.channel(status)}
-                {checked(status)}
-                {self.previous(status)}
-                {self.backups(status)}
-                {status.run.clone().map(last_run)}
-            </ul>
+            </div>
             {how}
-            <p class="update-detail">{schedule}</p>
+            <div>
+                <ul class="status-list update-builds">
+                    {self.channel(status)}
+                    {checked(status)}
+                    {status.run.clone().map(last_run)}
+                </ul>
+                <p class="update-detail">{schedule}</p>
+            </div>
+            {(status.previous.is_some() || !status.backups.is_empty()).then(|| view! {
+                <details class="recovery">
+                    <summary>"Rollback and backups"</summary>
+                    <ul class="status-list update-builds">
+                        {self.previous(status)}
+                        {self.backups(status)}
+                    </ul>
+                </details>
+            })}
+            {super::ui::guide("operations/updates", "Update guide")}
         }
         .into_any()
     }
@@ -918,18 +936,19 @@ impl Controls {
     fn newest(self, status: &UpdateStatus) -> AnyView {
         let newest = status.latest.as_ref().map(|latest| {
             view! {
-                <code>{latest.version.number.clone()}</code>
-                <a class="status-summary" href={latest.notes_url.clone()} target="_blank" rel="noreferrer">
+                <strong>{latest.version.number.clone()}</strong>
+                <a href={latest.notes_url.clone()} target="_blank" rel="noreferrer">
                     "Release notes"
                 </a>
-            }.into_any()
+            }
+            .into_any()
         });
         let (waiting, install) = (self.waiting(status), self.install);
         let button = (self.act && status.installable()).then(|| {
             view! {
                 <button
                     type="button"
-                    class="btn btn-sm btn-primary"
+                    class="btn btn-primary"
                     disabled={waiting}
                     on:click={move |_| install.run(())}
                 >
@@ -939,11 +958,11 @@ impl Controls {
             }
         });
         view! {
-            <li class="status-row">
-                <strong>"Newest build"</strong>
-                {newest.unwrap_or_else(|| view! { <span>"Not checked"</span> }.into_any())}
+            <div class:available={status.available}>
+                <span>"Newest build"</span>
+                {newest.unwrap_or_else(|| view! { <strong>"Not checked"</strong> }.into_any())}
                 {button}
-            </li>
+            </div>
         }
         .into_any()
     }

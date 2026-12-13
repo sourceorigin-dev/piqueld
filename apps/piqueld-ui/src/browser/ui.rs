@@ -41,6 +41,8 @@ pub(super) enum Icon {
     ChevronRight,
     /// An arrow pointing left, for a link back.
     ArrowLeft,
+    /// Searching a list.
+    Search,
     /// Closing.
     Close,
     /// Editing.
@@ -67,6 +69,8 @@ pub(super) enum Icon {
     Menu,
     /// GitHub's mark.
     GitHub,
+    /// An article in the user guide.
+    Book,
     /// A link opening on another site.
     ExternalLink,
 }
@@ -112,6 +116,7 @@ impl Icon {
             Self::Plus => r#"<path d="M5 12h14"/><path d="M12 5v14"/>"#,
             Self::ChevronRight => r#"<path d="m9 18 6-6-6-6"/>"#,
             Self::ArrowLeft => r#"<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>"#,
+            Self::Search => r#"<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>"#,
             Self::Close => r#"<path d="M18 6 6 18"/><path d="m6 6 12 12"/>"#,
             Self::Pencil => {
                 r#"<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>"#
@@ -147,6 +152,7 @@ impl Icon {
             Self::GitHub => {
                 r#"<path fill="currentColor" stroke="none" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/>"#
             }
+            Self::Book => r#"<path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/>"#,
             Self::ExternalLink => {
                 r#"<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>"#
             }
@@ -629,6 +635,93 @@ pub(super) fn when(milliseconds: i64) -> AnyView {
     view! { <time title={timestamp(milliseconds)}>{relative(milliseconds)}</time> }.into_any()
 }
 
+/// Opens a page of the user guide in a new tab.
+pub(super) fn guide(page: &'static str, label: &'static str) -> AnyView {
+    view! {
+        <a class="guide" href={format!("https://docs.piqueld.dev/user/{page}.html")} target="_blank" rel="noreferrer">
+            {Icon::Book.view()} {label}
+        </a>
+    }.into_any()
+}
+
+/// Explains a nearby control on hover, focus or tap. Escape dismisses the tip.
+pub(super) fn help(label: &str, description: impl IntoView + 'static) -> AnyView {
+    let id = format!("help-{}", next_id());
+    let visible = RwSignal::new(false);
+    view! {
+        <span class="help"
+            on:mouseenter={move |_| visible.set(true)}
+            on:mouseleave={move |_| visible.set(false)}
+        >
+            <button type="button" aria-label={format!("About {label}")} aria-describedby={id.clone()}
+                on:focus={move |_| visible.set(true)}
+                on:click={move |_| visible.set(true)}
+                on:blur={move |_| visible.set(false)}
+                on:keydown={move |event| {
+                    if visible.get_untracked() && event.key() == "Escape" {
+                        event.prevent_default();
+                        visible.set(false);
+                    }
+                }}
+            >"?"</button>
+            <span class="help-body" role="tooltip" id={id} hidden={move || !visible.get()}>
+                {description}
+            </span>
+        </span>
+    }.into_any()
+}
+
+/// Opens a case-insensitive filter and clears it when dismissed.
+#[component]
+pub(super) fn Search(
+    /// Name of the search button and field.
+    label: &'static str,
+    /// What can be searched.
+    hint: &'static str,
+    /// Normalized text used to filter the list.
+    query: RwSignal<String>,
+) -> impl IntoView {
+    let opened = RwSignal::new(false);
+    let button = NodeRef::<leptos::html::Button>::new();
+    let input = NodeRef::<leptos::html::Input>::new();
+    Effect::new(move |_| {
+        if let Some(field) = input.get() {
+            focus(&field);
+        }
+    });
+    let close = move || {
+        query.set(String::new());
+        opened.set(false);
+        request_animation_frame(move || {
+            if let Some(button) = button.try_get_untracked().flatten() {
+                focus(&button);
+            }
+        });
+    };
+    view! {
+        <button type="button" class="btn" node_ref={button}
+            hidden={move || opened.get()} on:click={move |_| opened.set(true)}
+        >
+            {Icon::Search.view()} {label}
+        </button>
+        <Show when={move || opened.get()}>
+            <div class="list-search field">
+                <input type="search" aria-label={label} placeholder={hint} node_ref={input}
+                    on:input={move |ev| query.set(event_target_value(&ev).trim().to_lowercase())}
+                    on:keydown={move |event| {
+                        if event.key() == "Escape" {
+                            event.prevent_default();
+                            close();
+                        }
+                    }}
+                />
+                <button type="button" class="btn btn-icon btn-ghost" aria-label="Close search"
+                    on:click={move |_| close()}>{Icon::Close.view()}</button>
+            </div>
+        </Show>
+    }
+}
+
 /// Page title with an optional description and right-aligned actions.
 #[component]
 pub(super) fn PageHeader(
@@ -686,9 +779,9 @@ pub(super) fn focus(element: &web_sys::Element) {
     }
 }
 
-/// Native dialogs contain focus and restore it on close. Opening focuses the
-/// first field. Full-screen dialogs and those without fields keep the browser's
-/// choice of focus. Busy dialogs stay open on Escape.
+/// Native dialogs contain focus and restore it on close. Opening focuses the first
+/// input, select or text area, skipping checkboxes and radio buttons. If none
+/// matches, the browser chooses the focus. Busy dialogs stay open on Escape.
 #[component]
 pub(super) fn Modal(
     /// The dialog's title.
@@ -705,9 +798,6 @@ pub(super) fn Modal(
     /// Whether to show the dialog wider.
     #[prop(optional)]
     wide: bool,
-    /// Whether the dialog fills the viewport.
-    #[prop(optional)]
-    fullscreen: bool,
     /// Makes it an `alertdialog`, described by the element with this ID: a
     /// question that interrupts what the user was doing.
     #[prop(optional)]
@@ -724,7 +814,7 @@ pub(super) fn Modal(
                 if let Err(error) = dialog.show_modal() {
                     leptos::logging::error!("Could not open dialog: {error:?}");
                 }
-                if !fullscreen && let Ok(Some(field)) = dialog.query_selector(
+                if let Ok(Some(field)) = dialog.query_selector(
                     ".modal-body input:not([type=checkbox]):not([type=radio]), .modal-body select, .modal-body textarea",
                 ) {
                     focus(&field);
@@ -746,7 +836,6 @@ pub(super) fn Modal(
         <dialog
             class="modal"
             class:modal-wide={wide}
-            class:modal-fullscreen={fullscreen}
             closedby={move || busy.get().then_some("none")}
             on:keydown={move |event| {
                 if busy.get_untracked() && event.key() == "Escape" {

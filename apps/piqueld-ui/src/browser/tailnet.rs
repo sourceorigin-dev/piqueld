@@ -2,7 +2,7 @@
 //! while it connects, its address once it runs, and the dialog connecting or
 //! editing it.
 use super::observability::{Outcome, Refresh};
-use super::ui::{Modal, Tone, empty, loaded, text_field, when};
+use super::ui::{Modal, Tone, loaded, text_field, when};
 use super::{UserError, access::can, confirm, dashboard_context};
 use leptos::prelude::*;
 use piqueld_client::{
@@ -59,9 +59,8 @@ pub(super) fn Tailnet() -> impl IntoView {
             <header>
                 <div>
                     <h3>"Tailnet"</h3>
-                    <p>
-                        "Serve the dashboard and API over HTTPS on a dedicated device or a shared tailnet node."
-                    </p>
+                    <p>"Serve the dashboard and API on your tailnet."</p>
+                    {super::ui::guide("networking/tailscale", "Tailnet setup")}
                 </div>
                 <Show when={move || card.changeable.get()}>
                     <span class="btn-group btn-group-end">
@@ -71,7 +70,7 @@ pub(super) fn Tailnet() -> impl IntoView {
                                 view! {
                                     <button
                                         type="button"
-                                        class="btn btn-sm btn-primary"
+                                        class="btn btn-sm"
                                         disabled={move || card.missing.get() == Some(TailscaleProgram::Tailscale)}
                                         on:click={move |_| card.edit(status.get())}
                                     >
@@ -232,7 +231,7 @@ impl Card {
             return warning;
         }
         let state = if !status.enabled {
-            empty("No tailnet address connected.")
+            Tone::Neutral.badge("Not connected")
         } else if status.state == BackendState::Failed {
             self.failed(status)
         } else if let Some(url) = status.login_url.clone() {
