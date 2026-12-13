@@ -112,9 +112,15 @@ hostname = "piqueld-dev-<instance>"
 ```
 
 The daemon then starts its own `tailscaled`, with its state in the instance's
-data directory. On its first start, it logs a login URL to `daemon.log` and
-waits until you approve the node, so `just dev start` doesn't report the
-instance ready until then. To log in without approval, set `auth_key_file`
+data directory. While the first start waits for login, open another terminal
+in the worktree with the same `CARGO_TARGET_DIR` as `just dev` and run
+
+```console
+"${CARGO_TARGET_DIR:-target}/debug/piqueld" --config piqueld.local.toml tailnet-login-url
+```
+
+Open the printed link. `just dev start` reports ready after login.
+To log in without approval, set `auth_key_file`
 to the absolute path of a file holding an auth key. `tailscale` and
 `tailscaled` must be on `PATH`, and the tailnet needs MagicDNS and HTTPS
 certificates.

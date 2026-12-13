@@ -13,10 +13,14 @@ below.
 ## Components
 
 `Ingress` (`ingress/mod.rs`) serializes every gateway change behind one writer
-lock, and runs five loops until shutdown:
+lock. The gateway loop wakes on changes to the ingress settings. It takes
+both listener switches under this lock so network validation and the
+private listener use the same configuration. The traffic socket stays
+bound across switches. The manager runs six loops until shutdown.
 
 | Loop | Period | Does |
 | --- | --- | --- |
+| `run_tailnet_services` | 10 s | Checks OAuth credentials, joins the apps node and reconciles Services. |
 | `run_gateway` | 10 s | Converges the gateway, the apps node and `cloudflared` with the routing table, updates health, relays container logs. |
 | `run_probes` | 15 s | Probes each route the gateway acknowledged, up to four at once. |
 | `run_certificates` | 1 min | Issues and renews [DNS-01 certificates](#dns-01-certificates). |
@@ -274,9 +278,9 @@ config/auth-key         first-login auth key (0600), when configured
 The daemon reads `ingress.private.auth_key_file` at startup and writes it to
 `config/auth-key`, which is removed when no key is configured. A fingerprint
 of the key, in the `io.piqueld.ingress-auth-key` label, replaces the container
-when the key changes. Later starts reuse the node state. Without a key, the
-node's login URL is logged once at warning level, and status reports that it
-needs login.
+when the key changes. Later starts reuse the node state. The Services integration
+exposes the pending apps-node login link only to settings managers. It
+stays out of route diagnostics and readiness.
 
 The node starts after the gateway has converged.
 Its status comes from the LocalAPI's `/localapi/v0/status`: the backend state,

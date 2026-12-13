@@ -3,8 +3,8 @@
 use crate::secrets::{Envelope, SecretOwner};
 use crate::{Author, SecurityEvent, Store, StoreError, now_ms};
 use piqueld_core::access::{GlobalPermission, Permission};
-use piqueld_core::api::TailnetServicesRequest;
-use piqueld_core::names::{TailnetHostname, TailnetTag};
+use piqueld_core::api::{TailnetNodeRequest, TailnetServicesRequest};
+use piqueld_core::names::TailnetTag;
 use zeroize::Zeroizing;
 
 /// A Tailscale Services API change refused before anything is stored.
@@ -13,8 +13,10 @@ pub enum TailnetServicesError {
     /// Connecting Tailscale Services for the first time needs its OAuth client secret.
     #[error("connecting Tailscale Services needs an OAuth client secret")]
     SecretRequired,
-    /// An OAuth client ID or secret was empty, or only whitespace.
-    #[error("Tailscale Services OAuth credentials can't be empty")]
+    /// An OAuth credential was empty or the client ID contained whitespace.
+    #[error(
+        "Tailscale Services OAuth credentials can't be empty and the client ID can't contain whitespace"
+    )]
     CredentialEmpty,
 }
 
@@ -45,21 +47,21 @@ const SERVICES_SECRET_FIELD: &str = "oauth_client_secret";
 const MANAGE: Permission = Permission::Global(GlobalPermission::SettingsManage);
 
 impl Store {
-    /// The name the node joins the tailnet as, or `None` while it is
+    /// The requested tailnet connection, or `None` while it is
     /// disconnected.
     ///
     /// # Errors
     /// Returns storage errors.
-    pub async fn tailnet_node(&self) -> Result<Option<TailnetHostname>, StoreError> {
-        sqlx::query_scalar!("SELECT hostname FROM tailnet_node")
+    pub async fn tailnet_node(&self) -> Result<Option<TailnetNodeRequest>, StoreError> {
+        sqlx::query_scalar!("SELECT connection_json FROM tailnet_node")
             .fetch_optional(&self.pool)
             .await
             .map_err(StoreError::database)?
-            .map(|hostname| TailnetHostname::parse(hostname).map_err(StoreError::corrupt))
+            .map(|json| crate::decode_json(&json))
             .transpose()
     }
 
-    /// Connects the node as `hostname`, or renames it, which the author's
+    /// Connects the node using `connection`, or changes it, which the author's
     /// actor needs `settings:manage` for, checked in the same transaction.
     /// Records a `tailnet_node_changed` security event and the change in
     /// the audit trail.
@@ -69,20 +71,21 @@ impl Store {
     pub async fn put_tailnet_node(
         &self,
         author: impl Into<Author<'_>>,
-        hostname: &TailnetHostname,
+        connection: &TailnetNodeRequest,
     ) -> Result<(), StoreError> {
         let author = author.into();
         let actor = author.actor;
         let mut tx = self.begin_immediate().await?;
         actor.require_on(&mut tx, MANAGE, None).await?;
-        let (name, now) = (hostname.as_str(), now_ms());
-        let previous = sqlx::query_scalar!("SELECT hostname FROM tailnet_node")
+        let name = serde_json::to_string(connection).map_err(StoreError::corrupt)?;
+        let now = now_ms();
+        let previous = sqlx::query_scalar!("SELECT connection_json FROM tailnet_node")
             .fetch_optional(&mut *tx)
             .await
             .map_err(StoreError::database)?;
         sqlx::query!(
-            "INSERT INTO tailnet_node(id,hostname,created_at_ms,updated_at_ms) VALUES(1,?1,?2,?2)
-            ON CONFLICT(id) DO UPDATE SET hostname=excluded.hostname,updated_at_ms=excluded.updated_at_ms",
+            "INSERT INTO tailnet_node(id,connection_json,created_at_ms,updated_at_ms) VALUES(1,?1,?2,?2)
+            ON CONFLICT(id) DO UPDATE SET connection_json=excluded.connection_json,updated_at_ms=excluded.updated_at_ms",
             name,
             now,
         )
@@ -91,12 +94,12 @@ impl Store {
         .map_err(StoreError::database)?;
         let (message, change) = match previous.as_deref() {
             Some(old) if old != name => (
-                format!("The tailnet node was renamed to {hostname}"),
-                format!("tailnet node renamed to {name:?}"),
+                format!("The tailnet node was changed to {connection}"),
+                format!("tailnet node changed to {connection}"),
             ),
             _ => (
-                format!("The tailnet node was connected as {hostname}"),
-                format!("tailnet node connected as {name:?}"),
+                format!("The tailnet node was connected as {connection}"),
+                format!("tailnet node connected as {connection}"),
             ),
         };
         Self::security_event_on(
@@ -229,11 +232,10 @@ impl Store {
         author: impl Into<Author<'_>>,
         request: TailnetServicesRequest,
     ) -> Result<StoredTailnetServicesMeta, StoreError> {
-        let client_id = request.oauth_client_id.trim();
-        if client_id.is_empty() {
-            return Err(TailnetServicesError::CredentialEmpty.into());
-        }
-        let secret = match request.oauth_client_secret {
+        let client_id = request
+            .client_id()
+            .ok_or(TailnetServicesError::CredentialEmpty)?;
+        let secret = match &request.oauth_client_secret {
             Some(secret) => {
                 let trimmed = secret.trim();
                 if trimmed.is_empty() {

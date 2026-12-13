@@ -1,12 +1,12 @@
 //! piqueld's tailnet node, connected and disconnected through the API: the
-//! name stored in the database, handed to the running supervisor.
+//! connection stored in the database, handed to the running supervisor.
 use super::{ApplicationError, ApplicationService, Author};
 use crate::tailnet::{MissingProgram, TailnetControl};
 use piqueld_config::{Credential, TailscaleApiConfig};
 use piqueld_core::api::{
-    SettingSource, TailnetServicesIntegration, TailnetServicesRequest, TailnetStatus,
+    SettingSource, TailnetNodeRequest, TailnetServicesIntegration, TailnetServicesRequest,
+    TailnetStatus,
 };
-use piqueld_core::names::TailnetHostname;
 use piqueld_store::{StoreError, TailnetServicesError};
 
 impl ApplicationService {
@@ -16,7 +16,7 @@ impl ApplicationService {
         self.tailnet.as_ref().map_or_default(TailnetControl::status)
     }
 
-    /// Connects the node as `hostname`, or renames it, and starts it in the
+    /// Connects the node using `connection`, or changes it, and starts it in the
     /// background. Its status then reports the login URL while it waits for
     /// one, and its address once it runs. Connecting again retries a node
     /// that failed. A caller that may be dropped, such as a request handler,
@@ -30,12 +30,16 @@ impl ApplicationService {
     pub async fn connect_tailnet(
         &self,
         author: impl Into<Author<'_>>,
-        hostname: TailnetHostname,
+        connection: TailnetNodeRequest,
     ) -> Result<TailnetStatus, ApplicationError> {
-        if let Some(program) = self.connectable_tailnet()?.missing_program() {
+        let shared = matches!(connection, TailnetNodeRequest::Shared { .. });
+        if let Some(program) = self.connectable_tailnet()?.missing_program(shared) {
             return Err(ApplicationError::TailscaleMissing(MissingProgram(program)));
         }
-        self.store.put_tailnet_node(author, &hostname).await?;
+        if let Some(config) = &self.configuration {
+            connection.check_name(&config.apps_hostname)?;
+        }
+        self.store.put_tailnet_node(author, &connection).await?;
         self.apply_tailnet_node().await;
         Ok(self.tailnet_status())
     }
@@ -68,7 +72,7 @@ impl ApplicationService {
         };
         let _applying = self.tailnet_applying.lock().await;
         match self.store.tailnet_node().await {
-            Ok(hostname) => control.connect(hostname),
+            Ok(connection) => control.connect(connection),
             Err(error) => log_error!(ERROR, error, "could not read the stored tailnet node"),
         }
     }
@@ -98,8 +102,13 @@ impl ApplicationService {
             .ingress
             .as_ref()
             .and_then(|ingress| ingress.tailnet_services_status());
+        let login_url = self
+            .ingress
+            .as_ref()
+            .and_then(|ingress| ingress.apps_login_url());
         if let Some(pinned) = &self.tailnet_services_pinned {
             return Ok(TailnetServicesIntegration {
+                login_url,
                 configured: true,
                 source: SettingSource::Configured,
                 stored: stored.is_some(),
@@ -110,6 +119,7 @@ impl ApplicationService {
         }
         Ok(match stored {
             Some(meta) => TailnetServicesIntegration {
+                login_url,
                 configured: true,
                 source: SettingSource::Changed,
                 stored: true,
@@ -117,7 +127,10 @@ impl ApplicationService {
                 tag: meta.tag,
                 status,
             },
-            None => TailnetServicesIntegration::default(),
+            None => TailnetServicesIntegration {
+                login_url,
+                ..Default::default()
+            },
         })
     }
 
@@ -141,10 +154,9 @@ impl ApplicationService {
                 "Tailscale Services settings",
             ));
         }
-        let client_id = request.oauth_client_id.trim();
-        if client_id.is_empty() {
-            return Err(StoreError::from(TailnetServicesError::CredentialEmpty).into());
-        }
+        let client_id = request
+            .client_id()
+            .ok_or_else(|| StoreError::from(TailnetServicesError::CredentialEmpty))?;
         let secret = if let Some(secret) = &request.oauth_client_secret {
             let trimmed = secret.trim();
             if trimmed.is_empty() {

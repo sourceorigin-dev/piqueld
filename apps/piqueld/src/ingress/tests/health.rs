@@ -138,6 +138,24 @@ async fn old_docker_engine_is_named_in_ingress_health() {
     );
 }
 
+/// Changing either switch updates the same running gateway, even when
+/// Docker is unavailable to carry out the change.
+#[tokio::test]
+async fn the_gateway_picks_up_both_listener_switches() {
+    let engine = Engine::failing().await;
+    let ingress = engine.ingress(false);
+    for (enabled, private) in [(true, true), (true, false), (false, false)] {
+        engine.store.assume_settings(|settings| {
+            settings.ingress.enabled = enabled;
+            settings.ingress.private_enabled = private;
+        });
+        ingress.refresh().await.expect_err("the engine fails");
+        let status = ingress.status().await;
+        assert_eq!((status.enabled, status.private.enabled), (enabled, private));
+        assert!(!status.healthy);
+    }
+}
+
 /// Whether ingress or only private ingress is disabled, the apps node is
 /// unconfirmed until Docker confirms it is gone, even when the gateway
 /// failed first.
@@ -228,4 +246,36 @@ async fn log_relays_take_turns_starting_with_each_container() {
             gateway
         ]
     );
+}
+
+#[tokio::test]
+async fn a_request_to_stop_is_not_a_confirmed_shutdown() {
+    let engine = Engine::failing().await;
+    let ingress = engine.ingress(true).with_private(&private_config());
+    let app = application("notes", "notes.example.com", "ok");
+    let (id, _) = save(&engine.store, Actor::Daemon, &app, false).await;
+    let routes = routes(Visibility::Private, "notes.example.com");
+    engine
+        .store
+        .stage_routes(&id, &routes, true, None)
+        .await
+        .expect("stage");
+    {
+        let mut health = ingress.health.write().await;
+        health.healthy = true;
+        health.private.enabled = true;
+        health.private.healthy = true;
+    }
+    for enabled in [true, false] {
+        engine.store.assume_settings(|settings| {
+            settings.ingress.enabled = enabled;
+            settings.ingress.private_enabled = false;
+        });
+        ingress.refresh_listeners();
+        ingress.probe_routes().await;
+        let status = ingress.status().await;
+        assert_ne!(status.routes[0].state, "disabled");
+        ingress.synchronize().await.expect_err("the engine fails");
+        assert_ne!(ingress.status().await.routes[0].state, "disabled");
+    }
 }

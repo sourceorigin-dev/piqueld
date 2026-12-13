@@ -391,7 +391,7 @@ impl Ingress {
         {
             return Err(IngressError::IngressNetworkKind);
         }
-        if self.node.is_some() {
+        if self.node().is_some() {
             if Self::subnets(&network).next().is_none() {
                 return Err(IngressError::IngressNetworkNoSubnet);
             }
@@ -1035,7 +1035,7 @@ impl Ingress {
         networks: &BTreeSet<String>,
     ) -> Result<Vec<String>> {
         let mut exposing = Vec::new();
-        if self.node.is_none() {
+        if self.node().is_none() {
             return Ok(exposing);
         }
         for name in self
@@ -1078,7 +1078,8 @@ impl Ingress {
     /// Converges attachments and routes; a matching gateway records no action.
     /// Attaches new networks before loading routes, and detaches stale networks
     /// only after the new configuration no longer references them, except
-    /// those exposing the private listener, which go first.
+    /// those exposing the private listener, which go first. When removing
+    /// that listener, loads the new configuration before any new attachment.
     pub(super) async fn configure_gateway(
         &self,
         table: &RoutingTable,
@@ -1089,7 +1090,10 @@ impl Ingress {
             .await?
             .ok_or(IngressError::GatewayDisappeared)?;
         let desired = self.configuration(table).await?;
-        let reload = self.caddy.get("/config/").await? != desired;
+        let current = self.caddy.get("/config/").await?;
+        let reload = current != desired;
+        let removing_private =
+            self.node().is_none() && !current["apps"]["http"]["servers"]["private"].is_null();
         let exposing = self.exposing_networks(&container, networks).await?;
         let retained: BTreeSet<_> = table
             .iter()
@@ -1117,7 +1121,10 @@ impl Ingress {
             for network in &exposing {
                 self.detach(&journal, network).await?;
             }
-            self.attach_networks(&journal, &self.name, networks).await?;
+            let attach = || self.attach_networks(&journal, &self.name, networks);
+            if !removing_private {
+                attach().await?;
+            }
             if reload {
                 self.caddy
                     .send(&journal, hyper::Method::POST, "/load", Some(&desired))
@@ -1126,6 +1133,9 @@ impl Ingress {
                     applications = table.len(),
                     "applied ingress routing configuration"
                 );
+            }
+            if removing_private {
+                attach().await?;
             }
             for network in stale.iter().filter(|name| !exposing.contains(name)) {
                 self.detach(&journal, network).await?;
@@ -1156,7 +1166,7 @@ impl Ingress {
     /// [`LOG_LINES`] lines per container and pass are read; a warning says
     /// when that cut a burst short.
     pub(super) async fn relay_logs(&self) -> Result<()> {
-        if !self.enabled {
+        if !self.enabled() {
             return Ok(());
         }
         let order = self.relay_order();
@@ -1191,7 +1201,9 @@ impl Ingress {
                     tracing::info!(gateway=%name,caddy=%line,"Caddy diagnostic");
                 } else if name == self.tunnel_name() {
                     tracing::info!(tunnel=%name,cloudflared=%line,"cloudflared diagnostic");
-                } else {
+                } else if let crate::tailnet::Diagnostic::Message(line) =
+                    crate::tailnet::Diagnostic::from(line.as_str())
+                {
                     tracing::debug!(node=%name,tailscale=%line,"apps tailnet node diagnostic");
                 }
             }

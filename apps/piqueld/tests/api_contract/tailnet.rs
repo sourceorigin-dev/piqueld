@@ -11,7 +11,7 @@ use std::{fs, os::unix::fs::PermissionsExt as _, path::Path};
 
 /// A request connecting the node as `name`.
 fn node(name: &str) -> TailnetNodeRequest {
-    TailnetNodeRequest {
+    TailnetNodeRequest::Dedicated {
         hostname: TailnetHostname::parse(name).expect("the name parses"),
     }
 }
@@ -37,8 +37,21 @@ async fn the_node_is_connected_renamed_and_disconnected() {
         contract_state(&temp, Arc::clone(&store), &DaemonConfig::default()).await;
     let (control, _supervisor) =
         TailnetControl::connectable(programs(temp.path(), &TailscaleProgram::ALL));
-    let server = Server::tcp(state.with_tailnet(control).router(FakeAuth)).await;
+    let server = Server::tcp(
+        state
+            .with_configuration(&DaemonConfig::default())
+            .with_tailnet(control)
+            .router(FakeAuth),
+    )
+    .await;
     let client = server.client();
+    let conflict = api_error(
+        client
+            .connect_tailnet(&node("piqueld-apps"))
+            .await
+            .expect_err("the apps name is reserved even before enabling private ingress"),
+    );
+    assert_eq!(conflict.status, 400);
 
     let stopped = client.tailnet().await.expect("the status reads");
     assert_eq!(
@@ -62,16 +75,37 @@ async fn the_node_is_connected_renamed_and_disconnected() {
                 true,
                 BackendState::Starting,
                 SettingSource::Changed,
-                Some(node(name).hostname)
+                Some(TailnetHostname::parse(name).expect("valid name"))
             )
         );
         assert_eq!(
             store.tailnet_node().await.expect("the store reads it"),
-            Some(node(name).hostname)
+            Some(node(name))
         );
     }
     fs::remove_file(temp.path().join(TailscaleProgram::Tailscaled.as_str()))
         .expect("the stand-in is removed");
+    let shared_port = 7846_u16.try_into().expect("nonzero port");
+    let shared = TailnetNodeRequest::Shared { shared_port };
+    let status = client
+        .connect_tailnet(&shared)
+        .await
+        .expect("shared connection accepted");
+    assert_eq!(
+        (status.hostname, status.shared_port, status.missing_program),
+        (None, Some(shared_port), None)
+    );
+    let refused = api_error(
+        client
+            .connect_tailnet(&node("home"))
+            .await
+            .expect_err("switching to a dedicated node requires tailscaled"),
+    );
+    assert_eq!(refused.code.as_str(), "tailscale_missing");
+    assert_eq!(
+        store.tailnet_node().await.expect("stored connection"),
+        Some(shared)
+    );
     let disconnected = client
         .disconnect_tailnet()
         .await

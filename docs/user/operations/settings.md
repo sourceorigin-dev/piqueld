@@ -129,6 +129,42 @@ settings` says what it needs, and changing it fails with
 `setting_unavailable`. A value changed while the build machine was there can
 still be reset.
 
+## Serve deployed routes
+
+Before enabling the gateway, check which routes are public. Enabling it
+serves deployed public routes, including ones deployed while it was off.
+Those routes can take several reconciliation scans to come online while
+piqueld attaches the applications to the gateway network.
+Disabling it stops both listeners and removes managed records and managed
+Tailscale Services. The deployed routes stay saved.
+
+1. Open **Settings** → **General** → **Ingress** and turn on **Enable ingress**.
+2. For tailnet routes, turn on **Enable private ingress** too. The private
+   switch has no effect while the gateway is off. Turning off only private
+   ingress keeps public routes running.
+3. Check **Overview** → **System status** for the gateway and private listener.
+   For a pending device login, see [Tailscale](../networking/tailscale.md).
+
+![The Ingress section with the gateway, private ingress and traffic switches](../../images/networking/ingress.png)
+
+On your machine, use the same switches with `piquelctl`.
+
+```console
+piquelctl settings set ingress.enabled true
+piquelctl settings set ingress.private_enabled true
+piquelctl settings get ingress.private_enabled
+```
+
+Set a switch to `false` to stop it. Resetting it restores the default, off.
+The [HTTP API](../reference/api.md) takes `{"value":true}` at
+`PUT /api/v1/system/settings/ingress.enabled` and
+`PUT /api/v1/system/settings/ingress.private_enabled`.
+
+The file can pin these switches under `[settings.ingress]` or with
+`[ingress] enabled` and `[ingress.private] enabled`. Use one spelling per
+switch. A private dashboard hostname requires both pinned on, so you
+can't turn off access to it from the dashboard.
+
 ## Reset a setting
 
 A changed setting goes back to its default with the reset button beside its

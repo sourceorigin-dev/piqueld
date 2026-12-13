@@ -82,6 +82,18 @@ How many of each environment's latest successful deployments keep their images i
 
 The managed gateway that serves applications' routes.
 
+### `ingress.enabled`
+
+Type: boolean. Default: `false`.
+
+Run the gateway for deployed routes. Public routes become reachable on ports 80 and 443 or through the configured tunnel. Turning this off stops both public and private routes.
+
+### `ingress.private_enabled`
+
+Type: boolean. Default: `false`.
+
+Run the apps node to serve private routes on your tailnet while ingress is enabled. Turning this off stops private routes and removes Tailscale Services managed by this installation.
+
 ### `ingress.traffic`
 
 Type: boolean. Default: `true`.

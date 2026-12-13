@@ -133,9 +133,10 @@ async fn ingress_networks_overlapping_the_tailnet_lose_their_routes_with_a_priva
 /// Networks that could pass their containers for tailnet clients, on a
 /// tailnet subnet or on none, are detached before Caddy loads a
 /// configuration, even while an environment's routes are retained; other
-/// stale networks only after.
+/// stale networks only after. When disabling private ingress, new networks
+/// attach only after Caddy removes the private listener.
 #[tokio::test]
-async fn networks_exposing_the_private_listener_are_detached_before_caddy_reloads() {
+async fn networks_exposing_the_private_listener_stay_detached_until_it_stops() {
     let id = EnvironmentId::parse("env-retained").expect("the environment id parses");
     let overlap = piqueld_core::DockerNetworkName::for_ingress(&id).to_string();
     let requests = Arc::new(parking_lot::Mutex::new(Vec::<String>::new()));
@@ -174,7 +175,7 @@ async fn networks_exposing_the_private_listener_are_detached_before_caddy_reload
             request.method(),
             request.uri().path()
         ));
-        async { axum::Json(json!({})) }
+        async { axum::Json(json!({"apps":{"http":{"servers":{"private":{}}}}})) }
     });
     let server = tokio::spawn(async move { axum::serve(admin, admin_api).await });
     let ingress = engine.ingress(true).with_private(&private_config());
@@ -184,7 +185,7 @@ async fn networks_exposing_the_private_listener_are_detached_before_caddy_reload
         .configure_gateway(&table, &BTreeSet::new())
         .await
         .expect("configure gateway succeeds");
-    server.abort();
+
     let log = requests.lock().clone();
     let position = |entry: &str| {
         log.iter()
@@ -195,4 +196,25 @@ async fn networks_exposing_the_private_listener_are_detached_before_caddy_reload
     assert!(position(&format!("/networks/{overlap}/disconnect")) < load);
     assert!(position("/networks/unknown/disconnect") < load);
     assert!(load < position("/networks/stale/disconnect"));
+
+    engine
+        .store
+        .assume_settings(|settings| settings.ingress.private_enabled = false);
+    ingress.refresh_listeners();
+    requests.lock().clear();
+    ingress
+        .configure_gateway(&table, &["new".into()].into())
+        .await
+        .expect("disable private ingress");
+    server.abort();
+    let log = requests.lock();
+    let load = log
+        .iter()
+        .position(|r| r == "caddy POST /load")
+        .expect("reload");
+    let attach = log
+        .iter()
+        .position(|r| r.ends_with("/networks/new/connect"))
+        .expect("attach");
+    assert!(load < attach, "{log:#?}");
 }

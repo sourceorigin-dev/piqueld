@@ -64,8 +64,8 @@ configures, which are also their API clients, and the private state and
 runtime directories. `unix_http` sends HTTP through a socket file: the
 daemon's ingress uses it for Caddy's admin API, and `tailscale` for
 `tailscaled`'s `LocalAPI`. `tailscale` is the one client that reads a
-`tailscaled`'s status, peers, certificate and Serve configuration, for the
-Tailscale listen mode, the daemon's tailnet node and the apps node. The
+`tailscaled`'s status, peers, certificate and Serve configuration for the
+daemon's tailnet node and the apps node. The
 daemon still runs the `tailscale` CLI to log its node in and change its Serve
 configuration. Its `testing` feature adds the in-memory and
 `challtestsrv` DNS providers the daemon's ingress tests use, and

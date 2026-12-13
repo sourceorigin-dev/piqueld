@@ -143,12 +143,13 @@ impl Ingress {
     }
 
     /// How public routes arrive: directly, or through the tunnel with its
-    /// connection state.
-    pub(super) async fn public_status(&self) -> PublicIngressStatus {
+    /// connection state. When disabled, reports a stop only once the
+    /// gateway pass confirms container removal.
+    pub(super) async fn public_status(&self, stopped: bool) -> PublicIngressStatus {
         let Some(credentials) = &self.tunnel else {
             return PublicIngressStatus::Direct;
         };
-        let (connected, message) = if self.enabled {
+        let (connected, message) = if self.enabled() {
             match self.tunnel_health().await {
                 Ok(Some(HealthStatusEnum::HEALTHY)) => (
                     true,
@@ -177,10 +178,15 @@ impl Ingress {
                     )
                 }
             }
+        } else if stopped {
+            (
+                false,
+                "Ingress is disabled in Settings; cloudflared is stopped",
+            )
         } else {
             (
                 false,
-                "Ingress is disabled in daemon TOML; cloudflared is stopped",
+                "Stopping cloudflared is not confirmed. See ingress health",
             )
         };
         PublicIngressStatus::Tunnel {

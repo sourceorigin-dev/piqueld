@@ -58,11 +58,7 @@ impl Scenario {
         gateway.private_port = Some(port("PIQUELD_INGRESS_PRIVATE_PORT"));
         let gateway = Arc::new(gateway);
         let counting = CancellationToken::new();
-        let traffic = gateway
-            .bind_traffic()
-            .await
-            .expect("bind traffic succeeds")
-            .expect("the listener is enabled");
+        let traffic = gateway.bind_traffic().await.expect("bind traffic succeeds");
         let counter = tokio::spawn(traffic.run(counting.clone()));
         let sources = Arc::new(
             Sources::open(directory.path(), Arc::clone(&store))

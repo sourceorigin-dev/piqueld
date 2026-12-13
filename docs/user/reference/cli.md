@@ -66,17 +66,17 @@ only. To work on the CLI on macOS, see
 [getting started](../../dev/getting-started.md). nix-darwin users can import
 `darwinModules.piquelctl` to install it with profiles; see the [NixOS module](nixos.md).
 
-The daemon runs on Linux. With its listen mode set to `tailscale` or `both`,
-connect from a tailnet peer using its IP address or MagicDNS name:
+The daemon runs on Linux. To reach it from another tailnet device,
+[connect a tailnet node](../networking/tailscale.md) and use the HTTPS
+address shown on the **Tailnet** card.
 
 ```console
-piquelctl --allow-insecure-http --url http://linux-host:7845 login
-piquelctl --allow-insecure-http --url http://linux-host:7845 status
+piquelctl --url https://piqueld.tail1234.ts.net login
+piquelctl --url https://piqueld.tail1234.ts.net status
 ```
 
-For persistent configuration, set a named profile's `url` to
-`http://linux-host:7845` and select it with `--profile` and `--allow-insecure-http`. See
-[daemon configuration](configuration.md#tcp-listen-modes-and-tailscale).
+To keep using that address, set a named profile's `url` and select it
+with `--profile`.
 
 Both platforms discover system and user profiles at runtime, including binaries
 built with Cargo. See [connection profiles](#connection-profiles).
@@ -486,11 +486,11 @@ Remote IP addresses and DNS names are accepted. HTTPS is supported; embedded URL
 credentials, non-root paths, queries, and fragments are rejected, as a usage
 error (exit code 2) for `--url`, without repeating the value. DNS resolution
 and connection setup share the request timeout; redirects are not followed.
-Remote HTTP authentication, including `login`, requires `--allow-insecure-http`
-when using separate transport encryption such as Tailscale. The client does not
-verify tailnet membership or add encryption with this flag. Prefer HTTPS, such as
-a daemon's [tailnet node](configuration.md#tailnet-node) at
-`https://piqueld.<tailnet>.ts.net`. Loopback HTTP, including `localhost` and
+Use HTTPS for remote access, including the daemon's
+[tailnet node](configuration.md#tailnet-node). If you run a separate proxy
+that serves HTTP over an encrypted connection, remote authentication
+(including `login`) requires `--allow-insecure-http`. The client doesn't
+check for encryption or add it. Loopback HTTP, including `localhost` and
 its subdomains, and Unix sockets need no opt-in.
 When the daemon runs a tailnet node, `status` also reports its login state,
 certificate expiry, and whether `auth.public_url` matches the node. It also lists
@@ -562,7 +562,8 @@ written to stderr, so stdout remains valid JSON.
 | `dns provider list` | `DnsProviders` |
 | `dns provider set` | `DnsProviderAccount` |
 | `dns provider delete` | `{ "deleted": string }` |
-| `tailnet status` / `tailnet connect` / `tailnet disconnect` | `TailnetStatus` |
+| `tailnet status` / `tailnet connect` / `tailnet share` / `tailnet disconnect` | `TailnetStatus` |
+| `tailnet services status` / `tailnet services set` / `tailnet services remove` | `TailnetServicesIntegration` |
 | `builder check` | `BuilderCheck` |
 | `login` | `User` |
 | `whoami` | `Session` |

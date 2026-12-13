@@ -12803,13 +12803,13 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
-    /*Connects piqueld's tailnet node as `hostname`, or renames it
+    /*Connects piqueld's tailnet node by `hostname` or shares an existing node on `shared_port`
 
     The node starts in the background: poll `GET /api/v1/system/tailnet`
     for the URL that logs it in, then for its address. Connecting again
     retries a node that failed. Fails with 409 `integration_pinned` while
     the configuration file sets `[tailscale]`, or 409 `tailscale_missing`
-    if piqueld can't run `tailscaled` or `tailscale` from its `PATH`.
+    if piqueld can't run `tailscale` or, for a dedicated node, `tailscaled` from its `PATH`.
 
     Sends a `PUT` request to `/api/v1/system/tailnet`
 

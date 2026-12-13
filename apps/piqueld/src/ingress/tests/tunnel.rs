@@ -199,7 +199,7 @@ async fn tunnel_status(state: Value) -> PublicIngressStatus {
     })
     .await;
     let ingress = engine.ingress(true).with_tunnel(&tunnel("c2VjcmV0"));
-    ingress.public_status().await
+    ingress.public_status(false).await
 }
 
 #[tokio::test]
@@ -351,6 +351,10 @@ async fn disabled_ingress_removes_the_tunnel_credentials_even_if_docker_fails() 
         .await
         .expect_err("synchronizing fails");
     assert!(!credentials.exists());
+    let PublicIngressStatus::Tunnel { message, .. } = disabled.status().await.public else {
+        panic!("expected a tunnel");
+    };
+    assert!(message.contains("not confirmed"), "{message}");
 }
 
 #[tokio::test]
