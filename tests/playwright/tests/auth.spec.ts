@@ -27,6 +27,124 @@ test('setup gates anonymous access, closes permanently, and supports username-le
   expect(await auth<Session>(page, 'me')).toEqual({ user: expect.objectContaining({ id: user.id }), grants: [{ permission: 'admin' }], scoped: false });
 });
 
+test('onboarding starts a scoped setup session, survives reload, walks every step, and closes once the first account exists', async ({ page, daemon, passkeys }) => {
+  void passkeys;
+  await page.goto(daemon.setup);
+  await expect(page.getByRole('heading', { name: 'Tailscale', exact: true })).toBeVisible();
+
+  const setupCookie = (await page.context().cookies()).find(cookie => cookie.name.startsWith('piqueld_setup_'));
+  expect(setupCookie?.httpOnly).toBe(true);
+  expect((await page.request.get(`${daemon.origin}/api/v1/applications`)).status()).toBe(401);
+
+  // Reloading keeps the setup session without the #invite= fragment.
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Tailscale', exact: true })).toBeVisible();
+
+  // Step 1 -> Step 2 (DNS) -> Step 3 (Address) -> Step 4 (Account).
+  await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'DNS providers', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard address', exact: true })).toBeVisible();
+  await expect(page.getByRole('radio', { name: /Keep current address/ })).toBeChecked();
+  await expect(page.getByRole('radio', { name: /Use Tailscale address/ })).toBeDisabled();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Create your account', exact: true })).toBeVisible();
+
+  await page.getByLabel('Username', { exact: true }).fill('alice');
+  await page.getByRole('button', { name: 'Create account with a passkey', exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard\/$/);
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
+  expect((await page.request.get(`${daemon.origin}/api/v1/setup`)).status()).toBe(401);
+});
+
+test('onboarding switches to the tailnet address, probes cross-origin health, and lands on account creation', async ({ page, daemon, passkeys }) => {
+  void passkeys;
+  const targetOrigin = 'https://piqueld.tail1234.ts.net';
+  let targetHealthHits = 0;
+  let redirectedTo: string | null = null;
+  const withRunningTailnet = async (route: Parameters<Parameters<typeof page.route>[1]>[0]) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.data.tailnet = {
+      ...json.data.tailnet,
+      enabled: true,
+      source: 'changed',
+      healthy: true,
+      state: 'Running',
+      hostname: 'piqueld',
+      dns_name: 'piqueld.tail1234.ts.net',
+      url: targetOrigin,
+      message: 'Connected.',
+    };
+    await route.fulfill({ response, json });
+  };
+  await page.route('**/api/v1/setup', withRunningTailnet);
+  await page.route('**/api/v1/setup/session', withRunningTailnet);
+  await page.route('**/api/v1/setup/address', async route => {
+    expect(route.request().postDataJSON()).toEqual({
+      address: { kind: 'tailnet' },
+      mcp_hostname: 'mcp.example.com',
+    });
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      json: {
+        data: {
+          url: targetOrigin,
+          restart: true,
+          onboarding_url: `${targetOrigin}/dashboard/auth#invite=rotated`,
+        },
+      },
+    });
+  });
+  await page.route(`${daemon.origin}/health`, async route => {
+    await route.abort('connectionrefused');
+  });
+  await page.route(`${targetOrigin}/health`, async route => {
+    targetHealthHits += 1;
+    // First probe happens in Loop 1 (confirming old target listener is down),
+    // second probe simulates a 503 during restart (must NOT redirect yet),
+    // third probe succeeds with CORS headers and triggers the redirect.
+    if (targetHealthHits <= 2) {
+      await route.fulfill({
+        status: 503,
+        headers: { 'access-control-allow-origin': '*' },
+        contentType: 'text/plain',
+        body: 'starting',
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*' },
+      contentType: 'application/json',
+      body: '{"status":"ok"}',
+    });
+  });
+  await page.route(`${targetOrigin}/dashboard/auth**`, async route => {
+    redirectedTo = route.request().url();
+    await route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><p>restarted</p>' });
+  });
+
+  await page.goto(daemon.setup);
+  await page.getByRole('button', { name: '3 Address' }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard address', exact: true })).toBeVisible();
+  await expect(page.getByRole('radio', { name: /Use Tailscale address/ })).toBeChecked();
+  await page.getByLabel('MCP hostname (optional)').fill('MCP.example.com');
+  await page.getByRole('button', { name: 'Save and restart', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Restarting…', exact: true })).toBeVisible();
+  await expect.poll(() => redirectedTo).toBe(`${targetOrigin}/dashboard/auth?step=account`);
+  expect(targetHealthHits).toBeGreaterThanOrEqual(3);
+
+  // Opening the restarted link with ?step=account lands straight on Account
+  // and strips both the query string and the #invite= fragment.
+  await page.unroute('**/api/v1/setup', withRunningTailnet);
+  await page.unroute('**/api/v1/setup/session', withRunningTailnet);
+  await page.goto(daemon.setup.replace('#invite=', '?step=account#invite='));
+  await expect(page.getByRole('heading', { name: 'Create your account', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard\/auth$/);
+});
+
 test('rejects assertion replay, substituted user handles, and downgraded user verification', async ({ page, account, passkeys }) => {
   void account;
   const signed = await proof(page, await auth<Ceremony>(page, 'login/start', {}));

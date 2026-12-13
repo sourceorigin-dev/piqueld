@@ -58,10 +58,10 @@ starts it:
   answers. It also installs `piqueld-update.path` and
   `piqueld-update.service`, which apply the updates you ask for from the
   dashboard or `piquelctl`, as root.
-- It runs `piquelctl setup`, which prints the link that
-  [creates your account](first-account.md). For a `localhost` link, it also
-  prints the `ssh` command that forwards the dashboard's port to open it from
-  another computer. On a host that is set up already, it says so instead.
+- It runs `piquelctl setup`, which prints the link that opens
+  [onboarding](first-account.md). For a `localhost` link, it also prints the
+  `ssh` command that forwards the dashboard's port to open it from another
+  computer. On a host that is set up already, it says so instead.
 
 The steps that need root run with `sudo`, which asks for your password, and
 the script prints each of their commands before it runs it.
@@ -96,12 +96,13 @@ To install without questions, such as from a provisioning script, pass
 curl -fsSL https://piqueld.dev/install.sh | sh -s -- --yes
 ```
 
-Then keep the dashboard on localhost, or
-[choose another address](#choose-how-to-reach-the-dashboard), and open the
-link the script printed to [create your account](first-account.md). Run
-`piquelctl setup` to print it again, with `sudo` unless you're in the
-`piqueld` group. Once you choose another address and restart piqueld, run it
-again: the link changes to the new address.
+Then open the link the script printed to
+[set up piqueld and create your account](first-account.md): onboarding lets you
+connect Tailscale, add DNS providers, and switch the dashboard to its tailnet
+address before creating your passkey. Run `piquelctl setup` to print the link
+again, with `sudo` unless you're in the `piqueld` group. If you instead
+[pin an address in the configuration file](#choose-how-to-reach-the-dashboard)
+and restart piqueld, run `piquelctl setup` again for the updated link.
 
 ### Update piqueld
 
@@ -164,11 +165,14 @@ The [NixOS module reference](../reference/nixos.md) describes every option.
 ## Choose how to reach the dashboard
 
 `piquelctl` reaches piqueld through a Unix socket on the host. The dashboard
-needs an address a browser can open. Pick one of the addresses below before
-you create your account: the passkey you sign in with only works at the
-address it was created on.
+needs an address a browser can open. Pick one before you create your account:
+the passkey you sign in with only works at the address it was created on.
 
-Each option is a few settings:
+During [onboarding](first-account.md), you can connect Tailscale and switch the
+dashboard to its tailnet address without editing files — piqueld saves the
+address and restarts there. To **pin** the address or Tailscale node in the
+configuration file instead (for example on NixOS, or behind your own reverse
+proxy), use the settings below:
 
 - With the install script, or [by hand](#install-by-hand), they go in
   `/etc/piqueld/config.toml`. Restart the daemon to apply them:

@@ -165,11 +165,18 @@ export async function me(page: Page): Promise<User> {
   if (!('user' in session)) throw new Error('signed in as the host operator, not an account');
   return session.user;
 }
-/** Opens invitation `link` and fills in its account form, the display and
+/** Opens invitation or setup `link` (advancing to the Account step when
+ * first-run onboarding opens) and fills in its account form, the display and
  * passkey names only when given. */
 export async function fillRegistration(page: Page, link: string, username: string, names: { display?: string; passkey?: string } = {}) {
   await page.goto(link);
-  await page.getByLabel('Username', { exact: true }).fill(username);
+  const accountStep = page.getByRole('list', { name: 'Setup steps' }).getByRole('button', { name: /Account/ });
+  const usernameField = page.getByLabel('Username', { exact: true });
+  await expect(accountStep.or(usernameField)).toBeVisible();
+  if (await accountStep.isVisible() && !(await usernameField.isVisible())) {
+    await accountStep.click();
+  }
+  await usernameField.fill(username);
   if (names.display) await page.getByLabel('Display name (optional)', { exact: true }).fill(names.display);
   if (names.passkey) await page.getByLabel('Passkey name', { exact: true }).fill(names.passkey);
 }
@@ -482,9 +489,10 @@ export const test = base.extend<Options & { daemon: Daemon; passkeys: Passkeys; 
     // a missing asset, or an error the dashboard logs.
     page.on('console', message => {
       if (message.type() !== 'error') return;
-      const api = new URL(message.location().url, page.url()).pathname.startsWith('/api/');
+      const pathname = new URL(message.location().url, page.url()).pathname;
+      const probed = pathname.startsWith('/api/') || pathname === '/health';
       if (screenshots && screenshotStyleError.test(message.text())) return;
-      if (!(api && expectedResourceError.test(message.text()))) {
+      if (!(probed && expectedResourceError.test(message.text()))) {
         errors.push(`console error: ${message.text()} (${message.location().url})`);
       }
     });

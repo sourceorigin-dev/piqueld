@@ -5,6 +5,8 @@ use piqueld_client::{
     ApplicationId,
     access::{AgentGrants, Grants, Permission, Scope},
     auth::{CredentialView, DeviceRequest, Manage, Session},
+    setup::SetupStatus,
+    system::{BackendState, SettingSource},
     tailnet::TailnetBinding,
 };
 use std::{collections::BTreeSet, num::NonZeroU32};
@@ -465,6 +467,178 @@ impl McpSetup<'_> {
             },
         });
         serde_json::to_string_pretty(&value).unwrap_or_default()
+    }
+}
+
+/// One step of first-run onboarding before creating the first account.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum OnboardingStep {
+    /// Optionally connect piqueld's tailnet node.
+    Tailscale,
+    /// Optionally add Cloudflare or OVH DNS provider accounts.
+    Dns,
+    /// Choose the dashboard's canonical address (`auth.public_url`).
+    Address,
+    /// Create the first administrator account and passkey.
+    Account,
+}
+
+impl OnboardingStep {
+    /// Every step in order.
+    pub const ALL: [Self; 4] = [Self::Tailscale, Self::Dns, Self::Address, Self::Account];
+
+    /// Short label shown in the stepper.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Tailscale => "Tailscale",
+            Self::Dns => "DNS",
+            Self::Address => "Address",
+            Self::Account => "Account",
+        }
+    }
+
+    /// 1-based step number.
+    #[must_use]
+    pub const fn number(self) -> usize {
+        match self {
+            Self::Tailscale => 1,
+            Self::Dns => 2,
+            Self::Address => 3,
+            Self::Account => 4,
+        }
+    }
+
+    /// The step onboarding opens on: `Account` after redirecting from an
+    /// address restart (or when all earlier steps are pinned by `config.toml`),
+    /// otherwise `Tailscale`.
+    #[must_use]
+    pub fn initial(status: &SetupStatus, start_at_account: bool) -> Self {
+        if start_at_account
+            || (status.tailnet.source == SettingSource::Configured
+                && status.dns_providers.pinned
+                && status.addresses.public_url_pinned())
+        {
+            Self::Account
+        } else {
+            Self::Tailscale
+        }
+    }
+
+    /// Whether this step is already satisfied or passed.
+    #[must_use]
+    pub fn is_done(self, status: &SetupStatus, current: Self) -> bool {
+        if current > self {
+            return true;
+        }
+        match self {
+            Self::Tailscale => {
+                status.tailnet.source == SettingSource::Configured
+                    || (status.tailnet.enabled && status.tailnet.healthy)
+            }
+            Self::Dns => status.dns_providers.pinned || !status.dns_providers.accounts.is_empty(),
+            Self::Address => status.addresses.public_url_pinned(),
+            Self::Account => false,
+        }
+    }
+
+    /// Whether the running tailnet node's HTTPS origin is already the active
+    /// dashboard address.
+    #[must_use]
+    pub fn tailnet_is_current(status: &SetupStatus) -> bool {
+        status.tailnet.enabled
+            && status.tailnet.healthy
+            && status.tailnet.state == BackendState::Running
+            && status.tailnet.url.as_deref() == Some(status.addresses.public_url.as_str())
+    }
+
+    /// The tailnet HTTPS origin offered as a switch target on the Address step,
+    /// when `auth.public_url` isn't pinned and the tailnet node is running on a
+    /// different origin.
+    #[must_use]
+    pub fn tailnet_switch_url(status: &SetupStatus) -> Option<&str> {
+        if status.addresses.public_url_pinned()
+            || !status.tailnet.enabled
+            || !status.tailnet.healthy
+            || status.tailnet.state != BackendState::Running
+        {
+            return None;
+        }
+        status
+            .tailnet
+            .url
+            .as_deref()
+            .filter(|url| *url != status.addresses.public_url)
+    }
+
+    /// Whether `url` points at a loopback host (`localhost`, `127.0.0.1`, or
+    /// `[::1]`).
+    #[must_use]
+    pub fn is_loopback(url: &str) -> bool {
+        OriginHost::from(url) == OriginHost::Loopback
+    }
+
+    /// Default localhost origin offered as a switch-back target when
+    /// `auth.public_url` isn't pinned and currently points to a non-localhost
+    /// origin (such as a tailnet address).
+    #[must_use]
+    pub fn localhost_switch_url(status: &SetupStatus) -> Option<&'static str> {
+        (!status.addresses.public_url_pinned() && !Self::is_loopback(&status.addresses.public_url))
+            .then_some(piqueld_client::setup::DEFAULT_PUBLIC_URL)
+    }
+
+    /// Adds `?step=account` before `#invite=` on a rotated onboarding link so
+    /// the browser lands straight on account creation after restarting.
+    #[must_use]
+    pub fn account_redirect_url(onboarding_url: &str) -> String {
+        match onboarding_url.split_once('#') {
+            Some((base, fragment)) if !base.contains('?') => {
+                format!("{base}?step=account#{fragment}")
+            }
+            _ => onboarding_url.to_owned(),
+        }
+    }
+
+    /// Parses the browser query string (such as `?step=account`) into an
+    /// onboarding step to open on.
+    #[must_use]
+    pub fn from_query(search: &str) -> Option<Self> {
+        search
+            .strip_prefix('?')
+            .into_iter()
+            .flat_map(|query| query.split('&'))
+            .find_map(|pair| match pair.split_once('=') {
+                Some(("step", "account")) => Some(Self::Account),
+                _ => None,
+            })
+    }
+}
+
+/// Whether a dashboard origin points at loopback or a remote host.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OriginHost {
+    /// Loopback host (`localhost`, `127.0.0.1`, or `[::1]`).
+    Loopback,
+    /// Non-loopback host (such as a tailnet HTTPS address).
+    Remote,
+}
+
+impl From<&str> for OriginHost {
+    fn from(url: &str) -> Self {
+        let authority = url
+            .split_once("://")
+            .map_or(url, |(_, rest)| rest)
+            .split('/')
+            .next()
+            .unwrap_or("");
+        let host = authority
+            .strip_prefix('[')
+            .and_then(|rest| rest.split_once(']').map(|(ip, _)| ip))
+            .unwrap_or_else(|| authority.split(':').next().unwrap_or(""));
+        match host {
+            "localhost" | "127.0.0.1" | "::1" => Self::Loopback,
+            _ => Self::Remote,
+        }
     }
 }
 
