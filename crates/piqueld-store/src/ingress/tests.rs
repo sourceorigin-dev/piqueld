@@ -885,7 +885,7 @@ async fn installation_addresses_never_take_over_routes() {
     save(&store, app("blog", Some("mcp.example.com")), false)
         .await
         .expect("save succeeds");
-    save(&store, app("tenants", Some("*.apps.example.com")), false)
+    save(&store, app("tenants", Some("*.apps.example.net")), false)
         .await
         .expect("save succeeds");
     let mcp = |name: &str| crate::Addresses {
@@ -901,7 +901,7 @@ async fn installation_addresses_never_take_over_routes() {
     for (hostname, route) in [
         ("mcp.example.com", "mcp.example.com"),
         ("example.com", "mcp.example.com"),
-        ("x.apps.example.com", "*.apps.example.com"),
+        ("x.apps.example.net", "*.apps.example.net"),
     ] {
         let refused = store
             .set_addresses(Actor::Daemon, &mcp(hostname), None)
@@ -945,4 +945,35 @@ async fn installation_addresses_never_take_over_routes() {
             Err(StoreError::Hostname(HostnameConflict::Reserved { .. }))
         ));
     }
+
+    let overridden = crate::Addresses {
+        public_url: Some("https://dashboard.example.org".into()),
+        ..crate::Addresses::default()
+    };
+    store
+        .set_addresses(Actor::Daemon, &overridden, None)
+        .await
+        .expect("a free hostname is stored");
+    store
+        .reserve_installation_hostnames(&[])
+        .await
+        .expect("a start whose configuration overrides the dashboard reserves none");
+    save(&store, app("docs", Some("dashboard.example.org")), false)
+        .await
+        .expect("save succeeds");
+    assert!(matches!(
+        store
+            .set_addresses(
+                Actor::Daemon,
+                &crate::Addresses {
+                    mcp_hostname: Some(
+                        Hostname::parse("dashboard.example.org").expect("the hostname parses")
+                    ),
+                    ..overridden
+                },
+                None,
+            )
+            .await,
+        Err(StoreError::Hostname(HostnameConflict::Routed { .. }))
+    ));
 }
