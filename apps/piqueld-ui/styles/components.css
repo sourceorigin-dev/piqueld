@@ -43,8 +43,8 @@
     .help button {
         display: grid;
         place-items: center;
-        width: 20px;
-        height: 20px;
+        width: 24px;
+        height: 24px;
         border: 1px solid var(--line-strong);
         border-radius: 50%;
         color: var(--muted);
@@ -693,6 +693,13 @@
         min-height: 32px;
         font-size: 13px;
         font-variant-numeric: tabular-nums;
+    }
+
+    .setting-control > .btn-ghost,
+    .plan-actions .btn {
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
     }
 
     .setting-control .modal {
@@ -1939,6 +1946,11 @@
         font-size: 19px;
     }
 
+    .modal-body h3 .help-body {
+        top: auto;
+        bottom: 100%;
+    }
+
     .modal .plan-actions {
         position: sticky;
         bottom: -1px;
@@ -1993,6 +2005,10 @@
         flex-wrap: wrap;
         align-items: baseline;
         gap: 6px;
+    }
+
+    .diff-field .badge::before {
+        animation: none;
     }
 
     .diff-field code {
@@ -3558,7 +3574,7 @@
         .setting-value {
             justify-items: start;
             text-align: left;
-            padding-left: 26px;
+            padding-left: 42px;
         }
 
         .setting-note {

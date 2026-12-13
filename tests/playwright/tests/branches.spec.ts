@@ -367,7 +367,12 @@ test('an application deploys on push by polling or webhook, and an environment o
   await page.getByRole('button', { name: 'Edit repository' }).click();
   await page.getByLabel('Repository', { exact: true }).fill('https://github.com/example/notes.git');
   await mode.selectOption('webhook');
-  await expect(page.getByRole('dialog').getByRole('link', { name: 'Connect in Settings' })).toBeVisible();
+  const settings = page.waitForEvent('popup');
+  await page.getByRole('dialog').getByRole('link', { name: 'Connect in Settings' }).click();
+  const tab = await settings;
+  await expect(tab).toHaveURL(/\/dashboard\/settings\?tab=integrations$/);
+  await tab.close();
+  await expect(mode).toHaveValue('webhook');
   request = saved();
   await save.click();
   expect((await request).postDataJSON().value.sync).toEqual({ mode: 'webhook' });

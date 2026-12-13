@@ -545,11 +545,16 @@ fn run_progress(
         (_, Some(UpdateRunPhase::Restoring), _) => {
             (0, "Restoring the pre-migration database backup…")
         }
-        (Link::Down { .. }, _, _) => (2, "Waiting for piqueld to restart…"),
+        (Link::Down { .. }, phase, _) => (
+            usize::from(phase == Some(UpdateRunPhase::Restarting)),
+            "Waiting for piqueld to reconnect. Showing the last reported step…",
+        ),
         (Link::Up | Link::Back, Some(UpdateRunPhase::Downloading), _) => {
             (0, "Downloading and verifying the new build…")
         }
-        (Link::Back, _, _) => (2, "piqueld is back; the updater is checking its health…"),
+        (Link::Back, Some(UpdateRunPhase::Restarting), _) => {
+            (2, "piqueld is back; the updater is checking its health…")
+        }
         (Link::Up, Some(UpdateRunPhase::Restarting), Some(UpdateAction::Rollback)) => {
             (1, "Switching to the previous build and restarting piqueld…")
         }
@@ -560,7 +565,7 @@ fn run_progress(
             1,
             "Backing up the database, migrating if needed, and restarting piqueld…",
         ),
-        (Link::Up, None, _) => (0, "Starting the updater…"),
+        (Link::Up | Link::Back, None, _) => (0, "Starting the updater…"),
     };
     let mut steps = steps;
     if phase == Some(UpdateRunPhase::RollingBack) {
@@ -808,8 +813,8 @@ impl Panel {
                 <div class="update-heading">
                     <h3 aria-live="polite">
                         {move || self.pending.get().unwrap_or_else(|| self.updates.with(|status| match status {
-                            Some(status) if status.error.is_some() => "Update check failed",
                             Some(status) if status.available => "Update available",
+                            Some(status) if status.error.is_some() => "Update check failed",
                             Some(status) if status.latest.is_some() => "Up to date",
                             _ => "Check for updates",
                         }))}

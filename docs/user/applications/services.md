@@ -141,8 +141,8 @@ database at `db:5432`. Services of other applications can't, unless you
 ## Replicas
 
 A service runs one copy, or replica, by default, and up to 100. In the
-dashboard, set **Replicas** under **Source & scaling**, on the service's
-**Image & process** tab. With `piquelctl`:
+dashboard, open the service's **Image & process** tab, select **Show** on
+**Source & scaling** and set **Replicas**. With `piquelctl`:
 
 ```console
 piquelctl app service replicas notes web 3
@@ -153,7 +153,8 @@ In the manifest, it is `replicas`, in the service's entry.
 ## Environment variables
 
 Every replica of a service gets its environment variables. In the dashboard,
-use **Environment** on the service's **Configuration** tab. With `piquelctl`:
+open the service's **Configuration** tab and select **Show** on
+**Environment**. With `piquelctl`:
 
 ```console
 piquelctl app service env set notes web GREETING hello
@@ -228,8 +229,8 @@ Give slow starters, such as databases, a start period.
 
 ### In the dashboard
 
-Use **Health check** on the service's **Rollout** tab. Choose the **Check
-type**, then fill in its fields. **None** removes the check.
+On the service's **Rollout** tab, select **Show** on **Health check**.
+Choose the **Check type**, then fill in its fields. **None** removes the check.
 
 ### With piquelctl
 
@@ -271,8 +272,8 @@ The settings above are `interval_seconds`, `timeout_seconds`, `retries` and
 ## Startup dependencies
 
 A service can depend on other services of the same application, which must
-be ready before it is deployed. In the dashboard, check them under **Startup
-dependencies**, on the service's **Rollout** tab. With `piquelctl`:
+be ready before it is deployed. On the service's **Rollout** tab in the dashboard,
+select **Show** on **Startup dependencies** and check the services it needs. With `piquelctl`:
 
 ```console
 piquelctl app service depends-on notes web -- db
@@ -311,8 +312,8 @@ Docker also watches each new replica, for 30 seconds by default. If one fails
 within that time, Docker pauses the rollout: the replicas it hasn't replaced
 yet keep running the previous version, and the deployment fails.
 
-To choose the order and how long Docker watches, use the **Rollout** card on
-the service's **Rollout** tab in the dashboard. With `piquelctl`, run the command below;
+To choose the order and how long Docker watches, open the service's **Rollout**
+tab in the dashboard and select **Show** on the **Rollout** card. With `piquelctl`, run the command below;
 without flags, it restores the defaults:
 
 ```console

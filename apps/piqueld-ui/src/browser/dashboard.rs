@@ -848,7 +848,7 @@ pub(super) fn ApplicationsPage() -> impl IntoView {
                 {move || {
                     let query = query.get();
                     let mut rows = signals.applications.get();
-                    if !query.is_empty() {
+                    if !rows.is_empty() && !query.is_empty() {
                         rows.retain(|row| row.matches(&query));
                         if rows.is_empty() {
                             return empty("No applications match this search.");

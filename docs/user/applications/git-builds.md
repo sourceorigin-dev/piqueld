@@ -190,8 +190,8 @@ A Dockerfile can read build arguments with `ARG`, and a multi-stage one can
 build a stage other than the last. For a Dockerfile with an `ARG VERSION` and
 a `runtime` stage:
 
-- **In the dashboard,** under **Source & scaling** on the service's **Image &
-  process** tab, select
+- **In the dashboard,** open the service's **Image & process** tab and
+  select **Show** on **Source & scaling**. Select
   **Add build argument** under **Build arguments (not secret)**, and fill in
   **Build target (optional)**.
 - **With `piquelctl`,** pass them to `source git`, which replaces the whole

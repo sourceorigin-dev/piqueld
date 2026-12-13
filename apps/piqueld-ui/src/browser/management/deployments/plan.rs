@@ -168,7 +168,7 @@ impl<'a> ServiceField<'a> {
     }
 }
 
-/// A manifest field with its changed values, paired by key and list position.
+/// A manifest field with its changed values, including additions and removals.
 pub(in crate::browser::management) fn change_row(change: ManifestChange) -> impl IntoView {
     let (tone, action) = match (&change.before, &change.after) {
         (None, _) => (Tone::Ok, "Added"),
@@ -201,7 +201,7 @@ pub(in crate::browser::management) fn change_row(change: ManifestChange) -> impl
     }
 }
 
-/// Keeps changes and removals visible, with empty and protected additions together.
+/// Groups newly added service settings with hidden values, unset values or empty collections.
 fn configuration(changes: Vec<ManifestChange>) -> AnyView {
     if changes.is_empty() {
         return view! { <p class="hint">"No configuration changes since the last deployment."</p> }

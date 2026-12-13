@@ -716,10 +716,6 @@ impl Field {
                         Some(format!("Applies only with {needs}"))
                     } else if setting.source == SettingSource::Changed {
                         Some(format!("Default: {}", display(setting, &setting.default)))
-                    } else if self.editable.get()
-                        && matches!(setting.kind, SettingKind::Integer { nullable: true, .. })
-                    {
-                        Some("Empty for no limit".to_owned())
                     } else {
                         None
                     }
@@ -843,6 +839,7 @@ impl Field {
                         _ => {}
                     }}
                 />
+                {nullable.then(|| view! { <span class="hint">"Leave empty for no limit."</span> })}
             </span>
         }
     }

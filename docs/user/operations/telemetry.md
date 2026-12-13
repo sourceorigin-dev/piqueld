@@ -139,7 +139,8 @@ any port.
 
    Mount it as a file at the path your collector reads, such as
    `/etc/otelcol-contrib/config.yaml` for the OpenTelemetry Collector's
-   contrib image: under **Files** on the service's **Configuration** tab, with
+   contrib image. On the service's **Configuration** tab, select **Show** on
+   **Files**. You can also mount it with
    [`piquelctl app file add`](../reference/cli-commands.md#piquelctl-app-file-add),
    or as a [file](../reference/manifest.md#files) in the manifest.
 

@@ -9,8 +9,8 @@ make it. Saving leaves running containers alone.
 
 **Preview** opens a dialog for the selected environment and revision.
 **Configuration changes** marks each field as **Added**, **Changed** or
-**Removed**. For lists and groups of settings it pairs values by position or
-name. A minus marks the previous value and a plus marks its replacement.
+**Removed**. The preview matches settings by name and skips unchanged list
+items. A minus marks the previous value and a plus marks its replacement.
 Expand **Hidden or empty service settings** to see fields added with
 empty or protected values. **Variable values** shows what the plan uses.
 The dialog also shows planned actions by stage,

@@ -3,6 +3,7 @@ use super::BestEffort;
 use super::format::{relative, timestamp};
 use crate::application::{Tab, slug};
 use crate::state::ApplicationHealth;
+use leptos::ev;
 use leptos::prelude::*;
 use leptos::wasm_bindgen::JsCast;
 use piqueld_client::{BuildState, OperationState, RouteName, TelemetryDestinationStatus};
@@ -648,19 +649,36 @@ pub(super) fn guide(page: &'static str, label: &'static str) -> AnyView {
 pub(super) fn help(label: &str, description: impl IntoView + 'static) -> AnyView {
     let id = format!("help-{}", next_id());
     let visible = RwSignal::new(false);
+    let pinned = RwSignal::new(false);
+    let dismiss = move || {
+        visible.set(false);
+        pinned.set(false);
+    };
+    Effect::new(move |_| {
+        if visible.get() {
+            let listener = window_event_listener(ev::keydown, move |event| {
+                if event.key() == "Escape" {
+                    event.prevent_default();
+                    dismiss();
+                }
+            });
+            on_cleanup(move || listener.remove());
+        }
+    });
     view! {
         <span class="help"
             on:mouseenter={move |_| visible.set(true)}
-            on:mouseleave={move |_| visible.set(false)}
+            on:mouseleave={move |_| dismiss()}
         >
             <button type="button" aria-label={format!("About {label}")} aria-describedby={id.clone()}
                 on:focus={move |_| visible.set(true)}
-                on:click={move |_| visible.set(true)}
-                on:blur={move |_| visible.set(false)}
-                on:keydown={move |event| {
-                    if visible.get_untracked() && event.key() == "Escape" {
-                        event.prevent_default();
-                        visible.set(false);
+                on:blur={move |_| dismiss()}
+                on:click={move |_| {
+                    if pinned.get_untracked() {
+                        dismiss();
+                    } else {
+                        pinned.set(true);
+                        visible.set(true);
                     }
                 }}
             >"?"</button>
@@ -780,7 +798,7 @@ pub(super) fn focus(element: &web_sys::Element) {
 }
 
 /// Native dialogs contain focus and restore it on close. Opening focuses the first
-/// input, select or text area, skipping checkboxes and radio buttons. If none
+/// input, select or text area, skipping checkboxes, radio buttons and inline selects. If none
 /// matches, the browser chooses the focus. Busy dialogs stay open on Escape.
 #[component]
 pub(super) fn Modal(
@@ -815,7 +833,7 @@ pub(super) fn Modal(
                     leptos::logging::error!("Could not open dialog: {error:?}");
                 }
                 if let Ok(Some(field)) = dialog.query_selector(
-                    ".modal-body input:not([type=checkbox]):not([type=radio]), .modal-body select, .modal-body textarea",
+                    ".modal-body input:not([type=checkbox]):not([type=radio]), .modal-body select:not(.inline-select), .modal-body textarea",
                 ) {
                     focus(&field);
                 }

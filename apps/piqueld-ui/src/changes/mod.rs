@@ -2,18 +2,9 @@
 
 use piqueld_client::ManifestChange;
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
-/// A nested field or a position in an ordered list.
-#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
-enum Part {
-    /// An object member, including user-defined names.
-    Key(String),
-    /// A one-based list position.
-    Item(usize),
-}
-
-/// A changed value within a manifest field. A missing side means added or removed.
+/// A changed value within a manifest field.
 #[derive(Debug, PartialEq, Eq)]
 pub struct ChangeDisplay {
     /// The path within the field, empty for a scalar.
@@ -25,73 +16,101 @@ pub struct ChangeDisplay {
 }
 
 impl ChangeDisplay {
-    /// Returns the changed field or its changed nested values, paired by key and list position.
+    /// Returns the changed field or its changed nested values, preserving literal variable text.
     #[must_use]
     pub fn of(change: &ManifestChange) -> Vec<Self> {
-        let before = Self::fields(change.before.as_deref());
-        let after = Self::fields(change.after.as_deref());
-        before
-            .keys()
-            .chain(after.keys())
-            .collect::<BTreeSet<_>>()
+        let variable = change.field.starts_with("variables.")
+            || (change.field.starts_with("environments.") && change.field.contains(".variables."));
+        let parse = |text: &str| {
+            if !variable {
+                match text {
+                    "null" => return Value::Null,
+                    "<redacted>" => return Value::String("Value hidden".into()),
+                    _ => {}
+                }
+                if let Ok(value @ (Value::Object(_) | Value::Array(_))) = serde_json::from_str(text)
+                {
+                    return value;
+                }
+            }
+            Value::String(text.to_owned())
+        };
+        let before = change.before.as_deref().map(parse);
+        let after = change.after.as_deref().map(parse);
+        let mut rows = Vec::new();
+        Self::compare(&mut rows, String::new(), before.as_ref(), after.as_ref());
+        rows
+    }
+
+    /// Appends changed leaves under `label`, matching object members by name.
+    fn compare(rows: &mut Vec<Self>, label: String, before: Option<&Value>, after: Option<&Value>) {
+        if !label.is_empty() && before == after {
+            return;
+        }
+        if let (Some(a), Some(b)) = (before, after)
+            && !a.is_null()
+            && !b.is_null()
+            && (a.is_object() != b.is_object() || a.is_array() != b.is_array())
+        {
+            Self::compare(rows, label.clone(), before, None);
+            Self::compare(rows, label, None, after);
+            return;
+        }
+        let child = |key: &str| {
+            if label.is_empty() {
+                key.to_owned()
+            } else {
+                format!("{label} / {key}")
+            }
+        };
+        let keys = [before, after]
             .into_iter()
-            .filter_map(|path| {
-                let old = before.get(path);
-                let new = after.get(path);
-                if !path.is_empty() && old == new {
-                    return None;
-                }
-                let label = path
-                    .iter()
-                    .map(|part| match part {
-                        Part::Key(key) => key.clone(),
-                        Part::Item(position) => format!("#{position}"),
-                    })
-                    .collect::<Vec<_>>()
-                    .join(" / ");
-                Some(Self {
-                    label,
-                    before: old.map(Self::display),
-                    after: new.map(Self::display),
-                })
-            })
-            .collect()
-    }
-
-    /// Reads only structured values as JSON. Top-level strings arrive unquoted.
-    fn fields(text: Option<&str>) -> BTreeMap<Vec<Part>, Value> {
-        let mut fields = BTreeMap::new();
-        if let Some(text) = text {
-            let value = match serde_json::from_str(text) {
-                Ok(value @ (Value::Object(_) | Value::Array(_))) => value,
-                _ => Value::String(text.to_owned()),
-            };
-            Self::collect(&mut fields, &mut Vec::new(), value);
+            .flatten()
+            .filter_map(Value::as_object)
+            .flat_map(|map| map.keys())
+            .collect::<BTreeSet<_>>();
+        if !keys.is_empty() {
+            for key in keys {
+                Self::compare(
+                    rows,
+                    child(key),
+                    before.and_then(|v| v.get(key)),
+                    after.and_then(|v| v.get(key)),
+                );
+            }
+            return;
         }
-        fields
-    }
-
-    /// Records each leaf of a structured value under its full path.
-    fn collect(fields: &mut BTreeMap<Vec<Part>, Value>, path: &mut Vec<Part>, value: Value) {
-        match value {
-            Value::Object(object) if !object.is_empty() => {
-                for (key, value) in object {
-                    path.push(Part::Key(key));
-                    Self::collect(fields, path, value);
-                    path.pop();
+        let old = before
+            .and_then(Value::as_array)
+            .map_or_default(Vec::as_slice);
+        let new = after
+            .and_then(Value::as_array)
+            .map_or_default(Vec::as_slice);
+        if !old.is_empty() || !new.is_empty() {
+            let (mut i, mut j) = (0, 0);
+            while i < old.len() || j < new.len() {
+                let (mut left, mut right) = (old.get(i), new.get(j));
+                if let (Some(a), Some(b)) = (left, right)
+                    && a != b
+                {
+                    if old[i + 1..].contains(b) {
+                        right = None;
+                    } else if new[j + 1..].contains(a) {
+                        left = None;
+                    }
                 }
+                let position = if right.is_some() { j + 1 } else { i + 1 };
+                Self::compare(rows, child(&format!("#{position}")), left, right);
+                i += usize::from(left.is_some());
+                j += usize::from(right.is_some());
             }
-            Value::Array(array) if !array.is_empty() => {
-                for (index, value) in array.into_iter().enumerate() {
-                    path.push(Part::Item(index + 1));
-                    Self::collect(fields, path, value);
-                    path.pop();
-                }
-            }
-            leaf => {
-                fields.insert(path.clone(), leaf);
-            }
+            return;
         }
+        rows.push(Self {
+            label,
+            before: before.map(Self::display),
+            after: after.map(Self::display),
+        });
     }
 
     /// A leaf without serialization punctuation.

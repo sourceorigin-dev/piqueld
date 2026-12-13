@@ -14,6 +14,7 @@ use piqueld_client::{
     Service, ServiceSecurity, Source, Typed, Volume,
     access::{AppPermission, GlobalPermission, Permission},
     edit::{ApplicationEdit, ServiceEdit, ServiceGeneral, ServiceProcess},
+    observability::Bytes,
     sync::RepositorySync,
 };
 use std::collections::BTreeMap;
@@ -91,6 +92,13 @@ pub(super) fn RepositorySettings() -> impl IntoView {
     });
     let form = draft.value;
     let opened = RwSignal::new(false);
+    let discard = move || {
+        draft.discard();
+        if !context.uncertain.get_untracked() {
+            context.set_error(None);
+        }
+        opened.set(false);
+    };
     let connected = move || draft.baseline.with(|saved| saved.enabled);
     let other_edits = move || context.other_edits(Some("repository"));
     let saved_sync = move || {
@@ -161,7 +169,7 @@ pub(super) fn RepositorySettings() -> impl IntoView {
                 </Show>
                 {move || draft.baseline.with(RepositoryDraft::summary)}
                 <Modal title="Repository manifest" wide=true opened={opened} busy={context.busy}
-                    on_close={Callback::new(move |()| draft.discard())}
+                    on_close={Callback::new(move |()| discard())}
                 >
                     {move || context.error.get().map(|message| Tone::Bad.notice(message))}
                     <Show when={undeployable}>
@@ -216,10 +224,7 @@ pub(super) fn RepositorySettings() -> impl IntoView {
                             <GithubWebhookStatus form={form} />
                         </Show>
                         <div class="form-actions">
-                            <button type="button" class="btn" on:click={move |_| {
-                                draft.discard();
-                                opened.set(false);
-                            }}>"Cancel"</button>
+                            <button type="button" class="btn" on:click={move |_| discard()}>"Cancel"</button>
                             <button type="button" class="btn btn-primary"
                                 disabled={move || !draft.changed() || other_edits() || undeployable()}
                                 on:click={move |_| save()}>"Save changes"</button>
@@ -363,7 +368,7 @@ fn GithubWebhookStatus(
                             <code>{app.slug.clone()}</code>
                         </div>
                         <div class="btn-group">
-                            <a class="btn btn-sm" href={app.install_url()}>
+                            <a class="btn btn-sm" href={app.install_url()} target="_blank" rel="noreferrer">
                                 "Choose repositories"
                             </a>
                             {settings_link("Settings")}
@@ -726,20 +731,21 @@ impl Section {
                 "Image defaults".into()
             }
             Self::Security => "Custom container settings".into(),
-            Self::Resources => {
-                let limit = |value: &str, unit: &str| {
-                    if value.is_empty() {
-                        "default".to_owned()
-                    } else {
-                        format!("{value} {unit}")
-                    }
-                };
-                format!(
-                    "CPU: {} · Memory: {}",
-                    limit(&form.cpu, "millicores"),
-                    limit(&form.memory, "bytes")
-                )
-            }
+            Self::Resources => format!(
+                "CPU: {} · Memory: {}",
+                if form.cpu.is_empty() {
+                    "default".to_owned()
+                } else {
+                    format!("{} millicores", form.cpu)
+                },
+                if form.memory.is_empty() {
+                    "default".to_owned()
+                } else {
+                    form.memory
+                        .parse()
+                        .map_or_else(|_| form.memory.clone(), |bytes| Bytes(bytes).to_string())
+                },
+            ),
         }
     }
 
