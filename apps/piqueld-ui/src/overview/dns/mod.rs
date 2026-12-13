@@ -5,10 +5,6 @@ use piqueld_client::system::{
     DnsProviderRequest, OvhEndpoint,
 };
 
-/// Cloudflare's form for a new API token, filled in with the permissions
-/// piqueld needs, Zone Read and DNS Edit, on every zone.
-const CLOUDFLARE_TOKEN: &str = "https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22zone%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22dns%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=%2A&zoneId=all&name=piqueld";
-
 /// The account the dialog edits. Credentials are typed again rather than
 /// shown, since the daemon never returns them.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,12 +77,28 @@ impl DnsProviderDraft {
         ))
     }
 
+    /// Cloudflare's token form with optional account-level Tunnel Edit.
+    #[must_use]
+    fn cloudflare_token(tunnel: bool) -> String {
+        let extra = if tunnel {
+            "%2C%7B%22key%22%3A%22argotunnel%22%2C%22type%22%3A%22edit%22%7D"
+        } else {
+            ""
+        };
+        format!(
+            "https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B\
+             %7B%22key%22%3A%22zone%22%2C%22type%22%3A%22read%22%7D%2C\
+             %7B%22key%22%3A%22dns%22%2C%22type%22%3A%22edit%22%7D\
+             {extra}%5D&accountId=%2A&zoneId=all&name=piqueld"
+        )
+    }
+
     /// The provider's page creating credentials with the rights piqueld
     /// needs: Cloudflare's token form, or OVH's key form for the region.
     #[must_use]
-    pub fn credentials_link(&self) -> String {
+    pub fn credentials_link(&self, tunnel: bool) -> String {
         match self.kind {
-            DnsProviderKind::Cloudflare => CLOUDFLARE_TOKEN.to_owned(),
+            DnsProviderKind::Cloudflare => Self::cloudflare_token(tunnel),
             DnsProviderKind::Ovh => {
                 let base = self.endpoint.url().trim_end_matches("/1.0");
                 let records = if self.manage_records {

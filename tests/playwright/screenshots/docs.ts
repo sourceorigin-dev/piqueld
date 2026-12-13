@@ -398,11 +398,21 @@ const TAILNET_ORIGIN = 'https://piqueld.tail1234.ts.net';
 export async function onboardingSteps(page: Page, link: string) {
   let tailnet: object | null = null;
   let privateDomain = false;
+  let cloudflare = false;
+  const accounts = (route: Route) => route.fulfill({
+    json: { data: { accounts: [{ id: 'a'.repeat(32), name: 'Example' }] } },
+  });
   const status = async (route: Route) => {
     const response = await route.fetch();
     const json = await response.json();
     json.data.addresses.public_url = 'http://localhost:7845';
     if (tailnet) json.data.tailnet = { ...json.data.tailnet, ...tailnet };
+    if (cloudflare) {
+      json.data.routes.gateway.enabled = false;
+      json.data.dns_providers = { pinned: false, accounts: [{
+        name: 'cloudflare', kind: 'cloudflare', manage_records: true, created_at_ms: 0, updated_at_ms: 0,
+      }] };
+    }
     if (privateDomain) {
       json.data.dns_providers.pinned = true;
       Object.assign(json.data.routes, {
@@ -419,6 +429,7 @@ export async function onboardingSteps(page: Page, link: string) {
   await page.route('**/api/v1/setup/session', status);
   await page.route('**/api/v1/setup', status);
   await page.route('**/api/v1/setup/address', address);
+  await page.route('**/api/v1/setup/tunnel/accounts/cloudflare', accounts);
   await page.route(`${TAILNET_ORIGIN}/health`, unreachable);
   try {
     await page.goto(link);
@@ -473,11 +484,19 @@ export async function onboardingSteps(page: Page, link: string) {
     await page.getByRole('radio', { name: /Custom domain/ }).check();
     await page.getByLabel('Dashboard hostname').fill('dashboard.example.com');
     await shoot(page, 'getting-started/onboarding-domain', page.locator('.onboarding-card'));
+    privateDomain = false;
+    cloudflare = true;
+    await page.reload();
+    await page.getByRole('button', { name: /Routes/ }).click();
+    await page.getByRole('radio', { name: /Cloudflare Tunnel/ }).check();
+    await expect(page.getByRole('button', { name: 'Create and connect tunnel' })).toBeEnabled();
+    await shoot(page, 'getting-started/onboarding-tunnel', page.locator('.onboarding-card'));
     await page.goto('about:blank');
   } finally {
     await page.unroute('**/api/v1/setup/session', status);
     await page.unroute('**/api/v1/setup', status);
     await page.unroute('**/api/v1/setup/address', address);
+    await page.unroute('**/api/v1/setup/tunnel/accounts/cloudflare', accounts);
     await page.unroute(`${TAILNET_ORIGIN}/health`, unreachable);
   }
 }

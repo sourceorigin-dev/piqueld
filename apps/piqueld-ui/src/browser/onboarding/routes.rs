@@ -1,7 +1,9 @@
 //! The public gateway and its optional private listener during onboarding.
+use super::super::{ClientErrorExt, tunnel};
 use super::{Client, OnboardingStep, Tone, Wizard, tailnet};
 use leptos::prelude::*;
 use piqueld_client::setup::SetupRouteChange;
+use piqueld_client::system::{TunnelChange, TunnelSource, TunnelStatus};
 
 impl Wizard {
     /// Applies a route change immediately, keeping the step open for login.
@@ -16,22 +18,86 @@ impl Wizard {
         });
     }
 
+    /// Re-reads the gateway and attached connector after a tunnel change.
+    fn change_tunnel(self, change: TunnelChange) {
+        self.run(async move {
+            Client::browser()
+                .setup_change_tunnel(&change)
+                .await
+                .map_err(|error| error.user_message())?;
+            self.reload().await
+        });
+    }
+
+    /// The public action for a gateway that is currently off.
+    fn public_action(self, choice: SetupRouteChange, saved: Option<&TunnelStatus>) -> AnyView {
+        let ports = choice == SetupRouteChange::Ports;
+        let change = match saved {
+            None
+            | Some(TunnelStatus {
+                source: TunnelSource::Missing,
+                ..
+            }) if !ports => {
+                let setup = tunnel::Setup {
+                    dns: Some(Callback::new(move |()| self.go(OnboardingStep::Dns))),
+                    submit: Callback::new(move |change| self.change_tunnel(change)),
+                };
+                return setup.form(
+                    self.status
+                        .with_untracked(|status| status.dns_providers.clone()),
+                );
+            }
+            Some(tunnel) if ports && tunnel.source == TunnelSource::Configured => {
+                return Tone::Neutral.notice("Cloudflare Tunnel is set in the configuration file.");
+            }
+            Some(tunnel) if ports && tunnel.selected => Some(TunnelChange::Ports {
+                id: tunnel.id.clone(),
+            }),
+            Some(tunnel) if !ports && tunnel.source != TunnelSource::Configured => {
+                Some(TunnelChange::Connect {
+                    id: tunnel.id.clone(),
+                })
+            }
+            _ => None,
+        };
+        view! {
+            {saved.filter(|_| !ports).map(tunnel::status)}
+            <div class="btn-group">
+                <button type="button" class="btn btn-sm btn-primary" on:click={move |_| {
+                    if let Some(change) = change.clone() {
+                        self.change_tunnel(change);
+                    } else {
+                        self.change_routes(choice);
+                    }
+                }}>
+                    {if ports { "Open ports 80 and 443" } else { "Enable Cloudflare Tunnel" }}
+                </button>
+            </div>
+        }
+        .into_any()
+    }
+
     /// Choose how to serve public routes, then optionally start the apps node.
     pub(super) fn routes_step(self) -> impl IntoView {
         let choice = RwSignal::new(None);
+        let public = Memo::new(move |_| {
+            self.status
+                .with(|status| (status.routes.gateway, status.routes.cloudflare.clone()))
+        });
         view! {
             <h2>"Routes"</h2>
             <p class="hint">"Choose how public traffic reaches the gateway, or skip this step and configure it later in Settings."</p>
             {move || {
-                let routes = self.status.with(|status| status.routes.clone());
-                let mode = if routes.tunnel { SetupRouteChange::Tunnel } else { SetupRouteChange::Ports };
-                let current = if routes.tunnel { "Cloudflare Tunnel" } else { "Ports 80 and 443" };
-                if routes.gateway.pinned || routes.gateway.enabled {
+                let (gateway, saved) = public.get();
+                let active = saved.as_ref().filter(|t| t.selected && gateway.enabled);
+                let current = if active.is_some() { "Cloudflare Tunnel" } else { "Ports 80 and 443" };
+                if gateway.pinned || gateway.enabled {
                     return view! {
                         <div class="stack-sm">
                             <h3>"Public routes"</h3>
-                            <p>{if routes.gateway.enabled { current } else { "Off" }}</p>
-                            {if routes.gateway.pinned {
+                            <p>{if gateway.enabled { current } else { "Off" }}</p>
+                            {active.map(tunnel::status)}
+                            {if gateway.pinned {
                                 view! { <p class="hint">"Set in the configuration file."</p> }.into_any()
                             } else {
                                 view! {
@@ -66,28 +132,7 @@ impl Wizard {
                                 </label>
                             })}
                         </div>
-                        {move || choice.get().map(|selected| {
-                            if selected == mode {
-                                view! {
-                                    <div class="btn-group">
-                                        <button type="button" class="btn btn-sm btn-primary" on:click={move |_| self.change_routes(mode)}>
-                                            {if routes.tunnel { "Enable Cloudflare Tunnel" } else { "Open ports 80 and 443" }}
-                                        </button>
-                                    </div>
-                                }.into_any()
-                            } else if routes.tunnel {
-                                Tone::Neutral.notice("To use host ports, disable [ingress.tunnel] in the configuration file and restart piqueld. Reopen your setup link and return to Routes.")
-                            } else {
-                                Tone::Neutral.notice(view! {
-                                    <p>
-                                        "Follow the "
-                                        <a href="https://docs.piqueld.dev/user/networking/cloudflare.html#serve-public-routes-through-a-cloudflare-tunnel"
-                                            target="_blank" rel="noopener noreferrer">"Cloudflare Tunnel guide"</a>
-                                        " to create the tunnel. With systemd, pass its JSON file through LoadCredential= and use the credential name for credentials_file in [ingress.tunnel]. Set enabled = true, restart piqueld, then reopen your setup link and return to Routes."
-                                    </p>
-                                })
-                            }
-                        })}
+                        {move || choice.get().map(|selected| self.public_action(selected, saved.as_ref()))}
                     </div>
                 }.into_any()
             }}

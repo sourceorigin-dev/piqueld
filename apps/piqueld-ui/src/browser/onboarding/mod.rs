@@ -208,8 +208,12 @@ pub(super) fn Onboarding(
                     && !status.tailnet.healthy
                     && status.tailnet.state != BackendState::Failed)
                     || (status.routes.gateway.enabled
-                        && status.routes.private.enabled
-                        && !status.routes.private_ready)
+                        && ((status.routes.private.enabled && !status.routes.private_ready)
+                            || status
+                                .routes
+                                .cloudflare
+                                .as_ref()
+                                .is_some_and(|tunnel| tunnel.selected && !tunnel.connected)))
             });
         if should_poll {
             let generation = wizard.generation.get_value();
@@ -674,7 +678,7 @@ fn DnsStep(
                 dialog_error.set(String::new());
             })}
         >
-            {form.view()}
+            {move || opened.get().then(|| form.view())}
             {move || {
                 let message = dialog_error.get();
                 (!message.is_empty()).then(|| Tone::Bad.notice(message))

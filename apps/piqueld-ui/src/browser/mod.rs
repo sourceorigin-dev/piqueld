@@ -19,6 +19,7 @@ mod settings;
 mod stream;
 mod tailnet;
 mod tailnet_services;
+mod tunnel;
 mod ui;
 mod updates;
 mod volumes;

@@ -55,6 +55,7 @@ fn Integrations() -> impl IntoView {
     view! {
         <div class="stack">
             <super::dns::DnsProviders />
+            <super::tunnel::Tunnel />
             <super::tailnet::Tailnet />
             <super::tailnet_services::TailnetServices />
             <super::addresses::Addresses />
