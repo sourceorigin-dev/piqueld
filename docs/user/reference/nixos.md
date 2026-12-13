@@ -227,7 +227,10 @@ above.
 
 Leave `settings.ingress.enabled` and `settings.ingress.private.enabled` unset
 to control [both switches in Settings](../operations/settings.md#serve-deployed-routes).
-Setting either one, even to `false`, pins it. To automate Tailscale Services
+Setting either one, even to `false`, pins it. Likewise, leave
+`settings.build.parallel` unset to change
+[how many images build at once](daemon-settings.md#buildparallel) from the
+dashboard or `piquelctl settings`; setting it pins it. To automate Tailscale Services
 with a file pin, use `settings.ingress.private.services.oauth_client_id`,
 `oauth_client_secret_file` and `tag` together.
 

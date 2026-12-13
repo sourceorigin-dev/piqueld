@@ -87,18 +87,15 @@ impl DaemonConfig {
         ])
     }
 
-    /// Builds the `Builds` group: the build machine, or this host, and how
-    /// many images build at once.
+    /// Builds the `Builds` group: the build machine, or this host.
     fn build_view(&self) -> Group {
-        let mut view = match &self.build.remote {
+        match &self.build.remote {
             Some(remote) => group([
                 ("Builder", remote.builder.to_string()),
                 ("Image repository", remote.repository.to_string()),
             ]),
             None => group([("Builder", "This host's Docker Engine".into())]),
-        };
-        view.insert("Parallel builds".into(), self.build.parallel.to_string());
-        view
+        }
     }
 
     /// Builds the `Updates` group.

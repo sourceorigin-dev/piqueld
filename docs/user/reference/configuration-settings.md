@@ -34,7 +34,7 @@ The website's origin.
 
 Type: table. Optional.
 
-Where images build, and how many at once.
+Where images build.
 
 ### `checkouts`
 
@@ -102,7 +102,7 @@ The website's canonical origin, such as `https://piqueld.example.com`. Passkeys 
 
 ## `[build]` table
 
-How many images build at once, and where.
+Where images build.
 
 A build machine builds this installation's images instead of this host. piqueld still checks repositories out here, and sends each build to the machine's `BuildKit` daemon, which pushes the image to a registry this host's Docker Engine pulls it from. Set `builder` and `repository` together, or neither: without them, images build on this host's Docker Engine.
 
@@ -114,9 +114,9 @@ The build machine's `BuildKit` daemon, as `tls://host:port`. The connection is o
 
 ### `build.parallel`
 
-Type: integer from 1 to 255. Default: `1`.
+Type: integer from 1 to 255. Optional.
 
-How many images build at once, on this host or the build machine. Further builds wait, environments' before previews', and the wait counts against `reconciliation.prepare_timeout_seconds`. Each build at once needs its own CPU, memory and disk, so raise it only as far as the builder can take.
+Pins the daemon setting `build.parallel`, how many images build at once, as `[settings.build]` would. The daemon refuses a configuration that sets both. Omit it to change it from the dashboard or with `piquelctl settings`.
 
 ### `build.repository`
 
@@ -394,7 +394,7 @@ API token and agent lifetimes.
 
 Type: table. Optional.
 
-Where images build.
+Where images build, and how many at once.
 
 ### `settings.build_history`
 
@@ -464,7 +464,13 @@ The longest lifetime, in days, of new API tokens. When unset, tokens may have an
 
 ## `[settings.build]` table
 
-Where images build.
+Where images build, and how many at once.
+
+### `settings.build.parallel`
+
+Type: integer from 1 to 255. Default: `1`.
+
+How many images build at once, on this host or the build machine. Further builds wait, environments' before previews', and the wait counts against `reconciliation.prepare_timeout_seconds`. Each build at once needs its own CPU, memory and disk, so raise it only as far as the builder can take. A change applies to the builds that start next: running builds finish, even beyond a lowered limit. The configuration file can pin it under `[settings.build]` or as `parallel` under `[build]`, but not both.
 
 ### `settings.build.unavailable`
 

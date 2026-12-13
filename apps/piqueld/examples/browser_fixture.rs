@@ -179,7 +179,6 @@ impl Backend {
             let state = ApiState::new(store, Arc::new(Runtime), sources)?;
             return Ok((state, tokio::spawn(std::future::pending())));
         };
-        let config = piqueld_config::DaemonConfig::default();
         let docker = FakeDocker::default();
         docker
             .registry
@@ -188,8 +187,7 @@ impl Backend {
             .missing
             .insert(MISSING_IMAGE.to_owned());
         let controller =
-            Controller::new(Arc::new(docker), Arc::clone(&store), Arc::clone(&sources))
-                .with_config(&config);
+            Controller::new(Arc::new(docker), Arc::clone(&store), Arc::clone(&sources));
         let wake = Arc::new(tokio::sync::Notify::new());
         let state = ApiState::new(store, controller.runtime(Arc::clone(&wake)), sources)?
             .with_image_status(controller.image_status())
@@ -202,8 +200,9 @@ impl Backend {
                 cancellation.cancel();
                 result
             };
-            let (result, (), ()) = tokio::join!(
+            let (result, (), (), ()) = tokio::join!(
                 reconcile,
+                controller.run_build_limit(cancellation.child_token()),
                 controller.run_image_cleanup(cancellation.child_token()),
                 notifications.deliver_notifications(cancellation.child_token()),
             );

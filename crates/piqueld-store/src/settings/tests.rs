@@ -94,3 +94,49 @@ async fn changing_a_setting_needs_settings_manage() {
         .expect("the setting is changed");
     assert_eq!(store.preview_limits().max_total, 1);
 }
+
+/// The configuration file's value beats the stored one, which applies again
+/// once the file stops pinning it, until a reset brings back the default:
+/// store 4, pin 8, unpin for 4, reset for 1.
+#[tokio::test]
+async fn a_pin_overrides_a_stored_value_until_unpinned_and_a_reset_restores_the_default() {
+    let (directory, store) = Store::temporary().await;
+    let parallel = |store: &Store| {
+        let view = store
+            .setting_views()
+            .into_iter()
+            .find(|setting| setting.key == "build.parallel")
+            .expect("the setting is listed");
+        (
+            store.settings().build.parallel,
+            view.source,
+            view.overridden,
+        )
+    };
+    store
+        .set_setting(Actor::Daemon, "build.parallel", Some(json!(4)))
+        .await
+        .expect("the setting is changed");
+    assert_eq!(parallel(&store), (4, SettingSource::Changed, None));
+
+    let mut pinned = piqueld_core::settings::ConfiguredSettings::default();
+    pinned
+        .pin_legacy("build.parallel", "[build] parallel", Some(json!(8)))
+        .expect("nothing else pins it");
+    store.configure_settings(pinned, std::collections::BTreeSet::new());
+    assert_eq!(
+        parallel(&store),
+        (8, SettingSource::Configured, Some(json!(4)))
+    );
+    drop(store);
+
+    let store = Store::open_unsynced(directory.path().join("db"))
+        .await
+        .expect("the store opens");
+    assert_eq!(parallel(&store), (4, SettingSource::Changed, None));
+    store
+        .set_setting(Actor::Daemon, "build.parallel", None)
+        .await
+        .expect("the setting is reset");
+    assert_eq!(parallel(&store), (1, SettingSource::Default, None));
+}

@@ -356,7 +356,7 @@ credentials; piqueld does not store credentials or prompt for them. Only trusted
 repositories are supported: Dockerfiles execute build instructions on the host's
 Docker Engine, or on the [build machine](configuration.md#build-machine) when one
 is configured. Builds wait in one queue, environments' before previews', and
-[`build.parallel`](configuration-settings.md#buildparallel) of them run at once
+[`build.parallel`](daemon-settings.md#buildparallel) of them run at once
 (one by default).
 [`reconciliation.prepare_timeout_seconds`](daemon-settings.md#reconciliationprepare_timeout_seconds)
 bounds preparation, waiting included (default: 300 seconds). Increase it for

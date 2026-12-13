@@ -64,7 +64,7 @@
     },
     "BuildConfig": {
       "additionalProperties": false,
-      "description": "How many images build at once, and where.\n\nA build machine builds this installation's images instead of this host.\npiqueld still checks repositories out here, and sends each build to the\nmachine's `BuildKit` daemon, which pushes the image to a registry\nthis host's Docker Engine pulls it from. Set `builder` and `repository`\ntogether, or neither: without them, images build on this host's Docker\nEngine.",
+      "description": "Where images build.\n\nA build machine builds this installation's images instead of this host.\npiqueld still checks repositories out here, and sends each build to the\nmachine's `BuildKit` daemon, which pushes the image to a registry\nthis host's Docker Engine pulls it from. Set `builder` and `repository`\ntogether, or neither: without them, images build on this host's Docker\nEngine.",
       "properties": {
         "builder": {
           "default": null,
@@ -75,8 +75,8 @@
           ]
         },
         "parallel": {
-          "default": 1,
-          "description": "How many images build at once, on this host or the build machine.\nFurther builds wait, environments' before previews', and the wait\ncounts against `reconciliation.prepare_timeout_seconds`. Each build\nat once needs its own CPU, memory and disk, so raise it only as far\nas the builder can take.",
+          "default": null,
+          "description": "Pins the daemon setting `build.parallel`, how many images build at\nonce, as `[settings.build]` would. The daemon refuses a configuration\nthat sets both. Omit it to change it from the dashboard or with\n`piquelctl settings`.",
           "format": "int32",
           "maximum": 255,
           "minimum": 1,
@@ -121,8 +121,16 @@
     },
     "BuildSettings": {
       "additionalProperties": false,
-      "description": "Where images build.",
+      "description": "Where images build, and how many at once.",
       "properties": {
+        "parallel": {
+          "default": 1,
+          "description": "How many images build at once, on this host or the build machine.\nFurther builds wait, environments' before previews', and the wait\ncounts against `reconciliation.prepare_timeout_seconds`. Each build\nat once needs its own CPU, memory and disk, so raise it only as far\nas the builder can take. A change applies to the builds that start\nnext: running builds finish, even beyond a lowered limit. The\nconfiguration file can pin it under `[settings.build]` or as\n`parallel` under `[build]`, but not both.",
+          "format": "int32",
+          "maximum": 255,
+          "minimum": 1,
+          "type": "integer"
+        },
         "unavailable": {
           "default": "fail",
           "oneOf": [
@@ -661,7 +669,7 @@
         },
         "build": {
           "$ref": "#/definitions/BuildSettings",
-          "description": "Where images build."
+          "description": "Where images build, and how many at once."
         },
         "build_history": {
           "$ref": "#/definitions/BuildHistoryConfig",
@@ -914,7 +922,7 @@
     },
     "build": {
       "$ref": "#/definitions/BuildConfig",
-      "description": "Where images build, and how many at once."
+      "description": "Where images build."
     },
     "checkouts": {
       "$ref": "#/definitions/CheckoutsConfig",

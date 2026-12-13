@@ -106,7 +106,9 @@ The new value applies at once. Pruning uses new retention periods on its next
 pass, the reconciliation scan and image cleanup move to their new interval,
 new previews, tokens and uploads are checked against the new limits, the
 gateway starts or stops counting traffic, and the next build follows
-`build.unavailable`.
+`build.unavailable`. A new `build.parallel` starts waiting builds at once
+when raised; lowered, it lets running builds finish and starts the next only
+once fewer run.
 Lowering a limit never removes what already exists: existing previews keep
 running, and existing tokens keep their lifetime.
 

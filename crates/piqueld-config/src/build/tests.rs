@@ -5,10 +5,10 @@ fn parse(toml: &str) -> Result<BuildConfig, toml::de::Error> {
 }
 
 #[test]
-fn builds_run_one_at_a_time_unless_parallel_says_otherwise() {
-    let parallel = |toml| parse(toml).expect("the setting is valid").parallel.get();
-    assert_eq!(parallel(""), 1);
-    assert_eq!(parallel("parallel = 4"), 4);
+fn parallel_is_omitted_unless_set_and_takes_one_to_255() {
+    let parallel = |toml| parse(toml).expect("the setting is valid").parallel;
+    assert_eq!(parallel(""), None);
+    assert_eq!(parallel("parallel = 4"), NonZeroU8::new(4));
     for invalid in ["parallel = 0", "parallel = 256"] {
         assert!(parse(invalid).is_err(), "{invalid}");
     }

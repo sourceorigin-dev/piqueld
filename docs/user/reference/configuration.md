@@ -105,7 +105,7 @@ it restarts each time a service converges, so each link of a
 the full timeout.
 Image builds
 run one at a time unless
-[`build.parallel`](configuration-settings.md#buildparallel) allows more.
+[`build.parallel`](daemon-settings.md#buildparallel) allows more.
 Waiting environment builds go before waiting preview builds,
 except that a preview build goes next once three environment builds went ahead
 of it, so a steady stream of environment builds cannot starve previews. A
@@ -262,11 +262,13 @@ packing it.
 `[build]` can name a build machine: another machine that builds images instead
 of the host, which keeps builds from competing with the applications the host
 runs. Without it, images build on the host's Docker Engine. Either way,
-`parallel` sets how many build at once, one by default.
+how many build at once is the
+[`build.parallel` daemon setting](daemon-settings.md#buildparallel), one by
+default. `parallel` under `[build]` still pins it, as `[settings.build]`
+would; set it in only one of them.
 
 ```toml
 [build]
-parallel = 1
 builder = "tls://build.example.ts.net:1234"
 repository = "registry.example.ts.net:5000/piqueld"
 ```

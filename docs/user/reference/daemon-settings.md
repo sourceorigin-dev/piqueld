@@ -32,7 +32,13 @@ The longest lifetime, in days, of new API tokens. When unset, tokens may have an
 
 ## `build` section
 
-Where images build.
+Where images build, and how many at once.
+
+### `build.parallel`
+
+Type: integer from 1 to 255. Default: `1`.
+
+How many images build at once, on this host or the build machine. Further builds wait, environments' before previews', and the wait counts against `reconciliation.prepare_timeout_seconds`. Each build at once needs its own CPU, memory and disk, so raise it only as far as the builder can take. A change applies to the builds that start next: running builds finish, even beyond a lowered limit. The configuration file can pin it under `[settings.build]` or as `parallel` under `[build]`, but not both.
 
 ### `build.unavailable`
 

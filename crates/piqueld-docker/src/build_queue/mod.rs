@@ -2,12 +2,11 @@
 //! before previews.
 //!
 //! Builds wait in two queues, each first come, first served, while every
-//! slot is taken. When a build finishes, its slot goes to the oldest waiting
-//! environment build, unless
-//! [`ENVIRONMENT_BURST`] environment builds already went ahead of waiting
-//! preview builds: then the oldest preview build goes. So environments go
-//! first, but a steady stream of their builds never starves previews. A
-//! running build is never interrupted, and a cancelled one leaves its queue.
+//! slot is taken. A free slot goes to the oldest waiting environment build,
+//! unless [`ENVIRONMENT_BURST`] of them already went ahead of waiting preview
+//! builds: then the oldest preview build goes. A running build is never
+//! interrupted, and a cancelled one leaves its queue. More slots go to
+//! waiting builds at once; fewer take effect as running builds finish.
 use parking_lot::Mutex;
 use piqueld_core::EnvironmentKind;
 use std::{collections::VecDeque, num::NonZeroU8};
@@ -39,17 +38,17 @@ impl From<&EnvironmentKind> for BuildPriority {
 /// Gives a set number of builds at a time their turn; see the module
 /// documentation.
 pub(crate) struct BuildQueue {
-    /// How many builds may run at once.
-    slots: NonZeroU8,
     /// The builds waiting and running.
     state: Mutex<Waiting>,
 }
 
 /// The builds waiting for their turn, each woken through its sender.
-#[derive(Default)]
 struct Waiting {
-    /// How many builds have a turn. It only drops below the queue's slots
-    /// while no build waits.
+    /// How many builds may run at once.
+    slots: u8,
+    /// How many builds have a turn. It only drops below `slots` while no
+    /// build waits, and exceeds it only while builds started before the
+    /// slots were lowered still run.
     running: u8,
     /// The waiting environment builds, in order.
     environments: VecDeque<oneshot::Sender<()>>,
@@ -64,9 +63,22 @@ impl BuildQueue {
     /// Creates a queue that runs `slots` builds at a time.
     pub(crate) fn new(slots: NonZeroU8) -> Self {
         Self {
-            slots,
-            state: Mutex::default(),
+            state: Mutex::new(Waiting {
+                slots: slots.get(),
+                running: 0,
+                environments: VecDeque::new(),
+                previews: VecDeque::new(),
+                overtaken: 0,
+            }),
         }
+    }
+
+    /// Runs `slots` builds at a time from now on: more slots go to waiting
+    /// builds at once, and fewer leave running builds to finish.
+    pub(crate) fn resize(&self, slots: NonZeroU8) {
+        let mut waiting = self.state.lock();
+        waiting.slots = slots.get();
+        waiting.admit();
     }
 
     /// Waits for a build's turn, which lasts until the returned [`Turn`] is
@@ -81,7 +93,7 @@ impl BuildQueue {
     pub(crate) async fn turn(&self, priority: BuildPriority) -> Turn<'_> {
         let receiver = {
             let mut waiting = self.state.lock();
-            if waiting.running < self.slots.get() {
+            if waiting.running < waiting.slots {
                 waiting.running += 1;
                 return Turn(self);
             }
@@ -104,19 +116,27 @@ impl BuildQueue {
         Turn(self)
     }
 
-    /// Hands a finished build's slot to the next waiting build, or frees it.
+    /// Frees a finished build's slot, and hands free slots to waiting
+    /// builds.
     fn pass(&self) {
         let mut waiting = self.state.lock();
-        while let Some(next) = waiting.next() {
-            if next.send(()).is_ok() {
-                return;
-            }
-        }
         waiting.running -= 1;
+        waiting.admit();
     }
 }
 
 impl Waiting {
+    /// Wakes waiting builds while slots are free.
+    fn admit(&mut self) {
+        while self.running < self.slots
+            && let Some(next) = self.next()
+        {
+            if next.send(()).is_ok() {
+                self.running += 1;
+            }
+        }
+    }
+
     /// Removes the next build to wake, skipping cancelled ones.
     fn next(&mut self) -> Option<oneshot::Sender<()>> {
         self.environments.retain(|build| !build.is_closed());
