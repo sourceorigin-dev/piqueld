@@ -2,6 +2,8 @@
 //! providers, choose the dashboard's canonical address (restarting there when
 //! it changes), create the first administrator account, then suggest what to
 //! do next.
+mod routes;
+
 use super::auth::{brand, navigate, register};
 use super::dns::DnsProviderForm;
 use super::observability::Refresh;
@@ -61,7 +63,7 @@ async fn reachable(url: &str) -> bool {
 /// dashboard origin, or what to do next once the account exists.
 #[derive(Clone)]
 enum Phase {
-    /// The four steps, ending with account creation.
+    /// The five steps, ending with account creation.
     Steps,
     /// piqueld restarting at the chosen origin.
     Restarting(Restarting),
@@ -85,10 +87,12 @@ struct Restarting {
 struct Wizard {
     /// Current onboarding status from the daemon.
     status: RwSignal<SetupStatus>,
-    /// Active step in the four-step flow.
+    /// Active step in the five-step flow.
     step: RwSignal<OnboardingStep>,
     /// Whether an async action is running.
     busy: RwSignal<bool>,
+    /// Invalidates status requests started before the latest action or status change.
+    generation: StoredValue<u64>,
     /// Current step error notice; empty when none.
     error: RwSignal<String>,
     /// Whether the wizard shows its steps, a restart, or what to do next.
@@ -101,6 +105,7 @@ impl Wizard {
         if self.busy.get_untracked() {
             return;
         }
+        self.generation.update_value(|generation| *generation += 1);
         self.busy.set(true);
         self.error.set(String::new());
         spawn_local(async move {
@@ -187,6 +192,7 @@ pub(super) fn Onboarding(
         status: RwSignal::new(initial),
         step: RwSignal::new(initial_step),
         busy: RwSignal::new(false),
+        generation: StoredValue::new(0),
         error: RwSignal::new(String::new()),
         phase: RwSignal::new(Phase::Steps),
     };
@@ -198,13 +204,27 @@ pub(super) fn Onboarding(
             .with_untracked(|phase| matches!(phase, Phase::Steps))
             && !wizard.busy.get_untracked()
             && wizard.status.with_untracked(|status| {
-                status.tailnet.enabled
+                (status.tailnet.enabled
                     && !status.tailnet.healthy
-                    && status.tailnet.state != BackendState::Failed
+                    && status.tailnet.state != BackendState::Failed)
+                    || (status.routes.gateway.enabled
+                        && status.routes.private.enabled
+                        && !status.routes.private_ready)
             });
         if should_poll {
+            let generation = wizard.generation.get_value();
             spawn_local(async move {
-                if let Ok(latest) = Client::browser().setup_status().await {
+                if let Ok(latest) = Client::browser().setup_status().await
+                    && wizard.busy.try_get_untracked() == Some(false)
+                    && wizard.generation.try_get_value() == Some(generation)
+                    && wizard
+                        .status
+                        .try_with_untracked(|current| *current != latest)
+                        == Some(true)
+                {
+                    wizard
+                        .generation
+                        .update_value(|generation| *generation += 1);
                     wizard.status.try_set(latest);
                 }
             });
@@ -227,6 +247,7 @@ pub(super) fn Onboarding(
                             {move || match wizard.step.get() {
                                 OnboardingStep::Tailscale => view! { <TailscaleStep wizard={wizard} /> }.into_any(),
                                 OnboardingStep::Dns => view! { <DnsStep wizard={wizard} /> }.into_any(),
+                                OnboardingStep::Routes => wizard.routes_step().into_any(),
                                 OnboardingStep::Address => view! { <AddressStep wizard={wizard} /> }.into_any(),
                                 OnboardingStep::Account => view! { <AccountStep wizard={wizard} /> }.into_any(),
                             }}
@@ -261,7 +282,7 @@ impl StepState {
     }
 }
 
-/// Top progress bar across the four onboarding steps.
+/// Top progress bar across the five onboarding steps.
 #[component]
 fn Stepper(
     /// Shared onboarding state.
@@ -692,7 +713,7 @@ fn DnsStep(
                         <button
                             type="button"
                             class={if has_any { "btn btn-primary" } else { "btn" }}
-                            on:click={move |_| wizard.go(OnboardingStep::Address)}
+                            on:click={move |_| wizard.go(OnboardingStep::Routes)}
                         >
                             {if has_any { "Continue" } else { "Skip for now" }}
                         </button>
@@ -703,7 +724,7 @@ fn DnsStep(
     }
 }
 
-/// Step 3: choose the dashboard's canonical address before creating the first
+/// Step 4: choose the dashboard's canonical address before creating the first
 /// account and passkey.
 #[component]
 fn AddressStep(
@@ -892,6 +913,7 @@ fn AddressStep(
                                 <span>"MCP hostname (optional)"</span>
                                 <input
                                     type="text"
+                                    disabled={!status.routes.gateway.enabled}
                                     placeholder="mcp.example.com"
                                     autocomplete="off"
                                     spellcheck="false"
@@ -899,6 +921,13 @@ fn AddressStep(
                                     on:input={move |event| mcp_hostname.set(event_target_value(&event))}
                                 />
                             </label>
+                            {(!status.routes.gateway.enabled).then(|| view! {
+                                <div class="btn-group">
+                                    <button type="button" class="btn btn-sm" on:click={move |_| wizard.go(OnboardingStep::Routes)}>
+                                        "Set up public routes"
+                                    </button>
+                                </div>
+                            })}
                         }
                             .into_any()
                     }
@@ -909,7 +938,7 @@ fn AddressStep(
             <button
                 type="button"
                 class="btn"
-                on:click={move |_| wizard.go(OnboardingStep::Dns)}
+                on:click={move |_| wizard.go(OnboardingStep::Routes)}
             >
                 "Back"
             </button>
@@ -976,7 +1005,7 @@ fn RestartingView(
     }
 }
 
-/// Step 4: create the first administrator account and register its passkey on
+/// Step 5: create the first administrator account and register its passkey on
 /// the final dashboard origin.
 #[component]
 fn AccountStep(

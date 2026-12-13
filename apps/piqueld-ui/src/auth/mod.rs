@@ -477,6 +477,8 @@ pub enum OnboardingStep {
     Tailscale,
     /// Optionally add Cloudflare or OVH DNS provider accounts.
     Dns,
+    /// Choose a public listener and optionally connect the apps node.
+    Routes,
     /// Choose the dashboard's canonical address (`auth.public_url`).
     Address,
     /// Create the first administrator account and passkey.
@@ -485,7 +487,13 @@ pub enum OnboardingStep {
 
 impl OnboardingStep {
     /// Every step in order.
-    pub const ALL: [Self; 4] = [Self::Tailscale, Self::Dns, Self::Address, Self::Account];
+    pub const ALL: [Self; 5] = [
+        Self::Tailscale,
+        Self::Dns,
+        Self::Routes,
+        Self::Address,
+        Self::Account,
+    ];
 
     /// Short label shown in the stepper.
     #[must_use]
@@ -493,6 +501,7 @@ impl OnboardingStep {
         match self {
             Self::Tailscale => "Tailscale",
             Self::Dns => "DNS",
+            Self::Routes => "Routes",
             Self::Address => "Address",
             Self::Account => "Account",
         }
@@ -504,8 +513,9 @@ impl OnboardingStep {
         match self {
             Self::Tailscale => 1,
             Self::Dns => 2,
-            Self::Address => 3,
-            Self::Account => 4,
+            Self::Routes => 3,
+            Self::Address => 4,
+            Self::Account => 5,
         }
     }
 
@@ -517,6 +527,8 @@ impl OnboardingStep {
         if start_at_account
             || (status.tailnet.source == SettingSource::Configured
                 && status.dns_providers.pinned
+                && status.routes.gateway.pinned
+                && status.routes.private.pinned
                 && status.addresses.public_url_pinned())
         {
             Self::Account
@@ -537,6 +549,10 @@ impl OnboardingStep {
                     || (status.tailnet.enabled && status.tailnet.healthy)
             }
             Self::Dns => status.dns_providers.pinned || !status.dns_providers.accounts.is_empty(),
+            Self::Routes => {
+                status.routes.gateway.enabled
+                    || (status.routes.gateway.pinned && status.routes.private.pinned)
+            }
             Self::Address => status.addresses.public_url_pinned(),
             Self::Account => false,
         }

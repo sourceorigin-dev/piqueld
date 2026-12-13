@@ -325,7 +325,7 @@
 
     .onboarding-steps {
         display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: auto auto auto auto auto;
         gap: 8px;
         margin: 0 0 20px;
         padding: 0;
@@ -495,9 +495,9 @@
         margin-left: auto;
     }
 
-    @media (max-width: 540px) {
+    @media (max-width: 565px) {
         .onboarding-steps {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
         }
     }
 

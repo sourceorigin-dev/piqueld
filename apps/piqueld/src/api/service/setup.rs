@@ -4,9 +4,15 @@
 use super::{ApplicationError, ApplicationService, Author};
 use crate::auth::{Auth, AuthError};
 use piqueld_core::api::{
-    BackendState, SettingSource, SetupAddress, SetupAddressResult, SetupStatus,
+    BackendState, SettingSource, SetupAddress, SetupAddressResult, SetupRouteChange,
+    SetupRouteSwitch, SetupRoutes, SetupStatus,
 };
 use piqueld_core::manifest::Hostname;
+
+/// Gateway switch shared with Settings.
+const GATEWAY: &str = "ingress.enabled";
+/// Apps node switch shared with Settings.
+const PRIVATE: &str = "ingress.private_enabled";
 
 impl ApplicationService {
     /// Whether the first account exists, latched in memory once `true` so
@@ -39,7 +45,73 @@ impl ApplicationService {
             addresses: self.addresses(),
             tailnet: self.tailnet_status(),
             dns_providers: self.dns_providers().await?,
+            routes: self.setup_routes().await,
         })
+    }
+
+    /// Effective switches and the apps node's progress joining the tailnet.
+    async fn setup_routes(&self) -> SetupRoutes {
+        let config = self.configuration.as_ref().map(|config| &config.daemon);
+        let switches = self.store.settings().ingress;
+        let ingress = self.ingress_status().await;
+        let private = ingress.private;
+        let switch = |key, enabled| SetupRouteSwitch {
+            enabled,
+            pinned: config.is_some_and(|config| config.settings.pins(key)),
+        };
+        SetupRoutes {
+            gateway: switch(GATEWAY, switches.enabled),
+            private: switch(PRIVATE, switches.private_enabled),
+            private_message: (private.enabled && !private.healthy && !private.message.is_empty())
+                .then_some(private.message),
+            tunnel: config.is_some_and(|config| config.ingress.tunnel.credentials.is_some()),
+            private_ready: ingress.enabled
+                && switches.enabled
+                && switches.private_enabled
+                && private.enabled
+                && private.healthy,
+            login_url: self
+                .ingress
+                .as_ref()
+                .and_then(|ingress| ingress.apps_login_url()),
+        }
+    }
+
+    /// Applies one route switch and returns the new setup state.
+    ///
+    /// # Errors
+    /// Returns configuration conflicts or the store's refusal.
+    pub async fn set_setup_routes(
+        &self,
+        author: Author<'_>,
+        change: SetupRouteChange,
+    ) -> Result<SetupRoutes, ApplicationError> {
+        let _applying = self.addresses_applying.lock().await;
+        if self.restart_requested() {
+            return Err(ApplicationError::SetupRestarting);
+        }
+        let current = self.setup_routes().await;
+        let (key, enabled) = match change {
+            SetupRouteChange::Off => (GATEWAY, false),
+            SetupRouteChange::Ports | SetupRouteChange::Tunnel => {
+                if current.tunnel != (change == SetupRouteChange::Tunnel) {
+                    return Err(ApplicationError::SetupAddressNotReady(
+                        "The public route choice must match [ingress.tunnel] in the configuration file.",
+                    ));
+                }
+                (GATEWAY, true)
+            }
+            SetupRouteChange::Private { enabled } => {
+                if enabled && !current.gateway.enabled {
+                    return Err(ApplicationError::SetupAddressNotReady(
+                        "Choose how to serve public routes before enabling private routes.",
+                    ));
+                }
+                (PRIVATE, enabled)
+            }
+        };
+        self.set_setting(author, key, Some(enabled.into())).await?;
+        Ok(self.setup_routes().await)
     }
 
     /// Applies the chosen onboarding `address` and `mcp_hostname`. When
@@ -90,7 +162,15 @@ impl ApplicationService {
                 onboarding_url: None,
             });
         }
-        self.check_mcp_hostname(&url, mcp_hostname)?;
+        self.check_mcp_hostname(&url, mcp_hostname.clone())?;
+        if mcp_hostname.is_some()
+            && mcp_hostname != current.mcp_hostname
+            && !self.store.settings().ingress.enabled
+        {
+            return Err(ApplicationError::SetupAddressNotReady(
+                "Enable the gateway in Routes before setting a public MCP hostname.",
+            ));
+        }
         self.switch_addresses(author.into(), auth, &stored, url)
             .await
     }

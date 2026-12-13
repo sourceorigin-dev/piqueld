@@ -447,6 +447,11 @@ export async function onboardingSteps(page: Page, link: string) {
     await shoot(page, 'getting-started/onboarding-dns');
 
     await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Routes', exact: true })).toBeVisible();
+    await shoot(page, 'getting-started/onboarding-routes');
+    await page.getByRole('radio', { name: /Ports 80 and 443/ }).check();
+    await page.getByRole('button', { name: 'Open ports 80 and 443' }).click();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await expect(page.getByRole('radio', { name: /Use Tailscale address/ })).toBeChecked();
     await page.getByLabel('MCP hostname (optional)').fill('mcp.example.com');
     await shoot(page, 'getting-started/onboarding-address');

@@ -7638,6 +7638,53 @@
         ],
         "type": "object"
       },
+      "Envelope_SetupRoutes": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "Route settings and apps node status during first-run setup.",
+            "properties": {
+              "gateway": {
+                "$ref": "#/components/schemas/SetupRouteSwitch",
+                "description": "The public gateway."
+              },
+              "login_url": {
+                "description": "Pending Tailscale login for the apps node.",
+                "nullable": true,
+                "type": "string"
+              },
+              "private": {
+                "$ref": "#/components/schemas/SetupRouteSwitch",
+                "description": "The private apps node."
+              },
+              "private_message": {
+                "description": "Diagnostic or next step from the private listener while it is unavailable.",
+                "nullable": true,
+                "type": "string"
+              },
+              "private_ready": {
+                "description": "Whether the apps node can serve private routes.",
+                "type": "boolean"
+              },
+              "tunnel": {
+                "description": "Whether the gateway uses a Cloudflare Tunnel instead of host ports.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "gateway",
+              "private",
+              "tunnel",
+              "private_ready"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "Envelope_SetupStatus": {
         "description": "Successful API response envelope.",
         "properties": {
@@ -7651,6 +7698,10 @@
               "dns_providers": {
                 "$ref": "#/components/schemas/DnsProviders",
                 "description": "Stored DNS provider accounts, and whether the configuration file pins\nits own instead."
+              },
+              "routes": {
+                "$ref": "#/components/schemas/SetupRoutes",
+                "description": "The gateway and apps node, including a pending apps login."
               },
               "tailnet": {
                 "$ref": "#/components/schemas/TailnetStatus",
@@ -15077,6 +15128,133 @@
         ],
         "type": "object"
       },
+      "SetupRouteChange": {
+        "description": "A single route change during setup. Enabling the gateway names how\npublic traffic reaches it.",
+        "oneOf": [
+          {
+            "description": "Publish ports 80 and 443 on the host.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "ports"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Serve through the configured Cloudflare Tunnel.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "tunnel"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Stop the gateway, including private routes.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "off"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Start or stop the apps node.",
+            "properties": {
+              "enabled": {
+                "description": "Start the node when true.",
+                "type": "boolean"
+              },
+              "kind": {
+                "enum": [
+                  "private"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "enabled",
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "SetupRouteSwitch": {
+        "description": "A route switch and whether setup can change it.",
+        "properties": {
+          "enabled": {
+            "description": "Whether the switch is on.",
+            "type": "boolean"
+          },
+          "pinned": {
+            "description": "Whether the configuration file controls the switch.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "pinned"
+        ],
+        "type": "object"
+      },
+      "SetupRoutes": {
+        "description": "Route settings and apps node status during first-run setup.",
+        "properties": {
+          "gateway": {
+            "$ref": "#/components/schemas/SetupRouteSwitch",
+            "description": "The public gateway."
+          },
+          "login_url": {
+            "description": "Pending Tailscale login for the apps node.",
+            "nullable": true,
+            "type": "string"
+          },
+          "private": {
+            "$ref": "#/components/schemas/SetupRouteSwitch",
+            "description": "The private apps node."
+          },
+          "private_message": {
+            "description": "Diagnostic or next step from the private listener while it is unavailable.",
+            "nullable": true,
+            "type": "string"
+          },
+          "private_ready": {
+            "description": "Whether the apps node can serve private routes.",
+            "type": "boolean"
+          },
+          "tunnel": {
+            "description": "Whether the gateway uses a Cloudflare Tunnel instead of host ports.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "gateway",
+          "private",
+          "tunnel",
+          "private_ready"
+        ],
+        "type": "object"
+      },
       "SetupSessionRequest": {
         "additionalProperties": false,
         "description": "Redeems the first-account setup secret to start a short-lived setup\nsession on this origin.",
@@ -15101,6 +15279,10 @@
           "dns_providers": {
             "$ref": "#/components/schemas/DnsProviders",
             "description": "Stored DNS provider accounts, and whether the configuration file pins\nits own instead."
+          },
+          "routes": {
+            "$ref": "#/components/schemas/SetupRoutes",
+            "description": "The gateway and apps node, including a pending apps login."
           },
           "tailnet": {
             "$ref": "#/components/schemas/TailnetStatus",
@@ -37527,6 +37709,105 @@
           }
         },
         "summary": "Creates or changes a stored DNS provider account during onboarding.",
+        "x-piqueld-access": "setup"
+      }
+    },
+    "/api/v1/setup/routes": {
+      "put": {
+        "operationId": "setupSetRoutes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupRouteChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_SetupRoutes"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Changes the gateway or apps node before the first account exists.\nThe chosen public mode must match the host's tunnel configuration.",
         "x-piqueld-access": "setup"
       }
     },

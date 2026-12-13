@@ -1278,6 +1278,12 @@ pub fn setup_set_address() -> String {
     String::from("/api/v1/setup/address")
 }
 
+/// `PUT /api/v1/setup/routes`
+#[must_use]
+pub fn setup_set_routes() -> String {
+    String::from("/api/v1/setup/routes")
+}
+
 /// `POST /api/v1/setup/session`
 #[must_use]
 pub fn setup_start_session() -> String {

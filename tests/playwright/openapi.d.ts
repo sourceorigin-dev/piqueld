@@ -2944,6 +2944,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/setup/routes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Changes the gateway or apps node before the first account exists.
+         *     The chosen public mode must match the host's tunnel configuration.
+         */
+        put: operations["setupSetRoutes"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/setup/session": {
         parameters: {
             query?: never;
@@ -6760,6 +6780,24 @@ export interface components {
             };
         };
         /** @description Successful API response envelope. */
+        Envelope_SetupRoutes: {
+            /** @description Route settings and apps node status during first-run setup. */
+            data: {
+                /** @description The public gateway. */
+                gateway: components["schemas"]["SetupRouteSwitch"];
+                /** @description Pending Tailscale login for the apps node. */
+                login_url?: string | null;
+                /** @description The private apps node. */
+                private: components["schemas"]["SetupRouteSwitch"];
+                /** @description Diagnostic or next step from the private listener while it is unavailable. */
+                private_message?: string | null;
+                /** @description Whether the apps node can serve private routes. */
+                private_ready: boolean;
+                /** @description Whether the gateway uses a Cloudflare Tunnel instead of host ports. */
+                tunnel: boolean;
+            };
+        };
+        /** @description Successful API response envelope. */
         Envelope_SetupStatus: {
             /** @description Everything onboarding shows before the first account exists. */
             data: {
@@ -6770,6 +6808,8 @@ export interface components {
                  *     its own instead.
                  */
                 dns_providers: components["schemas"]["DnsProviders"];
+                /** @description The gateway and apps node, including a pending apps login. */
+                routes?: components["schemas"]["SetupRoutes"];
                 /** @description Status of piqueld's tailnet node, including its login URL while waiting. */
                 tailnet: components["schemas"]["TailnetStatus"];
             };
@@ -9992,6 +10032,47 @@ export interface components {
             url: string;
         };
         /**
+         * @description A single route change during setup. Enabling the gateway names how
+         *     public traffic reaches it.
+         */
+        SetupRouteChange: {
+            /** @enum {string} */
+            kind: "ports";
+        } | {
+            /** @enum {string} */
+            kind: "tunnel";
+        } | {
+            /** @enum {string} */
+            kind: "off";
+        } | {
+            /** @description Start the node when true. */
+            enabled: boolean;
+            /** @enum {string} */
+            kind: "private";
+        };
+        /** @description A route switch and whether setup can change it. */
+        SetupRouteSwitch: {
+            /** @description Whether the switch is on. */
+            enabled: boolean;
+            /** @description Whether the configuration file controls the switch. */
+            pinned: boolean;
+        };
+        /** @description Route settings and apps node status during first-run setup. */
+        SetupRoutes: {
+            /** @description The public gateway. */
+            gateway: components["schemas"]["SetupRouteSwitch"];
+            /** @description Pending Tailscale login for the apps node. */
+            login_url?: string | null;
+            /** @description The private apps node. */
+            private: components["schemas"]["SetupRouteSwitch"];
+            /** @description Diagnostic or next step from the private listener while it is unavailable. */
+            private_message?: string | null;
+            /** @description Whether the apps node can serve private routes. */
+            private_ready: boolean;
+            /** @description Whether the gateway uses a Cloudflare Tunnel instead of host ports. */
+            tunnel: boolean;
+        };
+        /**
          * @description Redeems the first-account setup secret to start a short-lived setup
          *     session on this origin.
          */
@@ -10008,6 +10089,8 @@ export interface components {
              *     its own instead.
              */
             dns_providers: components["schemas"]["DnsProviders"];
+            /** @description The gateway and apps node, including a pending apps login. */
+            routes?: components["schemas"]["SetupRoutes"];
             /** @description Status of piqueld's tailnet node, including its login URL while waiting. */
             tailnet: components["schemas"]["TailnetStatus"];
         };
@@ -25801,6 +25884,92 @@ export interface operations {
             };
             /** @description Structured, sanitized error */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setupSetRoutes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupRouteChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_SetupRoutes"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The request body stopped arriving */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

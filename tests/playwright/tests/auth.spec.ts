@@ -40,10 +40,15 @@ test('onboarding starts a scoped setup session, survives reload, walks every ste
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Tailscale', exact: true })).toBeVisible();
 
-  // Step 1 -> Step 2 (DNS) -> Step 3 (Address) -> Step 4 (Account).
   await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'DNS providers', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Routes', exact: true })).toBeVisible();
+  await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
+  await page.getByRole('radio', { name: /Cloudflare Tunnel/ }).check();
+  await expect(page.getByText(/credentials_file/)).toBeVisible();
+  await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
+  await expect(page.getByLabel('MCP hostname (optional)')).toBeDisabled();
   await expect(page.getByRole('heading', { name: 'Dashboard address', exact: true })).toBeVisible();
   await expect(page.getByRole('radio', { name: /Keep current address/ })).toBeChecked();
   await expect(page.getByRole('radio', { name: /Use Tailscale address/ })).toBeDisabled();
@@ -134,7 +139,10 @@ test('onboarding switches to the tailnet address, probes cross-origin health, an
   });
 
   await page.goto(daemon.setup);
-  await page.getByRole('button', { name: '3 Address' }).click();
+  await page.getByRole('button', { name: '3 Routes' }).click();
+  await page.getByRole('radio', { name: /Ports 80 and 443/ }).check();
+  await page.getByRole('button', { name: 'Open ports 80 and 443' }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Dashboard address', exact: true })).toBeVisible();
   await expect(page.getByRole('radio', { name: /Use Tailscale address/ })).toBeChecked();
   await page.getByLabel('MCP hostname (optional)').fill('MCP.example.com');

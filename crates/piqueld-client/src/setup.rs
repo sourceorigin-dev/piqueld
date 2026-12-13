@@ -4,7 +4,8 @@
 //! account.
 pub use piqueld_core::DEFAULT_PUBLIC_URL;
 pub use piqueld_core::api::{
-    SetupAddress, SetupAddressRequest, SetupAddressResult, SetupSessionRequest, SetupStatus,
+    SetupAddress, SetupAddressRequest, SetupAddressResult, SetupRouteChange, SetupRoutes,
+    SetupSessionRequest, SetupStatus,
 };
 
 use crate::{
@@ -84,6 +85,17 @@ impl Client {
             .payload()
             .await
             .map(|_| ())
+    }
+
+    /// Changes the gateway or apps node during onboarding.
+    ///
+    /// # Errors
+    /// Returns transport, authorization, configuration or API errors.
+    pub async fn setup_set_routes(
+        &self,
+        change: &SetupRouteChange,
+    ) -> Result<SetupRoutes, ClientError> {
+        self.generated.setup_set_routes(change).data().await
     }
 
     /// Chooses the dashboard's address, and the MCP hostname, during
