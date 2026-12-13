@@ -42,27 +42,63 @@ leak.
    pinned and shown as done:
 
    - **Tailscale (optional):** choose a node name and select **Connect
-     Tailscale**, then open **Log in to Tailscale** in a new tab and approve
-     the device. Onboarding waits until the node is running with HTTPS.
-   - **DNS providers (optional):** add Cloudflare or OVH accounts for wildcard
-     certificates and automatic route DNS records.
+     Tailscale**, or select **Skip for now**.
+
+     ![The Tailscale step of onboarding, with the node name piqueld](../../images/getting-started/onboarding-tailscale.png)
+
+     Then select **Log in to Tailscale**, which opens in a new tab, and
+     approve the device there.
+
+     ![The Tailscale step waiting for its login, with a Log in to Tailscale button](../../images/getting-started/onboarding-tailscale-login.png)
+
+     Onboarding waits until the node is running with HTTPS, then shows its
+     address. Select **Continue**.
+
+     ![The Tailscale step once connected: the node's address and its Running state](../../images/getting-started/onboarding-tailscale-connected.png)
+
+   - **DNS providers (optional):** select **Add provider** to add Cloudflare
+     or OVH accounts for wildcard certificates and automatic route DNS
+     records, or select **Skip for now**.
+
+     ![The DNS providers step of onboarding, with no providers added yet](../../images/getting-started/onboarding-dns.png)
+
    - **Dashboard address:** keep the current address, or switch to the tailnet
      address once Tailscale is running. Under **Hosted AI agents**, you can
      also enter an **MCP hostname**, such as `mcp.example.com`, for agents
      that connect over the internet, such as Claude on claude.ai; see
-     [connecting agents](../networking/mcp.md). Changing either saves it,
-     restarts piqueld, and redirects your browser to the dashboard address
-     with a fresh onboarding link once it responds.
+     [connecting agents](../networking/mcp.md).
+
+     ![The Dashboard address step, with the Tailscale address chosen and the MCP hostname mcp.example.com](../../images/getting-started/onboarding-address.png)
+
+     Changing either one turns **Continue** into **Save and restart**, which
+     saves it and restarts piqueld. Your browser waits, then opens the
+     dashboard address with a fresh onboarding link once it responds.
+
+     ![Onboarding waiting for piqueld to restart at its tailnet address](../../images/getting-started/onboarding-restarting.png)
+
    - **Create your account:** choose a **Username**, optionally a display name,
      and keep `My passkey` or name the device under **Passkey name** (such as
      `Laptop`).
 
-   ![The "Create your account" step of onboarding, with the username alice, the display name Alice, and the passkey name Laptop](../../images/getting-started/create-account.png)
+     ![The "Create your account" step of onboarding, with the username alice, the display name Alice, and the passkey name Laptop](../../images/getting-started/create-account.png)
 
 3. Select **Create account with a passkey**, and save the passkey when your
    browser asks.
 
-The dashboard opens, signed in. Your account has `admin` on every application.
+Onboarding then shows **You're all set**, signed in, with what you can do
+next:
+
+- **Sign in from your terminal:** the `piquelctl login` command for the
+  dashboard's address, which [sign piquelctl in](#sign-piquelctl-in) explains.
+- **Connect an AI agent:** **Connect an agent** opens the dashboard's
+  [new agent](../accounts/agents.md#create-an-agent) page.
+- **Deploy your first application:** **Open applications** opens the
+  **Applications** page; see [deploy your first application](first-app.md).
+
+![Onboarding's "You're all set" page, suggesting to sign piquelctl in, connect an AI agent, and deploy a first application](../../images/getting-started/next-steps.png)
+
+Select **Go to the dashboard** to open it. Your account has `admin` on every
+application.
 The setup session and link end once the first account exists, and setup is
 closed for good. Invite other people from the dashboard's **Accounts** page or
 with `piquelctl account invite`; see
