@@ -194,7 +194,7 @@ impl Node {
     /// listener, and returns the node publishing its status on `status`.
     /// `public_url`, when set, is the origin passkeys belong to, which the
     /// status compares with the node's. Returns `Ok(None)` when `cancellation`
-    /// stops setup, after stopping an owned `tailscaled`.
+    /// stops setup, after stopping an owned `tailscaled` or removing the shared forward.
     async fn forward(
         mut daemon: Daemon,
         tailscaled: Tailscaled,
@@ -208,7 +208,7 @@ impl Node {
                 daemon.stop().await;
                 return Ok(None);
             }
-            setup = Self::configure_forward(&daemon, &tailscaled, https_port) => setup,
+            setup = Self::prepare_forward(&daemon, &tailscaled, https_port) => setup,
         };
         let (state, dns_name, expires_at_ms, listener, address) = match setup {
             Ok(ready) => ready,
@@ -226,11 +226,6 @@ impl Node {
             piqueld_config::AuthConfig::validate_origin(public_url)
                 .is_ok_and(|origin| origin.origin().ascii_serialization() == url)
         });
-        if !public_url_matches {
-            tracing::warn!(public_url, node = %url,
-                "auth.public_url is not the tailnet node's origin; passkeys only work on auth.public_url");
-        }
-        tracing::info!(%url, "tailnet node is serving HTTPS");
         let observation = Observation {
             state: Some(state),
             shared_port: if matches!(daemon, Daemon::Shared) {
@@ -241,13 +236,7 @@ impl Node {
             certificate_error: false,
             expires_at_ms,
         };
-        status.send_replace(observation.report(
-            &dns_name,
-            &url,
-            public_url_matches,
-            piqueld_store::now_ms(),
-        ));
-        Ok(Some(Self {
+        let node = Self {
             daemon,
             monitor: Monitor {
                 tailscaled,
@@ -260,12 +249,30 @@ impl Node {
                 status,
             },
             listener,
-        }))
+        };
+        let monitor = &node.monitor;
+        let result = monitor.configure_forward(cancellation).await;
+        if !matches!(result, Ok(Some(()))) {
+            node.leave().await;
+            return result.map(|_| None);
+        }
+        if !public_url_matches {
+            tracing::warn!(public_url, node = %monitor.url,
+                "auth.public_url is not the tailnet node's origin; passkeys only work on auth.public_url");
+        }
+        tracing::info!(url = %monitor.url, "tailnet node is serving HTTPS");
+        monitor.status.send_replace(observation.report(
+            &monitor.dns_name,
+            &monitor.url,
+            public_url_matches,
+            piqueld_store::now_ms(),
+        ));
+        Ok(Some(node))
     }
 
     /// Reads the logged-in node's DNS name and HTTPS certificate, binds a
-    /// loopback forwarder, and configures `tailscale serve` for `https_port`.
-    async fn configure_forward(
+    /// loopback listener, and checks whether `https_port` is available.
+    async fn prepare_forward(
         daemon: &Daemon,
         tailscaled: &Tailscaled,
         https_port: u16,
@@ -291,21 +298,6 @@ impl Node {
             .map_err(TailnetError::ForwarderAddress)?;
         if matches!(daemon, Daemon::Shared) {
             Tailscaled::check_takeover(https_port, tailscaled.serving(https_port).await?).await?;
-        }
-        tailscaled
-            .run(
-                Subcommand::Serve,
-                &[
-                    "--bg",
-                    &format!("--tls-terminated-tcp={https_port}"),
-                    "--proxy-protocol=2",
-                    &format!("tcp://{address}"),
-                ],
-            )
-            .await
-            .map_err(TailnetError::Forward)?;
-        if tailscaled.serving(https_port).await? != PortUse::Forwarded(address) {
-            return Err(TailnetError::PortTakenOver { port: https_port });
         }
         Ok((
             backend.backend_state,
@@ -464,10 +456,11 @@ impl Node {
 
     /// Leaves the node when startup fails before [`Node::listener`]: a shared
     /// tailscaled stops forwarding the HTTPS port, and a dedicated one is
-    /// killed on drop.
-    pub async fn leave(self) {
-        if let Daemon::Shared = self.daemon {
-            self.monitor.remove_port().await;
+    /// stopped and reaped.
+    pub async fn leave(mut self) {
+        match self.daemon {
+            Daemon::Shared => self.monitor.remove_port().await,
+            Daemon::Owned(_) => self.daemon.stop().await,
         }
     }
 
@@ -509,6 +502,37 @@ struct Monitor {
 }
 
 impl Monitor {
+    /// Installs the forward and verifies its target. Let the bounded Serve
+    /// command finish before cancellation so cleanup sees its final state.
+    async fn configure_forward(
+        &self,
+        cancellation: Option<&CancellationToken>,
+    ) -> Result<Option<()>, TailnetError> {
+        let https_port = self.https_port;
+        let address = self.address;
+        self.tailscaled
+            .run(
+                Subcommand::Serve,
+                &[
+                    "--bg",
+                    &format!("--tls-terminated-tcp={https_port}"),
+                    "--proxy-protocol=2",
+                    &format!("tcp://{address}"),
+                ],
+            )
+            .await
+            .map_err(TailnetError::Forward)?;
+        let serving = tokio::select! {
+            biased;
+            () = cancelled(cancellation) => return Ok(None),
+            serving = self.tailscaled.serving(https_port) => serving?,
+        };
+        if serving != PortUse::Forwarded(address) {
+            return Err(TailnetError::PortTakenOver { port: https_port });
+        }
+        Ok(Some(()))
+    }
+
     /// Owns a dedicated tailscaled until cancellation, then kills it and
     /// waits for it to exit, failing if it exits on its own. A shared tailscaled keeps
     /// running, so its HTTPS port is removed instead.
