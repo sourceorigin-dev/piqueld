@@ -234,8 +234,9 @@ report!(UpdateStatus, self, out, {
     if let Some(error) = &self.error {
         out.label("Last check failed", error)?;
     }
-    if !self.checks {
-        out.label("Checks", "off: the daemon setting updates.check")?;
+    match self.check_schedule() {
+        Some(every) => out.label("Checks", every)?,
+        None => out.label("Checks", "off: the daemon setting updates.check")?,
     }
     if let Some(previous) = &self.previous {
         out.label("Previous build", previous)?;

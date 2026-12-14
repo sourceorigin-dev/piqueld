@@ -586,8 +586,9 @@ pub(crate) enum UpdateCommand {
     /// newer build, as of the daemon's last check.
     ///
     /// While the daemon setting `updates.check` is on, the daemon checks every
-    /// six hours, and at once after `piquelctl settings set updates.channel
-    /// nightly` follows another channel. Needs `system:read`.
+    /// `updates.check_interval_minutes` minutes, an hour by default, and at
+    /// once after an `updates` setting changes, such as with `piquelctl
+    /// settings set updates.channel nightly`. Needs `system:read`.
     Status,
     /// Check the release channel for a newer build now.
     ///

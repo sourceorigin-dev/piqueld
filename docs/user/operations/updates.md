@@ -62,14 +62,18 @@ installs: pin it with `daemonSettings` as above.
 
 ## See whether an update is out
 
-piqueld checks its channel every six hours. When a newer build is out, the
-dashboard's sidebar shows **Update available** and its version, and
-destinations receiving the **Updates** [notification category](notifications.md)
-get one notification for it, and a reminder if it is still the newest once
-piqueld's [history](history.md) no longer holds the first.
+piqueld checks its channel every hour, or as often as the daemon setting
+[`updates.check_interval_minutes`](../reference/daemon-settings.md) says: on
+**Settings**, or with `piquelctl settings set updates.check_interval_minutes
+360` for every six hours. When a newer build is out, the dashboard's sidebar
+shows **Update available** and its version, and destinations receiving the
+**Updates** [notification category](notifications.md) get one notification
+for it, and a reminder if it is still the newest once piqueld's
+[history](history.md) no longer holds the first.
 
-1. On **Daemon status**, select **Updates**. If the sidebar shows **Update
-   available**, you can select it from any page to open the same dialog.
+1. Select **Check for updates** at the foot of the sidebar, which reads
+   **Update available** while a newer build is out, or **Updates** on
+   **Daemon status**.
 2. Select **Check now**. Compare **Running** with **Newest build** and open
    **Release notes** to see what changed.
 
@@ -87,6 +91,7 @@ Update available: 0.3.0
 Release notes: https://github.com/sourceorigin-dev/piqueld/releases/tag/v0.3.0
 To update: Install it with piquelctl update apply or the dashboard, or on the host: sudo piqueld update
 Last checked: 2026-11-25 09:12:44Z
+Checks: every hour
 ```
 
 `piquelctl update status` shows the same without checking. Through the API,
@@ -218,7 +223,8 @@ back to them, run the install script again to go forward.
   `journalctl -u piqueld-update` on the host to see how far the updater got.
 - **The last check failed.** The dialog and `piquelctl update status` say why,
   and `piquelctl update check` exits with an error. piqueld tries again ten
-  minutes later, then less often while it keeps failing. piqueld reads the
+  minutes later, then less often while it keeps failing, but never less often
+  than `updates.check_interval_minutes` says. piqueld reads the
   channel's feed from GitHub, at
   [`updates.feed_url`](../reference/configuration-settings.md); allow the host
   to reach `raw.githubusercontent.com` over HTTPS, or point it at a mirror.

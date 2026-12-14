@@ -8361,6 +8361,12 @@
                 "description": "The [`Channel`](crate::version::Channel) it follows: the daemon\nsetting `updates.channel`.",
                 "type": "string"
               },
+              "check_interval_minutes": {
+                "description": "Minutes between its checks: the daemon setting\n`updates.check_interval_minutes`. Daemons that predate the setting\nleave it out, and it reads as 360, the six hours they check at.",
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
               "checked_at_ms": {
                 "description": "When the channel was last checked, in Unix milliseconds; absent before\nthe first check.",
                 "format": "int64",
@@ -17300,6 +17306,12 @@
           "channel": {
             "description": "The [`Channel`](crate::version::Channel) it follows: the daemon\nsetting `updates.channel`.",
             "type": "string"
+          },
+          "check_interval_minutes": {
+            "description": "Minutes between its checks: the daemon setting\n`updates.check_interval_minutes`. Daemons that predate the setting\nleave it out, and it reads as 360, the six hours they check at.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
           },
           "checked_at_ms": {
             "description": "When the channel was last checked, in Unix milliseconds; absent before\nthe first check.",

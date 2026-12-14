@@ -1,8 +1,8 @@
 //! Checks for newer piqueld builds on the release channel the installation
-//! follows, as the daemon settings `updates.check` and `updates.channel`
-//! say, and asks the root updater (`crate::updater`) to install one, or roll
-//! back, where the install script set piqueld up or with NixOS's managed
-//! updates.
+//! follows, as the daemon settings `updates.check`,
+//! `updates.check_interval_minutes` and `updates.channel` say, and asks the
+//! root updater (`crate::updater`) to install one, or roll back, where the
+//! install script set piqueld up or with NixOS's managed updates.
 
 use super::{ApplicationError, ApplicationService};
 use parking_lot::Mutex;
@@ -19,11 +19,9 @@ use std::time::Duration;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
-/// Time between checks of the channel's feed.
-const CHECK_INTERVAL: Duration = Duration::from_hours(6);
 /// Time before checking again after a check failed, such as at boot before
 /// the network is up; it doubles with each failure in a row, up to
-/// [`CHECK_INTERVAL`].
+/// `updates.check_interval_minutes`.
 const RETRY_INTERVAL: Duration = Duration::from_mins(10);
 /// Time after which a run the updater hasn't finished no longer blocks
 /// another, such as one whose request it never took.
@@ -279,6 +277,7 @@ impl ApplicationService {
             current,
             channel: settings.channel.into(),
             checks: settings.check,
+            check_interval_minutes: settings.check_interval_minutes,
             install: self.updates.install.into(),
             latest: last.latest,
             checked_at_ms: last.checked_at_ms,
@@ -516,9 +515,9 @@ impl ApplicationService {
     }
 
     /// While `updates.check` is on, checks the channel at once, then every
-    /// [`CHECK_INTERVAL`], or sooner after a failed check (see
-    /// [`RETRY_INTERVAL`]), until cancelled. A change to `updates.check` or
-    /// `updates.channel` applies at once, and checks the channel then.
+    /// `updates.check_interval_minutes`, or sooner after a failed check (see
+    /// [`RETRY_INTERVAL`]), until cancelled. A change to an `updates`
+    /// setting applies at once, and checks the channel then.
     pub(super) async fn watch_updates(&self, cancellation: CancellationToken) {
         let mut settings = self.store.settings_changes();
         let mut watched = settings.borrow_and_update().effective().updates.clone();
@@ -553,14 +552,15 @@ impl ApplicationService {
                     true
                 }
             };
+            let interval = Duration::from_mins(watched.check_interval_minutes.into());
             next = Instant::now()
                 + if failed {
-                    let wait = retry;
-                    retry = (retry * 2).min(CHECK_INTERVAL);
+                    let wait = retry.min(interval);
+                    retry = (retry * 2).min(interval);
                     wait
                 } else {
                     retry = RETRY_INTERVAL;
-                    CHECK_INTERVAL
+                    interval
                 };
         }
     }

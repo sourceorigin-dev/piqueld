@@ -7141,6 +7141,13 @@ export interface components {
                  */
                 channel: string;
                 /**
+                 * Format: int32
+                 * @description Minutes between its checks: the daemon setting
+                 *     `updates.check_interval_minutes`. Daemons that predate the setting
+                 *     leave it out, and it reads as 360, the six hours they check at.
+                 */
+                check_interval_minutes?: number;
+                /**
                  * Format: int64
                  * @description When the channel was last checked, in Unix milliseconds; absent before
                  *     the first check.
@@ -11015,6 +11022,13 @@ export interface components {
              *     setting `updates.channel`.
              */
             channel: string;
+            /**
+             * Format: int32
+             * @description Minutes between its checks: the daemon setting
+             *     `updates.check_interval_minutes`. Daemons that predate the setting
+             *     leave it out, and it reads as 360, the six hours they check at.
+             */
+            check_interval_minutes?: number;
             /**
              * Format: int64
              * @description When the channel was last checked, in Unix milliseconds; absent before

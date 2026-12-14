@@ -34,6 +34,11 @@ pub struct UpdateStatus {
     /// Whether it checks its channel for newer builds: the daemon setting
     /// `updates.check`.
     pub checks: bool,
+    /// Minutes between its checks: the daemon setting
+    /// `updates.check_interval_minutes`. Daemons that predate the setting
+    /// leave it out, and it reads as 360, the six hours they check at.
+    #[serde(default = "UpdateStatus::predating_check_interval")]
+    pub check_interval_minutes: u32,
     /// The [`InstallMethod`], which decides how to update.
     pub install: String,
     /// The channel's newest build, as of the last check that reached its
@@ -269,6 +274,25 @@ pub struct RestoreBackupRequest {
 }
 
 impl UpdateStatus {
+    /// The check interval, in minutes, of daemons that predate
+    /// `updates.check_interval_minutes`.
+    const fn predating_check_interval() -> u32 {
+        360
+    }
+
+    /// How often the daemon checks its channel, for people, such as `every
+    /// hour` or `every 90 minutes`; `None` while checks are off.
+    #[must_use]
+    pub fn check_schedule(&self) -> Option<String> {
+        let minutes = self.check_interval_minutes;
+        self.checks.then(|| match (minutes / 60, minutes % 60) {
+            (1, 0) => "every hour".to_owned(),
+            (hours, 0) => format!("every {hours} hours"),
+            _ if minutes == 1 => "every minute".to_owned(),
+            _ => format!("every {minutes} minutes"),
+        })
+    }
+
     /// The updater's run while it hasn't finished; `None` when idle.
     #[must_use]
     pub fn running(&self) -> Option<&UpdateRun> {

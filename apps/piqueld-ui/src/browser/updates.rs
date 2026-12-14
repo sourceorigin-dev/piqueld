@@ -17,8 +17,10 @@ use piqueld_client::version::Channel;
 use piqueld_client::{Client, ClientError};
 use std::cmp::Ordering;
 
-/// Sidebar shortcut to the updates dialog, shown while the daemon's channel has a
-/// newer build and no update is already running.
+/// Sidebar button that opens the updates dialog. It reads "Update available"
+/// with the channel's newer build when there is one, else "Check for
+/// updates" with the running build, and is hidden while an update runs or
+/// before the update status loads.
 #[component]
 pub(super) fn UpdateLink() -> impl IntoView {
     let signals = dashboard_context().signals;
@@ -26,28 +28,34 @@ pub(super) fn UpdateLink() -> impl IntoView {
         if signals.updating.get() {
             return None;
         }
-        signals
-            .updates
-            .get()
-            .filter(|status| status.available)
-            .and_then(|status| {
-                status.latest.map(|latest| {
-                    view! {
-                        <button
-                            type="button"
-                            class="update-link"
-                            aria-haspopup="dialog"
-                            on:click={move |_| signals.updates_open.set(true)}
-                        >
-                            {Icon::Download.view()}
-                            <span>
-                                "Update available"
-                                <small>{latest.version.number}</small>
-                            </span>
-                        </button>
-                    }
-                })
-            })
+        signals.updates.get().map(|status| {
+            let (newer, icon, title, version) = match status.latest.filter(|_| status.available) {
+                Some(latest) => (
+                    true,
+                    Icon::Download,
+                    "Update available",
+                    latest.version.number,
+                ),
+                None => (
+                    false,
+                    Icon::Refresh,
+                    "Check for updates",
+                    status.current.number,
+                ),
+            };
+            view! {
+                <button
+                    type="button"
+                    class="update-link"
+                    class:update-link-quiet={!newer}
+                    aria-haspopup="dialog"
+                    on:click={move |_| signals.updates_open.set(true)}
+                >
+                    {icon.view()}
+                    <span>{title} <small>{version}</small></span>
+                </button>
+            }
+        })
     }
 }
 
@@ -862,11 +870,10 @@ impl Controls {
                     <span class="update-how">{how}</span>
                 })
             });
-        let schedule = if status.checks {
-            "piqueld checks for updates every six hours. You choose when to install them."
-        } else {
-            "Automatic checks are off. piqueld only checks when you ask."
-        };
+        let schedule = status.check_schedule().map_or_else(
+            || "Automatic checks are off. piqueld only checks when you ask.".to_owned(),
+            |every| format!("piqueld checks for updates {every}. You choose when to install them."),
+        );
         view! {
             <div class="build-pair">
                 <div>
