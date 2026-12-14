@@ -321,6 +321,9 @@ impl Ingress {
                 "The apps node is on the tailnet and forwards to the private listener".into()
             } else if status.backend_state == BackendState::NeedsLogin {
                 "The apps node needs login: open Settings → Integrations → Tailscale".into()
+            } else if status.backend_state == BackendState::NeedsMachineAuth {
+                "The apps node waits for a tailnet admin to approve it in the Tailscale admin console's Machines page."
+                    .into()
             } else {
                 format!("The apps node is {}", status.backend_state)
             },
