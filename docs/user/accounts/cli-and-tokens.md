@@ -247,11 +247,13 @@ saved logins alone.
 
 ## Bind a token to tailnet devices
 
-When the configuration enables a [tailnet node](../reference/configuration.md#tailnet-node),
-or a [dashboard hostname](../networking/private-routes.md#serve-the-dashboard-on-your-own-domain), you can
-bind a token to a tailnet user or tag. Connecting only through **Settings**
-leaves this option unavailable. A leaked CI token is then useless
-outside your tailnet's CI runners.
+You can bind a token to a tailnet user or tag while piqueld can tell who a
+tailnet connection comes from. That needs a dashboard node that serves, whether
+[connected in Settings or with `piquelctl`](../networking/tailscale.md) or set
+by [`[tailscale]`](../reference/configuration.md#tailnet-node), or a
+[dashboard hostname](../networking/private-routes.md#serve-the-dashboard-on-your-own-domain).
+**Tailnet-bound tokens** in `piquelctl tailnet status` says whether piqueld
+has one. A leaked CI token is then useless outside your tailnet's CI runners.
 
 On the dashboard, fill in **Tailnet user or tag (optional, e.g. tag:ci)** when
 you create the token. Its row then shows **Only from tailnet tag:ci**.
@@ -273,6 +275,10 @@ including the Unix socket and other devices, the token is refused with 401
 
 Tagged devices belong to no user, so a user binding never matches them: bind
 their tokens to a tag. Logins can't be bound.
+
+Disconnecting the dashboard node keeps bound tokens. Unless a dashboard
+hostname is set, they stop working until a node serves again, and piqueld
+refuses new bindings meanwhile.
 
 ## Revoke a token
 

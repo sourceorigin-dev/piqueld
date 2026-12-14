@@ -461,7 +461,9 @@ async fn tailnet_bound_token(temp: &TempDir) -> (ApiState, piqueld::auth::Auth, 
     let admin = seed_account(&database, "admin", &[("admin", None)]).await;
     sign_in_with_passkey(&database, "admin").await;
     let store = open_store(temp).await;
-    let tokens = TokenPolicy { tailnet: true };
+    let (_, status) = tokio::sync::watch::channel(piqueld_core::api::TailnetStatus::default());
+    let node = piqueld::tailnet::TailnetControl::pinned(status);
+    let tokens = TokenPolicy::new(&DaemonConfig::default(), Some(node));
     let auth = Auth::configured(&store, "https://piqueld.example", tokens)
         .expect("the auth service builds");
     let create = piqueld_core::auth::Manage::CreateToken {

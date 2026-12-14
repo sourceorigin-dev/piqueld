@@ -140,8 +140,8 @@ pub struct TailnetServicesIntegration {
     /// The active Tailscale OAuth client ID, when configured.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oauth_client_id: Option<String>,
-    /// Optional Tailscale ACL tag attached to created Services and minted
-    /// apps-node auth keys, such as `tag:piqueld`.
+    /// Optional Tailscale ACL tag attached to created Services and to the
+    /// auth keys that log piqueld's nodes in, such as `tag:piqueld`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag: Option<TailnetTag>,
     /// Latest credential check or failure, when configured.
@@ -160,8 +160,8 @@ pub struct TailnetServicesRequest {
     /// when updating only the client ID or tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oauth_client_secret: Option<String>,
-    /// Optional Tailscale ACL tag attached to created Services and used to
-    /// mint a single-use auth key for the apps node.
+    /// Optional Tailscale ACL tag attached to created Services and to the
+    /// single-use auth keys that log piqueld's nodes in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag: Option<TailnetTag>,
 }
@@ -411,6 +411,77 @@ impl std::fmt::Display for TailnetNodeRequest {
             Self::Shared { shared_port } => write!(f, "a shared node on port {shared_port}"),
         }
     }
+}
+
+/// Everything piqueld does with Tailscale, from
+/// `GET /api/v1/system/tailscale`: how ready each capability is, and the
+/// dashboard node and Tailscale Services integration behind them.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct TailscaleOverview {
+    /// One verdict per capability, in a stable order.
+    pub capabilities: Vec<TailscaleCapability>,
+    /// The dashboard node.
+    pub dashboard: TailnetStatus,
+    /// The OAuth client behind Tailscale Services and automatic enrollment.
+    pub services: TailnetServicesIntegration,
+}
+
+/// How ready one Tailscale capability is, and what to do next.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct TailscaleCapability {
+    /// Which capability this is.
+    pub id: TailscaleCapabilityId,
+    /// Where it stands.
+    pub state: super::CheckState,
+    /// What was found, without secrets.
+    pub message: String,
+    /// What to do next; absent when nothing is needed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_step: Option<String>,
+}
+
+string_enum! {
+    #[serde]
+    /// A capability Tailscale gives piqueld.
+    pub enum TailscaleCapabilityId {
+        /// piqueld's own node serves the dashboard and API on the tailnet.
+        DashboardNode => "dashboard_node",
+        /// The gateway's apps node serves private routes.
+        AppsNode => "apps_node",
+        /// piqueld creates and approves Tailscale Services, and enrolls nodes
+        /// with keys it mints, through an OAuth client.
+        Services => "services",
+        /// Tokens and agents can be bound to a tailnet user or tag.
+        TokenBindings => "token_bindings",
+    }
+}
+
+impl TailscaleCapabilityId {
+    /// Display name, e.g. `Dashboard node`.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::DashboardNode => "Dashboard node",
+            Self::AppsNode => "Apps node",
+            Self::Services => "Tailscale Services",
+            Self::TokenBindings => "Tailnet-bound tokens",
+        }
+    }
+}
+
+/// What `PUT /api/v1/system/tailscale` connects: a dedicated dashboard node,
+/// the OAuth client, or both. What it leaves out stays as it is.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TailscaleRequest {
+    /// The dedicated dashboard node's name, which becomes
+    /// `<hostname>.<tailnet>.ts.net`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hostname: Option<TailnetHostname>,
+    /// The OAuth client. With a tag, piqueld also enrolls a new dashboard
+    /// node with a key it mints, so it needs no login.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oauth: Option<TailnetServicesRequest>,
 }
 
 /// The DNS providers piqueld uses, from the configuration file or stored in

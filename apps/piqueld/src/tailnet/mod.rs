@@ -8,6 +8,7 @@
 //! as simply. So the CLI (and `tailscaled`, unless shared) must be on `PATH`.
 
 mod control;
+mod enrollment;
 mod error;
 mod node;
 mod programs;
@@ -15,6 +16,7 @@ mod proxy;
 mod whois;
 
 pub use control::{Supervisor, TailnetControl};
+pub use enrollment::Enrollment;
 pub use error::{CommandError, TailnetError};
 pub use node::{Node, NodeListener};
 pub use programs::{MissingProgram, ProgramPath};

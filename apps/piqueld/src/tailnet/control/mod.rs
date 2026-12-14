@@ -2,7 +2,7 @@
 //! the daemon runs: the API selects a dedicated or shared node, and the
 //! [`Supervisor`] starts, renames or stops the node to match.
 
-use super::{Node, NodeListener, ProgramPath, TailnetError, Whois};
+use super::{Enrollment, Node, NodeListener, ProgramPath, TailnetError, Whois};
 use parking_lot::Mutex;
 use piqueld_config::DaemonConfig;
 use piqueld_core::api::{SettingSource, TailnetNodeRequest, TailnetStatus, TailscaleProgram};
@@ -31,7 +31,13 @@ struct Connection {
     status: StatusSlot,
     /// Where the node's programs are found.
     programs: ProgramPath,
+    /// How a new dedicated node logs in without an interactive login.
+    enrollment: EnrollmentSlot,
 }
+
+/// The enrollment a dedicated node starting next uses, shared by the API and
+/// the supervisor.
+type EnrollmentSlot = Arc<Mutex<Option<Arc<Enrollment>>>>;
 
 /// Publishes node status only while the publisher's generation is still
 /// current, so a stopping node can't overwrite a newer connection or
@@ -88,12 +94,14 @@ impl TailnetControl {
     pub fn connectable(programs: ProgramPath) -> (Self, Supervisor) {
         let (desired, desired_rx) = watch::channel((0, None));
         let (status, status_rx) = StatusSlot::new(Self::disconnected());
+        let enrollment = EnrollmentSlot::default();
         let control = Self {
             status: status_rx,
             connection: Some(Connection {
                 desired,
                 status: status.clone(),
                 programs,
+                enrollment: Arc::clone(&enrollment),
             }),
         };
         (
@@ -101,6 +109,7 @@ impl TailnetControl {
             Supervisor {
                 desired: desired_rx,
                 status,
+                enrollment,
             },
         )
     }
@@ -141,6 +150,46 @@ impl TailnetControl {
             .and_then(|connection| connection.programs.missing(shared))
     }
 
+    /// Whether the daemon can tell who a connection through the node came
+    /// from: a pinned node always can, and a node the API connects while it
+    /// runs and forwards HTTPS, whether dedicated or shared.
+    #[must_use]
+    pub fn identifies_peers(&self) -> bool {
+        self.connection.is_none() || {
+            let status = self.status.borrow();
+            status.enabled && status.state == BackendState::Running && status.url.is_some()
+        }
+    }
+
+    /// Sets how a dedicated node without a login logs in from now on:
+    /// through `enrollment`, or with `None`, through an interactive login. A
+    /// dedicated node still starting or waiting for a login starts again to
+    /// log in through a new `enrollment`, unless it has served before.
+    pub fn enroll_with(&self, enrollment: Option<Enrollment>) {
+        let Some(connection) = &self.connection else {
+            return;
+        };
+        let enrolls = enrollment.is_some();
+        *connection.enrollment.lock() = enrollment.map(Arc::new);
+        let request = connection.desired.borrow().1.clone();
+        let dedicated = matches!(request, Some(TailnetNodeRequest::Dedicated { .. }));
+        let unlogged = {
+            let status = self.status.borrow();
+            status.login_url.is_some()
+                || (status.url.is_none()
+                    && matches!(
+                        status.state,
+                        BackendState::NoState | BackendState::Starting | BackendState::NeedsLogin
+                    ))
+        };
+        if enrolls && dedicated && unlogged {
+            let generation = connection
+                .status
+                .advance(Self::connecting(request.as_ref()));
+            connection.desired.send_replace((generation, request));
+        }
+    }
+
     /// Whether the configuration file pins the node.
     #[must_use]
     pub fn is_pinned(&self) -> bool {
@@ -160,7 +209,15 @@ impl TailnetControl {
         {
             return;
         }
-        let generation = connection.status.advance(match &request {
+        let generation = connection
+            .status
+            .advance(Self::connecting(request.as_ref()));
+        connection.desired.send_replace((generation, request));
+    }
+
+    /// The status of a node starting with `request`, or of no node.
+    fn connecting(request: Option<&TailnetNodeRequest>) -> TailnetStatus {
+        match request {
             Some(request) => TailnetStatus {
                 enabled: true,
                 state: BackendState::Starting,
@@ -168,8 +225,7 @@ impl TailnetControl {
                 ..TailnetStatus::default()
             },
             None => Self::disconnected(),
-        });
-        connection.desired.send_replace((generation, request));
+        }
     }
 
     /// The status of no node.
@@ -188,6 +244,8 @@ pub struct Supervisor {
     desired: watch::Receiver<(u64, Option<TailnetNodeRequest>)>,
     /// Where the node's status is published.
     status: StatusSlot,
+    /// How a new dedicated node logs in.
+    enrollment: EnrollmentSlot,
 }
 
 impl Supervisor {
@@ -202,11 +260,15 @@ impl Supervisor {
         cancellation: CancellationToken,
         serve: impl Fn(String, Arc<Whois>, NodeListener, CancellationToken) -> JoinHandle<R>,
     ) {
+        let enrollment = Arc::clone(&self.enrollment);
         self.run_with(cancellation, |request, status, run| {
             let config = &config;
             let serve = &serve;
+            let enrollment = enrollment.lock().clone();
             async move {
-                let Some(node) = Node::connect(config, &request, status, &run).await? else {
+                let enrollment = enrollment.as_deref();
+                let Some(node) = Node::connect(config, &request, enrollment, status, &run).await?
+                else {
                     return Ok(());
                 };
                 let (dns_name, whois) = (node.dns_name().to_owned(), node.whois());

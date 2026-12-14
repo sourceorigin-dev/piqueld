@@ -191,6 +191,16 @@
       "rustType": "piqueld_core::api::TailnetServicesRequest"
     },
     {
+      "schema": "Envelope_TailscaleOverview",
+      "name": "EnvelopeTailscaleOverview",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::TailscaleOverview>"
+    },
+    {
+      "schema": "TailscaleRequest",
+      "name": "TailscaleRequest",
+      "rustType": "piqueld_core::api::TailscaleRequest"
+    },
+    {
       "schema": "Envelope_Addresses",
       "name": "EnvelopeAddresses",
       "rustType": "piqueld_core::api::Envelope<piqueld_core::api::Addresses>"

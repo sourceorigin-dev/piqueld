@@ -380,12 +380,16 @@ fn tailnet_connect_warns_with_the_login_url_and_waits_until_the_node_runs() {
     let mut reads = replies.into_iter();
     let server = start_server(false, 4, move |request| {
         match (request.method.as_str(), request.path.as_str()) {
-            ("PUT", "/api/v1/system/tailnet") => {
+            ("PUT", "/api/v1/system/tailscale") => {
                 assert_eq!(
                     serde_json::from_slice::<Value>(&request.body).expect("the body is JSON"),
                     json!({"hostname": "home"})
                 );
-                Reply::json(status("Starting", None, None))
+                Reply::json(json!({
+                    "capabilities": [],
+                    "dashboard": status("Starting", None, None),
+                    "services": {"configured": false},
+                }))
             }
             ("GET", "/api/v1/system/tailnet") => {
                 Reply::json(reads.next().expect("the CLI stops once the node runs"))

@@ -203,8 +203,13 @@ async fn serve(mut config: DaemonConfig, telemetry: Telemetry) -> Result<Exit> {
 
     let cancellation = CancellationToken::new();
     let started = async {
-        let service =
-            ApplicationService::start(&mut config, telemetry.clone(), cancellation.clone()).await?;
+        let service = ApplicationService::start(
+            &mut config,
+            telemetry.clone(),
+            control,
+            cancellation.clone(),
+        )
+        .await?;
         let listeners = listeners.with_gateway(&config).await?;
         Ok::<_, anyhow::Error>((service, listeners))
     }
@@ -219,7 +224,6 @@ async fn serve(mut config: DaemonConfig, telemetry: Telemetry) -> Result<Exit> {
             return Err(error);
         }
     };
-    let state = state.with_tailnet(control);
     state.apply_tailnet_node().await;
 
     let signal_cancellation = cancellation.clone();

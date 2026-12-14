@@ -495,7 +495,7 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: crate::addresses::AddressesCommand,
     },
-    /// Connect piqueld to your tailnet, and show its node.
+    /// Connect piqueld to Tailscale, and show what each capability needs.
     ///
     /// The node serves the dashboard and API on
     /// `https://<hostname>.<tailnet>.ts.net`, only to your tailnet.

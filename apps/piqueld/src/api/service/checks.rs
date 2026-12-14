@@ -285,7 +285,7 @@ impl ApplicationService {
     /// Reports the tailnet node's login and certificate from its latest
     /// status, and whether `auth.public_url` is its origin. A node still
     /// starting is pending.
-    fn tailnet_check(&self) -> SystemCheck {
+    pub(super) fn tailnet_check(&self) -> SystemCheck {
         let status = self.tailnet_status();
         let check = |state, message: &str| SystemCheck::new(SystemCheckId::Tailnet, state, message);
         let TailnetStatus {

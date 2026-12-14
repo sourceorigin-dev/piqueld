@@ -84,7 +84,7 @@ Commands:
 - [`piquelctl dns`](#piquelctl-dns): Check the daemon's DNS providers, and store their accounts.
 - [`piquelctl tunnel`](#piquelctl-tunnel): Manage the Cloudflare Tunnel that carries public traffic. Changes need settings:manage.
 - [`piquelctl addresses`](#piquelctl-addresses): Show where piqueld serves the dashboard and the MCP endpoint, and set the public MCP hostname agents on the internet connect to.
-- [`piquelctl tailnet`](#piquelctl-tailnet): Connect piqueld to your tailnet, and show its node.
+- [`piquelctl tailnet`](#piquelctl-tailnet): Connect piqueld to Tailscale, and show what each capability needs.
 - [`piquelctl builder`](#piquelctl-builder): Inspect the build machine images build on.
 - [`piquelctl update`](#piquelctl-update): Check for, install and roll back piqueld updates.
 - [`piquelctl app`](#piquelctl-app): Create, inspect, edit and deploy applications.
@@ -504,7 +504,7 @@ Options:
   The daemon refuses it when it sets `auth.max_token_days`.
 - `--tailnet <USER_OR_TAG>`: Accept the token only over the tailnet, from this user's devices or devices with this tag.
 
-  Give a login name, such as `alice@example.com`, or a tag, such as `tag:ci`. The daemon needs its tailnet node or a private dashboard hostname.
+  Give a login name, such as `alice@example.com`, or a tag, such as `tag:ci`. The daemon needs a serving tailnet node or a private dashboard hostname: `piquelctl tailnet status` says whether it has one.
 
 ## `piquelctl token list`
 
@@ -617,7 +617,7 @@ Options:
   Agents always expire. The daemon refuses more days than its `auth.max_agent_days`, 30 unless changed. Default: `30`.
 - `--tailnet <USER_OR_TAG>`: Accept the agent's token only over the tailnet, from this user's devices or devices with this tag.
 
-  Give a login name, such as `alice@example.com`, or a tag, such as `tag:ci`. The daemon needs its tailnet node or a private dashboard hostname.
+  Give a login name, such as `alice@example.com`, or a tag, such as `tag:ci`. The daemon needs a serving tailnet node or a private dashboard hostname: `piquelctl tailnet status` says whether it has one.
 
 ## `piquelctl agent list`
 
@@ -1432,7 +1432,7 @@ Options:
 
 ## `piquelctl tailnet`
 
-Connect piqueld to your tailnet, and show its node.
+Connect piqueld to Tailscale, and show what each capability needs.
 
 The node serves the dashboard and API on `https://<hostname>.<tailnet>.ts.net`, only to your tailnet.
 
@@ -1442,7 +1442,7 @@ piquelctl tailnet [OPTIONS] <COMMAND>
 
 Commands:
 
-- [`piquelctl tailnet status`](#piquelctl-tailnet-status): Show the node: its name on the tailnet, its state, and where its settings come from. Needs `system:read` or `settings:manage`.
+- [`piquelctl tailnet status`](#piquelctl-tailnet-status): Show how ready each Tailscale capability is and what to do next: the dashboard node, the apps node, Tailscale Services and tailnet-bound tokens. Needs `system:read` or `settings:manage`.
 - [`piquelctl tailnet connect`](#piquelctl-tailnet-connect): Connect piqueld to your tailnet, or rename its node, without a restart.
 - [`piquelctl tailnet share`](#piquelctl-tailnet-share): Serve the dashboard on a free HTTPS port of an existing, logged-in node. Uses the daemon host's Tailscale socket or `tailscale.socket`. Needs `settings:manage`. Disconnect releases just this port.
 - [`piquelctl tailnet disconnect`](#piquelctl-tailnet-disconnect): Disconnect the node and stop it.
@@ -1450,7 +1450,7 @@ Commands:
 
 ## `piquelctl tailnet status`
 
-Show the node: its name on the tailnet, its state, and where its settings come from. Needs `system:read` or `settings:manage`.
+Show how ready each Tailscale capability is and what to do next: the dashboard node, the apps node, Tailscale Services and tailnet-bound tokens. Needs `system:read` or `settings:manage`.
 
 ```text
 piquelctl tailnet status [OPTIONS]
@@ -1460,7 +1460,7 @@ piquelctl tailnet status [OPTIONS]
 
 Connect piqueld to your tailnet, or rename its node, without a restart.
 
-Warns with the URL that logs the node in, then waits until it runs and prints its address. Connecting again retries a node that failed. Refused while the configuration file's `[tailscale]` sets the node. Needs `settings:manage`.
+With `--client-id`, also stores the Tailscale OAuth client, as `tailnet services set` does, first; with a tag, the new node logs in with a key piqueld mints. Otherwise warns with the URL that logs the node in. Then waits until it runs and prints its address. Connecting again retries a node that failed. Leaves the sign-in address and routes alone. Refused while the configuration file sets the node or the OAuth client named. Needs `settings:manage`.
 
 ```text
 piquelctl tailnet connect [OPTIONS] [HOSTNAME]
@@ -1469,6 +1469,14 @@ piquelctl tailnet connect [OPTIONS] [HOSTNAME]
 Arguments:
 
 - `[HOSTNAME]`: The node's name, which becomes `<hostname>.<tailnet>.ts.net`. Default: `piqueld`.
+
+Options:
+
+- `--client-id <ID>`: Tailscale OAuth client ID to store first, with `--tag` to log the node in without a login URL.
+- `--client-secret-file <PATH>`: Read the Tailscale OAuth client secret from this file.
+- `--replace-secret`: Prompt for or read a new OAuth client secret when updating existing credentials.
+- `--tag <TAG>`: Optional Tailscale ACL tag attached to created Services and to keys piqueld mints to log nodes in, such as `tag:piqueld`. Omit to keep the current tag.
+- `--no-tag`: Clear the stored tag and stop logging nodes in automatically.
 
 ## `piquelctl tailnet share`
 
@@ -1486,7 +1494,7 @@ Arguments:
 
 Disconnect the node and stop it.
 
-Its login stays in the daemon's data directory, so connecting it again needs no new login. Refused while the configuration file's `[tailscale]` sets the node. Needs `settings:manage`.
+Its login stays in the daemon's data directory, so connecting it again needs no new login. Refused while the configuration file's `[tailscale]` sets the node, or while the dashboard is in use at its address. Needs `settings:manage`.
 
 ```text
 piquelctl tailnet disconnect [OPTIONS]
@@ -1494,6 +1502,7 @@ piquelctl tailnet disconnect [OPTIONS]
 
 Options:
 
+- `--all`: Also remove the stored Tailscale OAuth client, as Settings' Disconnect does. Existing Tailscale Services stay in Tailscale.
 - `-y, --yes`: Skip the confirmation prompt.
 
 ## `piquelctl tailnet services`
@@ -1533,8 +1542,8 @@ Options:
 - `--client-id <ID>`: Tailscale OAuth client ID. Required.
 - `--client-secret-file <PATH>`: Read the Tailscale OAuth client secret from this file.
 - `--replace-secret`: Prompt for or read a new OAuth client secret when updating existing credentials.
-- `--tag <TAG>`: Optional Tailscale ACL tag attached to created Services and minted apps-node auth keys, such as `tag:piqueld`. Omit to keep the current tag.
-- `--no-tag`: Clear the stored tag and stop automatic apps-node login.
+- `--tag <TAG>`: Optional Tailscale ACL tag attached to created Services and to keys piqueld mints to log nodes in, such as `tag:piqueld`. Omit to keep the current tag.
+- `--no-tag`: Clear the stored tag and stop logging nodes in automatically.
 
 ## `piquelctl tailnet services remove`
 

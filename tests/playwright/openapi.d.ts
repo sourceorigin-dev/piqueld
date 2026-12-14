@@ -3450,6 +3450,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/tailscale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reports how ready each Tailscale capability is, and what to do next: the
+         *     dashboard node, the apps node, Tailscale Services and tailnet-bound
+         *     tokens, with the dashboard node and OAuth client behind them.
+         * @description Needs `system:read` or `settings:manage`; login URLs need
+         *     `settings:manage`.
+         */
+        get: operations["tailscale"];
+        /**
+         * Connects Tailscale: the OAuth client, checked with Tailscale first, then
+         *     a dedicated dashboard node named `hostname`, each when given. With a
+         *     tagged OAuth client, a new node logs in with a key piqueld mints;
+         *     otherwise poll `GET /api/v1/system/tailscale` for its login URL.
+         *     Connecting leaves the sign-in address and routes alone.
+         * @description Fails, changing nothing, with 409 `integration_pinned` while the
+         *     configuration file sets what the request names, or `tailscale_missing`
+         *     when piqueld can't run the node; and as `PUT /api/v1/system/tailnet` and
+         *     `PUT /api/v1/system/tailnet-services` do.
+         */
+        put: operations["connectTailscale"];
+        post?: never;
+        /**
+         * Disconnects Tailscale: stops the dashboard node the API connected and
+         *     removes the stored OAuth client. Existing Tailscale Services stay in
+         *     Tailscale.
+         * @description Fails, changing nothing, with 409 `setting_unavailable` while the
+         *     dashboard is in use at the node's address, and 404 when nothing is
+         *     connected.
+         */
+        delete: operations["disconnectTailscale"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/tunnel": {
         parameters: {
             query?: never;
@@ -7083,6 +7125,22 @@ export interface components {
             };
         };
         /** @description Successful API response envelope. */
+        Envelope_TailscaleOverview: {
+            /**
+             * @description Everything piqueld does with Tailscale, from
+             *     `GET /api/v1/system/tailscale`: how ready each capability is, and the
+             *     dashboard node and Tailscale Services integration behind them.
+             */
+            data: {
+                /** @description One verdict per capability, in a stable order. */
+                capabilities: components["schemas"]["TailscaleCapability"][];
+                /** @description The dashboard node. */
+                dashboard: components["schemas"]["TailnetStatus"];
+                /** @description The OAuth client behind Tailscale Services and automatic enrollment. */
+                services: components["schemas"]["TailnetServicesIntegration"];
+            };
+        };
+        /** @description Successful API response envelope. */
         Envelope_Timeline: {
             /** @description An operation's steps, folded from its events. */
             data: {
@@ -10691,11 +10749,48 @@ export interface components {
          *     Services piqueld creates and auth keys it mints for the apps node.
          */
         TailnetTag: string;
+        /** @description How ready one Tailscale capability is, and what to do next. */
+        TailscaleCapability: {
+            /** @description Which capability this is. */
+            id: components["schemas"]["TailscaleCapabilityId"];
+            /** @description What was found, without secrets. */
+            message: string;
+            /** @description What to do next; absent when nothing is needed. */
+            next_step?: string | null;
+            /** @description Where it stands. */
+            state: components["schemas"]["CheckState"];
+        };
+        /**
+         * @description A capability Tailscale gives piqueld.
+         * @enum {string}
+         */
+        TailscaleCapabilityId: "dashboard_node" | "apps_node" | "services" | "token_bindings";
+        /**
+         * @description Everything piqueld does with Tailscale, from
+         *     `GET /api/v1/system/tailscale`: how ready each capability is, and the
+         *     dashboard node and Tailscale Services integration behind them.
+         */
+        TailscaleOverview: {
+            /** @description One verdict per capability, in a stable order. */
+            capabilities: components["schemas"]["TailscaleCapability"][];
+            /** @description The dashboard node. */
+            dashboard: components["schemas"]["TailnetStatus"];
+            /** @description The OAuth client behind Tailscale Services and automatic enrollment. */
+            services: components["schemas"]["TailnetServicesIntegration"];
+        };
         /**
          * @description A Tailscale program piqueld runs from its `PATH` to connect a tailnet node.
          * @enum {string}
          */
         TailscaleProgram: "tailscale" | "tailscaled";
+        /**
+         * @description What `PUT /api/v1/system/tailscale` connects: a dedicated dashboard node,
+         *     the OAuth client, or both. What it leaves out stays as it is.
+         */
+        TailscaleRequest: {
+            hostname?: components["schemas"]["TailnetHostname"] | (null);
+            oauth?: components["schemas"]["TailnetServicesRequest"] | (null);
+        };
         /** @description One Swarm task's states over a rollout. */
         TaskLane: components["schemas"]["RolloutTask"] & {
             /** @description Its states in order, each from when it was first observed. */
@@ -27856,6 +27951,184 @@ export interface operations {
             };
             /** @description Structured, sanitized error */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    tailscale: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_TailscaleOverview"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    connectTailscale: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TailscaleRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_TailscaleOverview"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The request body stopped arriving */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    disconnectTailscale: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_TailscaleOverview"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

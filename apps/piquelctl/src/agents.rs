@@ -50,8 +50,9 @@ pub(crate) enum AgentCommand {
         /// devices or devices with this tag.
         ///
         /// Give a login name, such as `alice@example.com`, or a tag, such as
-        /// `tag:ci`. The daemon needs its tailnet node or a private dashboard
-        /// hostname.
+        /// `tag:ci`. The daemon needs a serving tailnet node or a private
+        /// dashboard hostname: `piquelctl tailnet status` says whether it has
+        /// one.
         #[arg(long, value_name = "USER_OR_TAG", value_parser = crate::accounts::parse_tailnet)]
         tailnet: Option<TailnetBinding>,
     },

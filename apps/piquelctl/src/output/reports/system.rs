@@ -8,8 +8,8 @@ use piqueld_client::{
     system::{
         Addresses, AddressesChange, BackendState, BuilderCheck, BuilderStatus, DnsProviderAccount,
         DnsProviders, HostConfiguration, IngressStatus, PublicIngressStatus, PublicTraffic,
-        SettingSource, SystemCheck, TailnetServicesIntegration, TailnetStatus, TailscaleProgram,
-        TunnelAccounts, TunnelSource, TunnelState, UpdateStatus,
+        SettingSource, SystemCheck, TailnetServicesIntegration, TailnetStatus, TailscaleOverview,
+        TailscaleProgram, TunnelAccounts, TunnelSource, TunnelState, UpdateStatus,
     },
 };
 use serde::Serialize;
@@ -492,6 +492,24 @@ report!(AddressesChange, self, out, {
     }
 });
 
+report!(TailscaleOverview, self, out, {
+    for capability in &self.capabilities {
+        out.line(format_args!(
+            "{:<12}  {}: {}",
+            capability.state.as_str(),
+            capability.id.label(),
+            capability.message
+        ))?;
+        if let Some(step) = &capability.next_step {
+            out.value("              ")?;
+            out.label("Next step", step)?;
+        }
+    }
+    out.line("")?;
+    self.dashboard.render_human(out)?;
+    self.services.render_human(out)
+});
+
 report!(TailnetStatus, self, out, {
     if let Some(program) = self.missing_program {
         out.label(
@@ -529,8 +547,10 @@ report!(TailnetStatus, self, out, {
                         .map_or_else(|| "unknown".into(), |at| Timestamp(at).to_string()),
                 ),
             )?;
-            if !self.healthy || !self.public_url_matches {
+            if !self.healthy {
                 out.label("Tailnet problem", &self.message)?;
+            } else if !self.public_url_matches {
+                out.label("Passkeys", &self.message)?;
             }
         }
     }

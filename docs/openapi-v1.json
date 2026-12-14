@@ -8123,7 +8123,7 @@
                         "$ref": "#/components/schemas/TailnetTag"
                       }
                     ],
-                    "description": "Optional Tailscale ACL tag attached to created Services and minted\napps-node auth keys, such as `tag:piqueld`."
+                    "description": "Optional Tailscale ACL tag attached to created Services and to the\nauth keys that log piqueld's nodes in, such as `tag:piqueld`."
                   },
                   {
                     "enum": [
@@ -8250,6 +8250,41 @@
               "state",
               "public_url_matches",
               "message"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_TailscaleOverview": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "Everything piqueld does with Tailscale, from\n`GET /api/v1/system/tailscale`: how ready each capability is, and the\ndashboard node and Tailscale Services integration behind them.",
+            "properties": {
+              "capabilities": {
+                "description": "One verdict per capability, in a stable order.",
+                "items": {
+                  "$ref": "#/components/schemas/TailscaleCapability"
+                },
+                "type": "array"
+              },
+              "dashboard": {
+                "$ref": "#/components/schemas/TailnetStatus",
+                "description": "The dashboard node."
+              },
+              "services": {
+                "$ref": "#/components/schemas/TailnetServicesIntegration",
+                "description": "The OAuth client behind Tailscale Services and automatic enrollment."
+              }
+            },
+            "required": [
+              "capabilities",
+              "dashboard",
+              "services"
             ],
             "type": "object"
           }
@@ -16399,7 +16434,7 @@
                     "$ref": "#/components/schemas/TailnetTag"
                   }
                 ],
-                "description": "Optional Tailscale ACL tag attached to created Services and minted\napps-node auth keys, such as `tag:piqueld`."
+                "description": "Optional Tailscale ACL tag attached to created Services and to the\nauth keys that log piqueld's nodes in, such as `tag:piqueld`."
               },
               {
                 "enum": [
@@ -16437,7 +16472,7 @@
                     "$ref": "#/components/schemas/TailnetTag"
                   }
                 ],
-                "description": "Optional Tailscale ACL tag attached to created Services and used to\nmint a single-use auth key for the apps node."
+                "description": "Optional Tailscale ACL tag attached to created Services and to the\nsingle-use auth keys that log piqueld's nodes in."
               },
               {
                 "enum": [
@@ -16562,6 +16597,70 @@
         "description": "A Tailscale ACL tag such as `tag:piqueld`, attached to Tailscale\nServices piqueld creates and auth keys it mints for the apps node.",
         "type": "string"
       },
+      "TailscaleCapability": {
+        "description": "How ready one Tailscale capability is, and what to do next.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/TailscaleCapabilityId",
+            "description": "Which capability this is."
+          },
+          "message": {
+            "description": "What was found, without secrets.",
+            "type": "string"
+          },
+          "next_step": {
+            "description": "What to do next; absent when nothing is needed.",
+            "nullable": true,
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/CheckState",
+            "description": "Where it stands."
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "message"
+        ],
+        "type": "object"
+      },
+      "TailscaleCapabilityId": {
+        "description": "A capability Tailscale gives piqueld.",
+        "enum": [
+          "dashboard_node",
+          "apps_node",
+          "services",
+          "token_bindings"
+        ],
+        "type": "string"
+      },
+      "TailscaleOverview": {
+        "description": "Everything piqueld does with Tailscale, from\n`GET /api/v1/system/tailscale`: how ready each capability is, and the\ndashboard node and Tailscale Services integration behind them.",
+        "properties": {
+          "capabilities": {
+            "description": "One verdict per capability, in a stable order.",
+            "items": {
+              "$ref": "#/components/schemas/TailscaleCapability"
+            },
+            "type": "array"
+          },
+          "dashboard": {
+            "$ref": "#/components/schemas/TailnetStatus",
+            "description": "The dashboard node."
+          },
+          "services": {
+            "$ref": "#/components/schemas/TailnetServicesIntegration",
+            "description": "The OAuth client behind Tailscale Services and automatic enrollment."
+          }
+        },
+        "required": [
+          "capabilities",
+          "dashboard",
+          "services"
+        ],
+        "type": "object"
+      },
       "TailscaleProgram": {
         "description": "A Tailscale program piqueld runs from its `PATH` to connect a tailnet node.",
         "enum": [
@@ -16569,6 +16668,51 @@
           "tailscaled"
         ],
         "type": "string"
+      },
+      "TailscaleRequest": {
+        "additionalProperties": false,
+        "description": "What `PUT /api/v1/system/tailscale` connects: a dedicated dashboard node,\nthe OAuth client, or both. What it leaves out stays as it is.",
+        "properties": {
+          "hostname": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/TailnetHostname"
+                  }
+                ],
+                "description": "The dedicated dashboard node's name, which becomes\n`<hostname>.<tailnet>.ts.net`."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
+          "oauth": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/TailnetServicesRequest"
+                  }
+                ],
+                "description": "The OAuth client. With a tag, piqueld also enrolls a new dashboard\nnode with a key it mints, so it needs no login."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "type": "object"
       },
       "TaskLane": {
         "allOf": [
@@ -40286,6 +40430,202 @@
           }
         },
         "summary": "Stores or updates Tailscale Services OAuth credentials, checks them with\nTailscale, and applies them at once without a restart.",
+        "x-piqueld-access": "settings:manage"
+      }
+    },
+    "/api/v1/system/tailscale": {
+      "delete": {
+        "description": "Fails, changing nothing, with 409 `setting_unavailable` while the\ndashboard is in use at the node's address, and 404 when nothing is\nconnected.",
+        "operationId": "disconnectTailscale",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TailscaleOverview"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Disconnects Tailscale: stops the dashboard node the API connected and\nremoves the stored OAuth client. Existing Tailscale Services stay in\nTailscale.",
+        "x-piqueld-access": "settings:manage"
+      },
+      "get": {
+        "description": "Needs `system:read` or `settings:manage`; login URLs need\n`settings:manage`.",
+        "operationId": "tailscale",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TailscaleOverview"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Reports how ready each Tailscale capability is, and what to do next: the\ndashboard node, the apps node, Tailscale Services and tailnet-bound\ntokens, with the dashboard node and OAuth client behind them.",
+        "x-piqueld-access": "authenticated"
+      },
+      "put": {
+        "description": "Fails, changing nothing, with 409 `integration_pinned` while the\nconfiguration file sets what the request names, or `tailscale_missing`\nwhen piqueld can't run the node; and as `PUT /api/v1/system/tailnet` and\n`PUT /api/v1/system/tailnet-services` do.",
+        "operationId": "connectTailscale",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TailscaleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TailscaleOverview"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Connects Tailscale: the OAuth client, checked with Tailscale first, then\na dedicated dashboard node named `hostname`, each when given. With a\ntagged OAuth client, a new node logs in with a key piqueld mints;\notherwise poll `GET /api/v1/system/tailscale` for its login URL.\nConnecting leaves the sign-in address and routes alone.",
         "x-piqueld-access": "settings:manage"
       }
     },

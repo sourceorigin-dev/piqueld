@@ -1,5 +1,5 @@
-//! `tailnet`: piqueld's own tailnet node, connected and disconnected while
-//! the daemon runs.
+//! `tailnet`: Tailscale while the daemon runs: how ready each capability is,
+//! piqueld's own tailnet node, and the Tailscale Services OAuth client.
 use crate::{
     error::{CliError, ErrorKind, Result},
     output::Console,
@@ -10,6 +10,7 @@ use piqueld_client::{
     Client,
     system::{
         SettingSource, TailnetNodeRequest, TailnetServicesRequest, TailnetStatus, TailnetTag,
+        TailscaleRequest,
     },
 };
 use piqueld_core::{names::TailnetHostname, tailnet::BackendState, wait};
@@ -21,20 +22,31 @@ const CONNECT_POLL: Duration = Duration::from_secs(1);
 /// `piquelctl tailnet` subcommands.
 #[derive(Debug, Subcommand)]
 pub(crate) enum TailnetCommand {
-    /// Show the node: its name on the tailnet, its state, and where its
-    /// settings come from. Needs `system:read` or `settings:manage`.
+    /// Show how ready each Tailscale capability is and what to do next: the
+    /// dashboard node, the apps node, Tailscale Services and tailnet-bound
+    /// tokens. Needs `system:read` or `settings:manage`.
     Status,
     /// Connect piqueld to your tailnet, or rename its node, without a
     /// restart.
     ///
-    /// Warns with the URL that logs the node in, then waits until it runs
-    /// and prints its address. Connecting again retries a node that failed.
-    /// Refused while the configuration file's `[tailscale]` sets the node.
-    /// Needs `settings:manage`.
+    /// With `--client-id`, also stores the Tailscale OAuth client, as
+    /// `tailnet services set` does, first; with a tag, the new node logs in
+    /// with a key piqueld mints. Otherwise warns with the URL that logs the
+    /// node in. Then waits until it runs and prints its address. Connecting
+    /// again retries a node that failed. Leaves the sign-in address and
+    /// routes alone. Refused while the configuration file sets the node or
+    /// the OAuth client named. Needs `settings:manage`.
     Connect {
         /// The node's name, which becomes `<hostname>.<tailnet>.ts.net`.
         #[arg(default_value = "piqueld")]
         hostname: TailnetHostname,
+        /// Tailscale OAuth client ID to store first, with `--tag` to log the
+        /// node in without a login URL.
+        #[arg(long, value_name = "ID")]
+        client_id: Option<String>,
+        /// The rest of the OAuth client.
+        #[command(flatten)]
+        oauth: OAuthArgs,
     },
     /// Serve the dashboard on a free HTTPS port of an existing, logged-in
     /// node. Uses the daemon host's Tailscale socket or `tailscale.socket`.
@@ -47,8 +59,13 @@ pub(crate) enum TailnetCommand {
     ///
     /// Its login stays in the daemon's data directory, so connecting it
     /// again needs no new login. Refused while the configuration file's
-    /// `[tailscale]` sets the node. Needs `settings:manage`.
+    /// `[tailscale]` sets the node, or while the dashboard is in use at its
+    /// address. Needs `settings:manage`.
     Disconnect {
+        /// Also remove the stored Tailscale OAuth client, as Settings'
+        /// Disconnect does. Existing Tailscale Services stay in Tailscale.
+        #[arg(long)]
+        all: bool,
         /// Skip the confirmation prompt.
         #[arg(long, short)]
         yes: bool,
@@ -97,19 +114,28 @@ pub(crate) struct SetServicesArgs {
     /// Tailscale OAuth client ID.
     #[arg(long, value_name = "ID")]
     client_id: String,
+    /// The rest of the OAuth client.
+    #[command(flatten)]
+    oauth: OAuthArgs,
+}
+
+/// The OAuth client's secret and tag, beside a `--client-id`.
+#[derive(Debug, Args)]
+pub(crate) struct OAuthArgs {
     /// Read the Tailscale OAuth client secret from this file.
-    #[arg(long, value_name = "PATH")]
+    #[arg(long, value_name = "PATH", requires = "client_id")]
     client_secret_file: Option<PathBuf>,
     /// Prompt for or read a new OAuth client secret when updating existing
     /// credentials.
-    #[arg(long)]
+    #[arg(long, requires = "client_id")]
     replace_secret: bool,
-    /// Optional Tailscale ACL tag attached to created Services and minted
-    /// apps-node auth keys, such as `tag:piqueld`. Omit to keep the current tag.
-    #[arg(long, value_name = "TAG")]
+    /// Optional Tailscale ACL tag attached to created Services and to keys
+    /// piqueld mints to log nodes in, such as `tag:piqueld`. Omit to keep
+    /// the current tag.
+    #[arg(long, value_name = "TAG", requires = "client_id")]
     tag: Option<TailnetTag>,
-    /// Clear the stored tag and stop automatic apps-node login.
-    #[arg(long, conflicts_with = "tag")]
+    /// Clear the stored tag and stop logging nodes in automatically.
+    #[arg(long, conflicts_with = "tag", requires = "client_id")]
     no_tag: bool,
 }
 
@@ -117,26 +143,40 @@ impl TailnetCommand {
     /// Runs a tailnet command.
     pub(crate) async fn run(&self, client: &Client, console: &mut Console) -> Result<()> {
         match self {
-            Self::Status => console.emit(&client.tailnet().await?),
-            Self::Connect { hostname } => {
-                Self::connect(
-                    client,
-                    console,
-                    TailnetNodeRequest::Dedicated {
-                        hostname: hostname.clone(),
-                    },
-                )
-                .await
+            Self::Status => console.emit(&client.tailscale().await?),
+            Self::Connect {
+                hostname,
+                client_id,
+                oauth,
+            } => {
+                let oauth = match client_id {
+                    Some(id) => Some(oauth.request(id, client, console).await?),
+                    None => None,
+                };
+                let request = TailscaleRequest {
+                    hostname: Some(hostname.clone()),
+                    oauth,
+                };
+                client.connect_tailscale(&request).await?;
+                let status = Self::follow(client, console).await?;
+                console.emit(&status)
             }
             Self::Share { port } => {
-                Self::connect(
-                    client,
-                    console,
-                    TailnetNodeRequest::Shared { shared_port: *port },
-                )
-                .await
+                let request = TailnetNodeRequest::Shared { shared_port: *port };
+                client.connect_tailnet(&request).await?;
+                let status = Self::follow(client, console).await?;
+                console.emit(&status)
             }
-            Self::Disconnect { yes } => {
+            Self::Disconnect { all: true, yes } => {
+                console
+                    .confirm(
+                        *yes,
+                        "Disconnect Tailscale? The dashboard node stops answering and the stored OAuth client is removed.",
+                    )
+                    .await?;
+                console.emit(&client.disconnect_tailscale().await?)
+            }
+            Self::Disconnect { all: false, yes } => {
                 console
                     .confirm(
                         *yes,
@@ -147,17 +187,6 @@ impl TailnetCommand {
             }
             Self::Services { command } => command.run(client, console).await,
         }
-    }
-
-    /// Requests the connection and prints the address once it runs.
-    async fn connect(
-        client: &Client,
-        console: &mut Console,
-        request: TailnetNodeRequest,
-    ) -> Result<()> {
-        client.connect_tailnet(&request).await?;
-        let status = Self::follow(client, console).await?;
-        console.emit(&status)
     }
 
     /// Waits until a connecting node runs, warning with its login URL each
@@ -197,33 +226,9 @@ impl ServicesCommand {
         match self {
             Self::Status => console.emit(&client.tailnet_services().await?),
             Self::Set(args) => {
-                let current = client.tailnet_services().await?;
-                if current.source == SettingSource::Configured {
-                    return Err(CliError::new(
-                        ErrorKind::Conflict,
-                        "Tailscale Services settings are pinned in the configuration file: change `[ingress.private.services]` there",
-                    ));
-                }
-                let needs_secret =
-                    !current.stored || args.replace_secret || args.client_secret_file.is_some();
-                let oauth_client_secret = if needs_secret {
-                    Some(
-                        console
-                            .read_credential("OAuth client secret", args.client_secret_file.clone())
-                            .await?,
-                    )
-                } else {
-                    None
-                };
-                let request = TailnetServicesRequest {
-                    oauth_client_id: args.client_id.clone(),
-                    oauth_client_secret,
-                    tag: if args.no_tag {
-                        None
-                    } else {
-                        args.tag.clone().or(current.tag)
-                    },
-                };
+                let request = (args.oauth)
+                    .request(&args.client_id, client, console)
+                    .await?;
                 console.emit(&client.put_tailnet_services(&request).await?)
             }
             Self::Remove { yes } => {
@@ -236,5 +241,43 @@ impl ServicesCommand {
                 console.emit(&client.delete_tailnet_services().await?)
             }
         }
+    }
+}
+
+impl OAuthArgs {
+    /// The OAuth client `client_id` to store: the secret from
+    /// `--client-secret-file` or a prompt when none is stored or it is
+    /// replaced, and the stored tag unless `--tag` or `--no-tag` changes it.
+    /// Refused while the configuration file pins the client.
+    async fn request(
+        &self,
+        client_id: &str,
+        client: &Client,
+        console: &mut Console,
+    ) -> Result<TailnetServicesRequest> {
+        let current = client.tailnet_services().await?;
+        if current.source == SettingSource::Configured {
+            return Err(CliError::new(
+                ErrorKind::Conflict,
+                "Tailscale Services settings are pinned in the configuration file: change `[ingress.private.services]` there",
+            ));
+        }
+        let needs_secret =
+            !current.stored || self.replace_secret || self.client_secret_file.is_some();
+        let oauth_client_secret = if needs_secret {
+            let file = self.client_secret_file.clone();
+            Some(console.read_credential("OAuth client secret", file).await?)
+        } else {
+            None
+        };
+        Ok(TailnetServicesRequest {
+            oauth_client_id: client_id.to_owned(),
+            oauth_client_secret,
+            tag: if self.no_tag {
+                None
+            } else {
+                self.tag.clone().or(current.tag)
+            },
+        })
     }
 }

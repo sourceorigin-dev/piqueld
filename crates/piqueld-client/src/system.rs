@@ -10,7 +10,8 @@ pub use piqueld_core::api::{
     RouteState, RouteStatus, Setting, SettingApplies, SettingChange, SettingKind, SettingSource,
     SnapshotLimits, SystemCheck, SystemCheckId, SystemChecks, SystemStatus, TailnetHostname,
     TailnetHostnameError, TailnetNodeRequest, TailnetServicesApiStatus, TailnetServicesIntegration,
-    TailnetServicesRequest, TailnetStatus, TailnetTag, TailnetTagError, TailscaleProgram,
+    TailnetServicesRequest, TailnetStatus, TailnetTag, TailnetTagError, TailscaleCapability,
+    TailscaleCapabilityId, TailscaleOverview, TailscaleProgram, TailscaleRequest,
     TelemetryDestinationStatus, TelemetryReceiver, TelemetryStatus, TunnelAccounts, TunnelChange,
     TunnelOwner, TunnelSource, TunnelState, TunnelStatus, UpdateAction, UpdateRun, UpdateRunPhase,
     UpdateRunState, UpdateStatus,
@@ -98,6 +99,39 @@ impl Client {
             .payload()
             .await
             .map(|_| ())
+    }
+
+    /// Reports how ready each Tailscale capability is and what to do next,
+    /// with the dashboard node and OAuth client behind them.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
+    pub async fn tailscale(&self) -> Result<TailscaleOverview, ClientError> {
+        self.generated.tailscale().data().await
+    }
+
+    /// Connects what `request` names: the OAuth client, checked with
+    /// Tailscale, then a dedicated dashboard node, which starts in the
+    /// background. Fails, changing nothing, with `integration_pinned` while
+    /// the configuration file sets either, or `tailscale_missing`.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
+    pub async fn connect_tailscale(
+        &self,
+        request: &TailscaleRequest,
+    ) -> Result<TailscaleOverview, ClientError> {
+        self.generated.connect_tailscale(request).data().await
+    }
+
+    /// Disconnects the dashboard node and removes the stored OAuth client.
+    /// Fails, changing nothing, while the dashboard is in use at the node's
+    /// address, and with `not_found` when nothing is connected.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
+    pub async fn disconnect_tailscale(&self) -> Result<TailscaleOverview, ClientError> {
+        self.generated.disconnect_tailscale().data().await
     }
 
     /// Reports piqueld's tailnet node: whether it is connected, the URL that

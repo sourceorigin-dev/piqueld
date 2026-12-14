@@ -38,11 +38,13 @@ impl ApplicationService {
     pub async fn start(
         config: &mut DaemonConfig,
         telemetry: crate::telemetry::Telemetry,
+        tailnet: crate::tailnet::TailnetControl,
         cancellation: CancellationToken,
     ) -> Result<(Self, crate::auth::Auth, JoinHandle<Result<(), StoreError>>), StartupError> {
         let (store, journaled) = Self::open_store(config, &telemetry).await?;
         let address_sources = AddressSources::resolve(&store, config).await?;
-        let auth = crate::auth::Auth::initialize(&store, config).await?;
+        let tokens = crate::auth::TokenPolicy::new(config, Some(tailnet.clone()));
+        let auth = crate::auth::Auth::initialize(&store, config, tokens).await?;
         let reserved = Self::installation_hostnames(config)?;
         for hostname in store.reserve_installation_hostnames(&reserved).await? {
             tracing::error!(%hostname, "route hostname is reserved for the piqueld website, its webhooks or its MCP endpoint; the gateway will not publish it");
@@ -81,6 +83,7 @@ impl ApplicationService {
             .with_public_url(&config.public_url())
             .with_address_sources(address_sources)
             .with_telemetry(telemetry)
+            .with_tailnet(tailnet)
             .with_shutdown(cancellation.clone());
         let webhook_listener = ingress
             .bind_webhooks()

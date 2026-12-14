@@ -216,6 +216,12 @@ pub fn connect_tailnet() -> String {
     String::from("/api/v1/system/tailnet")
 }
 
+/// `PUT /api/v1/system/tailscale`
+#[must_use]
+pub fn connect_tailscale() -> String {
+    String::from("/api/v1/system/tailscale")
+}
+
 /// `POST /api/v1/applications`
 #[must_use]
 pub fn create_application() -> String {
@@ -348,6 +354,12 @@ pub fn disconnect_manifest_repository(id: &str) -> String {
 #[must_use]
 pub fn disconnect_tailnet() -> String {
     String::from("/api/v1/system/tailnet")
+}
+
+/// `DELETE /api/v1/system/tailscale`
+#[must_use]
+pub fn disconnect_tailscale() -> String {
+    String::from("/api/v1/system/tailscale")
 }
 
 /// `GET /api/v1/system/dns/providers`
@@ -1399,6 +1411,12 @@ pub fn tailnet() -> String {
 #[must_use]
 pub fn tailnet_services() -> String {
     String::from("/api/v1/system/tailnet-services")
+}
+
+/// `GET /api/v1/system/tailscale`
+#[must_use]
+pub fn tailscale() -> String {
+    String::from("/api/v1/system/tailscale")
 }
 
 /// `POST /api/v1/notifications/destinations/{name}/test`

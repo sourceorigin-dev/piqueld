@@ -5,7 +5,8 @@ use tokio::sync::Notify;
 
 /// A node that crashes after running publishes `Failed` even though its own
 /// run token was cancelled by the monitor, and a superseded node's late
-/// status update cannot overwrite a newer connection.
+/// status update cannot overwrite a newer connection. Peers are identified
+/// only while a node serves.
 #[tokio::test]
 async fn crashes_publish_failed_and_stale_updates_are_dropped() {
     let (control, supervisor) = TailnetControl::connectable(ProgramPath::default());
@@ -30,6 +31,7 @@ async fn crashes_publish_failed_and_stale_updates_are_dropped() {
                             healthy: true,
                             state: BackendState::Running,
                             dns_name: Some(format!("{hostname}.tail.ts.net")),
+                            url: Some(format!("https://{hostname}.tail.ts.net")),
                             ..TailnetStatus::default()
                         });
                         if attempt == 0 {
@@ -53,6 +55,7 @@ async fn crashes_publish_failed_and_stale_updates_are_dropped() {
         })
     };
 
+    assert!(!control.identifies_peers());
     let mut status_rx = control.status.clone();
     let first = TailnetNodeRequest::Dedicated {
         hostname: TailnetHostname::parse("first").expect("the name parses"),
@@ -62,6 +65,7 @@ async fn crashes_publish_failed_and_stale_updates_are_dropped() {
         .wait_for(|status| status.state == BackendState::Running)
         .await
         .expect("the first node runs");
+    assert!(control.identifies_peers());
 
     crash.notify_one();
     let failed = status_rx
@@ -71,6 +75,7 @@ async fn crashes_publish_failed_and_stale_updates_are_dropped() {
         .clone();
     assert!(!failed.healthy);
     assert!(failed.message.contains("The tailnet node failed:"));
+    assert!(!control.identifies_peers());
 
     let second = TailnetNodeRequest::Dedicated {
         hostname: TailnetHostname::parse("second").expect("the name parses"),
@@ -96,6 +101,7 @@ async fn crashes_publish_failed_and_stale_updates_are_dropped() {
     assert!(!stopped.enabled);
     assert_eq!(stopped.state, BackendState::Stopped);
     assert_eq!(stopped.dns_name, None);
+    assert!(!control.identifies_peers());
 
     cancellation.cancel();
     task.await.expect("the supervisor stops cleanly");

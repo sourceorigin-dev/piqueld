@@ -183,25 +183,38 @@ struct Inner {
     clients: oauth::Clients,
 }
 
-/// What new API tokens may be, from daemon configuration. Their longest
-/// lifetime is the `auth.max_token_days` setting, read as each is created.
-#[derive(Clone, Copy, Debug, Default)]
+/// What new API tokens may be. Their longest lifetime is the
+/// `auth.max_token_days` setting, read as each is created.
+#[derive(Clone, Default)]
 pub struct TokenPolicy {
-    /// Whether the daemon identifies tailnet peers, through its tailnet node
-    /// (`tailscale.enabled`) or the apps node behind its dashboard hostname
-    /// (`ingress.private.dashboard_hostname`), without which a token bound to
-    /// a tailnet identity could never be used.
-    pub tailnet: bool,
+    /// Whether `ingress.private.dashboard_hostname` serves the dashboard
+    /// through the apps node, which identifies tailnet peers.
+    dashboard_hostname: bool,
+    /// The daemon's own tailnet node, which identifies them while it runs.
+    node: Option<crate::tailnet::TailnetControl>,
 }
 
 impl TokenPolicy {
-    /// The limits `config` sets.
+    /// The policy for `config`, with the daemon's own tailnet `node`.
     #[must_use]
-    pub fn new(config: &piqueld_config::DaemonConfig) -> Self {
+    pub fn new(
+        config: &piqueld_config::DaemonConfig,
+        node: Option<crate::tailnet::TailnetControl>,
+    ) -> Self {
         Self {
-            tailnet: config.tailscale.enabled
-                || config.ingress.private.dashboard_hostname.is_some(),
+            dashboard_hostname: config.ingress.private.dashboard_hostname.is_some(),
+            node,
         }
+    }
+
+    /// Whether the daemon identifies tailnet peers now, without which a
+    /// token bound to a tailnet identity could never be used: through the
+    /// apps node behind the dashboard hostname, or the daemon's own node,
+    /// pinned or connected and serving.
+    #[must_use]
+    pub fn tailnet(&self) -> bool {
+        self.dashboard_hostname
+            || (self.node.as_ref()).is_some_and(crate::tailnet::TailnetControl::identifies_peers)
     }
 }
 
@@ -215,8 +228,8 @@ impl Auth {
     pub async fn initialize(
         store: &piqueld_store::Store,
         config: &piqueld_config::DaemonConfig,
+        tokens: TokenPolicy,
     ) -> Result<Self> {
-        let tokens = TokenPolicy::new(config);
         let auth = Self::configured(store, &config.public_url(), tokens)?;
         let path = config.server.data_dir.join("setup-link");
         auth.prepare_setup(&path).await?;
