@@ -396,7 +396,7 @@ impl ApplicationService {
                     CheckState::Blocked,
                     "The configuration file turns private routes off.",
                 )
-                .next_step("Set enabled = true under [ingress.private] in the configuration file and restart piqueld.")
+                .next_step("Set private = true under [settings.ingress] in the configuration file, removing any [ingress.private] enabled, and restart piqueld.")
                 .action(CheckAction::configure(super::setup::PRIVATE))
             } else {
                 SetupStep::automatic(
