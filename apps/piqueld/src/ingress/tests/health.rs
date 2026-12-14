@@ -169,21 +169,18 @@ async fn the_gateway_picks_up_both_listener_switches() {
 /// failed first.
 #[tokio::test]
 async fn a_disabled_apps_node_is_unconfirmed_until_it_is_removed() {
-    for (ingress, private, message) in [
-        (true, false, "Removing the apps node is not confirmed"),
-        (false, false, "Stopping the apps node is not confirmed"),
+    for (public, message) in [
+        (true, "Removing the apps node is not confirmed"),
+        (false, "Stopping the apps node is not confirmed"),
     ] {
         let engine = Engine::failing().await;
-        let mut ingress = engine.ingress(ingress);
-        if private {
-            ingress = ingress.with_private(&private_config());
-        }
+        let ingress = engine.ingress(public);
         ingress
             .synchronize()
             .await
             .expect_err("synchronizing fails");
         let status = ingress.status().await.private;
-        assert_eq!((status.enabled, status.healthy), (private, false));
+        assert_eq!((status.enabled, status.healthy), (false, false));
         assert!(status.message.starts_with(message), "{}", status.message);
     }
 }

@@ -133,7 +133,7 @@ impl ApplicationService {
         };
         Ok(SetupRoutes {
             public: switch(PUBLIC, switches.public),
-            mode: self.public_traffic().await?,
+            mode: self.public_traffic(switches.public).await?,
             private: switch(PRIVATE, switches.private),
             private_message: (private.enabled && !private.healthy && !private.message.is_empty())
                 .then_some(private.message),

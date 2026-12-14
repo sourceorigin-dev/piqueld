@@ -23,14 +23,17 @@ impl ApplicationService {
             .as_ref()
     }
 
-    /// How public routes arrive: the public traffic switch, then the tunnel
-    /// the configuration file or Settings selects, even one whose
-    /// credentials were lost.
+    /// How public routes arrive while the public traffic switch is `public`:
+    /// through the tunnel the configuration file or Settings selects, even
+    /// one whose credentials were lost, else on the host's ports.
     ///
     /// # Errors
     /// Returns storage errors.
-    pub(super) async fn public_traffic(&self) -> Result<PublicTraffic, ApplicationError> {
-        if !self.store.settings().ingress.public {
+    pub(super) async fn public_traffic(
+        &self,
+        public: bool,
+    ) -> Result<PublicTraffic, ApplicationError> {
+        if !public {
             return Ok(PublicTraffic::Off);
         }
         let tunnel = self.pinned_tunnel().is_some()
@@ -97,16 +100,17 @@ impl ApplicationService {
     /// # Errors
     /// Returns storage errors.
     pub async fn tunnel_state(&self) -> Result<TunnelState, ApplicationError> {
+        let enabled = self.store.settings().ingress.public;
         let public = self.ingress_status().await.public;
         Ok(TunnelState {
             public: SetupRouteSwitch {
-                enabled: self.store.settings().ingress.public,
+                enabled,
                 pinned: self
                     .configuration
                     .as_ref()
                     .is_some_and(|c| c.daemon.settings.pins(PUBLIC)),
             },
-            mode: self.public_traffic().await?,
+            mode: self.public_traffic(enabled).await?,
             tunnel: self.tunnel_status(&public).await?,
         })
     }

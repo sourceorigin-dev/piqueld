@@ -27,6 +27,7 @@ use piqueld_config::TunnelCredentials;
 use piqueld_config::directories::PrivateFile;
 use piqueld_core::Phase;
 use piqueld_core::api::{PublicIngressStatus, PublicTraffic};
+use piqueld_core::manifest::Visibility;
 use serde_json::{Value, json};
 use std::{path::PathBuf, sync::Arc};
 use uuid::Uuid;
@@ -95,13 +96,20 @@ impl Ingress {
             .store(false, std::sync::atomic::Ordering::SeqCst);
         let selected = selected.map(|(id, credentials)| Selected { id, credentials });
         let mut health = self.health.write().await;
-        if health.public != PublicIngressStatus::Off {
-            health.public = selected
-                .as_ref()
-                .map_or(PublicIngressStatus::Direct, Selected::pending);
-        }
         *self.tunnel.write() = selected.map(Arc::new);
+        health.public = self.public_pending();
+        self.invalidate_probes(&mut health, |visibility| visibility == Visibility::Public);
         self.tunnel_changed.notify_one();
+    }
+
+    /// How public routes arrive until a gateway pass observes them: as the
+    /// settings and the selected tunnel say, the tunnel not yet connected.
+    pub(super) fn public_pending(&self) -> PublicIngressStatus {
+        match (self.public_traffic(), self.tunnel()) {
+            (PublicTraffic::Off, _) => PublicIngressStatus::Off,
+            (PublicTraffic::Tunnel, Some(selected)) => selected.pending(),
+            (PublicTraffic::Direct | PublicTraffic::Tunnel, _) => PublicIngressStatus::Direct,
+        }
     }
 
     /// Bounded client used for Cloudflare API calls.

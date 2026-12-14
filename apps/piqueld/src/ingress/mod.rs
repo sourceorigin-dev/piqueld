@@ -223,6 +223,11 @@ impl Ingress {
         let listeners = store.settings().ingress;
         let enabled = listeners.serves();
         let private_enabled = listeners.private;
+        let public = if listeners.public {
+            PublicIngressStatus::Direct
+        } else {
+            PublicIngressStatus::Off
+        };
         Ok(Self {
             listeners: parking_lot::RwLock::new(listeners),
             node: node::Node::new(private, &directory),
@@ -247,7 +252,7 @@ impl Ingress {
                 healthy: false,
                 gateway: false,
                 message: "Waiting for gateway reconciliation".into(),
-                public: PublicIngressStatus::default(),
+                public,
                 private: PrivateIngressStatus {
                     enabled: private_enabled,
                     ..PrivateIngressStatus::default()
@@ -543,12 +548,13 @@ impl Ingress {
     /// Serves public routes through a Cloudflare Tunnel, instead of ports
     /// 80/443, when `[ingress.tunnel]` enables it.
     #[must_use]
-    pub fn with_tunnel(self, config: &TunnelConfig) -> Self {
+    pub fn with_tunnel(mut self, config: &TunnelConfig) -> Self {
         *self.tunnel.write() = config
             .credentials
             .clone()
             .map(tunnel::Selected::configured)
             .map(Arc::new);
+        self.health.get_mut().public = self.public_pending();
         self
     }
 
@@ -792,6 +798,10 @@ impl Ingress {
         let result: Result<()> = async {
             let table = self.store.served_table().await?;
             if self.enabled() {
+                if self.public_traffic() != PublicTraffic::Tunnel {
+                    stage = "remove the Cloudflare Tunnel credentials";
+                    self.remove_tunnel_credentials().await?;
+                }
                 stage = "verify application ingress networks";
                 let (routes, networks, rejected) = self.prepare_routes(&table).await?;
                 accepted = routes;
@@ -886,24 +896,35 @@ impl Ingress {
         let public_changed = health.public.mode() != public.mode();
         let private_changed = health.private.enabled != private.enabled
             || (!private.enabled && health.private.healthy != private.healthy);
-        if all || public_changed || private_changed {
-            self.probe_generation
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            for route in &mut health.routes {
-                let changed = match route.visibility {
-                    Visibility::Public => public_changed,
-                    Visibility::Private => private_changed,
-                };
-                if all || changed {
-                    route.state = RouteState::Pending.into();
-                    route.message = "Waiting for a route check after a listener change".into();
-                }
+        self.invalidate_probes(health, |visibility| {
+            all || match visibility {
+                Visibility::Public => public_changed,
+                Visibility::Private => private_changed,
             }
-        }
+        });
         health.enabled = enabled;
         health.healthy = healthy;
         health.public = public;
         health.private = private;
+    }
+
+    /// Marks the routes whose visibility `changed` gives pending, and drops
+    /// the probes running for them. Does nothing if it gives none.
+    fn invalidate_probes(&self, health: &mut IngressStatus, changed: impl Fn(Visibility) -> bool) {
+        if ![Visibility::Public, Visibility::Private]
+            .into_iter()
+            .any(&changed)
+        {
+            return;
+        }
+        self.probe_generation
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        for route in &mut health.routes {
+            if changed(route.visibility) {
+                route.state = RouteState::Pending.into();
+                route.message = "Waiting for a route check after a listener change".into();
+            }
+        }
     }
 
     /// Whether the gateway runs, or stopped, with the current listener and
@@ -1175,10 +1196,14 @@ impl Ingress {
             };
         }
         if !is_private && observed.public == PublicIngressStatus::Off {
-            return (
-                RouteState::Disabled,
-                "Public traffic is off in Settings, so this public route is not served".into(),
-            );
+            return if observed.healthy {
+                (
+                    RouteState::Disabled,
+                    "Public traffic is off in Settings, so this public route is not served".into(),
+                )
+            } else {
+                (RouteState::Failed, "Closing public traffic is not confirmed; this route may still be served. See ingress health".into())
+            };
         }
         if let Some(problem) = service
             .as_ref()

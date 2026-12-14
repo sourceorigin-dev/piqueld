@@ -466,11 +466,18 @@ fn readiness_rows(status: &ReadinessStatus) -> AnyView {
         (Tone::Ok, "Ready")
     };
     let public_row = ingress.enabled.then(|| match &ingress.public {
-        PublicIngressStatus::Off => status_row(
+        PublicIngressStatus::Off if ingress.healthy => status_row(
             "Public traffic",
             Tone::Neutral,
             "Off",
             "Public routes are not served, and ports 80 and 443 stay closed.",
+            None,
+        ),
+        PublicIngressStatus::Off => status_row(
+            "Public traffic",
+            Tone::Bad,
+            "Off, not confirmed",
+            "Public traffic is off in Settings, but the gateway has not confirmed it stopped serving public routes.",
             None,
         ),
         PublicIngressStatus::Direct => status_row(

@@ -7120,8 +7120,8 @@ export interface components {
                  */
                 bucket_ms: number;
                 /**
-                 * @description Whether the daemon counts traffic now, with `ingress.enabled` and
-                 *     `ingress.traffic` set. Counts recorded before stay readable.
+                 * @description Whether the daemon counts traffic now, with `ingress.public` or
+                 *     `ingress.private`, and `ingress.traffic`, set. Counts recorded before stay readable.
                  */
                 counting: boolean;
                 /**
@@ -10925,8 +10925,8 @@ export interface components {
              */
             bucket_ms: number;
             /**
-             * @description Whether the daemon counts traffic now, with `ingress.enabled` and
-             *     `ingress.traffic` set. Counts recorded before stay readable.
+             * @description Whether the daemon counts traffic now, with `ingress.public` or
+             *     `ingress.private`, and `ingress.traffic`, set. Counts recorded before stay readable.
              */
             counting: boolean;
             /**

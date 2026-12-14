@@ -17,8 +17,8 @@ pub struct TrafficReport {
     /// Length of each `series` point in ms: an hour for windows of up to two
     /// days, a day for longer ones.
     pub bucket_ms: i64,
-    /// Whether the daemon counts traffic now, with `ingress.enabled` and
-    /// `ingress.traffic` set. Counts recorded before stay readable.
+    /// Whether the daemon counts traffic now, with `ingress.public` or
+    /// `ingress.private`, and `ingress.traffic`, set. Counts recorded before stay readable.
     pub counting: bool,
     /// Totals over the window.
     pub totals: TrafficCounts,

@@ -207,6 +207,7 @@ impl DaemonConfig {
         let explicit_private = self.settings.pins("ingress.private");
         let former_public = self.settings.take("ingress.enabled");
         let former_private = self.settings.take("ingress.private_enabled");
+        let checked = former_private.as_ref().is_none_or(Value::is_boolean);
         let all_off = [
             former_public.as_ref(),
             self.ingress.enabled.map(Value::from).as_ref(),
@@ -246,7 +247,7 @@ impl DaemonConfig {
                 .pin_legacy(key, path, value)
                 .map_err(|error| ConfigError::Invalid(format!("[settings]: {error}")))?;
         }
-        if all_off && !explicit_private {
+        if all_off && !explicit_private && checked {
             self.settings.set("ingress.private", false.into());
         }
         Ok(())

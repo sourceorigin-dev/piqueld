@@ -193,15 +193,17 @@ every route on or off, and `ingress.private_enabled` added private routes
 while it was on. piqueld still takes the former names:
 
 - `piquelctl settings` and the API take `ingress.enabled` and
-  `ingress.private_enabled` as `ingress.public` and `ingress.private`.
+  `ingress.private_enabled` as `ingress.public` and `ingress.private`. Setting
+  `ingress.enabled` to `false` now stops only public routes: turn
+  `ingress.private` off too to stop every route.
 - In the configuration file, `[ingress] enabled` and `[settings.ingress]
   enabled` pin `ingress.public`, and `[ingress.private] enabled` and
   `[settings.ingress] private_enabled` pin `ingress.private`. `[ingress]
   enabled = false` still stops private routes too, unless `[settings.ingress]
   private` sets private traffic.
 - On its first start, piqueld moves values saved under the former names. A
-  private switch saved on while every route was off moves as off, so nothing
-  starts serving.
+  private switch saved while every route was off is dropped, so private
+  traffic stays off, at its default, and nothing starts serving.
 
 ## Reset a setting
 
