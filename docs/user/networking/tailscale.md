@@ -47,7 +47,7 @@ its own tailnet name, leave ingress off.
 ## Connect a dedicated node
 
 1. Open **Settings** → **Integrations** → **Tailscale** and select
-   **Connect**.
+   **Connect**, or **Edit** if an OAuth client is already stored.
 2. Enter a single label in **Dashboard node name**, such as `piqueld`. The
    apps node's name (`piqueld-apps` by default) is reserved even while
    private traffic is off. To skip the login link, also

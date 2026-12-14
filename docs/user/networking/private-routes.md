@@ -201,6 +201,12 @@ approvals alone. Ask its owner to [approve the apps node](#manage-services-by-ha
    and **Tag** with the same tag. Clear **Dashboard node name** unless you
    also want the dashboard on the tailnet. Select **Connect**.
 
+   If a client is already stored, the dialog offers **Change the OAuth
+   client** instead. Select **Replace the OAuth client secret** to enter a
+   new secret, then select **Save**. An empty **Dashboard node name** only
+   avoids starting a node: to stop a node that already runs, see
+   [Change or disconnect a node](tailscale.md#change-or-disconnect-a-node).
+
    ![The Connect Tailscale dialog with the link to Tailscale, the OAuth client's ID, secret and tag](../../images/networking/tailnet-services.png)
 
    With the CLI, run the following command and enter the secret at the prompt.

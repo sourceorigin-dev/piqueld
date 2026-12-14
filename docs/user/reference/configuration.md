@@ -491,8 +491,9 @@ Instead of `[tailscale]`, you can connect the node while piqueld runs. This
 needs `settings:manage`.
 
 On the dashboard, open **Settings**, then its **Integrations** tab, and
-select **Connect** on the **Tailscale** card. Keep the name `piqueld` or choose
-another, then select **Connect**. Once the card shows **Log in the dashboard
+select **Connect** on the **Tailscale** card, or **Edit** if an OAuth client
+is already stored. Enter a **Dashboard node name**, such as `piqueld`, then
+select **Connect** (**Save** when editing). Once the card shows **Log in the dashboard
 node**, open it, log the node in, and approve it if your tailnet asks. With a
 tagged OAuth client, piqueld logs it in itself.
 The card then shows the node's address, `https://<hostname>.<tailnet>.ts.net`. **Edit** changes the

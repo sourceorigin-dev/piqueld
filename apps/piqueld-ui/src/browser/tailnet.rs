@@ -140,8 +140,9 @@ struct Card {
 }
 
 impl Card {
-    /// Opens the dialog on what is connected, or the suggested defaults. A
-    /// shared node keeps its port unless a name is entered.
+    /// Opens the dialog on what is connected, or the suggested defaults
+    /// when nothing is. A shared node keeps its port unless a name is
+    /// entered.
     fn edit(self, overview: Option<TailscaleOverview>) {
         let Some(overview) = overview else {
             return;
@@ -151,6 +152,7 @@ impl Card {
             _ if dashboard.source == SettingSource::Configured => String::new(),
             (Some(name), _) => name.to_string(),
             (None, Some(_)) => String::new(),
+            (None, None) if overview.services.stored => String::new(),
             (None, None) => DEFAULT_HOSTNAME.to_owned(),
         };
         self.hostname.set(hostname);
@@ -160,8 +162,12 @@ impl Card {
             .set(services.oauth_client_id.clone().unwrap_or_default());
         self.client_secret.set(String::new());
         self.replace_secret.set(!services.stored);
-        let tag = services.tag.as_ref().map(ToString::to_string);
-        self.tag.set(tag.unwrap_or_else(|| DEFAULT_TAG.to_owned()));
+        let tag = match &services.tag {
+            Some(tag) => tag.to_string(),
+            None if services.stored => String::new(),
+            None => DEFAULT_TAG.to_owned(),
+        };
+        self.tag.set(tag);
         self.overview.set(Some(overview));
         self.outcome.message.set(None);
         self.opened.set(true);
