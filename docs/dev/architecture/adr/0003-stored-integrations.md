@@ -1,6 +1,7 @@
 # ADR 0003: Integrations are stored, and the configuration file pins them
 
-Status: accepted, 2026-12-10.
+Status: accepted, 2026-12-10. The shared rules (point 5) were adopted
+2026-12-13.
 
 ## Context
 
@@ -50,9 +51,41 @@ installation can't be set up from the dashboard.
    replace, so work already running finishes with the snapshot it started
    with. Nothing watches the database, and nothing restarts.
 
-DNS providers move first (PQD-262). The tailnet node, the gateway, the
-tunnel, the apps node, the webhook hostname, the build machine and telemetry
-follow the same pattern.
+5. **Integrations share one set of rules**, which two small pieces of
+   code hold. An integration that uses them keeps its own request and
+   response types, tables, checks and running subsystem: there is no
+   generic integration table, form or plugin.
+   - **Precedence:** the file's section, else what is stored, else none.
+     The API reports which one is in use: a [`SettingSource`] for a single
+     integration, or `pinned` beside the stored accounts of a list such as
+     DNS providers. Health comes from the running subsystem, never from
+     the store.
+   - **Validation:** credentials are trimmed, and an empty one is refused.
+     New credentials are checked with the provider before they are
+     stored.
+   - **Pinning:** the service's `Integration` holds the file's pin.
+     `require_unpinned` refuses every change but removal while it is set.
+   - **Write-only credentials:** the store's `Replacement` decides each
+     change: creating a row needs credentials, and a change without them
+     keeps the stored ones. `Sealed` names the row's `SecretOwner` and
+     field, and encrypts, decrypts and checks the master key with them.
+   - **Removal:** deleting stored credentials works while the file pins
+     the integration, so none are left behind unused.
+   - **Auditing:** `Store::begin_integration_change` checks
+     `settings:manage` in the change's transaction, and its `commit`
+     records the security event and the audit entry, never a credential.
+   - **Applying:** `Integration::apply` reads the stored integration and
+     hands it to the subsystem under one lock, so concurrent changes apply
+     in the order they were stored. A failed read, such as after
+     the master key is lost, is logged and the subsystem keeps what it
+     uses.
+
+DNS providers move first (PQD-262), and are the first to use the shared
+rules. The tailnet node, the gateway, the tunnel, the apps node, the webhook
+hostname, the build machine and telemetry follow the same pattern, and adopt
+the shared rules as they move onto them. Until then, an integration may
+differ: the Cloudflare Tunnel refuses every change while pinned, removal
+included.
 
 ## Consequences
 
@@ -73,8 +106,10 @@ follow the same pattern.
 - **The daemon writes the configuration file.** The daemon can't write
   `/etc/piqueld`, and on NixOS the file is generated and read-only.
 - **A `settings!` entry per field.** Settings are single numbers, flags or
-  choices, and none of them is secret. An integration is a list of accounts
-  with credentials.
+  choices, and none of them is secret. An integration is structured and holds
+  credentials.
 - **Watching the database.** One writer, the API service, already knows
   when an integration changes. A watcher would add a second path for the
   same change.
+
+[`SettingSource`]: https://github.com/sourceorigin-dev/piqueld/blob/main/crates/piqueld-core/src/api/system.rs

@@ -35,7 +35,7 @@ async fn stored_accounts_reach_the_ingress_unless_pinned() {
     for pinned in [false, true] {
         let directory = tempfile::tempdir().expect("the temp dir is created");
         let (mut service, ingress) = service(directory.path()).await;
-        service.dns_pinned = pinned;
+        service.dns = service.dns.pinned_by(pinned.then_some(()));
         let request = DnsProviderRequest {
             credentials: Some(DnsCredentials::Cloudflare {
                 api_token: "token".into(),

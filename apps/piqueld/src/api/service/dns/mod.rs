@@ -18,7 +18,7 @@ impl ApplicationService {
     /// Returns storage failures.
     pub async fn dns_providers(&self) -> Result<DnsProviders, ApplicationError> {
         Ok(DnsProviders {
-            pinned: self.dns_pinned,
+            pinned: self.dns.is_pinned(),
             accounts: self.store.dns_providers().await?,
         })
     }
@@ -40,7 +40,7 @@ impl ApplicationService {
         name: &DnsProviderName,
         request: DnsProviderRequest,
     ) -> Result<DnsProviderAccount, ApplicationError> {
-        self.require_unpinned_dns()?;
+        self.dns.require_unpinned()?;
         let credentials = (request.credentials.clone()).and_then(DnsCredentials::trimmed);
         let checked = match (credentials, &self.ingress) {
             (Some(credentials), Some(ingress)) => Some(
@@ -87,7 +87,7 @@ impl ApplicationService {
         if self.restart_requested() {
             return Err(ApplicationError::SetupRestarting);
         }
-        if !self.dns_pinned
+        if !self.dns.is_pinned()
             && let Some(ingress) = &self.ingress
             && !ingress.preserves_dashboard_dns(name, checked).await
         {
@@ -105,33 +105,22 @@ impl ApplicationService {
     /// read, such as after the master key is lost, it logs why and keeps
     /// the providers in use.
     pub(crate) async fn apply_dns_providers(&self, checked: Option<Checked>) {
-        let Some(ingress) = self.ingress.as_ref().filter(|_| !self.dns_pinned) else {
+        let Some(ingress) = &self.ingress else {
             return;
         };
-        let _applying = self.dns_applying.lock().await;
-        let stored = match self.store.dns_provider_credentials().await {
-            Ok(stored) => stored,
-            Err(error) => {
-                log_error!(ERROR, error, "could not read the stored DNS providers");
-                return;
-            }
-        };
-        let providers = stored
-            .into_iter()
-            .map(|stored| DnsProviderConfig {
-                provider: stored.credentials.into(),
-                manage_records: stored.manage_records,
-                name: Some(stored.name),
+        let read = self.store.dns_provider_credentials();
+        (self.dns)
+            .apply(read, async |stored| {
+                let providers = stored
+                    .into_iter()
+                    .map(|stored| DnsProviderConfig {
+                        provider: stored.credentials.into(),
+                        manage_records: stored.manage_records,
+                        name: Some(stored.name),
+                    })
+                    .collect();
+                ingress.replace_dns(providers, checked).await;
             })
-            .collect();
-        ingress.replace_dns(providers, checked).await;
-    }
-
-    /// Refuses a change while the configuration file lists DNS providers.
-    fn require_unpinned_dns(&self) -> Result<(), ApplicationError> {
-        if self.dns_pinned {
-            return Err(ApplicationError::IntegrationPinned("DNS providers"));
-        }
-        Ok(())
+            .await;
     }
 }

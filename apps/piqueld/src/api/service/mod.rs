@@ -7,6 +7,7 @@ mod dns;
 mod exec;
 mod github;
 mod history;
+mod integration;
 mod live_logs;
 mod notification_message;
 mod notification_worker;
@@ -191,12 +192,9 @@ pub use piqueld_store::{
 pub struct ApplicationService {
     /// Managed ingress state, reported by readiness and used by plan previews.
     ingress: Option<Arc<crate::ingress::Ingress>>,
-    /// The configuration file lists DNS providers, which replace the stored
-    /// ones and can't be changed through the API.
-    dns_pinned: bool,
-    /// Held from reading the stored DNS providers until the ingress uses
-    /// them, so concurrent changes apply in the order they were stored.
-    dns_applying: Arc<tokio::sync::Mutex<()>>,
+    /// The DNS providers, pinned while the configuration file lists some,
+    /// which replace the stored ones.
+    dns: integration::Integration,
     /// The tailnet node: its status, and connecting it unless the
     /// configuration file pins it.
     tailnet: Option<crate::tailnet::TailnetControl>,
@@ -328,8 +326,7 @@ impl ApplicationService {
             sources,
             configuration: None,
             ingress: None,
-            dns_pinned: false,
-            dns_applying: Arc::default(),
+            dns: integration::Integration::new("DNS providers"),
             tailnet: None,
             tailnet_applying: Arc::default(),
             tailnet_services_pinned: None,
@@ -522,7 +519,9 @@ impl ApplicationService {
             daemon: config.clone(),
         }));
         self.updates = Arc::new(self.updates.configured(config));
-        self.dns_pinned = !config.dns.providers.is_empty();
+        self.dns = self
+            .dns
+            .pinned_by((!config.dns.providers.is_empty()).then_some(()));
         self.tailnet_services_pinned =
             config
                 .ingress

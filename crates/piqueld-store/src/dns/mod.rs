@@ -1,8 +1,8 @@
 //! DNS provider accounts set through the API: their names and settings, and
 //! their credentials, encrypted with the secret master key.
-use crate::secrets::{Envelope, SecretCipher, SecretOwner};
+use crate::integration::{IntegrationChange, Replacement, Sealed};
+use crate::secrets::{Envelope, SecretOwner};
 use crate::{Author, SecurityEvent, Store, StoreError, new_id, now_ms};
-use piqueld_core::access::{GlobalPermission, Permission};
 use piqueld_core::api::{
     DnsCredentials, DnsProviderAccount, DnsProviderKind, DnsProviderName, DnsProviderRequest,
     OvhEndpoint,
@@ -32,12 +32,9 @@ pub struct StoredDnsProvider {
 
 /// An account's credentials, without surrounding whitespace, and never
 /// empty.
-struct Credentials(DnsCredentials);
+pub(crate) struct Credentials(DnsCredentials);
 
 impl Credentials {
-    /// The field the credentials are encrypted as.
-    const FIELD: &str = "credentials";
-
     /// Trims every credential of `credentials`, refusing an empty one.
     fn parse(credentials: DnsCredentials) -> Result<Self, DnsProviderError> {
         (credentials.trimmed())
@@ -45,17 +42,28 @@ impl Credentials {
             .ok_or(DnsProviderError::CredentialEmpty)
     }
 
-    /// Encrypts them for the account `id`.
-    fn encrypt(&self, cipher: &SecretCipher, id: &str) -> Result<Envelope, StoreError> {
+    /// Where the credentials of the account `id` are encrypted.
+    pub(crate) const fn sealed(id: &str) -> Sealed<'_> {
+        Sealed {
+            owner: SecretOwner::DnsProvider(id),
+            field: "credentials",
+        }
+    }
+
+    /// Encrypts them for the account `id` inside `change`.
+    async fn encrypt(
+        &self,
+        store: &Store,
+        change: &mut IntegrationChange<'_, '_>,
+        id: &str,
+    ) -> Result<Envelope, StoreError> {
         let json = Zeroizing::new(serde_json::to_vec(&self.0).map_err(StoreError::corrupt)?);
-        cipher
-            .encrypt(SecretOwner::DnsProvider(id), Self::FIELD, 1, &json)
-            .map_err(StoreError::secret)
+        Self::sealed(id).seal(store, &mut change.tx, &json).await
     }
 
     /// Decrypts the credentials of the account `id`.
     fn decrypt(store: &Store, id: &str, envelope: &Envelope) -> Result<DnsCredentials, StoreError> {
-        let json = store.decrypt(SecretOwner::DnsProvider(id), Self::FIELD, 1, envelope)?;
+        let json = Self::sealed(id).open(store, envelope)?;
         serde_json::from_slice(&json).map_err(StoreError::corrupt)
     }
 }
@@ -92,9 +100,6 @@ impl AccountRow {
         })
     }
 }
-
-/// The permission every account change needs.
-const MANAGE: Permission = Permission::Global(GlobalPermission::SettingsManage);
 
 impl Store {
     /// Lists the stored accounts by name, without their credentials.
@@ -160,12 +165,15 @@ impl Store {
         request: DnsProviderRequest,
     ) -> Result<DnsProviderAccount, StoreError> {
         let credentials = request.credentials.map(Credentials::parse).transpose()?;
-        let author = author.into();
-        let actor = author.actor;
-        let mut tx = self.begin_immediate().await?;
-        actor.require_on(&mut tx, MANAGE, None).await?;
-        let (id, change) = self
-            .write_dns_provider_row(&mut tx, name, credentials, request.manage_records, now_ms())
+        let mut change = self.begin_integration_change(author).await?;
+        let (id, verb) = self
+            .write_dns_provider_row(
+                &mut change,
+                name,
+                credentials,
+                request.manage_records,
+                now_ms(),
+            )
             .await?;
         let account = sqlx::query_as!(
             AccountRow,
@@ -173,31 +181,27 @@ impl Store {
             FROM dns_providers WHERE id=?1",
             id,
         )
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut *change.tx)
         .await
         .map_err(StoreError::database)?
         .decode()?;
-        let message = format!("DNS provider {name} was {change}");
-        let attribution = actor.attribution();
-        let event = SecurityEvent::DnsProviderChanged;
-        Self::security_event_on(&mut tx, event, None, &message, attribution).await?;
+        let message = format!("DNS provider {name} was {verb}");
         let records = if account.manage_records { "yes" } else { "no" };
-        let change = format!(
-            "DNS provider {:?} {id} {change}: kind {}; manage records {records}",
+        let audit = format!(
+            "DNS provider {:?} {id} {verb}: kind {}; manage records {records}",
             name.as_str(),
             account.kind,
         );
-        author
-            .commit_recorded(tx, Some(&change), (None, None))
-            .await?;
+        let event = SecurityEvent::DnsProviderChanged;
+        change.commit(event, &message, &audit).await?;
         Ok(account)
     }
 
-    /// Inserts or updates `name`'s row inside `tx`, returning its row ID and a
-    /// short description of the change for the audit log.
+    /// Inserts or updates `name`'s row inside `change`, returning its row ID
+    /// and the audit trail's word for the change.
     async fn write_dns_provider_row(
         &self,
-        tx: &mut crate::WriteTransaction<'_>,
+        change: &mut IntegrationChange<'_, '_>,
         name: &DnsProviderName,
         credentials: Option<Credentials>,
         manage_records: Option<bool>,
@@ -208,17 +212,19 @@ impl Store {
             "SELECT id AS \"id!\",manage_records FROM dns_providers WHERE name=?1",
             name_str,
         )
-        .fetch_optional(&mut **tx)
+        .fetch_optional(&mut *change.tx)
         .await
         .map_err(StoreError::database)?;
         let manage_records = manage_records
             .or(existing.as_ref().map(|row| row.manage_records != 0))
             .unwrap_or_default();
-        match (existing, credentials) {
-            (None, None) => Err(DnsProviderError::CredentialsRequired.into()),
-            (None, Some(credentials)) => {
+        let replacement =
+            Replacement::decide(existing, credentials, DnsProviderError::CredentialsRequired)?;
+        let verb = replacement.verb();
+        let id = match replacement {
+            Replacement::Create(credentials) => {
                 let id = new_id("dns");
-                let envelope = credentials.encrypt(&self.verified_secret_cipher(tx).await?, &id)?;
+                let envelope = credentials.encrypt(self, change, &id).await?;
                 let kind = credentials.0.kind().as_str();
                 let endpoint = credentials.0.endpoint().map(OvhEndpoint::as_str);
                 sqlx::query!(
@@ -233,14 +239,13 @@ impl Store {
                     envelope.ciphertext,
                     now,
                 )
-                .execute(&mut **tx)
+                .execute(&mut *change.tx)
                 .await
                 .map_err(StoreError::database)?;
-                Ok((id, "created"))
+                id
             }
-            (Some(row), Some(credentials)) => {
-                let envelope =
-                    credentials.encrypt(&self.verified_secret_cipher(tx).await?, &row.id)?;
+            Replacement::Replace(row, credentials) => {
+                let envelope = credentials.encrypt(self, change, &row.id).await?;
                 let kind = credentials.0.kind().as_str();
                 let endpoint = credentials.0.endpoint().map(OvhEndpoint::as_str);
                 sqlx::query!(
@@ -255,24 +260,25 @@ impl Store {
                     now,
                     row.id,
                 )
-                .execute(&mut **tx)
+                .execute(&mut *change.tx)
                 .await
                 .map_err(StoreError::database)?;
-                Ok((row.id, "changed with new credentials"))
+                row.id
             }
-            (Some(row), None) => {
+            Replacement::Keep(row) => {
                 sqlx::query!(
                     "UPDATE dns_providers SET manage_records=?1,updated_at_ms=?2 WHERE id=?3",
                     manage_records,
                     now,
                     row.id,
                 )
-                .execute(&mut **tx)
+                .execute(&mut *change.tx)
                 .await
                 .map_err(StoreError::database)?;
-                Ok((row.id, "changed"))
+                row.id
             }
-        }
+        };
+        Ok((id, verb))
     }
 
     /// Deletes the account `name`, which the author's actor needs
@@ -286,32 +292,24 @@ impl Store {
         author: impl Into<Author<'_>>,
         name: &DnsProviderName,
     ) -> Result<(), StoreError> {
-        let author = author.into();
-        let actor = author.actor;
-        let mut tx = self.begin_immediate().await?;
-        actor.require_on(&mut tx, MANAGE, None).await?;
+        let mut change = self.begin_integration_change(author).await?;
         let name_str = name.as_str();
         let id = sqlx::query_scalar!(
             "SELECT id AS \"id!\" FROM dns_providers WHERE name=?1",
             name_str,
         )
-        .fetch_optional(&mut *tx)
+        .fetch_optional(&mut *change.tx)
         .await
         .map_err(StoreError::database)?
         .ok_or(StoreError::NotFound)?;
         sqlx::query!("DELETE FROM dns_providers WHERE id=?1", id)
-            .execute(&mut *tx)
+            .execute(&mut *change.tx)
             .await
             .map_err(StoreError::database)?;
         let message = format!("DNS provider {name} was deleted");
-        let attribution = actor.attribution();
+        let audit = format!("DNS provider {:?} {id} deleted", name.as_str());
         let event = SecurityEvent::DnsProviderChanged;
-        Self::security_event_on(&mut tx, event, None, &message, attribution).await?;
-        let change = format!("DNS provider {:?} {id} deleted", name.as_str());
-        author
-            .commit_recorded(tx, Some(&change), (None, None))
-            .await?;
-        Ok(())
+        change.commit(event, &message, &audit).await
     }
 }
 
