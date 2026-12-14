@@ -198,6 +198,8 @@ fn tailscale_node_settings_are_validated() {
         PathBuf::from("/var/lib/piqueld/tailscale")
     );
     assert_eq!(config.public_url(), "http://localhost:7845");
+    let moved = DaemonConfig::from_toml("[server]\nport = 7900").expect("the port parses");
+    assert_eq!(moved.public_url(), "http://localhost:7900");
     assert_eq!(config.tailscale.https_port.get(), 443);
     let shared = DaemonConfig::from_toml(
         "[tailscale]\nsocket = '/run/tailscale-shared/tailscaled.sock'\nhttps_port = 7846",

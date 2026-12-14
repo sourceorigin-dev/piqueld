@@ -187,6 +187,8 @@ which Docker publishes through its own iptables rules: see
 disabled by default. Set `settings.server.listen_mode = "localhost";` to
 serve plain HTTP on loopback for local access or
 [your own reverse proxy](../getting-started/install.md#your-own-reverse-proxy).
+Until it is on, or a tailnet node serves the dashboard, `sudo piquelctl setup`
+prints no link: it says which of these to configure instead.
 
 For remote HTTPS access, [connect a tailnet node](../networking/tailscale.md)
 in Settings or configure it at startup as shown below. In this example,

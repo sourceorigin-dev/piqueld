@@ -222,7 +222,7 @@ in
             auth.public_url = lib.mkOption {
               type = lib.types.nullOr lib.types.str;
               default = null;
-              description = "Canonical HTTPS website origin for passkeys; HTTP localhost is allowed for development. Defaults to https://<ingress.private.dashboard_hostname> when one is set, then to the tailnet node's HTTPS URL when tailscale.enabled is set, otherwise http://localhost:7845.";
+              description = "Canonical HTTPS website origin for passkeys; HTTP localhost is allowed for development. Defaults to https://<ingress.private.dashboard_hostname> when one is set, then to the tailnet node's HTTPS URL when tailscale.enabled is set, then to the address chosen during onboarding, otherwise http://localhost:<server.port>.";
             };
             tailscale.enabled = lib.mkOption {
               type = lib.types.bool;

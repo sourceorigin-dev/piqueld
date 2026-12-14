@@ -2076,7 +2076,7 @@ async fn setup_link_is_private_stable_and_never_reopens() {
         std::fs::read_to_string(&path).expect("read to string succeeds")
     );
     assert_eq!(
-        f.auth.setup_link().await.expect("setup link succeeds").url,
+        f.auth.setup_link().await.expect("setup link succeeds"),
         link.trim()
     );
     let (_, secret) = link.split_once("#invite=").expect("the text splits");

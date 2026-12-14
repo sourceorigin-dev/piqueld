@@ -17,8 +17,8 @@ mod tests;
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use piqueld_core::ErrorChain as _;
+use piqueld_core::auth::AuthStatus;
 use piqueld_core::auth::CredentialKind;
-use piqueld_core::auth::{AuthStatus, SetupLink};
 use piqueld_store::{NewCredential, now_secs};
 use sha2::{Digest, Sha256};
 use std::{
@@ -217,7 +217,7 @@ impl Auth {
         config: &piqueld_config::DaemonConfig,
     ) -> Result<Self> {
         let tokens = TokenPolicy::new(config);
-        let auth = Self::configured(store, config.public_url(), tokens)?;
+        let auth = Self::configured(store, &config.public_url(), tokens)?;
         let path = config.server.data_dir.join("setup-link");
         auth.prepare_setup(&path).await?;
         if auth.0.setup_link.lock().await.is_some() {
@@ -414,10 +414,10 @@ impl Auth {
         })
     }
 
-    /// Returns the first-account setup link while setup is open.
+    /// Returns the first-account setup link's URL while setup is open.
     /// # Errors
     /// Returns [`AuthError::SetupCompleted`] once the first account exists.
-    pub(crate) async fn setup_link(&self) -> Result<SetupLink> {
+    pub(crate) async fn setup_link(&self) -> Result<String> {
         if self.0.store.auth_initialized().await? {
             return Err(AuthError::SetupCompleted);
         }
@@ -426,7 +426,6 @@ impl Auth {
             .lock()
             .await
             .clone()
-            .map(|url| SetupLink { url })
             .ok_or(AuthError::Invalid(
                 "first-account setup link is unavailable",
             ))

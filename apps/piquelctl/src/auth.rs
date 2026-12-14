@@ -7,7 +7,10 @@ use crate::{
 };
 use piqueld_client::{
     Client, ClientError,
-    auth::{DeviceLoginStatus, DeviceStart, DeviceToken, OperatorLink, SensitiveAction, User},
+    auth::{
+        DeviceLoginStatus, DeviceStart, DeviceToken, OperatorLink, SensitiveAction,
+        SetupLinkAccess, User,
+    },
 };
 use piqueld_core::api::ApiErrorCode;
 use piqueld_core::wait;
@@ -347,22 +350,20 @@ impl std::fmt::Display for TokenSource {
 report!(User, self, out, {
     out.line(format_args!("{} ({})", self.username, self.id))
 });
+/// Why nothing serves the setup link while `server.listen_mode` is `off`, and
+/// how to serve it.
+const LISTENER_OFF: &str = "piqueld serves no browser address yet: the dashboard is on localhost, and \
+server.listen_mode is off. Set server.listen_mode = \"localhost\" in piqueld's configuration file \
+(services.piqueld.settings.server.listen_mode on NixOS), or configure [tailscale] to serve it on your \
+tailnet, restart piqueld, then run `piquelctl setup` again.";
 /// Setup is open: the first account doesn't exist yet.
 #[derive(Serialize)]
 #[serde(tag = "state", rename = "open")]
 struct SetupOpen {
     /// The one-time link that opens setup in a browser.
     url: String,
-}
-
-impl SetupOpen {
-    /// The port to forward over SSH to open the link from another computer:
-    /// its port when its host is this machine's `localhost`, else `None`.
-    fn forward_port(&self) -> Option<u16> {
-        let uri = self.url.parse::<http::Uri>().ok()?;
-        uri.port_u16()
-            .filter(|_| uri.host().is_some_and(piqueld_core::auth::is_localhost))
-    }
+    /// How a browser reaches it.
+    access: SetupLinkAccess,
 }
 
 /// Setup is done: the first account exists.
@@ -414,11 +415,17 @@ impl Cli {
             }
             Err(error) => return Err(error.into()),
         };
-        let setup = SetupOpen { url: link.url };
+        if link.access == SetupLinkAccess::ListenerOff {
+            return Err(CliError::new(ErrorKind::Conflict, LISTENER_OFF));
+        }
+        let setup = SetupOpen {
+            url: link.url,
+            access: link.access,
+        };
         console.emit(&setup)?;
-        if let Some(port) = setup.forward_port() {
+        if let SetupLinkAccess::Localhost { port } = setup.access {
             console.info(format_args!(
-                "To open it from another computer, forward its port first: ssh -L {port}:localhost:{port} <host>"
+                "To open it from another computer, forward its port first: ssh -L {port}:localhost:{port} <host>, with the host you reach this one at over SSH"
             ))?;
         }
         if open {
@@ -827,23 +834,5 @@ mod tests {
         );
         credentials.remove("daemon", "alice", "new");
         assert!(credentials.endpoints["daemon"].accounts.is_empty());
-    }
-
-    #[test]
-    fn setup_links_on_localhost_name_the_port_to_forward() {
-        for (url, port) in [
-            ("http://localhost:7845/dashboard/auth#invite=x", Some(7845)),
-            (
-                "http://dev.localhost:7886/dashboard/auth#invite=x",
-                Some(7886),
-            ),
-            (
-                "https://piqueld.example.ts.net/dashboard/auth#invite=x",
-                None,
-            ),
-        ] {
-            let setup = SetupOpen { url: url.into() };
-            assert_eq!(setup.forward_port(), port, "{url}");
-        }
     }
 }

@@ -4,9 +4,10 @@
 use super::{ApplicationError, ApplicationService, Author};
 use crate::auth::{Auth, AuthError};
 use piqueld_core::api::{
-    BackendState, SetupAddress, SetupAddressResult, SetupRouteChange, SetupRouteSwitch,
-    SetupRoutes, SetupStatus,
+    BackendState, SettingSource, SetupAddress, SetupAddressResult, SetupRouteChange,
+    SetupRouteSwitch, SetupRoutes, SetupStatus,
 };
+use piqueld_core::auth::SetupLinkAccess;
 use piqueld_core::manifest::Hostname;
 
 /// Gateway switch shared with Settings.
@@ -43,10 +44,52 @@ impl ApplicationService {
     pub async fn setup_status(&self) -> Result<SetupStatus, ApplicationError> {
         Ok(SetupStatus {
             addresses: self.addresses(),
+            localhost: self.listener().map(|_| self.localhost_url()),
             tailnet: self.tailnet_status(),
             dns_providers: self.dns_providers().await?,
             routes: self.setup_routes().await?,
         })
+    }
+
+    /// The loopback HTTP listener's port, or `None` while it is off or no
+    /// configuration is attached.
+    fn listener(&self) -> Option<u16> {
+        self.configuration
+            .as_ref()
+            .and_then(|config| config.daemon.server.listener_port())
+    }
+
+    /// The loopback HTTP listener's origin, the dashboard's address when
+    /// nothing else sets one.
+    fn localhost_url(&self) -> String {
+        self.configuration.as_ref().map_or_else(
+            || piqueld_config::ServerConfig::default().localhost_url(),
+            |config| config.daemon.server.localhost_url(),
+        )
+    }
+
+    /// How a browser reaches the dashboard's origin: `Localhost` when the
+    /// loopback listener serves it, `ListenerOff` when the origin is on
+    /// localhost and the listener doesn't serve it, unless the configuration
+    /// file sets the origin, and `Origin` otherwise.
+    #[must_use]
+    pub fn dashboard_access(&self) -> SetupLinkAccess {
+        let origin = url::Url::parse(&self.public_url).ok();
+        let local = origin.as_ref().filter(|origin| {
+            origin.scheme() == "http"
+                && origin
+                    .host_str()
+                    .is_some_and(piqueld_core::auth::is_localhost)
+        });
+        match (local, self.listener(), self.address_sources.public_url) {
+            (Some(origin), Some(port), _) if origin.port_or_known_default() == Some(port) => {
+                SetupLinkAccess::Localhost { port }
+            }
+            (Some(_), _, source) if source != SettingSource::Configured => {
+                SetupLinkAccess::ListenerOff
+            }
+            _ => SetupLinkAccess::Origin,
+        }
     }
 
     /// Effective switches and the apps node's progress joining the tailnet.
@@ -152,6 +195,11 @@ impl ApplicationService {
                 stored.dashboard_hostname = Some(hostname);
                 stored.public_url = None;
             }
+            SetupAddress::Localhost if self.listener().is_none() => {
+                return Err(ApplicationError::SetupAddressNotReady(
+                    "server.listen_mode is off, so nothing serves localhost. Set it to \"localhost\" in the configuration file and restart piqueld first.",
+                ));
+            }
             SetupAddress::Localhost | SetupAddress::Tailnet => {
                 stored.dashboard_hostname = None;
                 stored.public_url = if address == SetupAddress::Tailnet {
@@ -171,9 +219,7 @@ impl ApplicationService {
         let url = if current.public_url_pinned() {
             current.public_url.clone()
         } else {
-            stored
-                .origin()
-                .unwrap_or_else(|| piqueld_core::DEFAULT_PUBLIC_URL.to_owned())
+            stored.origin().unwrap_or_else(|| self.localhost_url())
         };
         if url == current.public_url && mcp_hostname == current.mcp_hostname {
             return Ok(SetupAddressResult {

@@ -26,7 +26,8 @@ leak.
    group can get the link, because it's only served on the host's socket.
    The install script runs this command for you at the end.
 
-   A link to `localhost` comes with the command that forwards its port. On
+   A link to `localhost` is at piqueld's localhost listener, on
+   `server.port`, and comes with the command that forwards that port. On
    another computer, such as the one you reached the host from over SSH, run
    the command it printed first, then open the link there. For the default
    port, 7845, it is:
@@ -34,6 +35,14 @@ leak.
    ```console
    ssh -L 7845:localhost:7845 <host>
    ```
+
+   Replace `<host>` with the address you reach the host at over SSH.
+
+   If nothing serves the dashboard yet, `piquelctl setup` prints no link and
+   says how to serve one instead. That happens when its address is on
+   `localhost` and `server.listen_mode` is `off`, the default on NixOS: turn
+   on the [localhost listener](install.md#localhost) or a
+   [tailnet node](install.md#piquelds-own-tailnet-node), restart piqueld, and run it again.
 
 2. Open the link in your browser. It starts a short-lived setup session and opens
    onboarding, which walks through five steps before creating your passkey.
@@ -187,6 +196,11 @@ Next, [deploy your first application](first-app.md).
 - **`piquelctl setup` says setup is done.** An account exists already. If
   nobody can sign in with it any more, see
   [recovering administrator access](../accounts/recovery.md#no-administrator-can-sign-in).
+- **`piquelctl setup` says piqueld serves no browser address.**
+  `server.listen_mode` is `off`, so nothing serves the localhost address. Set
+  it to `localhost`, or configure `[tailscale]`, then restart piqueld; see
+  [choose how to reach the dashboard](install.md#choose-how-to-reach-the-dashboard).
+  piqueld never turns the listener on by itself.
 - **The browser won't create or use the passkey.** Passkeys need HTTPS, or
   `localhost`, and only work at the address they were created on: the one you
   [chose when installing piqueld](install.md#choose-how-to-reach-the-dashboard).

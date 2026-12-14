@@ -594,13 +594,15 @@ impl OnboardingStep {
         OriginHost::from(url) == OriginHost::Loopback
     }
 
-    /// Default localhost origin offered as a switch-back target when
-    /// `auth.public_url` isn't pinned and currently points to a non-localhost
-    /// origin (such as a tailnet address).
+    /// The loopback listener's origin to switch the dashboard back to, or
+    /// `None` while the listener is off, `auth.public_url` is pinned, or the
+    /// dashboard is already on loopback.
     #[must_use]
-    pub fn localhost_switch_url(status: &SetupStatus) -> Option<&'static str> {
-        (!status.addresses.public_url_pinned() && !Self::is_loopback(&status.addresses.public_url))
-            .then_some(piqueld_client::setup::DEFAULT_PUBLIC_URL)
+    pub fn localhost_switch_url(status: &SetupStatus) -> Option<&str> {
+        status.localhost.as_deref().filter(|_| {
+            !status.addresses.public_url_pinned()
+                && !Self::is_loopback(&status.addresses.public_url)
+        })
     }
 
     /// Adds `?step=account` before `#invite=` on a rotated onboarding link so

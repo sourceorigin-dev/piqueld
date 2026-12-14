@@ -238,8 +238,8 @@ For a dashboard you already use, you can also
 
 ### Localhost
 
-piqueld serves the dashboard on `http://localhost:7845` of the host. The
-install script sets this up:
+piqueld serves the dashboard on `http://localhost:7845` of the host, or on
+the port `server.port` sets. The install script sets this up:
 
 ```toml
 [server]

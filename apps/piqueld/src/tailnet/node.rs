@@ -183,7 +183,7 @@ impl Node {
             daemon,
             tailscaled,
             https_port,
-            Some(public_url),
+            Some(&public_url),
             status,
             Some(cancellation),
         )

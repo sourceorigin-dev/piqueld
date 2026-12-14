@@ -10,10 +10,6 @@
 /// (`SuccessExitStatus=75`).
 pub const RESTART_EXIT_CODE: u8 = 75;
 
-/// Default dashboard origin (`auth.public_url`) when neither the configuration
-/// file nor onboarding sets a different one.
-pub const DEFAULT_PUBLIC_URL: &str = "http://localhost:7845";
-
 pub mod access;
 pub mod api;
 pub mod audit;

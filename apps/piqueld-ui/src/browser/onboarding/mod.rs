@@ -851,7 +851,7 @@ fn AddressStep(
             }
             let tailnet_current = OnboardingStep::tailnet_is_current(&status);
             let tailnet_url = OnboardingStep::tailnet_switch_url(&status).map(str::to_owned);
-            let localhost_url = OnboardingStep::localhost_switch_url(&status);
+            let localhost_url = OnboardingStep::localhost_switch_url(&status).map(str::to_owned);
             let dns = status.dns_providers.configured();
             let private = status.routes.private_ready;
             let current_note = if tailnet_current {
