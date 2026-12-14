@@ -29,7 +29,7 @@ pub struct SetupStatus {
     /// Stored DNS provider accounts, and whether the configuration file pins
     /// its own instead.
     pub dns_providers: DnsProviders,
-    /// The gateway and apps node, including a pending apps login.
+    /// Public and private traffic, including a pending apps node login.
     #[serde(default)]
     pub routes: SetupRoutes,
 }
@@ -43,15 +43,17 @@ pub struct SetupRouteSwitch {
     pub pinned: bool,
 }
 
-/// Route settings and apps node status during first-run setup.
+/// Route settings and apps node status during first-run setup. Public and
+/// private traffic are independent.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct SetupRoutes {
-    /// The public gateway.
-    pub gateway: SetupRouteSwitch,
-    /// The private apps node.
+    /// Public traffic, `ingress.public`.
+    pub public: SetupRouteSwitch,
+    /// How public routes arrive now.
+    #[serde(default)]
+    pub mode: super::PublicTraffic,
+    /// Private traffic through the apps node, `ingress.private`.
     pub private: SetupRouteSwitch,
-    /// Whether the gateway uses a Cloudflare Tunnel instead of host ports.
-    pub tunnel: bool,
     /// The selected or saved Cloudflare connector.
     pub cloudflare: Option<super::TunnelStatus>,
     /// Diagnostic or next step from the private listener while it is unavailable.
@@ -65,20 +67,20 @@ pub struct SetupRoutes {
     pub login_url: Option<String>,
 }
 
-/// A single route change during setup. Enabling the gateway names how
-/// public traffic reaches it.
+/// A single route change during setup. Turning public traffic on names how
+/// it arrives, which must be the selected one.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SetupRouteChange {
-    /// Publish ports 80 and 443 on the host.
+    /// Turn public traffic on, on ports 80 and 443 of the host.
     Ports,
-    /// Serve through the configured Cloudflare Tunnel.
+    /// Turn public traffic on, through the selected Cloudflare Tunnel.
     Tunnel,
-    /// Stop the gateway, including private routes.
+    /// Turn public traffic off. Private traffic is unchanged.
     Off,
-    /// Start or stop the apps node.
+    /// Turn private traffic on or off, whatever public traffic does.
     Private {
-        /// Start the node when true.
+        /// Start the apps node when true.
         enabled: bool,
     },
 }

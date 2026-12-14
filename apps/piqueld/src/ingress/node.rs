@@ -223,7 +223,7 @@ impl Ingress {
     }
 
     /// Ensures a running node matching the current spec for `accepted`,
-    /// or none while private ingress is disabled. Runs after the gateway,
+    /// or none while private traffic is off. Runs after the gateway,
     /// whose edge network the node joins.
     pub(super) async fn ensure_node(&self, accepted: &RoutingTable) -> Result<()> {
         let name = self.node_name();

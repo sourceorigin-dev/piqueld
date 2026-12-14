@@ -1,4 +1,4 @@
-//! Cloudflare Tunnel management for the public gateway.
+//! Cloudflare Tunnel management for public traffic.
 use crate::{
     error::{CliError, ErrorKind, Result},
     output::Console,
@@ -13,14 +13,16 @@ use std::path::PathBuf;
 /// Public route transport and connector credentials.
 #[derive(Debug, Subcommand)]
 pub(crate) enum TunnelCommand {
-    /// Show the gateway, tunnel ID and connection state without credentials.
+    /// Show the public traffic mode, tunnel ID and connection state without
+    /// credentials.
     Status,
     /// List the Cloudflare accounts visible to a stored DNS provider.
     Accounts {
         /// Stored Cloudflare DNS provider.
         provider: DnsProviderName,
     },
-    /// Create a tunnel with the DNS provider's token and enable the gateway.
+    /// Create a tunnel with the DNS provider's token, and serve public
+    /// traffic through it.
     /// The token needs Cloudflare Tunnel Edit on the account.
     Create {
         /// Stored Cloudflare DNS provider.
@@ -32,18 +34,20 @@ pub(crate) enum TunnelCommand {
         #[arg(long, default_value = "piqueld")]
         name: String,
     },
-    /// Import a locally managed Cloudflare Tunnel and enable the gateway.
+    /// Import a locally managed Cloudflare Tunnel, and serve public traffic
+    /// through it.
     Import {
         /// Path to the tunnel credentials JSON file.
         #[arg(long, value_name = "PATH")]
         credentials_file: PathBuf,
     },
-    /// Start using the saved tunnel for public routes and enable the gateway.
+    /// Serve public traffic through the saved tunnel, turning it on.
     Connect {
         /// Saved tunnel ID from `tunnel status`.
         id: String,
     },
-    /// Publish ports 80 and 443 on the host. Keep the saved tunnel.
+    /// Serve public traffic on ports 80 and 443 of the host, turning it on.
+    /// Keep the saved tunnel.
     Ports {
         /// Saved tunnel ID from `tunnel status`.
         id: String,

@@ -526,7 +526,7 @@ impl Scenario {
 
     async fn disable_and_restore_deployed_routes(&self) {
         self.store
-            .assume_settings(|settings| settings.ingress.enabled = false);
+            .assume_settings(|settings| settings.ingress.public = false);
         self.gateway.refresh().await.expect("ingress stops");
         assert!(
             self.gateway
@@ -568,7 +568,7 @@ impl Scenario {
             1
         );
         self.store
-            .assume_settings(|settings| settings.ingress.enabled = true);
+            .assume_settings(|settings| settings.ingress.public = true);
         tokio::time::timeout(Duration::from_secs(90), async {
             loop {
                 self.controller

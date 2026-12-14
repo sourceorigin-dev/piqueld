@@ -164,8 +164,9 @@ also records a `dns_records_failed` diagnostic.
 
 Unchecking the box, `piquelctl dns provider set NAME --manage-records false`,
 or removing `manage_records` or `public_addresses` leaves the existing records
-in place. Disabling the gateway with `ingress.enabled = false` deletes the
-records piqueld manages, once the gateway has stopped.
+in place. Turning public and private traffic both off deletes the records
+piqueld manages, once the gateway has stopped. Turning only one off keeps the
+records of its routes.
 
 ## Troubleshooting
 

@@ -7,8 +7,8 @@ use piqueld_client::{
     Client,
     access::{GlobalPermission, Permission},
     system::{
-        CloudflareAccount, DnsProviderAccount, DnsProviderKind, DnsProviders, TunnelChange,
-        TunnelOwner, TunnelSource, TunnelState, TunnelStatus,
+        CloudflareAccount, DnsProviderAccount, DnsProviderKind, DnsProviders, PublicTraffic,
+        TunnelChange, TunnelOwner, TunnelSource, TunnelState, TunnelStatus,
     },
 };
 
@@ -280,41 +280,45 @@ impl Card {
             async move { Client::browser().change_tunnel(&change).await },
             move |_| {
                 self.opened.set(false);
-                "Saved. The gateway is applying the change.".into()
+                "Saved. piqueld is applying the change.".into()
             },
             self.refresh,
         );
     }
 
-    /// Confirms stopping the gateway, including its private listener.
+    /// Confirms turning public traffic off. Private traffic is unchanged.
     fn stop(self) {
         confirm(
-            "Turn off gateway",
-            "Stop serving public and private routes? The tunnel stays saved.",
+            "Turn off public traffic",
+            "Stop serving public routes? Private routes keep running, and the tunnel stays saved.",
             move || {
                 self.outcome.run(
                     async move {
                         Client::browser()
-                            .put_setting("ingress.enabled", false.into())
+                            .put_setting("ingress.public", false.into())
                             .await
                     },
-                    |_| "Gateway disabled.".into(),
+                    |_| "Public traffic turned off.".into(),
                     self.refresh,
                 );
             },
         );
     }
 
-    /// Displays the connector or offers setup if the gateway can start.
+    /// Displays the connector or offers setup if public traffic can start.
     fn body(self, state: TunnelState) -> AnyView {
         let editable = self.manage.get();
-        let blocked = state.gateway.pinned && !state.gateway.enabled;
+        let blocked = state.public.pinned && !state.public.enabled;
         let Some(tunnel) = state.tunnel else {
             if blocked {
-                return Tone::Neutral.notice("The gateway is disabled in the configuration file.");
+                return Tone::Neutral.notice("Public traffic is off in the configuration file.");
             }
             return view! {
-                <p class="hint">{if state.gateway.enabled { "Public routes use ports 80 and 443." } else { "The gateway is off." }}</p>
+                <p class="hint">{match state.mode {
+                    PublicTraffic::Off => "Public traffic is off.",
+                    PublicTraffic::Direct => "Public routes use ports 80 and 443.",
+                    PublicTraffic::Tunnel => "Public routes wait for tunnel credentials.",
+                }}</p>
                 {editable.then(|| view! {
                     <div class="btn-group">
                         <button class="btn btn-primary btn-sm" type="button" on:click={move |_| self.open()}>"Connect tunnel"</button>
@@ -328,8 +332,8 @@ impl Card {
         } else if editable {
             self.actions(
                 &tunnel,
-                state.gateway.enabled && tunnel.selected,
-                state.gateway.pinned,
+                state.mode == PublicTraffic::Tunnel,
+                state.public.pinned,
                 blocked,
             )
         } else {
@@ -358,7 +362,7 @@ impl Card {
                     </button>
                 })}
                 {(active && !pinned).then(|| view! {
-                    <button class="btn btn-sm" type="button" disabled={busy} on:click={move |_| self.stop()}>"Turn off gateway"</button>
+                    <button class="btn btn-sm" type="button" disabled={busy} on:click={move |_| self.stop()}>"Turn off public traffic"</button>
                 })}
                 {(tunnel.selected && !blocked).then(|| view! {
                     <button class="btn btn-sm" type="button" disabled={busy} on:click={move |_| {

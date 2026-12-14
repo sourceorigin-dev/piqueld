@@ -171,7 +171,7 @@ logged as `webhook delivery refused: its signature does not verify`.
 ## Behind your own reverse proxy
 
 piqueld serves webhooks whenever `webhook_hostname` is set, even with
-`ingress.enabled = false`. It listens on a Unix socket in its data directory,
+public traffic, `ingress.public`, off. It listens on a Unix socket in its data directory,
 `/var/lib/piqueld/ingress/control/webhooks.sock` by default. Without the
 gateway, another reverse proxy can forward to it:
 

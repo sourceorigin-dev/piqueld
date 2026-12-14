@@ -680,22 +680,28 @@ secure erasure from existing backups. Back up the new key with the database.
 
 ## Managed application ingress
 
-**Settings** → **General** → **Ingress** controls the Caddy gateway on ports 80 and 443
-or behind a Cloudflare Tunnel. The [daemon settings](../operations/settings.md)
-`ingress.enabled` and `ingress.private_enabled` default to off. Explicit
-`enabled` values under `[ingress]` and `[ingress.private]` pin the respective
-switches, including `false`. Omit them to allow live changes.
-Enabling requires Docker Engine 28+ and API 1.48+; the daemon reports gateway
+**Settings** → **General** → **Ingress** controls public traffic, on ports 80
+and 443 or through a Cloudflare Tunnel, and private traffic on the tailnet,
+each on its own. The [daemon settings](../operations/settings.md)
+`ingress.public` and `ingress.private` default to off, and the gateway runs
+while either is on. `public` and `private` under `[settings.ingress]` pin them,
+including `false`. Omit them to allow live changes. The former `[ingress]
+enabled` and `[ingress.private] enabled` still pin them, as
+[former switch names](../operations/settings.md#former-switch-names) says.
+Running the gateway requires Docker Engine 28+ and API 1.48+; the daemon reports gateway
 startup, port conflicts, and version failures through ingress health without
 stopping application management. Application images' own ports remain private.
 
-Restart after changing the TOML. With ingress enabled, stopping piqueld leaves
+Restart after changing the TOML. While the gateway runs, stopping piqueld leaves
 Caddy serving independently and renewing the certificates it obtains itself.
-Disabling ingress removes the managed gateway container and its restart policy, and its network, closing public listeners while
-retaining route intent, reservations, and Caddy's certificates. While disabled,
-DNS-01 certificates are not renewed and are deleted once expired, and managed DNS
-records are deleted. Re-enabling restores deployed routes, including deployments
-made while disabled, without activating saved-but-undeployed changes.
+The gateway publishes ports 80 and 443 only while public traffic is on without a
+tunnel; private traffic alone opens no host port. Turning both off removes the
+managed gateway container and its restart policy, and its network, while
+retaining route intent, reservations, and Caddy's certificates. While both are
+off, DNS-01 certificates are not renewed and are deleted once expired, and
+managed DNS records are deleted. Turning traffic back on restores deployed
+routes, including deployments made while it was off, without activating
+saved-but-undeployed changes.
 
 `public_addresses` lists the server's public IPv4 and IPv6 addresses. Where a
 DNS provider manages records, direct public routes get A/AAAA records to them;
@@ -704,8 +710,10 @@ without any, those records stay manual. Tunnel mode does not use them. See
 
 ```toml
 [ingress]
-enabled = true
 public_addresses = ["203.0.113.10", "2001:db8::10"]
+
+[settings.ingress]
+public = true
 ```
 
 Routes cannot use the `auth.public_url` hostname or its subdomains, and the
@@ -716,7 +724,6 @@ node, the apps node, run as a container beside the gateway:
 
 ```toml
 [ingress.private]
-enabled = true
 hostname = "piqueld-apps"            # piqueld-apps.<tailnet>.ts.net
 auth_key_file = "ts-apps-auth-key"   # $CREDENTIALS_DIRECTORY/ts-apps-auth-key
 ```
@@ -725,15 +732,15 @@ auth_key_file = "ts-apps-auth-key"   # $CREDENTIALS_DIRECTORY/ts-apps-auth-key
 both nodes run. The apps node uses a key only for its first login. While
 `auth_key_file` is set, piqueld reads it on every start. Without one, use
 a tagged OAuth client or open **Log in the apps node** under **Settings**
-→ **Integrations** → **Tailscale Services**. While private ingress is off,
-private routes report `disabled`.
+→ **Integrations** → **Tailscale Services**. While private traffic,
+`ingress.private`, is off, private routes report `disabled`.
 See [private routes](../networking/private-routes.md).
 
 `ingress.private.dashboard_hostname` serves the website (dashboard and API) to the
 tailnet on your own domain, through the private listener like a private route.
 An unset `auth.public_url` becomes its HTTPS origin, and applications may not
-route it or its subdomains. It requires `ingress.enabled` and
-`ingress.private.enabled`, and is read once at startup. See
+route it or its subdomains. It requires private traffic, `ingress.private`,
+but not public traffic, and is read once at startup. See
 [dashboard hostname](../networking/private-routes.md#serve-the-dashboard-on-your-own-domain).
 
 `[ingress.tunnel]` serves public routes through a locally managed Cloudflare
@@ -745,8 +752,9 @@ enabled = true
 credentials_file = "cloudflared-tunnel.json"   # from `cloudflared tunnel create piqueld`
 ```
 
-The file is read once at startup. It pins the tunnel and overrides any
-selection saved in onboarding or **Settings → Integrations**. Remove the
+The file is read once at startup. It pins how public traffic arrives, not
+whether it is on, which `ingress.public` decides, and overrides any selection
+saved in onboarding or **Settings → Integrations**. Remove the
 override and restart to restore that selection. Each public hostname needs a
 proxied CNAME to
 `<tunnel-id>.cfargotunnel.com`, and Cloudflare sees public traffic in plaintext.

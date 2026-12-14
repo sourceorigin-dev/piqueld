@@ -28,6 +28,7 @@ use crate::api::{WEBHOOK_BODY_LIMIT, http::MCP_HOST_PATHS};
 use crate::github::WEBHOOK_PATH;
 use piqueld_core::{
     DockerServiceName, EnvironmentId,
+    api::PublicTraffic,
     manifest::{Hostname, RouteHostname, RouteTarget, ValidatedRoute, Visibility},
 };
 use piqueld_store::ingress::RoutingTable;
@@ -98,12 +99,13 @@ impl Ingress {
     /// Wildcards leave alone the exact hostnames of every route, stopped
     /// environments' included, which `table` omits.
     pub(super) async fn configuration(&self, table: &RoutingTable) -> Result<Value> {
-        let edge = if self.node().is_some() || self.tunnel().is_some() {
+        let tunneled = self.public_traffic() == PublicTraffic::Tunnel;
+        let edge = if self.node().is_some() || tunneled {
             Some(self.edge_subnets().await?)
         } else {
             None
         };
-        let tunnel = self.tunnel().and(edge.clone());
+        let tunnel = edge.clone().filter(|_| tunneled);
         let proxies = self.node().and(edge);
         #[cfg(test)]
         let proxies = proxies.map(|mut proxies| {
@@ -137,8 +139,9 @@ impl Ingress {
     /// Produces the configuration, whose wildcards leave the `exact`
     /// hostnames alone (see [`Self::exact_hostnames`]). Private routes are served only when
     /// `proxies` gives the private listener's trusted PROXY sources. Public
-    /// routes are served on the tunnel listener, instead of ports 80/443, when
-    /// `tunnel` gives the edge subnets `cloudflared` connects from. Exact-host
+    /// routes are served only while public traffic is on: on the tunnel
+    /// listener, instead of ports 80/443, when `tunnel` gives the edge
+    /// subnets `cloudflared` connects from. Exact-host
     /// routes enable automatic TLS without on-demand certificate issuance for
     /// arbitrary hosts, with P-384 keys; wildcards use DNS-01 certificates.
     ///
@@ -158,6 +161,7 @@ impl Ingress {
         tunnel: Option<&[String]>,
     ) -> Value {
         let counting = self.counts_traffic();
+        let serves_public = self.public_traffic() != PublicTraffic::Off;
         let mut public = Listener::default();
         let mut private = Listener::default();
         let matcher = |host: &RouteHostname| {
@@ -170,9 +174,9 @@ impl Ingress {
         for (id, routes) in table {
             for route in routes {
                 let listener = match route.visibility {
-                    Visibility::Public => &mut public,
+                    Visibility::Public if serves_public => &mut public,
                     Visibility::Private if proxies.is_some() => &mut private,
-                    Visibility::Private => continue,
+                    Visibility::Public | Visibility::Private => continue,
                 };
                 let host = matcher(&route.hostname);
                 let mut probe = host.clone();
@@ -193,6 +197,7 @@ impl Ingress {
             listener.serve(&host, &matcher(&host), [route]);
         }
         let mut servers = match tunnel {
+            _ if !serves_public => json!({}),
             None => json!({
                 "public":public.https_server(&[":443".into()]),
                 "public_http":{"listen":[":80"],"routes":public.http_routes()}

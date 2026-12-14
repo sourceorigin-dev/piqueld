@@ -4,7 +4,7 @@
 use super::{Ingress, gateway::UnmetRequirement};
 use crate::tcp_state::TcpRow;
 use piqueld_core::ErrorChain as _;
-use piqueld_core::api::{CheckState, SystemCheck, SystemCheckId};
+use piqueld_core::api::{CheckState, PublicTraffic, SystemCheck, SystemCheckId};
 use std::collections::BTreeSet;
 
 impl Ingress {
@@ -32,32 +32,34 @@ impl Ingress {
         match (self.enabled(), version.supports_gateway_priority()) {
             (false, _) => check(
                 CheckState::Ready,
-                format!("{found}; ingress is disabled, so no minimum applies"),
+                format!("{found}; public and private traffic are off, so no minimum applies"),
             ),
             (true, true) => check(CheckState::Ready, format!("{found} supports ingress")),
             (true, false) => check(
                 CheckState::Blocked,
                 UnmetRequirement::Docker(version).to_string(),
             )
-            .next_step("Upgrade Docker Engine, or disable [ingress]."),
+            .next_step("Upgrade Docker Engine, or turn public and private traffic off."),
         }
     }
 
     /// Checks that ports 80 and 443 are available to the gateway: held by
     /// the running managed gateway, or without a listener on any host
-    /// address. Skipped while
-    /// ingress is disabled or public routes use the Cloudflare Tunnel.
+    /// address. Skipped unless public traffic arrives on them.
     pub(crate) async fn ports_check(&self) -> SystemCheck {
         let check =
             |state, message: &str| SystemCheck::new(SystemCheckId::IngressPorts, state, message);
-        if !self.enabled() {
-            return check(CheckState::Disabled, "ingress is disabled");
-        }
-        if self.tunnel().is_some() {
-            return check(
-                CheckState::Disabled,
-                "public routes arrive through the Cloudflare Tunnel, which needs no host ports",
-            );
+        match self.public_traffic() {
+            PublicTraffic::Off => {
+                return check(CheckState::Disabled, "public traffic is off");
+            }
+            PublicTraffic::Tunnel => {
+                return check(
+                    CheckState::Disabled,
+                    "public routes arrive through the Cloudflare Tunnel, which needs no host ports",
+                );
+            }
+            PublicTraffic::Direct => {}
         }
         match self.container().await {
             Ok(Some(container)) if Self::running(&container) => {

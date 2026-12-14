@@ -1,10 +1,10 @@
 //! Cloudflare Tunnel ownership, public transport selection and recovery.
-use super::{ApplicationError, ApplicationService, Author, setup::GATEWAY};
+use super::{ApplicationError, ApplicationService, Author, setup::PUBLIC};
 use crate::ingress::Ingress;
 use piqueld_config::{TunnelCredentials, dns::provider::Cloudflare};
 use piqueld_core::api::{
-    DnsCredentials, DnsProviderName, PublicIngressStatus, SetupRouteSwitch, TunnelAccounts,
-    TunnelChange, TunnelOwner, TunnelSource, TunnelState, TunnelStatus,
+    DnsCredentials, DnsProviderName, PublicIngressStatus, PublicTraffic, SetupRouteSwitch,
+    TunnelAccounts, TunnelChange, TunnelOwner, TunnelSource, TunnelState, TunnelStatus,
 };
 use piqueld_store::{
     Store, StoreError,
@@ -21,6 +21,29 @@ impl ApplicationService {
             .tunnel
             .credentials
             .as_ref()
+    }
+
+    /// How public routes arrive: the public traffic switch, then the tunnel
+    /// the configuration file or Settings selects, even one whose
+    /// credentials were lost.
+    ///
+    /// # Errors
+    /// Returns storage errors.
+    pub(super) async fn public_traffic(&self) -> Result<PublicTraffic, ApplicationError> {
+        if !self.store.settings().ingress.public {
+            return Ok(PublicTraffic::Off);
+        }
+        let tunnel = self.pinned_tunnel().is_some()
+            || self
+                .store
+                .tunnel()
+                .await?
+                .is_some_and(|saved| saved.selected);
+        Ok(if tunnel {
+            PublicTraffic::Tunnel
+        } else {
+            PublicTraffic::Direct
+        })
     }
 
     /// The tunnel's route mode, redacted metadata and latest gateway observation.
@@ -46,8 +69,8 @@ impl ApplicationService {
             (false, "Key recovery removed the credentials. Import a backup or create a replacement tunnel.".into())
         } else if !selected {
             (false, "The gateway is set to use host ports.".into())
-        } else if !self.store.settings().ingress.enabled {
-            (false, "The gateway is off.".into())
+        } else if !self.store.settings().ingress.public {
+            (false, "Public traffic is off.".into())
         } else if let PublicIngressStatus::Tunnel {
             id: active,
             connected,
@@ -69,20 +92,21 @@ impl ApplicationService {
         }))
     }
 
-    /// Current connector and effective gateway switch, without credentials.
+    /// Current connector, public traffic switch and mode, without credentials.
     ///
     /// # Errors
     /// Returns storage errors.
     pub async fn tunnel_state(&self) -> Result<TunnelState, ApplicationError> {
         let public = self.ingress_status().await.public;
         Ok(TunnelState {
-            gateway: SetupRouteSwitch {
-                enabled: self.store.settings().ingress.enabled,
+            public: SetupRouteSwitch {
+                enabled: self.store.settings().ingress.public,
                 pinned: self
                     .configuration
                     .as_ref()
-                    .is_some_and(|c| c.daemon.settings.pins(GATEWAY)),
+                    .is_some_and(|c| c.daemon.settings.pins(PUBLIC)),
             },
+            mode: self.public_traffic().await?,
             tunnel: self.tunnel_status(&public).await?,
         })
     }
@@ -207,9 +231,9 @@ impl ApplicationService {
         saved: StoredTunnel,
         remote: bool,
     ) -> Result<(), ApplicationError> {
-        if saved.selected && self.store.settings().ingress.enabled {
+        if saved.selected && self.store.settings().ingress.public {
             return Err(ApplicationError::TunnelConflict(
-                "Turn off the gateway or switch to ports before removing this tunnel.",
+                "Turn public traffic off or switch to ports before removing this tunnel.",
             ));
         }
         if remote {
@@ -260,9 +284,9 @@ impl ApplicationService {
             self.remove_tunnel(author, saved, remove).await?;
             return self.tunnel_state().await;
         }
-        let gateway = self.tunnel_state().await?.gateway;
-        if gateway.pinned && !gateway.enabled {
-            return Err(ApplicationError::IntegrationPinned("Gateway settings"));
+        let public = self.tunnel_state().await?.public;
+        if public.pinned && !public.enabled {
+            return Err(ApplicationError::IntegrationPinned("Public traffic"));
         }
         let can_save = saved.as_ref().is_none_or(|t| t.credentials_missing);
         let selected = match change {
@@ -311,8 +335,8 @@ impl ApplicationService {
                 .select_tunnel(selected.map(|file| (file.id, Some(file))))
                 .await;
         }
-        if !gateway.enabled {
-            self.apply_setting_locked(author, GATEWAY, Some(true.into()))
+        if !public.enabled {
+            self.apply_setting_locked(author, PUBLIC, Some(true.into()))
                 .await?;
         }
         self.tunnel_state().await

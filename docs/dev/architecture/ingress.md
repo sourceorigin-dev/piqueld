@@ -103,9 +103,17 @@ nothing does.
   exact hostnames of any listener and the installation's own: exact routes,
   and every hostname in `installation_hostnames` (the website, dashboard and
   webhook hostnames). A private route's name therefore stays out of a public
-  wildcard even while private ingress is off.
+  wildcard even while private traffic is off.
 
-The private servers exist only while private ingress is enabled, and private
+The gateway runs while public or private traffic, the `ingress.public` and
+`ingress.private` settings, is on (`IngressSettings::serves`). How public
+traffic arrives (`Ingress::public_traffic`) is off, direct or tunnel: direct
+publishes ports 80 and 443, and a selected tunnel keeps them closed even
+without its credentials. The public servers, the webhook and MCP hostnames
+exist only while it isn't off; with private traffic alone the gateway
+publishes no port and serves only the private servers.
+
+The private servers exist only while private traffic is on, and private
 routes never fall back to the public listener. Application networks are
 attached to the gateway, so applications can connect to the private listener
 too. It therefore completes TLS, and answers HTTP, only for tailnet client
@@ -317,7 +325,7 @@ JSON with `AccountTag` and `TunnelSecret` present and `TunnelID` a UUID.
 piqueld writes it, mode 0600, to `<data_dir>/ingress/tunnel/credentials.json`
 beside the generated `config.json`, both mounted read-only at
 `/etc/cloudflared`. The credentials copy is deleted whenever `cloudflared`
-isn't meant to run: once ingress is disabled, even when Docker fails, or once
+isn't meant to run: once public traffic is off, even when Docker fails, or once
 the tunnel is disabled and the gateway has converged in direct mode again.
 
 `cloudflared` runs on the edge network only, with the shared hardening above.
@@ -412,7 +420,7 @@ audited.
 
 ## Traffic counting
 
-While the `ingress.traffic` setting and `ingress.enabled` are set, the daemon
+While the `ingress.traffic` setting is on and the gateway runs, the daemon
 counts the requests each route proxies (`ingress/traffic.rs`), for the API's
 `GET /api/v1/environments/{id}/traffic`, `piquelctl env traffic` and the
 environment's **Traffic** tab.
@@ -495,10 +503,11 @@ wildcard is refused, unless that application reserved it first.
 
 Each route's state (`Ingress::route_state`) is, in order:
 
-1. `disabled` while ingress is disabled, or `failed` while the gateway's
-   shutdown is unconfirmed.
-2. For a private route without private ingress, `disabled`, or `failed` while
-   the node's removal is unconfirmed.
+1. `disabled` while public and private traffic are off, or `failed` while
+   the gateway's shutdown is unconfirmed.
+2. For a private route without private traffic, `disabled`, or `failed` while
+   the node's removal is unconfirmed. For a public route without public
+   traffic, `disabled`.
 3. `failed` when it needs a DNS-01 certificate that has a problem.
 4. `pending` until the gateway has acknowledged it (`applied_table`, read
    once per pass), and,
@@ -654,10 +663,10 @@ records go on `*.<parent>`.
   them. After a restart, every name stays `pending` until the gateway has
   converged with this daemon's configuration (`gateway_converged`), which is
   set before `cloudflared` starts, so a switch to tunnel mode repoints records
-  once Caddy runs in that mode. Disabling ingress deletes the managed records
-  once the gateway has stopped. A route waiting for the gateway, a private
-  route while the node has no addresses, and a private route while private
-  ingress is disabled keep their current records. Removing `public_addresses`
+  once Caddy runs in that mode. Turning public and private traffic off deletes
+  the managed records once the gateway has stopped. A route waiting for the
+  gateway, a private route while the node has no addresses, and a route while
+  its kind of traffic is off keep their current records. Removing `public_addresses`
   or `manage_records` leaves existing records in place, with their ownership
   record and claim.
 - **Reconciliation.** Every 10 seconds, the loop refreshes stale zones and

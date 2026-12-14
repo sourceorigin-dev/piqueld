@@ -274,7 +274,7 @@ in
             ingress.enabled = lib.mkOption {
               type = lib.types.nullOr lib.types.bool;
               default = null;
-              description = "Pin ingress on or off. Leave unset to manage it in the dashboard or with piquelctl settings.";
+              description = "Former form of daemonSettings.ingress.public: pin public traffic on or off. false also pins private traffic off unless daemonSettings.ingress.private is set. Leave unset to manage it in the dashboard or with piquelctl settings. Setting daemonSettings.ingress.public too is refused.";
             };
             ingress.public_addresses = lib.mkOption {
               type = lib.types.listOf lib.types.str;
@@ -298,7 +298,7 @@ in
             ingress.private.enabled = lib.mkOption {
               type = lib.types.nullOr lib.types.bool;
               default = null;
-              description = "Pin private ingress on or off. Leave unset to manage it in the dashboard or with piquelctl settings.";
+              description = "Former form of daemonSettings.ingress.private: pin private traffic on or off. Leave unset to manage it in the dashboard or with piquelctl settings. Setting daemonSettings.ingress.private too is refused.";
             };
             ingress.private.hostname = lib.mkOption {
               type = nodeName;
@@ -309,7 +309,7 @@ in
               type = lib.types.nullOr lib.types.str;
               default = null;
               example = "dashboard.example.com";
-              description = "Private hostname on which the gateway serves piqueld's website (dashboard and API) to the tailnet, with a DNS-01 certificate. It gets a private route's DNS records, managed when a provider sets manage_records, applications may not route it or its subdomains, and an unset auth.public_url becomes its HTTPS origin. Requires ingress.enabled and ingress.private.enabled. Restart piqueld to apply.";
+              description = "Private hostname on which the gateway serves piqueld's website (dashboard and API) to the tailnet, with a DNS-01 certificate. It gets a private route's DNS records, managed when a provider sets manage_records, applications may not route it or its subdomains, and an unset auth.public_url becomes its HTTPS origin. Requires private traffic, daemonSettings.ingress.private. Restart piqueld to apply.";
             };
             ingress.private.auth_key_file = credentialFile "Host file with a Tailscale auth key for the apps node's first login" " Without one, use automatic tagged login or the login link in Settings.";
             ingress.private.services.oauth_client_id = lib.mkOption {
@@ -334,13 +334,13 @@ in
               type = lib.types.nullOr lib.types.str;
               default = null;
               example = "hooks.example.com";
-              description = "Public hostname on which the gateway forwards GitHub push webhooks, and only them, to piqueld, for applications whose repository syncs with `webhook`. It gets a public route's DNS records, managed when a provider sets manage_records, and applications may not route it or its subdomains. Without ingress.enabled, the daemon still serves the webhook socket for another proxy running as its user. Restart piqueld to apply.";
+              description = "Public hostname on which the gateway forwards GitHub push webhooks, and only them, to piqueld, for applications whose repository syncs with `webhook`. It gets a public route's DNS records, managed when a provider sets manage_records, and applications may not route it or its subdomains. Without public traffic, the daemon still serves the webhook socket for another proxy running as its user. Restart piqueld to apply.";
             };
             ingress.mcp_hostname = lib.mkOption {
               type = lib.types.nullOr lib.types.str;
               default = null;
               example = "mcp.example.com";
-              description = "Public hostname on which the gateway forwards piqueld's MCP endpoint and its OAuth discovery, and only them, to piqueld, so MCP clients on the internet, such as claude.ai, can connect. It gets a public route's DNS records, managed when a provider sets manage_records, and applications may not route it or its subdomains. Without ingress.enabled, the daemon still serves the MCP socket for another proxy running as its user. Restart piqueld to apply.";
+              description = "Public hostname on which the gateway forwards piqueld's MCP endpoint and its OAuth discovery, and only them, to piqueld, so MCP clients on the internet, such as claude.ai, can connect. It gets a public route's DNS records, managed when a provider sets manage_records, and applications may not route it or its subdomains. Without public traffic, the daemon still serves the MCP socket for another proxy running as its user. Restart piqueld to apply.";
             };
             dns.providers = lib.mkOption {
               type = lib.types.listOf (

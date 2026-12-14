@@ -146,9 +146,9 @@ async fn optional_features_are_skipped_until_set_up_and_disabled_once_turned_off
     }
 
     client
-        .put_setting("ingress.enabled", serde_json::json!(false))
+        .put_setting("ingress.public", serde_json::json!(false))
         .await
-        .expect("ingress is turned off");
+        .expect("public traffic is turned off");
     let checks = client.system_checks().await.expect("the checks run");
     assert_eq!(
         state_of(&checks, SystemCheckId::Ingress),

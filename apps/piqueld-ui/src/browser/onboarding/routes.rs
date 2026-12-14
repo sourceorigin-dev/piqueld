@@ -1,8 +1,8 @@
-//! The public gateway and its optional private listener during onboarding.
+//! Public and private traffic during onboarding, each on or off on its own.
 use super::super::{ClientErrorExt, tunnel};
 use super::{Client, OnboardingStep, Tone, Wizard, tailnet};
 use leptos::prelude::*;
-use piqueld_client::setup::SetupRouteChange;
+use piqueld_client::setup::{PublicTraffic, SetupRouteChange};
 use piqueld_client::system::{TunnelChange, TunnelSource, TunnelStatus};
 
 impl Wizard {
@@ -18,7 +18,7 @@ impl Wizard {
         });
     }
 
-    /// Re-reads the gateway and attached connector after a tunnel change.
+    /// Re-reads public traffic and the attached connector after a tunnel change.
     fn change_tunnel(self, change: TunnelChange) {
         self.run(async move {
             Client::browser()
@@ -29,7 +29,7 @@ impl Wizard {
         });
     }
 
-    /// The public action for a gateway that is currently off.
+    /// The action that turns public traffic on in the chosen mode.
     fn public_action(self, choice: SetupRouteChange, saved: Option<&TunnelStatus>) -> AnyView {
         let ports = choice == SetupRouteChange::Ports;
         let change = match saved {
@@ -77,27 +77,36 @@ impl Wizard {
         .into_any()
     }
 
-    /// Choose how to serve public routes, then optionally start the apps node.
+    /// Choose how to serve public routes and whether to serve private ones.
     pub(super) fn routes_step(self) -> impl IntoView {
         let choice = RwSignal::new(None);
         let public = Memo::new(move |_| {
-            self.status
-                .with(|status| (status.routes.gateway, status.routes.cloudflare.clone()))
+            self.status.with(|status| {
+                (
+                    status.routes.public,
+                    status.routes.mode,
+                    status.routes.cloudflare.clone(),
+                )
+            })
         });
         view! {
             <h2>"Routes"</h2>
-            <p class="hint">"Choose how public traffic reaches the gateway, or skip this step and configure it later in Settings."</p>
+            <p class="hint">"Public and private routes are independent: turn on either, both, or skip this step and decide later in Settings."</p>
             {move || {
-                let (gateway, saved) = public.get();
-                let active = saved.as_ref().filter(|t| t.selected && gateway.enabled);
-                let current = if active.is_some() { "Cloudflare Tunnel" } else { "Ports 80 and 443" };
-                if gateway.pinned || gateway.enabled {
+                let (switch, mode, saved) = public.get();
+                let active = saved.as_ref().filter(|_| mode == PublicTraffic::Tunnel);
+                let current = match mode {
+                    PublicTraffic::Off => "Off",
+                    PublicTraffic::Direct => "Ports 80 and 443",
+                    PublicTraffic::Tunnel => "Cloudflare Tunnel",
+                };
+                if switch.pinned || switch.enabled {
                     return view! {
                         <div class="stack-sm">
                             <h3>"Public routes"</h3>
-                            <p>{if gateway.enabled { current } else { "Off" }}</p>
+                            <p>{current}</p>
                             {active.map(tunnel::status)}
-                            {if gateway.pinned {
+                            {if switch.pinned {
                                 view! { <p class="hint">"Set in the configuration file."</p> }.into_any()
                             } else {
                                 view! {
@@ -105,7 +114,7 @@ impl Wizard {
                                         <button type="button" class="btn btn-sm" on:click={move |_| {
                                             choice.set(None);
                                             self.change_routes(SetupRouteChange::Off);
-                                        }}>"Turn off gateway"</button>
+                                        }}>"Turn off public routes"</button>
                                     </div>
                                 }.into_any()
                             }}
@@ -141,19 +150,19 @@ impl Wizard {
                 <button type="button" class="btn" on:click={move |_| self.go(OnboardingStep::Dns)}>"Back"</button>
                 <div class="onboarding-actions-end">
                     <button type="button" class="btn btn-primary" on:click={move |_| self.go(OnboardingStep::Address)}>
-                        {move || if self.status.with(|status| status.routes.gateway.enabled) { "Continue" } else { "Skip for now" }}
+                        {move || if self.status.with(|status| status.routes.public.enabled || status.routes.private.enabled) { "Continue" } else { "Skip for now" }}
                     </button>
                 </div>
             </div>
         }
     }
 
-    /// Enable the private gateway listener and show the apps node login.
+    /// Turn private traffic on and show the apps node login.
     fn private_routes(self) -> impl IntoView {
         view! {
             <section class="onboarding-subsection" aria-labelledby="private-heading">
                 <h3 id="private-heading">"Private routes"</h3>
-                <p class="hint">"The gateway uses a separate device on your tailnet, the apps node, to serve private domains."</p>
+                <p class="hint">"A separate device on your tailnet, the apps node, serves private domains, with or without public routes."</p>
                 {move || {
                     let routes = self.status.with(|status| status.routes.clone());
                     let enabled = routes.private.enabled;
@@ -164,16 +173,14 @@ impl Wizard {
                             } else {
                                 view! {
                                     <div class="btn-group">
-                                        <button type="button" class="btn btn-sm" disabled={!enabled && !routes.gateway.enabled}
+                                        <button type="button" class="btn btn-sm"
                                             on:click={move |_| self.change_routes(SetupRouteChange::Private { enabled: !enabled })}>
                                             {if enabled { "Turn off private routes" } else { "Enable private routes" }}
                                         </button>
                                     </div>
                                 }.into_any()
                             }}
-                            {if !routes.gateway.enabled {
-                                Some(Tone::Neutral.notice(if routes.gateway.pinned { "Enable the gateway in the configuration file first." } else if enabled { "The apps node starts when you enable the gateway." } else { "Enable the public gateway first." }))
-                            } else if !enabled {
+                            {if !enabled {
                                 None
                             } else if routes.private_ready {
                                 Some(Tone::Ok.notice("The apps node is connected."))
@@ -182,7 +189,7 @@ impl Wizard {
                             } else if let Some(message) = routes.private_message {
                                 Some(Tone::Warn.notice(message))
                             } else {
-                                Some(Tone::Pending.notice("Waiting for the apps node and gateway…"))
+                                Some(Tone::Pending.notice("Waiting for the apps node…"))
                             }}
                         </div>
                     }

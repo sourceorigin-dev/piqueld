@@ -47,7 +47,7 @@ its own tailnet name, leave ingress off.
 1. Open **Settings** → **Integrations** → **Tailnet** and select **Connect**.
 2. Keep **Dedicated**. Enter a single label in **Name**, such as `piqueld`.
    The apps node's name (`piqueld-apps` by default) is reserved even while
-   private ingress is off. Select **Connect**.
+   private traffic is off. Select **Connect**.
 
    ![Connect to your tailnet with Dedicated selected and the preview of the node name](../../images/networking/tailnet-dedicated.png)
 

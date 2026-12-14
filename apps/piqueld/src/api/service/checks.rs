@@ -333,7 +333,8 @@ impl ApplicationService {
     }
 
     /// Reports whether the managed gateway serves routes: unconfigured
-    /// while `ingress.enabled` is unset, disabled once it is set off, each
+    /// while `ingress.public` and `ingress.private` are unset, disabled once
+    /// either is set off and neither on, each
     /// only while the gateway stopped or has not run yet, pending while a
     /// listener or tunnel switch applies, degraded while the gateway, its
     /// tunnel or the private listener fails.
@@ -344,8 +345,9 @@ impl ApplicationService {
         let ingress = self.ingress_status().await;
         let saved = self.store.settings().ingress;
         if let Some(gateway) = &self.ingress {
-            if saved.enabled != ingress.enabled
-                || (saved.enabled && saved.private_enabled != ingress.private.enabled)
+            if saved.serves() != ingress.enabled
+                || saved.public != (ingress.public != PublicIngressStatus::Off)
+                || saved.private != ingress.private.enabled
             {
                 return check(
                     CheckState::Pending,
@@ -357,21 +359,19 @@ impl ApplicationService {
             }
         }
         if !ingress.enabled {
-            let source = self
-                .store
-                .setting_views()
-                .into_iter()
-                .find(|setting| setting.key == super::setup::GATEWAY)
-                .map_or_default(|setting| setting.source);
-            return if source == SettingSource::Default {
+            let unset = self.store.setting_views().into_iter().all(|setting| {
+                ![super::setup::PUBLIC, super::setup::PRIVATE].contains(&setting.key.as_str())
+                    || setting.source == SettingSource::Default
+            });
+            return if unset {
                 check(
                     CheckState::Unconfigured,
-                    "ingress is off, as it is by default, so piqueld serves no route",
+                    "public and private traffic are off, as they are by default, so piqueld serves no route",
                 )
             } else {
                 check(
                     CheckState::Disabled,
-                    "ingress is turned off, so piqueld serves no route",
+                    "public and private traffic are turned off, so piqueld serves no route",
                 )
             };
         }

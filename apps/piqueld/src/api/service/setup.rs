@@ -10,10 +10,10 @@ use piqueld_core::api::{
 use piqueld_core::auth::SetupLinkAccess;
 use piqueld_core::manifest::Hostname;
 
-/// Gateway switch shared with Settings.
-pub(super) const GATEWAY: &str = "ingress.enabled";
-/// Apps node switch shared with Settings.
-pub(super) const PRIVATE: &str = "ingress.private_enabled";
+/// Public traffic switch shared with Settings.
+pub(super) const PUBLIC: &str = "ingress.public";
+/// Private traffic switch shared with Settings.
+pub(super) const PRIVATE: &str = "ingress.private";
 
 impl ApplicationService {
     /// Whether the first account exists, latched in memory once `true` so
@@ -132,18 +132,14 @@ impl ApplicationService {
             pinned: config.is_some_and(|config| config.settings.pins(key)),
         };
         Ok(SetupRoutes {
-            gateway: switch(GATEWAY, switches.enabled),
-            private: switch(PRIVATE, switches.private_enabled),
+            public: switch(PUBLIC, switches.public),
+            mode: self.public_traffic().await?,
+            private: switch(PRIVATE, switches.private),
             private_message: (private.enabled && !private.healthy && !private.message.is_empty())
                 .then_some(private.message),
-            tunnel: cloudflare.as_ref().is_some_and(|tunnel| tunnel.selected),
             cloudflare,
             private_addresses: private.addresses,
-            private_ready: ingress.enabled
-                && switches.enabled
-                && switches.private_enabled
-                && private.enabled
-                && private.healthy,
+            private_ready: switches.private && private.enabled && private.healthy,
             login_url: self
                 .ingress
                 .as_ref()
@@ -164,25 +160,20 @@ impl ApplicationService {
         if self.restart_requested() {
             return Err(ApplicationError::SetupRestarting);
         }
-        let current = self.setup_routes().await?;
         let (key, enabled) = match change {
-            SetupRouteChange::Off => (GATEWAY, false),
+            SetupRouteChange::Off => (PUBLIC, false),
             SetupRouteChange::Ports | SetupRouteChange::Tunnel => {
-                if current.tunnel != (change == SetupRouteChange::Tunnel) {
+                let tunnel = self.setup_routes().await?.cloudflare;
+                if tunnel.is_some_and(|tunnel| tunnel.selected)
+                    != (change == SetupRouteChange::Tunnel)
+                {
                     return Err(ApplicationError::SetupAddressNotReady(
-                        "Select the public route mode before enabling the gateway.",
+                        "Select the public route mode before turning public traffic on.",
                     ));
                 }
-                (GATEWAY, true)
+                (PUBLIC, true)
             }
-            SetupRouteChange::Private { enabled } => {
-                if enabled && !current.gateway.enabled {
-                    return Err(ApplicationError::SetupAddressNotReady(
-                        "Choose how to serve public routes before enabling private routes.",
-                    ));
-                }
-                (PRIVATE, enabled)
-            }
+            SetupRouteChange::Private { enabled } => (PRIVATE, enabled),
         };
         self.apply_setting_locked(author, key, Some(enabled.into()))
             .await?;
@@ -259,10 +250,10 @@ impl ApplicationService {
         self.check_mcp_hostname(&url, mcp_hostname.clone())?;
         if mcp_hostname.is_some()
             && mcp_hostname != current.mcp_hostname
-            && !self.store.settings().ingress.enabled
+            && !self.store.settings().ingress.public
         {
             return Err(ApplicationError::SetupAddressNotReady(
-                "Enable the gateway in Routes before setting a public MCP hostname.",
+                "Turn public traffic on in Routes before setting a public MCP hostname.",
             ));
         }
         let author = author.into();
@@ -281,7 +272,7 @@ impl ApplicationService {
         let mut candidate = self.configuration()?.daemon.ingress.clone();
         candidate.private.dashboard_hostname = Some(hostname.clone());
         candidate
-            .check_dashboard(routes.gateway.enabled, routes.private.enabled)
+            .check_dashboard(routes.private.enabled)
             .map_err(ApplicationError::HostnameConflict)?;
         let ingress = self
             .ingress

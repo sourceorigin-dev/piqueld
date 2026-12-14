@@ -140,3 +140,42 @@ async fn a_pin_overrides_a_stored_value_until_unpinned_and_a_reset_restores_the_
         .expect("the setting is reset");
     assert_eq!(parallel(&store), (1, SettingSource::Default, None));
 }
+
+/// A private switch remembered while every route was off moves to
+/// `ingress.private` as off, and the moved values survive a restart.
+#[tokio::test]
+async fn renamed_traffic_switches_move_once_and_persist() {
+    let (directory, store) = Store::temporary().await;
+    for (key, value) in [
+        ("ingress.enabled", "false"),
+        ("ingress.private_enabled", "true"),
+    ] {
+        sqlx::query!(
+            "INSERT INTO daemon_settings(key,value_json) VALUES(?1,?2)",
+            key,
+            value
+        )
+        .execute(&store.pool)
+        .await
+        .expect("a former key is stored");
+    }
+    drop(store);
+    let store = Store::open_unsynced(directory.path().join("db"))
+        .await
+        .expect("the store opens");
+    store
+        .upgrade_renamed_settings()
+        .await
+        .expect("the keys move");
+    drop(store);
+    let store = Store::open_unsynced(directory.path().join("db"))
+        .await
+        .expect("the store opens");
+    let ingress = store.settings().ingress;
+    assert!(!ingress.public && !ingress.private);
+    let keys = sqlx::query_scalar!("SELECT key FROM daemon_settings ORDER BY key")
+        .fetch_all(&store.pool)
+        .await
+        .expect("the keys are read");
+    assert_eq!(keys, ["ingress.private", "ingress.public"]);
+}

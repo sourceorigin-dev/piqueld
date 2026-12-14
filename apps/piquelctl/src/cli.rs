@@ -481,7 +481,8 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: crate::dns::DnsCommand,
     },
-    /// Manage the public gateway's Cloudflare Tunnel. Changes need settings:manage.
+    /// Manage the Cloudflare Tunnel that carries public traffic. Changes need
+    /// settings:manage.
     Tunnel {
         /// The tunnel operation to run.
         #[command(subcommand)]

@@ -26,7 +26,7 @@ use super::{IngressError, Result};
 use piqueld_config::TunnelCredentials;
 use piqueld_config::directories::PrivateFile;
 use piqueld_core::Phase;
-use piqueld_core::api::PublicIngressStatus;
+use piqueld_core::api::{PublicIngressStatus, PublicTraffic};
 use serde_json::{Value, json};
 use std::{path::PathBuf, sync::Arc};
 use uuid::Uuid;
@@ -95,9 +95,11 @@ impl Ingress {
             .store(false, std::sync::atomic::Ordering::SeqCst);
         let selected = selected.map(|(id, credentials)| Selected { id, credentials });
         let mut health = self.health.write().await;
-        health.public = selected
-            .as_ref()
-            .map_or(PublicIngressStatus::Direct, Selected::pending);
+        if health.public != PublicIngressStatus::Off {
+            health.public = selected
+                .as_ref()
+                .map_or(PublicIngressStatus::Direct, Selected::pending);
+        }
         *self.tunnel.write() = selected.map(Arc::new);
         self.tunnel_changed.notify_one();
     }
@@ -166,12 +168,15 @@ impl Ingress {
         spec
     }
 
-    /// Ensures a running `cloudflared` matching the current spec. While the
-    /// tunnel is disabled, removes a leftover container and its credentials.
-    /// Runs after the gateway, whose edge network it joins.
+    /// Ensures a running `cloudflared` matching the current spec while
+    /// public traffic goes through the tunnel. Otherwise, removes a leftover
+    /// container and its credentials. Runs after the gateway, whose edge
+    /// network it joins.
     pub(super) async fn ensure_tunnel(&self) -> Result<()> {
         let name = self.tunnel_name();
-        let selected = self.tunnel();
+        let selected = self
+            .tunnel()
+            .filter(|_| self.public_traffic() == PublicTraffic::Tunnel);
         let Some(credentials) = selected
             .as_ref()
             .and_then(|tunnel| tunnel.credentials.as_ref())
@@ -210,48 +215,38 @@ impl Ingress {
         self.ensure_image(CLOUDFLARED_IMAGE).await
     }
 
-    /// How public routes arrive: directly, or through the tunnel with its
-    /// connection state. When disabled, reports a stop only once the
-    /// gateway pass confirms container removal.
-    pub(super) async fn public_status(&self, stopped: bool) -> PublicIngressStatus {
+    /// How public routes arrive: not at all, directly, or through the
+    /// tunnel with its connection state.
+    pub(super) async fn public_status(&self) -> PublicIngressStatus {
+        if self.public_traffic() == PublicTraffic::Off {
+            return PublicIngressStatus::Off;
+        }
         let Some(selected) = self.tunnel() else {
             return PublicIngressStatus::Direct;
         };
         if selected.credentials.is_none() {
             return selected.pending();
         }
-        let (connected, message) = if self.enabled() {
-            match self.tunnel_health().await {
-                Ok(health) if health == "healthy" => (
-                    true,
-                    "cloudflared is connected to Cloudflare and forwards to the tunnel listener",
-                ),
-                Ok(health) if health == "starting" => (
+        let (connected, message) = match self.tunnel_health().await {
+            Ok(health) if health == "healthy" => (
+                true,
+                "cloudflared is connected to Cloudflare and forwards to the tunnel listener",
+            ),
+            Ok(health) if health == "starting" => (
+                false,
+                "cloudflared is starting and not connected to Cloudflare yet",
+            ),
+            Ok(_) => (
+                false,
+                "cloudflared is not connected to Cloudflare. Check the tunnel credentials and outbound connectivity in daemon logs",
+            ),
+            Err(error) => {
+                log_error!(WARN, error, "cloudflared's state is unavailable");
+                (
                     false,
-                    "cloudflared is starting and not connected to Cloudflare yet",
-                ),
-                Ok(_) => (
-                    false,
-                    "cloudflared is not connected to Cloudflare. Check the tunnel credentials and outbound connectivity in daemon logs",
-                ),
-                Err(error) => {
-                    log_error!(WARN, error, "cloudflared's state is unavailable");
-                    (
-                        false,
-                        "cloudflared is not running, or its state could not be read. See daemon logs for details.",
-                    )
-                }
+                    "cloudflared is not running, or its state could not be read. See daemon logs for details.",
+                )
             }
-        } else if stopped {
-            (
-                false,
-                "Ingress is disabled in Settings; cloudflared is stopped",
-            )
-        } else {
-            (
-                false,
-                "Stopping cloudflared is not confirmed. See ingress health",
-            )
         };
         PublicIngressStatus::Tunnel {
             id: selected.id.to_string(),

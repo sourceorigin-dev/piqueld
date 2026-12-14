@@ -13,8 +13,11 @@ pub struct TunnelAccounts {
 /// The connector and current public traffic mode.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct TunnelState {
-    /// Whether the gateway is enabled and whether the configuration file fixes that setting.
-    pub gateway: SetupRouteSwitch,
+    /// Whether public traffic, `ingress.public`, is on, and whether the
+    /// configuration file pins it.
+    pub public: SetupRouteSwitch,
+    /// How public routes arrive now.
+    pub mode: super::PublicTraffic,
     /// The saved or configured connector, if any.
     pub tunnel: Option<TunnelStatus>,
 }
@@ -40,7 +43,7 @@ pub struct TunnelStatus {
     pub owner: Option<TunnelOwner>,
     /// Source of the tunnel credentials.
     pub source: TunnelSource,
-    /// Use the tunnel instead of host ports when the gateway runs.
+    /// Use the tunnel instead of host ports while public traffic is on.
     pub selected: bool,
     /// The connector has reached Cloudflare.
     pub connected: bool,
@@ -52,7 +55,8 @@ pub struct TunnelStatus {
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum TunnelChange {
-    /// Create a new locally managed tunnel and enable it.
+    /// Create a new locally managed tunnel, select it and turn public
+    /// traffic on.
     Create {
         /// DNS provider, Cloudflare account and tunnel name.
         owner: TunnelOwner,
@@ -62,12 +66,13 @@ pub enum TunnelChange {
         /// Contents of the credentials JSON file. Never returned.
         credentials: String,
     },
-    /// Use the saved tunnel for public routes.
+    /// Use the saved tunnel for public routes, and turn public traffic on.
     Connect {
         /// The saved tunnel ID.
         id: String,
     },
-    /// Publish host ports 80 and 443 and keep the tunnel for later.
+    /// Publish host ports 80 and 443, turning public traffic on, and keep
+    /// the tunnel for later.
     Ports {
         /// The tunnel to stop using.
         id: String,

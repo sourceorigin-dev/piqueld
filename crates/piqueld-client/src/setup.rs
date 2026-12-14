@@ -3,9 +3,9 @@
 //! dashboard's and the MCP endpoint's addresses before creating the first
 //! account.
 pub use piqueld_core::api::{
-    CloudflareAccount, SetupAddress, SetupAddressRequest, SetupAddressResult, SetupRouteChange,
-    SetupRoutes, SetupSessionRequest, SetupStatus, TunnelAccounts, TunnelChange, TunnelOwner,
-    TunnelSource, TunnelState, TunnelStatus,
+    CloudflareAccount, PublicTraffic, SetupAddress, SetupAddressRequest, SetupAddressResult,
+    SetupRouteChange, SetupRoutes, SetupSessionRequest, SetupStatus, TunnelAccounts, TunnelChange,
+    TunnelOwner, TunnelSource, TunnelState, TunnelStatus,
 };
 
 use crate::{

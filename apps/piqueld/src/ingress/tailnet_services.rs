@@ -376,7 +376,7 @@ impl Ingress {
     async fn plan_tailnet_services(&self) -> Result<BTreeMap<TailnetService, Action>> {
         let tracked = self.store.tailnet_services().await?;
         let mut plan = BTreeMap::new();
-        if !self.enabled() || self.node().is_none() {
+        if self.node().is_none() {
             for service in tracked {
                 plan.insert(service, Action::Delete);
             }

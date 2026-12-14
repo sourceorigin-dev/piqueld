@@ -197,11 +197,21 @@ impl DaemonConfig {
     }
 
     /// Pins the daemon settings set at their paths outside `[settings]`,
-    /// such as `ingress.enabled`, as though `[settings]` set them.
+    /// such as `[ingress] enabled`, or under their former keys, as though
+    /// `[settings]` set them. `[ingress] enabled = false` also pins private
+    /// traffic off unless `[settings.ingress] private` sets it.
     ///
     /// # Errors
-    /// [`ConfigError::Invalid`] when `[settings]` also sets one.
+    /// [`ConfigError::Invalid`] when two of a setting's places set it.
     fn pin_legacy_settings(&mut self) -> Result<(), ConfigError> {
+        let explicit_private = self.settings.pins("ingress.private");
+        let former_public = self.settings.take("ingress.enabled");
+        let former_private = self.settings.take("ingress.private_enabled");
+        let all_off = [
+            former_public.as_ref(),
+            self.ingress.enabled.map(Value::from).as_ref(),
+        ]
+        .contains(&Some(&Value::Bool(false)));
         let legacy = [
             (
                 "build.parallel",
@@ -211,12 +221,22 @@ impl DaemonConfig {
                     .map(|parallel| Value::from(parallel.get())),
             ),
             (
-                "ingress.enabled",
+                "ingress.public",
+                "[settings.ingress] enabled",
+                former_public,
+            ),
+            (
+                "ingress.public",
                 "[ingress] enabled",
                 self.ingress.enabled.map(Value::from),
             ),
             (
-                "ingress.private_enabled",
+                "ingress.private",
+                "[settings.ingress] private_enabled",
+                former_private,
+            ),
+            (
+                "ingress.private",
                 "[ingress.private] enabled",
                 self.ingress.private.enabled.map(Value::from),
             ),
@@ -225,6 +245,9 @@ impl DaemonConfig {
             self.settings
                 .pin_legacy(key, path, value)
                 .map_err(|error| ConfigError::Invalid(format!("[settings]: {error}")))?;
+        }
+        if all_off && !explicit_private {
+            self.settings.set("ingress.private", false.into());
         }
         Ok(())
     }
@@ -510,8 +533,9 @@ fn dns_label(name: &str, value: &str) -> Result<(), ConfigError> {
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct IngressConfig {
-    /// Pin the Enable ingress switch. Omit to manage it in Settings.
-    /// Requires Docker Engine 28 or later and ports 80 and 443 or a tunnel.
+    /// Former form of `[settings.ingress] public`, which pins public traffic
+    /// on or off. `false` also pins private traffic off unless
+    /// `[settings.ingress] private` sets it. Omit to manage it in Settings.
     #[serde(default)]
     pub enabled: Option<bool>,
     /// This server's public IPv4 and IPv6 addresses, such as
@@ -531,15 +555,15 @@ pub struct IngressConfig {
     #[serde(default)]
     pub tunnel: TunnelConfig,
     /// A public hostname that serves GitHub push webhooks, and nothing else,
-    /// for applications whose repository syncs with `webhook`, while
-    /// `ingress.enabled` is set. No application may route it or its
+    /// for applications whose repository syncs with `webhook`, while public
+    /// traffic, `ingress.public`, is on. No application may route it or its
     /// subdomains.
     #[serde(default)]
     pub webhook_hostname: Option<piqueld_core::manifest::Hostname>,
     /// A public hostname, such as `mcp.example.com`, that serves the MCP
     /// endpoint and its OAuth discovery and sign-in endpoints, and nothing
     /// else, so that MCP clients on the internet, such as claude.ai, can
-    /// reach it, while `ingress.enabled` is set. No application may route it
+    /// reach it, while public traffic, `ingress.public`, is on. No application may route it
     /// or its subdomains. Must differ from `ingress.webhook_hostname`,
     /// `ingress.private.dashboard_hostname` and `auth.public_url`'s host.
     /// When unset, the hostname stored during onboarding, with `piquelctl
@@ -555,21 +579,19 @@ impl IngressConfig {
     fn validate(&self, settings: &ConfiguredSettings) -> Result<(), ConfigError> {
         self.acme.validate()?;
         dns_label("ingress.private.hostname", &self.private.hostname)?;
-        self.check_dashboard(
-            settings.enabled("ingress.enabled"),
-            settings.enabled("ingress.private_enabled"),
-        )
+        self.check_dashboard(settings.enabled("ingress.private"))
     }
 
-    /// Checks the dashboard hostname against the effective gateway switches and webhook hostname.
+    /// Checks the dashboard hostname against the effective private traffic
+    /// switch and the webhook hostname.
     ///
     /// # Errors
     /// Returns the conflicting setting when the private listener cannot serve this hostname.
-    pub fn check_dashboard(&self, enabled: bool, private: bool) -> Result<(), ConfigError> {
+    pub fn check_dashboard(&self, private: bool) -> Result<(), ConfigError> {
         if let Some(dashboard) = &self.private.dashboard_hostname {
             ConfigError::require(
-                enabled && private,
-                "ingress.private.dashboard_hostname requires ingress.enabled and ingress.private.enabled",
+                private,
+                "ingress.private.dashboard_hostname requires private traffic, ingress.private",
             )?;
             ConfigError::require(
                 self.webhook_hostname.as_ref() != Some(dashboard),
@@ -585,7 +607,7 @@ impl IngressConfig {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
 #[serde(try_from = "RawPrivateIngressConfig")]
 pub struct PrivateIngressConfig {
-    /// Pin private ingress on or off.
+    /// Pins private traffic on or off.
     pub enabled: Option<bool>,
     /// Node name, which becomes `<hostname>.<tailnet>.ts.net`.
     pub hostname: String,
@@ -619,7 +641,8 @@ impl Default for PrivateIngressConfig {
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct RawPrivateIngressConfig {
-    /// Pin the Enable private ingress switch. Omit to manage it in Settings.
+    /// Former form of `[settings.ingress] private`, which pins private
+    /// traffic on or off. Omit to manage it in Settings.
     #[serde(default)]
     enabled: Option<bool>,
     /// The apps node's name, a single DNS label, which becomes
@@ -637,7 +660,7 @@ struct RawPrivateIngressConfig {
     /// gateway serves the website (dashboard and API) to the tailnet, with a
     /// DNS-01 certificate. An unset `auth.public_url` becomes its HTTPS
     /// origin. No application may route it or its subdomains. Requires
-    /// `ingress.enabled` and `ingress.private.enabled`, and must differ from
+    /// private traffic, `ingress.private`, and must differ from
     /// `ingress.webhook_hostname` and `ingress.mcp_hostname`. When the file
     /// leaves the dashboard origin unset, a custom domain saved during
     /// onboarding also sets this hostname.

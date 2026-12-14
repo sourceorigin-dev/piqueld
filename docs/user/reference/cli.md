@@ -763,9 +763,9 @@ installation (`GET /api/v1/system/checks`, which needs `system:read`):
 | --- | --- |
 | Public URL | `auth.public_url` is HTTPS and its `/health` answers piqueld's liveness response from the daemon's host with a trusted certificate |
 | Tailnet node | The daemon's node is logged in, holds a valid certificate, and serves `auth.public_url` |
-| Docker Engine | Docker answers; with ingress enabled, it is Engine 28+ with API 1.48+ |
-| Ports 80/443 | With direct ingress, they are held by the running managed Caddy gateway, or nothing on the host listens on them |
-| Ingress | The managed gateway serves routes, in tunnel mode the tunnel is connected, and the private listener is as Settings has it. `unconfigured` while `ingress.enabled` is unset, `disabled` once it is set off, `pending` while a change to a listener or the tunnel applies, `degraded` when the gateway, the tunnel (including one still connecting) or the private listener fails, including a gateway that did not stop |
+| Docker Engine | Docker answers; with public or private traffic on, it is Engine 28+ with API 1.48+ |
+| Ports 80/443 | With public traffic on ports 80 and 443, they are held by the running managed Caddy gateway, or nothing on the host listens on them |
+| Ingress | The managed gateway serves routes, in tunnel mode the tunnel is connected, and the private listener is as Settings has it. `unconfigured` while `ingress.public` and `ingress.private` are unset, `disabled` once either is set off and neither is on, `pending` while a change to a listener or the tunnel applies, `degraded` when the gateway, the tunnel (including one still connecting) or the private listener fails, including a gateway that did not stop |
 | DNS providers | Every DNS provider answered its latest zone discovery with its zones; `pending` while saved providers wait for Docker Swarm or one has no zone yet, `degraded` when none is loaded and the saved ones can't be read, `unconfigured` without a provider. A failed certificate shows on its route instead |
 | Build machine | Its `BuildKit` daemon and build registry answered the latest check; `pending` before the first, and when unreachable, `blocked` while `build.unavailable` is `fail` or `degraded` while it is `local`; `unconfigured` without `[build]` |
 | Telemetry export | The `[telemetry]` collector accepted the last export; `pending` until it does, and while a later export has failed for less than a minute; `degraded` after a minute of failures; `unconfigured` without an endpoint. Environments that receive telemetry aren't checked |
@@ -782,7 +782,7 @@ Each check reports where its feature stands, its `state`, which sets its
 | `pending` | `warn` | Set up and on its way, such as a tailnet node still starting |
 | `degraded` | `warn` | Works, but not fully or not as likely intended |
 | `blocked` | `fail` | Can't work until the next step is taken |
-| `disabled` | `skip` | Turned off on purpose, such as `ingress.enabled = false` |
+| `disabled` | `skip` | Turned off on purpose, such as `ingress.public = false` |
 | `unconfigured` | `skip` | Never set up, such as no tailnet node |
 
 An optional feature that is off or not set up is skipped, never failed.

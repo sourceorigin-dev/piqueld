@@ -238,6 +238,7 @@ impl ApplicationService {
             .await
             .map_err(StartupError::OpenStore)?;
         store.configure_settings(config.settings.clone(), config.requirements());
+        store.upgrade_renamed_settings().await?;
         info!(path = %config.server.database_path().display(), "opened control-plane state");
         telemetry.start(store.instance_id());
         let journaled = store.journal_position().await?;
@@ -288,7 +289,7 @@ pub struct AddressSources {
 impl AddressSources {
     /// Applies the stored addresses to `config` where its configuration file
     /// set none, and returns where each comes from. Before the first account
-    /// exists, a stored dashboard address the private gateway's switches can't
+    /// exists, a stored dashboard address private traffic can't
     /// serve is logged and forgotten, so the default origin applies. A
     /// stored MCP hostname that collides with
     /// another of the installation's hostnames is logged and left unused.
@@ -307,7 +308,7 @@ impl AddressSources {
                 candidate.ingress.private.dashboard_hostname = stored.dashboard_hostname;
                 let applied = candidate
                     .ingress
-                    .check_dashboard(switches.enabled, switches.private_enabled)
+                    .check_dashboard(switches.private)
                     .map_err(StartupError::from)
                     .and_then(|()| Ok(piqueld_config::AuthConfig::validate_origin(&url)?));
                 match applied {
@@ -376,8 +377,7 @@ mod tests {
             .expect("store");
         let mut config = DaemonConfig::validated_default().expect("default");
         store.assume_settings(|settings| {
-            settings.ingress.enabled = true;
-            settings.ingress.private_enabled = true;
+            settings.ingress.private = true;
         });
         let sources = AddressSources::resolve(&store, &mut config)
             .await

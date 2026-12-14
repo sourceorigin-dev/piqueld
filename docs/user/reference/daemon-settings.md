@@ -86,25 +86,25 @@ How many of each environment's latest successful deployments keep their images i
 
 ## `ingress` section
 
-The managed gateway that serves applications' routes.
+How applications' routes are served. Public and private traffic are independent: piqueld runs its gateway while either is on.
 
-### `ingress.enabled`
-
-Type: boolean. Default: `false`.
-
-Run the gateway for deployed routes. Public routes become reachable on ports 80 and 443 or through the configured tunnel. Turning this off stops both public and private routes.
-
-### `ingress.private_enabled`
+### `ingress.private`
 
 Type: boolean. Default: `false`.
 
-Run the apps node to serve private routes on your tailnet while ingress is enabled. Turning this off stops private routes and removes Tailscale Services managed by this installation.
+Serve private routes, and the private dashboard hostname, on your tailnet through the apps node, whether or not public traffic is on. Turning this off stops private routes and removes Tailscale Services managed by this installation. Formerly `ingress.private_enabled`.
+
+### `ingress.public`
+
+Type: boolean. Default: `false`.
+
+Serve public routes, and the webhook and MCP hostnames, on the host's ports 80 and 443, or through the selected Cloudflare Tunnel, which keeps those ports closed. Turning this off stops public routes and closes the ports; a saved tunnel stays for later. Formerly `ingress.enabled`.
 
 ### `ingress.traffic`
 
 Type: boolean. Default: `true`.
 
-Count the requests each route serves, for each environment's traffic page, while `ingress.enabled` is set. piqueld stores hourly totals, not the requests themselves or visitors' addresses.
+Count the requests each route serves, for each environment's traffic page, while public or private traffic is on. piqueld stores hourly totals, not the requests themselves or visitors' addresses.
 
 ## `previews` section
 

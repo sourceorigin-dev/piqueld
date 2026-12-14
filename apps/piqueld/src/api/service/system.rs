@@ -102,7 +102,8 @@ impl ApplicationService {
         key: &str,
         value: Option<serde_json::Value>,
     ) -> Result<piqueld_core::api::Setting, ApplicationError> {
-        if [super::setup::GATEWAY, super::setup::PRIVATE].contains(&key)
+        if piqueld_core::settings::SettingSpec::find(key)
+            .is_ok_and(|spec| spec.key == super::setup::PRIVATE)
             && value.as_ref().and_then(serde_json::Value::as_bool) != Some(true)
             && self
                 .configuration
@@ -110,7 +111,7 @@ impl ApplicationService {
                 .is_some_and(|config| config.daemon.ingress.private.dashboard_hostname.is_some())
         {
             return Err(ApplicationError::DashboardInUse(
-                "Move the dashboard off the private gateway before turning off routes.",
+                "Move the dashboard off its private hostname before turning off private traffic.",
             ));
         }
         Ok(self.store.set_setting(author, key, value).await?)

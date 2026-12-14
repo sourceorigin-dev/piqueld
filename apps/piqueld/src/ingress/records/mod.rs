@@ -29,7 +29,7 @@ use piqueld_config::dns::provider::{
 };
 use piqueld_core::Phase;
 use piqueld_core::{
-    api::DnsRecordState,
+    api::{DnsRecordState, PublicTraffic},
     manifest::{Hostname, RouteHostname, Visibility},
     observability::DiagnosticCode,
 };
@@ -246,8 +246,9 @@ impl Ingress {
     /// The desired records of `hostname`, from what the routing tables say of
     /// it (`routes`) and the apps node's `addresses`: an applied route's, the
     /// webhook, MCP or dashboard hostname's, pending while a route waits for the
-    /// gateway, and removed for a tracked name without a route. Disabled
-    /// ingress removes every record, and until the gateway has converged (or
+    /// gateway, and removed for a tracked name without a route. With public
+    /// and private traffic off, every record is removed; with only one off,
+    /// its routes' records are kept. Until the gateway has converged (or
     /// stopped) with this daemon's configuration, such as a new ingress mode
     /// after a restart, every record is kept. `None` is a hostname nothing
     /// wants.
@@ -323,7 +324,10 @@ impl Ingress {
     fn desired_records(&self, visibility: Visibility, addresses: &[IpAddr]) -> Desired {
         let addresses = match (visibility, self.tunnel()) {
             (Visibility::Private, _) if self.node().is_none() => {
-                return Desired::Pending("Private ingress is disabled, so the route is not served");
+                return Desired::Pending("Private traffic is off, so the route is not served");
+            }
+            (Visibility::Public, _) if self.public_traffic() == PublicTraffic::Off => {
+                return Desired::Pending("Public traffic is off, so the route is not served");
             }
             (Visibility::Private, _) if addresses.is_empty() => {
                 return Desired::Pending("Waiting for the apps node's tailnet addresses");

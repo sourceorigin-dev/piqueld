@@ -7,9 +7,9 @@ use piqueld_client::{
     observability::{Bytes, DaemonStats, Elapsed, Timestamp, Uptime},
     system::{
         Addresses, AddressesChange, BackendState, BuilderCheck, BuilderStatus, DnsProviderAccount,
-        DnsProviders, HostConfiguration, IngressStatus, PublicIngressStatus, SettingSource,
-        SystemCheck, TailnetServicesIntegration, TailnetStatus, TailscaleProgram, TunnelAccounts,
-        TunnelSource, TunnelState, UpdateStatus,
+        DnsProviders, HostConfiguration, IngressStatus, PublicIngressStatus, PublicTraffic,
+        SettingSource, SystemCheck, TailnetServicesIntegration, TailnetStatus, TailscaleProgram,
+        TunnelAccounts, TunnelSource, TunnelState, UpdateStatus,
     },
 };
 use serde::Serialize;
@@ -54,18 +54,19 @@ report!(StatusReport<'_> as SystemStatus = status, self, out, {
     }
     if let Some(ingress) = self.ingress.filter(|ingress| ingress.enabled) {
         out.label(
-            "Public listener",
+            "Ingress",
             format_args!("{}: {}", health(ingress.healthy), ingress.message),
         )?;
         match &ingress.public {
-            PublicIngressStatus::Direct => out.label("Public ingress", "ports 80/443")?,
+            PublicIngressStatus::Off => out.label("Public traffic", "off")?,
+            PublicIngressStatus::Direct => out.label("Public traffic", "ports 80/443")?,
             PublicIngressStatus::Tunnel {
                 id,
                 connected,
                 message,
             } => {
                 out.label(
-                    "Public ingress",
+                    "Public traffic",
                     format_args!(
                         "Cloudflare Tunnel {id} ({})",
                         if *connected {
@@ -423,14 +424,17 @@ report!(TunnelAccounts, self, out, {
 });
 
 report!(TunnelState, self, out, {
-    let mode = if !self.gateway.enabled {
-        "off"
-    } else if self.tunnel.as_ref().is_some_and(|tunnel| tunnel.selected) {
-        "Cloudflare Tunnel"
-    } else {
-        "ports 80 and 443"
+    let mode = match self.mode {
+        PublicTraffic::Off => "off",
+        PublicTraffic::Direct => "ports 80 and 443",
+        PublicTraffic::Tunnel => "Cloudflare Tunnel",
     };
-    out.label("Public gateway", mode)?;
+    let pinned = if self.public.pinned {
+        " (set by the configuration file)"
+    } else {
+        ""
+    };
+    out.label("Public traffic", format_args!("{mode}{pinned}"))?;
     if let Some(tunnel) = &self.tunnel {
         out.label("Tunnel ID", &tunnel.id)?;
         if let Some(owner) = &tunnel.owner {

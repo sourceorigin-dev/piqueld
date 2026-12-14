@@ -67,6 +67,7 @@ fn ingress(status: RouteStatus) -> IngressStatus {
         enabled: true,
         healthy: true,
         gateway: true,
+        public: PublicIngressStatus::Direct,
         routes: vec![status],
         ..IngressStatus::default()
     };
@@ -130,7 +131,12 @@ fn listener_problems_outdate_route_checks() {
                 ingress.enabled = false;
                 ingress.routes.clear();
             }),
-            vec![https("Ingress is disabled in Settings")],
+            vec![https("Public and private traffic are off in Settings")],
+        ),
+        (
+            "public traffic off while private traffic runs",
+            derive(|_, ingress, _| ingress.public = PublicIngressStatus::Off),
+            vec![https("Public traffic is off in Settings")],
         ),
         (
             "another application's network failed",

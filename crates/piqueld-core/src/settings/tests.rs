@@ -249,3 +249,44 @@ fn an_overridden_null_survives_the_wire() {
     let read: Setting = serde_json::from_value(wire).expect("the view deserializes");
     assert_eq!(read, view);
 }
+
+/// Values stored under the traffic switches' former keys move to their keys
+/// now, and a private switch remembered while every route was off stays off.
+#[test]
+fn renamed_traffic_switches_keep_what_they_served() {
+    let upgraded = |configured: &str, stored: &[(&str, bool)]| {
+        let mut layers = SettingLayers::default();
+        if !configured.is_empty() {
+            layers
+                .configured
+                .set("ingress.public", json!(configured == "on"));
+        }
+        for &(key, value) in stored {
+            layers.stored.insert(key.to_owned(), json!(value));
+        }
+        let moved = layers.upgrade_renamed();
+        assert_eq!(moved.len(), stored.len());
+        let effective = layers.effective().ingress;
+        (effective.public, effective.private)
+    };
+    let remembered = [
+        ("ingress.enabled", false),
+        ("ingress.private_enabled", true),
+    ];
+    assert_eq!(upgraded("", &remembered), (false, false));
+    let both = [("ingress.enabled", true), ("ingress.private_enabled", true)];
+    assert_eq!(upgraded("", &both), (true, true));
+    assert_eq!(
+        upgraded("on", &[("ingress.private_enabled", true)]),
+        (true, true)
+    );
+    assert_eq!(
+        upgraded("off", &[("ingress.private_enabled", true)]),
+        (false, false)
+    );
+    assert_eq!(
+        upgraded("", &[("ingress.private_enabled", true)]),
+        (false, false)
+    );
+    assert_eq!(setting("ingress.enabled").key, "ingress.public");
+}

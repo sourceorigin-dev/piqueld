@@ -9,7 +9,7 @@ use leptos::prelude::*;
 use piqueld_client::{
     Hostname, Redirect, RedirectStatus, Route, Visibility,
     edit::ApplicationEdit,
-    system::{DnsRecordState, RouteState, RouteStatus},
+    system::{DnsRecordState, PublicIngressStatus, RouteState, RouteStatus},
 };
 
 /// One route as the dialog edits it. Domain vs Tailnet and service vs
@@ -265,26 +265,16 @@ pub(super) fn RouteSettings() -> impl IntoView {
                 </header>
                 <div class="stack-sm">
                     {move || {
-                        readiness
-                            .get()
-                            .filter(|status| !status.ingress.enabled)
-                            .map(|_| {
-                                Tone::Info.notice(
-                                    "Ingress is disabled. Save and deploy routes here, then turn on Enable ingress in Settings to serve them.",
-                                )
-                            })
-                    }}
-                    {move || {
-                        readiness
-                            .get()
-                            .filter(|status| {
-                                status.ingress.enabled && !status.ingress.private.enabled
-                            })
-                            .map(|_| {
-                                Tone::Info.notice(
-                                    "Private ingress is off. Turn on Enable private ingress in Settings to serve private routes on the tailnet.",
-                                )
-                            })
+                        readiness.get().and_then(|status| {
+                            let ingress = status.ingress;
+                            let notice = match (ingress.public == PublicIngressStatus::Off, ingress.private.enabled) {
+                                (true, false) => "Public and private traffic are off. Save and deploy routes here, then turn them on in Settings to serve them.",
+                                (true, true) => "Public traffic is off. Turn on Public traffic in Settings to serve public routes.",
+                                (false, false) => "Private traffic is off. Turn on Private traffic in Settings to serve private routes on the tailnet.",
+                                (false, true) => return None,
+                            };
+                            Some(Tone::Info.notice(notice))
+                        })
                     }}
                     {move || {
                         let routes = context.manifest().spec.routes;

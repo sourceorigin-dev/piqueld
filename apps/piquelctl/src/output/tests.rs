@@ -555,8 +555,8 @@ fn status_and_dns_refresh_list_images_dns_providers_certificate_failures_and_pre
     for expected in [
         "*.piquel.fr for admin.piquel.fr (expires at 1970-01-01 00:00:00Z)",
         "ovh create TXT record in zone piquel.fr: HTTP 403",
-        "Public listener: healthy: Caddy is running",
-        "Public ingress: Cloudflare Tunnel 6ff42ae2-765d-4adf-8112-31c55c1551ef (not connected)",
+        "Ingress: healthy: Caddy is running",
+        "Public traffic: Cloudflare Tunnel 6ff42ae2-765d-4adf-8112-31c55c1551ef (not connected)",
         "Tunnel problem: cloudflared is not connected to Cloudflare",
         "Private listener: apps node not joined (NeedsLogin, no tailnet addresses)",
         "Private listener problem: The apps node needs login",

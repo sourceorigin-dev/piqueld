@@ -736,9 +736,10 @@ async fn disabled_ingress_deletes_records_once_the_gateway_stopped() {
     harness.applied("www.example.com").await;
     assert!(harness.pass().await);
     harness.forget_changes();
-    harness
-        .store
-        .assume_settings(|settings| settings.ingress.enabled = false);
+    harness.store.assume_settings(|settings| {
+        settings.ingress.public = false;
+        settings.ingress.private = false;
+    });
     harness.ingress.refresh_listeners();
     assert!(harness.pass().await);
     harness.unchanged();

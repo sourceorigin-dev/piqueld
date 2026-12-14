@@ -225,9 +225,13 @@ credential, required while the tunnel is enabled), `ingress.webhook_hostname`,
 rejected; [daemon settings](daemon-settings.md) go in `daemonSettings`, as
 above.
 
-Leave `settings.ingress.enabled` and `settings.ingress.private.enabled` unset
-to control [both switches in Settings](../operations/settings.md#serve-deployed-routes).
-Setting either one, even to `false`, pins it. Likewise, leave
+Pin public and private traffic with `daemonSettings.ingress.public` and
+`daemonSettings.ingress.private`, or leave them unset to control
+[both switches in Settings](../operations/settings.md#serve-deployed-routes).
+Setting either one, even to `false`, pins it. `settings.ingress.enabled` and
+`settings.ingress.private.enabled` are their
+[former names](../operations/settings.md#former-switch-names), and still pin
+them; setting a former and a current name together is refused. Likewise, leave
 `settings.build.parallel` unset to change
 [how many images build at once](daemon-settings.md#buildparallel) from the
 dashboard or `piquelctl settings`; setting it pins it. To automate Tailscale Services
