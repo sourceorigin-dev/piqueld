@@ -544,6 +544,16 @@ pub enum CheckAction {
     Other,
 }
 
+impl CheckAction {
+    /// The action that changes the setting `key`, such as `auth.public_url`.
+    #[must_use]
+    pub fn configure(key: &str) -> Self {
+        Self::Configure {
+            key: key.to_owned(),
+        }
+    }
+}
+
 /// Identifies a check. A new check adds its own variant, and goes in
 /// [`SystemChecks::features`], since older clients can't read a variant they
 /// lack.

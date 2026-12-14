@@ -137,9 +137,7 @@ impl CheckSettings {
 
     /// What the public URL check's next steps change: `auth.public_url`.
     fn public_url_action() -> CheckAction {
-        CheckAction::Configure {
-            key: "auth.public_url".to_owned(),
-        }
+        CheckAction::configure("auth.public_url")
     }
 
     /// Whether `response` carries piqueld's liveness body, `{"status":"ok"}`.

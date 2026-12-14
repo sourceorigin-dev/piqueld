@@ -9,8 +9,8 @@ use crate::auth::{Auth, AuthCookie, Identity, SETUP_SESSION_LIFETIME};
 use axum::{Extension, extract::State, response::IntoResponse};
 use piqueld_core::api::{
     DnsProviderAccount, DnsProviderName, DnsProviderRequest, Envelope, SetupAddressRequest,
-    SetupAddressResult, SetupRouteChange, SetupRoutes, SetupSessionRequest, SetupStatus,
-    TailnetNodeRequest, TailnetStatus,
+    SetupAddressResult, SetupAdvance, SetupPlan, SetupPlanRequest, SetupRouteChange, SetupRoutes,
+    SetupSessionRequest, SetupStatus, SetupStepId, TailnetNodeRequest, TailnetStatus,
 };
 use piqueld_store::Author;
 use utoipa_axum::router::OpenApiRouter;
@@ -30,6 +30,8 @@ pub(super) fn mount(router: OpenApiRouter<ApiState>) -> OpenApiRouter<ApiState> 
         .routes(setup!(super::tunnel::setup_change))
         .routes(setup!(set_routes))
         .routes(setup!(set_address))
+        .routes(setup!(plan))
+        .routes(setup!(advance))
 }
 
 /// Starts a short-lived browser setup session from the `piquelctl setup` secret.
@@ -178,6 +180,51 @@ pub(super) async fn set_address(
     let restart = result.restart;
     let mut response = ok(result);
     if restart {
+        set_cookie(&mut response, &auth, AuthCookie::Setup, None, 0);
+    }
+    Ok(response)
+}
+
+/// Gets the steps that remain to reach a dashboard address: its goal, or
+/// the one inferred from where the dashboard is.
+///
+/// piqueld derives each step from its effective state, so the plan picks up
+/// where any earlier progress, or the configuration file, left it. A step
+/// the configuration file blocks says which setting to change.
+#[utoipa::path(post,path="/api/v1/setup/plan",operation_id="setupPlan",request_body=SetupPlanRequest,responses((status=200,body=Envelope<SetupPlan>),ApiErrors<400, 401, 409, 415>))]
+pub(super) async fn plan(
+    State(state): State<ApiState>,
+    ApiJson(request): ApiJson<SetupPlanRequest>,
+) -> Result<impl IntoResponse, ApiError> {
+    Ok(ok(state.setup_plan(request.goal).await?))
+}
+
+/// Takes the plan's next step toward a dashboard address when setup can take
+/// it itself: connecting a dedicated tailnet node, turning private routes on,
+/// or moving the dashboard, which rotates the setup link and restarts
+/// piqueld. Never turns public traffic on.
+///
+/// Returns the step taken, if any, and the steps afterwards. Calling it again
+/// retries a tailnet node that failed.
+#[utoipa::path(post,path="/api/v1/setup/advance",operation_id="setupAdvance",request_body=SetupPlanRequest,responses((status=200,body=Envelope<SetupAdvance>),ApiErrors<400, 401, 409, 415, 503>))]
+pub(super) async fn advance(
+    State(state): State<ApiState>,
+    Extension(auth): Extension<Auth>,
+    identity: Option<Extension<Identity>>,
+    audited: Audited,
+    ApiJson(request): ApiJson<SetupPlanRequest>,
+) -> Result<impl IntoResponse, ApiError> {
+    let auth_for_change = auth.clone();
+    let change = async move {
+        let author = setup_author(&audited, identity.as_ref().map(|Extension(id)| id));
+        state
+            .advance_setup(author, &auth_for_change, request.goal)
+            .await
+    };
+    let result = detached(change, ApplicationError::SetupChange).await?;
+    let restarting = result.applied == Some(SetupStepId::Address) && result.plan.restarting;
+    let mut response = ok(result);
+    if restarting {
         set_cookie(&mut response, &auth, AuthCookie::Setup, None, 0);
     }
     Ok(response)

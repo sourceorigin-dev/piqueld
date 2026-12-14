@@ -4,7 +4,8 @@
 //! account.
 pub use piqueld_core::api::{
     CloudflareAccount, PublicTraffic, SetupAddress, SetupAddressRequest, SetupAddressResult,
-    SetupRouteChange, SetupRoutes, SetupSessionRequest, SetupStatus, TunnelAccounts, TunnelChange,
+    SetupAdvance, SetupGoal, SetupPlan, SetupPlanRequest, SetupRouteChange, SetupRoutes,
+    SetupSessionRequest, SetupStatus, SetupStep, SetupStepId, TunnelAccounts, TunnelChange,
     TunnelOwner, TunnelSource, TunnelState, TunnelStatus,
 };
 
@@ -131,5 +132,33 @@ impl Client {
         request: &SetupAddressRequest,
     ) -> Result<SetupAddressResult, ClientError> {
         self.generated.setup_set_address(request).data().await
+    }
+
+    /// The steps that remain to reach `goal`, or the goal piqueld infers
+    /// when `None`.
+    ///
+    /// # Errors
+    /// Returns transport, authorization, setup-completed or API errors.
+    pub async fn setup_plan(&self, goal: Option<SetupGoal>) -> Result<SetupPlan, ClientError> {
+        self.generated
+            .setup_plan(&SetupPlanRequest { goal })
+            .data()
+            .await
+    }
+
+    /// Takes the first step toward `goal` that piqueld can take itself, and
+    /// returns the steps afterwards.
+    ///
+    /// # Errors
+    /// Returns transport, authorization, setup-completed, the step's
+    /// refusal, or API errors.
+    pub async fn setup_advance(
+        &self,
+        goal: Option<SetupGoal>,
+    ) -> Result<SetupAdvance, ClientError> {
+        self.generated
+            .setup_advance(&SetupPlanRequest { goal })
+            .data()
+            .await
     }
 }

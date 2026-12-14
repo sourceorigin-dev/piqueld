@@ -122,6 +122,25 @@ emptied by hand.
 Before setup, only the host operator can use the API beyond its public
 endpoints.
 
+### Setup steps
+
+`POST /setup/plan` lists the steps that remain to reach a dashboard address,
+a `SetupGoal`: localhost, piqueld's tailnet node, or a custom domain on the
+private gateway. `apps/piqueld/src/api/service/setup_plan.rs` derives every
+step from the effective state on each request, so nothing stores progress:
+a step the configuration file satisfies is `ready`, and one it blocks is
+`blocked` with the setting to change as its `CheckAction`. Without a goal,
+the plan infers one from where the dashboard is.
+
+`POST /setup/advance` takes the plan's next step when it is `automatic`:
+the first blocked step only a person or the configuration file can take,
+else the first blocked one, else the first not ready. It takes the step
+through the operation onboarding uses for it: connecting the node, turning
+private routes on, or `apply_setup_address`, which restarts piqueld. It
+never turns public traffic on. A new step adds a `SetupStepId`, its
+derivation in `setup_plan`, and, if setup can take it, an arm in
+`advance_setup`.
+
 ## The host operator
 
 A request over the API's Unix socket is from the

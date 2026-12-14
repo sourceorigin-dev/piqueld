@@ -1,9 +1,33 @@
 use super::{
-    ApplicationView, BuildLogChunk, DeploymentPage, EnvironmentAccess, EnvironmentView, LogRecord,
-    LogTime, MountedSecret, SecretAccess, SecretMetadata, StoredSecret,
+    ApplicationView, BuildLogChunk, CheckState, DeploymentPage, EnvironmentAccess, EnvironmentView,
+    LogRecord, LogTime, MountedSecret, SecretAccess, SecretMetadata, SetupPlan, SetupStep,
+    SetupStepId, StoredSecret,
 };
 
 use crate::{ApplicationId, EnvironmentId, EnvironmentName, EnvironmentSource};
+
+/// A step only a person or the configuration file can take comes before a
+/// blocked one setup would retry, which keeps advancing from retrying it.
+#[test]
+fn a_setup_plan_works_on_the_blocker_setup_cannot_take() {
+    let retry = SetupStep {
+        automatic: true,
+        ..SetupStep::new(SetupStepId::TailnetNode, CheckState::Blocked, "failed")
+    };
+    let pinned = SetupStep::new(SetupStepId::Address, CheckState::Blocked, "pinned");
+    let plan = |steps| SetupPlan {
+        goal: None,
+        url: String::new(),
+        steps,
+        restarting: false,
+    };
+    let next = |plan: &SetupPlan| plan.next().map(|step| step.id);
+    assert_eq!(
+        next(&plan(vec![retry.clone(), pinned])),
+        Some(SetupStepId::Address)
+    );
+    assert_eq!(next(&plan(vec![retry])), Some(SetupStepId::TailnetNode));
+}
 
 #[test]
 fn incomplete_characters_wait_for_the_next_read() {

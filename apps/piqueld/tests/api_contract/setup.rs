@@ -1,12 +1,13 @@
 //! First-run onboarding sessions: isolation from normal endpoints, CSRF checks,
 //! address selection with setup-link rotation and restart, and automatic
 //! expiry once the first account exists.
+use super::authentication::{as_peer, unix_peers};
 use super::*;
 use piqueld::api::AddressSources;
 use piqueld::auth::Auth;
 use piqueld::tailnet::TailnetControl;
 use piqueld_config::DaemonConfig;
-use piqueld_core::api::{SettingSource, TailnetStatus, TailscaleProgram};
+use piqueld_core::api::{CheckAction, CheckState, SettingSource, TailnetStatus, TailscaleProgram};
 use piqueld_core::manifest::Hostname;
 use piqueld_core::tailnet::BackendState;
 use serde_json::json;
@@ -585,7 +586,6 @@ async fn the_setup_link_follows_the_listener_and_localhost_needs_it() {
 /// link and restarting. Once an account exists, that is refused.
 #[tokio::test]
 async fn the_host_operator_moves_a_pending_address_back_to_localhost() {
-    use super::authentication::{as_peer, unix_peers};
     const TAILNET: &str = "https://piqueld.tail.ts.net";
     let temp = tempfile::tempdir().expect("tempdir");
     let store = open_store(&temp).await;
@@ -863,4 +863,294 @@ async fn onboarding_csp_and_health_cors_tighten_once_initialized() {
         .await;
     assert_eq!(closed_health.status, StatusCode::OK);
     assert_eq!(closed_health.header("access-control-allow-origin"), None);
+}
+
+/// An uninitialized daemon at [`SETUP_ORIGIN`] with `config`, `tailnet` and
+/// `sources`, served over its Unix socket, and its state.
+async fn socket_fixture(
+    temp: &TempDir,
+    config: &str,
+    tailnet: TailnetControl,
+    sources: AddressSources,
+) -> (axum::Router, ApiState) {
+    let store = open_store(temp).await;
+    let config = DaemonConfig::from_toml(config).expect("config parses");
+    let state = api_state(temp, Arc::clone(&store), Arc::new(FakeRuntime::new(&store)))
+        .await
+        .with_public_url(SETUP_ORIGIN)
+        .with_configuration(&config)
+        .with_address_sources(sources)
+        .with_tailnet(tailnet);
+    let auth = Auth::new(&store, SETUP_ORIGIN).expect("auth builds");
+    auth.prepare_setup(&temp.path().join("setup-link"))
+        .await
+        .expect("setup link prepares");
+    (state.clone().api_router(auth), state)
+}
+
+/// Posts `body` to `path` on `router` as the Unix peer `uid`, returning the
+/// status and the response's `data`, or its error body.
+async fn post_as(
+    router: &axum::Router,
+    uid: u32,
+    path: &str,
+    body: serde_json::Value,
+) -> (u16, serde_json::Value) {
+    let (status, body, _) = as_peer(router, Request::post(path), Some(uid), Some(body)).await;
+    let data = body.get("data").cloned().unwrap_or(body);
+    (status, data)
+}
+
+/// Each step's `[id, state, automatic]`.
+fn step_states(plan: &serde_json::Value) -> Vec<serde_json::Value> {
+    plan["steps"]
+        .as_array()
+        .expect("steps")
+        .iter()
+        .map(|step| json!([step["id"], step["state"], step["automatic"]]))
+        .collect()
+}
+
+/// The host operator works toward a tailnet address from a fresh install:
+/// without a goal, setup infers localhost, which is done but for the first
+/// account; asked for Tailscale, it connects a dedicated node and takes
+/// nothing more while the node starts; asked again without a goal, it
+/// keeps the dashboard where it is. A stranger on the socket is
+/// refused.
+#[tokio::test]
+async fn setup_connects_a_tailnet_node_and_resumes_toward_it() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let programs = tailnet::programs(temp.path(), &TailscaleProgram::ALL);
+    let (control, _supervisor) = TailnetControl::connectable(programs);
+    let (unix, state) = socket_fixture(
+        &temp,
+        "[server]\nlisten_mode = 'localhost'",
+        control,
+        AddressSources::default(),
+    )
+    .await;
+    let (operator, stranger) = unix_peers();
+    let tailscale = json!({ "goal": { "kind": "tailscale", "hostname": "home" } });
+    let (status, _) = post_as(&unix, stranger, "/api/v1/setup/plan", tailscale.clone()).await;
+    assert_eq!(status, 401);
+
+    let (status, plan) = post_as(&unix, operator, "/api/v1/setup/plan", json!({})).await;
+    assert_eq!(status, 200, "{plan}");
+    assert_eq!(plan["goal"], json!({ "kind": "localhost" }));
+    assert_eq!(
+        step_states(&plan),
+        [
+            json!(["address", "ready", false]),
+            json!(["access", "ready", false]),
+            json!(["account", "pending", false]),
+        ]
+    );
+
+    let (_, plan) = post_as(&unix, operator, "/api/v1/setup/plan", tailscale.clone()).await;
+    assert_eq!(
+        step_states(&plan),
+        [
+            json!(["tailnet_node", "pending", true]),
+            json!(["address", "pending", false]),
+            json!(["access", "pending", false]),
+            json!(["account", "pending", false]),
+        ]
+    );
+    let (status, advanced) =
+        post_as(&unix, operator, "/api/v1/setup/advance", tailscale.clone()).await;
+    assert_eq!(status, 200, "{advanced}");
+    assert_eq!(advanced["applied"], "tailnet_node");
+    assert_eq!(
+        step_states(&advanced["plan"])[0],
+        json!(["tailnet_node", "pending", false])
+    );
+    assert_eq!(
+        state.tailnet_status().hostname.map(|name| name.to_string()),
+        Some("home".to_owned())
+    );
+    let (_, waiting) = post_as(&unix, operator, "/api/v1/setup/advance", tailscale).await;
+    assert!(waiting.get("applied").is_none(), "{waiting}");
+    assert!(!state.restart_requested());
+
+    let (_, resumed) = post_as(&unix, operator, "/api/v1/setup/plan", json!({})).await;
+    assert_eq!(resumed["goal"], json!({ "kind": "localhost" }));
+}
+
+/// A node the configuration file runs satisfies the tailnet step, so
+/// advancing moves the dashboard to it, rotating the link and restarting;
+/// the plan then says piqueld is restarting. Once the first account exists,
+/// setup is closed.
+#[tokio::test]
+async fn setup_moves_the_dashboard_to_a_pinned_running_node_then_closes() {
+    const TAILNET: &str = "https://piqueld.tail.ts.net";
+    let temp = tempfile::tempdir().expect("tempdir");
+    let (_tx, rx) = tokio::sync::watch::channel(TailnetStatus {
+        enabled: true,
+        source: SettingSource::Configured,
+        healthy: true,
+        state: BackendState::Running,
+        dns_name: Some("piqueld.tail.ts.net.".into()),
+        url: Some(TAILNET.into()),
+        ..TailnetStatus::default()
+    });
+    let (unix, state) = socket_fixture(
+        &temp,
+        "[server]\nlisten_mode = 'localhost'",
+        TailnetControl::pinned(rx),
+        AddressSources::default(),
+    )
+    .await;
+    let (operator, _) = unix_peers();
+    let tailscale = json!({ "goal": { "kind": "tailscale" } });
+    let (status, advanced) =
+        post_as(&unix, operator, "/api/v1/setup/advance", tailscale.clone()).await;
+    assert_eq!(status, 200, "{advanced}");
+    assert_eq!(advanced["applied"], "address");
+    assert_eq!(advanced["plan"]["restarting"], true);
+    assert_eq!(
+        step_states(&advanced["plan"])[..2],
+        [
+            json!(["tailnet_node", "ready", false]),
+            json!(["address", "pending", false]),
+        ]
+    );
+    assert!(state.restart_requested());
+    assert_eq!(
+        open_store(&temp)
+            .await
+            .addresses()
+            .await
+            .expect("read")
+            .public_url,
+        Some(TAILNET.into())
+    );
+    let link = std::fs::read_to_string(temp.path().join("setup-link")).expect("setup-link");
+    assert!(link.starts_with(&format!("{TAILNET}/dashboard/auth#invite=")));
+
+    execute(
+        &database(&temp),
+        "UPDATE auth_setup SET initialized=1 WHERE singleton=1",
+    )
+    .await;
+    for path in ["/api/v1/setup/plan", "/api/v1/setup/advance"] {
+        let (status, done) = post_as(&unix, operator, path, tailscale.clone()).await;
+        assert_eq!((status, &done["code"]), (409, &json!("setup_completed")));
+    }
+}
+
+/// Settings setup can't change block their steps with the setting to
+/// change, and advancing takes nothing: a localhost listener that is off,
+/// a configured address, even on another localhost port, and, for a custom
+/// domain, no DNS provider; setup never turns public traffic on.
+#[tokio::test]
+async fn pinned_and_missing_prerequisites_block_setup_without_changes() {
+    let pinned = || TailnetControl::pinned(tokio::sync::watch::channel(TailnetStatus::default()).1);
+    let (operator, _) = unix_peers();
+    let blocked = |plan: &serde_json::Value| {
+        plan["steps"]
+            .as_array()
+            .expect("steps")
+            .iter()
+            .filter(|step| step["state"] == "blocked")
+            .map(|step| json!([step["id"], step["action"]]))
+            .collect::<Vec<_>>()
+    };
+    let configure = |key: &str| json!({ "kind": "configure", "key": key });
+
+    let temp = tempfile::tempdir().expect("tempdir");
+    let (unix, _) = socket_fixture(&temp, "", pinned(), AddressSources::default()).await;
+    let (_, localhost) = post_as(
+        &unix,
+        operator,
+        "/api/v1/setup/plan",
+        json!({ "goal": { "kind": "localhost" } }),
+    )
+    .await;
+    assert_eq!(
+        blocked(&localhost),
+        [json!(["address", configure("server.listen_mode")])]
+    );
+
+    let temp = tempfile::tempdir().expect("tempdir");
+    let (unix, state) = socket_fixture(
+        &temp,
+        "[server]\nlisten_mode = 'localhost'",
+        pinned(),
+        CONFIGURED,
+    )
+    .await;
+    let domain = json!({ "goal": { "kind": "domain", "hostname": "dashboard.example.com" } });
+    let (status, advanced) = post_as(&unix, operator, "/api/v1/setup/advance", domain).await;
+    assert_eq!(status, 200, "{advanced}");
+    assert!(advanced.get("applied").is_none(), "{advanced}");
+    let plan = &advanced["plan"];
+    assert_eq!(
+        blocked(plan),
+        [
+            json!([
+                "dns_zone",
+                { "kind": "command", "command": "piquelctl dns provider set <name> --cloudflare" }
+            ]),
+            json!(["address", configure("auth.public_url")]),
+        ]
+    );
+    assert_eq!(
+        step_states(plan)[1],
+        json!(["private_routes", "pending", true])
+    );
+    assert!(!state.restart_requested());
+    let settings = open_store(&temp).await.settings().ingress;
+    assert!(!settings.public && !settings.private);
+
+    let elsewhere = state.clone().with_public_url("http://localhost:9999");
+    let plan = elsewhere
+        .setup_plan(Some(piqueld_core::api::SetupGoal::Localhost))
+        .await
+        .expect("plan");
+    assert_eq!(
+        (plan.steps[0].state, plan.steps[0].action.clone()),
+        (
+            CheckState::Blocked,
+            Some(CheckAction::configure("auth.public_url"))
+        )
+    );
+    let tailscale = json!({ "goal": { "kind": "tailscale" } });
+    let (_, advanced) = post_as(&unix, operator, "/api/v1/setup/advance", tailscale).await;
+    assert!(advanced.get("applied").is_none(), "{advanced}");
+    assert_eq!(
+        step_states(&advanced["plan"])[..2],
+        [
+            json!(["tailnet_node", "pending", true]),
+            json!(["address", "blocked", false]),
+        ]
+    );
+    let pinned_domain = state
+        .clone()
+        .with_public_url("https://dashboard.example.com");
+    let plan = pinned_domain
+        .setup_plan(Some(piqueld_core::api::SetupGoal::Tailscale {
+            hostname: None,
+        }))
+        .await
+        .expect("plan");
+    assert_eq!(
+        plan.next().map(|step| step.id),
+        Some(piqueld_core::api::SetupStepId::Address)
+    );
+    let plan = pinned_domain
+        .setup_plan(Some(piqueld_core::api::SetupGoal::Domain {
+            hostname: Hostname::parse("dashboard.example.com").expect("hostname"),
+        }))
+        .await
+        .expect("plan");
+    assert!(
+        step_states(&serde_json::to_value(plan).expect("plan serializes"))
+            .contains(&json!(["address", "blocked", false]))
+    );
+    let plan = elsewhere.setup_plan(None).await.expect("plan");
+    assert_eq!(plan.goal, None);
+    assert_eq!(
+        step_states(&serde_json::to_value(plan).expect("plan serializes"))[0],
+        json!(["address", "ready", false])
+    );
 }

@@ -1260,6 +1260,12 @@ pub fn set_service_source(id: &str, service: &str) -> String {
     )
 }
 
+/// `POST /api/v1/setup/advance`
+#[must_use]
+pub fn setup_advance() -> String {
+    String::from("/api/v1/setup/advance")
+}
+
 /// `POST /api/v1/setup/tunnel`
 #[must_use]
 pub fn setup_change_tunnel() -> String {
@@ -1285,6 +1291,12 @@ pub fn setup_delete_dns_provider(name: &str) -> String {
 #[must_use]
 pub fn setup_disconnect_tailnet() -> String {
     String::from("/api/v1/setup/tailnet")
+}
+
+/// `POST /api/v1/setup/plan`
+#[must_use]
+pub fn setup_plan() -> String {
+    String::from("/api/v1/setup/plan")
 }
 
 /// `PUT /api/v1/setup/dns/providers/{name}`

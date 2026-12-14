@@ -354,6 +354,14 @@ logical_name!(
     TailnetHostnameError,
     "tailnet node names"
 );
+
+impl TailnetHostname {
+    /// `piqueld`, the name piqueld's own node takes unless told otherwise.
+    #[must_use]
+    pub fn piqueld() -> Self {
+        Self("piqueld".to_owned())
+    }
+}
 validated_string!(
     /// A Tailscale ACL tag such as `tag:piqueld`, attached to Tailscale
     /// Services piqueld creates and auth keys it mints for the apps node.

@@ -17,6 +17,7 @@ mod promotions;
 mod queries;
 mod restores;
 mod setup;
+mod setup_plan;
 mod startup;
 mod startup_error;
 mod sync;
