@@ -95,16 +95,9 @@ pub(super) fn Tailscale() -> impl IntoView {
                                 class="btn btn-ghost btn-sm"
                                 disabled={move || card.outcome.busy.get()}
                                 on:click={move |_| {
-                                    let (node, client) = overview.with_untracked(|overview| {
-                                        overview.as_ref().map_or((false, false), |overview| {
-                                            (
-                                                overview.dashboard.source == SettingSource::Changed,
-                                                overview.services.stored
-                                                    && overview.services.source != SettingSource::Configured,
-                                            )
-                                        })
-                                    });
-                                    card.disconnect(node, client);
+                                    if let Some(overview) = overview.get_untracked() {
+                                        card.disconnect(&overview);
+                                    }
                                 }}
                             >
                                 "Disconnect"
@@ -278,29 +271,35 @@ impl Card {
         );
     }
 
-    /// Asks, then stops the dashboard node when `node` says the API
-    /// connected it, and removes the OAuth client when `client` says one is
-    /// stored.
-    fn disconnect(self, node: bool, client: bool) {
-        const SERVICES: &str = " Existing Tailscale Services stay in Tailscale, but new private ts.net routes get none.";
-        let (question, done) = match (node, client) {
+    /// Asks, then stops the dashboard node the API connected and removes
+    /// the stored OAuth client, as `overview` has them.
+    fn disconnect(self, overview: &TailscaleOverview) {
+        let node = overview.dashboard.source == SettingSource::Changed;
+        let stored = overview.services.stored;
+        let (question, done) = match (node, stored) {
             (true, true) => (
-                format!(
-                    "Stop the dashboard node and remove the stored OAuth client? A dedicated node keeps its login.{SERVICES}"
-                ),
+                "Stop the dashboard node and remove the stored OAuth client? A dedicated node keeps its login.",
                 "Disconnected from Tailscale.",
             ),
             (true, false) => (
-                "Stop the dashboard node? A dedicated node keeps its login.".to_owned(),
+                "Stop the dashboard node? A dedicated node keeps its login.",
                 "Stopped the dashboard node.",
             ),
             (false, _) => (
-                format!(
-                    "Remove the stored OAuth client? Nodes log in with a link again.{SERVICES}"
-                ),
-                "Removed the OAuth client.",
+                "Remove the stored OAuth client?",
+                "Removed the stored OAuth client.",
             ),
         };
+        let effect = match (stored, overview.services.source) {
+            (false, _) => "",
+            (true, SettingSource::Configured) => {
+                " The configuration file's OAuth client stays in use."
+            }
+            (true, _) => {
+                " Nodes log in with a link again. Existing Tailscale Services stay in Tailscale, but new private ts.net routes get none."
+            }
+        };
+        let question = format!("{question}{effect}");
         confirm("Disconnect", question, move || {
             let context = dashboard_context();
             self.outcome.run(
