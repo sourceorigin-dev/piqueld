@@ -15,8 +15,7 @@
     {
       "name": "Stop Control Plane",
       "command": "just dev stop",
-      "icon": "configure",
-      "runOnSettle": true
+      "icon": "configure"
     },
     {
       "name": "Check Workspace",
@@ -52,6 +51,12 @@
       "name": "Validate Workspace",
       "command": "just validate",
       "icon": "test"
+    },
+    {
+      "name": "Stop Control Plane and Clean Worktree",
+      "command": "just settle-worktree",
+      "icon": "configure",
+      "runOnSettle": true
     }
   ]
 }

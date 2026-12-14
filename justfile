@@ -220,3 +220,33 @@ build-playwright:
     @cargo build --locked --package piquelctl
     @cargo build --locked --package piqueld --features embedded-ui --example browser_fixture
     @pnpm --dir tests/playwright check
+
+settle-worktree:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [[ -f .git ]] || exit 0
+    git_dir=$(git rev-parse --absolute-git-dir)
+    common=$(git rev-parse --path-format=absolute --git-common-dir)
+    [[ "$git_dir" != "$common" ]] || exit 0
+    just dev stop
+    command -v flock >/dev/null || exit 0
+    for dir in target target-ui target-probe; do
+        tag="$dir/CACHEDIR.TAG"
+        [[ ! -L "$dir" && -f "$tag" && ! -L "$tag" ]] || continue
+        grep -q '^Signature: 8a477f597d28d172789f06886806bc55' "$tag" || continue
+        tracked=$(git ls-files -- "$dir")
+        [[ -z "$tracked" ]] || continue
+        for lock in "$dir"/*/.cargo-lock "$dir"/*/*/.cargo-lock; do
+            profile=${lock%/*}
+            [[ -f "$lock" && ! -L "$lock" && ! -L "$profile" && ! -L "${profile%/*}" ]] || continue
+            (
+                flock -n 9 || exit 0
+                if [[ -e "$profile/.cargo-build-lock" ]]; then
+                    [[ -f "$profile/.cargo-build-lock" && ! -L "$profile/.cargo-build-lock" ]] || exit 0
+                    exec 8<"$profile/.cargo-build-lock"
+                    flock -n 8 || exit 0
+                fi
+                rm -rf -- "$profile"/{.fingerprint,build,deps,examples,incremental}
+            ) 9<"$lock"
+        done
+    done
