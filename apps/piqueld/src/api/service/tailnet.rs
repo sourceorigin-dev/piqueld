@@ -87,15 +87,18 @@ impl ApplicationService {
 
     /// Disconnects the dashboard node the API connected, dedicated or
     /// shared, and removes the stored OAuth client. Refuses, changing
-    /// nothing, while the dashboard is in use at the node's address.
+    /// nothing, while the dashboard is in use at the node's address. Holds
+    /// `addresses_applying` throughout.
     ///
     /// # Errors
     /// As [`Self::disconnect_tailnet`] and [`Self::delete_tailnet_services`];
     /// absence when neither is connected.
     pub async fn disconnect_tailscale(&self, author: Author<'_>) -> Result<(), ApplicationError> {
         let services = self.store.tailnet_services_api().await?.is_some();
+        let _applying = self.addresses_applying.lock().await;
         if self.tailnet_status().source == SettingSource::Changed || !services {
-            self.disconnect_tailnet(author).await?;
+            let _ = self.connectable_tailnet()?;
+            self.remove_tailnet_node(author).await?;
         }
         if services {
             self.delete_tailnet_services(author).await?;
@@ -229,6 +232,8 @@ impl ApplicationService {
                 "The apps node waits for approval",
                 Some("Approve it on the Machines page of the Tailscale admin console."),
             )
+        } else if state == BackendState::Running {
+            capability(CheckState::Blocked, &apps.message, None)
         } else {
             capability(CheckState::Pending, &apps.message, None)
         }
@@ -313,10 +318,20 @@ impl ApplicationService {
     ) -> Result<TailnetStatus, ApplicationError> {
         let _ = self.connectable_tailnet()?;
         let _applying = self.addresses_applying.lock().await;
+        self.remove_tailnet_node(author).await?;
+        Ok(self.tailnet_status())
+    }
+
+    /// Removes the stored node and applies the change, unless the dashboard
+    /// is in use at its address. The caller holds `addresses_applying`.
+    async fn remove_tailnet_node(
+        &self,
+        author: impl Into<Author<'_>>,
+    ) -> Result<(), ApplicationError> {
         self.check_tailnet_change(None).await?;
         self.store.delete_tailnet_node(author).await?;
         self.apply_tailnet_node().await;
-        Ok(self.tailnet_status())
+        Ok(())
     }
 
     /// Rejects `connection` while the configuration file sets the node, its

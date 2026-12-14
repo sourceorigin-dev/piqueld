@@ -88,6 +88,7 @@ impl Enrollment {
                 error,
                 "could not hand the minted auth key to tailscale"
             );
+            Self::forget(dir).await;
             return None;
         }
         tracing::info!(tag = %self.tag, "logging the dashboard node in with a minted auth key");
