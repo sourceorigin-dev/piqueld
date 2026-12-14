@@ -98,12 +98,17 @@ impl Ingress {
             check(
                 CheckState::Blocked,
                 &format!(
-                    "port {} has another listener while the managed gateway does not hold it",
-                    occupied
+                    "{} another listener while the managed gateway does not hold {}",
+                    match occupied
                         .iter()
                         .map(ToString::to_string)
                         .collect::<Vec<_>>()
-                        .join(" and ")
+                        .as_slice()
+                    {
+                        [port] => format!("port {port} has"),
+                        ports => format!("ports {} have", ports.join(" and ")),
+                    },
+                    if occupied.len() == 1 { "it" } else { "them" },
                 ),
             )
             .next_step(
