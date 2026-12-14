@@ -92,8 +92,9 @@ sign-off; for any other, name the rule and why when you hand back.
 
 ## Validation
 
-In disposable reviews, prefix Cargo and just commands with `CARGO_INCREMENTAL=0`.
-Run `just check-changed` before handoff for CI's quick checks. While
+Run `just check-changed` (or `just` alone) before handing work back: CI's
+quick checks for what changed since the merge base with `origin/main`,
+uncommitted files included, naming the slow checks it leaves to CI. While
 iterating, run only the changed crate's checks, such as
 `just test --package <crate>` and `just lint --package <crate>`.
 `just validate` runs every local check on the whole workspace
