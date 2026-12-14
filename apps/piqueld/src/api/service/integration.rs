@@ -2,6 +2,7 @@
 //! file's pin, which refuses changes through the API, and applying saved
 //! changes to the running daemon in the order they were stored.
 use super::ApplicationError;
+use piqueld_core::api::SettingSource;
 use piqueld_store::StoreError;
 use std::sync::Arc;
 use tokio::sync::Mutex;
@@ -41,6 +42,21 @@ impl<P> Integration<P> {
     /// Whether the configuration file pins it.
     pub(crate) const fn is_pinned(&self) -> bool {
         self.pin.is_some()
+    }
+
+    /// The file's section, while it pins the integration.
+    pub(crate) const fn pin(&self) -> Option<&P> {
+        self.pin.as_ref()
+    }
+
+    /// Where the integration in use comes from: `Configured` while the file
+    /// pins it, else `Changed` when one is `stored`, else `Default`.
+    pub(crate) const fn source(&self, stored: bool) -> SettingSource {
+        match (self.is_pinned(), stored) {
+            (true, _) => SettingSource::Configured,
+            (false, true) => SettingSource::Changed,
+            (false, false) => SettingSource::Default,
+        }
     }
 
     /// Refuses a change while the configuration file pins it.

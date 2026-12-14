@@ -123,39 +123,17 @@ impl ApplicationService {
         &self,
     ) -> Result<TailnetServicesIntegration, ApplicationError> {
         let stored = self.store.tailnet_services_api().await?;
-        let status = self
-            .ingress
-            .as_ref()
-            .and_then(|ingress| ingress.tailnet_services_status());
-        let login_url = self
-            .ingress
-            .as_ref()
-            .and_then(|ingress| ingress.apps_login_url());
-        if let Some(pinned) = &self.tailnet_services_pinned {
-            return Ok(TailnetServicesIntegration {
-                login_url,
-                configured: true,
-                source: SettingSource::Configured,
-                stored: stored.is_some(),
-                oauth_client_id: Some(pinned.oauth_client_id.clone()),
-                tag: pinned.tag.clone(),
-                status,
-            });
-        }
-        Ok(match stored {
-            Some(meta) => TailnetServicesIntegration {
-                login_url,
-                configured: true,
-                source: SettingSource::Changed,
-                stored: true,
-                oauth_client_id: Some(meta.oauth_client_id),
-                tag: meta.tag,
-                status,
-            },
-            None => TailnetServicesIntegration {
-                login_url,
-                ..Default::default()
-            },
+        let source = self.tailnet_services.source(stored.is_some());
+        let in_use = self.tailnet_services.pin().or(stored.as_ref());
+        let ingress = self.ingress.as_ref();
+        Ok(TailnetServicesIntegration {
+            login_url: ingress.and_then(|ingress| ingress.apps_login_url()),
+            configured: in_use.is_some(),
+            source,
+            stored: stored.is_some(),
+            oauth_client_id: in_use.map(|api| api.oauth_client_id.clone()),
+            tag: in_use.and_then(|api| api.tag.clone()),
+            status: (in_use.and(ingress)).and_then(|ingress| ingress.tailnet_services_status()),
         })
     }
 
@@ -174,31 +152,19 @@ impl ApplicationService {
         author: impl Into<Author<'_>>,
         request: TailnetServicesRequest,
     ) -> Result<TailnetServicesIntegration, ApplicationError> {
-        if self.tailnet_services_pinned.is_some() {
-            return Err(ApplicationError::IntegrationPinned(
-                "Tailscale Services settings",
-            ));
-        }
-        let client_id = request
-            .client_id()
+        self.tailnet_services.require_unpinned()?;
+        let request = (request.trimmed())
             .ok_or_else(|| StoreError::from(TailnetServicesError::CredentialEmpty))?;
         let secret = if let Some(secret) = &request.oauth_client_secret {
-            let trimmed = secret.trim();
-            if trimmed.is_empty() {
-                return Err(StoreError::from(TailnetServicesError::CredentialEmpty).into());
-            }
-            Credential::from(trimmed)
+            Credential::from(secret.as_str())
         } else {
-            let existing = self
-                .store
-                .tailnet_services_api_credentials()
-                .await?
+            let existing = (self.store.tailnet_services_api_credentials().await?)
                 .ok_or_else(|| StoreError::from(TailnetServicesError::SecretRequired))?;
             Credential::from(existing.oauth_client_secret.as_str())
         };
         if let Some(ingress) = &self.ingress {
             let candidate = TailscaleApiConfig {
-                oauth_client_id: client_id.to_owned(),
+                oauth_client_id: request.oauth_client_id.clone(),
                 oauth_client_secret: secret,
                 tag: request.tag.clone(),
             };
@@ -234,33 +200,22 @@ impl ApplicationService {
         self.apply_tailnet_services_inner(false).await;
     }
 
-    /// Reads stored Tailscale Services credentials under the apply lock and
-    /// swaps them into the running ingress.
+    /// As [`Self::apply_tailnet_services`], telling the ingress the
+    /// credentials are `verified` when a check just accepted them.
     async fn apply_tailnet_services_inner(&self, verified: bool) {
-        let Some(ingress) = self
-            .ingress
-            .as_ref()
-            .filter(|_| self.tailnet_services_pinned.is_none())
-        else {
+        let Some(ingress) = &self.ingress else {
             return;
         };
-        let _applying = self.tailnet_services_applying.lock().await;
-        let stored = match self.store.tailnet_services_api_credentials().await {
-            Ok(stored) => stored,
-            Err(error) => {
-                log_error!(
-                    ERROR,
-                    error,
-                    "could not read the stored Tailscale Services credentials"
-                );
-                return;
-            }
-        };
-        let config = stored.map(|stored| TailscaleApiConfig {
-            oauth_client_id: stored.oauth_client_id,
-            oauth_client_secret: Credential::from(stored.oauth_client_secret.as_str()),
-            tag: stored.tag,
-        });
-        ingress.replace_tailnet_services(config, verified);
+        let read = self.store.tailnet_services_api_credentials();
+        (self.tailnet_services)
+            .apply(read, async |stored| {
+                let config = stored.map(|stored| TailscaleApiConfig {
+                    oauth_client_id: stored.oauth_client_id,
+                    oauth_client_secret: Credential::from(stored.oauth_client_secret.as_str()),
+                    tag: stored.tag,
+                });
+                ingress.replace_tailnet_services(config, verified);
+            })
+            .await;
     }
 }

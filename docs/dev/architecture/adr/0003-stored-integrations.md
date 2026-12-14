@@ -80,12 +80,13 @@ installation can't be set up from the dashboard.
      the master key is lost, is logged and the subsystem keeps what it
      uses.
 
-DNS providers move first (PQD-262), and are the first to use the shared
-rules. The tailnet node, the gateway, the tunnel, the apps node, the webhook
-hostname, the build machine and telemetry follow the same pattern, and adopt
-the shared rules as they move onto them. Until then, an integration may
-differ: the Cloudflare Tunnel refuses every change while pinned, removal
-included.
+DNS providers move first (PQD-262), as a list of accounts, and are the
+first to use the shared rules. The Tailscale Services API credentials
+follow, as a single integration. The tailnet node, the gateway, the tunnel,
+the apps node, the webhook hostname, the build machine and telemetry follow
+the same pattern, and adopt the shared rules as they move onto them. Until
+then, an integration may differ: the Cloudflare Tunnel refuses every change
+while pinned, removal included.
 
 ## Consequences
 
