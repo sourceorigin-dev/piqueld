@@ -31,7 +31,16 @@ impl ApplicationService {
         let ingress = self.ingress_status().await;
         let capabilities = vec![
             Self::dashboard_capability(&dashboard, self.tailnet_check()),
-            Self::apps_capability(ingress.enabled, &ingress.private, &services),
+            Self::apps_capability(
+                ingress.enabled,
+                &ingress.private,
+                services.tag.is_some()
+                    && services
+                        .status
+                        .as_ref()
+                        .is_some_and(|status| status.healthy)
+                    && config.ingress.private.auth_key_file.is_none(),
+            ),
             Self::services_capability(&services),
             Self::bindings_capability(&dashboard, bindings),
         ];
@@ -142,6 +151,12 @@ impl ApplicationService {
                 "Tokens and agents can be bound to a tailnet user or tag",
                 None,
             )
+        } else if dashboard.enabled && dashboard.state == BackendState::Failed {
+            capability(
+                CheckState::Blocked,
+                "Available once the dashboard node serves",
+                Some("Connect the dashboard node again."),
+            )
         } else if dashboard.enabled {
             capability(
                 CheckState::Pending,
@@ -158,12 +173,13 @@ impl ApplicationService {
     }
 
     /// The apps node's readiness: off while the gateway or private routes
-    /// are, ready once it serves them, else waiting for its login, approval
-    /// or start.
+    /// are, ready once it serves them, else waiting for its login, which
+    /// piqueld gives it when `mints` says the OAuth client mints its key,
+    /// its approval or start.
     fn apps_capability(
         gateway: bool,
         apps: &PrivateIngressStatus,
-        services: &TailnetServicesIntegration,
+        mints: bool,
     ) -> TailscaleCapability {
         let capability = |state, message: &str, next_step: Option<&str>| TailscaleCapability {
             id: TailscaleCapabilityId::AppsNode,
@@ -172,7 +188,13 @@ impl ApplicationService {
             next_step: next_step.map(str::to_owned),
         };
         let state = BackendState::from(apps.state.clone());
-        if !gateway || !apps.enabled {
+        if !gateway {
+            capability(
+                CheckState::Disabled,
+                "Ingress is off, so the apps node doesn't run",
+                None,
+            )
+        } else if !apps.enabled {
             capability(
                 CheckState::Disabled,
                 "Private routes are off, so the apps node doesn't run",
@@ -185,13 +207,7 @@ impl ApplicationService {
                 &format!("{name} serves private routes"),
                 None,
             )
-        } else if state == BackendState::NeedsLogin
-            && services.tag.is_some()
-            && services
-                .status
-                .as_ref()
-                .is_some_and(|status| status.healthy)
-        {
+        } else if state == BackendState::NeedsLogin && mints {
             capability(
                 CheckState::Pending,
                 "piqueld logs the apps node in with a key the OAuth client mints",

@@ -547,8 +547,10 @@ report!(TailnetStatus, self, out, {
                         .map_or_else(|| "unknown".into(), |at| Timestamp(at).to_string()),
                 ),
             )?;
-            if !self.healthy || !self.public_url_matches {
+            if !self.healthy {
                 out.label("Tailnet problem", &self.message)?;
+            } else if !self.public_url_matches {
+                out.label("Passkeys", &self.message)?;
             }
         }
     }

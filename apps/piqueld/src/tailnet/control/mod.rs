@@ -164,7 +164,7 @@ impl TailnetControl {
     /// Sets how a dedicated node without a login logs in from now on:
     /// through `enrollment`, or with `None`, through an interactive login. A
     /// dedicated node still starting or waiting for a login starts again to
-    /// log in through a new `enrollment`.
+    /// log in through a new `enrollment`, unless it has served before.
     pub fn enroll_with(&self, enrollment: Option<Enrollment>) {
         let Some(connection) = &self.connection else {
             return;
@@ -176,7 +176,11 @@ impl TailnetControl {
         let unlogged = {
             let status = self.status.borrow();
             status.login_url.is_some()
-                || matches!(status.state, BackendState::NoState | BackendState::Starting)
+                || (status.url.is_none()
+                    && matches!(
+                        status.state,
+                        BackendState::NoState | BackendState::Starting | BackendState::NeedsLogin
+                    ))
         };
         if enrolls && dedicated && unlogged {
             let generation = connection
