@@ -1,15 +1,80 @@
-//! piqueld's tailnet node endpoints: its status, and connecting and
-//! disconnecting it.
+//! Tailscale endpoints: every capability at once, and piqueld's tailnet node
+//! and Tailscale Services OAuth client one at a time.
 use crate::api::ApplicationError;
 use crate::auth::Identity;
 use axum::{Extension, extract::State, response::IntoResponse};
 use piqueld_core::access::GlobalPermission;
 use piqueld_core::api::{
-    Envelope, TailnetNodeRequest, TailnetServicesIntegration, TailnetServicesRequest, TailnetStatus,
+    Envelope, TailnetNodeRequest, TailnetServicesIntegration, TailnetServicesRequest,
+    TailnetStatus, TailscaleOverview, TailscaleRequest,
 };
 
 use super::access::Audited;
 use super::{ApiError, ApiJson, ApiState, detached, ok, openapi::ApiErrors};
+
+/// Reports how ready each Tailscale capability is, and what to do next: the
+/// dashboard node, the apps node, Tailscale Services and tailnet-bound
+/// tokens, with the dashboard node and OAuth client behind them.
+///
+/// Needs `system:read` or `settings:manage`; login URLs need
+/// `settings:manage`.
+#[utoipa::path(get,path="/api/v1/system/tailscale",operation_id="tailscale",responses((status=200,body=Envelope<TailscaleOverview>),ApiErrors<403, 503>))]
+pub(super) async fn overview(
+    State(state): State<ApiState>,
+    Extension(identity): Extension<Identity>,
+) -> Result<impl IntoResponse, ApiError> {
+    identity
+        .grants
+        .require_global_or_read(GlobalPermission::SettingsManage)?;
+    let overview = state.tailscale_overview().await?;
+    Ok(ok(identity.redact_tailscale(overview)))
+}
+
+/// Connects Tailscale: the OAuth client, checked with Tailscale first, then
+/// a dedicated dashboard node named `hostname`, each when given. With a
+/// tagged OAuth client, a new node logs in with a key piqueld mints;
+/// otherwise poll `GET /api/v1/system/tailscale` for its login URL.
+/// Connecting leaves the sign-in address and routes alone.
+///
+/// Fails, changing nothing, with 409 `integration_pinned` while the
+/// configuration file sets what the request names, or `tailscale_missing`
+/// when piqueld can't run the node; and as `PUT /api/v1/system/tailnet` and
+/// `PUT /api/v1/system/tailnet-services` do.
+#[utoipa::path(put,path="/api/v1/system/tailscale",operation_id="connectTailscale",request_body=TailscaleRequest,responses((status=200,body=Envelope<TailscaleOverview>),ApiErrors<400, 409, 415, 422, 503>))]
+pub(super) async fn connect_all(
+    State(state): State<ApiState>,
+    Extension(identity): Extension<Identity>,
+    audited: Audited,
+    ApiJson(request): ApiJson<TailscaleRequest>,
+) -> Result<impl IntoResponse, ApiError> {
+    let change = {
+        let state = state.clone();
+        async move { (state.connect_tailscale(audited.author(&identity), request)).await }
+    };
+    detached(change, ApplicationError::TailnetChange).await?;
+    Ok(ok(state.tailscale_overview().await?))
+}
+
+/// Disconnects Tailscale: stops the dashboard node the API connected and
+/// removes the stored OAuth client. Existing Tailscale Services stay in
+/// Tailscale.
+///
+/// Fails, changing nothing, with 409 `setting_unavailable` while the
+/// dashboard is in use at the node's address, and 404 when nothing is
+/// connected.
+#[utoipa::path(delete,path="/api/v1/system/tailscale",operation_id="disconnectTailscale",responses((status=200,body=Envelope<TailscaleOverview>),ApiErrors<404, 409, 503>))]
+pub(super) async fn disconnect_all(
+    State(state): State<ApiState>,
+    Extension(identity): Extension<Identity>,
+    audited: Audited,
+) -> Result<impl IntoResponse, ApiError> {
+    let change = {
+        let state = state.clone();
+        async move { (state.disconnect_tailscale(audited.author(&identity))).await }
+    };
+    detached(change, ApplicationError::TailnetChange).await?;
+    Ok(ok(state.tailscale_overview().await?))
+}
 
 /// Reports piqueld's tailnet node: whether it is connected, the URL that
 /// logs it in while it waits for one (`settings:manage` only), and its

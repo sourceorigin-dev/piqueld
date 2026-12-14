@@ -2841,18 +2841,20 @@ async fn privileged_grants_and_tokens_raise_security_events() {
     );
 }
 
-/// Without the daemon's tailnet node or a dashboard hostname, a token bound to
+/// Without a serving tailnet node or a dashboard hostname, a token bound to
 /// a tailnet identity could never be used, so creating one is refused.
 #[tokio::test]
 async fn tailnet_bindings_need_the_tailnet_node_or_dashboard_hostname() {
+    use crate::tailnet::{ProgramPath, TailnetControl};
     use piqueld_config::DaemonConfig;
-    assert!(!TokenPolicy::new(&DaemonConfig::default()).tailnet);
+    let (disconnected, _supervisor) = TailnetControl::connectable(ProgramPath::default());
+    assert!(!TokenPolicy::new(&DaemonConfig::default(), Some(disconnected)).tailnet());
     let dashboard = DaemonConfig::from_toml(
         "[ingress]\nenabled = true\n\
          [ingress.private]\nenabled = true\ndashboard_hostname = 'dashboard.example.com'",
     )
     .expect("from toml succeeds");
-    assert!(TokenPolicy::new(&dashboard).tailnet);
+    assert!(TokenPolicy::new(&dashboard, None).tailnet());
     let f = Fixture::new().await;
     let admin = f.identity("admin", &Grants::admin()).await;
     let token = Manage::CreateToken {
@@ -2866,7 +2868,7 @@ async fn tailnet_bindings_need_the_tailnet_node_or_dashboard_hostname() {
     };
     assert!(matches!(
         f.auth.manage(&admin, None, token).await,
-        Err(AuthError::Invalid(message)) if message.contains("tailscale.enabled")
+        Err(AuthError::Invalid(message)) if message.contains("piquelctl tailnet connect")
     ));
 }
 

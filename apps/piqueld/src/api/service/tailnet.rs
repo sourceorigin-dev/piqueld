@@ -1,15 +1,203 @@
-//! piqueld's tailnet node, connected and disconnected through the API: the
-//! connection stored in the database, handed to the running supervisor.
+//! Tailscale through the API: piqueld's tailnet node, its connection
+//! stored in the database and handed to the running supervisor; the
+//! Tailscale Services OAuth client; and how ready each capability they give
+//! is.
 use super::{ApplicationError, ApplicationService, Author};
-use crate::tailnet::{MissingProgram, TailnetControl};
+use crate::auth::TokenPolicy;
+use crate::tailnet::{Enrollment, MissingProgram, TailnetControl};
 use piqueld_config::{Credential, TailscaleApiConfig};
 use piqueld_core::api::{
-    SettingSource, TailnetNodeRequest, TailnetServicesIntegration, TailnetServicesRequest,
-    TailnetStatus,
+    BackendState, CheckState, PrivateIngressStatus, SettingSource, TailnetNodeRequest,
+    TailnetServicesIntegration, TailnetServicesRequest, TailnetStatus, TailscaleCapability,
+    TailscaleCapabilityId, TailscaleOverview, TailscaleRequest,
 };
-use piqueld_store::{StoreError, TailnetServicesError};
+use piqueld_store::{StoreError, StoredTailnetServices, TailnetServicesError};
+
+/// How to connect what's missing.
+const CONNECT_STEP: &str = "Connect Tailscale in Settings, or run `piquelctl tailnet connect`.";
 
 impl ApplicationService {
+    /// How ready each Tailscale capability is, with the dashboard node and
+    /// the OAuth client behind them.
+    ///
+    /// # Errors
+    /// Returns storage failures.
+    pub async fn tailscale_overview(&self) -> Result<TailscaleOverview, ApplicationError> {
+        let unconfigured = piqueld_config::DaemonConfig::default();
+        let config = (self.configuration.as_ref()).map_or(&unconfigured, |config| &config.daemon);
+        let bindings = TokenPolicy::new(config, self.tailnet.clone()).tailnet();
+        let dashboard = self.tailnet_status();
+        let services = self.tailnet_services_integration().await?;
+        let apps = self.ingress_status().await.private;
+        let check = self.tailnet_check();
+        let capabilities = vec![
+            TailscaleCapability {
+                id: TailscaleCapabilityId::DashboardNode,
+                state: check.state.unwrap_or(CheckState::Unconfigured),
+                message: check.message,
+                next_step: (dashboard.source == SettingSource::Default)
+                    .then(|| CONNECT_STEP.to_owned())
+                    .or(check.next_step),
+            },
+            Self::apps_capability(&apps, &services),
+            Self::services_capability(&services),
+            TailscaleCapability {
+                id: TailscaleCapabilityId::TokenBindings,
+                state: if bindings {
+                    CheckState::Ready
+                } else {
+                    CheckState::Unconfigured
+                },
+                message: if bindings {
+                    "Tokens and agents can be bound to a tailnet user or tag".into()
+                } else {
+                    "Binding a token to a tailnet user or tag needs a serving dashboard node".into()
+                },
+                next_step: (!bindings).then(|| CONNECT_STEP.to_owned()),
+            },
+        ];
+        Ok(TailscaleOverview {
+            capabilities,
+            dashboard,
+            services,
+        })
+    }
+
+    /// Connects what `request` names: the OAuth client first, checked with
+    /// Tailscale, then a dedicated dashboard node, which logs in with a key
+    /// the client mints when it has a tag. Refuses before changing anything
+    /// when either is pinned, or the node can't run.
+    ///
+    /// # Errors
+    /// As [`Self::put_tailnet_services`] and [`Self::connect_tailnet`].
+    pub async fn connect_tailscale(
+        &self,
+        author: Author<'_>,
+        request: TailscaleRequest,
+    ) -> Result<(), ApplicationError> {
+        let TailscaleRequest { hostname, oauth } = request;
+        if hostname.is_some() {
+            let control = self.connectable_tailnet()?;
+            if let Some(program) = control.missing_program(false) {
+                return Err(ApplicationError::TailscaleMissing(MissingProgram(program)));
+            }
+        }
+        if oauth.is_some() {
+            self.tailnet_services.require_unpinned()?;
+        }
+        if let Some(oauth) = oauth {
+            self.put_tailnet_services(author, oauth).await?;
+        }
+        if let Some(hostname) = hostname {
+            let node = TailnetNodeRequest::Dedicated { hostname };
+            self.connect_tailnet(author, node).await?;
+        }
+        Ok(())
+    }
+
+    /// Disconnects the dashboard node the API connected, dedicated or
+    /// shared, and removes the stored OAuth client. Refuses, changing
+    /// nothing, while the dashboard is in use at the node's address.
+    ///
+    /// # Errors
+    /// As [`Self::disconnect_tailnet`] and [`Self::delete_tailnet_services`];
+    /// absence when neither is connected.
+    pub async fn disconnect_tailscale(&self, author: Author<'_>) -> Result<(), ApplicationError> {
+        let services = self.store.tailnet_services_api().await?.is_some();
+        if self.tailnet_status().source == SettingSource::Changed || !services {
+            self.disconnect_tailnet(author).await?;
+        }
+        if services {
+            self.delete_tailnet_services(author).await?;
+        }
+        Ok(())
+    }
+
+    /// The apps node's readiness: off with private routes, ready once it
+    /// serves them, else waiting for its login, approval or start.
+    fn apps_capability(
+        apps: &PrivateIngressStatus,
+        services: &TailnetServicesIntegration,
+    ) -> TailscaleCapability {
+        let capability = |state, message: &str, next_step: Option<&str>| TailscaleCapability {
+            id: TailscaleCapabilityId::AppsNode,
+            state,
+            message: message.to_owned(),
+            next_step: next_step.map(str::to_owned),
+        };
+        let state = BackendState::from(apps.state.clone());
+        if !apps.enabled {
+            capability(
+                CheckState::Disabled,
+                "Private routes are off, so the apps node doesn't run",
+                None,
+            )
+        } else if apps.healthy {
+            let name = apps.dns_name.as_deref().unwrap_or("The apps node");
+            capability(
+                CheckState::Ready,
+                &format!("{name} serves private routes"),
+                None,
+            )
+        } else if state == BackendState::NeedsLogin && services.tag.is_some() {
+            capability(
+                CheckState::Pending,
+                "piqueld logs the apps node in with a key the OAuth client mints",
+                None,
+            )
+        } else if state == BackendState::NeedsLogin {
+            capability(
+                CheckState::Blocked,
+                "The apps node waits for a Tailscale login",
+                Some(
+                    "Open its login link, or connect an OAuth client with a tag so piqueld logs it in.",
+                ),
+            )
+        } else if state == BackendState::NeedsMachineAuth {
+            capability(
+                CheckState::Blocked,
+                "The apps node waits for approval",
+                Some("Approve it on the Machines page of the Tailscale admin console."),
+            )
+        } else {
+            capability(CheckState::Pending, &apps.message, None)
+        }
+    }
+
+    /// The OAuth client's readiness: unconfigured, checking, refused, or
+    /// working, which without a tag leaves nodes to log in by hand.
+    fn services_capability(services: &TailnetServicesIntegration) -> TailscaleCapability {
+        let capability = |state, message: &str, next_step: Option<&str>| TailscaleCapability {
+            id: TailscaleCapabilityId::Services,
+            state,
+            message: message.to_owned(),
+            next_step: next_step.map(str::to_owned),
+        };
+        match &services.status {
+            _ if !services.configured => capability(
+                CheckState::Unconfigured,
+                "No OAuth client: create Tailscale Services and log nodes in by hand",
+                Some(
+                    "Connect an OAuth client with a tag so piqueld manages Services and logs nodes in.",
+                ),
+            ),
+            None => capability(CheckState::Pending, "Checking the OAuth client", None),
+            Some(status) if !status.healthy => capability(
+                CheckState::Blocked,
+                &status.message,
+                Some(
+                    "Check the OAuth client's scopes (Services, Devices Core and Auth Keys write) and that it owns its tag.",
+                ),
+            ),
+            Some(status) if services.tag.is_none() => capability(
+                CheckState::Degraded,
+                &status.message,
+                Some("Add a tag the OAuth client owns, so piqueld can log nodes in."),
+            ),
+            Some(status) => capability(CheckState::Ready, &status.message, None),
+        }
+    }
+
     /// The node's latest status, and whether the configuration file pins it.
     #[must_use]
     pub fn tailnet_status(&self) -> TailnetStatus {
@@ -96,9 +284,43 @@ impl ApplicationService {
             return;
         };
         let _applying = self.tailnet_applying.lock().await;
+        control.enroll_with(self.enrollment().await);
         match self.store.tailnet_node().await {
             Ok(connection) => control.connect(connection),
             Err(error) => log_error!(ERROR, error, "could not read the stored tailnet node"),
+        }
+    }
+
+    /// How a new dedicated node logs in without an interactive login: the
+    /// OAuth client in use, pinned or stored, when it has a tag. `None`
+    /// without one, or when it can't be read, which is logged.
+    async fn enrollment(&self) -> Option<Enrollment> {
+        let pinned = (self.tailnet_services.is_pinned())
+            .then_some(self.configuration.as_ref())
+            .flatten()
+            .and_then(|config| config.daemon.ingress.private.services.api.clone());
+        let api = match pinned {
+            Some(api) => api,
+            None => match self.store.tailnet_services_api_credentials().await {
+                Ok(stored) => Self::services_api(stored?),
+                Err(error) => {
+                    log_error!(WARN, error, "could not read the Tailscale OAuth client");
+                    return None;
+                }
+            },
+        };
+        Enrollment::new(&api).unwrap_or_else(|error| {
+            log_error!(WARN, error, "could not build the Tailscale API client");
+            None
+        })
+    }
+
+    /// The API client configuration of `stored` credentials.
+    fn services_api(stored: StoredTailnetServices) -> TailscaleApiConfig {
+        TailscaleApiConfig {
+            oauth_client_id: stored.oauth_client_id,
+            oauth_client_secret: Credential::from(stored.oauth_client_secret.as_str()),
+            tag: stored.tag,
         }
     }
 
@@ -175,6 +397,7 @@ impl ApplicationService {
         }
         self.store.put_tailnet_services_api(author, request).await?;
         self.apply_tailnet_services_inner(true).await;
+        self.apply_tailnet_node().await;
         self.tailnet_services_integration().await
     }
 
@@ -190,6 +413,7 @@ impl ApplicationService {
     ) -> Result<TailnetServicesIntegration, ApplicationError> {
         self.store.delete_tailnet_services_api(author).await?;
         self.apply_tailnet_services_inner(false).await;
+        self.apply_tailnet_node().await;
         self.tailnet_services_integration().await
     }
 
@@ -209,12 +433,7 @@ impl ApplicationService {
         let read = self.store.tailnet_services_api_credentials();
         (self.tailnet_services)
             .apply(read, async |stored| {
-                let config = stored.map(|stored| TailscaleApiConfig {
-                    oauth_client_id: stored.oauth_client_id,
-                    oauth_client_secret: Credential::from(stored.oauth_client_secret.as_str()),
-                    tag: stored.tag,
-                });
-                ingress.replace_tailnet_services(config, verified);
+                ingress.replace_tailnet_services(stored.map(Self::services_api), verified);
             })
             .await;
     }

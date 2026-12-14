@@ -75,6 +75,35 @@ If you close the terminal or tab, reopen **Tailnet** or run
 `piquelctl tailnet status`. The pending link stays available until the node
 signs in. piqueld remembers your choice across restarts.
 
+### Log nodes in without a link
+
+A Tailscale OAuth client with a tag lets piqueld log its nodes in itself.
+It mints a single-use, preauthorized key carrying the tag for a node that
+has no login, so neither the dashboard node nor the apps node shows a
+login link. The same client manages
+[Tailscale Services](private-routes.md#use-a-tailscale-service-instead-of-a-domain).
+
+1. In the [Tailscale admin console](https://login.tailscale.com/admin/settings/oauth),
+   create an OAuth client with write access to **Services**, **Devices
+   Core** and **Auth Keys**, and assign it a tag such as `tag:piqueld`.
+   Your tailnet policy must let the client own that tag.
+2. On the host, save the client secret to a file only you can read.
+3. Connect the client and the node in one step:
+
+   ```console
+   piquelctl tailnet connect piqueld --client-id <client-id> \
+     --client-secret-file ./oauth-secret --tag tag:piqueld
+   ```
+
+   piqueld checks the client with Tailscale and stores it before starting
+   the node. The command waits and prints the node's address.
+
+The node joins as a tagged device: it belongs to no user, and your tailnet
+policy's rules for the tag decide who reaches it. If Tailscale refuses the
+key, the node falls back to a login link, and the daemon log says why. A
+node already waiting for a login starts again when you connect a tagged
+client. A node with a saved login keeps it.
+
 ### Choose where passkeys work
 
 Connecting a node while piqueld runs leaves the existing sign-in address
@@ -97,7 +126,7 @@ It uses the same dedicated device, saved state and HTTPS forwarding as
 | Passkey origin | Existing origin stays in effect | Defaults to the node unless you set `auth.public_url` or a private dashboard hostname |
 | If the dedicated process stops | The card reports the failure and offers **Connect** | piqueld exits so its service manager can restart both |
 | Change or disconnect | **Edit** or **Disconnect**, applied live | Edit the file and restart |
-| Create tailnet-bound tokens | Requires a separately configured private dashboard hostname | Available |
+| Create tailnet-bound tokens | Available once the node serves | Available |
 
 1. On the host, set the following in the daemon configuration. On NixOS,
    use the corresponding `services.piqueld.settings.tailscale` options.
@@ -168,21 +197,39 @@ that address unavailable.
 
 1. Select **Edit** to change the dedicated name, port or mode. With the CLI,
    repeat `tailnet connect` or `tailnet share` with the new value.
-2. To stop serving the dashboard address, select **Disconnect** or run
-   `piquelctl tailnet disconnect`. A shared device keeps running. piqueld
+2. To stop serving the dashboard address, run
+   `piquelctl tailnet disconnect`. To also remove the stored OAuth client,
+   select **Disconnect** in Settings or run
+   `piquelctl tailnet disconnect --all`. A shared device keeps running. piqueld
    releases its own forward if it still owns it. A dedicated device keeps
    its login under `<data_dir>/tailscale`.
 3. To retire the dedicated device permanently, also remove it from the
    Tailscale admin console. Disconnecting the dashboard leaves the apps
    node and private routes alone.
 
-For automation, [the HTTP API](../reference/api.md) accepts
-`PUT /api/v1/system/tailnet` with either `{"hostname":"piqueld"}` or
-`{"shared_port":7846}`. Read the same path with `GET` and disconnect with
-`DELETE`. A file pin takes precedence over a stored connection. Removing
-the pin makes the stored choice active again.
+For automation, [the HTTP API](../reference/api.md) connects both parts with
+`PUT /api/v1/system/tailscale`, such as
+`{"hostname":"piqueld","oauth":{"oauth_client_id":"…","oauth_client_secret":"…","tag":"tag:piqueld"}}`.
+`GET` on the same path reports each capability, and `DELETE` disconnects
+both. `PUT /api/v1/system/tailnet` takes the node alone, as
+`{"hostname":"piqueld"}` or `{"shared_port":7846}`. A file pin takes
+precedence over a stored connection. Removing the pin makes the stored
+choice active again.
 
 ## Check that it works
+
+- Run `piquelctl tailnet status`. It lists the dashboard node, the apps
+  node, Tailscale Services and tailnet-bound tokens, each as `ready`,
+  `pending`, `blocked`, `degraded`, `disabled` or `unconfigured`, with
+  what to do next:
+
+  ```text
+  ready         Dashboard node: piqueld.tail1234.ts.net is logged in and serves auth.public_url
+  disabled      Apps node: Private routes are off, so the apps node doesn't run
+  ready         Tailscale Services: Tailscale API reachable; manages Services with tag:piqueld
+  ready         Tailnet-bound tokens: Tokens and agents can be bound to a tailnet user or tag
+  Dashboard node address: https://piqueld.tail1234.ts.net
+  ```
 
 - Check **Overview** → **System status**, `piquelctl status` and
   `piquelctl doctor`. A dashboard address, the private listener and

@@ -562,7 +562,8 @@ written to stderr, so stdout remains valid JSON.
 | `dns provider list` | `DnsProviders` |
 | `dns provider set` | `DnsProviderAccount` |
 | `dns provider delete` | `{ "deleted": string }` |
-| `tailnet status` / `tailnet connect` / `tailnet share` / `tailnet disconnect` | `TailnetStatus` |
+| `tailnet status` / `tailnet disconnect --all` | `TailscaleOverview` |
+| `tailnet connect` / `tailnet share` / `tailnet disconnect` | `TailnetStatus` |
 | `tailnet services status` / `tailnet services set` / `tailnet services remove` | `TailnetServicesIntegration` |
 | `addresses status` | `Addresses` |
 | `addresses set-mcp` / `addresses remove-mcp` | `AddressesChange`: the `addresses` once applied, and whether piqueld is `restart`ing |

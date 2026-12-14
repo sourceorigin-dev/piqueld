@@ -163,3 +163,56 @@ fn an_invalid_certificate_names_its_failing_part() {
         "invalid certificate PEM: Parsing Error: MissingHeader"
     );
 }
+
+/// A dedicated node waiting for a login gets a key the OAuth client mints,
+/// in a private file removed after the login; one with a login gets none.
+#[tokio::test]
+async fn enrollment_mints_a_key_only_for_a_node_without_a_login() {
+    use axum::{Router, routing::post};
+    let router = Router::new()
+        .route(
+            "/api/v2/oauth/token",
+            post(async || r#"{"access_token":"token","expires_in":3600}"#),
+        )
+        .route(
+            "/api/v2/tailnet/-/keys",
+            post(async || r#"{"key":"tskey-auth-minted"}"#),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("the fake Tailscale API binds");
+    let base = format!("http://{}", listener.local_addr().expect("an address"));
+    tokio::spawn(async move { drop(axum::serve(listener, router).await) });
+    let api = piqueld_config::tailscale::TailscaleApi::with_base_url(
+        "client".into(),
+        piqueld_config::Credential::from("secret"),
+        base,
+    )
+    .expect("the client builds");
+    let tag = piqueld_core::api::TailnetTag::parse("tag:piqueld").expect("the tag parses");
+    let enrollment = Enrollment::with_api(api, tag);
+    let dir = tempfile::tempdir().expect("a state directory");
+    let node = |state: &str| {
+        FakeLocalApi::serve(&[(
+            "/localapi/v0/status?peers=false",
+            200,
+            &format!(r#"{{"BackendState":"{state}"}}"#),
+        )])
+        .expect("the node answers")
+    };
+
+    let logged_in = node("Running");
+    assert_eq!(
+        enrollment.key_file(&logged_in.api(), dir.path()).await,
+        None
+    );
+
+    let waiting = node("NeedsLogin");
+    let file = (enrollment.key_file(&waiting.api(), dir.path()).await).expect("a key is minted");
+    assert_eq!(
+        std::fs::read_to_string(&file).expect("the key is readable"),
+        "tskey-auth-minted"
+    );
+    Enrollment::forget(dir.path()).await;
+    assert!(!file.exists());
+}

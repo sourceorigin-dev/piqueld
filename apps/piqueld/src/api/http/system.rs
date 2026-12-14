@@ -11,7 +11,7 @@ use piqueld_core::ApiErrorCode;
 use piqueld_core::access::{AppPermission, GlobalPermission};
 use piqueld_core::api::{
     BuilderCheck, DnsStatus, Envelope, RestoreBackupRequest, SystemStatus, TailnetStatus,
-    UpdateAction, UpdateStatus,
+    TailscaleOverview, UpdateAction, UpdateStatus,
 };
 
 use super::access::Audited;
@@ -61,6 +61,16 @@ impl Identity {
         if !self.grants.has_global(GlobalPermission::SettingsManage) {
             status.login_url = None;
         }
+    }
+
+    /// `overview` without its login URLs, unless the caller has
+    /// `settings:manage`.
+    pub(super) fn redact_tailscale(&self, mut overview: TailscaleOverview) -> TailscaleOverview {
+        self.redact_tailnet(&mut overview.dashboard);
+        if !self.grants.has_global(GlobalPermission::SettingsManage) {
+            overview.services.login_url = None;
+        }
+        overview
     }
 }
 

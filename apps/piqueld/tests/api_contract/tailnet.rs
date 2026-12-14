@@ -3,8 +3,8 @@
 use super::*;
 use piqueld::tailnet::{ProgramPath, TailnetControl};
 use piqueld_client::system::{
-    SettingSource, TailnetNodeRequest, TailnetServicesRequest, TailnetStatus, TailnetTag,
-    TailscaleProgram,
+    CheckState, SettingSource, TailnetNodeRequest, TailnetServicesRequest, TailnetStatus,
+    TailnetTag, TailscaleCapabilityId, TailscaleProgram, TailscaleRequest,
 };
 use piqueld_core::{names::TailnetHostname, tailnet::BackendState};
 use std::{fs, os::unix::fs::PermissionsExt as _, path::Path};
@@ -61,8 +61,9 @@ async fn the_dashboard_node_can_be_retried_but_not_removed_or_replaced() {
     let client = server.client();
     client.connect_tailnet(&node("home")).await.expect("retry");
     for result in [
-        client.connect_tailnet(&node("away")).await,
-        client.disconnect_tailnet().await,
+        client.connect_tailnet(&node("away")).await.map(drop),
+        client.disconnect_tailnet().await.map(drop),
+        client.disconnect_tailscale().await.map(drop),
     ] {
         assert_eq!(
             api_error(result.expect_err("the node is in use")).status,
@@ -386,4 +387,85 @@ async fn configured_tailnet_services_are_pinned() {
         (refused.status, refused.code.as_str()),
         (409, "integration_pinned")
     );
+}
+
+/// Connect Tailscale reports each capability, connects the dashboard node
+/// and lets tailnet bindings wait for it to serve, then disconnects it;
+/// with nothing left, disconnecting again finds nothing.
+#[tokio::test]
+async fn tailscale_reports_each_capability_and_connects_in_one_step() {
+    let temp = tempfile::tempdir().expect("the temporary directory is created");
+    let store = open_store(&temp).await;
+    let (_runtime, state) =
+        contract_state(&temp, Arc::clone(&store), &DaemonConfig::default()).await;
+    let (control, _supervisor) =
+        TailnetControl::connectable(programs(temp.path(), &TailscaleProgram::ALL));
+    let server = Server::tcp(
+        state
+            .with_configuration(&DaemonConfig::default())
+            .with_tailnet(control)
+            .router(FakeAuth),
+    )
+    .await;
+    let client = server.client();
+    let states = |overview: &piqueld_client::system::TailscaleOverview| {
+        (overview.capabilities.iter())
+            .map(|capability| (capability.id, capability.state))
+            .collect::<Vec<_>>()
+    };
+
+    let empty = client.tailscale().await.expect("the overview reads");
+    assert_eq!(
+        states(&empty),
+        [
+            (
+                TailscaleCapabilityId::DashboardNode,
+                CheckState::Unconfigured
+            ),
+            (TailscaleCapabilityId::AppsNode, CheckState::Disabled),
+            (TailscaleCapabilityId::Services, CheckState::Unconfigured),
+            (
+                TailscaleCapabilityId::TokenBindings,
+                CheckState::Unconfigured
+            ),
+        ]
+    );
+    let request = TailscaleRequest {
+        hostname: Some(TailnetHostname::parse("home").expect("the name parses")),
+        oauth: None,
+    };
+    let connected = client
+        .connect_tailscale(&request)
+        .await
+        .expect("Tailscale connects");
+    assert_eq!(
+        (&connected.dashboard.state, connected.dashboard.source),
+        (&BackendState::Starting, SettingSource::Changed)
+    );
+    assert_eq!(
+        states(&connected)[3],
+        (
+            TailscaleCapabilityId::TokenBindings,
+            CheckState::Unconfigured
+        ),
+        "a node that doesn't serve yet can't identify peers"
+    );
+    assert_eq!(
+        store.tailnet_node().await.expect("node"),
+        Some(node("home"))
+    );
+
+    let disconnected = client
+        .disconnect_tailscale()
+        .await
+        .expect("Tailscale disconnects");
+    assert!(!disconnected.dashboard.enabled);
+    assert_eq!(store.tailnet_node().await.expect("node"), None);
+    let again = api_error(
+        client
+            .disconnect_tailscale()
+            .await
+            .expect_err("nothing is connected"),
+    );
+    assert_eq!(again.status, 404);
 }

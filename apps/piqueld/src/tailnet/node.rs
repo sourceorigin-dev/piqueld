@@ -7,7 +7,7 @@
 //! from, each on its own port.
 
 use super::{Diagnostic, ProxyListener, Tailscaled};
-use super::{ProgramPath, TailnetError};
+use super::{Enrollment, ProgramPath, TailnetError};
 use axum::serve::{ListenerExt, TapIo};
 use piqueld_config::tailscale::PortUse;
 use piqueld_config::{CredentialFile, DaemonConfig};
@@ -121,8 +121,15 @@ impl Node {
             (Daemon::Shared, Tailscaled::at(socket.clone()))
         } else {
             let auth_key = config.tailscale.auth_key_file.as_ref();
-            let Some(started) =
-                Self::start(config, &config.tailscale.hostname, auth_key, &status, None).await?
+            let Some(started) = Self::start(
+                config,
+                &config.tailscale.hostname,
+                auth_key,
+                None,
+                &status,
+                None,
+            )
+            .await?
             else {
                 return Ok(None);
             };
@@ -147,7 +154,8 @@ impl Node {
     /// `status`, with the login URL while the node waits for one, and the
     /// node keeps publishing there once it runs. Returns `Ok(None)` when
     /// `cancellation` stops startup, after killing and waiting for
-    /// `tailscaled`.
+    /// `tailscaled`. A dedicated node without a login logs in through
+    /// `enrollment`, when set, instead of waiting for an interactive login.
     ///
     /// # Errors
     /// Returns state directory, tailscaled, login, certificate, or forwarding
@@ -155,15 +163,22 @@ impl Node {
     pub async fn connect(
         config: &DaemonConfig,
         request: &TailnetNodeRequest,
+        enrollment: Option<&Enrollment>,
         status: watch::Sender<TailnetStatus>,
         cancellation: &CancellationToken,
     ) -> Result<Option<Self>, TailnetError> {
         request.check_name(&config.ingress.private.hostname)?;
         let (daemon, tailscaled, https_port) = match request {
             TailnetNodeRequest::Dedicated { hostname } => {
-                let Some((daemon, tailscaled)) =
-                    Self::start(config, hostname.as_str(), None, &status, Some(cancellation))
-                        .await?
+                let Some((daemon, tailscaled)) = Self::start(
+                    config,
+                    hostname.as_str(),
+                    None,
+                    enrollment,
+                    &status,
+                    Some(cancellation),
+                )
+                .await?
                 else {
                     return Ok(None);
                 };
@@ -309,7 +324,8 @@ impl Node {
     }
 
     /// Starts a dedicated tailscaled with state in the data directory and
-    /// logs it in as `hostname`, with `auth_key` when set, publishing the
+    /// logs it in as `hostname`, with `auth_key` when set, or else a key
+    /// `enrollment` mints when the node has no login, publishing the
     /// login URL on `status` while it waits for one. Returns `Ok(None)` if
     /// `cancellation` fires while waiting for startup or login, after stopping
     /// `tailscaled`.
@@ -317,6 +333,7 @@ impl Node {
         config: &DaemonConfig,
         hostname: &str,
         auth_key: Option<&CredentialFile>,
+        enrollment: Option<&Enrollment>,
         status: &watch::Sender<TailnetStatus>,
         cancellation: Option<&CancellationToken>,
     ) -> Result<Option<(Daemon, Tailscaled)>, TailnetError> {
@@ -334,26 +351,42 @@ impl Node {
             return Ok(None);
         };
 
+        let minted = match enrollment {
+            Some(enrollment) if auth_key.is_none() => {
+                enrollment.key_file(&tailscaled.api, &dir).await
+            }
+            _ => None,
+        };
         let hostname = format!("--hostname={hostname}");
-        let auth_key = auth_key.map(|file| format!("--auth-key=file:{}", file.path().display()));
+        let auth_key = (auth_key.map(CredentialFile::path))
+            .or(minted.as_deref())
+            .map(|path| format!("--auth-key=file:{}", path.display()));
         let mut up = vec!["up", "--reset", &hostname];
         up.extend(auth_key.as_deref());
-        tokio::select! {
-            () = cancelled(cancellation) => {
+        let login = tokio::select! {
+            () = cancelled(cancellation) => None,
+            exit = daemon.wait() => Some(Err(match exit {
+                Ok(exit) => TailnetError::ExitedDuringLogin(exit),
+                Err(error) => TailnetError::Process(error),
+            })),
+            result = tailscaled.run(&up) => Some(result.map_err(TailnetError::Login)),
+            never = tailscaled.report_login(status) => match never {},
+        };
+        if minted.is_some() {
+            Enrollment::forget(&dir).await;
+        }
+        match login {
+            None => {
                 stop_child(&mut daemon).await;
                 return Ok(None);
             }
-            exit = daemon.wait() => {
-                return Err(TailnetError::ExitedDuringLogin(exit.map_err(TailnetError::Process)?));
+            Some(Err(error @ TailnetError::Login(_))) => {
+                stop_child(&mut daemon).await;
+                return Err(error);
             }
-            result = tailscaled.run(&up) => {
-                if let Err(error) = result {
-                    stop_child(&mut daemon).await;
-                    return Err(TailnetError::Login(error));
-                }
-            }
-            never = tailscaled.report_login(status) => match never {},
-        };
+            Some(Err(error)) => return Err(error),
+            Some(Ok(_)) => {}
+        }
         status.send_replace(TailnetStatus {
             enabled: true,
             state: BackendState::Starting,

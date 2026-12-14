@@ -8,8 +8,8 @@ use piqueld_client::{
     system::{
         Addresses, AddressesChange, BackendState, BuilderCheck, BuilderStatus, DnsProviderAccount,
         DnsProviders, HostConfiguration, IngressStatus, PublicIngressStatus, PublicTraffic,
-        SettingSource, SystemCheck, TailnetServicesIntegration, TailnetStatus, TailscaleProgram,
-        TunnelAccounts, TunnelSource, TunnelState, UpdateStatus,
+        SettingSource, SystemCheck, TailnetServicesIntegration, TailnetStatus, TailscaleOverview,
+        TailscaleProgram, TunnelAccounts, TunnelSource, TunnelState, UpdateStatus,
     },
 };
 use serde::Serialize;
@@ -490,6 +490,31 @@ report!(AddressesChange, self, out, {
     } else {
         out.line("Nothing changed.")
     }
+});
+
+report!(TailscaleOverview, self, out, {
+    for capability in &self.capabilities {
+        out.line(format_args!(
+            "{:<12}  {}: {}",
+            capability.state.as_str(),
+            capability.id.label(),
+            capability.message
+        ))?;
+        if let Some(step) = &capability.next_step {
+            out.value("              ")?;
+            out.label("Next step", step)?;
+        }
+    }
+    if let Some(url) = &self.dashboard.login_url {
+        out.label("Dashboard node login URL", url)?;
+    }
+    if let Some(url) = &self.services.login_url {
+        out.label("Apps node login URL", url)?;
+    }
+    if let Some(url) = &self.dashboard.url {
+        out.label("Dashboard node address", url)?;
+    }
+    Ok(())
 });
 
 report!(TailnetStatus, self, out, {
