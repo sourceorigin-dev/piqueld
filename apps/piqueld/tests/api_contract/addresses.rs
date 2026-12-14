@@ -112,3 +112,42 @@ async fn pinned_and_colliding_mcp_hostnames_are_refused() {
         piqueld_store::Addresses::default()
     );
 }
+
+/// A hostname an application route uses is refused before anything is
+/// stored or a restart is requested, so the route keeps its hostname.
+#[tokio::test]
+async fn an_mcp_hostname_a_route_uses_is_refused() {
+    let temp = tempfile::tempdir().expect("the temporary directory is created");
+    let store = open_store(&temp).await;
+    let config = DaemonConfig::default();
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
+    let state = state.with_configuration(&config);
+    let mut routed = manifest();
+    routed.spec.routes = serde_json::from_value(serde_json::json!([
+        {"hostname": "notes.example.com", "service": "web", "port": 80}
+    ]))
+    .expect("the route is valid");
+    save(&state, routed).await;
+    let server = Server::tcp(state.clone().router(FakeAuth)).await;
+
+    let refused = api_error(
+        server
+            .client()
+            .set_mcp_hostname(&mcp("notes.example.com"))
+            .await
+            .expect_err("the hostname is refused"),
+    );
+    assert_eq!(
+        (refused.status, refused.code.as_str()),
+        (409, "hostname_conflict")
+    );
+    assert!(!state.restart_requested());
+    assert_eq!(
+        store.addresses().await.expect("the store reads"),
+        piqueld_store::Addresses::default()
+    );
+    assert_eq!(
+        store.reserved_hostnames().await.expect("the store reads"),
+        []
+    );
+}

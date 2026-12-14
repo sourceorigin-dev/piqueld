@@ -121,7 +121,8 @@ impl ApplicationService {
     /// Applies the chosen onboarding `address` and `mcp_hostname`. When
     /// either differs from what piqueld serves, stores them, rotates the
     /// setup secret and `setup-link`, clears setup sessions, and requests a
-    /// graceful restart.
+    /// graceful restart. Refuses a hostname an application route uses,
+    /// changing nothing.
     ///
     /// # Errors
     /// Returns setup-completed, restarting, pinned, hostname-conflict or
@@ -190,8 +191,9 @@ impl ApplicationService {
                 "Enable the gateway in Routes before setting a public MCP hostname.",
             ));
         }
-        self.switch_addresses(author.into(), auth, &stored, url)
-            .await
+        let author = author.into();
+        self.store.check_addresses(author.actor, &stored).await?;
+        self.switch_addresses(author, auth, &stored, url).await
     }
 
     /// Checks the private listener and DNS zone before moving the dashboard.

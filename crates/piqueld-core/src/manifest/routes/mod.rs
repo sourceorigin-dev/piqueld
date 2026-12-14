@@ -219,6 +219,18 @@ impl RouteHostname {
         self.domain().is_within(domain)
     }
 
+    /// Whether this route serves `domain` or one of its subdomains.
+    ///
+    /// ```text
+    /// "api.example.com" overlaps "example.com"       -> true
+    /// "*.example.com"   overlaps "api.example.com"   -> true
+    /// "*.example.com"   overlaps "a.api.example.com" -> false
+    /// ```
+    #[must_use]
+    pub fn overlaps(&self, domain: &Hostname) -> bool {
+        self.is_within(domain) || self.matches(domain)
+    }
+
     /// The Tailscale Service this hostname names when it is exactly
     /// `<service>.<tailnet>.ts.net`, `None` for any other hostname.
     ///

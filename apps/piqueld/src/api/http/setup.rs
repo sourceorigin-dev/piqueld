@@ -153,7 +153,7 @@ pub(super) async fn set_routes(
 /// returns that link and triggers a graceful
 /// restart so the daemon comes back serving them. Returns 409
 /// `hostname_conflict` for an MCP hostname another of the installation's
-/// hostnames uses.
+/// hostnames uses, or an address an application route overlaps.
 #[utoipa::path(post,path="/api/v1/setup/address",operation_id="setupSetAddress",request_body=SetupAddressRequest,responses((status=200,body=Envelope<SetupAddressResult>),ApiErrors<400, 401, 409, 415, 503>))]
 pub(super) async fn set_address(
     State(state): State<ApiState>,

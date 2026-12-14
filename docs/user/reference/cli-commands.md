@@ -1405,7 +1405,7 @@ piquelctl addresses status [OPTIONS]
 
 Serve the MCP endpoint at `https://<hostname>/api/v1/mcp`, for agents on the internet such as Claude on claude.ai, and restart piqueld to apply it.
 
-The hostname's DNS record must point at this server, and the gateway serve public routes. Refused while the configuration file sets `ingress.mcp_hostname`, or when the hostname is the dashboard's or the webhooks'. Needs `settings:manage`.
+The hostname's DNS record must point at this server, and the gateway serve public routes. Refused while the configuration file sets `ingress.mcp_hostname`, when the hostname is the dashboard's or the webhooks', or when an application's route uses it, a name below it or a wildcard covering it. Needs `settings:manage`.
 
 ```text
 piquelctl addresses set-mcp [OPTIONS] <HOSTNAME>

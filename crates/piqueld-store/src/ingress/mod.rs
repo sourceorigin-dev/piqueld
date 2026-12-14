@@ -1,8 +1,10 @@
 //! Transactional hostname ownership and the gateway's durable routing projection.
-use super::{Store, StoreError, auth::access::scope_json, decode_json, decode_optional_json};
+use super::{
+    Actor, Store, StoreError, auth::access::scope_json, decode_json, decode_optional_json,
+};
 use piqueld_core::{
     EnvironmentId,
-    access::Scope,
+    access::{AppPermission, Scope},
     api::RouteStatus,
     manifest::{Hostname, RouteHostname, TailnetService, ValidatedRoute},
 };
@@ -43,6 +45,50 @@ pub enum HostnameConflict {
         /// Sibling environment holding the reservation.
         environment: piqueld_core::EnvironmentName,
     },
+    /// An installation hostname that an application route
+    /// [overlaps](RouteHostname::overlaps).
+    #[error("hostname {hostname} is in use by {route}")]
+    Routed {
+        /// The installation hostname refused.
+        hostname: Hostname,
+        /// The route it would take over.
+        route: Box<RouteHolder>,
+    },
+}
+
+/// The application route an installation hostname would take over, named
+/// only to a caller who can read its application.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RouteHolder {
+    /// A route of an application the caller can read.
+    Visible {
+        /// The route's hostname.
+        route: RouteHostname,
+        /// Its application.
+        application: piqueld_core::ApplicationName,
+        /// Its environment.
+        environment: piqueld_core::EnvironmentName,
+    },
+    /// A route of an application the caller cannot read.
+    Hidden,
+}
+
+impl std::fmt::Display for RouteHolder {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Visible {
+                route,
+                application,
+                environment,
+            } => write!(
+                formatter,
+                "route {route} of application {application}, environment {environment}; remove or rename that route and deploy before using this hostname, or choose another"
+            ),
+            Self::Hidden => formatter.write_str(
+                "a route of an application you cannot read; choose another hostname, or ask someone who can read every application to move that route",
+            ),
+        }
+    }
 }
 
 /// Routes the gateway serves, keyed by owning environment in a stable order.
@@ -160,6 +206,79 @@ impl Store {
             }
         }
         Ok(conflicts)
+    }
+
+    /// Reserves `hostnames` for the installation until the next start
+    /// replaces them with [`Self::reserve_installation_hostnames`]. Returns at
+    /// the first one not yet reserved that an application route
+    /// [overlaps](RouteHostname::overlaps), naming the route when `actor` can
+    /// read its application, which a setup session never can; the caller rolls back the hostnames inserted
+    /// before it.
+    ///
+    /// # Errors
+    /// Returns [`HostnameConflict::Routed`] or a storage error.
+    pub(crate) async fn claim_installation_hostnames_on(
+        connection: &mut SqliteConnection,
+        actor: Actor<'_>,
+        hostnames: impl IntoIterator<Item = Hostname>,
+    ) -> Result<(), StoreError> {
+        let installation = Self::installation_hostnames(&mut *connection).await?;
+        let routes = sqlx::query!(
+            r#"SELECT r.hostname, r.environment_id, e.name AS "environment!", a.name AS "application!" FROM hostname_reservations r JOIN environments e ON e.id=r.environment_id JOIN applications a ON a.id=e.application_id ORDER BY r.hostname"#
+        )
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(StoreError::database)?;
+        for hostname in hostnames {
+            if installation.0.contains(&hostname) {
+                continue;
+            }
+            for row in &routes {
+                let route =
+                    RouteHostname::parse(row.hostname.as_str()).map_err(StoreError::corrupt)?;
+                if !route.overlaps(&hostname) {
+                    continue;
+                }
+                let environment = EnvironmentId::parse(row.environment_id.as_str())
+                    .map_err(StoreError::corrupt)?;
+                let visible = match actor {
+                    Actor::Setup => false,
+                    actor => match actor
+                        .require_on_environment(&mut *connection, AppPermission::Read, &environment)
+                        .await
+                    {
+                        Ok(()) => true,
+                        Err(StoreError::Denied(_)) => false,
+                        Err(error) => return Err(error),
+                    },
+                };
+                let route = if visible {
+                    RouteHolder::Visible {
+                        route,
+                        application: piqueld_core::ApplicationName::parse(row.application.as_str())
+                            .map_err(StoreError::corrupt)?,
+                        environment: piqueld_core::EnvironmentName::parse(row.environment.as_str())
+                            .map_err(StoreError::corrupt)?,
+                    }
+                } else {
+                    RouteHolder::Hidden
+                };
+                return Err(HostnameConflict::Routed {
+                    hostname,
+                    route: Box::new(route),
+                }
+                .into());
+            }
+            let name = hostname.as_str();
+            sqlx::query!(
+                "INSERT OR IGNORE INTO installation_hostnames(hostname) VALUES(?1)",
+                name
+            )
+            .execute(&mut *connection)
+            .await
+            .map_err(StoreError::database)?;
+        }
+        Ok(())
     }
 
     /// Whether `hostname` is exact and another application than the
