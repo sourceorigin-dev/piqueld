@@ -579,7 +579,8 @@ written to stderr, so stdout remains valid JSON.
 | `logout` / `token revoke` / `account delete` / `account passkey rename\|remove` / `account invitation revoke` | None |
 | `audit` | `{ "items": [AuditEvent], "next_cursor": string or null }` |
 | `audit verify` | `AuditVerification` |
-| `setup` | `{ "state": "open", "url": string }`, or `{ "state": "done" }` once the first account exists |
+| `setup` / `setup resume` | `{ "state": "open", "url": string, "access": SetupLinkAccess }`, `{ "state": "waiting", "plan": SetupPlan }` with `--no-wait`, or `{ "state": "done" }` once the first account exists |
+| `setup status` | `SetupPlan`, or `{ "state": "done" }` once the first account exists |
 | `sign-in-link` / `recover-admin` | `OperatorLink` |
 | `app list` | `{ "items": [{ "application": ApplicationSummary, "environments": [EnvironmentRow] }], "next_cursor": null }` |
 | `app show` | `{ "application": ApplicationView, "environments": [EnvironmentRow] }` |

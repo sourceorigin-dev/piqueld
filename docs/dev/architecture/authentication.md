@@ -139,7 +139,8 @@ through the operation onboarding uses for it: connecting the node, turning
 private routes on, or `apply_setup_address`, which restarts piqueld. It
 never turns public traffic on. A new step adds a `SetupStepId`, its
 derivation in `setup_plan`, and, if setup can take it, an arm in
-`advance_setup`.
+`advance_setup`. `piquelctl setup` and its `status` and `resume` commands
+drive these endpoints.
 
 ## The host operator
 

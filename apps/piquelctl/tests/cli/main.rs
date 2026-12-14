@@ -872,4 +872,5 @@ mod notifications;
 mod operations;
 mod output;
 mod secrets;
+mod setup;
 mod system;

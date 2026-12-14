@@ -822,18 +822,77 @@ piquelctl sign-in-link [OPTIONS]
 
 Start setting up the installation: print the link that opens it in a browser, where you create the first account.
 
-Run it on the daemon host: the daemon serves the link only over its Unix socket. A link to `localhost` comes with the `ssh` command that forwards its port, to open it from another computer. While the dashboard is on `localhost` and `server.listen_mode` is `off`, it says what to configure instead of printing a link that can't open; while the address chosen during setup isn't served yet, it warns. Run it again to get the link after piqueld restarts or a setup session expires. Once the first account exists, it says setup is done instead.
+Run it on the daemon host: the daemon serves the link only over its Unix socket. A `localhost` link comes with the `ssh` command that forwards its port. It says what to configure when nothing serves the link, and warns while the chosen address isn't served yet. Run it again after piqueld restarts or a setup session expires. Once the first account exists, it says setup is done. With `--localhost`, `--tailscale` or `--domain`, it first takes the steps to that address, as `piquelctl setup resume` does.
 
 ```text
 piquelctl setup [OPTIONS]
+       piquelctl setup <COMMAND>
 ```
 
 Options:
 
-- `--open`: Also open the link in your default browser.
-- `--localhost`: Move the dashboard back to the localhost listener, when the address chosen during setup never came up, and print its new link.
+- `--localhost`: The localhost listener, such as when the address chosen during setup never came up.
 
-  piqueld restarts to apply it. Run it as root or piqueld's user. It needs `server.listen_mode = "localhost"`, and is refused when the configuration file sets `auth.public_url` or once the first account exists.
+  It needs `server.listen_mode = "localhost"`, and can't be reached when the configuration file sets `auth.public_url` to another address.
+- `--tailscale [<NODE>]`: piqueld's own tailnet node's HTTPS address, on a dedicated node named NODE, `piqueld` by default.
+
+  NODE names a new node only: when piqueld already has a tailnet node, setup keeps it and its name. A person approves a new node on the tailnet at its login URL.
+- `--domain <HOSTNAME>`: HOSTNAME on your tailnet, through the private gateway.
+
+  It needs a DNS provider managing HOSTNAME's zone, and private traffic, whose apps node a person approves on the tailnet. Setup never turns public traffic on.
+- `--open`: Also open the setup link in your default browser.
+- `--no-wait`: Take the steps piqueld can take, then stop instead of waiting for a person or a restart. Run `piquelctl setup resume` with the same address to go on.
+
+Commands:
+
+- [`piquelctl setup status`](#piquelctl-setup-status): Show the steps that remain to reach a dashboard address, without taking any.
+- [`piquelctl setup resume`](#piquelctl-setup-resume): Take the steps that remain to reach a dashboard address, then print the setup link at that address.
+
+## `piquelctl setup status`
+
+Show the steps that remain to reach a dashboard address, without taking any.
+
+Each step says whether it is ready, pending or blocked, and what to do next. Without an address, it shows the steps to the address piqueld is at now, so name the address to check a move. Run it on the daemon host as root or piqueld's user.
+
+```text
+piquelctl setup status [OPTIONS]
+```
+
+Options:
+
+- `--localhost`: The localhost listener, such as when the address chosen during setup never came up.
+
+  It needs `server.listen_mode = "localhost"`, and can't be reached when the configuration file sets `auth.public_url` to another address.
+- `--tailscale [<NODE>]`: piqueld's own tailnet node's HTTPS address, on a dedicated node named NODE, `piqueld` by default.
+
+  NODE names a new node only: when piqueld already has a tailnet node, setup keeps it and its name. A person approves a new node on the tailnet at its login URL.
+- `--domain <HOSTNAME>`: HOSTNAME on your tailnet, through the private gateway.
+
+  It needs a DNS provider managing HOSTNAME's zone, and private traffic, whose apps node a person approves on the tailnet. Setup never turns public traffic on.
+
+## `piquelctl setup resume`
+
+Take the steps that remain to reach a dashboard address, then print the setup link at that address.
+
+It picks up where an earlier run, onboarding or the configuration file left off. It waits, up to `--wait-timeout`, while a person approves a tailnet node at the URL it prints, or piqueld restarts. It stops with an error at a step only you or the configuration file can take, saying what to change. Without an address, it keeps the dashboard where it is, so name the address again to go on moving it. Run it on the daemon host as root or piqueld's user.
+
+```text
+piquelctl setup resume [OPTIONS]
+```
+
+Options:
+
+- `--localhost`: The localhost listener, such as when the address chosen during setup never came up.
+
+  It needs `server.listen_mode = "localhost"`, and can't be reached when the configuration file sets `auth.public_url` to another address.
+- `--tailscale [<NODE>]`: piqueld's own tailnet node's HTTPS address, on a dedicated node named NODE, `piqueld` by default.
+
+  NODE names a new node only: when piqueld already has a tailnet node, setup keeps it and its name. A person approves a new node on the tailnet at its login URL.
+- `--domain <HOSTNAME>`: HOSTNAME on your tailnet, through the private gateway.
+
+  It needs a DNS provider managing HOSTNAME's zone, and private traffic, whose apps node a person approves on the tailnet. Setup never turns public traffic on.
+- `--open`: Also open the setup link in your default browser.
+- `--no-wait`: Take the steps piqueld can take, then stop instead of waiting for a person or a restart. Run `piquelctl setup resume` with the same address to go on.
 
 ## `piquelctl profiles`
 

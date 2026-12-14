@@ -22,6 +22,7 @@ mod previews;
 mod profiles;
 mod secrets;
 mod settings;
+mod setup;
 mod snapshot;
 mod support;
 mod tailnet;

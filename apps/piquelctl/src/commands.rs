@@ -51,8 +51,8 @@ impl Cli {
             Command::Token { command } => command.run(client, console).await,
             Command::Agent { command } => command.run(client, console).await,
             Command::Audit(args) => args.run(client, console).await,
-            Command::Setup { open, localhost } => {
-                self.setup(client, console, *open, *localhost).await
+            Command::Setup { command, args } => {
+                self.setup(client, console, command.as_ref(), args).await
             }
             Command::RecoverAdmin => self.recover_admin(client, console).await,
             Command::SignInLink => self.sign_in_link(client, console).await,
