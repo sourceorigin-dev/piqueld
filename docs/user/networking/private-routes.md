@@ -38,9 +38,9 @@ Then choose how to sign in the apps node.
 
 - **Interactive login.** In **Settings** → **General** → **Ingress**, turn on
   **Private traffic**. Public traffic can stay off. Under **Integrations** →
-  **Tailscale Services**, select **Log in the apps node** and follow the
+  **Tailscale**, select **Log in the apps node** and follow the
   link. You can also [turn it on with the CLI](../operations/settings.md#serve-deployed-routes)
-  and run `piquelctl tailnet services status` for the link. Once signed in,
+  and run `piquelctl tailnet status` for the link. Once signed in,
   continue at step 5 below.
 - **Automatic login.** Follow the [OAuth setup](#use-a-tailscale-service-instead-of-a-domain)
   through step 4, then continue at step 5 below. One apps node handles
@@ -188,8 +188,9 @@ approvals alone. Ask its owner to [approve the apps node](#manage-services-by-ha
    permission to use it. If the policy restricts access, allow the intended
    clients to reach the Service on TCP 443.
 
-2. Open **Settings** → **Integrations** → **Tailscale Services** →
-   **Connect**. Follow **Create an OAuth client at Tailscale** to the
+2. Open **Settings** → **Integrations** → **Tailscale**, select **Connect**
+   or **Edit**, then **Log nodes in with an OAuth client**. Follow
+   **Create an OAuth client** to the
    [OAuth clients page](https://login.tailscale.com/admin/settings/oauth).
    Grant [write access](https://tailscale.com/docs/reference/trust-credentials)
    to **Services** (`services`) to manage definitions and **Devices Core**
@@ -197,9 +198,10 @@ approvals alone. Ask its owner to [approve the apps node](#manage-services-by-ha
    to register the apps node automatically. Assign the tag to the OAuth client.
 
 3. Back in piqueld, fill in **OAuth client ID**, **OAuth client secret**
-   and **Tag (optional)** with the same tag. Select **Connect**.
+   and **Tag** with the same tag. Clear **Dashboard node name** unless you
+   also want the dashboard on the tailnet. Select **Connect**.
 
-   ![Connect Tailscale Services with the link to Tailscale, OAuth credentials and the tag for the apps node](../../images/networking/tailnet-services.png)
+   ![The Connect Tailscale dialog with the link to Tailscale, the OAuth client's ID, secret and tag](../../images/networking/tailnet-services.png)
 
    With the CLI, run the following command and enter the secret at the prompt.
 
@@ -213,7 +215,7 @@ approvals alone. Ask its owner to [approve the apps node](#manage-services-by-ha
    The OAuth client stays in use for changes to Services. It is separate
    from the one-use key that signs in the apps node.
 
-   ![A healthy Tailscale Services connection showing the OAuth client ID, tag and controls to edit or disconnect](../../images/networking/tailnet-connected.png)
+   ![The Tailscale card with every capability ready, the dashboard node's address and the OAuth client's ID and tag](../../images/networking/tailnet-connected.png)
 
 4. In **Settings** → **General** → **Ingress**, turn on **Private traffic**.
    You can also run these commands on the host.
@@ -231,8 +233,8 @@ approvals alone. Ask its owner to [approve the apps node](#manage-services-by-ha
 
    If the apps node is already signed in, changing the OAuth tag doesn't
    change its identity. Check the existing device's tags under **Machines**
-   in Tailscale. A Service host needs a tag. Signing in a dashboard device
-   under **Tailnet** doesn't tag the apps node.
+   in Tailscale. A Service host needs a tag. Signing in the dashboard node
+   by its login link doesn't tag the apps node.
 
 5. Note your tailnet's domain (such as `tail1234.ts.net`, shown by
    `piquelctl status` next to the apps node), add a private route on
@@ -294,8 +296,8 @@ it in its database, so every create, update and delete appears in the daemon's
 
 ### Rotate credentials or stop managing Services
 
-1. To rotate the client secret, select **Edit** on **Tailscale Services**
-   and check **Replace the OAuth client secret**. Save the new secret
+1. To rotate the client secret, select **Edit** on **Tailscale**, then
+   **Change the OAuth client** and **Replace the OAuth client secret**. Save the new secret
    and verify the status before revoking the old one. With the CLI, repeat
    `tailnet services set` with the client ID and `--replace-secret`.
    Omitting `--tag` keeps the current tag. Use `--no-tag` to remove it
@@ -568,7 +570,7 @@ It prints the protocol and key exchange it negotiated, such as
   expired before its first login, or, without a tag, its node key
   [expired](https://tailscale.com/kb/1028/key-expiry). For manual login, use
   **Log in the apps node** under **Settings** → **Integrations** →
-  **Tailscale Services** or run `piquelctl tailnet services status`.
+  **Tailscale** or run `piquelctl tailnet status`.
   For automatic login, check the OAuth client's tag and auth key scope.
 - **A route on a `ts.net` hostname is `failed` with `No Tailscale
   certificate`.** The Service isn't defined in your tailnet, or the apps node
@@ -577,7 +579,7 @@ It prints the protocol and key exchange it negotiated, such as
   piqueld asks again every minute, then less often, up to every ten minutes.
 - **A route on a `ts.net` hostname is `failed` with `Tailscale Service
   failed`, or `Tailscale Services API` is failing.** Check that the OAuth
-  client in **Settings** → **Integrations** → **Tailscale Services** (or
+  client in **Settings** → **Integrations** → **Tailscale** (or
   `[ingress.private.services]`) has write access to **Services** and
   **Devices Core**. A client that can list Services can still lack permission
   to approve a host. For automatic login, check **Auth Keys** write access,

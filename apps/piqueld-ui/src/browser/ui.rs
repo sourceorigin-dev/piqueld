@@ -6,7 +6,9 @@ use crate::state::ApplicationHealth;
 use leptos::ev;
 use leptos::prelude::*;
 use leptos::wasm_bindgen::JsCast;
-use piqueld_client::{BuildState, OperationState, RouteName, TelemetryDestinationStatus};
+use piqueld_client::{
+    BuildState, OperationState, RouteName, TelemetryDestinationStatus, system::CheckState,
+};
 use std::collections::BTreeSet;
 
 /// Inline stroke icons, drawn on a 24-unit grid.
@@ -263,6 +265,19 @@ pub(super) enum Tone {
     Info,
     /// No state to report.
     Neutral,
+}
+
+impl From<CheckState> for Tone {
+    /// The tone a checked feature's state shows in.
+    fn from(state: CheckState) -> Self {
+        match state {
+            CheckState::Ready => Self::Ok,
+            CheckState::Pending => Self::Pending,
+            CheckState::Degraded => Self::Warn,
+            CheckState::Blocked => Self::Bad,
+            CheckState::Disabled | CheckState::Unconfigured => Self::Neutral,
+        }
+    }
 }
 
 impl Tone {

@@ -52,41 +52,54 @@ test('tailnet connections', async ({ page, account }) => {
   const ingress = card(page, 'Ingress');
   await shoot(page, 'networking/ingress', ingress, ingress);
   await page.getByRole('tab', { name: 'Integrations', exact: true }).click();
-  await card(page, 'Tailnet').getByRole('button', { name: 'Connect' }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('textbox', { name: 'Name' }).waitFor();
+  const tailscale = card(page, 'Tailscale');
+  await tailscale.getByRole('button', { name: 'Connect' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Connect Tailscale' });
+  await dialog.getByRole('textbox', { name: 'Dashboard node name' }).waitFor();
   await shoot(page, 'networking/tailnet-dedicated');
-  await dialog.getByText('Shared', { exact: true }).click();
-  await dialog.getByRole('textbox', { name: 'HTTPS port' }).waitFor();
-  await shoot(page, 'networking/tailnet-shared');
-  await page.keyboard.press('Escape');
-  await card(page, 'Tailscale Services').getByRole('button', { name: 'Connect' }).click();
+  await dialog.getByText('Log nodes in with an OAuth client', { exact: true }).click();
   await dialog.getByRole('textbox', { name: 'OAuth client ID' }).waitFor();
   await shoot(page, 'networking/tailnet-services');
+  await page.keyboard.press('Escape');
 
-  await rewrite(page, '/api/v1/system/tailnet-services', data => {
-    Object.assign(data, {
+  const capability = (id: string, state: string, message: string) => ({ id, state, message });
+  await rewrite(page, '/api/v1/system/tailscale', data => {
+    Object.assign(data.dashboard, {
+      enabled: true, source: 'changed', hostname: 'piqueld', state: 'Running', healthy: true,
+      dns_name: 'piqueld.tail1234.ts.net.', url: 'https://piqueld.tail1234.ts.net',
+      public_url_matches: true, message: 'Running',
+    });
+    Object.assign(data.services, {
       configured: true, source: 'changed', stored: true, oauth_client_id: 'k12345CNTRL',
-      tag: 'tag:piqueld', status: { healthy: true, message: 'Connected' },
+      tag: 'tag:piqueld', status: { healthy: true, message: 'Tailscale API reachable; manages Services with tag:piqueld' },
     });
+    data.capabilities = [
+      capability('dashboard_node', 'ready', 'piqueld.tail1234.ts.net. is logged in and serves auth.public_url'),
+      capability('apps_node', 'ready', 'piqueld-apps.tail1234.ts.net. serves private routes'),
+      capability('services', 'ready', 'Tailscale API reachable; manages Services with tag:piqueld'),
+      capability('token_bindings', 'ready', 'Tokens and agents can be bound to a tailnet user or tag'),
+    ];
   });
   await page.reload();
-  const services = card(page, 'Tailscale Services');
-  await services.getByText('Healthy', { exact: true }).waitFor();
-  await shoot(page, 'networking/tailnet-connected', services, services);
+  await tailscale.getByRole('link', { name: 'https://piqueld.tail1234.ts.net' }).waitFor();
+  await shoot(page, 'networking/tailnet-connected', tailscale, tailscale);
 
-  await rewrite(page, '/api/v1/system/tailnet', data => {
-    Object.assign(data, {
+  await rewrite(page, '/api/v1/system/tailscale', data => {
+    Object.assign(data.dashboard, {
       enabled: true, source: 'changed', hostname: 'piqueld', state: 'NeedsLogin',
-      login_url: 'https://login.example.com/dashboard',
+      login_url: 'https://login.example.com/dashboard', message: 'Waiting for a Tailscale login',
     });
-  });
-  await rewrite(page, '/api/v1/system/tailnet-services', data => {
-    data.login_url = 'https://login.example.com/apps';
+    data.services.login_url = 'https://login.example.com/apps';
+    data.capabilities = [
+      capability('dashboard_node', 'blocked', 'Waiting for a Tailscale login'),
+      { ...capability('apps_node', 'blocked', 'The apps node waits for a Tailscale login'),
+        next_step: 'Open its login link, or connect an OAuth client with a tag so piqueld logs it in.' },
+      capability('services', 'unconfigured', 'No OAuth client: create Tailscale Services and log nodes in by hand'),
+      capability('token_bindings', 'unconfigured', 'Binding a token to a tailnet user or tag needs a serving dashboard node'),
+    ];
   });
   await page.reload();
-  const dashboard = card(page, 'Tailnet');
-  await dashboard.getByRole('link', { name: 'Log in to Tailscale' }).waitFor();
-  await services.getByRole('link', { name: 'Log in the apps node' }).waitFor();
-  await shoot(page, 'networking/tailnet-login', services, dashboard);
+  await tailscale.getByRole('link', { name: 'Log in the dashboard node' }).waitFor();
+  await tailscale.getByRole('link', { name: 'Log in the apps node' }).waitFor();
+  await shoot(page, 'networking/tailnet-login', tailscale, tailscale);
 });

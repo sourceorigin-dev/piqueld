@@ -491,11 +491,12 @@ Instead of `[tailscale]`, you can connect the node while piqueld runs. This
 needs `settings:manage`.
 
 On the dashboard, open **Settings**, then its **Integrations** tab, and
-select **Connect** on the **Tailnet** card. Keep the name `piqueld` or choose
-another, then select **Connect**. Once the card shows **Log in to
-Tailscale**, open it, log the node in, and approve it if your tailnet asks.
+select **Connect** on the **Tailscale** card. Keep the name `piqueld` or choose
+another, then select **Connect**. Once the card shows **Log in the dashboard
+node**, open it, log the node in, and approve it if your tailnet asks. With a
+tagged OAuth client, piqueld logs it in itself.
 The card then shows the node's address, `https://<hostname>.<tailnet>.ts.net`. **Edit** changes the
-name, and **Disconnect** stops the node.
+name, and **Disconnect** stops the node and removes the stored OAuth client.
 
 With `piquelctl`, wherever it reaches the daemon, such as on the host:
 
@@ -540,8 +541,7 @@ refuses to connect or disconnect one with 409 `integration_pinned`.
 
 ### Sharing a tailscaled
 
-For a live connection choose **Shared** in **Settings** → **Integrations** →
-**Tailnet** or run `piquelctl tailnet share 7846`. The host can set `socket`
+For a live connection run `piquelctl tailnet share 7846`. The host can set `socket`
 alone to select a different socket. Leave `enabled` unset for this mode.
 To make the shared node a startup requirement, use the following settings.
 

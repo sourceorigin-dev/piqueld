@@ -68,7 +68,7 @@ only. To work on the CLI on macOS, see
 
 The daemon runs on Linux. To reach it from another tailnet device,
 [connect a tailnet node](../networking/tailscale.md) and use the HTTPS
-address shown on the **Tailnet** card.
+address shown on the **Tailscale** card.
 
 ```console
 piquelctl --url https://piqueld.tail1234.ts.net login
