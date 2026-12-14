@@ -7556,12 +7556,20 @@
           "data": {
             "description": "A daemon setting: installation policy, such as how long history is kept,\nwhich `PUT /api/v1/system/settings/{key}` changes and `DELETE` resets.",
             "properties": {
+              "applies": {
+                "$ref": "#/components/schemas/SettingApplies",
+                "description": "When a change applies."
+              },
               "default": {
                 "description": "Its value until it is changed."
               },
               "description": {
                 "description": "What it does, a paragraph per line.",
                 "type": "string"
+              },
+              "editable": {
+                "description": "Whether the API takes a new value: the configuration file doesn't\nset it, and the installation has what it needs. A setting the file\ndoesn't set can be reset even without what it needs, to clear a value\nstored while it had it.",
+                "type": "boolean"
               },
               "key": {
                 "description": "Its key, `section.field`, such as `retention.event_days`.",
@@ -7579,6 +7587,9 @@
                 "description": "What the installation lacks for the setting to apply, such as a\nbuild machine; while set, the setting can't be changed.",
                 "nullable": true,
                 "type": "string"
+              },
+              "overridden": {
+                "description": "The value set through the API that the configuration file overrides,\nwhich applies again once the file no longer sets the setting. `null`\nis a value here: no limit. Absent unless the file overrides a value\nset through the API."
               },
               "prunes": {
                 "oneOf": [
@@ -14976,12 +14987,20 @@
       "Setting": {
         "description": "A daemon setting: installation policy, such as how long history is kept,\nwhich `PUT /api/v1/system/settings/{key}` changes and `DELETE` resets.",
         "properties": {
+          "applies": {
+            "$ref": "#/components/schemas/SettingApplies",
+            "description": "When a change applies."
+          },
           "default": {
             "description": "Its value until it is changed."
           },
           "description": {
             "description": "What it does, a paragraph per line.",
             "type": "string"
+          },
+          "editable": {
+            "description": "Whether the API takes a new value: the configuration file doesn't\nset it, and the installation has what it needs. A setting the file\ndoesn't set can be reset even without what it needs, to clear a value\nstored while it had it.",
+            "type": "boolean"
           },
           "key": {
             "description": "Its key, `section.field`, such as `retention.event_days`.",
@@ -14999,6 +15018,9 @@
             "description": "What the installation lacks for the setting to apply, such as a\nbuild machine; while set, the setting can't be changed.",
             "nullable": true,
             "type": "string"
+          },
+          "overridden": {
+            "description": "The value set through the API that the configuration file overrides,\nwhich applies again once the file no longer sets the setting. `null`\nis a value here: no limit. Absent unless the file overrides a value\nset through the API."
           },
           "prunes": {
             "oneOf": [
@@ -15042,6 +15064,14 @@
           "kind"
         ],
         "type": "object"
+      },
+      "SettingApplies": {
+        "description": "When a change to a daemon setting applies.",
+        "enum": [
+          "live",
+          "on_restart"
+        ],
+        "type": "string"
       },
       "SettingChange": {
         "additionalProperties": false,

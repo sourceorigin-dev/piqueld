@@ -6830,10 +6830,19 @@ export interface components {
              *     which `PUT /api/v1/system/settings/{key}` changes and `DELETE` resets.
              */
             data: {
+                /** @description When a change applies. */
+                applies?: components["schemas"]["SettingApplies"];
                 /** @description Its value until it is changed. */
                 default: unknown;
                 /** @description What it does, a paragraph per line. */
                 description: string;
+                /**
+                 * @description Whether the API takes a new value: the configuration file doesn't
+                 *     set it, and the installation has what it needs. A setting the file
+                 *     doesn't set can be reset even without what it needs, to clear a value
+                 *     stored while it had it.
+                 */
+                editable?: boolean;
                 /** @description Its key, `section.field`, such as `retention.event_days`. */
                 key: string;
                 /** @description The values it takes. */
@@ -6845,6 +6854,13 @@ export interface components {
                  *     build machine; while set, the setting can't be changed.
                  */
                 needs?: string | null;
+                /**
+                 * @description The value set through the API that the configuration file overrides,
+                 *     which applies again once the file no longer sets the setting. `null`
+                 *     is a value here: no limit. Absent unless the file overrides a value
+                 *     set through the API.
+                 */
+                overridden?: unknown;
                 prunes?: components["schemas"]["Pruning"] | (null);
                 /** @description The title of its section, such as `History`. */
                 section: string;
@@ -10060,10 +10076,19 @@ export interface components {
          *     which `PUT /api/v1/system/settings/{key}` changes and `DELETE` resets.
          */
         Setting: {
+            /** @description When a change applies. */
+            applies?: components["schemas"]["SettingApplies"];
             /** @description Its value until it is changed. */
             default: unknown;
             /** @description What it does, a paragraph per line. */
             description: string;
+            /**
+             * @description Whether the API takes a new value: the configuration file doesn't
+             *     set it, and the installation has what it needs. A setting the file
+             *     doesn't set can be reset even without what it needs, to clear a value
+             *     stored while it had it.
+             */
+            editable?: boolean;
             /** @description Its key, `section.field`, such as `retention.event_days`. */
             key: string;
             /** @description The values it takes. */
@@ -10075,6 +10100,13 @@ export interface components {
              *     build machine; while set, the setting can't be changed.
              */
             needs?: string | null;
+            /**
+             * @description The value set through the API that the configuration file overrides,
+             *     which applies again once the file no longer sets the setting. `null`
+             *     is a value here: no limit. Absent unless the file overrides a value
+             *     set through the API.
+             */
+            overridden?: unknown;
             prunes?: components["schemas"]["Pruning"] | (null);
             /** @description The title of its section, such as `History`. */
             section: string;
@@ -10083,6 +10115,11 @@ export interface components {
             /** @description Its effective value. */
             value: unknown;
         };
+        /**
+         * @description When a change to a daemon setting applies.
+         * @enum {string}
+         */
+        SettingApplies: "live" | "on_restart";
         /** @description A new value for a daemon setting. */
         SettingChange: {
             /** @description The value, of the setting's kind. */

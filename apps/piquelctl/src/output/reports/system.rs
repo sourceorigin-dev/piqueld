@@ -654,16 +654,12 @@ report!(HostConfiguration, self, out, {
             out.heading(&format!("{}:", setting.section))?;
             section = Some(&setting.section);
         }
-        let needs = setting
-            .needs
-            .as_ref()
-            .map_or_default(|needs| format!(", applies only with {needs}"));
         out.label(
             &format!("  {}", setting.key),
             format_args!(
-                "{} ({}{needs})",
+                "{} ({})",
                 crate::settings::display_value(&setting.value),
-                setting.source.label()
+                crate::settings::notes(setting).join(", ")
             ),
         )?;
     }

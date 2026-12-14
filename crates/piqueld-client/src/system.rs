@@ -7,12 +7,13 @@ pub use piqueld_core::api::{
     HostConfiguration, ImageStatus, IngressStatus, InstallMethod, InstalledBuild,
     McpHostnameRequest, OvhEndpoint, PrivateIngressStatus, Pruning, PublicIngressStatus,
     ReadinessStatus, RegistryImageStatus, RestoreBackupRequest, RouteState, RouteStatus, Setting,
-    SettingChange, SettingKind, SettingSource, SnapshotLimits, SystemCheck, SystemCheckId,
-    SystemChecks, SystemStatus, TailnetHostname, TailnetHostnameError, TailnetNodeRequest,
-    TailnetServicesApiStatus, TailnetServicesIntegration, TailnetServicesRequest, TailnetStatus,
-    TailnetTag, TailnetTagError, TailscaleProgram, TelemetryDestinationStatus, TelemetryReceiver,
-    TelemetryStatus, TunnelAccounts, TunnelChange, TunnelOwner, TunnelSource, TunnelState,
-    TunnelStatus, UpdateAction, UpdateRun, UpdateRunPhase, UpdateRunState, UpdateStatus,
+    SettingApplies, SettingChange, SettingKind, SettingSource, SnapshotLimits, SystemCheck,
+    SystemCheckId, SystemChecks, SystemStatus, TailnetHostname, TailnetHostnameError,
+    TailnetNodeRequest, TailnetServicesApiStatus, TailnetServicesIntegration,
+    TailnetServicesRequest, TailnetStatus, TailnetTag, TailnetTagError, TailscaleProgram,
+    TelemetryDestinationStatus, TelemetryReceiver, TelemetryStatus, TunnelAccounts, TunnelChange,
+    TunnelOwner, TunnelSource, TunnelState, TunnelStatus, UpdateAction, UpdateRun, UpdateRunPhase,
+    UpdateRunState, UpdateStatus,
 };
 
 use crate::{

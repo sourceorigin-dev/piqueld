@@ -16,7 +16,7 @@ use piqueld_client::{
     Client, ClientError,
     access::{GlobalPermission, Permission},
     observability::Bytes,
-    system::{HostConfiguration, Pruning, Setting, SettingKind, SettingSource},
+    system::{HostConfiguration, Pruning, Setting, SettingApplies, SettingKind, SettingSource},
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -331,9 +331,8 @@ struct Field {
     refresh: Refresh,
     /// Whether the account may change settings.
     manage: Signal<bool>,
-    /// Whether the field takes changes: the account may make them, the
-    /// configuration file doesn't set the setting, and the installation has
-    /// what it needs.
+    /// Whether the field takes changes: the account may make them, and the
+    /// daemon says the setting takes them.
     editable: Memo<bool>,
     /// What the field shows: the setting's value, until typed over.
     draft: RwSignal<String>,
@@ -359,12 +358,7 @@ impl Field {
         let draft = RwSignal::new(text(&initial.value));
         let live = live_row(settings, initial, |setting| &setting.key);
         let setting = Memo::new(move |_| live.get());
-        let editable = Memo::new(move |_| {
-            manage.get()
-                && setting.with(|setting| {
-                    setting.needs.is_none() && setting.source != SettingSource::Configured
-                })
-        });
+        let editable = Memo::new(move |_| manage.get() && setting.with(|setting| setting.editable));
         let saving = RwSignal::new(false);
         let done = RwSignal::new(None::<(String, Value)>);
         Effect::new(move |shown: Option<String>| {
@@ -715,19 +709,37 @@ impl Field {
         }
     }
 
-    /// The default of a changed setting or why the value is read-only.
+    /// The default of a changed setting or why the value is read-only,
+    /// with the value the configuration file overrides, then, for an
+    /// editable setting that applies on restart, that a change waits for a
+    /// restart.
     fn note(self) -> impl Fn() -> AnyView {
         move || {
             self.setting
                 .with(|setting| {
-                    if setting.source == SettingSource::Configured {
-                        Some("Set in the configuration file".to_owned())
+                    let note = if setting.source == SettingSource::Configured {
+                        Some(setting.overridden.as_ref().map_or_else(
+                            || "Set in the configuration file".to_owned(),
+                            |overridden| {
+                                format!(
+                                    "Set in the configuration file, over {}",
+                                    display(setting, overridden)
+                                )
+                            },
+                        ))
                     } else if let Some(needs) = &setting.needs {
                         Some(format!("Applies only with {needs}"))
                     } else if setting.source == SettingSource::Changed {
                         Some(format!("Default: {}", display(setting, &setting.default)))
                     } else {
                         None
+                    };
+                    let restart = (setting.editable
+                        && setting.applies == SettingApplies::OnRestart)
+                        .then(|| format!("Applies {}", setting.applies.label()));
+                    match (note, restart) {
+                        (Some(note), Some(restart)) => Some(format!("{note}. {restart}")),
+                        (note, restart) => note.or(restart),
                     }
                 })
                 .into_any()

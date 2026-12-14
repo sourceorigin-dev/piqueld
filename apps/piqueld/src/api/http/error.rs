@@ -548,7 +548,9 @@ impl From<piqueld_core::settings::SettingError> for ApiError {
             SettingError::Unavailable { .. } => {
                 (StatusCode::CONFLICT, ApiErrorCode::SettingUnavailable)
             }
-            SettingError::Configured(_) => (StatusCode::CONFLICT, ApiErrorCode::SettingConfigured),
+            SettingError::Configured(_) | SettingError::PinnedTwice { .. } => {
+                (StatusCode::CONFLICT, ApiErrorCode::SettingConfigured)
+            }
             SettingError::Invalid { .. } => (
                 StatusCode::UNPROCESSABLE_ENTITY,
                 ApiErrorCode::SettingInvalid,
