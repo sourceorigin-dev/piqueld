@@ -31,11 +31,7 @@ impl ApplicationService {
         let ingress = self.ingress_status().await;
         let capabilities = vec![
             Self::dashboard_capability(&dashboard, self.tailnet_check()),
-            Self::apps_capability(
-                ingress.enabled,
-                &ingress.private,
-                AppsLogin::new(config, &services),
-            ),
+            Self::apps_capability(&ingress.private, AppsLogin::new(config, &services)),
             Self::services_capability(&services),
             Self::bindings_capability(&dashboard, bindings),
         ];
@@ -170,14 +166,10 @@ impl ApplicationService {
         }
     }
 
-    /// The apps node's readiness: off while the gateway or private routes
-    /// are, ready once it serves them, else waiting for its `login`, its
-    /// approval or start.
-    fn apps_capability(
-        gateway: bool,
-        apps: &PrivateIngressStatus,
-        login: AppsLogin,
-    ) -> TailscaleCapability {
+    /// The apps node's readiness `apps`: off while private routes are,
+    /// ready once it serves them, else waiting for its `login`, its approval
+    /// or start.
+    fn apps_capability(apps: &PrivateIngressStatus, login: AppsLogin) -> TailscaleCapability {
         let capability = |state, message: &str, next_step: Option<&str>| TailscaleCapability {
             id: TailscaleCapabilityId::AppsNode,
             state,
@@ -185,13 +177,7 @@ impl ApplicationService {
             next_step: next_step.map(str::to_owned),
         };
         let state = BackendState::from(apps.state.clone());
-        if !gateway {
-            capability(
-                CheckState::Disabled,
-                "Ingress is off, so the apps node doesn't run",
-                None,
-            )
-        } else if !apps.enabled {
+        if !apps.enabled {
             capability(
                 CheckState::Disabled,
                 "Private routes are off, so the apps node doesn't run",
