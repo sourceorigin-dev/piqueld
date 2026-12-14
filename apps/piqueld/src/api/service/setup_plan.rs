@@ -331,7 +331,7 @@ impl ApplicationService {
             .url(status.login_url.clone()),
             (BackendState::NeedsMachineAuth, _) => step(
                 CheckState::Pending,
-                &format!("{name} waits for a tailnet admin to approve it in the Tailscale admin console's Machines page."),
+                &format!("{name} {}", crate::tailnet::MACHINE_APPROVAL),
             ),
             (BackendState::Running, Some(_)) => step(CheckState::Blocked, &status.message)
                 .next_step("Enable HTTPS certificates in the tailnet's DNS settings; piqueld's logs have details."),
@@ -396,7 +396,7 @@ impl ApplicationService {
                     CheckState::Blocked,
                     "The configuration file turns private routes off.",
                 )
-                .next_step("Set private = true under [settings.ingress] in the configuration file, removing any [ingress.private] enabled, and restart piqueld.")
+                .next_step("Set private = true under [settings.ingress] in the configuration file, removing any [ingress.private] enabled or [settings.ingress] private_enabled, and restart piqueld.")
                 .action(CheckAction::configure(super::setup::PRIVATE))
             } else {
                 SetupStep::automatic(

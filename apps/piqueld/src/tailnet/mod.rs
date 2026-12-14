@@ -40,6 +40,9 @@ const COMMAND_TIMEOUT: Duration = Duration::from_mins(2);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
 /// How often a node waiting for its login reports its state.
 const LOGIN_POLL: Duration = Duration::from_secs(1);
+/// What a node waiting for machine approval needs, after its name.
+pub(crate) const MACHINE_APPROVAL: &str =
+    "waits for a tailnet admin to approve it in the Tailscale admin console's Machines page.";
 
 /// A line from the Tailscale CLI, daemon or apps container.
 pub(crate) enum Diagnostic<'a> {
