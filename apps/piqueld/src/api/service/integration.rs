@@ -9,8 +9,8 @@ use tokio::sync::Mutex;
 /// A stored integration the configuration file can pin. `P` is what the
 /// service keeps of the file's section that pins it. Build it with
 /// [`Self::new`], pin it with [`Self::pinned_by`] at startup, refuse changes
-/// with [`Self::require_unpinned`], and read the stored integration to apply
-/// it with [`Self::stored`].
+/// with [`Self::require_unpinned`], and hand the stored integration to the
+/// running daemon with [`Self::apply`].
 #[derive(Clone)]
 pub(crate) struct Integration<P = ()> {
     /// What it is, for people, in the plural: `DNS providers`.
