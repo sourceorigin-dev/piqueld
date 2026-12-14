@@ -313,9 +313,10 @@ it in its database, so every create, update and delete appears in the daemon's
    are still connected. Confirm removal in Tailscale. Turning off
    private traffic also removes Services piqueld manages. Route definitions
    stay saved.
-3. To stop automation while keeping existing Services, select **Disconnect**
-   or run `piquelctl tailnet services remove`. This removes the stored
-   credentials. It leaves the apps device signed in and the Services in
+3. To stop automation while keeping existing Services, run
+   `piquelctl tailnet services remove`. This removes the stored
+   credentials and keeps the dashboard node. **Disconnect** on the card
+   also stops the dashboard node. It leaves the apps device signed in and the Services in
    Tailscale. Remove a file pin separately. Review remaining Services
    before revoking the OAuth client.
 

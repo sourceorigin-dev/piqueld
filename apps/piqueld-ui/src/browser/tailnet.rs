@@ -94,7 +94,13 @@ pub(super) fn Tailscale() -> impl IntoView {
                                 type="button"
                                 class="btn btn-ghost btn-sm"
                                 disabled={move || card.outcome.busy.get()}
-                                on:click={move |_| card.disconnect()}
+                                on:click={move |_| {
+                                    card.disconnect(overview.with_untracked(|overview| {
+                                        overview.as_ref().is_some_and(|overview| {
+                                            overview.dashboard.source == SettingSource::Changed
+                                        })
+                                    }));
+                                }}
                             >
                                 "Disconnect"
                             </button>
@@ -267,23 +273,31 @@ impl Card {
         );
     }
 
-    /// Asks, then disconnects the dashboard node and removes the OAuth client.
-    fn disconnect(self) {
-        confirm(
-            "Disconnect",
-            "Stop the dashboard node and remove the stored OAuth client? A dedicated node keeps its login. Existing Tailscale Services stay in Tailscale, but new private ts.net routes get none.",
-            move || {
-                let context = dashboard_context();
-                self.outcome.run(
-                    async move { Client::browser().disconnect_tailscale().await },
-                    move |_| {
-                        context.refresh.run(());
-                        "Disconnected from Tailscale.".into()
-                    },
-                    self.refresh,
-                );
-            },
-        );
+    /// Asks, then disconnects the dashboard node when `node` says the API
+    /// connected it, and removes the stored OAuth client.
+    fn disconnect(self, node: bool) {
+        let (question, done) = if node {
+            (
+                "Stop the dashboard node and remove the stored OAuth client? A dedicated node keeps its login. Existing Tailscale Services stay in Tailscale, but new private ts.net routes get none.",
+                "Disconnected from Tailscale.",
+            )
+        } else {
+            (
+                "Remove the stored OAuth client? Existing Tailscale Services stay in Tailscale, but new private ts.net routes get none, and nodes log in with a link again.",
+                "Removed the OAuth client.",
+            )
+        };
+        confirm("Disconnect", question, move || {
+            let context = dashboard_context();
+            self.outcome.run(
+                async move { Client::browser().disconnect_tailscale().await },
+                move |_| {
+                    context.refresh.run(());
+                    done.into()
+                },
+                self.refresh,
+            );
+        });
     }
 
     /// What the configuration file sets, the logins waiting, each
@@ -422,17 +436,25 @@ impl Card {
                 <Show when={move || !node_pinned()}>
                     {text_field("Dashboard node name", self.hostname)}
                     <p class="hint">
-                        {move || match shared() {
-                            Some(port) => format!("The dashboard is shared on port {port} of the host's node. Leave the name empty to keep it, or enter one to start a dedicated node."),
-                            None => "piqueld runs its own node for the dashboard and API.".to_owned(),
+                        {move || {
+                            let name = self.hostname.with(|name| name.trim().to_owned());
+                            match (name.is_empty(), shared()) {
+                                (true, Some(port)) => view! {
+                                    {format!("The dashboard is shared on port {port} of the host's node. Enter a name to start a dedicated node instead.")}
+                                }
+                                .into_any(),
+                                (true, None) => view! {
+                                    "Enter a name to run a dashboard node, or leave it empty to connect only the OAuth client."
+                                }
+                                .into_any(),
+                                (false, _) => view! {
+                                    "piqueld runs its own node for the dashboard and API. Its address will be "
+                                    <code>{format!("https://{name}.<tailnet>.ts.net")}</code>
+                                    ". Sign-in stays at its current address."
+                                }
+                                .into_any(),
+                            }
                         }}
-                        " Its address will be "
-                        <code>{move || self.hostname.with(|name| {
-                            let name = name.trim();
-                            let name = if name.is_empty() { DEFAULT_HOSTNAME } else { name };
-                            format!("https://{name}.<tailnet>.ts.net")
-                        })}</code>
-                        ". Sign-in stays at its current address."
                     </p>
                 </Show>
                 <Show when={move || !client_pinned()}>

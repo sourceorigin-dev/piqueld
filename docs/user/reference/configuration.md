@@ -515,9 +515,10 @@ shows its login URL and then its name, and `DELETE /api/v1/system/tailnet`
 stops it.
 
 You don't need an auth key. Both modes need `tailscale` on the daemon's
-`PATH`. **Dedicated** also needs `tailscaled`. If only `tailscaled` is
-missing, you can still select **Shared** and use a running node.
-The card and `piquelctl tailnet status` name a missing program. The API
+`PATH`. A dedicated node also needs `tailscaled`. If only `tailscaled` is
+missing, you can still share the host's running node with
+`piquelctl tailnet share`. The card and `piquelctl tailnet status` name a
+missing program. The API
 returns 409 `tailscale_missing` for a mode that needs it and leaves the
 stored connection unchanged.
 
@@ -531,10 +532,10 @@ A node connected this way differs from `[tailscale]` in a few ways:
   address you created them on.
 - If it fails, piqueld keeps running and its status says why. Connect it
   again to retry, such as with **Connect again** on the card.
-- Creating a tailnet-bound token requires a pinned node or a private
-  dashboard hostname.
+- A tailnet-bound token works while the node runs and serves HTTPS, as
+  with a pinned node or a private dashboard hostname.
 - Without `enabled = true` in `[tailscale]`, `https_port` still sets the port
-  for a dedicated node. **Shared** uses `socket` and the port you choose
+  for a dedicated node. A shared node uses `socket` and the port you choose
   when connecting. `hostname` and `auth_key_file` only apply to a pinned node.
 
 While `[tailscale] enabled = true`, piqueld uses that node, and
@@ -733,7 +734,7 @@ auth_key_file = "ts-apps-auth-key"   # $CREDENTIALS_DIRECTORY/ts-apps-auth-key
 both nodes run. The apps node uses a key only for its first login. While
 `auth_key_file` is set, piqueld reads it on every start. Without one, use
 a tagged OAuth client or open **Log in the apps node** under **Settings**
-→ **Integrations** → **Tailscale Services**. While private traffic,
+→ **Integrations** → **Tailscale**. While private traffic,
 `ingress.private`, is off, private routes report `disabled`.
 See [private routes](../networking/private-routes.md).
 
