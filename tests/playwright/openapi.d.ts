@@ -3130,13 +3130,14 @@ export interface paths {
         /**
          * Checks the installation's health.
          * @description Inspects the live installation read-only: the public URL and its
-         *     certificate, Docker against ingress requirements, ports 80/443, the secret
-         *     key, the API socket's permissions, the tailnet node, and backups. Each
-         *     check's state (ready, pending, degraded, blocked, disabled or
-         *     unconfigured) sets whether it passes, warns, fails or is skipped. When
-         *     action is needed, it carries a next step and what that step changes.
-         *     Returns 503 when the daemon has no effective configuration, or
-         *     `server_busy` while two runs are already in progress.
+         *     certificate, Docker against ingress requirements, ports 80/443, ingress,
+         *     DNS providers, the build machine, telemetry export, the secret key, the API
+         *     socket's permissions, the tailnet node, and backups. Each check's state
+         *     (ready, pending, degraded, blocked, disabled or unconfigured) sets whether
+         *     it passes, warns, fails or is skipped. When action is needed, it carries a
+         *     next step and what that step changes. Returns 503 when the daemon has no
+         *     effective configuration, or `server_busy` while two runs are already in
+         *     progress.
          */
         get: operations["systemChecks"];
         put?: never;
@@ -6970,8 +6971,14 @@ export interface components {
              *     installation with a bounded timeout.
              */
             data: {
-                /** @description One verdict per check, in a stable order. */
+                /** @description One verdict per check of the host, in a stable order. */
                 checks: components["schemas"]["SystemCheck"][];
+                /**
+                 * @description One verdict per optional feature, such as ingress, in a stable order.
+                 *     They are listed apart from [`Self::checks`], whose check IDs clients
+                 *     released before them can name; absent from older daemons.
+                 */
+                features?: components["schemas"]["SystemCheck"][];
             };
         };
         /** @description Successful API response envelope. */
@@ -10500,18 +10507,26 @@ export interface components {
             status: components["schemas"]["CheckStatus"];
         };
         /**
-         * @description Identifies a check. New features add their own variant.
+         * @description Identifies a check. A new check adds its own variant, and goes in
+         *     [`SystemChecks::features`], since older clients can't read a variant they
+         *     lack.
          * @enum {string}
          */
-        SystemCheckId: "public_url" | "docker" | "ingress_ports" | "secret_key" | "runtime_directory" | "tailnet" | "backups" | "other";
+        SystemCheckId: "public_url" | "docker" | "ingress_ports" | "ingress" | "dns" | "builder" | "telemetry" | "secret_key" | "runtime_directory" | "tailnet" | "backups" | "other";
         /**
          * @description Installation health from `GET /api/v1/system/checks`, rendered by
          *     `piquelctl doctor` and the dashboard. Each check runs against the live
          *     installation with a bounded timeout.
          */
         SystemChecks: {
-            /** @description One verdict per check, in a stable order. */
+            /** @description One verdict per check of the host, in a stable order. */
             checks: components["schemas"]["SystemCheck"][];
+            /**
+             * @description One verdict per optional feature, such as ingress, in a stable order.
+             *     They are listed apart from [`Self::checks`], whose check IDs clients
+             *     released before them can name; absent from older daemons.
+             */
+            features?: components["schemas"]["SystemCheck"][];
         };
         /** @description Current control-plane status. */
         SystemStatus: {

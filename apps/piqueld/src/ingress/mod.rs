@@ -222,6 +222,7 @@ impl Ingress {
         );
         let listeners = store.settings().ingress;
         let enabled = listeners.enabled;
+        let private_enabled = listeners.private_enabled;
         Ok(Self {
             listeners: parking_lot::RwLock::new(listeners),
             node: node::Node::new(private, &directory),
@@ -247,7 +248,10 @@ impl Ingress {
                 gateway: false,
                 message: "Waiting for gateway reconciliation".into(),
                 public: PublicIngressStatus::default(),
-                private: PrivateIngressStatus::default(),
+                private: PrivateIngressStatus {
+                    enabled: private_enabled,
+                    ..PrivateIngressStatus::default()
+                },
                 routes: Vec::new(),
             }),
             probe_generation: std::sync::atomic::AtomicUsize::new(0),
@@ -876,6 +880,19 @@ impl Ingress {
         health.enabled = enabled;
         health.healthy = healthy;
         health.private = private;
+    }
+
+    /// Whether the gateway runs, or stopped, with the current listener and
+    /// tunnel selection; false from a switch until a pass applies it.
+    pub(crate) fn is_converged(&self) -> bool {
+        self.gateway_converged
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Whether a gateway pass has finished since the daemon started, so the
+    /// status reflects an observed gateway rather than the initial guess.
+    pub(crate) fn reconciled(&self) -> bool {
+        self.unavailable.lock().is_some()
     }
 
     /// Records whether ingress is available: the public side is `healthy` and

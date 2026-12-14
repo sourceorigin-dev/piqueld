@@ -299,9 +299,13 @@ impl Cli {
             checks = client.system_checks() => checks.map_err(CliError::from),
             error = CliError::on_interrupt("doctor interrupted") => Err(error),
         };
+        let all = checks
+            .as_ref()
+            .ok()
+            .map(|checks| checks.all().cloned().collect::<Vec<_>>());
         console.emit(&DoctorReport {
             connection: &connection,
-            checks: checks.as_ref().ok().map(|checks| checks.checks.as_slice()),
+            checks: all.as_deref(),
         })?;
         if checks?.failed() {
             return Err(CliError::new(

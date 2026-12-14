@@ -274,9 +274,7 @@ impl Ingress {
             None if routes.tracked => Desired::Removed,
             None => return None,
         };
-        let converged = self
-            .gateway_converged
-            .load(std::sync::atomic::Ordering::SeqCst);
+        let converged = self.is_converged();
         Some(match wanted {
             Desired::Manual => Desired::Manual,
             _ if !converged => {

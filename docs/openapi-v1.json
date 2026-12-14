@@ -7910,7 +7910,14 @@
             "description": "Installation health from `GET /api/v1/system/checks`, rendered by\n`piquelctl doctor` and the dashboard. Each check runs against the live\ninstallation with a bounded timeout.",
             "properties": {
               "checks": {
-                "description": "One verdict per check, in a stable order.",
+                "description": "One verdict per check of the host, in a stable order.",
+                "items": {
+                  "$ref": "#/components/schemas/SystemCheck"
+                },
+                "type": "array"
+              },
+              "features": {
+                "description": "One verdict per optional feature, such as ingress, in a stable order.\nThey are listed apart from [`Self::checks`], whose check IDs clients\nreleased before them can name; absent from older daemons.",
                 "items": {
                   "$ref": "#/components/schemas/SystemCheck"
                 },
@@ -16087,11 +16094,15 @@
         "type": "object"
       },
       "SystemCheckId": {
-        "description": "Identifies a check. New features add their own variant.",
+        "description": "Identifies a check. A new check adds its own variant, and goes in\n[`SystemChecks::features`], since older clients can't read a variant they\nlack.",
         "enum": [
           "public_url",
           "docker",
           "ingress_ports",
+          "ingress",
+          "dns",
+          "builder",
+          "telemetry",
           "secret_key",
           "runtime_directory",
           "tailnet",
@@ -16104,7 +16115,14 @@
         "description": "Installation health from `GET /api/v1/system/checks`, rendered by\n`piquelctl doctor` and the dashboard. Each check runs against the live\ninstallation with a bounded timeout.",
         "properties": {
           "checks": {
-            "description": "One verdict per check, in a stable order.",
+            "description": "One verdict per check of the host, in a stable order.",
+            "items": {
+              "$ref": "#/components/schemas/SystemCheck"
+            },
+            "type": "array"
+          },
+          "features": {
+            "description": "One verdict per optional feature, such as ingress, in a stable order.\nThey are listed apart from [`Self::checks`], whose check IDs clients\nreleased before them can name; absent from older daemons.",
             "items": {
               "$ref": "#/components/schemas/SystemCheck"
             },
@@ -39171,7 +39189,7 @@
     },
     "/api/v1/system/checks": {
       "get": {
-        "description": "Inspects the live installation read-only: the public URL and its\ncertificate, Docker against ingress requirements, ports 80/443, the secret\nkey, the API socket's permissions, the tailnet node, and backups. Each\ncheck's state (ready, pending, degraded, blocked, disabled or\nunconfigured) sets whether it passes, warns, fails or is skipped. When\naction is needed, it carries a next step and what that step changes.\nReturns 503 when the daemon has no effective configuration, or\n`server_busy` while two runs are already in progress.",
+        "description": "Inspects the live installation read-only: the public URL and its\ncertificate, Docker against ingress requirements, ports 80/443, ingress,\nDNS providers, the build machine, telemetry export, the secret key, the API\nsocket's permissions, the tailnet node, and backups. Each check's state\n(ready, pending, degraded, blocked, disabled or unconfigured) sets whether\nit passes, warns, fails or is skipped. When action is needed, it carries a\nnext step and what that step changes. Returns 503 when the daemon has no\neffective configuration, or `server_busy` while two runs are already in\nprogress.",
         "operationId": "systemChecks",
         "responses": {
           "200": {

@@ -939,7 +939,7 @@ fn ChecksPanel() -> impl IntoView {
                 |checks| {
                     view! {
                         <ul class="status-list">
-                            {checks.checks.into_iter().map(check_row).collect_view()}
+                            {checks.all().cloned().map(check_row).collect_view()}
                         </ul>
                     }
                         .into_any()
