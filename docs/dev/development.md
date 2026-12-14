@@ -157,8 +157,13 @@ Set `docker.socket = "/var/run/docker.sock"` to use the host engine instead;
 | `just ctl ARGS` | Run this worktree's `piquelctl` against the instance |
 
 T3 Code runs [`just setup-worktree`](#worktree-setup) when it creates a
-worktree and `just dev stop` when its thread settles (see `t3.json`). An
-instance also stops itself once its worktree is removed; `just dev prune`
+worktree. When its thread settles, the action in `t3.json` runs
+`just settle-worktree`. It stops the daemon and watcher with `just dev stop`,
+then cleans Cargo output in the worktree's `target`, `target-ui` and
+`target-probe` directories. The engine, instance data and local configuration
+stay in place. Reopening the worktree may require a rebuild.
+
+An instance also stops itself once its worktree is removed. `just dev prune`
 then deletes its engine, volume, and directories.
 
 `just dev wait` considers sources saved after the current build started as not

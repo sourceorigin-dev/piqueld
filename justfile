@@ -220,3 +220,25 @@ build-playwright:
     @cargo build --locked --package piquelctl
     @cargo build --locked --package piqueld --features embedded-ui --example browser_fixture
     @pnpm --dir tests/playwright check
+
+settle-worktree:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [[ -f .git ]] || exit 0
+    git_dir=$(git rev-parse --absolute-git-dir)
+    common=$(git rev-parse --path-format=absolute --git-common-dir)
+    [[ "$git_dir" != "$common" ]] || exit 0
+    just dev stop
+    for dir in target target-ui target-probe; do
+        tag="$dir/CACHEDIR.TAG"
+        [[ ! -L "$dir" && -f "$tag" && ! -L "$tag" ]] || continue
+        grep -q '^Signature: 8a477f597d28d172789f06886806bc55' "$tag" || continue
+        tracked=$(git ls-files -- "$dir")
+        [[ -z "$tracked" ]] || continue
+        if command -v flock >/dev/null; then
+            for lock in "$dir"/*/.cargo-lock "$dir"/*/*/.cargo-lock; do
+                [[ ! -f "$lock" ]] || flock -n 9 9<"$lock" || exit 0
+            done
+        fi
+        CARGO_BUILD_BUILD_DIR="$PWD/$dir" cargo clean --target-dir "$PWD/$dir"
+    done
