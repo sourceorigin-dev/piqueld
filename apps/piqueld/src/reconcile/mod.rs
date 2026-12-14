@@ -54,14 +54,15 @@ pub struct Controller<D> {
 }
 
 impl<D> Controller<D> {
-    /// Creates a controller with the default retry policy, running one image
-    /// build at a time.
+    /// Creates a controller with the default retry policy, running as many
+    /// image builds at once as `build.parallel` says now;
+    /// [`Self::run_build_limit`] follows its changes.
     #[must_use]
     pub fn new(docker: Arc<D>, store: Arc<Store>, sources: Arc<crate::git::Sources>) -> Self {
         Self {
             docker: Arc::new(piqueld_docker::LimitedDocker::new(
                 docker,
-                std::num::NonZeroU8::MIN,
+                store.settings().build.parallel(),
             )),
             mutations: Arc::default(),
             prepare_timeout: None,
@@ -125,14 +126,21 @@ impl<D> Controller<D> {
         Ok(sockets.project(linked, granted))
     }
 
-    /// Applies the daemon's validated configuration: how many images build
-    /// at once. Call it before [`Self::runtime`], which shares the build
-    /// limit. Daemon settings, such as timeouts and image retention, are read
-    /// from the store where they apply.
-    #[must_use]
-    pub fn with_config(mut self, config: &piqueld_config::DaemonConfig) -> Self {
-        self.docker = Arc::new(self.docker.with_builds(config.build.parallel));
-        self
+    /// Runs as many image builds at once as `build.parallel` says, and
+    /// follows each change until cancelled. Running builds are never
+    /// interrupted: a lower limit applies as they finish.
+    pub async fn run_build_limit(&self, cancellation: CancellationToken) {
+        let mut settings = self.store.settings_changes();
+        loop {
+            let parallel = settings.borrow_and_update().effective().build.parallel();
+            self.docker.set_builds(parallel);
+            tokio::select! {
+                () = cancellation.cancelled() => return,
+                changed = settings.changed() => if changed.is_err() {
+                    return;
+                },
+            }
+        }
     }
 
     /// Fixes the complete image-preparation deadline, which otherwise

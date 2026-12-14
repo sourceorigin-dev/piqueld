@@ -144,7 +144,7 @@ macro_rules! setting_types {
         }
     )*};
 }
-setting_types!(u16, u32, u64);
+setting_types!(u8, u16, u32, u64);
 
 impl SettingType for bool {
     const VALUES: Values = Values::Boolean;
@@ -395,8 +395,17 @@ settings! {
         log_retention_days("Output kept (days)"): u32 = 30, from 1 to 3650, keeps history;
     }
 
-    /// Where images build.
+    /// Where images build, and how many at once.
     build("Builds") BuildSettings {
+        /// How many images build at once, on this host or the build machine.
+        /// Further builds wait, environments' before previews', and the wait
+        /// counts against `reconciliation.prepare_timeout_seconds`. Each build
+        /// at once needs its own CPU, memory and disk, so raise it only as far
+        /// as the builder can take. A change applies to the builds that start
+        /// next: running builds finish, even beyond a lowered limit. The
+        /// configuration file can pin it under `[settings.build]` or as
+        /// `parallel` under `[build]`, but not both.
+        parallel("Builds at once"): u8 = 1, from 1 to 255;
         /// What a deployment that has to build does while the build machine
         /// or its registry can't be reached: `fail`, the default, fails it with
         /// `builder_unavailable`, and `local` builds on this host's Docker Engine
@@ -816,6 +825,17 @@ impl SettingLayers {
     #[must_use]
     pub fn views(&self) -> Vec<Setting> {
         SETTINGS.iter().map(|spec| self.view(spec)).collect()
+    }
+}
+
+impl BuildSettings {
+    /// How many images build at once, never fewer than one.
+    #[must_use]
+    pub const fn parallel(&self) -> std::num::NonZeroU8 {
+        match std::num::NonZeroU8::new(self.parallel) {
+            Some(parallel) => parallel,
+            None => std::num::NonZeroU8::MIN,
+        }
     }
 }
 

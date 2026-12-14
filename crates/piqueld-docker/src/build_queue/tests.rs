@@ -66,3 +66,24 @@ async fn a_stream_of_environment_builds_never_starves_a_waiting_preview_build() 
     drop(preview);
     environment.await;
 }
+
+/// More slots wake waiting builds at once; fewer interrupt no running build,
+/// and the next build waits until the running ones are within the slots.
+#[tokio::test]
+async fn resizing_applies_to_waiting_builds_and_never_interrupts_running_ones() {
+    let queue = BuildQueue::new(NonZeroU8::MIN);
+    let first = queue.turn(Environment).await;
+    let mut second = pin!(queue.turn(Environment));
+    assert!(poll!(&mut second).is_pending());
+    queue.resize(NonZeroU8::new(2).expect("two is not zero"));
+    let Poll::Ready(second) = poll!(&mut second) else {
+        panic!("a new slot goes to the waiting build");
+    };
+    queue.resize(NonZeroU8::MIN);
+    let mut third = pin!(queue.turn(Preview));
+    assert!(poll!(&mut third).is_pending());
+    drop(first);
+    assert!(poll!(&mut third).is_pending());
+    drop(second);
+    third.await;
+}

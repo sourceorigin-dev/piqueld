@@ -39,12 +39,10 @@ impl<D> LimitedDocker<D> {
         }
     }
 
-    /// Wraps the same implementation in new limits that run `builds` builds
-    /// at a time. Permits still held on `self` don't count against the new
-    /// limits, so call it before sharing the client.
-    #[must_use]
-    pub fn with_builds(&self, builds: NonZeroU8) -> Self {
-        Self::new(Arc::clone(&self.inner), builds)
+    /// Runs `builds` builds at a time from now on, without interrupting
+    /// running ones.
+    pub fn set_builds(&self, builds: NonZeroU8) {
+        self.builds.resize(builds);
     }
 
     /// Waits for a permit of `semaphore`, one of these limits, held until

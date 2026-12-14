@@ -29,6 +29,28 @@ fn explicit_ingress_switches_pin_the_daemon_settings_even_when_false() {
         .expect_err("the same switch cannot be pinned twice");
 }
 
+/// `[build] parallel`, the older path of `build.parallel`, pins it; an
+/// omitted one leaves it to the API, and setting both is refused.
+#[test]
+fn build_parallel_pins_from_either_path_but_not_both() {
+    let pinned = |document| {
+        DaemonConfig::from_toml(document)
+            .expect("the configuration is valid")
+            .settings
+            .pins("build.parallel")
+    };
+    assert!(!pinned(""));
+    assert!(pinned("[build]\nparallel = 8"));
+    assert!(pinned("[settings.build]\nparallel = 8"));
+    let error = DaemonConfig::from_toml("[build]\nparallel = 8\n[settings.build]\nparallel = 4")
+        .expect_err("the setting is pinned twice")
+        .to_string();
+    assert!(
+        error.contains("build.parallel is set both under [settings] and as [build] parallel"),
+        "{error}"
+    );
+}
+
 #[test]
 fn unknown_sections_are_rejected() {
     assert!(matches!(

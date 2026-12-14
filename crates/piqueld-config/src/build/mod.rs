@@ -1,5 +1,4 @@
-//! Where images build, this host's Docker Engine or a build machine, and
-//! how many build at once.
+//! Where images build: this host's Docker Engine or a build machine.
 use super::schema_from_raw;
 use piqueld_core::build_machine::{BuildRepository, BuilderEndpoint, RemoteBuild};
 use serde::Deserialize;
@@ -15,30 +14,16 @@ use std::num::NonZeroU8;
 /// builder = "tls://build.example.ts.net:1234"
 /// repository = "registry.example.ts.net:5000/piqueld"
 /// ```
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq)]
 #[serde(try_from = "RawBuildConfig")]
 pub struct BuildConfig {
-    /// How many images build at once.
-    pub parallel: NonZeroU8,
+    /// The value `[build] parallel` pins `build.parallel` to, if set.
+    pub parallel: Option<NonZeroU8>,
     /// The build machine images build on, if any.
     pub remote: Option<RemoteBuild>,
 }
 
-impl BuildConfig {
-    /// How many images build at once unless `parallel` says otherwise.
-    const DEFAULT_PARALLEL: NonZeroU8 = NonZeroU8::MIN;
-}
-
-impl Default for BuildConfig {
-    fn default() -> Self {
-        Self {
-            parallel: Self::DEFAULT_PARALLEL,
-            remote: None,
-        }
-    }
-}
-
-/// How many images build at once, and where.
+/// Where images build.
 ///
 /// A build machine builds this installation's images instead of this host.
 /// piqueld still checks repositories out here, and sends each build to the
@@ -49,12 +34,11 @@ impl Default for BuildConfig {
 #[derive(Default, Deserialize, utoipa::ToSchema)]
 #[serde(default, deny_unknown_fields)]
 struct RawBuildConfig {
-    /// How many images build at once, on this host or the build machine.
-    /// Further builds wait, environments' before previews', and the wait
-    /// counts against `reconciliation.prepare_timeout_seconds`. Each build
-    /// at once needs its own CPU, memory and disk, so raise it only as far
-    /// as the builder can take.
-    #[schema(value_type = Option<u8>, minimum = 1, maximum = 255, default = 1)]
+    /// Pins the daemon setting `build.parallel`, how many images build at
+    /// once, as `[settings.build]` would. The daemon refuses a configuration
+    /// that sets both. Omit it to change it from the dashboard or with
+    /// `piquelctl settings`.
+    #[schema(value_type = Option<u8>, minimum = 1, maximum = 255)]
     parallel: Option<NonZeroU8>,
     /// The build machine's `BuildKit` daemon, as `tls://host:port`. The
     /// connection is over TLS, and the daemon's certificate must be for
@@ -95,7 +79,7 @@ impl TryFrom<RawBuildConfig> for BuildConfig {
             (None, Some(_)) => return Err("build.repository requires build.builder"),
         };
         Ok(Self {
-            parallel: raw.parallel.unwrap_or(Self::DEFAULT_PARALLEL),
+            parallel: raw.parallel,
             remote,
         })
     }

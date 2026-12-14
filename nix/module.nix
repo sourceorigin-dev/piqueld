@@ -256,9 +256,9 @@ in
               description = "Initialize an inactive Docker Engine as a single-node Swarm.";
             };
             build.parallel = lib.mkOption {
-              type = lib.types.ints.between 1 255;
-              default = 1;
-              description = "How many images build at once, on this host or the build machine. Further builds wait, environments' before previews', and the wait counts against reconciliation.prepare_timeout_seconds.";
+              type = lib.types.nullOr (lib.types.ints.between 1 255);
+              default = null;
+              description = "Pin how many images build at once, on this host or the build machine: the daemon setting build.parallel. Leave unset to change it in the dashboard or with piquelctl settings, where it starts at 1. Setting daemonSettings.build.parallel too is refused.";
             };
             build.builder = lib.mkOption {
               type = lib.types.nullOr (lib.types.strMatching "(tls|tcp)://.+:[0-9]+");

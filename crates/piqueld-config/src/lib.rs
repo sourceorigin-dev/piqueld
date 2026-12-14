@@ -81,7 +81,7 @@ pub struct DaemonConfig {
     /// The Docker Engine piqueld manages.
     #[serde(default)]
     pub docker: DockerConfig,
-    /// Where images build, and how many at once.
+    /// Where images build.
     #[serde(default)]
     pub build: BuildConfig,
     /// The managed HTTP gateway that serves applications' routes.
@@ -203,6 +203,13 @@ impl DaemonConfig {
     /// [`ConfigError::Invalid`] when `[settings]` also sets one.
     fn pin_legacy_settings(&mut self) -> Result<(), ConfigError> {
         let legacy = [
+            (
+                "build.parallel",
+                "[build] parallel",
+                self.build
+                    .parallel
+                    .map(|parallel| Value::from(parallel.get())),
+            ),
             (
                 "ingress.enabled",
                 "[ingress] enabled",

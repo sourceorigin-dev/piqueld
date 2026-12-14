@@ -69,7 +69,6 @@ impl ApplicationService {
             Arc::clone(&store),
             Arc::clone(&sources),
         )
-        .with_config(config)
         .with_ingress(Arc::clone(&ingress))
         .with_telemetry(telemetry.sockets().cloned());
         let service = Self::new(store, reconciler.runtime(Arc::clone(&wake)), sources)?
@@ -106,8 +105,9 @@ impl ApplicationService {
                     cancellation.cancel();
                     result
                 };
-                let (result, (), (), ()) = tokio::join!(
+                let (result, (), (), (), ()) = tokio::join!(
                     reconcile,
+                    reconciler.run_build_limit(cancellation.child_token()),
                     reconciler.run_image_cleanup(cancellation.child_token()),
                     reconciler.run_volume_survey(cancellation.child_token()),
                     async {

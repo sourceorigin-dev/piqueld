@@ -386,12 +386,12 @@ prints the earlier part.
 - **The deployment fails with `preparation_timeout`.** A deployment has
   `reconciliation.prepare_timeout_seconds`, 300 seconds by default, to check
   out and build its services. Images build one at a time unless
-  [`build.parallel`](../reference/configuration-settings.md#buildparallel)
+  [`build.parallel`](../reference/daemon-settings.md#buildparallel)
   says otherwise, and the time spent waiting for other builds counts too.
   Raise
   [`reconciliation.prepare_timeout_seconds`](../reference/daemon-settings.md#reconciliationprepare_timeout_seconds)
-  with `piquelctl settings set` or on the dashboard's **Settings** page, or
-  raise `build.parallel` in the daemon's configuration file.
+  or `build.parallel` with `piquelctl settings set` or on the dashboard's
+  **Settings** page.
 - **`piquelctl` times out, but the build goes on.** The command stopped
   waiting, not the deployment, and exited with code 4. Follow the deployment
   on the **Builds** page or with `piquelctl env wait welcome`, or
