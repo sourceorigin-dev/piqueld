@@ -282,6 +282,7 @@ fn renamed_traffic_switches_keep_what_they_served() {
         upgraded(Some(false), &[("ingress.private_enabled", true)]),
         (false, false)
     );
+    assert_eq!(upgraded(Some(false), &both), (false, true));
     assert_eq!(
         upgraded(None, &[("ingress.private_enabled", true)]),
         (false, false)

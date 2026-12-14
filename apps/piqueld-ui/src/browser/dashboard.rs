@@ -480,11 +480,18 @@ fn readiness_rows(status: &ReadinessStatus) -> AnyView {
             "Public traffic is off in Settings, but the gateway has not confirmed it stopped serving public routes.",
             None,
         ),
-        PublicIngressStatus::Direct => status_row(
+        PublicIngressStatus::Direct if ingress.gateway => status_row(
             "Public traffic",
             Tone::Ok,
             "Ports 80 and 443",
             "Public routes arrive on this host's ports 80 and 443.",
+            None,
+        ),
+        PublicIngressStatus::Direct => status_row(
+            "Public traffic",
+            Tone::Bad,
+            "Ports 80 and 443, not confirmed",
+            "Public traffic uses ports 80 and 443, but the gateway has not confirmed it serves them.",
             None,
         ),
         PublicIngressStatus::Tunnel {

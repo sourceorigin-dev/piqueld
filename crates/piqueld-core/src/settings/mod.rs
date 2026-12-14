@@ -854,14 +854,12 @@ impl SettingLayers {
     /// Moves each value stored under a former key in [`RENAMED`] to its key
     /// now, unless a value is already stored there, and returns the former
     /// keys moved. `ingress.private_enabled` is removed instead, leaving
-    /// `ingress.private` at its default, unless `ingress.enabled`, pinned or
-    /// stored, was on.
+    /// `ingress.private` at its default, unless `ingress.enabled` was pinned
+    /// or stored on.
     pub fn upgrade_renamed(&mut self) -> Vec<&'static str> {
-        let public = self
-            .configured
-            .get("ingress.public")
-            .or_else(|| self.stored.get("ingress.enabled"))
-            == Some(&Value::Bool(true));
+        let on = Some(&Value::Bool(true));
+        let public =
+            self.configured.get("ingress.public") == on || self.stored.get("ingress.enabled") == on;
         let mut moved = Vec::new();
         for &(former, now) in RENAMED {
             let Some(value) = self.stored.remove(former) else {

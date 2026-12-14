@@ -324,10 +324,13 @@ override. The credentials file is read at startup only when `enabled = true`. It
 JSON with `AccountTag` and `TunnelSecret` present and `TunnelID` a UUID.
 piqueld writes it, mode 0600, to `<data_dir>/ingress/tunnel/credentials.json`
 beside the generated `config.json`, both mounted read-only at
-`/etc/cloudflared`. The credentials copy is deleted at the start of every
-gateway pass in which `cloudflared` isn't meant to run, even when Docker
-fails: while public traffic is off or arrives on the host's ports. The
-connector container itself is removed once that pass has converged.
+`/etc/cloudflared`. While the gateway runs but `cloudflared` isn't meant
+to, because public traffic is off or arrives on the host's ports, the
+credentials copy is deleted at the start of the gateway pass, even when
+Docker fails, and the connector container once that pass has converged.
+With public and private traffic both off, the pass stops the gateway and
+`cloudflared` first, then deletes the copy whether or not that stop
+succeeded.
 
 `cloudflared` runs on the edge network only, with the shared hardening above.
 It runs with `--post-quantum`, so it offers Cloudflare only the hybrid

@@ -226,8 +226,8 @@ impl Ingress {
         for hostname in self.store.dns_records().await? {
             routes.entry(hostname).or_default().tracked = true;
         }
-        let installation = (self.webhook_hostname().into_iter())
-            .chain(self.mcp_hostname())
+        let installation = self
+            .public_installation_hostnames()
             .chain(self.dashboard_hostname());
         for hostname in installation {
             routes.entry(hostname.clone().into()).or_default();
@@ -262,7 +262,10 @@ impl Ingress {
             |name: Option<&Hostname>| name.is_some_and(|name| name.as_str() == hostname.as_str());
         let served = if is(self.dashboard_hostname()) {
             Some(Visibility::Private)
-        } else if is(self.webhook_hostname()) || is(self.mcp_hostname()) {
+        } else if self
+            .public_installation_hostnames()
+            .any(|name| name.as_str() == hostname.as_str())
+        {
             Some(Visibility::Public)
         } else {
             routes.applied.filter(|_| self.enabled())
@@ -283,6 +286,15 @@ impl Ingress {
             }
             wanted @ (Desired::Records(_) | Desired::Pending(_) | Desired::Removed) => wanted,
         })
+    }
+
+    /// The configured webhook and MCP hostnames while the gateway runs, even
+    /// with public traffic off, so their records stay pending rather than
+    /// removed.
+    fn public_installation_hostnames(&self) -> impl Iterator<Item = &Hostname> {
+        (self.webhooks.iter())
+            .chain(&self.mcp)
+            .filter(|_| self.enabled())
     }
 
     /// The apps node's tailnet addresses.

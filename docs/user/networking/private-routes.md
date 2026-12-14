@@ -80,11 +80,10 @@ Then choose how to sign in the apps node.
    [tailnet auth key](../getting-started/install.md#pass-files-to-the-daemon):
 
    ```toml
-   [ingress]
-   enabled = true
+   [settings.ingress]
+   private = true
 
    [ingress.private]
-   enabled = true
    hostname = "piqueld-apps"
    auth_key_file = "ts-apps-auth-key"
    ```
@@ -303,8 +302,8 @@ it in its database, so every create, update and delete appears in the daemon's
    from managed Services and stop automatic apps-node login. This leaves
    the existing device signed in.
 2. To retire a Service, remove its last route and deploy while credentials
-   are still connected. Confirm removal in Tailscale. Disabling either
-   ingress switch also removes Services piqueld manages. Route definitions
+   are still connected. Confirm removal in Tailscale. Turning off
+   private traffic also removes Services piqueld manages. Route definitions
    stay saved.
 3. To stop automation while keeping existing Services, select **Disconnect**
    or run `piquelctl tailnet services remove`. This removes the stored
