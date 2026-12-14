@@ -874,6 +874,21 @@
       "schema": "Envelope_SetupAddressResult",
       "name": "EnvelopeSetupAddressResult",
       "rustType": "piqueld_core::api::Envelope<piqueld_core::api::SetupAddressResult>"
+    },
+    {
+      "schema": "SetupPlanRequest",
+      "name": "SetupPlanRequest",
+      "rustType": "piqueld_core::api::SetupPlanRequest"
+    },
+    {
+      "schema": "Envelope_SetupPlan",
+      "name": "EnvelopeSetupPlan",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::SetupPlan>"
+    },
+    {
+      "schema": "Envelope_SetupAdvance",
+      "name": "EnvelopeSetupAdvance",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::SetupAdvance>"
     }
   ]
 }

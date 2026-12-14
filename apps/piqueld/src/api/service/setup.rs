@@ -53,7 +53,7 @@ impl ApplicationService {
 
     /// The loopback HTTP listener's port, or `None` while it is off or no
     /// configuration is attached.
-    fn listener(&self) -> Option<u16> {
+    pub(super) fn listener(&self) -> Option<u16> {
         self.configuration
             .as_ref()
             .and_then(|config| config.daemon.server.listener_port())
@@ -61,7 +61,7 @@ impl ApplicationService {
 
     /// The loopback HTTP listener's origin, the dashboard's address when
     /// nothing else sets one.
-    fn localhost_url(&self) -> String {
+    pub(super) fn localhost_url(&self) -> String {
         self.configuration.as_ref().map_or_else(
             || piqueld_config::ServerConfig::default().localhost_url(),
             |config| config.daemon.server.localhost_url(),
@@ -78,13 +78,7 @@ impl ApplicationService {
     /// # Errors
     /// Returns storage errors while checking the private gateway.
     pub async fn dashboard_access(&self) -> Result<SetupLinkAccess, ApplicationError> {
-        let origin = url::Url::parse(&self.public_url).ok();
-        let local = origin.as_ref().filter(|origin| {
-            origin.scheme() == "http"
-                && origin
-                    .host_str()
-                    .is_some_and(piqueld_core::auth::is_localhost)
-        });
+        let local = self.local_origin();
         let listener = self.listener();
         let source = self.address_sources.public_url;
         let served = local.is_some()
@@ -99,6 +93,16 @@ impl ApplicationService {
             }
             _ if !served => SetupLinkAccess::Pending { listener },
             _ => SetupLinkAccess::Origin,
+        })
+    }
+
+    /// The dashboard's origin when it is an HTTP origin on localhost.
+    pub(super) fn local_origin(&self) -> Option<url::Url> {
+        url::Url::parse(&self.public_url).ok().filter(|origin| {
+            origin.scheme() == "http"
+                && origin
+                    .host_str()
+                    .is_some_and(piqueld_core::auth::is_localhost)
         })
     }
 
@@ -121,7 +125,7 @@ impl ApplicationService {
     }
 
     /// Effective switches and the apps node's progress joining the tailnet.
-    async fn setup_routes(&self) -> Result<SetupRoutes, ApplicationError> {
+    pub(super) async fn setup_routes(&self) -> Result<SetupRoutes, ApplicationError> {
         let config = self.configuration.as_ref().map(|config| &config.daemon);
         let switches = self.store.settings().ingress;
         let ingress = self.ingress_status().await;

@@ -2928,6 +2928,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/setup/advance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Takes the plan's next step toward a dashboard address when setup can take
+         *     it itself: connecting a dedicated tailnet node, turning private routes on,
+         *     or moving the dashboard, which rotates the setup link and restarts
+         *     piqueld. Never turns public traffic on.
+         * @description Returns the step taken, if any, and the steps afterwards. Calling it again
+         *     retries a tailnet node that failed.
+         */
+        post: operations["setupAdvance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/setup/dns/providers/{name}": {
         parameters: {
             query?: never;
@@ -2941,6 +2965,29 @@ export interface paths {
         post?: never;
         /** Deletes a stored DNS provider account during onboarding. */
         delete: operations["setupDeleteDnsProvider"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/setup/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gets the steps that remain to reach a dashboard address: its goal, or
+         *     the one inferred from where the dashboard is.
+         * @description piqueld derives each step from its effective state, so the plan picks up
+         *     where any earlier progress, or the configuration file, left it. A step
+         *     the configuration file blocks says which setting to change.
+         */
+        post: operations["setupPlan"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -6952,6 +6999,31 @@ export interface components {
             };
         };
         /** @description Successful API response envelope. */
+        Envelope_SetupAdvance: {
+            /** @description The result of taking the next setup step. */
+            data: {
+                applied?: components["schemas"]["SetupStepId"] | (null);
+                /** @description The steps afterwards. */
+                plan: components["schemas"]["SetupPlan"];
+            };
+        };
+        /** @description Successful API response envelope. */
+        Envelope_SetupPlan: {
+            /**
+             * @description The steps that remain to reach a dashboard address, derived from
+             *     piqueld's effective state rather than stored progress.
+             */
+            data: {
+                goal?: components["schemas"]["SetupGoal"] | (null);
+                /** @description Whether piqueld is restarting to apply a new address. */
+                restarting: boolean;
+                /** @description Every step, in order, done ones included. */
+                steps: components["schemas"]["SetupStep"][];
+                /** @description The dashboard's current address. */
+                url: string;
+            };
+        };
+        /** @description Successful API response envelope. */
         Envelope_SetupRoutes: {
             /**
              * @description Route settings and apps node status during first-run setup. Public and
@@ -10298,6 +10370,26 @@ export interface components {
             /** @description The chosen dashboard origin. */
             url: string;
         };
+        /** @description The result of taking the next setup step. */
+        SetupAdvance: {
+            applied?: components["schemas"]["SetupStepId"] | (null);
+            /** @description The steps afterwards. */
+            plan: components["schemas"]["SetupPlan"];
+        };
+        /** @description The dashboard address first-run setup works toward. */
+        SetupGoal: {
+            /** @enum {string} */
+            kind: "localhost";
+        } | {
+            hostname?: components["schemas"]["TailnetHostname"] | (null);
+            /** @enum {string} */
+            kind: "tailscale";
+        } | {
+            /** @description The dashboard's hostname, such as `dashboard.example.com`. */
+            hostname: components["schemas"]["Hostname"];
+            /** @enum {string} */
+            kind: "domain";
+        };
         /** @description First-account setup link, served only over the daemon's Unix socket. */
         SetupLink: {
             /**
@@ -10332,6 +10424,23 @@ export interface components {
              *     `server.listen_mode` is `off`.
              */
             listener?: number | null;
+        };
+        /**
+         * @description The steps that remain to reach a dashboard address, derived from
+         *     piqueld's effective state rather than stored progress.
+         */
+        SetupPlan: {
+            goal?: components["schemas"]["SetupGoal"] | (null);
+            /** @description Whether piqueld is restarting to apply a new address. */
+            restarting: boolean;
+            /** @description Every step, in order, done ones included. */
+            steps: components["schemas"]["SetupStep"][];
+            /** @description The dashboard's current address. */
+            url: string;
+        };
+        /** @description Asks for the steps that remain to reach a dashboard address. */
+        SetupPlanRequest: {
+            goal?: components["schemas"]["SetupGoal"] | (null);
         };
         /**
          * @description A single route change during setup. Turning public traffic on names how
@@ -10407,6 +10516,33 @@ export interface components {
             /** @description Status of piqueld's tailnet node, including its login URL while waiting. */
             tailnet: components["schemas"]["TailnetStatus"];
         };
+        /** @description One step toward a [`SetupGoal`], derived from piqueld's effective state. */
+        SetupStep: {
+            action?: components["schemas"]["CheckAction"] | (null);
+            /**
+             * @description Whether `POST /api/v1/setup/advance` takes the step when it is the
+             *     plan's next step.
+             */
+            automatic?: boolean;
+            /** @description Which step. */
+            id: components["schemas"]["SetupStepId"];
+            /** @description What was found, without secrets. */
+            message: string;
+            /** @description What to do next; absent when nothing is needed. */
+            next_step?: string | null;
+            /**
+             * @description Where it stands: `ready` once done, `pending` while piqueld or a
+             *     person is on it, and `blocked` until the operator acts.
+             */
+            state: components["schemas"]["CheckState"];
+            /** @description A page where a person approves the step, such as a Tailscale login. */
+            url?: string | null;
+        };
+        /**
+         * @description Identifies a setup step. A new step adds its own variant.
+         * @enum {string}
+         */
+        SetupStepId: "tailnet_node" | "dns_zone" | "private_routes" | "address" | "access" | "account" | "other";
         /** @description Explicitly tagged lowercase SHA-256 digest. */
         Sha256Digest: string;
         /**
@@ -26173,6 +26309,92 @@ export interface operations {
             };
         };
     };
+    setupAdvance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupPlanRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_SetupAdvance"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The request body stopped arriving */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     setupPutDnsProvider: {
         parameters: {
             query?: never;
@@ -26336,6 +26558,83 @@ export interface operations {
             };
             /** @description Structured, sanitized error */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setupPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupPlanRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_SetupPlan"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The request body stopped arriving */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

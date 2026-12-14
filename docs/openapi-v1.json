@@ -7759,6 +7759,101 @@
         ],
         "type": "object"
       },
+      "Envelope_SetupAdvance": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "The result of taking the next setup step.",
+            "properties": {
+              "applied": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/SetupStepId"
+                      }
+                    ],
+                    "description": "The step piqueld took; none when the next one isn't automatic."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              },
+              "plan": {
+                "$ref": "#/components/schemas/SetupPlan",
+                "description": "The steps afterwards."
+              }
+            },
+            "required": [
+              "plan"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_SetupPlan": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "The steps that remain to reach a dashboard address, derived from\npiqueld's effective state rather than stored progress.",
+            "properties": {
+              "goal": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/SetupGoal"
+                      }
+                    ],
+                    "description": "The address setup works toward; none when the configuration file\nsets an address no goal names, which setup keeps."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              },
+              "restarting": {
+                "description": "Whether piqueld is restarting to apply a new address.",
+                "type": "boolean"
+              },
+              "steps": {
+                "description": "Every step, in order, done ones included.",
+                "items": {
+                  "$ref": "#/components/schemas/SetupStep"
+                },
+                "type": "array"
+              },
+              "url": {
+                "description": "The dashboard's current address.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "url",
+              "steps",
+              "restarting"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "Envelope_SetupRoutes": {
         "description": "Successful API response envelope.",
         "properties": {
@@ -15456,6 +15551,112 @@
         ],
         "type": "object"
       },
+      "SetupAdvance": {
+        "description": "The result of taking the next setup step.",
+        "properties": {
+          "applied": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SetupStepId"
+                  }
+                ],
+                "description": "The step piqueld took; none when the next one isn't automatic."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
+          "plan": {
+            "$ref": "#/components/schemas/SetupPlan",
+            "description": "The steps afterwards."
+          }
+        },
+        "required": [
+          "plan"
+        ],
+        "type": "object"
+      },
+      "SetupGoal": {
+        "description": "The dashboard address first-run setup works toward.",
+        "oneOf": [
+          {
+            "description": "piqueld's loopback HTTP listener, `http://localhost:<server.port>`.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "localhost"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "piqueld's own tailnet node's HTTPS address.",
+            "properties": {
+              "hostname": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/TailnetHostname"
+                      }
+                    ],
+                    "description": "The name to connect a new node as, which becomes\n`<hostname>.<tailnet>.ts.net`; `piqueld` when none. A node\nalready connected keeps its name."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "tailscale"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A hostname in a DNS provider's zone, served over HTTPS on the\ntailnet by the private gateway.",
+            "properties": {
+              "hostname": {
+                "$ref": "#/components/schemas/Hostname",
+                "description": "The dashboard's hostname, such as `dashboard.example.com`."
+              },
+              "kind": {
+                "enum": [
+                  "domain"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "hostname",
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "SetupLink": {
         "description": "First-account setup link, served only over the daemon's Unix socket.",
         "properties": {
@@ -15551,6 +15752,77 @@
             "type": "object"
           }
         ]
+      },
+      "SetupPlan": {
+        "description": "The steps that remain to reach a dashboard address, derived from\npiqueld's effective state rather than stored progress.",
+        "properties": {
+          "goal": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SetupGoal"
+                  }
+                ],
+                "description": "The address setup works toward; none when the configuration file\nsets an address no goal names, which setup keeps."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
+          "restarting": {
+            "description": "Whether piqueld is restarting to apply a new address.",
+            "type": "boolean"
+          },
+          "steps": {
+            "description": "Every step, in order, done ones included.",
+            "items": {
+              "$ref": "#/components/schemas/SetupStep"
+            },
+            "type": "array"
+          },
+          "url": {
+            "description": "The dashboard's current address.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "steps",
+          "restarting"
+        ],
+        "type": "object"
+      },
+      "SetupPlanRequest": {
+        "additionalProperties": false,
+        "description": "Asks for the steps that remain to reach a dashboard address.",
+        "properties": {
+          "goal": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SetupGoal"
+                  }
+                ],
+                "description": "The address to reach. Without one, piqueld infers it from where the\ndashboard is: localhost, a dashboard hostname, or the tailnet node.\nAn address the dashboard isn't at yet must be named."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "type": "object"
       },
       "SetupRouteChange": {
         "description": "A single route change during setup. Turning public traffic on names how\nit arrives, which must be the selected one.",
@@ -15749,6 +16021,75 @@
           "dns_providers"
         ],
         "type": "object"
+      },
+      "SetupStep": {
+        "description": "One step toward a [`SetupGoal`], derived from piqueld's effective state.",
+        "properties": {
+          "action": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/CheckAction"
+                  }
+                ],
+                "description": "What the next step changes outside setup, such as a setting the\nconfiguration file pins; absent when setup can take it itself."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
+          "automatic": {
+            "description": "Whether `POST /api/v1/setup/advance` takes the step when it is the\nplan's next step.",
+            "type": "boolean"
+          },
+          "id": {
+            "$ref": "#/components/schemas/SetupStepId",
+            "description": "Which step."
+          },
+          "message": {
+            "description": "What was found, without secrets.",
+            "type": "string"
+          },
+          "next_step": {
+            "description": "What to do next; absent when nothing is needed.",
+            "nullable": true,
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/CheckState",
+            "description": "Where it stands: `ready` once done, `pending` while piqueld or a\nperson is on it, and `blocked` until the operator acts."
+          },
+          "url": {
+            "description": "A page where a person approves the step, such as a Tailscale login.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "message"
+        ],
+        "type": "object"
+      },
+      "SetupStepId": {
+        "description": "Identifies a setup step. A new step adds its own variant.",
+        "enum": [
+          "tailnet_node",
+          "dns_zone",
+          "private_routes",
+          "address",
+          "access",
+          "account",
+          "other"
+        ],
+        "type": "string"
       },
       "Sha256Digest": {
         "description": "Explicitly tagged lowercase SHA-256 digest.",
@@ -38394,6 +38735,106 @@
         "x-piqueld-access": "setup"
       }
     },
+    "/api/v1/setup/advance": {
+      "post": {
+        "description": "Returns the step taken, if any, and the steps afterwards. Calling it again\nretries a tailnet node that failed.",
+        "operationId": "setupAdvance",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupPlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_SetupAdvance"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Takes the plan's next step toward a dashboard address when setup can take\nit itself: connecting a dedicated tailnet node, turning private routes on,\nor moving the dashboard, which rotates the setup link and restarts\npiqueld. Never turns public traffic on.",
+        "x-piqueld-access": "setup"
+      }
+    },
     "/api/v1/setup/dns/providers/{name}": {
       "delete": {
         "operationId": "setupDeleteDnsProvider",
@@ -38597,6 +39038,96 @@
           }
         },
         "summary": "Creates or changes a stored DNS provider account during onboarding.",
+        "x-piqueld-access": "setup"
+      }
+    },
+    "/api/v1/setup/plan": {
+      "post": {
+        "description": "piqueld derives each step from its effective state, so the plan picks up\nwhere any earlier progress, or the configuration file, left it. A step\nthe configuration file blocks says which setting to change.",
+        "operationId": "setupPlan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupPlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_SetupPlan"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Gets the steps that remain to reach a dashboard address: its goal, or\nthe one inferred from where the dashboard is.",
         "x-piqueld-access": "setup"
       }
     },
