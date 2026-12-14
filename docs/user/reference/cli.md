@@ -759,7 +759,7 @@ Branch on the exit code, then read the `error` event on stderr:
 from, and which credential it sends), then asks the daemon to check its
 installation (`GET /api/v1/system/checks`, which needs `system:read`):
 
-| Check | Passes when |
+| Check | Ready when |
 | --- | --- |
 | Public URL | `auth.public_url` is HTTPS and its `/health` answers piqueld's liveness response from the daemon's host with a trusted certificate |
 | Tailnet node | The daemon's node is logged in, holds a valid certificate, and serves `auth.public_url` |
@@ -767,12 +767,29 @@ installation (`GET /api/v1/system/checks`, which needs `system:read`):
 | Ports 80/443 | With direct ingress, they are held by the running managed Caddy gateway, or nothing on the host listens on them |
 | Secret key | `secrets.key` is a private file matching the stored verifier, or not needed yet |
 | API socket | The runtime directory passes startup's checks, and the socket is `0660` with the daemon's group |
-| Backups | Always skipped: piqueld only backs up its data directory, on the same disk, before an upgrade. The message names the latest such backup |
+| Backups | Always `unconfigured`, so skipped: piqueld only backs up its data directory, on the same disk, before an upgrade. The message names the latest such backup |
 
-Each check is `pass`, `warn`, `fail`, or `skip` (not applicable, such as the
-tailnet node while none is connected), with a next step when action is
-needed. `doctor` exits 6 when any check fails; warnings keep exit 0. Checks
-never change the installation. `doctor` makes a single request bounded by
+Each check reports where its feature stands, its `state`, which sets its
+`status`:
+
+| State | Status | Means |
+| --- | --- | --- |
+| `ready` | `pass` | Set up and working |
+| `pending` | `warn` | Set up and on its way, such as a tailnet node still starting |
+| `degraded` | `warn` | Works, but not fully or not as likely intended |
+| `blocked` | `fail` | Can't work until the next step is taken |
+| `disabled` | `skip` | Turned off on purpose, such as `ingress.enabled = false` |
+| `unconfigured` | `skip` | Never set up, such as no tailnet node |
+
+An optional feature that is off or not set up is skipped, never failed.
+`doctor` prints each check's state, and a next step when action is needed. In
+JSON, a check can also carry an `action`, what that step changes:
+`{"kind": "configure", "key": "auth.public_url"}` for a configuration file
+setting, `{"kind": "command", "command": "piquelctl …"}` for a command, or
+`{"kind": "restart"}`; it is absent when the fix lies outside piqueld, such as
+in Docker. An older daemon sends neither `state` nor `action`, and `doctor`
+then prints the status. `doctor` exits 6 when any check fails; warnings keep
+exit 0. Checks never change the installation. `doctor` makes a single request bounded by
 `--timeout`; when it fails, the connection is still reported, with `checks`
 null in JSON, before the error.
 

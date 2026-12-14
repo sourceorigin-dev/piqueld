@@ -19,7 +19,7 @@ use piqueld_client::{
         Bytes, DaemonStats, DeploymentAnalytics, Diagnostic, Elapsed, EventFilter, EventScope,
         Uptime,
     },
-    system::{CheckStatus, SystemCheck},
+    system::{CheckAction, CheckState, CheckStatus, SystemCheck},
 };
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -949,20 +949,32 @@ fn ChecksPanel() -> impl IntoView {
     }
 }
 
-/// One installation check, with its next step when action is needed.
+/// One installation check: its state, what was found, and its next step
+/// when action is needed, ending with the setting or command it changes.
 fn check_row(check: SystemCheck) -> AnyView {
-    let (tone, label) = match check.status {
-        CheckStatus::Pass => (Tone::Ok, "Pass"),
-        CheckStatus::Warn => (Tone::Warn, "Warning"),
-        CheckStatus::Fail => (Tone::Bad, "Failed"),
-        CheckStatus::Skip => (Tone::Neutral, "Skipped"),
+    let tone = match (check.state, check.status) {
+        (Some(CheckState::Ready), _) | (None, CheckStatus::Pass) => Tone::Ok,
+        (Some(CheckState::Pending), _) => Tone::Pending,
+        (Some(CheckState::Degraded), _) | (None, CheckStatus::Warn) => Tone::Warn,
+        (Some(CheckState::Blocked), _) | (None, CheckStatus::Fail) => Tone::Bad,
+        (Some(CheckState::Disabled | CheckState::Unconfigured), _) | (None, CheckStatus::Skip) => {
+            Tone::Neutral
+        }
     };
+    let label = check.state_label();
     let next = check.next_step.map(|step| format!(" Next step: {step}"));
+    let action = check.action.and_then(|action| match action {
+        CheckAction::Configure { key } => Some(key),
+        CheckAction::Command { command } => Some(command),
+        CheckAction::Restart | CheckAction::Other => None,
+    });
     view! {
         <li class="status-row" data-tone={tone.attr()}>
             <strong>{check.id.label()}</strong>
             {tone.badge(label)}
-            <span class="status-summary">{check.message} {next}</span>
+            <span class="status-summary">
+                {check.message} {next} {action.map(|action| view! { " " <code>{action}</code> })}
+            </span>
         </li>
     }
     .into_any()

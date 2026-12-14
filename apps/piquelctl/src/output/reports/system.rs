@@ -678,14 +678,16 @@ pub(crate) struct Connection {
 }
 
 /// `doctor`'s result: the connection, then the daemon's checks, which are
-/// `null` when the daemon could not be asked.
+/// `null` when the daemon could not be asked. Each check shows its state, or
+/// its status from an older daemon.
 ///
 /// ```text
 /// Endpoint: Unix socket /run/piqueld/piqueld.sock (built-in default)
 /// Credential: none
-/// pass  Public URL: https://ops.example.com answers from this host …
-/// warn  Tailnet node: …
-///       Next step: …
+/// ready         Public URL: https://ops.example.com answers from this host …
+/// degraded      Tailnet node: …
+///               Next step: …
+/// unconfigured  Backups: …
 /// ```
 #[derive(Serialize)]
 pub(crate) struct DoctorReport<'a> {
@@ -709,13 +711,13 @@ report!(DoctorReport<'_>, self, out, {
     )?;
     for check in checks {
         out.line(format_args!(
-            "{:<4}  {}: {}",
-            check.status.as_str(),
+            "{:<12}  {}: {}",
+            check.state_label(),
             check.id.label(),
             check.message
         ))?;
         if let Some(step) = &check.next_step {
-            out.value("      ")?;
+            out.value("              ")?;
             out.label("Next step", step)?;
         }
     }

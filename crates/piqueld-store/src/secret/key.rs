@@ -2,7 +2,7 @@
 use super::{Envelope, SecretCipher, SecretOwner, Store, StoreError};
 use crate::SecretFailure;
 use crate::secrets::{KeyFailure, SecretError};
-use piqueld_core::api::{CheckStatus, SecretKeyRecovery, SystemCheck, SystemCheckId};
+use piqueld_core::api::{CheckState, SecretKeyRecovery, SystemCheck, SystemCheckId};
 use piqueld_core::{ErrorChain as _, EventKind};
 use sqlx::SqliteConnection;
 
@@ -36,7 +36,7 @@ impl Store {
         self.inspect_secret_key().await.unwrap_or_else(|error| {
             SystemCheck::new(
                 SystemCheckId::SecretKey,
-                CheckStatus::Fail,
+                CheckState::Blocked,
                 format!("could not read the stored secrets: {}", error.chain()),
             )
             .next_step("Check that the database is readable and its schema is intact.")
@@ -70,14 +70,14 @@ impl Store {
     /// [`Self::secret_key_check`]'s verdict, short of database errors.
     async fn inspect_secret_key(&self) -> Result<SystemCheck, StoreError> {
         let check =
-            |status, message: String| SystemCheck::new(SystemCheckId::SecretKey, status, message);
+            |state, message: String| SystemCheck::new(SystemCheckId::SecretKey, state, message);
         let path = self.secret_key_path.display();
         let key = match std::fs::symlink_metadata(&self.secret_key_path) {
             Ok(_) => Some(self.secret_key_path.as_path()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
             Err(error) => {
                 return Ok(check(
-                    CheckStatus::Fail,
+                    CheckState::Blocked,
                     format!("could not inspect {path}: {error}"),
                 )
                 .next_step("Check the data directory's permissions."));
@@ -86,15 +86,15 @@ impl Store {
         let mut tx = self.snapshot().await?;
         Ok(match Self::key_binding_on(&mut tx, key).await? {
             Ok(KeyBinding::Unbound { present: false }) => check(
-                CheckStatus::Pass,
+                CheckState::Ready,
                 format!("no secret is stored yet; {path} is created by the first secret write"),
             ),
             Ok(KeyBinding::Unbound { present: true }) => check(
-                CheckStatus::Pass,
+                CheckState::Ready,
                 format!("{path} is private; the first secret write binds it to the database"),
             ),
             Ok(KeyBinding::Matches) => check(
-                CheckStatus::Pass,
+                CheckState::Ready,
                 format!("{path} is private and matches the database"),
             ),
             Err(error) => {
@@ -109,7 +109,7 @@ impl Store {
                         "Restore the original {path} from backup, or discard every stored value with `piquelctl secrets recover-key`."
                     ),
                 };
-                check(CheckStatus::Fail, error.chain()).next_step(step)
+                check(CheckState::Blocked, error.chain()).next_step(step)
             }
         })
     }

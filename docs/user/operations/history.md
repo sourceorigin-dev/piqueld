@@ -124,7 +124,8 @@ The dashboard's **Daemon status** page shows:
   are ready;
 - the **Installation checks**: whether the daemon's public URL, its tailnet
   node, the Docker engine, ports 80 and 443, its secret key, its API socket
-  and its backups are set up, each with a next step when one needs action. They run when the
+  and its backups are ready, pending, degraded, blocked, turned off or not
+  set up, each with a next step when one needs action. They run when the
   page opens, and again when you select **Run checks**;
 - how many previews run against their limits, what image cleanup removed, and
   where telemetry is exported;

@@ -6,7 +6,9 @@
 use super::{ApplicationError, ApplicationService};
 use crate::{backup::Backups, ingress::Ingress};
 use piqueld_core::ErrorChain as _;
-use piqueld_core::api::{CheckStatus, SystemCheck, SystemCheckId, SystemChecks, TailnetStatus};
+use piqueld_core::api::{
+    CheckAction, CheckState, SettingSource, SystemCheck, SystemCheckId, SystemChecks, TailnetStatus,
+};
 use piqueld_core::tailnet::BackendState;
 use std::{os::unix::fs::MetadataExt, path::PathBuf, time::Duration};
 
@@ -54,7 +56,7 @@ impl CheckSettings {
         };
         SystemCheck::new(
             SystemCheckId::Backups,
-            CheckStatus::Skip,
+            CheckState::Unconfigured,
             format!("piqueld only backs up its data directory on the same disk before an upgrade, so freshness is not checked; {latest}"),
         )
         .next_step("Copy the data directory, including secrets.key, off the host with your own tooling.")
@@ -70,18 +72,21 @@ impl CheckSettings {
             Ok(url) => url,
             Err(error) => {
                 return check(
-                    CheckStatus::Fail,
+                    CheckState::Blocked,
                     format!("auth.public_url is invalid: {error}"),
-                );
+                )
+                .next_step("Set auth.public_url to an HTTPS origin.")
+                .action(Self::public_url_action());
             }
         };
         let origin = health.origin().ascii_serialization();
         if health.scheme() != "https" {
             return check(
-                CheckStatus::Warn,
+                CheckState::Degraded,
                 format!("{origin} is a local development origin: passkeys work only in a browser on this host"),
             )
-            .next_step("Set auth.public_url to an HTTPS origin, or enable [tailscale].");
+            .next_step("Set auth.public_url to an HTTPS origin, or enable [tailscale].")
+            .action(Self::public_url_action());
         }
         health.set_path("/health");
         let probe = reqwest::Client::builder()
@@ -94,7 +99,7 @@ impl CheckSettings {
             Ok(request) => request.await,
             Err(error) => {
                 return check(
-                    CheckStatus::Fail,
+                    CheckState::Blocked,
                     format!("could not create an HTTPS client: {error}"),
                 );
             }
@@ -104,27 +109,34 @@ impl CheckSettings {
                 let status = response.status();
                 if status.is_success() && Self::is_liveness(response).await {
                     check(
-                        CheckStatus::Pass,
+                        CheckState::Ready,
                         format!("{origin} answers from this host with a trusted certificate; browsers elsewhere also need DNS and network access to it"),
                     )
                 } else {
                     check(
-                        CheckStatus::Warn,
+                        CheckState::Degraded,
                         format!("{health} answered {status} without piqueld's liveness response"),
                     )
                     .next_step("Point auth.public_url's host at this daemon, or forward its requests to piqueld.")
                 }
             }
             Err(error) if Self::untrusted_certificate(&error) => check(
-                CheckStatus::Fail,
+                CheckState::Blocked,
                 format!("{origin} serves a certificate this host does not trust: {}", Self::causes(&error)),
             )
             .next_step("Serve a certificate from a publicly trusted CA for this hostname; browsers reject it too."),
             Err(error) => check(
-                CheckStatus::Warn,
+                CheckState::Degraded,
                 format!("{origin} is not reachable from this host: {}", Self::causes(&error)),
             )
             .next_step("Check its DNS records and firewall. Browsers may still reach it when this host cannot, such as without NAT hairpinning."),
+        }
+    }
+
+    /// What the public URL check's next steps change: `auth.public_url`.
+    fn public_url_action() -> CheckAction {
+        CheckAction::Configure {
+            key: "auth.public_url".to_owned(),
         }
     }
 
@@ -190,7 +202,7 @@ impl CheckSettings {
         if let Err(error) =
             piqueld_config::directories::validate_runtime_dir(&self.runtime_dir).await
         {
-            return check(CheckStatus::Fail, format!("{directory}: {error}")).next_step(
+            return check(CheckState::Blocked, format!("{directory}: {error}")).next_step(
                 "Give the runtime directory the daemon's owner and group with mode 0750, as systemd's RuntimeDirectory= does.",
             );
         }
@@ -200,14 +212,14 @@ impl CheckSettings {
         let group = rustix::process::getegid().as_raw();
         match tokio::fs::symlink_metadata(&socket).await {
             Ok(metadata) if metadata.mode() & 0o7777 == 0o660 && metadata.gid() == group => check(
-                CheckStatus::Pass,
+                CheckState::Ready,
                 format!(
                     "{} is mode 0660 with the daemon's group (GID {group}); add users to that group to let them connect",
                     socket.display()
                 ),
             ),
             Ok(metadata) => check(
-                CheckStatus::Fail,
+                CheckState::Blocked,
                 format!(
                     "{} has mode {:04o} and GID {}, not 0660 and the daemon's GID {group}",
                     socket.display(),
@@ -217,14 +229,16 @@ impl CheckSettings {
             )
             .next_step(
                 "Restart piqueld, which recreates the socket; nothing else should change it.",
-            ),
+            )
+            .action(CheckAction::Restart),
             Err(error) => check(
-                CheckStatus::Fail,
+                CheckState::Blocked,
                 format!("could not inspect {}: {error}", socket.display()),
             )
             .next_step(
                 "Restart piqueld, which recreates the socket; nothing else should remove it.",
-            ),
+            )
+            .action(CheckAction::Restart),
         }
     }
 }
@@ -264,11 +278,11 @@ impl ApplicationService {
     }
 
     /// Reports the tailnet node's login and certificate from its latest
-    /// status, and whether `auth.public_url` is its origin.
+    /// status, and whether `auth.public_url` is its origin. A node still
+    /// starting is pending.
     fn tailnet_check(&self) -> SystemCheck {
         let status = self.tailnet_status();
-        let check =
-            |status, message: &str| SystemCheck::new(SystemCheckId::Tailnet, status, message);
+        let check = |state, message: &str| SystemCheck::new(SystemCheckId::Tailnet, state, message);
         let TailnetStatus {
             enabled,
             healthy,
@@ -276,31 +290,35 @@ impl ApplicationService {
             ..
         } = status;
         match (enabled, healthy, public_url_matches) {
-            (false, ..) => check(CheckStatus::Skip, "no tailnet node is connected"),
+            (false, ..) => check(CheckState::Unconfigured, "no tailnet node is connected"),
             (true, false, _)
                 if status.state == BackendState::Failed && status.missing_program.is_some() =>
             {
-                check(CheckStatus::Fail, &status.message)
+                check(CheckState::Blocked, &status.message)
             }
-            (true, false, _) => check(CheckStatus::Fail, &status.message).next_step(
+            (true, false, _)
+                if matches!(status.state, BackendState::NoState | BackendState::Starting) =>
+            {
+                check(CheckState::Pending, &status.message)
+            }
+            (true, false, _) => check(CheckState::Blocked, &status.message).next_step(
                 "Log the node in and make sure HTTPS certificates are enabled for the tailnet; daemon logs have details.",
             ),
             (true, true, false) => {
-                let step = if status.source == piqueld_core::api::SettingSource::Configured {
+                let step = if status.source == SettingSource::Configured {
                     "Unset auth.public_url to use the node's origin, or keep it if passkeys belong to another origin.".to_owned()
                 } else {
-                    let origin = status
-                        .url
-                        .as_deref()
-                        .unwrap_or("the node's HTTPS origin");
+                    let origin = status.url.as_deref().unwrap_or("the node's HTTPS origin");
                     format!(
                         "Set auth.public_url to {origin} and restart to sign in on the tailnet, or keep it if passkeys belong to another origin."
                     )
                 };
-                check(CheckStatus::Warn, &status.message).next_step(&step)
+                check(CheckState::Degraded, &status.message)
+                    .next_step(&step)
+                    .action(CheckSettings::public_url_action())
             }
             (true, true, true) => check(
-                CheckStatus::Pass,
+                CheckState::Ready,
                 &format!(
                     "{} is logged in and serves auth.public_url",
                     status.dns_name.as_deref().unwrap_or("the node")
@@ -318,7 +336,7 @@ impl ApplicationService {
         let Some(check) = check else {
             return SystemCheck::new(
                 id,
-                CheckStatus::Skip,
+                CheckState::Disabled,
                 "ingress is not managed by this daemon",
             );
         };
@@ -327,7 +345,7 @@ impl ApplicationService {
             .unwrap_or_else(|_| {
                 SystemCheck::new(
                     id,
-                    CheckStatus::Fail,
+                    CheckState::Blocked,
                     "Docker Engine did not answer in time",
                 )
                 .next_step("Check that Docker Engine is running and responsive.")
@@ -383,13 +401,17 @@ mod tests {
             .set_certificate(&signed.certificate)
             .expect("set certificate succeeds");
         let acceptor = acceptor.build();
-        for (self_signed, status, message) in [
+        for (self_signed, state, message) in [
             (
                 true,
-                CheckStatus::Fail,
+                CheckState::Blocked,
                 "serves a certificate this host does not trust",
             ),
-            (false, CheckStatus::Warn, "is not reachable from this host"),
+            (
+                false,
+                CheckState::Degraded,
+                "is not reachable from this host",
+            ),
         ] {
             let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("the listener binds");
             let port = listener
@@ -412,7 +434,7 @@ mod tests {
             };
             let check = settings.public_url_check().await;
             server.join().expect("the server finishes");
-            assert_eq!(check.status, status, "{}", check.message);
+            assert_eq!(check.state, Some(state), "{}", check.message);
             assert!(check.message.contains(message), "{}", check.message);
         }
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("the listener binds");
@@ -443,7 +465,7 @@ mod tests {
             backups: Backups::new("/var/lib/piqueld"),
         };
         let check = settings.public_url_check().await;
-        assert_eq!(check.status, CheckStatus::Warn);
+        assert_eq!(check.state, Some(CheckState::Degraded));
         assert!(
             check
                 .message

@@ -430,23 +430,32 @@ impl SystemChecks {
 pub struct SystemCheck {
     /// Which check this is.
     pub id: SystemCheckId,
-    /// The verdict.
+    /// The verdict, which follows from [`Self::state`].
     pub status: CheckStatus,
+    /// Where the checked feature stands; absent from older daemons.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<CheckState>,
     /// What was found, without secrets.
     pub message: String,
     /// What to do next; absent when nothing is needed.
     pub next_step: Option<String>,
+    /// What [`Self::next_step`] changes, for a client to act on; absent when
+    /// nothing is needed, or the fix lies outside piqueld, such as in Docker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<CheckAction>,
 }
 
 impl SystemCheck {
-    /// A verdict needing no action.
+    /// A verdict in `state`, needing no action.
     #[must_use]
-    pub fn new(id: SystemCheckId, status: CheckStatus, message: impl Into<String>) -> Self {
+    pub fn new(id: SystemCheckId, state: CheckState, message: impl Into<String>) -> Self {
         Self {
             id,
-            status,
+            status: state.status(),
+            state: Some(state),
             message: message.into(),
             next_step: None,
+            action: None,
         }
     }
 
@@ -456,6 +465,75 @@ impl SystemCheck {
         self.next_step = Some(step.into());
         self
     }
+
+    /// Its state, as the CLI and the dashboard name it, or its status from an
+    /// older daemon, such as `degraded` or `warn`.
+    #[must_use]
+    pub fn state_label(&self) -> &'static str {
+        self.state.map_or(self.status.as_str(), CheckState::as_str)
+    }
+
+    /// Adds what the next step changes.
+    #[must_use]
+    pub fn action(mut self, action: CheckAction) -> Self {
+        self.action = Some(action);
+        self
+    }
+}
+
+string_enum! {
+    #[serde]
+    /// Where a checked feature stands; [`CheckState::status`] gives its
+    /// verdict.
+    pub enum CheckState {
+        /// Set up and working.
+        Ready => "ready",
+        /// Set up and on its way, such as a node still starting; warns.
+        Pending => "pending",
+        /// Works, but only partly, through a fallback, or not as intended; warns.
+        Degraded => "degraded",
+        /// Can't work until the next step is taken; fails.
+        Blocked => "blocked",
+        /// Turned off on purpose; skipped.
+        Disabled => "disabled",
+        /// Never set up; skipped.
+        Unconfigured => "unconfigured",
+    }
+}
+
+impl CheckState {
+    /// The verdict it gives.
+    #[must_use]
+    pub const fn status(self) -> CheckStatus {
+        match self {
+            Self::Ready => CheckStatus::Pass,
+            Self::Pending | Self::Degraded => CheckStatus::Warn,
+            Self::Blocked => CheckStatus::Fail,
+            Self::Disabled | Self::Unconfigured => CheckStatus::Skip,
+        }
+    }
+}
+
+/// What a check's next step changes in piqueld.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum CheckAction {
+    /// Change the setting `key`, such as `auth.public_url`.
+    Configure {
+        /// The setting, as `section.field`.
+        key: String,
+    },
+    /// Run `command`, a `piquelctl` command line, such as
+    /// `piquelctl dns refresh`.
+    Command {
+        /// The command line.
+        command: String,
+    },
+    /// Restart piqueld.
+    Restart,
+    /// An action a newer daemon added, which this client can't name.
+    #[serde(other)]
+    Other,
 }
 
 /// Identifies a check. New features add their own variant.
@@ -476,6 +554,9 @@ pub enum SystemCheckId {
     Tailnet,
     /// Backups are recent.
     Backups,
+    /// A check a newer daemon added, which this client can't name.
+    #[serde(other)]
+    Other,
 }
 
 impl SystemCheckId {
@@ -490,6 +571,7 @@ impl SystemCheckId {
             Self::RuntimeDirectory => "API socket",
             Self::Tailnet => "Tailnet node",
             Self::Backups => "Backups",
+            Self::Other => "Other check",
         }
     }
 }

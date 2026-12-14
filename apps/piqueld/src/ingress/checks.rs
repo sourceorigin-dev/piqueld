@@ -4,7 +4,7 @@
 use super::{Ingress, gateway::UnmetRequirement};
 use crate::tcp_state::TcpRow;
 use piqueld_core::ErrorChain as _;
-use piqueld_core::api::{CheckStatus, SystemCheck, SystemCheckId};
+use piqueld_core::api::{CheckState, SystemCheck, SystemCheckId};
 use std::collections::BTreeSet;
 
 impl Ingress {
@@ -12,12 +12,12 @@ impl Ingress {
     /// whether they meet its requirements.
     pub(crate) async fn docker_check(&self) -> SystemCheck {
         let check =
-            |status, message: String| SystemCheck::new(SystemCheckId::Docker, status, message);
+            |state, message: String| SystemCheck::new(SystemCheckId::Docker, state, message);
         let version = match self.docker.version().await {
             Ok(version) => version,
             Err(error) => {
                 return check(
-                    CheckStatus::Fail,
+                    CheckState::Blocked,
                     format!(
                         "Docker Engine did not report its version: {}",
                         error.chain()
@@ -31,12 +31,12 @@ impl Ingress {
         let found = version.to_string();
         match (self.enabled(), version.supports_gateway_priority()) {
             (false, _) => check(
-                CheckStatus::Pass,
+                CheckState::Ready,
                 format!("{found}; ingress is disabled, so no minimum applies"),
             ),
-            (true, true) => check(CheckStatus::Pass, format!("{found} supports ingress")),
+            (true, true) => check(CheckState::Ready, format!("{found} supports ingress")),
             (true, false) => check(
-                CheckStatus::Fail,
+                CheckState::Blocked,
                 UnmetRequirement::Docker(version).to_string(),
             )
             .next_step("Upgrade Docker Engine, or disable [ingress]."),
@@ -49,27 +49,27 @@ impl Ingress {
     /// ingress is disabled or public routes use the Cloudflare Tunnel.
     pub(crate) async fn ports_check(&self) -> SystemCheck {
         let check =
-            |status, message: &str| SystemCheck::new(SystemCheckId::IngressPorts, status, message);
+            |state, message: &str| SystemCheck::new(SystemCheckId::IngressPorts, state, message);
         if !self.enabled() {
-            return check(CheckStatus::Skip, "ingress is disabled");
+            return check(CheckState::Disabled, "ingress is disabled");
         }
         if self.tunnel().is_some() {
             return check(
-                CheckStatus::Skip,
+                CheckState::Disabled,
                 "public routes arrive through the Cloudflare Tunnel, which needs no host ports",
             );
         }
         match self.container().await {
             Ok(Some(container)) if Self::running(&container) => {
                 return check(
-                    CheckStatus::Pass,
+                    CheckState::Ready,
                     "held by piqueld's managed Caddy gateway, which is running",
                 );
             }
             Ok(_) => {}
             Err(error) => {
                 return check(
-                    CheckStatus::Fail,
+                    CheckState::Blocked,
                     &format!("could not inspect the managed gateway: {}", error.chain()),
                 )
                 .next_step("Check Docker; daemon logs have details.");
@@ -79,7 +79,7 @@ impl Ingress {
             Ok(occupied) => occupied,
             Err(error) => {
                 return check(
-                    CheckStatus::Warn,
+                    CheckState::Degraded,
                     &format!("could not list this host's listening sockets: {error}"),
                 )
                 .next_step("Check that nothing else listens on ports 80 and 443.");
@@ -87,12 +87,12 @@ impl Ingress {
         };
         if occupied.is_empty() {
             check(
-                CheckStatus::Pass,
+                CheckState::Ready,
                 "nothing listens on them, so they are free for the managed gateway, which is not running yet; the ingress status explains why",
             )
         } else {
             check(
-                CheckStatus::Fail,
+                CheckState::Blocked,
                 &format!(
                     "port {} has another listener while the managed gateway is not running",
                     occupied
