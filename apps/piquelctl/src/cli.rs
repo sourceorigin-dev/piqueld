@@ -400,26 +400,21 @@ pub(crate) enum Command {
     /// browser, where you create the first account.
     ///
     /// Run it on the daemon host: the daemon serves the link only over its
-    /// Unix socket. A link to `localhost` comes with the `ssh` command that
-    /// forwards its port, to open it from another computer. While the
-    /// dashboard is on `localhost` and `server.listen_mode` is `off`, it says
-    /// what to configure instead of printing a link that can't open; while the
-    /// address chosen during setup isn't served yet, it warns. Run it again to get the link after piqueld
-    /// restarts or a setup session expires. Once the first account exists, it
-    /// says setup is done instead.
+    /// Unix socket. A `localhost` link comes with the `ssh` command that
+    /// forwards its port. It says what to configure when nothing serves the
+    /// link, and warns while the chosen address isn't served yet. Run it
+    /// again after piqueld restarts or a setup session expires. Once the
+    /// first account exists, it says setup is done. With `--localhost`,
+    /// `--tailscale` or `--domain`, it first takes the steps to that address,
+    /// as `piquelctl setup resume` does.
+    #[command(args_conflicts_with_subcommands = true)]
     Setup {
-        /// Also open the link in your default browser.
-        #[arg(long)]
-        open: bool,
-        /// Move the dashboard back to the localhost listener, when the address
-        /// chosen during setup never came up, and print its new link.
-        ///
-        /// piqueld restarts to apply it. Run it as root or piqueld's user. It
-        /// needs `server.listen_mode = "localhost"`, and is refused when the
-        /// configuration file sets `auth.public_url` or once the first
-        /// account exists.
-        #[arg(long)]
-        localhost: bool,
+        /// Show or resume the steps to a dashboard address.
+        #[command(subcommand)]
+        command: Option<crate::setup::SetupCommand>,
+        /// The address to reach, and how to follow the steps.
+        #[command(flatten)]
+        args: crate::setup::SetupArgs,
     },
     /// List your connection profiles and their endpoints.
     ///

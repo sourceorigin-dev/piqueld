@@ -7,13 +7,8 @@ use crate::{
 };
 use piqueld_client::{
     Client, ClientError,
-    auth::{
-        DeviceLoginStatus, DeviceStart, DeviceToken, OperatorLink, SensitiveAction, SetupLink,
-        SetupLinkAccess, User,
-    },
-    setup::{SetupAddress, SetupAddressRequest},
+    auth::{DeviceLoginStatus, DeviceStart, DeviceToken, OperatorLink, SensitiveAction, User},
 };
-use piqueld_core::api::ApiErrorCode;
 use piqueld_core::wait;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -351,37 +346,6 @@ impl std::fmt::Display for TokenSource {
 report!(User, self, out, {
     out.line(format_args!("{} ({})", self.username, self.id))
 });
-/// How long `piquelctl setup --localhost` waits for piqueld to restart.
-const RESTART_TIMEOUT: Duration = Duration::from_secs(60);
-/// How often `piquelctl setup --localhost` checks whether piqueld is back.
-const RESTART_POLL: Duration = Duration::from_secs(1);
-/// Why nothing serves the setup link while `server.listen_mode` is `off`, and
-/// how to serve it.
-const LISTENER_OFF: &str = "piqueld serves no browser address yet: the dashboard is on localhost, and \
-server.listen_mode is off. Set server.listen_mode = \"localhost\" in piqueld's configuration file \
-(services.piqueld.settings.server.listen_mode on NixOS), or configure [tailscale] to serve it on your \
-tailnet, restart piqueld, then run `piquelctl setup` again.";
-/// Setup is open: the first account doesn't exist yet.
-#[derive(Serialize)]
-#[serde(tag = "state", rename = "open")]
-struct SetupOpen {
-    /// The one-time link that opens setup in a browser.
-    url: String,
-    /// How a browser reaches it.
-    access: SetupLinkAccess,
-}
-
-/// Setup is done: the first account exists.
-#[derive(Serialize)]
-#[serde(tag = "state", rename = "done")]
-struct SetupDone {}
-
-report!(once SetupOpen, self, out, { out.line(&self.url) });
-report!(SetupDone, self, out, {
-    out.line(
-        "Setup is done: the first account exists. Sign in to the dashboard with your passkey, or sign this CLI in with `piquelctl login`.",
-    )
-});
 report!(once OperatorLink, self, out, { out.line(&self.url) });
 impl Console {
     /// Prints a link issued to the host operator after `warning` about what it
@@ -394,7 +358,7 @@ impl Console {
 impl Cli {
     /// Refuses `command` locally unless it will reach the daemon's Unix socket,
     /// the only transport serving it.
-    fn require_socket(&self, command: &str) -> Result<()> {
+    pub(crate) fn require_socket(&self, command: &str) -> Result<()> {
         if self.url.is_some() {
             return Err(CliError::new(
                 ErrorKind::Input,
@@ -402,150 +366,6 @@ impl Cli {
             ));
         }
         Ok(())
-    }
-
-    /// Prints the link that opens setup, first moving the dashboard back to
-    /// the localhost listener when `localhost` is set, and opens it in a
-    /// browser when `open` is set. Warns when the link's address is pending.
-    /// Without `localhost`, says setup is done once the first account exists.
-    ///
-    /// # Errors
-    /// A conflict naming what to configure when nothing serves the link, the
-    /// errors of moving the dashboard back to localhost, or the daemon's
-    /// error.
-    pub(crate) async fn setup(
-        &self,
-        client: &Client,
-        console: &mut Console,
-        open: bool,
-        localhost: bool,
-    ) -> Result<()> {
-        self.require_socket("setup")?;
-        let link = if localhost {
-            Self::move_to_localhost(client, console).await?
-        } else {
-            match client.auth_setup_link().await {
-                Ok(link) => link,
-                Err(ClientError::Api { error, .. })
-                    if error.code == ApiErrorCode::SetupCompleted =>
-                {
-                    return console.emit(&SetupDone {});
-                }
-                Err(error) => return Err(error.into()),
-            }
-        };
-        match link.access {
-            SetupLinkAccess::ListenerOff => {
-                return Err(CliError::new(ErrorKind::Conflict, LISTENER_OFF));
-            }
-            SetupLinkAccess::Pending { listener } => console.warning(format_args!(
-                "piqueld doesn't serve this address yet: its tailnet node or private gateway isn't running. {}",
-                if listener.is_some() {
-                    "If it never comes up, move the dashboard back with `sudo piquelctl setup --localhost`."
-                } else {
-                    "If it never comes up, set server.listen_mode = \"localhost\", restart piqueld, and move the dashboard back with `sudo piquelctl setup --localhost`."
-                }
-            ))?,
-            SetupLinkAccess::Localhost { .. } | SetupLinkAccess::Origin => {}
-        }
-        let setup = SetupOpen {
-            url: link.url,
-            access: link.access,
-        };
-        console.emit(&setup)?;
-        if let SetupLinkAccess::Localhost { port } = setup.access {
-            console.info(format_args!(
-                "To open it from another computer, forward its port first: ssh -L {port}:localhost:{port} <host>, with the host you reach this one at over SSH"
-            ))?;
-        }
-        if open {
-            crate::support::open_in_browser(&setup.url)?;
-        }
-        Ok(())
-    }
-
-    /// Moves the dashboard back to the localhost listener through the setup
-    /// API, keeping the MCP hostname. Returns the current link when no
-    /// restart is needed, else the link the restarted daemon serves: one at
-    /// the listener, or, from a daemon too old to say, any once piqueld was
-    /// seen down: its socket refused the connection.
-    ///
-    /// # Errors
-    /// Unauthorized unless run as root or piqueld's user, a conflict once
-    /// setup is done, even when it completes while piqueld restarts, and
-    /// unavailable when piqueld isn't back within [`RESTART_TIMEOUT`]. Other
-    /// errors while piqueld restarts are retried.
-    async fn move_to_localhost(client: &Client, console: &mut Console) -> Result<SetupLink> {
-        let status = client.setup_status().await.map_err(|error| match error {
-            ClientError::Api { error, .. } if error.code == ApiErrorCode::AuthenticationRequired => {
-                CliError::new(
-                    ErrorKind::Unauthorized,
-                    "moving the dashboard back to localhost needs root or piqueld's user: run `sudo piquelctl setup --localhost`",
-                )
-            }
-            error => error.into(),
-        })?;
-        let moved = client
-            .setup_set_address(&SetupAddressRequest {
-                address: SetupAddress::Localhost,
-                mcp_hostname: status.addresses.mcp_hostname,
-            })
-            .await?;
-        let Some(url) = moved.onboarding_url else {
-            return Ok(client.auth_setup_link().await?);
-        };
-        let _waiting = crate::support::Waiting::start();
-        let progress = console.start_task(&format!("piqueld is restarting at {}", moved.url));
-        progress.update("waiting for it to serve the new link");
-        let went_down = std::cell::Cell::new(false);
-        let link = wait::poll_until(RESTART_TIMEOUT, RESTART_POLL, || {
-            let (url, went_down) = (&url, &went_down);
-            async move {
-                match client.auth_setup_link().await {
-                    Ok(link)
-                        if link.url == *url
-                            && match link.access {
-                                SetupLinkAccess::Localhost { .. } => true,
-                                SetupLinkAccess::Pending { .. } => false,
-                                SetupLinkAccess::Origin | SetupLinkAccess::ListenerOff => {
-                                    went_down.get()
-                                }
-                            } =>
-                    {
-                        Some(Ok(link))
-                    }
-                    Err(error)
-                        if matches!(&error, ClientError::Api { error: body, .. }
-                            if body.code == ApiErrorCode::SetupCompleted) =>
-                    {
-                        Some(Err(error))
-                    }
-                    Err(ClientError::Transport {
-                        kind: piqueld_client::TransportFailure::Connect(_),
-                        ..
-                    }) => {
-                        went_down.set(true);
-                        None
-                    }
-                    Ok(_) | Err(_) => None,
-                }
-            }
-        })
-        .await
-        .transpose()
-        .map_err(CliError::from)
-        .and_then(|link| {
-            link.ok_or_else(|| {
-                CliError::new(
-                    ErrorKind::Unavailable,
-                    format!(
-                        "piqueld didn't come back at localhost within {}s; check its logs, then print the new link with `piquelctl setup`",
-                        RESTART_TIMEOUT.as_secs()
-                    ),
-                )
-            })
-        });
-        progress.settle(link, |_| "back".to_owned())
     }
 
     /// Prints a one-time admin recovery link. The daemon serves it only over its

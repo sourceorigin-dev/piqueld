@@ -149,6 +149,65 @@ with `piquelctl account invite`; see
 To sign in later, open the dashboard and select **Sign in with a passkey**.
 You don't need to type your username.
 
+## Choose the dashboard address from the terminal
+
+Instead of choosing the dashboard's address in onboarding, you can have
+`piquelctl setup` take the steps to it from the host, then print the setup
+link at that address. Run these as root or piqueld's user, such as with `sudo`.
+
+- **Your tailnet:** connect piqueld's own tailnet node, named `piqueld`
+  unless you name it, and move the dashboard to its HTTPS address:
+
+  ```console
+  sudo piquelctl setup --tailscale
+  ```
+
+- **Your own domain on the tailnet:** serve the dashboard at a hostname in a
+  [DNS provider's](../networking/dns-records.md) zone through the private gateway:
+
+  ```console
+  sudo piquelctl setup --domain dashboard.example.com
+  ```
+
+  Setup turns private traffic on, which adds the apps node to your tailnet
+  for you to approve. It never turns public traffic on.
+
+- **Localhost:** move the dashboard back to the localhost listener, such as
+  when the address you chose never came up:
+
+  ```console
+  sudo piquelctl setup --localhost
+  ```
+
+The command prints each step as it goes. When a node needs approving, it
+warns with the Tailscale login URL: open it, sign in, and approve the
+device. The command waits for that, and for piqueld to restart at the new
+address, up to `--wait-timeout` (15 minutes by default). It then prints the
+setup link. Open it at that address and create your account as above.
+
+To see the steps without taking any:
+
+```console
+sudo piquelctl setup status --tailscale
+```
+
+Each step is `ready`, `pending` or `blocked`, with what to do next. A setting
+the configuration file sets, such as `[tailscale]` or `[[dns.providers]]`,
+counts as done when it serves the address, and blocks the step with the
+setting to change when it doesn't.
+
+To stop instead of waiting, add `--no-wait`. Continue later with the same
+address:
+
+```console
+sudo piquelctl setup resume --tailscale
+```
+
+`resume` works out where setup stands from piqueld's state, so it also picks
+up steps taken in onboarding. Without an address, it keeps the dashboard
+where it is.
+Add `--json` to any of these commands for a machine-readable result.
+
 ## Sign piquelctl in
 
 On the host, `piquelctl` connects to the daemon's socket. Root doesn't need to
@@ -214,12 +273,14 @@ Next, [deploy your first application](first-app.md).
 
   piqueld rotates the setup link, restarts at `http://localhost:<port>`, and
   the command prints the new link once it is back. It needs
-  `server.listen_mode = "localhost"`. It is refused when the configuration
-  file sets `auth.public_url`, and once the first account exists. When
-  `piquelctl setup` warns that piqueld doesn't serve the address yet, its
-  tailnet node or private gateway isn't running: wait for it, or move back.
-  If private traffic can't serve the chosen custom domain at all,
-  piqueld forgets it, starts at its default address, and logs why.
+  `server.listen_mode = "localhost"`, and is refused when the configuration
+  file sets `auth.public_url` to another address. Once the first account
+  exists, it says setup is done. To see which step the address you chose is
+  stuck at, run `sudo piquelctl setup status` with that address, such as
+  `--tailscale`. When `piquelctl setup` warns that piqueld doesn't serve the
+  address yet, its tailnet node or private gateway isn't running: wait for
+  it, or move back. If private traffic can't serve the chosen custom domain
+  at all, piqueld forgets it, starts at its default address, and logs why.
 - **Your setup session expired, or piqueld restarted.** Run `piquelctl setup`
   again and open the link it prints. The link keeps working until the
   first account exists or the dashboard's address changes.
