@@ -34,12 +34,7 @@ impl ApplicationService {
             Self::apps_capability(
                 ingress.enabled,
                 &ingress.private,
-                services.tag.is_some()
-                    && services
-                        .status
-                        .as_ref()
-                        .is_some_and(|status| status.healthy)
-                    && config.ingress.private.auth_key.is_none(),
+                AppsLogin::new(config, &services),
             ),
             Self::services_capability(&services),
             Self::bindings_capability(&dashboard, bindings),
@@ -173,13 +168,12 @@ impl ApplicationService {
     }
 
     /// The apps node's readiness: off while the gateway or private routes
-    /// are, ready once it serves them, else waiting for its login, which
-    /// piqueld gives it when `mints` says the OAuth client mints its key,
-    /// its approval or start.
+    /// are, ready once it serves them, else waiting for its `login`, its
+    /// approval or start.
     fn apps_capability(
         gateway: bool,
         apps: &PrivateIngressStatus,
-        mints: bool,
+        login: AppsLogin,
     ) -> TailscaleCapability {
         let capability = |state, message: &str, next_step: Option<&str>| TailscaleCapability {
             id: TailscaleCapabilityId::AppsNode,
@@ -207,20 +201,28 @@ impl ApplicationService {
                 &format!("{name} serves private routes"),
                 None,
             )
-        } else if state == BackendState::NeedsLogin && mints {
-            capability(
-                CheckState::Pending,
-                "piqueld logs the apps node in with a key the OAuth client mints",
-                None,
-            )
         } else if state == BackendState::NeedsLogin {
-            capability(
-                CheckState::Blocked,
-                "The apps node waits for a Tailscale login",
-                Some(
-                    "Open its login link, or connect an OAuth client with a tag so piqueld logs it in.",
+            match login {
+                AppsLogin::Minted => capability(
+                    CheckState::Pending,
+                    "piqueld logs the apps node in with a key the OAuth client mints",
+                    None,
                 ),
-            )
+                AppsLogin::StaticKey => capability(
+                    CheckState::Blocked,
+                    "The apps node waits for a Tailscale login",
+                    Some(
+                        "Check the key in `[ingress.private] auth_key_file`, or remove it so a tagged OAuth client logs the node in.",
+                    ),
+                ),
+                AppsLogin::Interactive => capability(
+                    CheckState::Blocked,
+                    "The apps node waits for a Tailscale login",
+                    Some(
+                        "Open its login link, or connect an OAuth client with a tag so piqueld logs it in.",
+                    ),
+                ),
+            }
         } else if state == BackendState::NeedsMachineAuth {
             capability(
                 CheckState::Blocked,
@@ -511,5 +513,32 @@ impl ApplicationService {
                 ingress.replace_tailnet_services(stored.map(Self::services_api), verified);
             })
             .await;
+    }
+}
+
+/// How piqueld logs a new apps node in.
+#[derive(Clone, Copy)]
+enum AppsLogin {
+    /// With a key a healthy, tagged OAuth client mints.
+    Minted,
+    /// With the key `[ingress.private] auth_key_file` sets, which stops
+    /// piqueld from minting one.
+    StaticKey,
+    /// Through its login link.
+    Interactive,
+}
+
+impl AppsLogin {
+    /// How `config` and the OAuth client in `services` log the apps node in.
+    fn new(config: &piqueld_config::DaemonConfig, services: &TailnetServicesIntegration) -> Self {
+        if config.ingress.private.auth_key.is_some() {
+            Self::StaticKey
+        } else if services.tag.is_some()
+            && (services.status.as_ref()).is_some_and(|status| status.healthy)
+        {
+            Self::Minted
+        } else {
+            Self::Interactive
+        }
     }
 }
