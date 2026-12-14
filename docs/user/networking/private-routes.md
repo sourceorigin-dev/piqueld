@@ -316,8 +316,8 @@ it in its database, so every create, update and delete appears in the daemon's
 3. To stop automation while keeping existing Services, run
    `piquelctl tailnet services remove`. This removes the stored
    credentials and keeps the dashboard node. **Disconnect** on the card
-   also stops the dashboard node. It leaves the apps device signed in and the Services in
-   Tailscale. Remove a file pin separately. Review remaining Services
+   also stops the dashboard node. Either leaves the apps device signed in
+   and the Services in Tailscale. Remove a file pin separately. Review remaining Services
    before revoking the OAuth client.
 
 ### Manage Services by hand

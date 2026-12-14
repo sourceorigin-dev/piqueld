@@ -457,7 +457,7 @@ impl Card {
                                 }
                                 .into_any(),
                                 (true, None) => view! {
-                                    "Enter a name to run a dashboard node. An empty name starts none."
+                                    "Enter a name to run a dashboard node. An empty name leaves the dashboard node as it is."
                                 }
                                 .into_any(),
                                 (false, _) => view! {
