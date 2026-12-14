@@ -176,6 +176,15 @@ pub enum SetupLinkAccess {
     /// Nothing serves it: it is on localhost, and `server.listen_mode` is
     /// `off`.
     ListenerOff,
+    /// The address chosen during setup, which piqueld's tailnet node or
+    /// private gateway doesn't serve yet. `piquelctl setup --localhost` moves
+    /// the dashboard back to the loopback listener.
+    Pending {
+        /// The loopback listener's port, `server.port`; none while
+        /// `server.listen_mode` is `off`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        listener: Option<u16>,
+    },
 }
 
 /// One-time link issued only over the daemon's Unix socket to the host

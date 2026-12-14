@@ -1704,7 +1704,7 @@ export interface paths {
         };
         /**
          * Gets the first-account setup link.
-         * @description Public, but served only over the Unix socket, whose group access is the trust boundary; other transports return 404. Says how a browser reaches the link: the loopback HTTP listener and its port, an HTTPS origin, or nothing while `server.listen_mode` is `off`. Returns 409 once the first account exists.
+         * @description Public, but served only over the Unix socket, whose group access is the trust boundary; other transports return 404. Says how a browser reaches the link: the loopback HTTP listener and its port, an HTTPS origin, an address chosen during setup that isn't served yet, or nothing while `server.listen_mode` is `off`. Returns 409 once the first account exists.
          */
         get: operations["authSetupLink"];
         put?: never;
@@ -10170,6 +10170,15 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "listener_off";
+        } | {
+            /** @enum {string} */
+            kind: "pending";
+            /**
+             * Format: int32
+             * @description The loopback listener's port, `server.port`; none while
+             *     `server.listen_mode` is `off`.
+             */
+            listener?: number | null;
         };
         /**
          * @description A single route change during setup. Enabling the gateway names how

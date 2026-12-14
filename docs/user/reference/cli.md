@@ -1160,7 +1160,9 @@ installation and creates the first account (`--open` also opens it in the defaul
 browser); only the Unix socket serves it. A link to `localhost` comes with the
 `ssh -L` command that forwards its port. While `server.listen_mode` is `off` and
 nothing else serves the dashboard, it prints no link and says what to configure
-(exit 3). Once the first account exists, it says setup is done. Use `piquelctl login` for passkey login through the browser, `whoami` to inspect
+(exit 3). `--localhost` moves a dashboard whose chosen address never came up back
+to the localhost listener, then prints the new link. Once the first account exists,
+it says setup is done. Use `piquelctl login` for passkey login through the browser, `whoami` to inspect
 the current account and its grants, and `logout` to revoke it. On the daemon host,
 root and the daemon's own user need no login: without a token, they act over the
 Unix socket as the [host operator](../accounts/recovery.md#the-host-operator), with

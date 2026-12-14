@@ -71,9 +71,13 @@ impl ApplicationService {
     /// How a browser reaches the dashboard's origin: `Localhost` when the
     /// loopback listener serves it, `ListenerOff` when the origin is on
     /// localhost and the listener doesn't serve it, unless the configuration
-    /// file sets the origin, and `Origin` otherwise.
-    #[must_use]
-    pub fn dashboard_access(&self) -> SetupLinkAccess {
+    /// file sets the origin, `Pending` when an address chosen during setup has
+    /// no running tailnet node or private gateway serving it, and `Origin`
+    /// otherwise.
+    ///
+    /// # Errors
+    /// Returns storage errors while checking the private gateway.
+    pub async fn dashboard_access(&self) -> Result<SetupLinkAccess, ApplicationError> {
         let origin = url::Url::parse(&self.public_url).ok();
         let local = origin.as_ref().filter(|origin| {
             origin.scheme() == "http"
@@ -81,15 +85,39 @@ impl ApplicationService {
                     .host_str()
                     .is_some_and(piqueld_core::auth::is_localhost)
         });
-        match (local, self.listener(), self.address_sources.public_url) {
+        let listener = self.listener();
+        let source = self.address_sources.public_url;
+        let served = local.is_some()
+            || source != SettingSource::Changed
+            || self.serves_chosen_address().await?;
+        Ok(match (local, listener, source) {
             (Some(origin), Some(port), _) if origin.port_or_known_default() == Some(port) => {
                 SetupLinkAccess::Localhost { port }
             }
             (Some(_), _, source) if source != SettingSource::Configured => {
                 SetupLinkAccess::ListenerOff
             }
+            _ if !served => SetupLinkAccess::Pending { listener },
             _ => SetupLinkAccess::Origin,
+        })
+    }
+
+    /// Whether piqueld's running tailnet node, or its private gateway with a
+    /// dashboard hostname, serves the dashboard's address.
+    async fn serves_chosen_address(&self) -> Result<bool, ApplicationError> {
+        let tailnet = self.tailnet_status();
+        if tailnet.enabled
+            && tailnet.healthy
+            && tailnet.state == BackendState::Running
+            && tailnet.url.as_deref() == Some(self.public_url.as_str())
+        {
+            return Ok(true);
         }
+        let dashboard = self
+            .configuration
+            .as_ref()
+            .is_some_and(|config| config.daemon.ingress.private.dashboard_hostname.is_some());
+        Ok(dashboard && self.setup_routes().await?.private_ready)
     }
 
     /// Effective switches and the apps node's progress joining the tailnet.
