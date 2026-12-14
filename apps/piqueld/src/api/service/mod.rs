@@ -204,7 +204,7 @@ pub struct ApplicationService {
     /// The Tailscale Services API credentials, pinned with the client ID
     /// and tag of `[ingress.private.services]` while the configuration file
     /// sets it.
-    tailnet_services: integration::Integration<piqueld_store::StoredTailnetServicesMeta>,
+    tailnet_services: integration::Integration<piqueld_store::TailnetServicesSettings>,
     /// The built images as of the last cleanup; `None` without a controller.
     images: Option<tokio::sync::watch::Receiver<piqueld_core::api::ImageStatus>>,
     /// The build machine images build on, if the host has one.
@@ -512,7 +512,7 @@ impl ApplicationService {
             .pinned_by((!config.dns.providers.is_empty()).then_some(()));
         let services = config.ingress.private.services.api.as_ref();
         self.tailnet_services = self.tailnet_services.pinned_by(services.map(|api| {
-            piqueld_store::StoredTailnetServicesMeta {
+            piqueld_store::TailnetServicesSettings {
                 oauth_client_id: api.oauth_client_id.clone(),
                 tag: api.tag.clone(),
             }

@@ -20,9 +20,10 @@ pub enum TailnetServicesError {
     CredentialEmpty,
 }
 
-/// Stored Tailscale Services API settings, without the client secret.
+/// Tailscale Services API settings, stored or set in the configuration
+/// file, without the client secret.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct StoredTailnetServicesMeta {
+pub struct TailnetServicesSettings {
     /// The Tailscale OAuth client ID.
     pub oauth_client_id: String,
     /// Optional ACL tag attached to created Services and minted auth keys.
@@ -41,7 +42,7 @@ pub struct StoredTailnetServices {
 }
 
 /// Where the Tailscale Services OAuth client secret is encrypted.
-const SERVICES_SECRET: Sealed<'static> = Sealed {
+pub(crate) const SERVICES_SECRET: Sealed<'static> = Sealed {
     owner: SecretOwner::TailnetServicesApi,
     field: "oauth_client_secret",
 };
@@ -137,7 +138,7 @@ impl Store {
     /// Returns storage errors.
     pub async fn tailnet_services_api(
         &self,
-    ) -> Result<Option<StoredTailnetServicesMeta>, StoreError> {
+    ) -> Result<Option<TailnetServicesSettings>, StoreError> {
         let Some(row) = sqlx::query!("SELECT oauth_client_id, tag FROM tailnet_services_api")
             .fetch_optional(&self.pool)
             .await
@@ -149,7 +150,7 @@ impl Store {
             .tag
             .map(|tag| TailnetTag::parse(tag).map_err(StoreError::corrupt))
             .transpose()?;
-        Ok(Some(StoredTailnetServicesMeta {
+        Ok(Some(TailnetServicesSettings {
             oauth_client_id: row.oauth_client_id,
             tag,
         }))
@@ -203,7 +204,7 @@ impl Store {
         &self,
         author: impl Into<Author<'_>>,
         request: TailnetServicesRequest,
-    ) -> Result<StoredTailnetServicesMeta, StoreError> {
+    ) -> Result<TailnetServicesSettings, StoreError> {
         let request = request
             .trimmed()
             .ok_or(TailnetServicesError::CredentialEmpty)?;
@@ -211,11 +212,11 @@ impl Store {
         let verb = self
             .write_tailnet_services_row(&mut change, &request, now_ms())
             .await?;
-        let message = format!("Tailscale Services OAuth credentials were {verb}");
+        let message = format!("The Tailscale Services integration was {verb}");
         let audit = format!("Tailscale Services integration {verb}");
         let event = SecurityEvent::TailnetServicesChanged;
         change.commit(event, &message, &audit).await?;
-        Ok(StoredTailnetServicesMeta {
+        Ok(TailnetServicesSettings {
             oauth_client_id: request.oauth_client_id,
             tag: request.tag,
         })
@@ -317,6 +318,7 @@ impl Store {
         }
         let message = "Tailscale Services OAuth credentials were removed";
         let event = SecurityEvent::TailnetServicesChanged;
-        (change.commit(event, message, "Tailscale Services integration removed")).await
+        let audit = "Tailscale Services integration removed";
+        change.commit(event, message, audit).await
     }
 }

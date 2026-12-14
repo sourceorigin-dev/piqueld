@@ -335,15 +335,7 @@ impl Store {
             nonce: row.nonce,
             ciphertext: row.ciphertext,
         };
-        if cipher
-            .decrypt(
-                SecretOwner::TailnetServicesApi,
-                "oauth_client_secret",
-                1,
-                &envelope,
-            )
-            .is_ok()
-        {
+        if crate::tailnet::SERVICES_SECRET.opens(cipher, &envelope) {
             Ok(Ciphertext::Decrypts)
         } else {
             Ok(Ciphertext::Undecryptable)

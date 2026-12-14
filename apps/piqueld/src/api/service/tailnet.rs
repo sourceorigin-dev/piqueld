@@ -207,14 +207,15 @@ impl ApplicationService {
             return;
         };
         let read = self.store.tailnet_services_api_credentials();
-        let Some((_applying, stored)) = self.tailnet_services.stored(read).await else {
-            return;
-        };
-        let config = stored.map(|stored| TailscaleApiConfig {
-            oauth_client_id: stored.oauth_client_id,
-            oauth_client_secret: Credential::from(stored.oauth_client_secret.as_str()),
-            tag: stored.tag,
-        });
-        ingress.replace_tailnet_services(config, verified);
+        (self.tailnet_services)
+            .apply(read, async |stored| {
+                let config = stored.map(|stored| TailscaleApiConfig {
+                    oauth_client_id: stored.oauth_client_id,
+                    oauth_client_secret: Credential::from(stored.oauth_client_secret.as_str()),
+                    tag: stored.tag,
+                });
+                ingress.replace_tailnet_services(config, verified);
+            })
+            .await;
     }
 }
