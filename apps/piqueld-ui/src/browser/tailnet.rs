@@ -1,104 +1,104 @@
-//! The tailnet card on `/settings`: piqueld's own tailnet node, its login
-//! while it connects, its address once it runs, and the dialog connecting or
-//! editing it.
+//! The Tailscale card on `/settings`: how ready each capability Tailscale
+//! gives piqueld is, the logins it waits for, and one dialog connecting or
+//! editing the dashboard node and the OAuth client together.
 use super::observability::{Outcome, Refresh};
-use super::ui::{Modal, Tone, loaded, text_field, when};
+use super::ui::{Modal, Tone, checkbox, loaded, text_field, when};
 use super::{UserError, access::can, confirm, dashboard_context};
 use leptos::prelude::*;
 use piqueld_client::{
     Client,
     access::{GlobalPermission, Permission},
     system::{
-        BackendState, SettingSource, TailnetHostname, TailnetNodeRequest, TailnetStatus,
-        TailscaleProgram,
+        BackendState, SettingSource, TailnetHostname, TailnetNodeRequest, TailnetServicesRequest,
+        TailnetStatus, TailnetTag, TailscaleCapability, TailscaleOverview, TailscaleProgram,
+        TailscaleRequest,
     },
 };
 use std::time::Duration;
 
-/// How often the card reads the node's status, so a login shows promptly.
-const TAILNET_REFRESH: Duration = Duration::from_secs(2);
+/// How often the card reads the overview, so a login shows promptly.
+const TAILSCALE_REFRESH: Duration = Duration::from_secs(2);
 
 /// The name the dialog suggests for a node that never connected.
 const DEFAULT_HOSTNAME: &str = "piqueld";
 
-/// The node's status, with buttons to connect, rename and disconnect it for
-/// accounts with `settings:manage`. While the configuration file sets the
-/// node, it says so and offers no changes.
+/// The tag the dialog suggests for a new OAuth client.
+const DEFAULT_TAG: &str = "tag:piqueld";
+
+/// Tailscale's page for creating OAuth clients.
+const OAUTH_CLIENTS_URL: &str = "https://login.tailscale.com/admin/settings/oauth";
+
+/// Each capability's readiness, with buttons to connect, edit and disconnect
+/// for accounts with `settings:manage`. What the configuration file sets is
+/// shown, and left out of the dialog.
 #[component]
-pub(super) fn Tailnet() -> impl IntoView {
-    let refresh = Refresh::every(TAILNET_REFRESH);
+pub(super) fn Tailscale() -> impl IntoView {
+    let refresh = Refresh::every(TAILSCALE_REFRESH);
     let data = LocalResource::new(move || {
         refresh.track();
-        async move { Client::browser().tailnet().await.user_error() }
+        async move { Client::browser().tailscale().await.user_error() }
     });
-    let status = Signal::derive(move || match data.get() {
-        Some(Ok(status)) => Some(status),
+    let overview = Signal::derive(move || match data.get() {
+        Some(Ok(overview)) => Some(overview),
         _ => None,
     });
     let manage = can(Permission::Global(GlobalPermission::SettingsManage));
     let card = Card {
         refresh,
         outcome: Outcome::new(),
+        overview: RwSignal::new(None),
         hostname: RwSignal::new(String::new()),
-        shared: RwSignal::new(false),
-        port: RwSignal::new(String::new()),
-        editing: RwSignal::new(false),
+        oauth: RwSignal::new(false),
+        client_id: RwSignal::new(String::new()),
+        client_secret: RwSignal::new(String::new()),
+        replace_secret: RwSignal::new(true),
+        tag: RwSignal::new(String::new()),
         opened: RwSignal::new(false),
-        changeable: Signal::derive(move || {
-            manage.get()
-                && status
-                    .with(|status| status.as_ref().map(|status| status.source))
-                    .is_some_and(|source| source != SettingSource::Configured)
-        }),
-        missing: Signal::derive(move || status.get().and_then(|status| status.missing_program)),
     };
-    let enabled =
-        move || status.with(|status| status.as_ref().is_some_and(|status| status.enabled));
+    let changeable = move || {
+        manage.get()
+            && overview.with(|overview| {
+                overview.as_ref().is_some_and(|overview| {
+                    overview.dashboard.source != SettingSource::Configured
+                        || overview.services.source != SettingSource::Configured
+                })
+            })
+    };
+    let connected = move || {
+        overview.with(|overview| {
+            overview.as_ref().is_some_and(|overview| {
+                overview.dashboard.source == SettingSource::Changed || overview.services.stored
+            })
+        })
+    };
     view! {
         <section class="card">
             <header>
                 <div>
-                    <h3>"Tailnet"</h3>
-                    <p>"Serve the dashboard and API on your tailnet."</p>
-                    {super::ui::guide("networking/tailscale", "Tailnet setup")}
+                    <h3>"Tailscale"</h3>
+                    <p>"Reach the dashboard, private apps and tailnet-bound tokens on your tailnet."</p>
+                    {super::ui::guide("networking/tailscale", "Tailscale guide")}
                 </div>
-                <Show when={move || card.changeable.get()}>
+                <Show when={changeable}>
                     <span class="btn-group btn-group-end">
-                        <Show
-                            when={enabled}
-                            fallback={move || {
-                                view! {
-                                    <button
-                                        type="button"
-                                        class="btn btn-sm"
-                                        disabled={move || card.missing.get() == Some(TailscaleProgram::Tailscale)}
-                                        on:click={move |_| card.edit(status.get())}
-                                    >
-                                        "Connect"
-                                    </button>
-                                }
-                            }}
+                        <button
+                            type="button"
+                            class="btn btn-sm"
+                            disabled={move || card.outcome.busy.get()}
+                            on:click={move |_| card.edit(overview.get())}
                         >
-                            <button
-                                type="button"
-                                class="btn btn-sm"
-                                disabled={move || card.outcome.busy.get() || card.missing.get() == Some(TailscaleProgram::Tailscale)}
-                                on:click={move |_| card.edit(status.get())}
-                            >
-                                {move || {
-                                    let failed = status.with(|status| {
-                                        status
-                                            .as_ref()
-                                            .is_some_and(|status| status.state == BackendState::Failed)
-                                    });
-                                    if failed { "Connect" } else { "Edit" }
-                                }}
-                            </button>
+                            {move || if connected() { "Edit" } else { "Connect" }}
+                        </button>
+                        <Show when={connected}>
                             <button
                                 type="button"
                                 class="btn btn-ghost btn-sm"
                                 disabled={move || card.outcome.busy.get()}
-                                on:click={move |_| card.disconnect()}
+                                on:click={move |_| {
+                                    if let Some(overview) = overview.get_untracked() {
+                                        card.disconnect(&overview);
+                                    }
+                                }}
                             >
                                 "Disconnect"
                             </button>
@@ -111,168 +111,298 @@ pub(super) fn Tailnet() -> impl IntoView {
                     (!card.opened.get())
                         .then(|| card.outcome.message.get().map(|(tone, message)| tone.notice(message)))
                 }}
-                {loaded(data, "Loading the tailnet node…", move |status| card.body(status))}
+                {loaded(data, "Loading Tailscale…", move |overview| card.body(overview, manage))}
             </div>
             {card.dialog()}
         </section>
     }
 }
 
-/// The tailnet card's state, shared by its body and dialog.
+/// The Tailscale card's state, shared by its body and dialog.
 #[derive(Clone, Copy)]
 struct Card {
-    /// Reloads the status.
+    /// Reloads the overview.
     refresh: Refresh,
     /// The last change's result, and whether one is being sent.
     outcome: Outcome,
-    /// The dialog's name field.
+    /// The overview the dialog opened on.
+    overview: RwSignal<Option<TailscaleOverview>>,
+    /// The dashboard node's name.
     hostname: RwSignal<String>,
-    /// Whether to serve on an existing node.
-    shared: RwSignal<bool>,
-    /// HTTPS port on that node.
-    port: RwSignal<String>,
-    /// Whether a node is already connected.
-    editing: RwSignal<bool>,
+    /// Whether the dialog sends an OAuth client.
+    oauth: RwSignal<bool>,
+    /// The OAuth client ID.
+    client_id: RwSignal<String>,
+    /// The OAuth client secret.
+    client_secret: RwSignal<String>,
+    /// Whether the dialog sends a new secret for a stored client.
+    replace_secret: RwSignal<bool>,
+    /// The OAuth client's tag.
+    tag: RwSignal<String>,
     /// Whether the dialog is open.
     opened: RwSignal<bool>,
-    /// Whether the viewer may change the node, and it has loaded without the
-    /// configuration file setting it.
-    changeable: Signal<bool>,
-    /// The program preventing a connection, if any.
-    missing: Signal<Option<TailscaleProgram>>,
 }
 
 impl Card {
-    /// Opens the dialog on the node's current name, or the default one.
-    fn edit(self, status: Option<TailnetStatus>) {
-        self.editing.set(
-            status
-                .as_ref()
-                .is_some_and(|status| status.enabled && status.state != BackendState::Failed),
-        );
-        let port = status.as_ref().and_then(|status| status.shared_port);
-        self.shared.set(port.is_some());
-        self.port
-            .set(port.map_or_else(|| "7846".to_owned(), |value| value.to_string()));
-        let hostname = status
-            .and_then(|status| status.hostname)
-            .map_or_else(|| DEFAULT_HOSTNAME.to_owned(), |name| name.to_string());
+    /// Opens the dialog on what is connected, or the suggested defaults
+    /// when nothing is. A shared node keeps its port unless a name is
+    /// entered.
+    fn edit(self, overview: Option<TailscaleOverview>) {
+        let Some(overview) = overview else {
+            return;
+        };
+        let dashboard = &overview.dashboard;
+        let hostname = match (&dashboard.hostname, dashboard.shared_port) {
+            _ if dashboard.source == SettingSource::Configured => String::new(),
+            (Some(name), _) => name.to_string(),
+            (None, Some(_)) => String::new(),
+            (None, None) if overview.services.stored => String::new(),
+            (None, None) => DEFAULT_HOSTNAME.to_owned(),
+        };
         self.hostname.set(hostname);
+        let services = &overview.services;
+        self.oauth.set(false);
+        self.client_id
+            .set(services.oauth_client_id.clone().unwrap_or_default());
+        self.client_secret.set(String::new());
+        self.replace_secret.set(!services.stored);
+        let tag = match &services.tag {
+            Some(tag) => tag.to_string(),
+            None if services.stored => String::new(),
+            None => DEFAULT_TAG.to_owned(),
+        };
+        self.tag.set(tag);
+        self.overview.set(Some(overview));
         self.outcome.message.set(None);
         self.opened.set(true);
     }
 
-    /// Checks the selected connection and shows invalid input in the dialog.
-    fn save(self) {
-        let request = if self.shared.get_untracked() {
-            self.port
-                .get_untracked()
-                .trim()
-                .parse()
-                .map(|shared_port| TailnetNodeRequest::Shared { shared_port })
-                .map_err(|error| format!("Enter a port from 1 to 65535 ({error})."))
+    /// Clears the secret and the dialog's notice.
+    fn close(self) {
+        self.client_secret.set(String::new());
+        self.outcome.message.set(None);
+    }
+
+    /// The node name the dialog sends, if any.
+    fn node(self) -> Result<Option<TailnetHostname>, String> {
+        let name = self.hostname.get_untracked();
+        let name = name.trim();
+        if name.is_empty() {
+            return Ok(None);
+        }
+        TailnetHostname::parse(name)
+            .map(Some)
+            .map_err(|error| error.to_string())
+    }
+
+    /// The OAuth client the dialog sends, if any.
+    fn client(self) -> Result<Option<TailnetServicesRequest>, String> {
+        if !self.oauth.get_untracked() {
+            return Ok(None);
+        }
+        let client_id = self.client_id.get_untracked().trim().to_owned();
+        if client_id.is_empty() {
+            return Err("Enter the OAuth client ID.".into());
+        }
+        let oauth_client_secret = if self.replace_secret.get_untracked() {
+            let secret = self.client_secret.get_untracked().trim().to_owned();
+            if secret.is_empty() {
+                return Err("Enter the OAuth client secret.".into());
+            }
+            Some(secret)
         } else {
-            TailnetHostname::parse(self.hostname.get_untracked().trim())
-                .map(|hostname| TailnetNodeRequest::Dedicated { hostname })
-                .map_err(|error| error.to_string())
+            None
         };
+        let tag = self.tag.get_untracked();
+        let tag = match tag.trim() {
+            "" => None,
+            tag => Some(TailnetTag::parse(tag).map_err(|error| error.to_string())?),
+        };
+        Ok(Some(TailnetServicesRequest {
+            oauth_client_id: client_id,
+            oauth_client_secret,
+            tag,
+        }))
+    }
+
+    /// Checks the dialog and connects what it names, keeping it open with
+    /// the reason when the input or the daemon refuses.
+    fn save(self) {
+        let request = self.node().and_then(|hostname| {
+            Ok(TailscaleRequest {
+                hostname,
+                oauth: self.client()?,
+            })
+        });
         match request {
+            Ok(TailscaleRequest {
+                hostname: None,
+                oauth: None,
+            }) => self.outcome.message.set(Some((
+                Tone::Bad,
+                "Enter a node name or an OAuth client.".into(),
+            ))),
             Ok(request) => self.connect(request),
             Err(error) => self.outcome.message.set(Some((Tone::Bad, error))),
         }
     }
 
-    /// Applies the chosen connection or retries a failed one.
-    fn connect(self, request: TailnetNodeRequest) {
+    /// Connects `request`.
+    fn connect(self, request: TailscaleRequest) {
         let context = dashboard_context();
         self.outcome.run(
-            async move { Client::browser().connect_tailnet(&request).await },
+            async move { Client::browser().connect_tailscale(&request).await },
             move |_| {
                 self.opened.set(false);
+                self.client_secret.set(String::new());
                 context.refresh.run(());
-                "Saved. piqueld is connecting the tailnet node.".into()
+                "Saved. piqueld is connecting to Tailscale.".into()
             },
             self.refresh,
         );
     }
 
-    /// Asks, then disconnects the node.
-    fn disconnect(self) {
-        confirm(
-            "Disconnect",
-            "Stop serving this dashboard address? A dedicated node keeps its login. A shared node releases only this HTTPS port.",
-            move || {
-                let context = dashboard_context();
-                self.outcome.run(
-                    async move { Client::browser().disconnect_tailnet().await },
-                    move |_| {
-                        context.refresh.run(());
-                        "Disconnected from the tailnet.".into()
-                    },
-                    self.refresh,
-                );
-            },
+    /// Connects the dashboard node again with its failed `request`.
+    fn retry(self, request: TailnetNodeRequest) {
+        self.outcome.run(
+            async move { Client::browser().connect_tailnet(&request).await },
+            |_| "piqueld is connecting the dashboard node again.".into(),
+            self.refresh,
         );
     }
 
-    /// What the node is doing: not connected, failed, waiting for a login,
-    /// starting, or running at its address. A missing Tailscale program
-    /// replaces the invitation to connect.
-    fn body(self, status: TailnetStatus) -> AnyView {
-        let configured = (status.source == SettingSource::Configured).then(|| {
-            Tone::Neutral.notice(
-                "The configuration file's [tailscale] sets this node, so it can't be changed here.",
-            )
-        });
-        let warning = status.missing_program.map(missing);
-        if (!status.enabled || status.state == BackendState::Failed)
-            && let Some(warning) = warning
-        {
-            return warning;
-        }
-        let state = if !status.enabled {
-            Tone::Neutral.badge("Not connected")
-        } else if status.state == BackendState::Failed {
-            self.failed(status)
-        } else if let Some(url) = status.login_url.clone() {
-            login_notice(
-                url,
-                "Log in to Tailscale",
-                "Sign in to connect the dashboard. If your tailnet requires device approval, approve the new device in Tailscale.",
-            )
-        } else if let Some(name) = status.dns_name.clone() {
-            running(&name, &status, true)
-        } else {
-            Tone::Pending.notice(status.message)
+    /// Asks, then stops the dashboard node the API connected and removes
+    /// the stored OAuth client, as `overview` has them.
+    fn disconnect(self, overview: &TailscaleOverview) {
+        let node = overview.dashboard.source == SettingSource::Changed;
+        let stored = overview.services.stored;
+        let (question, done) = match (node, stored) {
+            (true, true) => (
+                "Stop the dashboard node and remove the stored OAuth client? A dedicated node keeps its login.",
+                "Stopped the dashboard node and removed the stored OAuth client.",
+            ),
+            (true, false) => (
+                "Stop the dashboard node? A dedicated node keeps its login.",
+                "Stopped the dashboard node.",
+            ),
+            (false, _) => (
+                "Remove the stored OAuth client?",
+                "Removed the stored OAuth client.",
+            ),
         };
+        let effect = match (stored, overview.services.source) {
+            (false, _) => "",
+            (true, SettingSource::Configured) => {
+                " The configuration file's OAuth client stays in use."
+            }
+            (true, _) => {
+                " New nodes without an auth key need a login link. Existing Tailscale Services stay in Tailscale, but new private ts.net routes get none."
+            }
+        };
+        let question = format!("{question}{effect}");
+        confirm("Disconnect", question, move || {
+            let context = dashboard_context();
+            self.outcome.run(
+                async move { Client::browser().disconnect_tailscale().await },
+                move |_| {
+                    context.refresh.run(());
+                    done.into()
+                },
+                self.refresh,
+            );
+        });
+    }
+
+    /// What the configuration file sets, the logins waiting, each
+    /// capability's readiness, and the dashboard node's address.
+    fn body(self, overview: TailscaleOverview, manage: Signal<bool>) -> AnyView {
+        let TailscaleOverview {
+            capabilities,
+            dashboard,
+            services,
+        } = overview;
+        let pinned = [
+            (dashboard.source == SettingSource::Configured)
+                .then_some("The configuration file's [tailscale] sets the dashboard node."),
+            (services.source == SettingSource::Configured).then_some(
+                "The configuration file's [ingress.private.services] sets the OAuth client.",
+            ),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|message| Tone::Neutral.notice(message))
+        .collect_view();
+        let missing = dashboard
+            .missing_program
+            .filter(|_| !dashboard.enabled || dashboard.state == BackendState::Failed)
+            .map(missing);
+        let failed = (dashboard.enabled && dashboard.state == BackendState::Failed)
+            .then(|| self.failed(&dashboard, manage));
+        let logins = [
+            dashboard.login_url.clone().map(|url| {
+                login_notice(
+                    url,
+                    "Log in the dashboard node",
+                    "Sign in to Tailscale to connect the dashboard node, or connect an OAuth client with a tag so piqueld logs it in.",
+                )
+            }),
+            services.login_url.clone().map(|url| {
+                login_notice(
+                    url,
+                    "Log in the apps node",
+                    "Sign in to Tailscale to connect the apps node for private routes.",
+                )
+            }),
+        ]
+        .into_iter()
+        .flatten()
+        .collect_view();
+        let address = dashboard
+            .dns_name
+            .clone()
+            .map(|name| running(&name, &dashboard, true));
+        let client = services.oauth_client_id.clone().map(|id| {
+            view! {
+                <dl class="kv">
+                    <dt>"OAuth client"</dt>
+                    <dd>
+                        <code>{id}</code>
+                        {services.tag.as_ref().map(|tag| view! { " " <code>{tag.to_string()}</code> })}
+                    </dd>
+                </dl>
+            }
+        });
         view! {
-            {configured}
-            {warning}
-            {state}
+            {pinned}
+            {missing}
+            {failed}
+            {logins}
+            <ul class="status-list">
+                {capabilities.into_iter().map(capability_row).collect_view()}
+            </ul>
+            {address}
+            {client}
         }
         .into_any()
     }
 
-    /// A node that failed: why, and a button connecting it again.
-    fn failed(self, status: TailnetStatus) -> AnyView {
-        let request = status
-            .hostname
+    /// A dashboard node that failed: why, and a button connecting it again.
+    fn failed(self, status: &TailnetStatus, manage: Signal<bool>) -> AnyView {
+        let request = (status.hostname.clone())
             .map(|hostname| TailnetNodeRequest::Dedicated { hostname })
             .or_else(|| {
-                status
-                    .shared_port
-                    .map(|shared_port| TailnetNodeRequest::Shared { shared_port })
+                (status.shared_port).map(|shared_port| TailnetNodeRequest::Shared { shared_port })
             });
         let retry = request.map(|request| {
             view! {
-                <Show when={move || self.changeable.get()}>
+                <Show when={move || manage.get()}>
                     <button
                         type="button"
                         class="btn btn-sm"
                         disabled={move || self.outcome.busy.get()}
                         on:click={
                             let request = request.clone();
-                            move |_| self.connect(request.clone())
+                            move |_| self.retry(request.clone())
                         }
                     >
                         "Connect again"
@@ -281,70 +411,100 @@ impl Card {
             }
         });
         Tone::Bad.notice(view! {
-            <p>{status.message}</p>
+            <p>{status.message.clone()}</p>
             {retry}
         })
     }
 
-    /// The dialog connecting or editing the node. It stays open on a
-    /// refusal, showing why.
+    /// The dialog connecting or editing the dashboard node and the OAuth
+    /// client, leaving out what the configuration file sets. It stays open
+    /// on a refusal, showing why.
     fn dialog(self) -> impl IntoView {
+        let read = move |pick: fn(&TailscaleOverview) -> bool| {
+            self.overview
+                .with(|overview| overview.as_ref().is_some_and(pick))
+        };
+        let node_pinned = move || read(|o| o.dashboard.source == SettingSource::Configured);
+        let client_pinned = move || read(|o| o.services.source == SettingSource::Configured);
+        let stored = move || read(|o| o.services.stored);
+        let connected =
+            move || read(|o| o.dashboard.source == SettingSource::Changed || o.services.stored);
+        let shared = move || {
+            self.overview
+                .with(|overview| overview.as_ref().and_then(|o| o.dashboard.shared_port))
+        };
         let unavailable = move || {
-            self.missing
-                .get()
-                .filter(|program| program.required_for(self.shared.get()))
+            let missing = self
+                .overview
+                .with(|overview| overview.as_ref().and_then(|o| o.dashboard.missing_program));
+            missing.filter(|_| !self.hostname.with(|name| name.trim().is_empty()))
         };
         view! {
             <Modal
-                title={Signal::derive(move || {
-                    if self.editing.get() { "Edit tailnet connection" } else { "Connect to your tailnet" }
-                })}
+                title={Signal::derive(move || if connected() { "Edit Tailscale" } else { "Connect Tailscale" })}
                 opened={self.opened}
                 busy={self.outcome.busy}
-                on_close={move |()| self.outcome.message.set(None)}
+                on_close={Callback::new(move |()| self.close())}
             >
-                <div class="field">
-                    <span>"Node"</span>
-                    <div class="segmented" role="radiogroup" aria-label="Node">
-                        {[(false, "Dedicated"), (true, "Shared")].into_iter().map(|(shared, label)| view! {
-                            <label>
-                                <input
-                                    type="radio"
-                                    name="tailnet-node"
-                                    prop:checked={move || self.shared.get() == shared}
-                                    on:change={move |_| {
-                                        self.shared.set(shared);
-                                        self.outcome.message.set(None);
-                                    }}
-                                />
-                                {label}
-                            </label>
-                        }).collect_view()}
-                    </div>
-                </div>
-                <Show when={move || self.shared.get()} fallback={move || view! {
-                    {text_field("Name", self.hostname)}
+                <Show when={move || !node_pinned()}>
+                    {text_field("Dashboard node name", self.hostname)}
                     <p class="hint">
-                        "After connecting, follow the login link on the Tailnet card. Your dashboard address will be "
-                        <code>{move || self.hostname.with(|name| {
-                            let name = name.trim();
-                            let name = if name.is_empty() { DEFAULT_HOSTNAME } else { name };
-                            format!("{name}.<tailnet>.ts.net")
-                        })}</code>"."
-                    </p>
-                }}>
-                    {text_field("HTTPS port", self.port)}
-                    <p class="hint">
-                        "Use a free Serve port on the host’s signed-in Tailscale node. The node keeps its name and other ports."
+                        {move || {
+                            let name = self.hostname.with(|name| name.trim().to_owned());
+                            match (name.is_empty(), shared()) {
+                                (true, Some(port)) => view! {
+                                    {format!("The dashboard is shared on port {port} of the host's node. Enter a name to start a dedicated node instead.")}
+                                }
+                                .into_any(),
+                                (true, None) => view! {
+                                    "Enter a name to run a dashboard node. An empty name leaves the dashboard node as it is, or starts none."
+                                }
+                                .into_any(),
+                                (false, _) => view! {
+                                    "piqueld runs its own node for the dashboard and API. Its address will be "
+                                    <code>{format!("https://{name}.<tailnet>.ts.net")}</code>
+                                    ". Sign-in stays at its current address."
+                                }
+                                .into_any(),
+                            }
+                        }}
                     </p>
                 </Show>
-                <p class="hint">"Connecting leaves the passkey sign-in address unchanged."</p>
+                <Show when={move || !client_pinned()}>
+                    {move || checkbox(
+                        if stored() { "Change the OAuth client" } else { "Log nodes in with an OAuth client" },
+                        self.oauth,
+                    )}
+                    <div class="stack-sm" hidden={move || !self.oauth.get()}>
+                        <p class="hint">
+                            <a href={OAUTH_CLIENTS_URL} target="_blank" rel="noopener noreferrer">
+                                "Create an OAuth client"
+                            </a>
+                            " with write access to "
+                            <strong>"Services"</strong>", "
+                            <strong>"Devices Core"</strong>" and "
+                            <strong>"Auth Keys"</strong>
+                            ", and give it a tag. piqueld then logs new nodes in without a link and manages Tailscale Services for private ts.net routes."
+                        </p>
+                        {text_field("OAuth client ID", self.client_id)}
+                        <Show when={stored}>
+                            {checkbox("Replace the OAuth client secret", self.replace_secret)}
+                        </Show>
+                        <label class="field" hidden={move || !self.replace_secret.get()}>
+                            <span>"OAuth client secret"</span>
+                            <input
+                                type="password"
+                                autocomplete="off"
+                                prop:value={move || self.client_secret.get()}
+                                on:input={move |event| self.client_secret.set(event_target_value(&event))}
+                            />
+                        </label>
+                        {text_field("Tag", self.tag)}
+                        <p class="hint">"Leave the tag empty to log nodes in yourself."</p>
+                    </div>
+                </Show>
                 {move || unavailable().map(missing)}
-                {move || {
-                    self.outcome.message.get()
-                        .filter(|_| unavailable().is_none())
-                        .map(|(tone, message)| tone.notice(message))
-                }}
+                {move || self.outcome.message.get().map(|(tone, message)| tone.notice(message))}
                 <div class="form-actions">
                     <button
                         type="button"
@@ -352,13 +512,10 @@ impl Card {
                         disabled={move || self.outcome.busy.get() || unavailable().is_some()}
                         on:click={move |_| self.save()}
                     >
-                        {move || {
-                            match (self.outcome.busy.get(), self.editing.get()) {
-                                (true, true) => "Saving…",
-                                (true, false) => "Connecting…",
-                                (false, true) => "Save",
-                                (false, false) => "Connect",
-                            }
+                        {move || match (self.outcome.busy.get(), connected()) {
+                            (true, _) => "Connecting…",
+                            (false, true) => "Save",
+                            (false, false) => "Connect",
                         }}
                     </button>
                 </div>
@@ -367,15 +524,29 @@ impl Card {
     }
 }
 
-/// Why the node can't connect while `program` isn't on the daemon's `PATH`,
-/// and how to install it.
+/// One capability: its state, what was found, and what to do next.
+fn capability_row(capability: TailscaleCapability) -> AnyView {
+    let tone = Tone::from(capability.state);
+    let next = capability
+        .next_step
+        .map(|step| view! { <br /> "Next step: " {step} });
+    view! {
+        <li class="status-row" data-tone={tone.attr()}>
+            <strong>{capability.id.label()}</strong>
+            {tone.badge(capability.state.as_str())}
+            <span class="status-summary">{capability.message} {next}</span>
+        </li>
+    }
+    .into_any()
+}
+
+/// Why the dashboard node can't connect while `program` isn't on the
+/// daemon's `PATH`, and how to install it.
 fn missing(program: TailscaleProgram) -> AnyView {
     Tone::Warn.notice(view! {
         <p>
             "piqueld can't run " <code>{program.as_str()}</code>
             ". " {TailscaleProgram::INSTALL}
-            {(program == TailscaleProgram::Tailscaled)
-                .then_some(" Shared can still use a running Tailscale node.")}
         </p>
     })
 }

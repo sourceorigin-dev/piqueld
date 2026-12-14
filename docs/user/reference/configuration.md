@@ -491,11 +491,13 @@ Instead of `[tailscale]`, you can connect the node while piqueld runs. This
 needs `settings:manage`.
 
 On the dashboard, open **Settings**, then its **Integrations** tab, and
-select **Connect** on the **Tailnet** card. Keep the name `piqueld` or choose
-another, then select **Connect**. Once the card shows **Log in to
-Tailscale**, open it, log the node in, and approve it if your tailnet asks.
+select **Connect** on the **Tailscale** card, or **Edit** if an OAuth client
+is already stored. Enter a **Dashboard node name**, such as `piqueld`, then
+select **Connect** (**Save** when editing). Once the card shows **Log in the dashboard
+node**, open it, log the node in, and approve it if your tailnet asks. With a
+tagged OAuth client, piqueld logs it in itself.
 The card then shows the node's address, `https://<hostname>.<tailnet>.ts.net`. **Edit** changes the
-name, and **Disconnect** stops the node.
+name, and **Disconnect** stops the node and removes the stored OAuth client.
 
 With `piquelctl`, wherever it reaches the daemon, such as on the host:
 
@@ -513,9 +515,10 @@ shows its login URL and then its name, and `DELETE /api/v1/system/tailnet`
 stops it.
 
 You don't need an auth key. Both modes need `tailscale` on the daemon's
-`PATH`. **Dedicated** also needs `tailscaled`. If only `tailscaled` is
-missing, you can still select **Shared** and use a running node.
-The card and `piquelctl tailnet status` name a missing program. The API
+`PATH`. A dedicated node also needs `tailscaled`. If only `tailscaled` is
+missing, you can still share the host's running node with
+`piquelctl tailnet share`. The card and `piquelctl tailnet status` name a
+missing program. The API
 returns 409 `tailscale_missing` for a mode that needs it and leaves the
 stored connection unchanged.
 
@@ -529,10 +532,10 @@ A node connected this way differs from `[tailscale]` in a few ways:
   address you created them on.
 - If it fails, piqueld keeps running and its status says why. Connect it
   again to retry, such as with **Connect again** on the card.
-- Creating a tailnet-bound token requires a pinned node or a private
-  dashboard hostname.
+- A tailnet-bound token works while the node runs and serves HTTPS, as
+  with a pinned node or a private dashboard hostname.
 - Without `enabled = true` in `[tailscale]`, `https_port` still sets the port
-  for a dedicated node. **Shared** uses `socket` and the port you choose
+  for a dedicated node. A shared node uses `socket` and the port you choose
   when connecting. `hostname` and `auth_key_file` only apply to a pinned node.
 
 While `[tailscale] enabled = true`, piqueld uses that node, and
@@ -540,8 +543,7 @@ refuses to connect or disconnect one with 409 `integration_pinned`.
 
 ### Sharing a tailscaled
 
-For a live connection choose **Shared** in **Settings** → **Integrations** →
-**Tailnet** or run `piquelctl tailnet share 7846`. The host can set `socket`
+For a live connection run `piquelctl tailnet share 7846`. The host can set `socket`
 alone to select a different socket. Leave `enabled` unset for this mode.
 To make the shared node a startup requirement, use the following settings.
 
@@ -732,7 +734,7 @@ auth_key_file = "ts-apps-auth-key"   # $CREDENTIALS_DIRECTORY/ts-apps-auth-key
 both nodes run. The apps node uses a key only for its first login. While
 `auth_key_file` is set, piqueld reads it on every start. Without one, use
 a tagged OAuth client or open **Log in the apps node** under **Settings**
-→ **Integrations** → **Tailscale Services**. While private traffic,
+→ **Integrations** → **Tailscale**. While private traffic,
 `ingress.private`, is off, private routes report `disabled`.
 See [private routes](../networking/private-routes.md).
 

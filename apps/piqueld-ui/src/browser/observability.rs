@@ -19,7 +19,7 @@ use piqueld_client::{
         Bytes, DaemonStats, DeploymentAnalytics, Diagnostic, Elapsed, EventFilter, EventScope,
         Uptime,
     },
-    system::{CheckAction, CheckState, CheckStatus, SystemCheck},
+    system::{CheckAction, CheckStatus, SystemCheck},
 };
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -953,13 +953,11 @@ fn ChecksPanel() -> impl IntoView {
 /// when action is needed, ending with the setting or command it changes.
 fn check_row(check: SystemCheck) -> AnyView {
     let tone = match (check.state, check.status) {
-        (Some(CheckState::Ready), _) | (None, CheckStatus::Pass) => Tone::Ok,
-        (Some(CheckState::Pending), _) => Tone::Pending,
-        (Some(CheckState::Degraded), _) | (None, CheckStatus::Warn) => Tone::Warn,
-        (Some(CheckState::Blocked), _) | (None, CheckStatus::Fail) => Tone::Bad,
-        (Some(CheckState::Disabled | CheckState::Unconfigured), _) | (None, CheckStatus::Skip) => {
-            Tone::Neutral
-        }
+        (Some(state), _) => Tone::from(state),
+        (None, CheckStatus::Pass) => Tone::Ok,
+        (None, CheckStatus::Warn) => Tone::Warn,
+        (None, CheckStatus::Fail) => Tone::Bad,
+        (None, CheckStatus::Skip) => Tone::Neutral,
     };
     let label = check.state_label();
     let next = check.next_step.map(|step| format!(" Next step: {step}"));

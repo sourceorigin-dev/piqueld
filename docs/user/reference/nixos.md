@@ -58,7 +58,7 @@ host, the only platform with release builds, and the default `runtimeDir`,
 
 It installs the builds of the channel the daemon setting `updates.channel`
 names. Managed updates leave the configuration and systemd units at the
-version in your flake. If **Connect** on the **Tailnet** card is disabled
+version in your flake. If **Connect** on the **Tailscale** card is disabled
 because piqueld can't find Tailscale, update the piqueld flake input and
 rebuild NixOS. Older modules add Tailscale to the service's `PATH` only
 when you set `settings.tailscale.enabled`.

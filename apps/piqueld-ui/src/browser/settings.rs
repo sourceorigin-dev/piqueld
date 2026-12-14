@@ -59,8 +59,7 @@ fn Integrations() -> impl IntoView {
             <super::addresses::Addresses />
             <super::dns::DnsProviders />
             <super::tunnel::Tunnel />
-            <super::tailnet::Tailnet />
-            <super::tailnet_services::TailnetServices />
+            <super::tailnet::Tailscale />
         </div>
     }
 }
