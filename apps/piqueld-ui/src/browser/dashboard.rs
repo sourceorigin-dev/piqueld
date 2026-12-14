@@ -455,37 +455,64 @@ fn status_row(
 }
 
 /// Rows for the daemon's dependencies and its ingress: the HTTPS gateway,
-/// its Cloudflare Tunnel in tunnel mode, and its private listener.
+/// how public traffic arrives, and the private listener.
 fn readiness_rows(status: &ReadinessStatus) -> AnyView {
     let ingress = &status.ingress;
     let (tone, label) = if !ingress.healthy {
         (Tone::Bad, "Unhealthy")
     } else if !ingress.enabled {
-        (Tone::Neutral, "Disabled")
+        (Tone::Neutral, "Off")
     } else {
         (Tone::Ok, "Ready")
     };
-    let tunnel_row = match &ingress.public {
+    let public_row = ingress.enabled.then(|| match &ingress.public {
+        PublicIngressStatus::Off if ingress.gateway => status_row(
+            "Public traffic",
+            Tone::Neutral,
+            "Off",
+            "Public routes are not served, and ports 80 and 443 stay closed.",
+            None,
+        ),
+        PublicIngressStatus::Off => status_row(
+            "Public traffic",
+            Tone::Bad,
+            "Off, not confirmed",
+            "Public traffic is off in Settings, but the gateway has not confirmed it stopped serving public routes.",
+            None,
+        ),
+        PublicIngressStatus::Direct if ingress.gateway => status_row(
+            "Public traffic",
+            Tone::Ok,
+            "Ports 80 and 443",
+            "Public routes arrive on this host's ports 80 and 443.",
+            None,
+        ),
+        PublicIngressStatus::Direct => status_row(
+            "Public traffic",
+            Tone::Bad,
+            "Ports 80 and 443, not confirmed",
+            "Public traffic uses ports 80 and 443, but the gateway has not confirmed it serves them.",
+            None,
+        ),
         PublicIngressStatus::Tunnel {
             id,
             connected,
             message,
-        } if ingress.enabled => {
+        } => {
             let (tone, label) = if *connected {
-                (Tone::Ok, "Connected")
+                (Tone::Ok, "Tunnel connected")
             } else {
-                (Tone::Bad, "Disconnected")
+                (Tone::Bad, "Tunnel disconnected")
             };
-            Some(status_row(
-                "Cloudflare Tunnel",
+            status_row(
+                "Public traffic",
                 tone,
                 label,
-                format!("Tunnel {id}. {message}"),
+                format!("Cloudflare Tunnel {id}. {message}"),
                 None,
-            ))
+            )
         }
-        PublicIngressStatus::Tunnel { .. } | PublicIngressStatus::Direct => None,
-    };
+    });
     let private = &ingress.private;
     let private_row = (ingress.enabled && private.enabled).then(|| {
         let node = match (&private.dns_name, private.addresses.is_empty()) {
@@ -493,7 +520,7 @@ fn readiness_rows(status: &ReadinessStatus) -> AnyView {
             _ => String::new(),
         };
         health_row(
-            "Private listener",
+            "Private traffic",
             private.healthy,
             format!("{node}{}", private.message),
         )
@@ -507,7 +534,7 @@ fn readiness_rows(status: &ReadinessStatus) -> AnyView {
         {dependency_row("Docker Engine", &status.docker)}
         {dependency_row("Swarm manager", &status.swarm)}
         {status_row("HTTPS ingress", tone, label, ingress.message.clone(), None)}
-        {tunnel_row}
+        {public_row}
         {private_row}
         {tailnet_services_row}
     }

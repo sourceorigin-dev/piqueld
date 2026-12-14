@@ -125,9 +125,9 @@ when the complete normalized manifest is needed.
 | GET | `/api/v1/system/tailnet-services` | The [Tailscale Services](../networking/private-routes.md#use-a-tailscale-service-instead-of-a-domain) OAuth integration (`system:read` or `settings:manage`): `configured`, `source` (`default`, `changed` or `configured`), `stored`, `oauth_client_id`, optional `tag`, live `status` and pending apps-node `login_url` (`settings:manage` only) |
 | PUT | `/api/v1/system/tailnet-services` | Store or update Tailscale Services OAuth credentials `{"oauth_client_id": "…", "oauth_client_secret": "…", "tag": "tag:piqueld"}`, verified against Tailscale and applied at once (`settings:manage`). Omitting `oauth_client_secret` keeps the stored secret on updates. 400 `tailnet_services_credentials_required` or `tailnet_services_credential_empty`, 409 `integration_pinned` while `[ingress.private.services]` is set, 422 `tailnet_services_check_failed` when Tailscale refuses them |
 | DELETE | `/api/v1/system/tailnet-services` | Remove the stored Tailscale Services OAuth credentials at once; existing Services stay in Tailscale (`settings:manage`). Works while `[ingress.private.services]` pins credentials. 404 when none are stored |
-| GET | `/api/v1/system/tunnel` | Gateway switch and [Cloudflare Tunnel](../networking/cloudflare.md#serve-public-routes-through-a-cloudflare-tunnel) selection, connection state and owner, without credentials (`system:read` or `settings:manage`) |
+| GET | `/api/v1/system/tunnel` | Public traffic switch and mode, and [Cloudflare Tunnel](../networking/cloudflare.md#serve-public-routes-through-a-cloudflare-tunnel) selection, connection state and owner, without credentials (`system:read` or `settings:manage`) |
 | GET | `/api/v1/system/tunnel/accounts/{provider}` | Cloudflare accounts owning zones visible to this stored DNS provider (`settings:manage`). Creating a tunnel also needs Cloudflare Tunnel Edit on the chosen account. |
-| POST | `/api/v1/system/tunnel` | Change the public transport (`settings:manage`). Send `{"kind":"create","owner":{"provider":"cloudflare","account_id":"…","name":"piqueld"}}` or `{"kind":"import","credentials":"…"}` with the credentials JSON as a string. Both enable the gateway. Use `connect` or `ports` with the saved `id` to change transport. Once stopped or switched to ports, `forget` with that ID removes the local connector, and `delete` also deletes a tunnel piqueld created at Cloudflare. File credentials pin the choice. |
+| POST | `/api/v1/system/tunnel` | Change the public transport (`settings:manage`). Send `{"kind":"create","owner":{"provider":"cloudflare","account_id":"…","name":"piqueld"}}` or `{"kind":"import","credentials":"…"}` with the credentials JSON as a string. Both turn public traffic on. Use `connect` or `ports` with the saved `id` to change transport. Once stopped or switched to ports, `forget` with that ID removes the local connector, and `delete` also deletes a tunnel piqueld created at Cloudflare. File credentials pin the choice. |
 | GET | `/api/v1/setup/tunnel/accounts/{provider}` | List the same accounts during first-run setup with the setup session. |
 | POST | `/api/v1/setup/tunnel` | Make the same changes during first-run setup. `GET /api/v1/setup` includes the connector status under `routes.cloudflare`. |
 | GET | `/api/v1/system/addresses` | Where piqueld serves itself (`system:read` or `settings:manage`): `public_url`, the dashboard's origin, and `mcp_hostname`, the [public MCP hostname](../networking/mcp.md) when set, each with its `source`: `default`, `changed` once stored here or during onboarding, or `configured` while the configuration file sets it |
@@ -307,8 +307,8 @@ volumes (`job_volume_access_invalid`). A job's optional `environment` and
 `secrets`, shaped like a service's, are added to its service's for the job's
 container only; a variable or secret target the service already sets is
 rejected with `job_setting_conflict`.
-Routes remain saved while ingress is disabled and become active only after deployment
-with ingress enabled in the daemon's read-only TOML configuration.
+Routes remain saved while their kind of traffic is off, and become active only
+after deployment with `ingress.public` or `ingress.private` on.
 
 For dashboard forms, typed section endpoints also allow atomically replacing
 `/volumes`, service `/environment`, `/mounts`, `/files`, `/resources`, `/general`
@@ -979,7 +979,7 @@ never probes the URL for a client. A URL is `ready` exactly when nothing in
 1. `ingress`: the gateway acknowledged this exact route (hostname,
    visibility and destination);
 2. `https` (with a `message`): the listener serving the route's visibility is
-   enabled (ingress, and private ingress for private routes) and healthy now
+   on (public or private traffic, as the route's visibility needs) and healthy now
    (the gateway and, in tunnel mode, the tunnel for public routes;
    the apps node for private ones), and the daemon's latest check of this route
    found it `ready`, i.e. DNS answers that listener, which serves the hostname

@@ -199,7 +199,7 @@ async fn networks_exposing_the_private_listener_stay_detached_until_it_stops() {
 
     engine
         .store
-        .assume_settings(|settings| settings.ingress.private_enabled = false);
+        .assume_settings(|settings| settings.ingress.private = false);
     ingress.refresh_listeners();
     requests.lock().clear();
     ingress

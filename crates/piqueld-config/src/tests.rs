@@ -9,24 +9,87 @@ fn empty_document_uses_documented_defaults() {
     );
 }
 
+/// The traffic switches' former places pin them as they used to apply:
+/// `[ingress] enabled = false` stopped every route, so it keeps private
+/// traffic off unless `[settings.ingress] private` says otherwise.
 #[test]
-fn explicit_ingress_switches_pin_the_daemon_settings_even_when_false() {
-    use piqueld_core::settings::{SettingLayers, SettingSpec};
-    let config =
-        DaemonConfig::from_toml("[ingress]\nenabled = true\n[ingress.private]\nenabled = false")
-            .expect("valid pins");
-    let layers = SettingLayers {
-        configured: config.settings,
-        ..Default::default()
+fn former_ingress_switches_pin_public_and_private_traffic() {
+    let pins = |document: &str| {
+        let configured = DaemonConfig::from_toml(document)
+            .expect("the configuration is valid")
+            .settings;
+        ["ingress.public", "ingress.private"]
+            .map(|key| configured.pins(key).then(|| configured.enabled(key)))
     };
-    let private = SettingSpec::find("ingress.private_enabled").expect("private switch");
-    assert!(layers.effective().ingress.enabled);
-    assert!(!layers.effective().ingress.private_enabled);
-    layers
-        .check(private, Some(&true.into()))
-        .expect_err("explicit false is pinned");
-    DaemonConfig::from_toml("[ingress]\nenabled = false\n[settings.ingress]\nenabled = true")
-        .expect_err("the same switch cannot be pinned twice");
+    let cases = [
+        ("", [None, None]),
+        (
+            "[ingress]
+enabled = true",
+            [Some(true), None],
+        ),
+        (
+            "[ingress]
+enabled = false",
+            [Some(false), Some(false)],
+        ),
+        (
+            "[ingress]
+enabled = false
+[ingress.private]
+enabled = true",
+            [Some(false), Some(false)],
+        ),
+        (
+            "[ingress]
+enabled = false
+[settings.ingress]
+private = true",
+            [Some(false), Some(true)],
+        ),
+        (
+            "[settings.ingress]
+enabled = true
+private_enabled = true",
+            [Some(true), Some(true)],
+        ),
+        (
+            "[ingress.private]
+enabled = true",
+            [None, Some(true)],
+        ),
+        (
+            "[settings.ingress]
+public = false
+private = true",
+            [Some(false), Some(true)],
+        ),
+    ];
+    for (document, expected) in cases {
+        assert_eq!(pins(document), expected, "{document}");
+    }
+    for document in [
+        "[ingress]
+enabled = false
+[settings.ingress]
+public = true",
+        "[ingress]
+enabled = true
+[settings.ingress]
+enabled = true",
+        "[settings.ingress]
+enabled = true
+public = true",
+        "[ingress.private]
+enabled = true
+[settings.ingress]
+private = true",
+    ] {
+        assert!(
+            DaemonConfig::from_toml(document).is_err(),
+            "accepted {document}"
+        );
+    }
 }
 
 /// `[build] parallel`, the older path of `build.parallel`, pins it; an
@@ -243,8 +306,8 @@ fn tailscale_node_settings_are_validated() {
 }
 
 #[test]
-fn the_dashboard_hostname_needs_private_ingress_and_becomes_the_public_url() {
-    let private = "[ingress]\nenabled = true\n[ingress.private]\nenabled = true\n";
+fn the_dashboard_hostname_needs_private_traffic_and_becomes_the_public_url() {
+    let private = "[ingress.private]\nenabled = true\n";
     let config = DaemonConfig::from_toml(&format!(
         "{private}dashboard_hostname = 'dashboard.example.com'"
     ))
@@ -256,7 +319,7 @@ fn the_dashboard_hostname_needs_private_ingress_and_becomes_the_public_url() {
     .expect("the explicit public url parses");
     assert_eq!(explicit.public_url(), "https://piqueld.example.com");
     for document in [
-        "[ingress.private]\nenabled = true\ndashboard_hostname = 'dashboard.example.com'".into(),
+        "[ingress]\nenabled = false\n[ingress.private]\nenabled = true\ndashboard_hostname = 'dashboard.example.com'".into(),
         "[ingress]\nenabled = true\n[ingress.private]\ndashboard_hostname = 'dashboard.example.com'".into(),
         format!("{private}dashboard_hostname = '*.example.com'"),
         "[ingress]\nenabled = true\nwebhook_hostname = 'dashboard.example.com'\n\

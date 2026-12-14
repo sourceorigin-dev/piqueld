@@ -20,6 +20,7 @@ use piqueld_core::Phase;
 use piqueld_core::wait;
 use piqueld_core::{
     DockerNetworkName,
+    api::PublicTraffic,
     manifest::ValidatedRoute,
     resource::{APPLICATION_LABEL, INGRESS_LABEL, INSTANCE_LABEL, MANAGED_LABEL, label_flag_set},
 };
@@ -129,10 +130,11 @@ impl Ingress {
     }
 
     /// Removes the serving, `-previous`, and `-next` gateway containers, the
-    /// apps node and `cloudflared` in a single action when ingress is disabled. Every removal is
+    /// apps node and `cloudflared` in a single action when public and private
+    /// traffic are off. Every removal is
     /// attempted, so a failing one never keeps another serving; the first
     /// failure is returned. Once they are all gone, removes the edge network
-    /// they joined, as best-effort cleanup: ingress is disabled whether or
+    /// they joined, as best-effort cleanup: the gateway is off whether or
     /// not it goes, so a failure, or a network another installation owns,
     /// is only logged. Records nothing if none of them, or the network, exist.
     pub(super) async fn stop_gateway(&self) -> Result<()> {
@@ -434,8 +436,8 @@ impl Ingress {
     }
 
     /// Builds the hardened Caddy container spec (see [`Self::managed_spec`]),
-    /// adding only `NET_BIND_SERVICE`, host-bound ports 80/443 unless the
-    /// tunnel replaces them, and data, config, and control directories
+    /// adding only `NET_BIND_SERVICE`, host-bound ports 80/443 only while
+    /// public traffic arrives on them, and data, config, and control directories
     /// bind-mounted from the ingress directory. The private and tunnel
     /// listeners' ports are never published. The spec's own hash is stored in
     /// `CONFIGURATION_LABEL` to detect drift, so switching modes replaces it.
@@ -462,7 +464,7 @@ impl Ingress {
         host["Sysctls"] = json!({"net.ipv4.ip_unprivileged_port_start":"0"});
         host["Tmpfs"] = json!({"/tmp": TMPFS});
         spec["NetworkingConfig"] = json!({"EndpointsConfig":{&self.name:{"GwPriority":1}}});
-        if self.tunnel().is_none() {
+        if self.publishes() {
             spec["ExposedPorts"] = json!({"80/tcp":{},"443/tcp":{}});
             spec["HostConfig"]["PortBindings"] = json!({"80/tcp":[{"HostIp":"","HostPort":"80"}],"443/tcp":[{"HostIp":"","HostPort":"443"}]});
         }
@@ -648,7 +650,7 @@ impl Ingress {
     /// clean up the old container never reverts a serving gateway.
     /// Defers replacement while retained routes lack verified networks, allowing
     /// the running gateway to keep its attachments and accept other route changes,
-    /// unless the replacement switches between direct and tunnel mode.
+    /// unless the replacement opens or closes the host's ports.
     pub(super) async fn replace_gateway(
         &self,
         table: &RoutingTable,
@@ -662,7 +664,7 @@ impl Ingress {
             let Some(container) = self.container().await?.filter(Self::running) else {
                 return Err(IngressError::ReplaceNotRunning { id: id.clone() });
             };
-            if Self::publishes_ports(&container) != self.tunnel().is_none() {
+            if Self::publishes_ports(&container) != self.publishes() {
                 return Err(IngressError::SwitchBlocked { id: id.clone() });
             }
             tracing::warn!(environment_id=%id,
@@ -801,17 +803,23 @@ impl Ingress {
     }
 
     /// Whether the gateway, running or stopped, was built for the other mode
-    /// than this daemon's configuration, so replacing it switches between
-    /// direct and tunnel ingress.
+    /// than this daemon's settings, so replacing it opens or closes the
+    /// host's ports.
     async fn switches_mode(&self) -> Result<bool> {
         Ok(self
             .container()
             .await?
-            .is_some_and(|container| Self::publishes_ports(&container) == self.tunnel().is_some()))
+            .is_some_and(|container| Self::publishes_ports(&container) != self.publishes()))
+    }
+
+    /// Whether the gateway publishes the host's ports 80 and 443: only while
+    /// public traffic arrives on them.
+    fn publishes(&self) -> bool {
+        self.public_traffic() == PublicTraffic::Direct
     }
 
     /// Whether an inspected gateway publishes host ports, as in direct mode.
-    fn publishes_ports(container: &Value) -> bool {
+    pub(super) fn publishes_ports(container: &Value) -> bool {
         container["HostConfig"]["PortBindings"]
             .as_object()
             .is_some_and(|bindings| !bindings.is_empty())

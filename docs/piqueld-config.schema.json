@@ -326,7 +326,7 @@
           "description": "The ACME account DNS-01 certificates are ordered with."
         },
         "enabled": {
-          "description": "Pin the Enable ingress switch. Omit to manage it in Settings.\nRequires Docker Engine 28 or later and ports 80 and 443 or a tunnel.",
+          "description": "Former form of `[settings.ingress] public`, which pins public traffic\non or off. `false` also pins private traffic off unless\n`[settings.ingress] private` sets it. Omit to manage it in Settings.",
           "type": [
             "boolean",
             "null"
@@ -339,7 +339,7 @@
             },
             {
               "$ref": "#/definitions/Hostname",
-              "description": "A public hostname, such as `mcp.example.com`, that serves the MCP\nendpoint and its OAuth discovery and sign-in endpoints, and nothing\nelse, so that MCP clients on the internet, such as claude.ai, can\nreach it, while `ingress.enabled` is set. No application may route it\nor its subdomains. Must differ from `ingress.webhook_hostname`,\n`ingress.private.dashboard_hostname` and `auth.public_url`'s host.\nWhen unset, the hostname stored during onboarding, with `piquelctl\naddresses set-mcp` or through the API applies."
+              "description": "A public hostname, such as `mcp.example.com`, that serves the MCP\nendpoint and its OAuth discovery and sign-in endpoints, and nothing\nelse, so that MCP clients on the internet, such as claude.ai, can\nreach it, while public traffic, `ingress.public`, is on. No application may route it\nor its subdomains. Must differ from `ingress.webhook_hostname`,\n`ingress.private.dashboard_hostname` and `auth.public_url`'s host.\nWhen unset, the hostname stored during onboarding, with `piquelctl\naddresses set-mcp` or through the API applies."
             }
           ]
         },
@@ -366,7 +366,7 @@
             },
             {
               "$ref": "#/definitions/Hostname",
-              "description": "A public hostname that serves GitHub push webhooks, and nothing else,\nfor applications whose repository syncs with `webhook`, while\n`ingress.enabled` is set. No application may route it or its\nsubdomains."
+              "description": "A public hostname that serves GitHub push webhooks, and nothing else,\nfor applications whose repository syncs with `webhook`, while public\ntraffic, `ingress.public`, is on. No application may route it or its\nsubdomains."
             }
           ]
         }
@@ -375,21 +375,21 @@
     },
     "IngressSettings": {
       "additionalProperties": false,
-      "description": "The managed gateway that serves applications' routes.",
+      "description": "How applications' routes are served. Public and private traffic are\nindependent: piqueld runs its gateway while either is on.",
       "properties": {
-        "enabled": {
+        "private": {
           "default": false,
-          "description": "Run the gateway for deployed routes. Public routes become reachable\non ports 80 and 443 or through the configured tunnel. Turning this\noff stops both public and private routes.",
+          "description": "Serve private routes, and the private dashboard hostname, on your\ntailnet through the apps node, whether or not public traffic is on.\nTurning this off stops private routes and removes Tailscale Services\nmanaged by this installation. Formerly `ingress.private_enabled`.",
           "type": "boolean"
         },
-        "private_enabled": {
+        "public": {
           "default": false,
-          "description": "Run the apps node to serve private routes on your tailnet while\ningress is enabled. Turning this off stops private routes and\nremoves Tailscale Services managed by this installation.",
+          "description": "Serve public routes, and the webhook and MCP hostnames, on the\nhost's ports 80 and 443, or through the selected Cloudflare Tunnel,\nwhich keeps those ports closed. Turning this off stops public routes\nand closes the ports; a saved tunnel stays for later. Formerly\n`ingress.enabled`.",
           "type": "boolean"
         },
         "traffic": {
           "default": true,
-          "description": "Count the requests each route serves, for each environment's\ntraffic page, while `ingress.enabled` is set. piqueld stores hourly\ntotals, not the requests themselves or visitors' addresses.",
+          "description": "Count the requests each route serves, for each environment's\ntraffic page, while public or private traffic is on. piqueld stores\nhourly totals, not the requests themselves or visitors' addresses.",
           "type": "boolean"
         }
       },
@@ -507,12 +507,12 @@
             },
             {
               "$ref": "#/definitions/Hostname",
-              "description": "A private hostname, such as `piqueld.example.com`, on which the\ngateway serves the website (dashboard and API) to the tailnet, with a\nDNS-01 certificate. An unset `auth.public_url` becomes its HTTPS\norigin. No application may route it or its subdomains. Requires\n`ingress.enabled` and `ingress.private.enabled`, and must differ from\n`ingress.webhook_hostname` and `ingress.mcp_hostname`. When the file\nleaves the dashboard origin unset, a custom domain saved during\nonboarding also sets this hostname."
+              "description": "A private hostname, such as `piqueld.example.com`, on which the\ngateway serves the website (dashboard and API) to the tailnet, with a\nDNS-01 certificate. An unset `auth.public_url` becomes its HTTPS\norigin. No application may route it or its subdomains. Requires\nprivate traffic, `ingress.private`, and must differ from\n`ingress.webhook_hostname` and `ingress.mcp_hostname`. When the file\nleaves the dashboard origin unset, a custom domain saved during\nonboarding also sets this hostname."
             }
           ]
         },
         "enabled": {
-          "description": "Pin the Enable private ingress switch. Omit to manage it in Settings.",
+          "description": "Former form of `[settings.ingress] private`, which pins private\ntraffic on or off. Omit to manage it in Settings.",
           "type": [
             "boolean",
             "null"
@@ -681,7 +681,7 @@
         },
         "ingress": {
           "$ref": "#/definitions/IngressSettings",
-          "description": "The managed gateway that serves applications' routes."
+          "description": "How applications' routes are served. Public and private traffic are\nindependent: piqueld runs its gateway while either is on."
         },
         "previews": {
           "$ref": "#/definitions/PreviewLimits",

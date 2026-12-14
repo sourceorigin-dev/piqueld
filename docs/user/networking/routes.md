@@ -32,7 +32,12 @@ The gateway also counts each route's requests, so you can
 
 ## Enable the gateway
 
-Review existing public routes first. Turning on the gateway serves all
+The gateway serves public routes while **Public traffic** is on, and private
+routes while **Private traffic** is on; each works without the other. This
+section turns public traffic on. For private routes alone, see
+[private routes](private-routes.md#set-it-up), which opens no host port.
+
+Review existing public routes first. Turning public traffic on serves all
 deployed public routes, even ones deployed while it was off.
 
 To use a [Cloudflare Tunnel](cloudflare.md#create-the-tunnel), connect it
@@ -50,13 +55,14 @@ follow these steps.
    With a [Cloudflare Tunnel](cloudflare.md#serve-public-routes-through-a-cloudflare-tunnel),
    the gateway publishes neither port.
 
-3. In **Settings** → **General** → **Ingress**, turn on **Enable ingress**. On the host
-   you can also run `sudo piquelctl settings set ingress.enabled true`.
+3. In **Settings** → **General** → **Ingress**, turn on **Public traffic**. On the host
+   you can also run `sudo piquelctl settings set ingress.public true`.
    [Daemon settings](../operations/settings.md#serve-deployed-routes)
    apply without a restart.
 
-To pin the gateway on, set `enabled = true` under `[ingress]` and restart
-piqueld, or rebuild NixOS with `services.piqueld.settings.ingress.enabled = true;`.
+To pin public traffic on, set `public = true` under `[settings.ingress]` and
+restart piqueld, or rebuild NixOS with
+`services.piqueld.daemonSettings.ingress.public = true;`.
 
 Check that the gateway runs. In the dashboard, **System status** on the
 **Overview** shows **HTTPS ingress** as **Ready**. On the host:
@@ -64,8 +70,8 @@ Check that the gateway runs. In the dashboard, **System status** on the
 ```console
 $ sudo piquelctl status
 ...
-Public listener: healthy: Caddy is running and routing configuration is applied
-Public ingress: ports 80/443
+Ingress: healthy: Caddy is running and routing configuration is applied
+Public traffic: ports 80/443
 ...
 ```
 
@@ -103,9 +109,9 @@ Each route is a row, with the environments it is deployed in and whether
 HTTPS answers there. **Edit** changes it in the same dialog, and **Remove**
 takes it out of the saved configuration.
 
-![The Routes card on hello's Networking tab: a notice that ingress is disabled, then one route, hello.example.com, public, to the web service on HTTP port 80](../../images/networking/routes-tab.png)
+![The Routes card on hello's Networking tab: a notice that public and private traffic are off, then one route, hello.example.com, public, to the web service on HTTP port 80](../../images/networking/routes-tab.png)
 
-On a daemon whose gateway is off, as in this image, the tab says so above the
+On a daemon whose public and private traffic are off, as in this image, the tab says so above the
 routes. You can still save and deploy them. piqueld serves them once you
 [enable the gateway](#enable-the-gateway).
 
@@ -306,28 +312,37 @@ trusting it also trusts them.
 
 ## Turn the gateway off
 
+The gateway stops once public and private traffic are both off. To stop only
+public routes and close ports 80 and 443, turn **Public traffic** off in
+Settings, or run `sudo piquelctl settings set ingress.public false`; private
+routes keep running. The steps below pin both off.
+
 If you [serve the dashboard on your own domain](private-routes.md#serve-the-dashboard-on-your-own-domain),
 follow [Move the dashboard off the gateway](#move-the-dashboard-off-the-gateway)
 instead: the daemon doesn't start with the gateway off while
 `ingress.private.dashboard_hostname` is set.
 
-1. Turn the gateway off in your configuration:
+1. Turn public and private traffic off in your configuration:
 
    ```nix
-   services.piqueld.settings.ingress.enabled = false;
+   services.piqueld.daemonSettings.ingress = {
+     public = false;
+     private = false;
+   };
    ```
 
    Or, in `/etc/piqueld/config.toml`:
 
    ```toml
-   [ingress]
-   enabled = false
+   [settings.ingress]
+   public = false
+   private = false
    ```
 
 2. Rebuild the system, or restart the daemon.
 
-In the dashboard, **System status** shows **HTTPS ingress** as **Disabled**,
-and `sudo piquelctl status` on the host no longer prints a `Public listener`
+In the dashboard, **System status** shows **HTTPS ingress** as **Off**,
+and `sudo piquelctl status` on the host no longer prints an `Ingress`
 line. Ports 80 and 443 close, and every route reports `disabled` once piqueld has
 confirmed the gateway stopped. Until then, routes report `failed`, because
 routing may still be active.
@@ -368,15 +383,19 @@ passkeys you have stop working, and the steps below add a new one.
 3. Remove `ingress.private.dashboard_hostname`, and turn the gateway off:
 
    ```nix
-   services.piqueld.settings.ingress.enabled = false;
+   services.piqueld.daemonSettings.ingress = {
+     public = false;
+     private = false;
+   };
    ```
 
    Or, in `/etc/piqueld/config.toml`, remove `dashboard_hostname` from
    `[ingress.private]`, and set:
 
    ```toml
-   [ingress]
-   enabled = false
+   [settings.ingress]
+   public = false
+   private = false
    ```
 
    Set `auth.public_url` to the new address. If you chose a custom domain

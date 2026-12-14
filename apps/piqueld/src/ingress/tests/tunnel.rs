@@ -10,7 +10,7 @@ use piqueld_config::{Credential, TunnelConfig, TunnelCredentials};
 use piqueld_core::ErrorChain as _;
 use piqueld_core::{
     EnvironmentId,
-    api::PublicIngressStatus,
+    api::{PublicIngressStatus, PublicTraffic},
     manifest::{ValidatedRoute, Visibility},
 };
 use piqueld_store::Store;
@@ -222,7 +222,7 @@ async fn tunnel_status(state: Value) -> PublicIngressStatus {
     })
     .await;
     let ingress = engine.ingress(true).with_tunnel(&tunnel("c2VjcmV0"));
-    ingress.public_status(false).await
+    ingress.public_status().await
 }
 
 #[tokio::test]
@@ -285,7 +285,7 @@ async fn a_deferred_replacement_never_switches_modes() {
     assert!(
         error
             .to_string()
-            .contains("cannot switch between direct and tunnel"),
+            .contains("cannot open or close the host's ports"),
         "{}",
         error.chain()
     );
@@ -374,10 +374,74 @@ async fn disabled_ingress_removes_the_tunnel_credentials_even_if_docker_fails() 
         .await
         .expect_err("synchronizing fails");
     assert!(!credentials.exists());
-    let PublicIngressStatus::Tunnel { message, .. } = disabled.status().await.public else {
-        panic!("expected a tunnel");
-    };
-    assert!(message.contains("not confirmed"), "{message}");
+    let status = disabled.status().await;
+    assert_eq!(status.public, PublicIngressStatus::Off);
+    assert!(!status.healthy, "{}", status.message);
+}
+
+/// Public traffic off, on the host's ports or through the tunnel, each with
+/// private traffic off or on: the gateway runs while either is on, publishes
+/// the ports only for direct public traffic, and serves only the listeners
+/// that are on.
+#[tokio::test]
+async fn each_traffic_combination_opens_only_its_own_listeners() {
+    let (engine, ingress) = tunnel_ingress().await;
+    let ingress = ingress.with_private(&private_config());
+    let table = listener_table();
+    let exact = ingress
+        .exact_hostnames(&table)
+        .await
+        .expect("the exact hostnames load");
+    let edge = super::edge();
+    for (mode, private, servers) in [
+        (PublicTraffic::Off, false, &[][..]),
+        (PublicTraffic::Off, true, &["private", "private_http"][..]),
+        (PublicTraffic::Direct, false, &["public", "public_http"][..]),
+        (
+            PublicTraffic::Direct,
+            true,
+            &["private", "private_http", "public", "public_http"][..],
+        ),
+        (PublicTraffic::Tunnel, false, &["tunnel"][..]),
+        (
+            PublicTraffic::Tunnel,
+            true,
+            &["private", "private_http", "tunnel"][..],
+        ),
+    ] {
+        engine.store.assume_settings(|settings| {
+            settings.ingress.public = mode != PublicTraffic::Off;
+            settings.ingress.private = private;
+        });
+        let selected = (mode != PublicTraffic::Direct).then(|| {
+            let credentials = tunnel("c2VjcmV0").credentials.expect("credentials");
+            (credentials.id, Some(credentials))
+        });
+        ingress.select_tunnel(selected).await;
+        ingress.refresh_listeners();
+        let case = format!("{mode:?}, private {private}");
+        assert_eq!(ingress.public_traffic(), mode, "{case}");
+        assert_eq!(
+            ingress.enabled(),
+            mode != PublicTraffic::Off || private,
+            "{case}"
+        );
+        let spec = ingress.container_spec();
+        assert_eq!(
+            spec["HostConfig"].get("PortBindings").is_some(),
+            mode == PublicTraffic::Direct,
+            "{case}"
+        );
+        let configuration = ingress.build_configuration(
+            &table,
+            &exact,
+            private.then_some(&edge[..]),
+            (mode == PublicTraffic::Tunnel).then_some(&edge[..]),
+        );
+        let served = &configuration["apps"]["http"]["servers"];
+        let names: Vec<&String> = served.as_object().expect("an object").keys().collect();
+        assert_eq!(names, servers, "{case}");
+    }
 }
 
 #[tokio::test]

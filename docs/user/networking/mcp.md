@@ -260,7 +260,7 @@ piqueld signs clients in with OAuth 2.1's authorization code flow:
 ## Behind your own reverse proxy
 
 piqueld serves the MCP hostname whenever `mcp_hostname` is set, even with
-`ingress.enabled = false`. It listens on a Unix socket in its data directory,
+public traffic, `ingress.public`, off. It listens on a Unix socket in its data directory,
 `/var/lib/piqueld/ingress/control/mcp.sock` by default. Without the gateway,
 another reverse proxy can forward to it:
 

@@ -14,6 +14,8 @@ test('networking', async ({ page, daemon, cli, passkeys }) => {
 
   await rewrite(page, '/api/v1/system/readiness', data => {
     data.ingress.enabled = true;
+    data.ingress.public = { mode: 'direct' };
+    data.ingress.gateway = true;
     data.ingress.private.enabled = true;
     data.ingress.private.dns_name = 'piqueld-apps.tail1234.ts.net';
   });

@@ -139,43 +139,48 @@ async fn old_docker_engine_is_named_in_ingress_health() {
 }
 
 /// Changing either switch updates the same running gateway, even when
-/// Docker is unavailable to carry out the change.
+/// Docker is unavailable to carry out the change, and the gateway runs
+/// while either is on.
 #[tokio::test]
 async fn the_gateway_picks_up_both_listener_switches() {
     let engine = Engine::failing().await;
     let ingress = engine.ingress(false);
-    for (enabled, private) in [(true, true), (true, false), (false, false)] {
+    for (public, private) in [(true, true), (true, false), (false, true), (false, false)] {
         engine.store.assume_settings(|settings| {
-            settings.ingress.enabled = enabled;
-            settings.ingress.private_enabled = private;
+            settings.ingress.public = public;
+            settings.ingress.private = private;
         });
         ingress.refresh().await.expect_err("the engine fails");
         let status = ingress.status().await;
-        assert_eq!((status.enabled, status.private.enabled), (enabled, private));
+        assert_eq!(
+            (
+                status.enabled,
+                status.public != PublicIngressStatus::Off,
+                status.private.enabled
+            ),
+            (public || private, public, private)
+        );
         assert!(!status.healthy);
     }
 }
 
-/// Whether ingress or only private ingress is disabled, the apps node is
+/// Whether only private traffic or all traffic is off, the apps node is
 /// unconfirmed until Docker confirms it is gone, even when the gateway
 /// failed first.
 #[tokio::test]
 async fn a_disabled_apps_node_is_unconfirmed_until_it_is_removed() {
-    for (ingress, private, message) in [
-        (true, false, "Removing the apps node is not confirmed"),
-        (false, true, "Stopping the apps node is not confirmed"),
+    for (public, message) in [
+        (true, "Removing the apps node is not confirmed"),
+        (false, "Stopping the apps node is not confirmed"),
     ] {
         let engine = Engine::failing().await;
-        let mut ingress = engine.ingress(ingress);
-        if private {
-            ingress = ingress.with_private(&private_config());
-        }
+        let ingress = engine.ingress(public);
         ingress
             .synchronize()
             .await
             .expect_err("synchronizing fails");
         let status = ingress.status().await.private;
-        assert_eq!((status.enabled, status.healthy), (private, false));
+        assert_eq!((status.enabled, status.healthy), (false, false));
         assert!(status.message.starts_with(message), "{}", status.message);
     }
 }
@@ -268,8 +273,8 @@ async fn a_request_to_stop_is_not_a_confirmed_shutdown() {
     }
     for enabled in [true, false] {
         engine.store.assume_settings(|settings| {
-            settings.ingress.enabled = enabled;
-            settings.ingress.private_enabled = false;
+            settings.ingress.public = enabled;
+            settings.ingress.private = false;
         });
         ingress.refresh_listeners();
         ingress.probe_routes().await;

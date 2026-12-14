@@ -140,39 +140,70 @@ still be reset.
 
 ## Serve deployed routes
 
-Before enabling the gateway, check which routes are public. Enabling it
-serves deployed public routes, including ones deployed while it was off.
+Public and private traffic are two independent switches. Turn on either,
+both or neither: piqueld runs its gateway while either is on.
+
+| Public traffic | Private traffic | What runs |
+| --- | --- | --- |
+| Off | Off | Nothing. No route is served. |
+| Off | On | Private routes on your tailnet. Ports 80 and 443 stay closed. |
+| On, ports 80 and 443 | Off or on | Public routes on the host's ports, plus private routes when on. |
+| On, Cloudflare Tunnel | Off or on | Public routes through the tunnel, plus private routes when on. Ports 80 and 443 stay closed. |
+
+Before turning public traffic on, check which routes are public. Turning it
+on serves deployed public routes, including ones deployed while it was off.
 Those routes can take several reconciliation scans to come online while
-piqueld attaches the applications to the gateway network.
-Disabling it stops both listeners and removes managed records and managed
-Tailscale Services. The deployed routes stay saved.
+piqueld attaches the applications to the gateway network. Turning a switch
+off stops that kind of route and keeps it saved. With both off, piqueld also
+removes its managed DNS records and managed Tailscale Services.
 
-1. Open **Settings** → **General** → **Ingress** and turn on **Enable ingress**.
-2. For tailnet routes, turn on **Enable private ingress** too. The private
-   switch has no effect while the gateway is off. Turning off only private
-   ingress keeps public routes running.
-3. Check **Overview** → **System status** for the gateway and private listener.
-   For a pending device login, see [Tailscale](../networking/tailscale.md).
+1. Open **Settings** → **General** → **Ingress** and turn on **Public
+   traffic**, **Private traffic**, or both. Public traffic uses ports 80 and
+   443 unless a [Cloudflare Tunnel](../networking/cloudflare.md) is
+   selected.
+2. Check **Overview** → **System status** for the **Public traffic** and
+   **Private traffic** rows. For a pending device login, see
+   [Tailscale](../networking/tailscale.md).
 
-![The Ingress section with the gateway, private ingress and traffic switches](../../images/networking/ingress.png)
+![The Ingress section with the public traffic, private traffic and traffic counting switches](../../images/networking/ingress.png)
 
 On your machine, use the same switches with `piquelctl`.
 
 ```console
-piquelctl settings set ingress.enabled true
-piquelctl settings set ingress.private_enabled true
-piquelctl settings get ingress.private_enabled
+piquelctl settings set ingress.public true
+piquelctl settings set ingress.private true
+piquelctl settings get ingress.private
 ```
 
 Set a switch to `false` to stop it. Resetting it restores the default, off.
-The [HTTP API](../reference/api.md) takes `{"value":true}` at
-`PUT /api/v1/system/settings/ingress.enabled` and
-`PUT /api/v1/system/settings/ingress.private_enabled`.
+`piquelctl tunnel status` shows how public traffic arrives. The
+[HTTP API](../reference/api.md) takes `{"value":true}` at
+`PUT /api/v1/system/settings/ingress.public` and
+`PUT /api/v1/system/settings/ingress.private`.
 
-The file can pin these switches under `[settings.ingress]` or with
-`[ingress] enabled` and `[ingress.private] enabled`. Use one spelling per
-switch: setting both fails, naming them. A private dashboard hostname requires both pinned on, so you
-can't turn off access to it from the dashboard.
+The file can pin these switches under `[settings.ingress]` as `public` and
+`private`. Use one spelling per switch: setting two fails, naming them. A
+private dashboard hostname requires private traffic pinned on, so you can't
+turn off access to it from the dashboard.
+
+### Former switch names
+
+Before public and private traffic were independent, `ingress.enabled` turned
+every route on or off, and `ingress.private_enabled` added private routes
+while it was on. piqueld still takes the former names:
+
+- `piquelctl settings` and the API take `ingress.enabled` and
+  `ingress.private_enabled` as `ingress.public` and `ingress.private`. Setting
+  `ingress.enabled` to `false` now stops only public routes: turn
+  `ingress.private` off too to stop every route.
+- In the configuration file, `[ingress] enabled` and `[settings.ingress]
+  enabled` pin `ingress.public`, and `[ingress.private] enabled` and
+  `[settings.ingress] private_enabled` pin `ingress.private`. `[ingress]
+  enabled = false` still stops private routes too, unless `[settings.ingress]
+  private` sets private traffic.
+- On its first start, piqueld moves values saved under the former names. A
+  private switch saved while every route was off is dropped, so private
+  traffic stays off, at its default, and nothing starts serving.
 
 ## Reset a setting
 

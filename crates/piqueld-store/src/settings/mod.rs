@@ -105,6 +105,48 @@ impl Store {
         });
     }
 
+    /// Moves the values stored under renamed settings' former keys to their
+    /// keys now (see [`SettingLayers::upgrade_renamed`]). Call it once, at
+    /// startup, after [`Self::configure_settings`].
+    ///
+    /// # Errors
+    /// Storage errors, which leave the stored values as they were.
+    pub async fn upgrade_renamed_settings(&self) -> Result<(), StoreError> {
+        let mut layers = self.settings.borrow().layers.clone();
+        let moved = layers.upgrade_renamed();
+        if moved.is_empty() {
+            return Ok(());
+        }
+        let mut tx = self.begin_immediate().await?;
+        for former in moved {
+            let spec = SettingSpec::find(former)?;
+            if let Some(json) = layers.stored.get(spec.key).map(Value::to_string) {
+                sqlx::query!(
+                    "INSERT INTO daemon_settings(key,value_json) VALUES(?1,?2)
+                    ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json",
+                    spec.key,
+                    json
+                )
+                .execute(&mut *tx)
+                .await
+                .map_err(StoreError::database)?;
+            }
+            sqlx::query!("DELETE FROM daemon_settings WHERE key=?1", former)
+                .execute(&mut *tx)
+                .await
+                .map_err(StoreError::database)?;
+            tracing::info!(
+                former,
+                key = spec.key,
+                "moved a stored daemon setting to its new key"
+            );
+        }
+        let _writer = tx.commit_holding().await.map_err(StoreError::database)?;
+        self.settings
+            .send_modify(|state| state.change(|current| *current = layers));
+        Ok(())
+    }
+
     /// The settings in effect now. Read them where they apply, rather than
     /// once, so a change applies without a restart.
     #[must_use]

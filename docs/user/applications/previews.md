@@ -78,8 +78,8 @@ and routes, and never shows up among the application's environments.
 Its name, `blog-feat-login-09b526`, is its slug: the application and the
 branch, with a short hash. Its URL is `ready` once its route serves requests.
 Until then, it is `pending`, with what it waits for, such as
-`pending: HTTPS (Ingress is disabled in Settings)` on a host
-without HTTP ingress.
+`pending: HTTPS (Private traffic is off in Settings)` on a host
+that serves no private route.
 
 Creating a preview of a branch that has one returns the existing preview
 without redeploying it. To deploy the branch's latest commit, select

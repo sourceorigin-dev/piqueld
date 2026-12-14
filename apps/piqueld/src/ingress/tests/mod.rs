@@ -35,15 +35,15 @@ impl Ingress {
         data_dir: &Path,
         store: Arc<Store>,
     ) -> Result<Self> {
-        store.assume_settings(|settings| settings.ingress.enabled = enabled);
+        store.assume_settings(|settings| settings.ingress.public = enabled);
         Self::configured(&PrivateIngressConfig::default(), socket, data_dir, store)
     }
 
     /// Enables the private listener for this fixture.
     pub(crate) fn with_private(mut self, config: &PrivateIngressConfig) -> Self {
         self.store
-            .assume_settings(|settings| settings.ingress.private_enabled = true);
-        self.listeners.get_mut().private_enabled = true;
+            .assume_settings(|settings| settings.ingress.private = true);
+        self.listeners.get_mut().private = true;
         self.node = node::Node::new(config, &self.directory);
         self.dashboard.clone_from(&config.dashboard_hostname);
         self

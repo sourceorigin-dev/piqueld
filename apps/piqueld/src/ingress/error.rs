@@ -150,8 +150,8 @@ pub enum IngressError {
         #[source]
         source: LocalApiError,
     },
-    /// Private ingress is disabled, so no apps node issues certificates.
-    #[error("private ingress is disabled, so no apps node issues Tailscale certificates")]
+    /// Private traffic is off, so no apps node issues certificates.
+    #[error("private traffic is off, so no apps node issues Tailscale certificates")]
     NoAppsNode,
     /// The unconfigured auth key could not be removed.
     #[error("remove the unconfigured auth key")]
@@ -238,7 +238,7 @@ pub enum IngressError {
     },
     /// The gateway cannot switch modes while its retained networks are unverified.
     #[error(
-        "cannot switch between direct and tunnel ingress: retained routes for application {id} lack a verified network; repair it or withdraw its routes"
+        "cannot open or close the host's ports 80 and 443: retained routes for application {id} lack a verified network; repair it or withdraw its routes"
     )]
     SwitchBlocked {
         /// The application.

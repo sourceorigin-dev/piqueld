@@ -29,7 +29,7 @@ use piqueld_config::dns::provider::{
 };
 use piqueld_core::Phase;
 use piqueld_core::{
-    api::DnsRecordState,
+    api::{DnsRecordState, PublicTraffic},
     manifest::{Hostname, RouteHostname, Visibility},
     observability::DiagnosticCode,
 };
@@ -226,8 +226,8 @@ impl Ingress {
         for hostname in self.store.dns_records().await? {
             routes.entry(hostname).or_default().tracked = true;
         }
-        let installation = (self.webhook_hostname().into_iter())
-            .chain(self.mcp_hostname())
+        let installation = self
+            .public_installation_hostnames()
             .chain(self.dashboard_hostname());
         for hostname in installation {
             routes.entry(hostname.clone().into()).or_default();
@@ -246,8 +246,9 @@ impl Ingress {
     /// The desired records of `hostname`, from what the routing tables say of
     /// it (`routes`) and the apps node's `addresses`: an applied route's, the
     /// webhook, MCP or dashboard hostname's, pending while a route waits for the
-    /// gateway, and removed for a tracked name without a route. Disabled
-    /// ingress removes every record, and until the gateway has converged (or
+    /// gateway, and removed for a tracked name without a route. With public
+    /// and private traffic off, every record is removed; with only one off,
+    /// its routes' records are kept. Until the gateway has converged (or
     /// stopped) with this daemon's configuration, such as a new ingress mode
     /// after a restart, every record is kept. `None` is a hostname nothing
     /// wants.
@@ -261,7 +262,10 @@ impl Ingress {
             |name: Option<&Hostname>| name.is_some_and(|name| name.as_str() == hostname.as_str());
         let served = if is(self.dashboard_hostname()) {
             Some(Visibility::Private)
-        } else if is(self.webhook_hostname()) || is(self.mcp_hostname()) {
+        } else if self
+            .public_installation_hostnames()
+            .any(|name| name.as_str() == hostname.as_str())
+        {
             Some(Visibility::Public)
         } else {
             routes.applied.filter(|_| self.enabled())
@@ -282,6 +286,15 @@ impl Ingress {
             }
             wanted @ (Desired::Records(_) | Desired::Pending(_) | Desired::Removed) => wanted,
         })
+    }
+
+    /// The configured webhook and MCP hostnames while the gateway runs, even
+    /// with public traffic off, so their records stay pending rather than
+    /// removed.
+    fn public_installation_hostnames(&self) -> impl Iterator<Item = &Hostname> {
+        (self.webhooks.iter())
+            .chain(&self.mcp)
+            .filter(|_| self.enabled())
     }
 
     /// The apps node's tailnet addresses.
@@ -323,7 +336,10 @@ impl Ingress {
     fn desired_records(&self, visibility: Visibility, addresses: &[IpAddr]) -> Desired {
         let addresses = match (visibility, self.tunnel()) {
             (Visibility::Private, _) if self.node().is_none() => {
-                return Desired::Pending("Private ingress is disabled, so the route is not served");
+                return Desired::Pending("Private traffic is off, so the route is not served");
+            }
+            (Visibility::Public, _) if self.public_traffic() == PublicTraffic::Off => {
+                return Desired::Pending("Public traffic is off, so the route is not served");
             }
             (Visibility::Private, _) if addresses.is_empty() => {
                 return Desired::Pending("Waiting for the apps node's tailnet addresses");

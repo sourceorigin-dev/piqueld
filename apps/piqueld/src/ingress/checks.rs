@@ -4,7 +4,7 @@
 use super::{Ingress, gateway::UnmetRequirement};
 use crate::tcp_state::TcpRow;
 use piqueld_core::ErrorChain as _;
-use piqueld_core::api::{CheckState, SystemCheck, SystemCheckId};
+use piqueld_core::api::{CheckState, PublicTraffic, SystemCheck, SystemCheckId};
 use std::collections::BTreeSet;
 
 impl Ingress {
@@ -32,35 +32,39 @@ impl Ingress {
         match (self.enabled(), version.supports_gateway_priority()) {
             (false, _) => check(
                 CheckState::Ready,
-                format!("{found}; ingress is disabled, so no minimum applies"),
+                format!("{found}; public and private traffic are off, so no minimum applies"),
             ),
             (true, true) => check(CheckState::Ready, format!("{found} supports ingress")),
             (true, false) => check(
                 CheckState::Blocked,
                 UnmetRequirement::Docker(version).to_string(),
             )
-            .next_step("Upgrade Docker Engine, or disable [ingress]."),
+            .next_step("Upgrade Docker Engine, or turn public and private traffic off."),
         }
     }
 
     /// Checks that ports 80 and 443 are available to the gateway: held by
-    /// the running managed gateway, or without a listener on any host
-    /// address. Skipped while
-    /// ingress is disabled or public routes use the Cloudflare Tunnel.
+    /// the running managed gateway that publishes them, or without a listener on any host
+    /// address. Skipped unless public traffic arrives on them.
     pub(crate) async fn ports_check(&self) -> SystemCheck {
         let check =
             |state, message: &str| SystemCheck::new(SystemCheckId::IngressPorts, state, message);
-        if !self.enabled() {
-            return check(CheckState::Disabled, "ingress is disabled");
-        }
-        if self.tunnel().is_some() {
-            return check(
-                CheckState::Disabled,
-                "public routes arrive through the Cloudflare Tunnel, which needs no host ports",
-            );
+        match self.public_traffic() {
+            PublicTraffic::Off => {
+                return check(CheckState::Disabled, "public traffic is off");
+            }
+            PublicTraffic::Tunnel => {
+                return check(
+                    CheckState::Disabled,
+                    "public routes arrive through the Cloudflare Tunnel, which needs no host ports",
+                );
+            }
+            PublicTraffic::Direct => {}
         }
         match self.container().await {
-            Ok(Some(container)) if Self::running(&container) => {
+            Ok(Some(container))
+                if Self::running(&container) && Self::publishes_ports(&container) =>
+            {
                 return check(
                     CheckState::Ready,
                     "held by piqueld's managed Caddy gateway, which is running",
@@ -88,18 +92,23 @@ impl Ingress {
         if occupied.is_empty() {
             check(
                 CheckState::Ready,
-                "nothing listens on them, so they are free for the managed gateway, which is not running yet; the ingress status explains why",
+                "nothing listens on them, so they are free for the managed gateway, which does not hold them yet; the ingress status explains why",
             )
         } else {
             check(
                 CheckState::Blocked,
                 &format!(
-                    "port {} has another listener while the managed gateway is not running",
-                    occupied
+                    "{} another listener while the managed gateway does not hold {}",
+                    match occupied
                         .iter()
                         .map(ToString::to_string)
                         .collect::<Vec<_>>()
-                        .join(" and ")
+                        .as_slice()
+                    {
+                        [port] => format!("port {port} has"),
+                        ports => format!("ports {} have", ports.join(" and ")),
+                    },
+                    if occupied.len() == 1 { "it" } else { "them" },
                 ),
             )
             .next_step(

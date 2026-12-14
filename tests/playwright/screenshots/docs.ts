@@ -132,7 +132,7 @@ export const test = base.extend<{ gitHost: GitHost }>({
     // The fixture runs no ingress gateway, which reads as unhealthy. Report
     // it as a daemon with the default configuration does: disabled.
     await rewrite(page, '/api/v1/system/readiness', data => {
-      if (!data.ingress.enabled) Object.assign(data.ingress, { healthy: true, message: 'Ingress is disabled in Settings; its listeners are stopped' });
+      if (!data.ingress.enabled) Object.assign(data.ingress, { healthy: true, message: 'Public and private traffic are off in Settings; the gateway is stopped' });
     });
     // The fixture listens on a random port, which the Addresses card shows.
     await rewrite(page, '/api/v1/system/addresses', data => {
@@ -416,7 +416,7 @@ export async function onboardingSteps(page: Page, link: string) {
     json.data.addresses.public_url = 'http://localhost:7845';
     if (tailnet) json.data.tailnet = { ...json.data.tailnet, ...tailnet };
     if (cloudflare) {
-      json.data.routes.gateway.enabled = false;
+      json.data.routes.public.enabled = false;
       json.data.dns_providers = { pinned: false, accounts: [{
         name: 'cloudflare', kind: 'cloudflare', manage_records: true, created_at_ms: 0, updated_at_ms: 0,
       }] };
@@ -706,7 +706,7 @@ export async function routes(page: Page, app: string) {
   await application(page, app, 'Networking');
   await expect(card(page, 'Routes').getByRole('listitem').first()).toBeVisible();
   // The notice that the fixture's gateway is off shows once readiness loaded.
-  await expect(card(page, 'Routes').getByRole('status')).toContainText('Ingress is disabled');
+  await expect(card(page, 'Routes').getByRole('status')).toContainText('Public and private traffic are off');
 }
 
 /** The Errors page, once it lists `count` failures. */

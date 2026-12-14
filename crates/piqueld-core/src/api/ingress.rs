@@ -11,7 +11,7 @@ pub use crate::tailnet::BackendState;
 /// Managed gateway health, per listener, and route diagnostics.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct IngressStatus {
-    /// Whether the gateway is enabled.
+    /// Whether the gateway runs: while public or private traffic is on.
     pub enabled: bool,
     /// Whether the gateway has accepted its desired configuration (or is
     /// stopped), and in tunnel mode whether the tunnel is connected. Public
@@ -35,12 +35,44 @@ pub struct IngressStatus {
     pub routes: Vec<RouteStatus>,
 }
 
-/// How public routes reach the gateway: `[ingress.tunnel]` selects the mode.
+/// How public routes reach piqueld: the `ingress.public` setting turns
+/// public traffic on, and the selected Cloudflare Tunnel, saved in Settings
+/// or `[ingress.tunnel]`, carries it instead of the host's ports.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PublicTraffic {
+    /// Public routes are not served, and ports 80 and 443 stay closed.
+    #[default]
+    Off,
+    /// Public routes arrive on the host's ports 80 and 443.
+    Direct,
+    /// Public routes arrive through the Cloudflare Tunnel; no inbound port
+    /// is open. Without its credentials, public routes are not served,
+    /// and the ports stay closed.
+    Tunnel,
+}
+
+impl PublicTraffic {
+    /// The mode while the public traffic switch is `public`, with a tunnel
+    /// `selected` or not.
+    #[must_use]
+    pub const fn of(public: bool, selected: bool) -> Self {
+        match (public, selected) {
+            (false, _) => Self::Off,
+            (true, false) => Self::Direct,
+            (true, true) => Self::Tunnel,
+        }
+    }
+}
+
+/// How public routes reach the gateway, with the tunnel's connection.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(tag = "mode", rename_all = "snake_case")]
 pub enum PublicIngressStatus {
-    /// The gateway publishes ports 80 and 443 on the host.
+    /// Public traffic is off: public routes are not served.
     #[default]
+    Off,
+    /// The gateway publishes ports 80 and 443 on the host.
     Direct,
     /// `cloudflared` connects out to Cloudflare, which terminates TLS and
     /// forwards to the gateway. No inbound port is open.
@@ -59,7 +91,7 @@ pub enum PublicIngressStatus {
 /// A broken node degrades only private routes.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct PrivateIngressStatus {
-    /// Whether private ingress is enabled for the gateway.
+    /// Whether private traffic is on.
     pub enabled: bool,
     /// The node is logged in and the gateway serves the private listener.
     pub healthy: bool,
@@ -166,6 +198,18 @@ impl std::fmt::Debug for TailnetServicesRequest {
             )
             .field("tag", &self.tag)
             .finish()
+    }
+}
+
+impl PublicIngressStatus {
+    /// The public traffic mode this status reports.
+    #[must_use]
+    pub const fn mode(&self) -> PublicTraffic {
+        match self {
+            Self::Off => PublicTraffic::Off,
+            Self::Direct => PublicTraffic::Direct,
+            Self::Tunnel { .. } => PublicTraffic::Tunnel,
+        }
     }
 }
 

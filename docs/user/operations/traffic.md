@@ -10,8 +10,8 @@ addresses or cookies; see [what is counted](#what-is-counted).
 
 ## Before you start
 
-- The gateway is enabled, with
-  [`ingress.enabled`](../reference/configuration-settings.md#ingressenabled),
+- Public or private traffic is on, with
+  [`ingress.public` or `ingress.private`](../operations/settings.md#serve-deployed-routes),
   and the application has a [route](../networking/routes.md#add-a-route) to
   one of its services. Public and [private](../networking/private-routes.md)
   routes are both counted; [redirects](../networking/routes.md#redirect-a-hostname) aren't.
@@ -106,8 +106,8 @@ to 10 seconds after the daemon is back. Docker keeps that log, capped at
 ## Troubleshooting
 
 - **The tab says piqueld isn't counting traffic.** Turn on **Count traffic**
-  on the **General** tab of the **Settings** page, and check that the
-  daemon's configuration sets `ingress.enabled`. Counts recorded before stay
+  on the **General** tab of the **Settings** page, and check that
+  **Public traffic** or **Private traffic** is on there. Counts recorded before stay
   readable.
 - **Nothing appears.** New requests appear within a minute. Only routes to a
   service are counted: check the environment's **URLs** card, or

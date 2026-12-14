@@ -182,7 +182,8 @@ Already have a locally managed tunnel? Select **Import an existing tunnel**,
 paste the credentials JSON and select **Import and connect**. This works
 even when the DNS providers are pinned in the configuration file.
 
-To pause the gateway, select **Turn off gateway**. To keep public routes
+To pause public routes, select **Turn off public traffic**. Private routes
+keep running. To keep public routes
 running on the host instead, choose **Switch to ports 80 and 443** in
 Settings. Both keep the saved tunnel. **Forget tunnel** removes it from
 piqueld. **Delete in Cloudflare** also deletes the remote tunnel and is
@@ -298,19 +299,20 @@ On the host:
 ```console
 $ sudo piquelctl status
 ...
-Public listener: healthy: Caddy is running and routing configuration is applied
-Public ingress: Cloudflare Tunnel 6ff42ae2-765d-4adf-8112-31c55c1551ef (connected)
+Ingress: healthy: Caddy is running and routing configuration is applied
+Public traffic: Cloudflare Tunnel 6ff42ae2-765d-4adf-8112-31c55c1551ef (connected)
 ...
 ```
 
-In the dashboard, **System status** shows a **Cloudflare Tunnel** row,
-**Connected** once the tunnel reaches Cloudflare. A public route is `ready`
+In the dashboard, **System status** shows a **Public traffic** row,
+**Tunnel connected** once the tunnel reaches Cloudflare. A public route is `ready`
 once piqueld reached it through the tunnel over trusted HTTPS.
 
 ### Leave the tunnel
 
-To pause the gateway, use `piquelctl settings set ingress.enabled false`.
-This stops both public and private routes and keeps the tunnel. To resume,
+To pause public routes, use `piquelctl settings set ingress.public false`.
+This stops public routes, keeps private routes running, and keeps the
+tunnel. To resume,
 use `piquelctl tunnel connect <id>` with the ID from `piquelctl tunnel status`.
 
 To serve public routes on ports 80 and 443 again:
@@ -353,8 +355,8 @@ in Cloudflare. If the ID changes, update any manual CNAME records.
   CNAME record, and let piqueld create it.
 - **The tunnel stays `not connected`.** The daemon logs include
   `cloudflared`'s own logs. While it is disconnected, public routes are
-  unreachable. In the dashboard's **System status**, the **Cloudflare Tunnel**
-  row shows **Disconnected**, and **HTTPS ingress** shows **Unhealthy**.
+  unreachable. In the dashboard's **System status**, the **Public traffic**
+  row shows **Tunnel disconnected**, and **HTTPS ingress** shows **Unhealthy**.
   If the logs show `TLS handshake with edge error: remote error: tls:
   handshake failure` or `CRYPTO_ERROR 0x128`, the TLS handshake with the
   other end failed. One cause is something between the host and Cloudflare,

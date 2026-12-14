@@ -16,7 +16,7 @@ use leptos::task::spawn_local;
 use piqueld_client::{
     Client, Hostname,
     auth::RegistrationStart,
-    setup::{SetupAddress, SetupAddressRequest, SetupStatus},
+    setup::{PublicTraffic, SetupAddress, SetupAddressRequest, SetupStatus},
     system::{
         BackendState, DnsProviderAccount, SettingSource, TailnetHostname, TailnetNodeRequest,
     },
@@ -207,13 +207,13 @@ pub(super) fn Onboarding(
                 (status.tailnet.enabled
                     && !status.tailnet.healthy
                     && status.tailnet.state != BackendState::Failed)
-                    || (status.routes.gateway.enabled
-                        && ((status.routes.private.enabled && !status.routes.private_ready)
-                            || status
-                                .routes
-                                .cloudflare
-                                .as_ref()
-                                .is_some_and(|tunnel| tunnel.selected && !tunnel.connected)))
+                    || (status.routes.private.enabled && !status.routes.private_ready)
+                    || (status.routes.mode == PublicTraffic::Tunnel
+                        && status
+                            .routes
+                            .cloudflare
+                            .as_ref()
+                            .is_some_and(|tunnel| !tunnel.connected))
             });
         if should_poll {
             let generation = wizard.generation.get_value();
@@ -988,7 +988,7 @@ fn AddressStep(
                                 <span>"MCP hostname (optional)"</span>
                                 <input
                                     type="text"
-                                    disabled={!status.routes.gateway.enabled}
+                                    disabled={!status.routes.public.enabled}
                                     placeholder="mcp.example.com"
                                     autocomplete="off"
                                     spellcheck="false"
@@ -996,7 +996,7 @@ fn AddressStep(
                                     on:input={move |event| mcp_hostname.set(event_target_value(&event))}
                                 />
                             </label>
-                            {(!status.routes.gateway.enabled).then(|| view! {
+                            {(!status.routes.public.enabled).then(|| view! {
                                 <div class="btn-group">
                                     <button type="button" class="btn btn-sm" on:click={move |_| wizard.go(OnboardingStep::Routes)}>
                                         "Set up public routes"

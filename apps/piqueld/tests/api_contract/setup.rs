@@ -264,7 +264,8 @@ async fn change_routes(router: &axum::Router, cookie: &str, change: serde_json::
     .await
 }
 
-/// Neither an unconfigured tunnel nor a private listener may open host ports.
+/// Neither an unconfigured tunnel nor private traffic turns public
+/// traffic on, which alone opens host ports.
 #[tokio::test]
 async fn setup_only_opens_ports_when_explicitly_requested() {
     let temp = tempfile::tempdir().expect("tempdir");
@@ -272,17 +273,19 @@ async fn setup_only_opens_ports_when_explicitly_requested() {
     let (router, _, secret, _) =
         onboarding_fixture(&temp, TailnetControl::pinned(rx), AddressSources::default()).await;
     let (_, cookie) = start_setup_cookie(&router, &secret).await;
-    for change in [
-        json!({"kind":"tunnel"}),
-        json!({"kind":"private","enabled":true}),
-    ] {
-        change_routes(&router, &cookie, change)
-            .await
-            .assert_error(StatusCode::CONFLICT, "setup_address_not_ready");
-    }
+    change_routes(&router, &cookie, json!({"kind":"tunnel"}))
+        .await
+        .assert_error(StatusCode::CONFLICT, "setup_address_not_ready");
+    let private = change_routes(&router, &cookie, json!({"kind":"private","enabled":true})).await;
+    assert_eq!(private.status, StatusCode::OK, "{}", private.text());
+    let data = &private.json()["data"];
     assert_eq!(
-        get_setup(&router, Some(&cookie)).await.json()["data"]["routes"]["gateway"]["enabled"],
-        false
+        (
+            &data["public"]["enabled"],
+            &data["mode"],
+            &data["private"]["enabled"]
+        ),
+        (&json!(false), &json!("off"), &json!(true))
     );
 }
 
@@ -313,7 +316,8 @@ async fn setup_can_replace_lost_tunnel_credentials_without_stopping_the_gateway(
     let imported = change(import.clone()).await;
     assert_eq!(imported.status, StatusCode::OK, "{}", imported.text());
     assert!(!imported.text().contains(key));
-    assert_eq!(imported.json()["data"]["gateway"]["enabled"], true);
+    assert_eq!(imported.json()["data"]["public"]["enabled"], true);
+    assert_eq!(imported.json()["data"]["mode"], "tunnel");
     assert_eq!(imported.json()["data"]["tunnel"]["selected"], true);
     change(json!({"kind":"forget","id":id}))
         .await
@@ -323,9 +327,14 @@ async fn setup_can_replace_lost_tunnel_credentials_without_stopping_the_gateway(
         .assert_error(StatusCode::CONFLICT, "setting_unavailable");
     std::fs::write(temp.path().join("secrets.key"), [42; 32]).expect("lose key");
     state.recover_secret_key(Daemon).await.expect("recover");
+    assert_eq!(
+        get_setup(&router, Some(&cookie)).await.json()["data"]["routes"]["mode"],
+        "tunnel",
+        "lost credentials never fall back to the host's ports"
+    );
     let restored = change(import).await;
     assert_eq!(restored.status, StatusCode::OK, "{}", restored.text());
-    assert_eq!(restored.json()["data"]["gateway"]["enabled"], true);
+    assert_eq!(restored.json()["data"]["public"]["enabled"], true);
     assert_eq!(restored.json()["data"]["tunnel"]["selected"], true);
     assert_eq!(restored.json()["data"]["tunnel"]["source"], "stored");
     change_routes(&router, &cookie, json!({"kind":"off"})).await;
@@ -338,12 +347,13 @@ async fn setup_can_replace_lost_tunnel_credentials_without_stopping_the_gateway(
     let removed = change(json!({"kind":"forget","id":id})).await;
     assert_eq!(removed.status, StatusCode::OK, "{}", removed.text());
     assert!(removed.json()["data"]["tunnel"].is_null());
-    assert_eq!(removed.json()["data"]["gateway"]["enabled"], false);
+    assert_eq!(removed.json()["data"]["public"]["enabled"], false);
 }
 
-/// A private dashboard needs both switches during setup and after registration.
+/// A private dashboard needs private traffic, under either of its keys,
+/// during setup and after registration, but not public traffic.
 #[tokio::test]
-async fn the_gateway_cannot_stop_while_it_serves_the_dashboard() {
+async fn private_traffic_cannot_stop_while_it_serves_the_dashboard() {
     let temp = tempfile::tempdir().expect("tempdir");
     let store = open_store(&temp).await;
     let mut config = DaemonConfig::validated_default().expect("default config");
@@ -359,23 +369,24 @@ async fn the_gateway_cannot_stop_while_it_serves_the_dashboard() {
     for change in [
         json!({"kind":"ports"}),
         json!({"kind":"private","enabled":true}),
+        json!({"kind":"off"}),
     ] {
         let response = change_routes(&router, &cookie, change).await;
         assert_eq!(response.status, StatusCode::OK, "{}", response.text());
     }
-    change_routes(&router, &cookie, json!({"kind":"off"}))
+    change_routes(&router, &cookie, json!({"kind":"private","enabled":false}))
         .await
         .assert_error(StatusCode::CONFLICT, "setting_unavailable");
 
     seed_account(&database(&temp), "contract-admin", &[("admin", None)]).await;
     let server = Server::tcp(state.router(FakeAuth)).await;
     let client = server.client();
-    for key in ["ingress.enabled", "ingress.private_enabled"] {
+    for key in ["ingress.private", "ingress.private_enabled"] {
         for change in [
             client.put_setting(key, false.into()).await,
             client.reset_setting(key).await,
         ] {
-            let error = api_error(change.expect_err("dashboard needs the gateway"));
+            let error = api_error(change.expect_err("dashboard needs private traffic"));
             assert_eq!(
                 (error.status, error.code.as_str()),
                 (409, "setting_unavailable")
@@ -383,7 +394,7 @@ async fn the_gateway_cannot_stop_while_it_serves_the_dashboard() {
         }
     }
     let ingress = store.settings().ingress;
-    assert!(ingress.enabled && ingress.private_enabled);
+    assert!(!ingress.public && ingress.private);
 }
 
 /// Choosing the tailnet address checks readiness, saves the new URL, rotates
@@ -448,7 +459,7 @@ async fn choosing_tailnet_address_saves_url_rotates_setup_link_and_requests_rest
     colliding.assert_error(StatusCode::CONFLICT, "hostname_conflict");
     let enabled = change_routes(&router, &cookie, json!({"kind":"ports"})).await;
     assert_eq!(
-        enabled.json()["data"]["gateway"]["enabled"],
+        enabled.json()["data"]["public"]["enabled"],
         true,
         "{}",
         enabled.text()

@@ -527,7 +527,7 @@ impl OnboardingStep {
         if start_at_account
             || (status.tailnet.source == SettingSource::Configured
                 && status.dns_providers.pinned
-                && status.routes.gateway.pinned
+                && status.routes.public.pinned
                 && status.routes.private.pinned
                 && status.addresses.public_url_pinned())
         {
@@ -550,8 +550,9 @@ impl OnboardingStep {
             }
             Self::Dns => status.dns_providers.configured(),
             Self::Routes => {
-                status.routes.gateway.enabled
-                    || (status.routes.gateway.pinned && status.routes.private.pinned)
+                status.routes.public.enabled
+                    || status.routes.private.enabled
+                    || (status.routes.public.pinned && status.routes.private.pinned)
             }
             Self::Address => status.addresses.public_url_pinned(),
             Self::Account => false,

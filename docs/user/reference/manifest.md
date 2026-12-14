@@ -1563,5 +1563,6 @@ Conflicts fail atomically with `hostname_conflict`, including when ingress is of
 
 Save does not change live routes. Deploy activates additions/destination changes
 once backends converge; explicit removals are withdrawn before backend cleanup.
-Routes are still accepted and deployed while ingress is disabled, but are not
-exposed until the daemon's global `ingress.enabled` setting is enabled.
+Routes are still accepted and deployed while their kind of traffic is off, but
+are not exposed until the daemon setting `ingress.public`, for public routes,
+or `ingress.private`, for private ones, is on.

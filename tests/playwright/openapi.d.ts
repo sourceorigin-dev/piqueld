@@ -6911,14 +6911,17 @@ export interface components {
         };
         /** @description Successful API response envelope. */
         Envelope_SetupRoutes: {
-            /** @description Route settings and apps node status during first-run setup. */
+            /**
+             * @description Route settings and apps node status during first-run setup. Public and
+             *     private traffic are independent.
+             */
             data: {
                 cloudflare?: components["schemas"]["TunnelStatus"] | (null);
-                /** @description The public gateway. */
-                gateway: components["schemas"]["SetupRouteSwitch"];
                 /** @description Pending Tailscale login for the apps node. */
                 login_url?: string | null;
-                /** @description The private apps node. */
+                /** @description How public routes arrive now. */
+                mode?: components["schemas"]["PublicTraffic"];
+                /** @description Private traffic through the apps node, `ingress.private`. */
                 private: components["schemas"]["SetupRouteSwitch"];
                 /** @description Tailnet addresses for manual DNS records. */
                 private_addresses?: string[];
@@ -6926,8 +6929,8 @@ export interface components {
                 private_message?: string | null;
                 /** @description Whether the apps node can serve private routes. */
                 private_ready: boolean;
-                /** @description Whether the gateway uses a Cloudflare Tunnel instead of host ports. */
-                tunnel: boolean;
+                /** @description Public traffic, `ingress.public`. */
+                public: components["schemas"]["SetupRouteSwitch"];
             };
         };
         /** @description Successful API response envelope. */
@@ -6946,7 +6949,7 @@ export interface components {
                  *     `http://localhost:7845`; none while `server.listen_mode` is `off`.
                  */
                 localhost?: string | null;
-                /** @description The gateway and apps node, including a pending apps login. */
+                /** @description Public and private traffic, including a pending apps node login. */
                 routes?: components["schemas"]["SetupRoutes"];
                 /** @description Status of piqueld's tailnet node, including its login URL while waiting. */
                 tailnet: components["schemas"]["TailnetStatus"];
@@ -7117,8 +7120,8 @@ export interface components {
                  */
                 bucket_ms: number;
                 /**
-                 * @description Whether the daemon counts traffic now, with `ingress.enabled` and
-                 *     `ingress.traffic` set. Counts recorded before stay readable.
+                 * @description Whether the daemon counts traffic now, with `ingress.public` or
+                 *     `ingress.private`, and `ingress.traffic`, set. Counts recorded before stay readable.
                  */
                 counting: boolean;
                 /**
@@ -7164,8 +7167,13 @@ export interface components {
         Envelope_TunnelState: {
             /** @description The connector and current public traffic mode. */
             data: {
-                /** @description Whether the gateway is enabled and whether the configuration file fixes that setting. */
-                gateway: components["schemas"]["SetupRouteSwitch"];
+                /** @description How public routes arrive now. */
+                mode: components["schemas"]["PublicTraffic"];
+                /**
+                 * @description Whether public traffic, `ingress.public`, is on, and whether the
+                 *     configuration file pins it.
+                 */
+                public: components["schemas"]["SetupRouteSwitch"];
                 tunnel?: components["schemas"]["TunnelStatus"] | (null);
             };
         };
@@ -8202,7 +8210,7 @@ export interface components {
         };
         /** @description Managed gateway health, per listener, and route diagnostics. */
         IngressStatus: {
-            /** @description Whether the gateway is enabled. */
+            /** @description Whether the gateway runs: while public or private traffic is on. */
             enabled: boolean;
             /**
              * @description Whether the gateway accepted its desired configuration (or is
@@ -9176,7 +9184,7 @@ export interface components {
             addresses: string[];
             /** @description The node's fully qualified `MagicDNS` name. */
             dns_name?: string | null;
-            /** @description Whether private ingress is enabled for the gateway. */
+            /** @description Whether private traffic is on. */
             enabled: boolean;
             /** @description The node is logged in and the gateway serves the private listener. */
             healthy: boolean;
@@ -9226,8 +9234,11 @@ export interface components {
          * @enum {string}
          */
         Pruning: "history" | "images";
-        /** @description How public routes reach the gateway: `[ingress.tunnel]` selects the mode. */
+        /** @description How public routes reach the gateway, with the tunnel's connection. */
         PublicIngressStatus: {
+            /** @enum {string} */
+            mode: "off";
+        } | {
             /** @enum {string} */
             mode: "direct";
         } | {
@@ -9243,6 +9254,13 @@ export interface components {
             /** @enum {string} */
             mode: "tunnel";
         };
+        /**
+         * @description How public routes reach piqueld: the `ingress.public` setting turns
+         *     public traffic on, and the selected Cloudflare Tunnel, saved in Settings
+         *     or `[ingress.tunnel]`, carries it instead of the host's ports.
+         * @enum {string}
+         */
+        PublicTraffic: "off" | "direct" | "tunnel";
         /** @description Deployment prerequisites. Configuration APIs remain available when false. */
         ReadinessStatus: {
             /** @description `SQLite` can execute a read query. */
@@ -10258,8 +10276,8 @@ export interface components {
             listener?: number | null;
         };
         /**
-         * @description A single route change during setup. Enabling the gateway names how
-         *     public traffic reaches it.
+         * @description A single route change during setup. Turning public traffic on names how
+         *     it arrives, which must be the selected one.
          */
         SetupRouteChange: {
             /** @enum {string} */
@@ -10271,7 +10289,7 @@ export interface components {
             /** @enum {string} */
             kind: "off";
         } | {
-            /** @description Start the node when true. */
+            /** @description Start the apps node when true. */
             enabled: boolean;
             /** @enum {string} */
             kind: "private";
@@ -10283,14 +10301,17 @@ export interface components {
             /** @description Whether the configuration file controls the switch. */
             pinned: boolean;
         };
-        /** @description Route settings and apps node status during first-run setup. */
+        /**
+         * @description Route settings and apps node status during first-run setup. Public and
+         *     private traffic are independent.
+         */
         SetupRoutes: {
             cloudflare?: components["schemas"]["TunnelStatus"] | (null);
-            /** @description The public gateway. */
-            gateway: components["schemas"]["SetupRouteSwitch"];
             /** @description Pending Tailscale login for the apps node. */
             login_url?: string | null;
-            /** @description The private apps node. */
+            /** @description How public routes arrive now. */
+            mode?: components["schemas"]["PublicTraffic"];
+            /** @description Private traffic through the apps node, `ingress.private`. */
             private: components["schemas"]["SetupRouteSwitch"];
             /** @description Tailnet addresses for manual DNS records. */
             private_addresses?: string[];
@@ -10298,8 +10319,8 @@ export interface components {
             private_message?: string | null;
             /** @description Whether the apps node can serve private routes. */
             private_ready: boolean;
-            /** @description Whether the gateway uses a Cloudflare Tunnel instead of host ports. */
-            tunnel: boolean;
+            /** @description Public traffic, `ingress.public`. */
+            public: components["schemas"]["SetupRouteSwitch"];
         };
         /**
          * @description Redeems the first-account setup secret to start a short-lived setup
@@ -10323,7 +10344,7 @@ export interface components {
              *     `http://localhost:7845`; none while `server.listen_mode` is `off`.
              */
             localhost?: string | null;
-            /** @description The gateway and apps node, including a pending apps login. */
+            /** @description Public and private traffic, including a pending apps node login. */
             routes?: components["schemas"]["SetupRoutes"];
             /** @description Status of piqueld's tailnet node, including its login URL while waiting. */
             tailnet: components["schemas"]["TailnetStatus"];
@@ -10904,8 +10925,8 @@ export interface components {
              */
             bucket_ms: number;
             /**
-             * @description Whether the daemon counts traffic now, with `ingress.enabled` and
-             *     `ingress.traffic` set. Counts recorded before stay readable.
+             * @description Whether the daemon counts traffic now, with `ingress.public` or
+             *     `ingress.private`, and `ingress.traffic`, set. Counts recorded before stay readable.
              */
             counting: boolean;
             /**
@@ -10991,8 +11012,13 @@ export interface components {
         TunnelSource: "configured" | "stored" | "missing";
         /** @description The connector and current public traffic mode. */
         TunnelState: {
-            /** @description Whether the gateway is enabled and whether the configuration file fixes that setting. */
-            gateway: components["schemas"]["SetupRouteSwitch"];
+            /** @description How public routes arrive now. */
+            mode: components["schemas"]["PublicTraffic"];
+            /**
+             * @description Whether public traffic, `ingress.public`, is on, and whether the
+             *     configuration file pins it.
+             */
+            public: components["schemas"]["SetupRouteSwitch"];
             tunnel?: components["schemas"]["TunnelStatus"] | (null);
         };
         /** @description A connector, without its secret. */
@@ -11004,7 +11030,7 @@ export interface components {
             /** @description The latest connection diagnostic. */
             message: string;
             owner?: components["schemas"]["TunnelOwner"] | (null);
-            /** @description Use the tunnel instead of host ports when the gateway runs. */
+            /** @description Use the tunnel instead of host ports while public traffic is on. */
             selected: boolean;
             /** @description Source of the tunnel credentials. */
             source: components["schemas"]["TunnelSource"];

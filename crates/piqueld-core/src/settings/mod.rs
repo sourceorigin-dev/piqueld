@@ -456,19 +456,23 @@ settings! {
         max_replicas("Replicas per service"): u16 = 1, from 1 to 100;
     }
 
-    /// The managed gateway that serves applications' routes.
+    /// How applications' routes are served. Public and private traffic are
+    /// independent: piqueld runs its gateway while either is on.
     ingress("Ingress") IngressSettings {
-        /// Run the gateway for deployed routes. Public routes become reachable
-        /// on ports 80 and 443 or through the configured tunnel. Turning this
-        /// off stops both public and private routes.
-        enabled("Enable ingress"): bool = false;
-        /// Run the apps node to serve private routes on your tailnet while
-        /// ingress is enabled. Turning this off stops private routes and
-        /// removes Tailscale Services managed by this installation.
-        private_enabled("Enable private ingress"): bool = false;
+        /// Serve public routes, and the webhook and MCP hostnames, on the
+        /// host's ports 80 and 443, or through the selected Cloudflare Tunnel,
+        /// which keeps those ports closed. Turning this off stops public routes
+        /// and closes the ports; a saved tunnel stays for later. Formerly
+        /// `ingress.enabled`.
+        public("Public traffic"): bool = false;
+        /// Serve private routes, and the private dashboard hostname, on your
+        /// tailnet through the apps node, whether or not public traffic is on.
+        /// Turning this off stops private routes and removes Tailscale Services
+        /// managed by this installation. Formerly `ingress.private_enabled`.
+        private("Private traffic"): bool = false;
         /// Count the requests each route serves, for each environment's
-        /// traffic page, while `ingress.enabled` is set. piqueld stores hourly
-        /// totals, not the requests themselves or visitors' addresses.
+        /// traffic page, while public or private traffic is on. piqueld stores
+        /// hourly totals, not the requests themselves or visitors' addresses.
         traffic("Count traffic"): bool = true;
     }
 
@@ -495,6 +499,12 @@ settings! {
         max_upload_bytes("Largest upload (bytes)"): u64 = 256 * 1024 * 1024, at least 1;
     }
 }
+
+/// The former keys of renamed settings, each with its key now.
+pub const RENAMED: &[(&str, &str)] = &[
+    ("ingress.enabled", "ingress.public"),
+    ("ingress.private_enabled", "ingress.private"),
+];
 
 /// One daemon setting, as the `settings!` macro declares it.
 #[derive(Debug)]
@@ -564,11 +574,15 @@ pub enum SettingError {
 }
 
 impl SettingSpec {
-    /// The setting named `key`.
+    /// The setting named `key`. A renamed setting's former key also finds it.
     ///
     /// # Errors
     /// [`SettingError::Unknown`] when no setting has this key.
     pub fn find(key: &str) -> Result<&'static Self, SettingError> {
+        let key = RENAMED
+            .iter()
+            .find_map(|&(former, now)| (former == key).then_some(now))
+            .unwrap_or(key);
         SETTINGS
             .iter()
             .find(|spec| spec.key == key)
@@ -644,7 +658,7 @@ impl From<BTreeMap<String, BTreeMap<String, Value>>> for ConfiguredSettings {
 impl ConfiguredSettings {
     /// Pins `key`, `section.field`, to `value` when it is set at `legacy`,
     /// the setting's place in the configuration file outside `[settings]`,
-    /// such as `[ingress.private] enabled` for `ingress.private_enabled`.
+    /// such as `[ingress.private] enabled` for `ingress.private`.
     /// `None`, an omitted value, pins nothing.
     ///
     /// # Errors
@@ -663,6 +677,22 @@ impl ConfiguredSettings {
             return Err(SettingError::PinnedTwice { key, legacy });
         }
         Ok(())
+    }
+
+    /// Removes the value set for `key`, `section.field`, and returns it.
+    pub fn take(&mut self, key: &str) -> Option<Value> {
+        let (section, field) = key.split_once('.')?;
+        self.0.get_mut(section)?.remove(field)
+    }
+
+    /// Sets `key`, `section.field`, to `value`, replacing any value set.
+    pub fn set(&mut self, key: &str, value: Value) {
+        if let Some((section, field)) = key.split_once('.') {
+            self.0
+                .entry(section.into())
+                .or_default()
+                .insert(field.into(), value);
+        }
     }
 
     /// Whether the configuration file sets this key, even to false.
@@ -821,10 +851,40 @@ impl SettingLayers {
         }
     }
 
+    /// Moves each value stored under a former key in [`RENAMED`] to its key
+    /// now, unless a value is already stored there, and returns the former
+    /// keys moved. `ingress.private_enabled` is removed instead, leaving
+    /// `ingress.private` at its default, unless `ingress.enabled` was pinned
+    /// or stored on.
+    pub fn upgrade_renamed(&mut self) -> Vec<&'static str> {
+        let on = Some(&Value::Bool(true));
+        let public =
+            self.configured.get("ingress.public") == on || self.stored.get("ingress.enabled") == on;
+        let mut moved = Vec::new();
+        for &(former, now) in RENAMED {
+            let Some(value) = self.stored.remove(former) else {
+                continue;
+            };
+            if public || former != "ingress.private_enabled" {
+                self.stored.entry(now.to_owned()).or_insert(value);
+            }
+            moved.push(former);
+        }
+        moved
+    }
+
     /// Every setting as the API reports it, in declaration order.
     #[must_use]
     pub fn views(&self) -> Vec<Setting> {
         SETTINGS.iter().map(|spec| self.view(spec)).collect()
+    }
+}
+
+impl IngressSettings {
+    /// Whether the gateway runs: while public or private traffic is on.
+    #[must_use]
+    pub const fn serves(&self) -> bool {
+        self.public || self.private
     }
 }
 

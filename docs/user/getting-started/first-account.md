@@ -83,12 +83,13 @@ leak.
 
      For private domains, select **Enable private routes** and follow
      **Log in the apps node** if prompted. This adds a separate device to
-     your tailnet. Changes apply immediately. **Turn off private routes**
-     stops that node. **Turn off gateway** stops both listeners until you
-     enable the gateway again. After setup, use [Settings](../networking/routes.md#enable-the-gateway).
+     your tailnet, and works with or without public routes. Changes apply
+     immediately. **Turn off private routes** stops that node, and **Turn off
+     public routes** stops public routes and closes the ports, each leaving
+     the other running. After setup, use [Settings](../networking/routes.md#enable-the-gateway).
 
    - **Dashboard address:** keep the current address, or switch to the tailnet
-     address once Tailscale is running. With the gateway enabled, under **Hosted AI agents** you can
+     address once Tailscale is running. With public routes on, under **Hosted AI agents** you can
      also enter an **MCP hostname**, such as `mcp.example.com`, for agents
      that connect over the internet, such as Claude on claude.ai; see
      [connecting agents](../networking/mcp.md).
@@ -217,7 +218,7 @@ Next, [deploy your first application](first-app.md).
   file sets `auth.public_url`, and once the first account exists. When
   `piquelctl setup` warns that piqueld doesn't serve the address yet, its
   tailnet node or private gateway isn't running: wait for it, or move back.
-  If the gateway switches can't serve the chosen custom domain at all,
+  If private traffic can't serve the chosen custom domain at all,
   piqueld forgets it, starts at its default address, and logs why.
 - **Your setup session expired, or piqueld restarted.** Run `piquelctl setup`
   again and open the link it prints. The link keeps working until the

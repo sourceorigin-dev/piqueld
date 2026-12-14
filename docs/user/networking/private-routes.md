@@ -36,10 +36,10 @@ For your own domain, add a DNS provider under **Settings** → **Integrations**.
 Choose [Cloudflare](cloudflare.md#set-it-up) or [OVH](ovh.md#set-it-up).
 Then choose how to sign in the apps node.
 
-- **Interactive login.** In **Settings** → **General** → **Ingress**, turn on **Enable
-  ingress** and **Enable private ingress**. Under **Integrations** →
+- **Interactive login.** In **Settings** → **General** → **Ingress**, turn on
+  **Private traffic**. Public traffic can stay off. Under **Integrations** →
   **Tailscale Services**, select **Log in the apps node** and follow the
-  link. You can also [enable both switches with the CLI](../operations/settings.md#serve-deployed-routes)
+  link. You can also [turn it on with the CLI](../operations/settings.md#serve-deployed-routes)
   and run `piquelctl tailnet services status` for the link. Once signed in,
   continue at step 5 below.
 - **Automatic login.** Follow the [OAuth setup](#use-a-tailscale-service-instead-of-a-domain)
@@ -66,10 +66,9 @@ Then choose how to sign in the apps node.
    Then enable private routes in your configuration:
 
    ```nix
+   services.piqueld.daemonSettings.ingress.private = true;
    services.piqueld.settings = {
-     ingress.enabled = true;
      ingress.private = {
-       enabled = true;
        hostname = "piqueld-apps";   # piqueld-apps.<tailnet>.ts.net
        auth_key_file = "/run/secrets/piqueld-apps-ts-auth-key";
      };
@@ -81,11 +80,10 @@ Then choose how to sign in the apps node.
    [tailnet auth key](../getting-started/install.md#pass-files-to-the-daemon):
 
    ```toml
-   [ingress]
-   enabled = true
+   [settings.ingress]
+   private = true
 
    [ingress.private]
-   enabled = true
    hostname = "piqueld-apps"
    auth_key_file = "ts-apps-auth-key"
    ```
@@ -109,11 +107,11 @@ Then choose how to sign in the apps node.
    ```console
    $ sudo piquelctl status
    ...
-   Private listener: apps node piqueld-apps.<tailnet>.ts.net (Running, 100.101.102.103, fd7a:115c:a1e0::5a01:4c3d)
+   Private traffic: apps node piqueld-apps.<tailnet>.ts.net (Running, 100.101.102.103, fd7a:115c:a1e0::5a01:4c3d)
    ...
    ```
 
-   In the dashboard, **System status** shows the **Private listener** row
+   In the dashboard, **System status** shows the **Private traffic** row
    as **Ready**, with the same name and addresses.
 
 6. For each private hostname, create an A record to the node's IPv4 address,
@@ -217,19 +215,18 @@ approvals alone. Ask its owner to [approve the apps node](#manage-services-by-ha
 
    ![A healthy Tailscale Services connection showing the OAuth client ID, tag and controls to edit or disconnect](../../images/networking/tailnet-connected.png)
 
-4. In **Settings** → **General** → **Ingress**, turn on **Enable ingress** and **Enable
-   private ingress**. You can also run these commands on the host.
+4. In **Settings** → **General** → **Ingress**, turn on **Private traffic**.
+   You can also run these commands on the host.
 
    ```console
-   piquelctl settings set ingress.enabled true
-   piquelctl settings set ingress.private_enabled true
+   piquelctl settings set ingress.private true
    piquelctl tailnet services status
    piquelctl status
    ```
 
    Leave `ingress.private.auth_key_file` unset. When the apps node needs
    login, piqueld requests a single-use key with your tag. You don't need
-   to tag the device by hand. Check **Private listener** for the device
+   to tag the device by hand. Check **Private traffic** for the device
    name and addresses and **Tailscale Services API** for credential health.
 
    If the apps node is already signed in, changing the OAuth tag doesn't
@@ -305,8 +302,8 @@ it in its database, so every create, update and delete appears in the daemon's
    from managed Services and stop automatic apps-node login. This leaves
    the existing device signed in.
 2. To retire a Service, remove its last route and deploy while credentials
-   are still connected. Confirm removal in Tailscale. Disabling either
-   ingress switch also removes Services piqueld manages. Route definitions
+   are still connected. Confirm removal in Tailscale. Turning off
+   private traffic also removes Services piqueld manages. Route definitions
    stay saved.
 3. To stop automation while keeping existing Services, select **Disconnect**
    or run `piquelctl tailnet services remove`. This removes the stored
@@ -565,8 +562,8 @@ It prints the protocol and key exchange it negotiated, such as
   `handshake failure`, `HandshakeFailure` or `tlsv1 alert`.** The program
   lacks the key exchange private routes require; see
   [Clients that can connect](#clients-that-can-connect).
-- **Private routes are `disabled`.** Check both switches in **Settings**
-  → **General** → **Ingress**. If a switch is pinned, change the file and restart.
+- **Private routes are `disabled`.** Check that **Private traffic** is on in
+  **Settings** → **General** → **Ingress**. If a switch is pinned, change the file and restart.
 - **`The apps node needs login`.** The node has no auth key, its auth key
   expired before its first login, or, without a tag, its node key
   [expired](https://tailscale.com/kb/1028/key-expiry). For manual login, use
@@ -609,6 +606,6 @@ It prints the protocol and key exchange it negotiated, such as
 - **Devices on the tailnet can't resolve the hostname.** Check your router's
   [DNS-rebinding protection](#dns-for-private-routes).
 - **The daemon doesn't start, with `ingress.private.dashboard_hostname requires
-  ingress.enabled and ingress.private.enabled`.** Enable both, as in
-  [Set it up](#set-it-up). To turn the gateway off, first
+  private traffic, ingress.private`.** Turn private traffic on, as in
+  [Set it up](#set-it-up). To turn private traffic off, first
   [move the dashboard off it](routes.md#move-the-dashboard-off-the-gateway).

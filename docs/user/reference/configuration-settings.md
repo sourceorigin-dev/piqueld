@@ -221,13 +221,13 @@ The ACME account DNS-01 certificates are ordered with.
 
 Type: boolean. Optional.
 
-Pin the Enable ingress switch. Omit to manage it in Settings. Requires Docker Engine 28 or later and ports 80 and 443 or a tunnel.
+Former form of `[settings.ingress] public`, which pins public traffic on or off. `false` also pins private traffic off unless `[settings.ingress] private` sets it. Omit to manage it in Settings.
 
 ### `ingress.mcp_hostname`
 
 Type: [hostname](#hostname). Optional.
 
-A public hostname, such as `mcp.example.com`, that serves the MCP endpoint and its OAuth discovery and sign-in endpoints, and nothing else, so that MCP clients on the internet, such as claude.ai, can reach it, while `ingress.enabled` is set. No application may route it or its subdomains. Must differ from `ingress.webhook_hostname`, `ingress.private.dashboard_hostname` and `auth.public_url`'s host. When unset, the hostname stored during onboarding, with `piquelctl addresses set-mcp` or through the API applies.
+A public hostname, such as `mcp.example.com`, that serves the MCP endpoint and its OAuth discovery and sign-in endpoints, and nothing else, so that MCP clients on the internet, such as claude.ai, can reach it, while public traffic, `ingress.public`, is on. No application may route it or its subdomains. Must differ from `ingress.webhook_hostname`, `ingress.private.dashboard_hostname` and `auth.public_url`'s host. When unset, the hostname stored during onboarding, with `piquelctl addresses set-mcp` or through the API applies.
 
 ### `ingress.private`
 
@@ -251,7 +251,7 @@ The Cloudflare Tunnel that replaces ports 80 and 443 for public routes.
 
 Type: [hostname](#hostname). Optional.
 
-A public hostname that serves GitHub push webhooks, and nothing else, for applications whose repository syncs with `webhook`, while `ingress.enabled` is set. No application may route it or its subdomains.
+A public hostname that serves GitHub push webhooks, and nothing else, for applications whose repository syncs with `webhook`, while public traffic, `ingress.public`, is on. No application may route it or its subdomains.
 
 ## `[ingress.acme]` table
 
@@ -283,13 +283,13 @@ Auth key used only for the apps node's first login. Leave unset for automatic ta
 
 Type: [hostname](#hostname). Optional.
 
-A private hostname, such as `piqueld.example.com`, on which the gateway serves the website (dashboard and API) to the tailnet, with a DNS-01 certificate. An unset `auth.public_url` becomes its HTTPS origin. No application may route it or its subdomains. Requires `ingress.enabled` and `ingress.private.enabled`, and must differ from `ingress.webhook_hostname` and `ingress.mcp_hostname`. When the file leaves the dashboard origin unset, a custom domain saved during onboarding also sets this hostname.
+A private hostname, such as `piqueld.example.com`, on which the gateway serves the website (dashboard and API) to the tailnet, with a DNS-01 certificate. An unset `auth.public_url` becomes its HTTPS origin. No application may route it or its subdomains. Requires private traffic, `ingress.private`, and must differ from `ingress.webhook_hostname` and `ingress.mcp_hostname`. When the file leaves the dashboard origin unset, a custom domain saved during onboarding also sets this hostname.
 
 ### `ingress.private.enabled`
 
 Type: boolean. Optional.
 
-Pin the Enable private ingress switch. Omit to manage it in Settings.
+Former form of `[settings.ingress] private`, which pins private traffic on or off. Omit to manage it in Settings.
 
 ### `ingress.private.hostname`
 
@@ -412,7 +412,7 @@ Cleanup of the images this installation builds. Cleanup keeps what every environ
 
 Type: table. Optional.
 
-The managed gateway that serves applications' routes.
+How applications' routes are served. Public and private traffic are independent: piqueld runs its gateway while either is on.
 
 ### `settings.previews`
 
@@ -518,25 +518,25 @@ How many of each environment's latest successful deployments keep their images i
 
 ## `[settings.ingress]` table
 
-The managed gateway that serves applications' routes.
+How applications' routes are served. Public and private traffic are independent: piqueld runs its gateway while either is on.
 
-### `settings.ingress.enabled`
-
-Type: boolean. Default: `false`.
-
-Run the gateway for deployed routes. Public routes become reachable on ports 80 and 443 or through the configured tunnel. Turning this off stops both public and private routes.
-
-### `settings.ingress.private_enabled`
+### `settings.ingress.private`
 
 Type: boolean. Default: `false`.
 
-Run the apps node to serve private routes on your tailnet while ingress is enabled. Turning this off stops private routes and removes Tailscale Services managed by this installation.
+Serve private routes, and the private dashboard hostname, on your tailnet through the apps node, whether or not public traffic is on. Turning this off stops private routes and removes Tailscale Services managed by this installation. Formerly `ingress.private_enabled`.
+
+### `settings.ingress.public`
+
+Type: boolean. Default: `false`.
+
+Serve public routes, and the webhook and MCP hostnames, on the host's ports 80 and 443, or through the selected Cloudflare Tunnel, which keeps those ports closed. Turning this off stops public routes and closes the ports; a saved tunnel stays for later. Formerly `ingress.enabled`.
 
 ### `settings.ingress.traffic`
 
 Type: boolean. Default: `true`.
 
-Count the requests each route serves, for each environment's traffic page, while `ingress.enabled` is set. piqueld stores hourly totals, not the requests themselves or visitors' addresses.
+Count the requests each route serves, for each environment's traffic page, while public or private traffic is on. piqueld stores hourly totals, not the requests themselves or visitors' addresses.
 
 ## `[settings.previews]` table
 

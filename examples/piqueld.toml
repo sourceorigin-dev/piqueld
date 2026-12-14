@@ -51,10 +51,11 @@ auto_initialize_swarm = true
 # builder = "tls://build.example.ts.net:1234"
 # repository = "registry.example.ts.net:5000/piqueld"
 
+# Public and private traffic are the daemon settings ingress.public and
+# ingress.private, each on its own: pin them under [settings.ingress], or omit
+# them to use the dashboard switches. Either needs Docker 28+, and public
+# traffic free ports 80/443 unless a Cloudflare Tunnel carries it.
 [ingress]
-# Requires Docker 28+ and free public ports 80/443, unless [ingress.tunnel] is
-# enabled. Omit enabled to use the dashboard switch.
-# enabled = false
 # This server's public addresses. Where a DNS provider sets manage_records,
 # direct public routes get A/AAAA records to them; without any, those records
 # stay manual. Unused in tunnel mode.
@@ -62,12 +63,12 @@ public_addresses = []
 # Public hostname on which the gateway forwards GitHub push webhooks, and only
 # them, to piqueld, for applications syncing with `webhook`. It gets a public
 # route's DNS records; applications may not route it or its subdomains.
-# Without ingress, the daemon still serves the webhook socket for another proxy
+# Without public traffic, the daemon still serves the webhook socket for another proxy
 # running as its user. Restart to apply.
 # webhook_hostname = "hooks.example.com"
 # Public hostname on which the gateway forwards the MCP endpoint and its OAuth
 # discovery and sign-in endpoints, and only them, to piqueld, so MCP clients on
-# the internet, such as claude.ai, can connect. Without ingress, the daemon
+# the internet, such as claude.ai, can connect. Without public traffic, the daemon
 # still serves the MCP socket for another proxy running as its user. Restart to
 # apply.
 # mcp_hostname = "mcp.example.com"
@@ -78,12 +79,12 @@ public_addresses = []
 # Use Settings → Integrations → Tailscale Services for tagged login or a
 # manual login link. Only custom domains require DNS-01 through a provider.
 [ingress.private]
-# enabled = false
 hostname = "piqueld-apps"
 # auth_key_file = "/tmp/piqueld-dev-ts-apps-auth-key"
 # Private hostname serving the website (dashboard and API) to the tailnet, like
 # a private route. An unset auth.public_url becomes its HTTPS origin;
-# applications may not route it or its subdomains. Restart to apply.
+# applications may not route it or its subdomains. Requires private traffic.
+# Restart to apply.
 # dashboard_hostname = "dashboard.example.com"
 
 # Public routes through a locally managed Cloudflare Tunnel instead of ports

@@ -82,7 +82,7 @@ Commands:
 - [`piquelctl settings`](#piquelctl-settings): Show and change the daemon's settings.
 - [`piquelctl doctor`](#piquelctl-doctor): Check this CLI's connection and the installation's health.
 - [`piquelctl dns`](#piquelctl-dns): Check the daemon's DNS providers, and store their accounts.
-- [`piquelctl tunnel`](#piquelctl-tunnel): Manage the public gateway's Cloudflare Tunnel. Changes need settings:manage.
+- [`piquelctl tunnel`](#piquelctl-tunnel): Manage the Cloudflare Tunnel that carries public traffic. Changes need settings:manage.
 - [`piquelctl addresses`](#piquelctl-addresses): Show where piqueld serves the dashboard and the MCP endpoint, and set the public MCP hostname agents on the internet connect to.
 - [`piquelctl tailnet`](#piquelctl-tailnet): Connect piqueld to your tailnet, and show its node.
 - [`piquelctl builder`](#piquelctl-builder): Inspect the build machine images build on.
@@ -1256,7 +1256,7 @@ Options:
 
 ## `piquelctl tunnel`
 
-Manage the public gateway's Cloudflare Tunnel. Changes need settings:manage.
+Manage the Cloudflare Tunnel that carries public traffic. Changes need settings:manage.
 
 ```text
 piquelctl tunnel [OPTIONS] <COMMAND>
@@ -1264,18 +1264,18 @@ piquelctl tunnel [OPTIONS] <COMMAND>
 
 Commands:
 
-- [`piquelctl tunnel status`](#piquelctl-tunnel-status): Show the gateway, tunnel ID and connection state without credentials.
+- [`piquelctl tunnel status`](#piquelctl-tunnel-status): Show the public traffic mode, tunnel ID and connection state without credentials.
 - [`piquelctl tunnel accounts`](#piquelctl-tunnel-accounts): List the Cloudflare accounts visible to a stored DNS provider.
-- [`piquelctl tunnel create`](#piquelctl-tunnel-create): Create a tunnel with the DNS provider's token and enable the gateway. The token needs Cloudflare Tunnel Edit on the account.
-- [`piquelctl tunnel import`](#piquelctl-tunnel-import): Import a locally managed Cloudflare Tunnel and enable the gateway.
-- [`piquelctl tunnel connect`](#piquelctl-tunnel-connect): Start using the saved tunnel for public routes and enable the gateway.
-- [`piquelctl tunnel ports`](#piquelctl-tunnel-ports): Publish ports 80 and 443 on the host. Keep the saved tunnel.
+- [`piquelctl tunnel create`](#piquelctl-tunnel-create): Create a tunnel with the DNS provider's token, and serve public traffic through it. The token needs Cloudflare Tunnel Edit on the account.
+- [`piquelctl tunnel import`](#piquelctl-tunnel-import): Import a locally managed Cloudflare Tunnel, and serve public traffic through it.
+- [`piquelctl tunnel connect`](#piquelctl-tunnel-connect): Serve public traffic through the saved tunnel, turning it on.
+- [`piquelctl tunnel ports`](#piquelctl-tunnel-ports): Serve public traffic on ports 80 and 443 of the host, turning it on. Keep the saved tunnel.
 - [`piquelctl tunnel forget`](#piquelctl-tunnel-forget): Forget a stopped tunnel locally. It stays in Cloudflare.
 - [`piquelctl tunnel delete`](#piquelctl-tunnel-delete): Delete a stopped tunnel piqueld created, including at Cloudflare.
 
 ## `piquelctl tunnel status`
 
-Show the gateway, tunnel ID and connection state without credentials.
+Show the public traffic mode, tunnel ID and connection state without credentials.
 
 ```text
 piquelctl tunnel status [OPTIONS]
@@ -1295,7 +1295,7 @@ Arguments:
 
 ## `piquelctl tunnel create`
 
-Create a tunnel with the DNS provider's token and enable the gateway. The token needs Cloudflare Tunnel Edit on the account.
+Create a tunnel with the DNS provider's token, and serve public traffic through it. The token needs Cloudflare Tunnel Edit on the account.
 
 ```text
 piquelctl tunnel create [OPTIONS] <PROVIDER>
@@ -1312,7 +1312,7 @@ Options:
 
 ## `piquelctl tunnel import`
 
-Import a locally managed Cloudflare Tunnel and enable the gateway.
+Import a locally managed Cloudflare Tunnel, and serve public traffic through it.
 
 ```text
 piquelctl tunnel import [OPTIONS] --credentials-file <PATH>
@@ -1324,7 +1324,7 @@ Options:
 
 ## `piquelctl tunnel connect`
 
-Start using the saved tunnel for public routes and enable the gateway.
+Serve public traffic through the saved tunnel, turning it on.
 
 ```text
 piquelctl tunnel connect [OPTIONS] <ID>
@@ -1336,7 +1336,7 @@ Arguments:
 
 ## `piquelctl tunnel ports`
 
-Publish ports 80 and 443 on the host. Keep the saved tunnel.
+Serve public traffic on ports 80 and 443 of the host, turning it on. Keep the saved tunnel.
 
 ```text
 piquelctl tunnel ports [OPTIONS] <ID>

@@ -7763,7 +7763,7 @@
         "description": "Successful API response envelope.",
         "properties": {
           "data": {
-            "description": "Route settings and apps node status during first-run setup.",
+            "description": "Route settings and apps node status during first-run setup. Public and\nprivate traffic are independent.",
             "properties": {
               "cloudflare": {
                 "oneOf": [
@@ -7784,18 +7784,18 @@
                   }
                 ]
               },
-              "gateway": {
-                "$ref": "#/components/schemas/SetupRouteSwitch",
-                "description": "The public gateway."
-              },
               "login_url": {
                 "description": "Pending Tailscale login for the apps node.",
                 "nullable": true,
                 "type": "string"
               },
+              "mode": {
+                "$ref": "#/components/schemas/PublicTraffic",
+                "description": "How public routes arrive now."
+              },
               "private": {
                 "$ref": "#/components/schemas/SetupRouteSwitch",
-                "description": "The private apps node."
+                "description": "Private traffic through the apps node, `ingress.private`."
               },
               "private_addresses": {
                 "description": "Tailnet addresses for manual DNS records.",
@@ -7813,15 +7813,14 @@
                 "description": "Whether the apps node can serve private routes.",
                 "type": "boolean"
               },
-              "tunnel": {
-                "description": "Whether the gateway uses a Cloudflare Tunnel instead of host ports.",
-                "type": "boolean"
+              "public": {
+                "$ref": "#/components/schemas/SetupRouteSwitch",
+                "description": "Public traffic, `ingress.public`."
               }
             },
             "required": [
-              "gateway",
+              "public",
               "private",
-              "tunnel",
               "private_ready"
             ],
             "type": "object"
@@ -7853,7 +7852,7 @@
               },
               "routes": {
                 "$ref": "#/components/schemas/SetupRoutes",
-                "description": "The gateway and apps node, including a pending apps login."
+                "description": "Public and private traffic, including a pending apps node login."
               },
               "tailnet": {
                 "$ref": "#/components/schemas/TailnetStatus",
@@ -8314,7 +8313,7 @@
                 "type": "integer"
               },
               "counting": {
-                "description": "Whether the daemon counts traffic now, with `ingress.enabled` and\n`ingress.traffic` set. Counts recorded before stay readable.",
+                "description": "Whether the daemon counts traffic now, with `ingress.public` or\n`ingress.private`, and `ingress.traffic`, set. Counts recorded before stay readable.",
                 "type": "boolean"
               },
               "pages": {
@@ -8410,9 +8409,13 @@
           "data": {
             "description": "The connector and current public traffic mode.",
             "properties": {
-              "gateway": {
+              "mode": {
+                "$ref": "#/components/schemas/PublicTraffic",
+                "description": "How public routes arrive now."
+              },
+              "public": {
                 "$ref": "#/components/schemas/SetupRouteSwitch",
-                "description": "Whether the gateway is enabled and whether the configuration file fixes that setting."
+                "description": "Whether public traffic, `ingress.public`, is on, and whether the\nconfiguration file pins it."
               },
               "tunnel": {
                 "oneOf": [
@@ -8435,7 +8438,8 @@
               }
             },
             "required": [
-              "gateway"
+              "public",
+              "mode"
             ],
             "type": "object"
           }
@@ -10977,7 +10981,7 @@
         "description": "Managed gateway health, per listener, and route diagnostics.",
         "properties": {
           "enabled": {
-            "description": "Whether the gateway is enabled.",
+            "description": "Whether the gateway runs: while public or private traffic is on.",
             "type": "boolean"
           },
           "gateway": {
@@ -13057,7 +13061,7 @@
             "type": "string"
           },
           "enabled": {
-            "description": "Whether private ingress is enabled for the gateway.",
+            "description": "Whether private traffic is on.",
             "type": "boolean"
           },
           "healthy": {
@@ -13165,8 +13169,23 @@
         "type": "string"
       },
       "PublicIngressStatus": {
-        "description": "How public routes reach the gateway: `[ingress.tunnel]` selects the mode.",
+        "description": "How public routes reach the gateway, with the tunnel's connection.",
         "oneOf": [
+          {
+            "description": "Public traffic is off: public routes are not served.",
+            "properties": {
+              "mode": {
+                "enum": [
+                  "off"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "mode"
+            ],
+            "type": "object"
+          },
           {
             "description": "The gateway publishes ports 80 and 443 on the host.",
             "properties": {
@@ -13213,6 +13232,15 @@
             "type": "object"
           }
         ]
+      },
+      "PublicTraffic": {
+        "description": "How public routes reach piqueld: the `ingress.public` setting turns\npublic traffic on, and the selected Cloudflare Tunnel, saved in Settings\nor `[ingress.tunnel]`, carries it instead of the host's ports.",
+        "enum": [
+          "off",
+          "direct",
+          "tunnel"
+        ],
+        "type": "string"
       },
       "ReadinessStatus": {
         "description": "Deployment prerequisites. Configuration APIs remain available when false.",
@@ -15490,10 +15518,10 @@
         ]
       },
       "SetupRouteChange": {
-        "description": "A single route change during setup. Enabling the gateway names how\npublic traffic reaches it.",
+        "description": "A single route change during setup. Turning public traffic on names how\nit arrives, which must be the selected one.",
         "oneOf": [
           {
-            "description": "Publish ports 80 and 443 on the host.",
+            "description": "Turn public traffic on, on ports 80 and 443 of the host.",
             "properties": {
               "kind": {
                 "enum": [
@@ -15508,7 +15536,7 @@
             "type": "object"
           },
           {
-            "description": "Serve through the configured Cloudflare Tunnel.",
+            "description": "Turn public traffic on, through the selected Cloudflare Tunnel.",
             "properties": {
               "kind": {
                 "enum": [
@@ -15523,7 +15551,7 @@
             "type": "object"
           },
           {
-            "description": "Stop the gateway, including private routes.",
+            "description": "Turn public traffic off. Private traffic is unchanged.",
             "properties": {
               "kind": {
                 "enum": [
@@ -15539,10 +15567,10 @@
           },
           {
             "additionalProperties": false,
-            "description": "Start or stop the apps node.",
+            "description": "Turn private traffic on or off, whatever public traffic does.",
             "properties": {
               "enabled": {
-                "description": "Start the node when true.",
+                "description": "Start the apps node when true.",
                 "type": "boolean"
               },
               "kind": {
@@ -15579,7 +15607,7 @@
         "type": "object"
       },
       "SetupRoutes": {
-        "description": "Route settings and apps node status during first-run setup.",
+        "description": "Route settings and apps node status during first-run setup. Public and\nprivate traffic are independent.",
         "properties": {
           "cloudflare": {
             "oneOf": [
@@ -15600,18 +15628,18 @@
               }
             ]
           },
-          "gateway": {
-            "$ref": "#/components/schemas/SetupRouteSwitch",
-            "description": "The public gateway."
-          },
           "login_url": {
             "description": "Pending Tailscale login for the apps node.",
             "nullable": true,
             "type": "string"
           },
+          "mode": {
+            "$ref": "#/components/schemas/PublicTraffic",
+            "description": "How public routes arrive now."
+          },
           "private": {
             "$ref": "#/components/schemas/SetupRouteSwitch",
-            "description": "The private apps node."
+            "description": "Private traffic through the apps node, `ingress.private`."
           },
           "private_addresses": {
             "description": "Tailnet addresses for manual DNS records.",
@@ -15629,15 +15657,14 @@
             "description": "Whether the apps node can serve private routes.",
             "type": "boolean"
           },
-          "tunnel": {
-            "description": "Whether the gateway uses a Cloudflare Tunnel instead of host ports.",
-            "type": "boolean"
+          "public": {
+            "$ref": "#/components/schemas/SetupRouteSwitch",
+            "description": "Public traffic, `ingress.public`."
           }
         },
         "required": [
-          "gateway",
+          "public",
           "private",
-          "tunnel",
           "private_ready"
         ],
         "type": "object"
@@ -15674,7 +15701,7 @@
           },
           "routes": {
             "$ref": "#/components/schemas/SetupRoutes",
-            "description": "The gateway and apps node, including a pending apps login."
+            "description": "Public and private traffic, including a pending apps node login."
           },
           "tailnet": {
             "$ref": "#/components/schemas/TailnetStatus",
@@ -17026,7 +17053,7 @@
             "type": "integer"
           },
           "counting": {
-            "description": "Whether the daemon counts traffic now, with `ingress.enabled` and\n`ingress.traffic` set. Counts recorded before stay readable.",
+            "description": "Whether the daemon counts traffic now, with `ingress.public` or\n`ingress.private`, and `ingress.traffic`, set. Counts recorded before stay readable.",
             "type": "boolean"
           },
           "pages": {
@@ -17106,7 +17133,7 @@
         "oneOf": [
           {
             "additionalProperties": false,
-            "description": "Create a new locally managed tunnel and enable it.",
+            "description": "Create a new locally managed tunnel, select it and turn public\ntraffic on.",
             "properties": {
               "kind": {
                 "enum": [
@@ -17148,7 +17175,7 @@
           },
           {
             "additionalProperties": false,
-            "description": "Use the saved tunnel for public routes.",
+            "description": "Use the saved tunnel for public routes, and turn public traffic on.",
             "properties": {
               "id": {
                 "description": "The saved tunnel ID.",
@@ -17169,7 +17196,7 @@
           },
           {
             "additionalProperties": false,
-            "description": "Publish host ports 80 and 443 and keep the tunnel for later.",
+            "description": "Publish host ports 80 and 443, turning public traffic on, and keep\nthe tunnel for later.",
             "properties": {
               "id": {
                 "description": "The tunnel to stop using.",
@@ -17268,9 +17295,13 @@
       "TunnelState": {
         "description": "The connector and current public traffic mode.",
         "properties": {
-          "gateway": {
+          "mode": {
+            "$ref": "#/components/schemas/PublicTraffic",
+            "description": "How public routes arrive now."
+          },
+          "public": {
             "$ref": "#/components/schemas/SetupRouteSwitch",
-            "description": "Whether the gateway is enabled and whether the configuration file fixes that setting."
+            "description": "Whether public traffic, `ingress.public`, is on, and whether the\nconfiguration file pins it."
           },
           "tunnel": {
             "oneOf": [
@@ -17293,7 +17324,8 @@
           }
         },
         "required": [
-          "gateway"
+          "public",
+          "mode"
         ],
         "type": "object"
       },
@@ -17332,7 +17364,7 @@
             ]
           },
           "selected": {
-            "description": "Use the tunnel instead of host ports when the gateway runs.",
+            "description": "Use the tunnel instead of host ports while public traffic is on.",
             "type": "boolean"
           },
           "source": {
