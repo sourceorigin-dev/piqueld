@@ -90,8 +90,8 @@ impl ApplicationService {
     /// As [`Self::disconnect_tailnet`] and [`Self::delete_tailnet_services`];
     /// absence when neither is connected.
     pub async fn disconnect_tailscale(&self, author: Author<'_>) -> Result<(), ApplicationError> {
-        let services = self.store.tailnet_services_api().await?.is_some();
         let _applying = self.addresses_applying.lock().await;
+        let services = self.store.tailnet_services_api().await?.is_some();
         if self.tailnet_status().source == SettingSource::Changed || !services {
             let _ = self.connectable_tailnet()?;
             self.remove_tailnet_node(author).await?;

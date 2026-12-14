@@ -60,27 +60,39 @@ impl Enrollment {
     /// and returns its path, once the node's `tailscaled`, read through
     /// `api`, says it needs a login: one with a login needs no key. A
     /// refused key is logged and leaves the node to an interactive login.
-    /// Remove the file with [`Self::forget`].
-    pub(super) async fn key_file(&self, api: &LocalApi, dir: &Path) -> Option<PathBuf> {
-        let settled = wait::poll_until(SETTLE_TIMEOUT, SETTLE_POLL, || async {
-            let state = api.status().await.ok()?.backend_state;
-            (state != BackendState::NoState).then_some(state)
-        })
-        .await;
-        if settled != Some(BackendState::NeedsLogin) {
-            return None;
-        }
-        let key = match self.api.create_auth_key(&self.tag, KEY_DESCRIPTION).await {
-            Ok(key) => key,
-            Err(error) => {
-                log_error!(
-                    WARN,
-                    error,
-                    "could not mint a Tailscale auth key for the dashboard node; it waits for an interactive login. Grant the OAuth client Auth Keys: Write"
-                );
+    /// Returns `None` without a file once `cancelled` completes before the
+    /// key is minted. Remove the file with [`Self::forget`].
+    pub(super) async fn key_file(
+        &self,
+        api: &LocalApi,
+        dir: &Path,
+        cancelled: impl Future<Output = ()>,
+    ) -> Option<PathBuf> {
+        let mint = async {
+            let settled = wait::poll_until(SETTLE_TIMEOUT, SETTLE_POLL, || async {
+                let state = api.status().await.ok()?.backend_state;
+                (state != BackendState::NoState).then_some(state)
+            })
+            .await;
+            if settled != Some(BackendState::NeedsLogin) {
                 return None;
             }
+            match self.api.create_auth_key(&self.tag, KEY_DESCRIPTION).await {
+                Ok(key) => Some(key),
+                Err(error) => {
+                    log_error!(
+                        WARN,
+                        error,
+                        "could not mint a Tailscale auth key for the dashboard node; it waits for an interactive login. Grant the OAuth client Auth Keys: Write"
+                    );
+                    None
+                }
+            }
         };
+        let key = tokio::select! {
+            () = cancelled => None,
+            key = mint => key,
+        }?;
         let path = dir.join(KEY_FILE);
         if let Err(error) = PrivateFile::at(&path).write(key.as_bytes()).await {
             log_error!(

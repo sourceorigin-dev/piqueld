@@ -352,14 +352,9 @@ impl Node {
         };
 
         let minted = match enrollment {
-            Some(enrollment) if auth_key.is_none() => tokio::select! {
-                () = cancelled(cancellation) => {
-                    Enrollment::forget(&dir).await;
-                    stop_child(&mut daemon).await;
-                    return Ok(None);
-                }
-                minted = enrollment.key_file(&tailscaled.api, &dir) => minted,
-            },
+            Some(enrollment) if auth_key.is_none() => {
+                (enrollment.key_file(&tailscaled.api, &dir, cancelled(cancellation))).await
+            }
             _ => None,
         };
         let hostname = format!("--hostname={hostname}");

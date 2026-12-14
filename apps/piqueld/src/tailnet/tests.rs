@@ -203,12 +203,17 @@ async fn enrollment_mints_a_key_only_for_a_node_without_a_login() {
 
     let logged_in = node("Running");
     assert_eq!(
-        enrollment.key_file(&logged_in.api(), dir.path()).await,
+        enrollment
+            .key_file(&logged_in.api(), dir.path(), std::future::pending())
+            .await,
         None
     );
 
     let waiting = node("NeedsLogin");
-    let file = (enrollment.key_file(&waiting.api(), dir.path()).await).expect("a key is minted");
+    let file = (enrollment
+        .key_file(&waiting.api(), dir.path(), std::future::pending())
+        .await)
+        .expect("a key is minted");
     assert_eq!(
         std::fs::read_to_string(&file).expect("the key is readable"),
         "tskey-auth-minted"
