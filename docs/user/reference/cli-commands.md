@@ -836,7 +836,7 @@ Options:
   It needs `server.listen_mode = "localhost"`, and can't be reached when the configuration file sets `auth.public_url` to another address.
 - `--tailscale [<NODE>]`: piqueld's own tailnet node's HTTPS address, on a dedicated node named NODE, `piqueld` by default.
 
-  A person approves the node on the tailnet at its login URL.
+  NODE names a new node only: when piqueld already has a tailnet node, setup keeps it and its name. A person approves a new node on the tailnet at its login URL.
 - `--domain <HOSTNAME>`: HOSTNAME on your tailnet, through the private gateway.
 
   It needs a DNS provider managing HOSTNAME's zone, and private traffic, whose apps node a person approves on the tailnet. Setup never turns public traffic on.
@@ -865,7 +865,7 @@ Options:
   It needs `server.listen_mode = "localhost"`, and can't be reached when the configuration file sets `auth.public_url` to another address.
 - `--tailscale [<NODE>]`: piqueld's own tailnet node's HTTPS address, on a dedicated node named NODE, `piqueld` by default.
 
-  A person approves the node on the tailnet at its login URL.
+  NODE names a new node only: when piqueld already has a tailnet node, setup keeps it and its name. A person approves a new node on the tailnet at its login URL.
 - `--domain <HOSTNAME>`: HOSTNAME on your tailnet, through the private gateway.
 
   It needs a DNS provider managing HOSTNAME's zone, and private traffic, whose apps node a person approves on the tailnet. Setup never turns public traffic on.
@@ -887,7 +887,7 @@ Options:
   It needs `server.listen_mode = "localhost"`, and can't be reached when the configuration file sets `auth.public_url` to another address.
 - `--tailscale [<NODE>]`: piqueld's own tailnet node's HTTPS address, on a dedicated node named NODE, `piqueld` by default.
 
-  A person approves the node on the tailnet at its login URL.
+  NODE names a new node only: when piqueld already has a tailnet node, setup keeps it and its name. A person approves a new node on the tailnet at its login URL.
 - `--domain <HOSTNAME>`: HOSTNAME on your tailnet, through the private gateway.
 
   It needs a DNS provider managing HOSTNAME's zone, and private traffic, whose apps node a person approves on the tailnet. Setup never turns public traffic on.

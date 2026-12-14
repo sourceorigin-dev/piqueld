@@ -156,7 +156,8 @@ Instead of choosing the dashboard's address in onboarding, you can have
 link at that address. Run these as root or piqueld's user, such as with `sudo`.
 
 - **Your tailnet:** connect piqueld's own tailnet node, named `piqueld`
-  unless you name it, and move the dashboard to its HTTPS address:
+  unless you name it, and move the dashboard to its HTTPS address. If
+  piqueld already has a tailnet node, setup keeps it and its name:
 
   ```console
   sudo piquelctl setup --tailscale

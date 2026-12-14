@@ -82,7 +82,9 @@ pub(crate) struct GoalArgs {
     /// piqueld's own tailnet node's HTTPS address, on a dedicated node named
     /// NODE, `piqueld` by default.
     ///
-    /// A person approves the node on the tailnet at its login URL.
+    /// NODE names a new node only: when piqueld already has a tailnet node,
+    /// setup keeps it and its name. A person approves a new node on the
+    /// tailnet at its login URL.
     #[arg(
         long,
         value_name = "NODE",
