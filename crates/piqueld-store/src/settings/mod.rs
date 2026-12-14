@@ -120,16 +120,17 @@ impl Store {
         let mut tx = self.begin_immediate().await?;
         for former in moved {
             let spec = SettingSpec::find(former)?;
-            let json = layers.stored.get(spec.key).map(Value::to_string);
-            sqlx::query!(
-                "INSERT INTO daemon_settings(key,value_json) VALUES(?1,?2)
-                ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json",
-                spec.key,
-                json
-            )
-            .execute(&mut *tx)
-            .await
-            .map_err(StoreError::database)?;
+            if let Some(json) = layers.stored.get(spec.key).map(Value::to_string) {
+                sqlx::query!(
+                    "INSERT INTO daemon_settings(key,value_json) VALUES(?1,?2)
+                    ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json",
+                    spec.key,
+                    json
+                )
+                .execute(&mut *tx)
+                .await
+                .map_err(StoreError::database)?;
+            }
             sqlx::query!("DELETE FROM daemon_settings WHERE key=?1", former)
                 .execute(&mut *tx)
                 .await

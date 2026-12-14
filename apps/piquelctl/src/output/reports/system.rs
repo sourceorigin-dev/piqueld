@@ -96,7 +96,7 @@ report!(piqueld_client::system::PrivateIngressStatus, self, out, {
         return Ok(());
     }
     out.label(
-        "Private listener",
+        "Private traffic",
         format_args!(
             "apps node {} ({}, {})",
             self.dns_name.as_deref().unwrap_or("not joined"),
@@ -109,7 +109,7 @@ report!(piqueld_client::system::PrivateIngressStatus, self, out, {
         ),
     )?;
     if !self.healthy {
-        out.label("Private listener problem", &self.message)?;
+        out.label("Private traffic problem", &self.message)?;
     }
     if let Some(services_api) = &self.services_api {
         let state = if services_api.healthy {

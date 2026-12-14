@@ -10,8 +10,8 @@ addresses or cookies; see [what is counted](#what-is-counted).
 
 ## Before you start
 
-- The gateway is enabled, with
-  [`ingress.enabled`](../reference/configuration-settings.md#ingressenabled),
+- Public or private traffic is on, with
+  [`ingress.public` or `ingress.private`](../operations/settings.md#serve-deployed-routes),
   and the application has a [route](../networking/routes.md#add-a-route) to
   one of its services. Public and [private](../networking/private-routes.md)
   routes are both counted; [redirects](../networking/routes.md#redirect-a-hostname) aren't.

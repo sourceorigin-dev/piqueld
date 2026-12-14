@@ -314,10 +314,10 @@ impl Card {
                 return Tone::Neutral.notice("Public traffic is off in the configuration file.");
             }
             return view! {
-                <p class="hint">{match state.mode {
-                    PublicTraffic::Off => "Public traffic is off.",
-                    PublicTraffic::Direct => "Public routes use ports 80 and 443.",
-                    PublicTraffic::Tunnel => "Public routes wait for tunnel credentials.",
+                <p class="hint">{if state.public.enabled {
+                    "Public routes use ports 80 and 443."
+                } else {
+                    "Public traffic is off."
                 }}</p>
                 {editable.then(|| view! {
                     <div class="btn-group">

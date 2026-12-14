@@ -141,8 +141,8 @@ async fn a_pin_overrides_a_stored_value_until_unpinned_and_a_reset_restores_the_
     assert_eq!(parallel(&store), (1, SettingSource::Default, None));
 }
 
-/// A private switch remembered while every route was off moves to
-/// `ingress.private` as off, and the moved values survive a restart.
+/// A private switch remembered while every route was off is dropped, so
+/// `ingress.private` stays at its default, and the move survives a restart.
 #[tokio::test]
 async fn renamed_traffic_switches_move_once_and_persist() {
     let (directory, store) = Store::temporary().await;
@@ -177,5 +177,5 @@ async fn renamed_traffic_switches_move_once_and_persist() {
         .fetch_all(&store.pool)
         .await
         .expect("the keys are read");
-    assert_eq!(keys, ["ingress.private", "ingress.public"]);
+    assert_eq!(keys, ["ingress.public"]);
 }

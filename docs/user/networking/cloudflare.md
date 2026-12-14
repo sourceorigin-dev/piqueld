@@ -304,8 +304,8 @@ Public traffic: Cloudflare Tunnel 6ff42ae2-765d-4adf-8112-31c55c1551ef (connecte
 ...
 ```
 
-In the dashboard, **System status** shows a **Cloudflare Tunnel** row,
-**Connected** once the tunnel reaches Cloudflare. A public route is `ready`
+In the dashboard, **System status** shows a **Public traffic** row,
+**Tunnel connected** once the tunnel reaches Cloudflare. A public route is `ready`
 once piqueld reached it through the tunnel over trusted HTTPS.
 
 ### Leave the tunnel
@@ -355,8 +355,8 @@ in Cloudflare. If the ID changes, update any manual CNAME records.
   CNAME record, and let piqueld create it.
 - **The tunnel stays `not connected`.** The daemon logs include
   `cloudflared`'s own logs. While it is disconnected, public routes are
-  unreachable. In the dashboard's **System status**, the **Cloudflare Tunnel**
-  row shows **Disconnected**, and **HTTPS ingress** shows **Unhealthy**.
+  unreachable. In the dashboard's **System status**, the **Public traffic**
+  row shows **Tunnel disconnected**, and **HTTPS ingress** shows **Unhealthy**.
   If the logs show `TLS handshake with edge error: remote error: tls:
   handshake failure` or `CRYPTO_ERROR 0x128`, the TLS handshake with the
   other end failed. One cause is something between the host and Cloudflare,

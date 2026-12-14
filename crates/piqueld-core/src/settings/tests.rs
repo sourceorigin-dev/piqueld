@@ -254,12 +254,10 @@ fn an_overridden_null_survives_the_wire() {
 /// now, and a private switch remembered while every route was off stays off.
 #[test]
 fn renamed_traffic_switches_keep_what_they_served() {
-    let upgraded = |configured: &str, stored: &[(&str, bool)]| {
+    let upgraded = |configured: Option<bool>, stored: &[(&str, bool)]| {
         let mut layers = SettingLayers::default();
-        if !configured.is_empty() {
-            layers
-                .configured
-                .set("ingress.public", json!(configured == "on"));
+        if let Some(public) = configured {
+            layers.configured.set("ingress.public", json!(public));
         }
         for &(key, value) in stored {
             layers.stored.insert(key.to_owned(), json!(value));
@@ -273,19 +271,19 @@ fn renamed_traffic_switches_keep_what_they_served() {
         ("ingress.enabled", false),
         ("ingress.private_enabled", true),
     ];
-    assert_eq!(upgraded("", &remembered), (false, false));
+    assert_eq!(upgraded(None, &remembered), (false, false));
     let both = [("ingress.enabled", true), ("ingress.private_enabled", true)];
-    assert_eq!(upgraded("", &both), (true, true));
+    assert_eq!(upgraded(None, &both), (true, true));
     assert_eq!(
-        upgraded("on", &[("ingress.private_enabled", true)]),
+        upgraded(Some(true), &[("ingress.private_enabled", true)]),
         (true, true)
     );
     assert_eq!(
-        upgraded("off", &[("ingress.private_enabled", true)]),
+        upgraded(Some(false), &[("ingress.private_enabled", true)]),
         (false, false)
     );
     assert_eq!(
-        upgraded("", &[("ingress.private_enabled", true)]),
+        upgraded(None, &[("ingress.private_enabled", true)]),
         (false, false)
     );
     assert_eq!(setting("ingress.enabled").key, "ingress.public");

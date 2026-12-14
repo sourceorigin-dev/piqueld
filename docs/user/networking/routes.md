@@ -109,7 +109,7 @@ Each route is a row, with the environments it is deployed in and whether
 HTTPS answers there. **Edit** changes it in the same dialog, and **Remove**
 takes it out of the saved configuration.
 
-![The Routes card on hello's Networking tab: a notice that ingress is disabled, then one route, hello.example.com, public, to the web service on HTTP port 80](../../images/networking/routes-tab.png)
+![The Routes card on hello's Networking tab: a notice that public and private traffic are off, then one route, hello.example.com, public, to the web service on HTTP port 80](../../images/networking/routes-tab.png)
 
 On a daemon whose public and private traffic are off, as in this image, the tab says so above the
 routes. You can still save and deploy them. piqueld serves them once you

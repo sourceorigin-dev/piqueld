@@ -108,11 +108,11 @@ Then choose how to sign in the apps node.
    ```console
    $ sudo piquelctl status
    ...
-   Private listener: apps node piqueld-apps.<tailnet>.ts.net (Running, 100.101.102.103, fd7a:115c:a1e0::5a01:4c3d)
+   Private traffic: apps node piqueld-apps.<tailnet>.ts.net (Running, 100.101.102.103, fd7a:115c:a1e0::5a01:4c3d)
    ...
    ```
 
-   In the dashboard, **System status** shows the **Private listener** row
+   In the dashboard, **System status** shows the **Private traffic** row
    as **Ready**, with the same name and addresses.
 
 6. For each private hostname, create an A record to the node's IPv4 address,
@@ -227,7 +227,7 @@ approvals alone. Ask its owner to [approve the apps node](#manage-services-by-ha
 
    Leave `ingress.private.auth_key_file` unset. When the apps node needs
    login, piqueld requests a single-use key with your tag. You don't need
-   to tag the device by hand. Check **Private listener** for the device
+   to tag the device by hand. Check **Private traffic** for the device
    name and addresses and **Tailscale Services API** for credential health.
 
    If the apps node is already signed in, changing the OAuth tag doesn't

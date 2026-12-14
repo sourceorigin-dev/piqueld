@@ -63,10 +63,12 @@ impl SettingsCommand {
             Self::List => console.emit(&client.system_configuration().await?),
             Self::Get { key } => {
                 let configuration = client.system_configuration().await?;
+                let key = piqueld_core::settings::SettingSpec::find(key)
+                    .map_or(key.as_str(), |spec| spec.key);
                 let setting = configuration
                     .settings
                     .into_iter()
-                    .find(|setting| &setting.key == key)
+                    .find(|setting| setting.key == key)
                     .ok_or_else(|| {
                         CliError::new(
                             ErrorKind::Input,
