@@ -159,9 +159,9 @@ Set `docker.socket = "/var/run/docker.sock"` to use the host engine instead;
 T3 Code runs [`just setup-worktree`](#worktree-setup) when it creates a
 worktree. When its thread settles, the action in `t3.json` runs
 `just settle-worktree`. It stops the daemon and watcher with `just dev stop`,
-then cleans Cargo output in the worktree's `target`, `target-ui` and
-`target-probe` directories. The engine, instance data and local configuration
-stay in place. Reopening the worktree may require a rebuild.
+then uses `flock` to remove intermediate Cargo files from idle profiles in
+`target`, `target-ui` and `target-probe`. Without `flock` it skips cleanup.
+The engine, instance data and local configuration stay in place.
 
 An instance also stops itself once its worktree is removed. `just dev prune`
 then deletes its engine, volume, and directories.
