@@ -51,7 +51,9 @@ impl Cli {
             Command::Token { command } => command.run(client, console).await,
             Command::Agent { command } => command.run(client, console).await,
             Command::Audit(args) => args.run(client, console).await,
-            Command::Setup { open } => self.setup(client, console, *open).await,
+            Command::Setup { open, localhost } => {
+                self.setup(client, console, *open, *localhost).await
+            }
             Command::RecoverAdmin => self.recover_admin(client, console).await,
             Command::SignInLink => self.sign_in_link(client, console).await,
             Command::Profiles => Err(CliError::misrouted("profiles are listed before connecting")),

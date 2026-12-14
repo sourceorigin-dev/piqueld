@@ -201,7 +201,7 @@ async fn refusals<T>(
 /// Sends `request` to `router` as if from a Unix socket peer running as
 /// `uid` (TCP routers ignore it), with an optional JSON `body`. Returns the
 /// status, the JSON response body, and any `Set-Cookie` value.
-async fn as_peer(
+pub(super) async fn as_peer(
     router: &axum::Router,
     request: http::request::Builder,
     uid: Option<u32>,
@@ -227,7 +227,7 @@ async fn as_peer(
 }
 
 /// The daemon's own user, the host operator, and another user, a stranger.
-fn unix_peers() -> (u32, u32) {
+pub(super) fn unix_peers() -> (u32, u32) {
     let operator = rustix::process::geteuid().as_raw();
     (operator, if operator == 0 { 1 } else { operator + 1 })
 }

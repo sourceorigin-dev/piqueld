@@ -952,7 +952,7 @@ fn setup() -> AnyView {
         <h2>"Set up piqueld"</h2>
         <p class="hint">
             "No account exists yet. Run " <code>"piquelctl setup"</code>
-            " on the daemon host and open the link it prints to create the first account. It is also saved in the "
+            " on the daemon host and open the link it prints to create the first account, or to continue setup after piqueld restarted or your session expired. It is also saved in the "
             <code>"setup-link"</code> " file in the daemon’s data directory."
         </p>
         <div class="form-actions">

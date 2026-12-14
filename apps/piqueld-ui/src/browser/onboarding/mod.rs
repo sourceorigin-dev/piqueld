@@ -1049,7 +1049,8 @@ fn RestartingView(
     let url = state.url;
     let redirect_url = state.redirect_url;
     let slow = state.slow;
-    let slow_hint = if OnboardingStep::is_loopback(&url) {
+    let loopback = OnboardingStep::is_loopback(&url);
+    let slow_hint = if loopback {
         " yet. Make sure piqueld is running and any SSH port forward to this address is open, then open the new address or keep waiting."
     } else {
         " yet. Make sure this device is on your tailnet, then open the new address or keep waiting."
@@ -1067,6 +1068,11 @@ fn RestartingView(
                     "Your browser hasn't reached "
                     <code>{url.clone()}</code>
                     {slow_hint}
+                    {(!loopback).then(|| view! {
+                        " If it never comes up, run "
+                        <code>"sudo piquelctl setup --localhost"</code>
+                        " on the host to move the dashboard back."
+                    })}
                 </p>
                 <a class="btn btn-sm btn-primary" href={redirect_url.clone()}>
                     {format!("Open {url}")}

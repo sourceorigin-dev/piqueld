@@ -822,7 +822,7 @@ piquelctl sign-in-link [OPTIONS]
 
 Start setting up the installation: print the link that opens it in a browser, where you create the first account.
 
-Run it on the daemon host: the daemon serves the link only over its Unix socket. A link to `localhost` comes with the `ssh` command that forwards its port, to open it from another computer. Once the first account exists, it says setup is done instead.
+Run it on the daemon host: the daemon serves the link only over its Unix socket. A link to `localhost` comes with the `ssh` command that forwards its port, to open it from another computer. While the dashboard is on `localhost` and `server.listen_mode` is `off`, it says what to configure instead of printing a link that can't open; while the address chosen during setup isn't served yet, it warns. Run it again to get the link after piqueld restarts or a setup session expires. Once the first account exists, it says setup is done instead.
 
 ```text
 piquelctl setup [OPTIONS]
@@ -831,6 +831,9 @@ piquelctl setup [OPTIONS]
 Options:
 
 - `--open`: Also open the link in your default browser.
+- `--localhost`: Move the dashboard back to the localhost listener, when the address chosen during setup never came up, and print its new link.
+
+  piqueld restarts to apply it. Run it as root or piqueld's user. It needs `server.listen_mode = "localhost"`, and is refused when the configuration file sets `auth.public_url` or once the first account exists.
 
 ## `piquelctl profiles`
 

@@ -287,24 +287,48 @@ pub struct AddressSources {
 
 impl AddressSources {
     /// Applies the stored addresses to `config` where its configuration file
-    /// set none, and returns where each comes from. A stored MCP hostname
-    /// that collides with another of the installation's hostnames is logged
-    /// and left unused.
+    /// set none, and returns where each comes from. Before the first account
+    /// exists, a stored dashboard address the private gateway's switches can't
+    /// serve is logged and forgotten, so the default origin applies. A
+    /// stored MCP hostname that collides with
+    /// another of the installation's hostnames is logged and left unused.
+    ///
+    /// # Errors
+    /// When the store can't be read, the configuration file's own addresses
+    /// collide, or, once the first account exists, the stored dashboard address
+    /// isn't served.
     async fn resolve(store: &Store, config: &mut DaemonConfig) -> Result<Self, StartupError> {
         let stored = store.addresses().await?;
         let public_url = match (&config.auth.public_url, stored.origin()) {
             (Some(_), _) => SettingSource::Configured,
             (None, Some(url)) => {
-                if let Some(hostname) = stored.dashboard_hostname {
-                    let switches = store.settings().ingress;
-                    config.ingress.private.dashboard_hostname = Some(hostname);
-                    config
-                        .ingress
-                        .check_dashboard(switches.enabled, switches.private_enabled)?;
+                let mut candidate = config.clone();
+                let switches = store.settings().ingress;
+                candidate.ingress.private.dashboard_hostname = stored.dashboard_hostname;
+                let applied = candidate
+                    .ingress
+                    .check_dashboard(switches.enabled, switches.private_enabled)
+                    .map_err(StartupError::from)
+                    .and_then(|()| Ok(piqueld_config::AuthConfig::validate_origin(&url)?));
+                match applied {
+                    Ok(origin) => {
+                        candidate.auth.public_url = Some(origin.origin().ascii_serialization());
+                        *config = candidate;
+                        SettingSource::Changed
+                    }
+                    Err(error) if store.auth_initialized().await? => return Err(error),
+                    Err(error) => {
+                        tracing::error!(error = %error.chain_line(), %url, "the stored dashboard address is not served; forgetting it and serving the default address");
+                        let kept = piqueld_store::Addresses {
+                            mcp_hostname: stored.mcp_hostname.clone(),
+                            ..piqueld_store::Addresses::default()
+                        };
+                        store
+                            .set_addresses(piqueld_store::Actor::Setup, &kept, None)
+                            .await?;
+                        SettingSource::Default
+                    }
                 }
-                let origin = piqueld_config::AuthConfig::validate_origin(&url)?;
-                config.auth.public_url = Some(origin.origin().ascii_serialization());
-                SettingSource::Changed
             }
             (None, None) => SettingSource::Default,
         };
@@ -370,6 +394,51 @@ mod tests {
             .expect("resolve override");
         assert_eq!(override_config.public_url(), "https://other.example.com");
         assert_eq!(override_config.ingress.private.dashboard_hostname, None);
+    }
+
+    #[tokio::test]
+    async fn a_stored_dashboard_the_gateway_cant_serve_is_forgotten_until_an_account_exists() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = Store::open_unsynced(dir.path().join("state.db"))
+            .await
+            .expect("open store");
+        let mcp_only = piqueld_store::Addresses {
+            mcp_hostname: Some(Hostname::parse("mcp.example.com").expect("hostname")),
+            ..piqueld_store::Addresses::default()
+        };
+        let stored = piqueld_store::Addresses {
+            dashboard_hostname: Some(Hostname::parse("dashboard.example.com").expect("hostname")),
+            ..mcp_only.clone()
+        };
+        store
+            .set_addresses(Actor::Setup, &stored, None)
+            .await
+            .expect("store");
+        let mut config = DaemonConfig::validated_default().expect("default");
+        let sources = AddressSources::resolve(&store, &mut config)
+            .await
+            .expect("resolve");
+        assert_eq!(sources.public_url, SettingSource::Default);
+        assert_eq!(config.public_url(), "http://localhost:7845");
+        assert_eq!(config.ingress.private.dashboard_hostname, None);
+        assert_eq!(store.addresses().await.expect("read"), mcp_only);
+
+        store
+            .set_addresses(Actor::Setup, &stored, None)
+            .await
+            .expect("store");
+        let user = piqueld_core::auth::User {
+            id: "alice".into(),
+            username: "alice".into(),
+            display_name: String::new(),
+        };
+        store
+            .seed_auth_user(&user, &piqueld_core::access::Grants::admin())
+            .await;
+        let mut claimed = DaemonConfig::validated_default().expect("default");
+        AddressSources::resolve(&store, &mut claimed)
+            .await
+            .expect_err("an installation with accounts keeps its address");
     }
 
     #[tokio::test]

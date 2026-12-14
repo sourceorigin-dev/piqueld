@@ -668,7 +668,7 @@ pub(super) async fn status(Extension(auth): Extension<Auth>) -> Result<Json<Auth
 }
 /// Gets the first-account setup link.
 ///
-/// Public, but served only over the Unix socket, whose group access is the trust boundary; other transports return 404. Says how a browser reaches the link: the loopback HTTP listener and its port, an HTTPS origin, or nothing while `server.listen_mode` is `off`. Returns 409 once the first account exists.
+/// Public, but served only over the Unix socket, whose group access is the trust boundary; other transports return 404. Says how a browser reaches the link: the loopback HTTP listener and its port, an HTTPS origin, an address chosen during setup that isn't served yet, or nothing while `server.listen_mode` is `off`. Returns 409 once the first account exists.
 #[utoipa::path(get,path="/api/v1/auth/setup-link",operation_id="authSetupLink",responses((status=200,body=SetupLink),ApiErrors<404, 409>))]
 pub(super) async fn setup_link(
     State(state): State<ApiState>,
@@ -680,7 +680,7 @@ pub(super) async fn setup_link(
     }
     Ok(Json(SetupLink {
         url: auth.setup_link().await?,
-        access: state.dashboard_access(),
+        access: state.dashboard_access().await?,
     }))
 }
 /// Issues a one-time admin recovery link.

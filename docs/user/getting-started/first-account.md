@@ -114,6 +114,9 @@ leak.
 
      ![Onboarding waiting for piqueld to restart at its tailnet address](../../images/getting-started/onboarding-restarting.png)
 
+     If the new address never comes up, move the dashboard back to localhost;
+     see [troubleshooting](#troubleshooting).
+
    - **Create your account:** choose a **Username**, optionally a display name,
      and keep `My passkey` or name the device under **Passkey name** (such as
      `Laptop`).
@@ -201,6 +204,24 @@ Next, [deploy your first application](first-app.md).
   it to `localhost`, or configure `[tailscale]`, then restart piqueld; see
   [choose how to reach the dashboard](install.md#choose-how-to-reach-the-dashboard).
   piqueld never turns the listener on by itself.
+- **The dashboard's new address never comes up.** Before the first account
+  exists, move the dashboard back to the localhost listener from the host:
+
+  ```console
+  sudo piquelctl setup --localhost
+  ```
+
+  piqueld rotates the setup link, restarts at `http://localhost:<port>`, and
+  the command prints the new link once it is back. It needs
+  `server.listen_mode = "localhost"`. It is refused when the configuration
+  file sets `auth.public_url`, and once the first account exists. When
+  `piquelctl setup` warns that piqueld doesn't serve the address yet, its
+  tailnet node or private gateway isn't running: wait for it, or move back.
+  If the gateway switches can't serve the chosen custom domain at all,
+  piqueld forgets it, starts at its default address, and logs why.
+- **Your setup session expired, or piqueld restarted.** Run `piquelctl setup`
+  again and open the link it prints. The link keeps working until the
+  first account exists or the dashboard's address changes.
 - **The browser won't create or use the passkey.** Passkeys need HTTPS, or
   `localhost`, and only work at the address they were created on: the one you
   [chose when installing piqueld](install.md#choose-how-to-reach-the-dashboard).

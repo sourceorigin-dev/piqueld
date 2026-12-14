@@ -542,7 +542,7 @@ async fn the_setup_link_follows_the_listener_and_localhost_needs_it() {
             .with_public_url(url)
             .with_address_sources(sources);
         assert_eq!(
-            state.dashboard_access(),
+            state.dashboard_access().await.expect("access"),
             access,
             "{url} {:?}",
             config.server
@@ -566,6 +566,89 @@ async fn the_setup_link_follows_the_listener_and_localhost_needs_it() {
     .await;
     refused.assert_error(StatusCode::CONFLICT, "setup_address_not_ready");
     assert!(!state.restart_requested());
+}
+
+/// Before the first account exists, the setup link says a chosen tailnet
+/// address piqueld's node doesn't serve is pending, and the host operator
+/// moves the dashboard back to localhost over the Unix socket, rotating the
+/// link and restarting. Once an account exists, that is refused.
+#[tokio::test]
+async fn the_host_operator_moves_a_pending_address_back_to_localhost() {
+    use super::authentication::{as_peer, unix_peers};
+    const TAILNET: &str = "https://piqueld.tail.ts.net";
+    let temp = tempfile::tempdir().expect("tempdir");
+    let store = open_store(&temp).await;
+    let stored = piqueld_store::Addresses {
+        public_url: Some(TAILNET.into()),
+        ..piqueld_store::Addresses::default()
+    };
+    store
+        .set_addresses(piqueld_store::Actor::Setup, &stored, None)
+        .await
+        .expect("store");
+    let (_tx, rx) = tokio::sync::watch::channel(TailnetStatus {
+        enabled: true,
+        source: SettingSource::Changed,
+        state: BackendState::NeedsLogin,
+        ..TailnetStatus::default()
+    });
+    let config = DaemonConfig::from_toml("[server]\nlisten_mode = 'localhost'").expect("config");
+    let state = api_state(
+        &temp,
+        Arc::clone(&store),
+        Arc::new(FakeRuntime::new(&store)),
+    )
+    .await
+    .with_public_url(TAILNET)
+    .with_configuration(&config)
+    .with_address_sources(AddressSources {
+        public_url: SettingSource::Changed,
+        mcp_hostname: SettingSource::Default,
+    })
+    .with_tailnet(TailnetControl::pinned(rx));
+    let auth = Auth::new(&store, TAILNET).expect("auth builds");
+    auth.prepare_setup(&temp.path().join("setup-link"))
+        .await
+        .expect("setup link prepares");
+    let unix = state.clone().api_router(auth);
+    let (operator, _) = unix_peers();
+    let link = || Request::get("/api/v1/auth/setup-link");
+    let (status, pending, _) = as_peer(&unix, link(), Some(operator), None).await;
+    assert_eq!(status, 200, "{pending}");
+    assert_eq!(
+        pending["access"],
+        json!({ "kind": "pending", "listener": 7845 })
+    );
+
+    let localhost = || json!({ "address": { "kind": "localhost" } });
+    let address = || Request::post("/api/v1/setup/address");
+    let (status, moved, _) = as_peer(&unix, address(), Some(operator), Some(localhost())).await;
+    assert_eq!(status, 200, "{moved}");
+    assert_eq!(moved["data"]["url"], "http://localhost:7845");
+    assert_eq!(moved["data"]["restart"], true);
+    assert!(
+        moved["data"]["onboarding_url"]
+            .as_str()
+            .is_some_and(|url| url.starts_with("http://localhost:7845/dashboard/auth#invite="))
+    );
+    assert!(state.restart_requested());
+    assert_eq!(
+        store.addresses().await.expect("read"),
+        piqueld_store::Addresses::default()
+    );
+
+    execute(
+        &database(&temp),
+        "UPDATE auth_setup SET initialized=1 WHERE singleton=1",
+    )
+    .await;
+    let (status, done, _) = as_peer(&unix, address(), Some(operator), Some(localhost())).await;
+    assert_eq!(
+        (status, &done["code"]),
+        (409, &json!("setup_completed")),
+        "{done}"
+    );
+    assert_eq!(as_peer(&unix, link(), Some(operator), None).await.0, 409);
 }
 
 /// When the configuration file pins `auth.public_url` and
