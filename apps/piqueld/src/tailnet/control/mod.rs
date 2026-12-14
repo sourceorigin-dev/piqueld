@@ -151,28 +151,34 @@ impl TailnetControl {
     }
 
     /// Whether the daemon can tell who a connection through the node came
-    /// from: a pinned node always can, and a node the API connects once it
-    /// forwards HTTPS, whether dedicated or shared.
+    /// from: a pinned node always can, and a node the API connects while it
+    /// runs and forwards HTTPS, whether dedicated or shared.
     #[must_use]
     pub fn identifies_peers(&self) -> bool {
         self.connection.is_none() || {
             let status = self.status.borrow();
-            status.enabled && status.state != BackendState::Failed && status.url.is_some()
+            status.enabled && status.state == BackendState::Running && status.url.is_some()
         }
     }
 
     /// Sets how a dedicated node without a login logs in from now on:
     /// through `enrollment`, or with `None`, through an interactive login. A
-    /// node waiting for a login starts again to log in through a new
-    /// `enrollment`.
+    /// dedicated node still starting or waiting for a login starts again to
+    /// log in through a new `enrollment`.
     pub fn enroll_with(&self, enrollment: Option<Enrollment>) {
         let Some(connection) = &self.connection else {
             return;
         };
         let enrolls = enrollment.is_some();
         *connection.enrollment.lock() = enrollment.map(Arc::new);
-        if enrolls && self.status.borrow().login_url.is_some() {
-            let request = connection.desired.borrow().1.clone();
+        let request = connection.desired.borrow().1.clone();
+        let dedicated = matches!(request, Some(TailnetNodeRequest::Dedicated { .. }));
+        let unlogged = {
+            let status = self.status.borrow();
+            status.login_url.is_some()
+                || matches!(status.state, BackendState::NoState | BackendState::Starting)
+        };
+        if enrolls && dedicated && unlogged {
             let generation = connection
                 .status
                 .advance(Self::connecting(request.as_ref()));

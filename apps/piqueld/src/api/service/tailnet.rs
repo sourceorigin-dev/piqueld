@@ -7,7 +7,7 @@ use crate::auth::TokenPolicy;
 use crate::tailnet::{Enrollment, MissingProgram, TailnetControl};
 use piqueld_config::{Credential, TailscaleApiConfig};
 use piqueld_core::api::{
-    BackendState, CheckState, PrivateIngressStatus, SettingSource, TailnetNodeRequest,
+    BackendState, CheckState, PrivateIngressStatus, SettingSource, SystemCheck, TailnetNodeRequest,
     TailnetServicesIntegration, TailnetServicesRequest, TailnetStatus, TailscaleCapability,
     TailscaleCapabilityId, TailscaleOverview, TailscaleRequest,
 };
@@ -28,33 +28,12 @@ impl ApplicationService {
         let bindings = TokenPolicy::new(config, self.tailnet.clone()).tailnet();
         let dashboard = self.tailnet_status();
         let services = self.tailnet_services_integration().await?;
-        let apps = self.ingress_status().await.private;
-        let check = self.tailnet_check();
+        let ingress = self.ingress_status().await;
         let capabilities = vec![
-            TailscaleCapability {
-                id: TailscaleCapabilityId::DashboardNode,
-                state: check.state.unwrap_or(CheckState::Unconfigured),
-                message: check.message,
-                next_step: (dashboard.source == SettingSource::Default)
-                    .then(|| CONNECT_STEP.to_owned())
-                    .or(check.next_step),
-            },
-            Self::apps_capability(&apps, &services),
+            Self::dashboard_capability(&dashboard, self.tailnet_check()),
+            Self::apps_capability(ingress.enabled, &ingress.private, &services),
             Self::services_capability(&services),
-            TailscaleCapability {
-                id: TailscaleCapabilityId::TokenBindings,
-                state: if bindings {
-                    CheckState::Ready
-                } else {
-                    CheckState::Unconfigured
-                },
-                message: if bindings {
-                    "Tokens and agents can be bound to a tailnet user or tag".into()
-                } else {
-                    "Binding a token to a tailnet user or tag needs a serving dashboard node".into()
-                },
-                next_step: (!bindings).then(|| CONNECT_STEP.to_owned()),
-            },
+            Self::bindings_capability(&dashboard, bindings),
         ];
         Ok(TailscaleOverview {
             capabilities,
@@ -63,34 +42,41 @@ impl ApplicationService {
         })
     }
 
-    /// Connects what `request` names: the OAuth client first, checked with
+    /// Connects what `request` names: the OAuth client, checked with
     /// Tailscale, then a dedicated dashboard node, which logs in with a key
-    /// the client mints when it has a tag. Refuses before changing anything
-    /// when either is pinned, or the node can't run.
+    /// the client mints when it has a tag. Checks both first, so a refusal
+    /// changes nothing.
     ///
     /// # Errors
-    /// As [`Self::put_tailnet_services`] and [`Self::connect_tailnet`].
+    /// [`ApplicationError::EmptyTailscaleRequest`] when `request` names
+    /// neither; otherwise as [`Self::put_tailnet_services`] and
+    /// [`Self::connect_tailnet`].
     pub async fn connect_tailscale(
         &self,
         author: Author<'_>,
         request: TailscaleRequest,
     ) -> Result<(), ApplicationError> {
         let TailscaleRequest { hostname, oauth } = request;
-        if hostname.is_some() {
-            let control = self.connectable_tailnet()?;
-            if let Some(program) = control.missing_program(false) {
-                return Err(ApplicationError::TailscaleMissing(MissingProgram(program)));
-            }
+        let node = hostname.map(|hostname| TailnetNodeRequest::Dedicated { hostname });
+        if node.is_none() && oauth.is_none() {
+            return Err(ApplicationError::EmptyTailscaleRequest);
+        }
+        if let Some(node) = &node {
+            self.check_tailnet_node(node)?;
         }
         if oauth.is_some() {
             self.tailnet_services.require_unpinned()?;
         }
+        let _applying = self.addresses_applying.lock().await;
+        if let Some(node) = &node {
+            self.check_tailnet_change(Some(node)).await?;
+        }
         if let Some(oauth) = oauth {
             self.put_tailnet_services(author, oauth).await?;
         }
-        if let Some(hostname) = hostname {
-            let node = TailnetNodeRequest::Dedicated { hostname };
-            self.connect_tailnet(author, node).await?;
+        if let Some(node) = node {
+            self.store.put_tailnet_node(author, &node).await?;
+            self.apply_tailnet_node().await;
         }
         Ok(())
     }
@@ -113,9 +99,69 @@ impl ApplicationService {
         Ok(())
     }
 
-    /// The apps node's readiness: off with private routes, ready once it
-    /// serves them, else waiting for its login, approval or start.
+    /// The dashboard node's readiness, from the installation check: a node
+    /// that serves is ready even where sign-in stays at another address.
+    fn dashboard_capability(dashboard: &TailnetStatus, check: SystemCheck) -> TailscaleCapability {
+        let capability = |state, message: String, next_step| TailscaleCapability {
+            id: TailscaleCapabilityId::DashboardNode,
+            state,
+            message,
+            next_step,
+        };
+        match &dashboard.url {
+            Some(url) if dashboard.healthy => capability(
+                CheckState::Ready,
+                format!("Serves the dashboard and API at {url}"),
+                None,
+            ),
+            _ if dashboard.source == SettingSource::Default => capability(
+                check.state.unwrap_or(CheckState::Unconfigured),
+                check.message,
+                Some(CONNECT_STEP.to_owned()),
+            ),
+            _ => capability(
+                check.state.unwrap_or(CheckState::Unconfigured),
+                check.message,
+                check.next_step,
+            ),
+        }
+    }
+
+    /// Whether tokens can be bound to a tailnet identity: ready once
+    /// `bindings` allows it, pending while the dashboard node connects.
+    fn bindings_capability(dashboard: &TailnetStatus, bindings: bool) -> TailscaleCapability {
+        let capability = |state, message: &str, next_step: Option<&str>| TailscaleCapability {
+            id: TailscaleCapabilityId::TokenBindings,
+            state,
+            message: message.to_owned(),
+            next_step: next_step.map(str::to_owned),
+        };
+        if bindings {
+            capability(
+                CheckState::Ready,
+                "Tokens and agents can be bound to a tailnet user or tag",
+                None,
+            )
+        } else if dashboard.enabled {
+            capability(
+                CheckState::Pending,
+                "Available once the dashboard node serves",
+                None,
+            )
+        } else {
+            capability(
+                CheckState::Unconfigured,
+                "Binding a token to a tailnet user or tag needs a serving dashboard node or a dashboard hostname",
+                Some(CONNECT_STEP),
+            )
+        }
+    }
+
+    /// The apps node's readiness: off while the gateway or private routes
+    /// are, ready once it serves them, else waiting for its login, approval
+    /// or start.
     fn apps_capability(
+        gateway: bool,
         apps: &PrivateIngressStatus,
         services: &TailnetServicesIntegration,
     ) -> TailscaleCapability {
@@ -126,7 +172,7 @@ impl ApplicationService {
             next_step: next_step.map(str::to_owned),
         };
         let state = BackendState::from(apps.state.clone());
-        if !apps.enabled {
+        if !gateway || !apps.enabled {
             capability(
                 CheckState::Disabled,
                 "Private routes are off, so the apps node doesn't run",
@@ -139,7 +185,13 @@ impl ApplicationService {
                 &format!("{name} serves private routes"),
                 None,
             )
-        } else if state == BackendState::NeedsLogin && services.tag.is_some() {
+        } else if state == BackendState::NeedsLogin
+            && services.tag.is_some()
+            && services
+                .status
+                .as_ref()
+                .is_some_and(|status| status.healthy)
+        {
             capability(
                 CheckState::Pending,
                 "piqueld logs the apps node in with a key the OAuth client mints",
@@ -220,13 +272,7 @@ impl ApplicationService {
         author: impl Into<Author<'_>>,
         connection: TailnetNodeRequest,
     ) -> Result<TailnetStatus, ApplicationError> {
-        let shared = matches!(connection, TailnetNodeRequest::Shared { .. });
-        if let Some(program) = self.connectable_tailnet()?.missing_program(shared) {
-            return Err(ApplicationError::TailscaleMissing(MissingProgram(program)));
-        }
-        if let Some(config) = &self.configuration {
-            connection.check_name(&config.apps_hostname)?;
-        }
+        self.check_tailnet_node(&connection)?;
         let _applying = self.addresses_applying.lock().await;
         self.check_tailnet_change(Some(&connection)).await?;
         self.store.put_tailnet_node(author, &connection).await?;
@@ -253,6 +299,19 @@ impl ApplicationService {
         self.store.delete_tailnet_node(author).await?;
         self.apply_tailnet_node().await;
         Ok(self.tailnet_status())
+    }
+
+    /// Rejects `connection` while the configuration file sets the node, its
+    /// program isn't installed, or its name is the apps node's.
+    fn check_tailnet_node(&self, connection: &TailnetNodeRequest) -> Result<(), ApplicationError> {
+        let shared = matches!(connection, TailnetNodeRequest::Shared { .. });
+        if let Some(program) = self.connectable_tailnet()?.missing_program(shared) {
+            return Err(ApplicationError::TailscaleMissing(MissingProgram(program)));
+        }
+        if let Some(config) = &self.configuration {
+            connection.check_name(&config.apps_hostname)?;
+        }
+        Ok(())
     }
 
     /// Rejects removing or replacing the node serving the dashboard. Retrying

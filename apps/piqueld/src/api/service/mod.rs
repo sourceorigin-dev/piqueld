@@ -61,6 +61,10 @@ pub enum ApplicationError {
     /// A traffic window ends before it starts, or is too long.
     #[error("invalid traffic query")]
     InvalidTrafficQuery,
+    /// A Tailscale connection names neither a dashboard node nor an OAuth
+    /// client.
+    #[error("name a dashboard node, an OAuth client, or both")]
+    EmptyTailscaleRequest,
     /// The requested service has no running task to execute a command in.
     #[error("service has no running task")]
     ServiceNotRunning,

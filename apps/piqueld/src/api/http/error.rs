@@ -764,6 +764,10 @@ impl From<ApplicationError> for ApiError {
                 ApiErrorCode::TrafficQueryInvalid,
                 "The window must start at or after Unix ms 0, end after it starts, and span at most 400 days",
             ),
+            E::EmptyTailscaleRequest => bad(
+                ApiErrorCode::InvalidRequest,
+                "Name a dashboard node, an OAuth client, or both",
+            ),
             E::ServiceNotRunning => conflict(
                 ApiErrorCode::ServiceNotRunning,
                 "Service has no running task; deploy it or check its health".into(),

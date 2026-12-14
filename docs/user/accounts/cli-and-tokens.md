@@ -276,8 +276,9 @@ including the Unix socket and other devices, the token is refused with 401
 Tagged devices belong to no user, so a user binding never matches them: bind
 their tokens to a tag. Logins can't be bound.
 
-Disconnecting the dashboard node keeps bound tokens, but they stop working
-until a node serves again. piqueld refuses new bindings meanwhile.
+Disconnecting the dashboard node keeps bound tokens. Unless a dashboard
+hostname is set, they stop working until a node serves again, and piqueld
+refuses new bindings meanwhile.
 
 ## Revoke a token
 

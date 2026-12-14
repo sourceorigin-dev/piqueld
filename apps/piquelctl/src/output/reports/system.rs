@@ -505,16 +505,9 @@ report!(TailscaleOverview, self, out, {
             out.label("Next step", step)?;
         }
     }
-    if let Some(url) = &self.dashboard.login_url {
-        out.label("Dashboard node login URL", url)?;
-    }
-    if let Some(url) = &self.services.login_url {
-        out.label("Apps node login URL", url)?;
-    }
-    if let Some(url) = &self.dashboard.url {
-        out.label("Dashboard node address", url)?;
-    }
-    Ok(())
+    out.line("")?;
+    self.dashboard.render_human(out)?;
+    self.services.render_human(out)
 });
 
 report!(TailnetStatus, self, out, {

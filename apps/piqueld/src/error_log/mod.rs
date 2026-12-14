@@ -235,6 +235,7 @@ impl Carrier for ApplicationError {
             | Self::InvalidPagination
             | Self::InvalidLogQuery
             | Self::InvalidTrafficQuery
+            | Self::EmptyTailscaleRequest
             | Self::ServiceNotRunning
             | Self::AppsNodeName(_)
             | Self::ConfigurationUnavailable

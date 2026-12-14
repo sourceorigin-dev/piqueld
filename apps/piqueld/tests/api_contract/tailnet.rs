@@ -64,6 +64,17 @@ async fn the_dashboard_node_can_be_retried_but_not_removed_or_replaced() {
         client.connect_tailnet(&node("away")).await.map(drop),
         client.disconnect_tailnet().await.map(drop),
         client.disconnect_tailscale().await.map(drop),
+        client
+            .connect_tailscale(&TailscaleRequest {
+                hostname: Some(TailnetHostname::parse("away").expect("the name parses")),
+                oauth: Some(TailnetServicesRequest {
+                    oauth_client_id: "k12345CNTRL".into(),
+                    oauth_client_secret: Some("tskey-client-secret-1".into()),
+                    tag: None,
+                }),
+            })
+            .await
+            .map(drop),
     ] {
         assert_eq!(
             api_error(result.expect_err("the node is in use")).status,
@@ -73,6 +84,10 @@ async fn the_dashboard_node_can_be_retried_but_not_removed_or_replaced() {
     assert_eq!(
         store.tailnet_node().await.expect("node"),
         Some(node("home"))
+    );
+    assert!(
+        (store.tailnet_services_api().await.expect("client")).is_none(),
+        "a refused node keeps the OAuth client out too"
     );
 }
 
@@ -444,10 +459,7 @@ async fn tailscale_reports_each_capability_and_connects_in_one_step() {
     );
     assert_eq!(
         states(&connected)[3],
-        (
-            TailscaleCapabilityId::TokenBindings,
-            CheckState::Unconfigured
-        ),
+        (TailscaleCapabilityId::TokenBindings, CheckState::Pending),
         "a node that doesn't serve yet can't identify peers"
     );
     assert_eq!(

@@ -99,8 +99,10 @@ login link. The same client manages
    the node. The command waits and prints the node's address.
 
 The node joins as a tagged device: it belongs to no user, and your tailnet
-policy's rules for the tag decide who reaches it. If Tailscale refuses the
-key, the node falls back to a login link, and the daemon log says why. A
+policy's rules for the tag decide who reaches it. If piqueld can't mint a
+key, the node falls back to a login link, and the daemon log says why. If
+Tailscale refuses a minted key, the node fails: check the client's **Auth
+Keys** scope and its tag, then select **Connect again**. A
 node already waiting for a login starts again when you connect a tagged
 client. A node with a saved login keeps it.
 
@@ -224,12 +226,22 @@ choice active again.
   what to do next:
 
   ```text
-  ready         Dashboard node: piqueld.tail1234.ts.net is logged in and serves auth.public_url
+  ready         Dashboard node: Serves the dashboard and API at https://piqueld.tail1234.ts.net
   disabled      Apps node: Private routes are off, so the apps node doesn't run
   ready         Tailscale Services: Tailscale API reachable; manages Services with tag:piqueld
   ready         Tailnet-bound tokens: Tokens and agents can be bound to a tailnet user or tag
-  Dashboard node address: https://piqueld.tail1234.ts.net
+
+  Tailnet node: https://piqueld.tail1234.ts.net (Running, certificate expires at 2027-03-14 09:12:44Z)
+  Tailscale Services API (healthy)
+  Source: changed
+  OAuth client ID: k12345CNTRL
+  Tag: tag:piqueld
+  Status: Tailscale API reachable; manages Services with tag:piqueld
   ```
+
+  Below the list come the dashboard node's details and the OAuth
+  client's. A file-pinned node adds **Set by**, and a missing `tailscale`
+  or `tailscaled` program is named first.
 
 - Check **Overview** → **System status**, `piquelctl status` and
   `piquelctl doctor`. A dashboard address, the private listener and
