@@ -39,7 +39,7 @@ impl ApplicationService {
                         .status
                         .as_ref()
                         .is_some_and(|status| status.healthy)
-                    && config.ingress.private.auth_key_file.is_none(),
+                    && config.ingress.private.auth_key.is_none(),
             ),
             Self::services_capability(&services),
             Self::bindings_capability(&dashboard, bindings),
