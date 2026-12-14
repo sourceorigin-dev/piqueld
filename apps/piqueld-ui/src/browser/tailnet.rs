@@ -279,7 +279,7 @@ impl Card {
         let (question, done) = match (node, stored) {
             (true, true) => (
                 "Stop the dashboard node and remove the stored OAuth client? A dedicated node keeps its login.",
-                "Disconnected from Tailscale.",
+                "Stopped the dashboard node and removed the stored OAuth client.",
             ),
             (true, false) => (
                 "Stop the dashboard node? A dedicated node keeps its login.",
@@ -296,7 +296,7 @@ impl Card {
                 " The configuration file's OAuth client stays in use."
             }
             (true, _) => {
-                " Nodes log in with a link again. Existing Tailscale Services stay in Tailscale, but new private ts.net routes get none."
+                " New nodes without an auth key need a login link. Existing Tailscale Services stay in Tailscale, but new private ts.net routes get none."
             }
         };
         let question = format!("{question}{effect}");
@@ -457,7 +457,7 @@ impl Card {
                                 }
                                 .into_any(),
                                 (true, None) => view! {
-                                    "Enter a name to run a dashboard node. An empty name leaves the dashboard node as it is."
+                                    "Enter a name to run a dashboard node. An empty name leaves the dashboard node as it is, or starts none."
                                 }
                                 .into_any(),
                                 (false, _) => view! {
