@@ -8270,7 +8270,7 @@ impl Client {
     }
     /*Gets the first-account setup link
 
-    Public, but served only over the Unix socket, whose group access is the trust boundary; other transports return 404. Returns 409 once the first account exists.
+    Public, but served only over the Unix socket, whose group access is the trust boundary; other transports return 404. Says how a browser reaches the link: the loopback HTTP listener and its port, an HTTPS origin, or nothing while `server.listen_mode` is `off`. Returns 409 once the first account exists.
 
     Sends a `GET` request to `/api/v1/auth/setup-link`
 

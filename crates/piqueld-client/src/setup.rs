@@ -2,7 +2,6 @@
 //! session, configuring Tailscale and DNS providers, and choosing the
 //! dashboard's and the MCP endpoint's addresses before creating the first
 //! account.
-pub use piqueld_core::DEFAULT_PUBLIC_URL;
 pub use piqueld_core::api::{
     CloudflareAccount, SetupAddress, SetupAddressRequest, SetupAddressResult, SetupRouteChange,
     SetupRoutes, SetupSessionRequest, SetupStatus, TunnelAccounts, TunnelChange, TunnelOwner,

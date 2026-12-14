@@ -48,7 +48,7 @@ macro_rules! redacted_debug {
     };
 }
 
-redacted_debug!(SetupLink {} secret { url });
+redacted_debug!(SetupLink { access } secret { url });
 redacted_debug!(OperatorLink { expires_at } secret { url });
 redacted_debug!(OperatorSignIn {} secret { secret });
 redacted_debug!(RegistrationStart { user_id, username, display_name, passkey_name } secret { invitation });
@@ -152,6 +152,30 @@ pub struct AuthStatus {
 pub struct SetupLink {
     /// Dashboard URL carrying the single-use setup secret.
     pub url: String,
+    /// How a browser reaches `url`. Older daemons don't say, which reads as
+    /// [`SetupLinkAccess::Origin`].
+    #[serde(default)]
+    pub access: SetupLinkAccess,
+}
+
+/// How a browser reaches the dashboard's origin, and so a [`SetupLink`].
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SetupLinkAccess {
+    /// piqueld's loopback HTTP listener serves it on `port`. Open it on the
+    /// daemon's host, or forward the port over SSH from another computer.
+    Localhost {
+        /// The listener's port, `server.port`.
+        port: u16,
+    },
+    /// Its origin serves it: piqueld's tailnet node or private gateway, or
+    /// whatever serves an `auth.public_url` the configuration file sets,
+    /// which piqueld doesn't check.
+    #[default]
+    Origin,
+    /// Nothing serves it: it is on localhost, and `server.listen_mode` is
+    /// `off`.
+    ListenerOff,
 }
 
 /// One-time link issued only over the daemon's Unix socket to the host

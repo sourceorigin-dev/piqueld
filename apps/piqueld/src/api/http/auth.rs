@@ -5,7 +5,7 @@ use crate::auth::{Auth, AuthCookie, AuthError, Identity, Secret};
 use crate::tailnet::{LookupTimedOut, TailnetLookup};
 use axum::{
     Extension, Json, Router,
-    extract::{ConnectInfo, DefaultBodyLimit, MatchedPath, Request},
+    extract::{ConnectInfo, DefaultBodyLimit, MatchedPath, Request, State},
     http::{HeaderMap, Method, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -276,7 +276,7 @@ impl Auth {
 }
 /// Authentication middleware for API paths; other paths pass through.
 async fn authenticate(
-    axum::extract::State((auth, rules)): axum::extract::State<(Auth, Arc<SignInRoutes>)>,
+    State((auth, rules)): State<(Auth, Arc<SignInRoutes>)>,
     request: Request,
     next: Next,
 ) -> Response {
@@ -668,16 +668,20 @@ pub(super) async fn status(Extension(auth): Extension<Auth>) -> Result<Json<Auth
 }
 /// Gets the first-account setup link.
 ///
-/// Public, but served only over the Unix socket, whose group access is the trust boundary; other transports return 404. Returns 409 once the first account exists.
+/// Public, but served only over the Unix socket, whose group access is the trust boundary; other transports return 404. Says how a browser reaches the link: the loopback HTTP listener and its port, an HTTPS origin, or nothing while `server.listen_mode` is `off`. Returns 409 once the first account exists.
 #[utoipa::path(get,path="/api/v1/auth/setup-link",operation_id="authSetupLink",responses((status=200,body=SetupLink),ApiErrors<404, 409>))]
 pub(super) async fn setup_link(
+    State(state): State<ApiState>,
     Extension(auth): Extension<Auth>,
     unix: Option<Extension<super::UnixSocket>>,
 ) -> Result<Json<SetupLink>, ApiError> {
     if unix.is_none() {
         return Err(hidden());
     }
-    Ok(Json(auth.setup_link().await?))
+    Ok(Json(SetupLink {
+        url: auth.setup_link().await?,
+        access: state.dashboard_access(),
+    }))
 }
 /// Issues a one-time admin recovery link.
 ///

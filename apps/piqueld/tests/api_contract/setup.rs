@@ -495,6 +495,79 @@ async fn choosing_tailnet_address_saves_url_rotates_setup_link_and_requests_rest
     );
 }
 
+/// The setup link says how a browser reaches it: the loopback listener when it
+/// serves the dashboard's origin, nothing when the origin is on localhost and
+/// the listener is off, and the origin itself when the configuration file sets
+/// it or it is HTTPS. Choosing localhost is refused while the listener is off.
+#[tokio::test]
+async fn the_setup_link_follows_the_listener_and_localhost_needs_it() {
+    use piqueld_core::auth::SetupLinkAccess::{ListenerOff, Localhost, Origin};
+    let temp = tempfile::tempdir().expect("tempdir");
+    let store = open_store(&temp).await;
+    let state = api_state(
+        &temp,
+        Arc::clone(&store),
+        Arc::new(FakeRuntime::new(&store)),
+    )
+    .await;
+    let config = |toml: &str| DaemonConfig::from_toml(toml).expect("config parses");
+    let on = config("[server]\nlisten_mode = 'localhost'");
+    let moved = config("[server]\nlisten_mode = 'localhost'\nport = 7900");
+    let off = config("");
+    for (config, url, sources, access) in [
+        (
+            &on,
+            SETUP_ORIGIN,
+            AddressSources::default(),
+            Localhost { port: 7845 },
+        ),
+        (&off, SETUP_ORIGIN, AddressSources::default(), ListenerOff),
+        (
+            &moved,
+            "http://localhost:7900",
+            AddressSources::default(),
+            Localhost { port: 7900 },
+        ),
+        (&moved, SETUP_ORIGIN, CONFIGURED, Origin),
+        (
+            &off,
+            "https://piqueld.tail.ts.net",
+            AddressSources::default(),
+            Origin,
+        ),
+    ] {
+        let state = state
+            .clone()
+            .with_configuration(config)
+            .with_public_url(url)
+            .with_address_sources(sources);
+        assert_eq!(
+            state.dashboard_access(),
+            access,
+            "{url} {:?}",
+            config.server
+        );
+    }
+
+    let temp = tempfile::tempdir().expect("tempdir");
+    let (_tx, rx) = tokio::sync::watch::channel(TailnetStatus::default());
+    let (router, state, secret, _) =
+        onboarding_fixture(&temp, TailnetControl::pinned(rx), AddressSources::default()).await;
+    let (status, cookie) = start_setup_cookie(&router, &secret).await;
+    assert!(status.json()["data"].get("localhost").is_none());
+    let refused = send_json(
+        &router,
+        Method::POST,
+        "/api/v1/setup/address",
+        Some(&cookie),
+        Some(SETUP_ORIGIN),
+        json!({ "address": { "kind": "localhost" } }),
+    )
+    .await;
+    refused.assert_error(StatusCode::CONFLICT, "setup_address_not_ready");
+    assert!(!state.restart_requested());
+}
+
 /// When the configuration file pins `auth.public_url` and
 /// `ingress.mcp_hostname`, changing either is refused with 409
 /// `integration_pinned`.

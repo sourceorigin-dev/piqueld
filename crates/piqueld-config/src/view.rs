@@ -121,7 +121,7 @@ impl DaemonConfig {
                 ),
             ),
             ("HTTPS port", tailscale.https_port.to_string()),
-            ("Public URL", self.public_url().to_owned()),
+            ("Public URL", self.public_url().into_owned()),
         ])
     }
 

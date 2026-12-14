@@ -1704,7 +1704,7 @@ export interface paths {
         };
         /**
          * Gets the first-account setup link.
-         * @description Public, but served only over the Unix socket, whose group access is the trust boundary; other transports return 404. Returns 409 once the first account exists.
+         * @description Public, but served only over the Unix socket, whose group access is the trust boundary; other transports return 404. Says how a browser reaches the link: the loopback HTTP listener and its port, an HTTPS origin, or nothing while `server.listen_mode` is `off`. Returns 409 once the first account exists.
          */
         get: operations["authSetupLink"];
         put?: never;
@@ -6898,6 +6898,11 @@ export interface components {
                  *     its own instead.
                  */
                 dns_providers: components["schemas"]["DnsProviders"];
+                /**
+                 * @description The origin piqueld's loopback HTTP listener serves, such as
+                 *     `http://localhost:7845`; none while `server.listen_mode` is `off`.
+                 */
+                localhost?: string | null;
                 /** @description The gateway and apps node, including a pending apps login. */
                 routes?: components["schemas"]["SetupRoutes"];
                 /** @description Status of piqueld's tailnet node, including its login URL while waiting. */
@@ -10142,8 +10147,29 @@ export interface components {
         };
         /** @description First-account setup link, served only over the daemon's Unix socket. */
         SetupLink: {
+            /**
+             * @description How a browser reaches `url`. Older daemons don't say, which reads as
+             *     [`SetupLinkAccess::Origin`].
+             */
+            access?: components["schemas"]["SetupLinkAccess"];
             /** @description Dashboard URL carrying the single-use setup secret. */
             url: string;
+        };
+        /** @description How a browser reaches the dashboard's origin, and so a [`SetupLink`]. */
+        SetupLinkAccess: {
+            /** @enum {string} */
+            kind: "localhost";
+            /**
+             * Format: int32
+             * @description The listener's port, `server.port`.
+             */
+            port: number;
+        } | {
+            /** @enum {string} */
+            kind: "origin";
+        } | {
+            /** @enum {string} */
+            kind: "listener_off";
         };
         /**
          * @description A single route change during setup. Enabling the gateway names how
@@ -10206,6 +10232,11 @@ export interface components {
              *     its own instead.
              */
             dns_providers: components["schemas"]["DnsProviders"];
+            /**
+             * @description The origin piqueld's loopback HTTP listener serves, such as
+             *     `http://localhost:7845`; none while `server.listen_mode` is `off`.
+             */
+            localhost?: string | null;
             /** @description The gateway and apps node, including a pending apps login. */
             routes?: components["schemas"]["SetupRoutes"];
             /** @description Status of piqueld's tailnet node, including its login URL while waiting. */

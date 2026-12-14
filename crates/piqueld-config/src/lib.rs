@@ -307,19 +307,16 @@ impl DaemonConfig {
         )
     }
 
-    /// Default website origin when `auth.public_url`, `dashboard_hostname`, and
-    /// `[tailscale]` are all unset.
-    pub const DEFAULT_PUBLIC_URL: &str = piqueld_core::DEFAULT_PUBLIC_URL;
-
     /// Effective website origin. The dashboard hostname fills an unset value
     /// at load, and otherwise a tailnet node does when it joins, before
-    /// authentication starts.
+    /// authentication starts. With neither, it is
+    /// [`ServerConfig::localhost_url`].
     #[must_use]
-    pub fn public_url(&self) -> &str {
-        self.auth
-            .public_url
-            .as_deref()
-            .unwrap_or(Self::DEFAULT_PUBLIC_URL)
+    pub fn public_url(&self) -> std::borrow::Cow<'_, str> {
+        self.auth.public_url.as_deref().map_or_else(
+            || self.server.localhost_url().into(),
+            std::borrow::Cow::Borrowed,
+        )
     }
 
     /// Checks that `ingress.mcp_hostname`, when set, differs from
@@ -363,7 +360,7 @@ pub struct AuthConfig {
     /// `https://` followed by `ingress.private.dashboard_hostname` if that is
     /// set, otherwise the tailnet node's HTTPS URL if `tailscale.enabled` is
     /// set, otherwise the address chosen during onboarding, otherwise
-    /// `http://localhost:7845`.
+    /// `http://localhost:` followed by `server.port`.
     pub public_url: Option<String>,
 }
 
@@ -907,6 +904,24 @@ impl std::fmt::Display for ListenMode {
 }
 
 impl ServerConfig {
+    /// The loopback HTTP listener's origin, `http://localhost:<port>`, the
+    /// website's origin when nothing else sets one. Nothing serves it while
+    /// `listen_mode` is `off`.
+    #[must_use]
+    pub fn localhost_url(&self) -> String {
+        format!("http://localhost:{}", self.port)
+    }
+
+    /// The loopback HTTP listener's port, or `None` while `listen_mode` is
+    /// `off`.
+    #[must_use]
+    pub const fn listener_port(&self) -> Option<u16> {
+        match self.listen_mode {
+            ListenMode::Off => None,
+            ListenMode::Localhost => Some(self.port),
+        }
+    }
+
     /// Unix API socket path inside the runtime directory.
     #[must_use]
     pub fn socket_path(&self) -> PathBuf {

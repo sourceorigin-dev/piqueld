@@ -79,7 +79,7 @@ impl ApplicationService {
             .with_ingress(Arc::clone(&ingress))
             .with_webhook_hostname(config.ingress.webhook_hostname.clone())
             .with_mcp_hostname(config.ingress.mcp_hostname.clone())
-            .with_public_url(config.public_url())
+            .with_public_url(&config.public_url())
             .with_address_sources(address_sources)
             .with_telemetry(telemetry)
             .with_shutdown(cancellation.clone());
@@ -257,7 +257,7 @@ impl ApplicationService {
     /// otherwise act on its passkeys or cookies, the dashboard's, the
     /// webhooks' and the MCP endpoint's.
     fn installation_hostnames(config: &DaemonConfig) -> Result<Vec<Hostname>, StartupError> {
-        let website = piqueld_config::AuthConfig::validate_origin(config.public_url())?
+        let website = piqueld_config::AuthConfig::validate_origin(&config.public_url())?
             .domain()
             .and_then(|host| Hostname::parse_canonical(host).ok());
         let dashboard = config.ingress.private.dashboard_hostname.clone();

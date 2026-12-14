@@ -7748,6 +7748,11 @@
                 "$ref": "#/components/schemas/DnsProviders",
                 "description": "Stored DNS provider accounts, and whether the configuration file pins\nits own instead."
               },
+              "localhost": {
+                "description": "The origin piqueld's loopback HTTP listener serves, such as\n`http://localhost:7845`; none while `server.listen_mode` is `off`.",
+                "nullable": true,
+                "type": "string"
+              },
               "routes": {
                 "$ref": "#/components/schemas/SetupRoutes",
                 "description": "The gateway and apps node, including a pending apps login."
@@ -15165,7 +15170,7 @@
             "type": "object"
           },
           {
-            "description": "Reset a stored dashboard address back to `http://localhost:7845` and\nrestart to apply it.",
+            "description": "Reset a stored dashboard address back to the loopback HTTP\nlistener's origin, `http://localhost:<server.port>`, and restart to\napply it. Refused while `server.listen_mode` is `off`.",
             "properties": {
               "kind": {
                 "enum": [
@@ -15261,6 +15266,10 @@
       "SetupLink": {
         "description": "First-account setup link, served only over the daemon's Unix socket.",
         "properties": {
+          "access": {
+            "$ref": "#/components/schemas/SetupLinkAccess",
+            "description": "How a browser reaches `url`. Older daemons don't say, which reads as\n[`SetupLinkAccess::Origin`]."
+          },
           "url": {
             "description": "Dashboard URL carrying the single-use setup secret.",
             "type": "string"
@@ -15270,6 +15279,63 @@
           "url"
         ],
         "type": "object"
+      },
+      "SetupLinkAccess": {
+        "description": "How a browser reaches the dashboard's origin, and so a [`SetupLink`].",
+        "oneOf": [
+          {
+            "description": "piqueld's loopback HTTP listener serves it on `port`. Open it on the\ndaemon's host, or forward the port over SSH from another computer.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "localhost"
+                ],
+                "type": "string"
+              },
+              "port": {
+                "description": "The listener's port, `server.port`.",
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "port",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Its origin serves it: piqueld's tailnet node or private gateway, or\nwhatever serves an `auth.public_url` the configuration file sets,\nwhich piqueld doesn't check.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "origin"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Nothing serves it: it is on localhost, and `server.listen_mode` is\n`off`.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "listener_off"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "SetupRouteChange": {
         "description": "A single route change during setup. Enabling the gateway names how\npublic traffic reaches it.",
@@ -15448,6 +15514,11 @@
           "dns_providers": {
             "$ref": "#/components/schemas/DnsProviders",
             "description": "Stored DNS provider accounts, and whether the configuration file pins\nits own instead."
+          },
+          "localhost": {
+            "description": "The origin piqueld's loopback HTTP listener serves, such as\n`http://localhost:7845`; none while `server.listen_mode` is `off`.",
+            "nullable": true,
+            "type": "string"
           },
           "routes": {
             "$ref": "#/components/schemas/SetupRoutes",
@@ -32463,7 +32534,7 @@
     },
     "/api/v1/auth/setup-link": {
       "get": {
-        "description": "Public, but served only over the Unix socket, whose group access is the trust boundary; other transports return 404. Returns 409 once the first account exists.",
+        "description": "Public, but served only over the Unix socket, whose group access is the trust boundary; other transports return 404. Says how a browser reaches the link: the loopback HTTP listener and its port, an HTTPS origin, or nothing while `server.listen_mode` is `off`. Returns 409 once the first account exists.",
         "operationId": "authSetupLink",
         "responses": {
           "200": {

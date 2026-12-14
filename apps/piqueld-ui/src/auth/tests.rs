@@ -317,6 +317,7 @@ fn onboarding_initial_step_and_tailnet_switch_url() {
             public_url: "http://localhost:7845".into(),
             ..Addresses::default()
         },
+        localhost: Some("http://localhost:7900".into()),
         tailnet: TailnetStatus::default(),
         routes: piqueld_client::setup::SetupRoutes::default(),
         dns_providers: DnsProviders {
@@ -350,8 +351,11 @@ fn onboarding_initial_step_and_tailnet_switch_url() {
     assert_eq!(OnboardingStep::tailnet_switch_url(&status), None);
     assert_eq!(
         OnboardingStep::localhost_switch_url(&status),
-        Some(piqueld_client::setup::DEFAULT_PUBLIC_URL)
+        Some("http://localhost:7900")
     );
+    let listener = status.localhost.take();
+    assert_eq!(OnboardingStep::localhost_switch_url(&status), None);
+    status.localhost = listener;
 
     status.addresses.public_url_source = SettingSource::Configured;
     assert_eq!(OnboardingStep::tailnet_switch_url(&status), None);

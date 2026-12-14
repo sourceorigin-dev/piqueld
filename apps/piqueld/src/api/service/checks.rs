@@ -27,7 +27,7 @@ pub(super) struct CheckSettings {
 impl From<&piqueld_config::DaemonConfig> for CheckSettings {
     fn from(config: &piqueld_config::DaemonConfig) -> Self {
         Self {
-            public_url: config.public_url().to_owned(),
+            public_url: config.public_url().into_owned(),
             runtime_dir: config.server.runtime_dir.clone(),
             backups: Backups::new(&config.server.data_dir),
         }

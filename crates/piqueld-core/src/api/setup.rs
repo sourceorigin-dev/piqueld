@@ -20,6 +20,10 @@ pub struct SetupSessionRequest {
 pub struct SetupStatus {
     /// The dashboard's and the MCP endpoint's addresses.
     pub addresses: Addresses,
+    /// The origin piqueld's loopback HTTP listener serves, such as
+    /// `http://localhost:7845`; none while `server.listen_mode` is `off`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub localhost: Option<String>,
     /// Status of piqueld's tailnet node, including its login URL while waiting.
     pub tailnet: TailnetStatus,
     /// Stored DNS provider accounts, and whether the configuration file pins
@@ -88,8 +92,9 @@ pub enum SetupAddress {
     /// Serve the dashboard at piqueld's running tailnet node's HTTPS address
     /// and restart to apply it.
     Tailnet,
-    /// Reset a stored dashboard address back to `http://localhost:7845` and
-    /// restart to apply it.
+    /// Reset a stored dashboard address back to the loopback HTTP
+    /// listener's origin, `http://localhost:<server.port>`, and restart to
+    /// apply it. Refused while `server.listen_mode` is `off`.
     Localhost,
     /// Serve the dashboard over HTTPS through the private gateway.
     Custom {

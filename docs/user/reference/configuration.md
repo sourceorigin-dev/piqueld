@@ -573,8 +573,9 @@ https_port = 7846         # https://<node>.<tailnet>.ts.net:7846
 
 `auth.public_url` is the canonical HTTPS website origin. It defaults to
 `https://<ingress.private.dashboard_hostname>` when that is set, then to the
-tailnet node's URL when `[tailscale]` is enabled, and to `http://localhost:7845`
-otherwise. Remote passkey login requires HTTPS even over Tailscale. See
+tailnet node's URL when `[tailscale]` is enabled, then to the address chosen
+during onboarding, and to `http://localhost:<server.port>` otherwise, which
+only the localhost listener serves. Remote passkey login requires HTTPS even over Tailscale. See
 [your own reverse proxy](../getting-started/install.md#your-own-reverse-proxy),
 [creating your account](../getting-started/first-account.md),
 [invitations](../accounts/accounts.md#invite-someone), and
