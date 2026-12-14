@@ -74,7 +74,7 @@ test('tailnet connections', async ({ page, account }) => {
       tag: 'tag:piqueld', status: { healthy: true, message: 'Tailscale API reachable; manages Services with tag:piqueld' },
     });
     data.capabilities = [
-      capability('dashboard_node', 'ready', 'piqueld.tail1234.ts.net. is logged in and serves auth.public_url'),
+      capability('dashboard_node', 'ready', 'Serves the dashboard and API at https://piqueld.tail1234.ts.net'),
       capability('apps_node', 'ready', 'piqueld-apps.tail1234.ts.net. serves private routes'),
       capability('services', 'ready', 'Tailscale API reachable; manages Services with tag:piqueld'),
       capability('token_bindings', 'ready', 'Tokens and agents can be bound to a tailnet user or tag'),
@@ -95,7 +95,7 @@ test('tailnet connections', async ({ page, account }) => {
       { ...capability('apps_node', 'blocked', 'The apps node waits for a Tailscale login'),
         next_step: 'Open its login link, or connect an OAuth client with a tag so piqueld logs it in.' },
       capability('services', 'unconfigured', 'No OAuth client: create Tailscale Services and log nodes in by hand'),
-      capability('token_bindings', 'unconfigured', 'Binding a token to a tailnet user or tag needs a serving dashboard node'),
+      capability('token_bindings', 'pending', 'Available once the dashboard node serves'),
     ];
   });
   await page.reload();

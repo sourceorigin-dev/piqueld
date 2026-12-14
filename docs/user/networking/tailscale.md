@@ -52,7 +52,7 @@ its own tailnet name, leave ingress off.
    apps node's name (`piqueld-apps` by default) is reserved even while
    private traffic is off. To skip the login link, also
    [connect an OAuth client](#log-nodes-in-without-a-link). Select
-   **Connect**.
+   **Connect** (**Save** when editing).
 
    ![Connect Tailscale with the dashboard node's name and the preview of its address](../../images/networking/tailnet-dedicated.png)
 
@@ -133,8 +133,9 @@ passkey for the new origin. Test it before giving up the old access path.
 ### Start the daemon with a dedicated node
 
 Choose this mode when the node must be ready before piqueld starts.
-It uses the same dedicated device, saved state and HTTPS forwarding as
-**Dedicated**. The difference is when piqueld needs the address.
+It uses the same dedicated device, saved state and HTTPS forwarding as a
+dedicated node connected in Settings. The difference is when piqueld needs
+the address.
 
 | | Connected in Settings | Pinned with `[tailscale] enabled = true` |
 | --- | --- | --- |
