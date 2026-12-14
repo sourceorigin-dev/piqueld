@@ -58,7 +58,8 @@ report!(StatusReport<'_> as SystemStatus = status, self, out, {
             format_args!("{}: {}", health(ingress.healthy), ingress.message),
         )?;
         match &ingress.public {
-            PublicIngressStatus::Off => out.label("Public traffic", "off")?,
+            PublicIngressStatus::Off if ingress.gateway => out.label("Public traffic", "off")?,
+            PublicIngressStatus::Off => out.label("Public traffic", "off (not confirmed)")?,
             PublicIngressStatus::Direct => out.label("Public traffic", "ports 80/443")?,
             PublicIngressStatus::Tunnel {
                 id,

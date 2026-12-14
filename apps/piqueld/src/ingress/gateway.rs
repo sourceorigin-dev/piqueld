@@ -819,7 +819,7 @@ impl Ingress {
     }
 
     /// Whether an inspected gateway publishes host ports, as in direct mode.
-    fn publishes_ports(container: &Value) -> bool {
+    pub(super) fn publishes_ports(container: &Value) -> bool {
         container["HostConfig"]["PortBindings"]
             .as_object()
             .is_some_and(|bindings| !bindings.is_empty())

@@ -52,6 +52,19 @@ pub enum PublicTraffic {
     Tunnel,
 }
 
+impl PublicTraffic {
+    /// The mode while the public traffic switch is `public`, with a tunnel
+    /// `selected` or not.
+    #[must_use]
+    pub const fn of(public: bool, selected: bool) -> Self {
+        match (public, selected) {
+            (false, _) => Self::Off,
+            (true, false) => Self::Direct,
+            (true, true) => Self::Tunnel,
+        }
+    }
+}
+
 /// How public routes reach the gateway, with the tunnel's connection.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(tag = "mode", rename_all = "snake_case")]

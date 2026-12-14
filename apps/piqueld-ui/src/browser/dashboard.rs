@@ -466,7 +466,7 @@ fn readiness_rows(status: &ReadinessStatus) -> AnyView {
         (Tone::Ok, "Ready")
     };
     let public_row = ingress.enabled.then(|| match &ingress.public {
-        PublicIngressStatus::Off if ingress.healthy => status_row(
+        PublicIngressStatus::Off if ingress.gateway => status_row(
             "Public traffic",
             Tone::Neutral,
             "Off",

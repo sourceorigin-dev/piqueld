@@ -508,7 +508,8 @@ Each route's state (`Ingress::route_state`) is, in order:
    the gateway's shutdown is unconfirmed.
 2. For a private route without private traffic, `disabled`, or `failed` while
    the node's removal is unconfirmed. For a public route without public
-   traffic, `disabled`.
+   traffic, `disabled`, or `failed` until the gateway pass that closes it
+   succeeds.
 3. `failed` when it needs a DNS-01 certificate that has a problem.
 4. `pending` until the gateway has acknowledged it (`applied_table`, read
    once per pass), and,

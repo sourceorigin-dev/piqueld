@@ -4,7 +4,7 @@
 use super::{ApplicationError, ApplicationService, Author};
 use crate::auth::{Auth, AuthError};
 use piqueld_core::api::{
-    BackendState, SettingSource, SetupAddress, SetupAddressResult, SetupRouteChange,
+    BackendState, PublicTraffic, SettingSource, SetupAddress, SetupAddressResult, SetupRouteChange,
     SetupRouteSwitch, SetupRoutes, SetupStatus,
 };
 use piqueld_core::auth::SetupLinkAccess;
@@ -133,7 +133,10 @@ impl ApplicationService {
         };
         Ok(SetupRoutes {
             public: switch(PUBLIC, switches.public),
-            mode: self.public_traffic(switches.public).await?,
+            mode: PublicTraffic::of(
+                switches.public,
+                cloudflare.as_ref().is_some_and(|tunnel| tunnel.selected),
+            ),
             private: switch(PRIVATE, switches.private),
             private_message: (private.enabled && !private.healthy && !private.message.is_empty())
                 .then_some(private.message),

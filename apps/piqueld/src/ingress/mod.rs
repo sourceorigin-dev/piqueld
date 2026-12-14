@@ -798,10 +798,11 @@ impl Ingress {
         let result: Result<()> = async {
             let table = self.store.served_table().await?;
             if self.enabled() {
-                if self.public_traffic() != PublicTraffic::Tunnel {
-                    stage = "remove the Cloudflare Tunnel credentials";
-                    self.remove_tunnel_credentials().await?;
-                }
+                let removed = if self.public_traffic() == PublicTraffic::Tunnel {
+                    Ok(())
+                } else {
+                    self.remove_tunnel_credentials().await
+                };
                 stage = "verify application ingress networks";
                 let (routes, networks, rejected) = self.prepare_routes(&table).await?;
                 accepted = routes;
@@ -815,6 +816,8 @@ impl Ingress {
                 gateway = true;
                 self.gateway_converged
                     .store(true, std::sync::atomic::Ordering::SeqCst);
+                stage = "remove the Cloudflare Tunnel credentials";
+                removed?;
                 stage = "run cloudflared for the Cloudflare Tunnel";
                 self.ensure_tunnel().await?;
             } else {
@@ -849,8 +852,7 @@ impl Ingress {
         let healthy = result.is_ok() && failures.is_empty() && !disconnected;
         self.observe_availability(healthy, &private).await;
         let mut health = self.health.write().await;
-        self.record_listener_health(&mut health, healthy, public, private);
-        health.gateway = gateway;
+        self.record_listener_health(&mut health, healthy, gateway, public, private);
         health.message = match &result {
             Ok(()) if !failures.is_empty() => format!(
                 "Ingress degraded: {} application network(s) unavailable. See daemon logs for details.",
@@ -882,18 +884,21 @@ impl Ingress {
         Ok(())
     }
 
-    /// Publishes the switches together with their observed health. Discards
-    /// stale probe results when a switch changes or shutdown is confirmed or lost.
+    /// Publishes the switches together with their observed health, and
+    /// whether the pass applied the `gateway`. Discards stale probe results
+    /// when a switch changes or shutdown is confirmed or lost.
     fn record_listener_health(
         &self,
         health: &mut IngressStatus,
         healthy: bool,
+        gateway: bool,
         public: PublicIngressStatus,
         private: PrivateIngressStatus,
     ) {
         let enabled = self.enabled();
         let all = health.enabled != enabled || (!enabled && health.healthy != healthy);
-        let public_changed = health.public.mode() != public.mode();
+        let public_changed = health.public.mode() != public.mode()
+            || (public == PublicIngressStatus::Off && health.gateway != gateway);
         let private_changed = health.private.enabled != private.enabled
             || (!private.enabled && health.private.healthy != private.healthy);
         self.invalidate_probes(health, |visibility| {
@@ -904,6 +909,7 @@ impl Ingress {
         });
         health.enabled = enabled;
         health.healthy = healthy;
+        health.gateway = gateway;
         health.public = public;
         health.private = private;
     }
@@ -1067,6 +1073,7 @@ impl Ingress {
             let observed = IngressStatus {
                 enabled: health.enabled,
                 healthy: health.healthy,
+                gateway: health.gateway,
                 public: health.public.clone(),
                 private: health.private.clone(),
                 ..IngressStatus::default()
@@ -1196,7 +1203,7 @@ impl Ingress {
             };
         }
         if !is_private && observed.public == PublicIngressStatus::Off {
-            return if observed.healthy {
+            return if observed.gateway {
                 (
                     RouteState::Disabled,
                     "Public traffic is off in Settings, so this public route is not served".into(),

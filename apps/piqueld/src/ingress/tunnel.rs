@@ -105,11 +105,11 @@ impl Ingress {
     /// How public routes arrive until a gateway pass observes them: as the
     /// settings and the selected tunnel say, the tunnel not yet connected.
     pub(super) fn public_pending(&self) -> PublicIngressStatus {
-        match (self.public_traffic(), self.tunnel()) {
-            (PublicTraffic::Off, _) => PublicIngressStatus::Off,
-            (PublicTraffic::Tunnel, Some(selected)) => selected.pending(),
-            (PublicTraffic::Direct | PublicTraffic::Tunnel, _) => PublicIngressStatus::Direct,
+        if !self.listeners.read().public {
+            return PublicIngressStatus::Off;
         }
+        self.tunnel()
+            .map_or(PublicIngressStatus::Direct, |selected| selected.pending())
     }
 
     /// Bounded client used for Cloudflare API calls.
@@ -192,6 +192,9 @@ impl Ingress {
             let removed = self.remove_stale_container(&name).await;
             return removed.and(self.remove_tunnel_credentials().await);
         };
+        if !tokio::fs::try_exists(self.tunnel_directory().join("credentials.json")).await? {
+            self.write_tunnel_files(credentials).await?;
+        }
         self.ensure_container(
             &name,
             &self.tunnel_spec(credentials),
@@ -212,6 +215,12 @@ impl Ingress {
 
     /// Writes the tunnel's configuration and credentials, and pulls its image.
     async fn prepare_tunnel(&self, credentials: &TunnelCredentials) -> Result<()> {
+        self.write_tunnel_files(credentials).await?;
+        self.ensure_image(CLOUDFLARED_IMAGE).await
+    }
+
+    /// Writes the tunnel's configuration and credentials for `cloudflared`.
+    async fn write_tunnel_files(&self, credentials: &TunnelCredentials) -> Result<()> {
         let directory = self.tunnel_directory();
         piqueld_config::directories::prepare_data_dir(&directory).await?;
         PrivateFile::at(directory.join("config.json"))
@@ -220,7 +229,7 @@ impl Ingress {
         PrivateFile::at(directory.join("credentials.json"))
             .write(credentials.file.expose())
             .await?;
-        self.ensure_image(CLOUDFLARED_IMAGE).await
+        Ok(())
     }
 
     /// How public routes arrive: not at all, directly, or through the

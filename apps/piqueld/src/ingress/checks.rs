@@ -44,7 +44,7 @@ impl Ingress {
     }
 
     /// Checks that ports 80 and 443 are available to the gateway: held by
-    /// the running managed gateway, or without a listener on any host
+    /// the running managed gateway that publishes them, or without a listener on any host
     /// address. Skipped unless public traffic arrives on them.
     pub(crate) async fn ports_check(&self) -> SystemCheck {
         let check =
@@ -62,7 +62,9 @@ impl Ingress {
             PublicTraffic::Direct => {}
         }
         match self.container().await {
-            Ok(Some(container)) if Self::running(&container) => {
+            Ok(Some(container))
+                if Self::running(&container) && Self::publishes_ports(&container) =>
+            {
                 return check(
                     CheckState::Ready,
                     "held by piqueld's managed Caddy gateway, which is running",
