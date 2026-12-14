@@ -125,7 +125,7 @@ impl ApplicationService {
         let config = self.configuration.as_ref().map(|config| &config.daemon);
         let switches = self.store.settings().ingress;
         let ingress = self.ingress_status().await;
-        let cloudflare = self.tunnel_status(&ingress.public).await?;
+        let cloudflare = self.tunnel_status(switches.public, &ingress.public).await?;
         let private = ingress.private;
         let switch = |key, enabled| SetupRouteSwitch {
             enabled,

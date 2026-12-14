@@ -23,9 +23,11 @@ impl ApplicationService {
             .as_ref()
     }
 
-    /// The tunnel's route mode, redacted metadata and latest gateway observation.
+    /// The tunnel's route mode, redacted metadata and latest gateway
+    /// observation, `public`, while the public traffic switch is `enabled`.
     pub(super) async fn tunnel_status(
         &self,
+        enabled: bool,
         public: &PublicIngressStatus,
     ) -> Result<Option<TunnelStatus>, ApplicationError> {
         let pinned = self.pinned_tunnel();
@@ -46,7 +48,7 @@ impl ApplicationService {
             (false, "Key recovery removed the credentials. Import a backup or create a replacement tunnel.".into())
         } else if !selected {
             (false, "The gateway is set to use host ports.".into())
-        } else if !self.store.settings().ingress.public {
+        } else if !enabled {
             (false, "Public traffic is off.".into())
         } else if let PublicIngressStatus::Tunnel {
             id: active,
@@ -76,7 +78,7 @@ impl ApplicationService {
     pub async fn tunnel_state(&self) -> Result<TunnelState, ApplicationError> {
         let enabled = self.store.settings().ingress.public;
         let public = self.ingress_status().await.public;
-        let tunnel = self.tunnel_status(&public).await?;
+        let tunnel = self.tunnel_status(enabled, &public).await?;
         Ok(TunnelState {
             public: SetupRouteSwitch {
                 enabled,

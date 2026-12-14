@@ -92,13 +92,13 @@ impl Ingress {
         if occupied.is_empty() {
             check(
                 CheckState::Ready,
-                "nothing listens on them, so they are free for the managed gateway, which is not running yet; the ingress status explains why",
+                "nothing listens on them, so they are free for the managed gateway, which does not hold them yet; the ingress status explains why",
             )
         } else {
             check(
                 CheckState::Blocked,
                 &format!(
-                    "port {} has another listener while the managed gateway is not running",
+                    "port {} has another listener while the managed gateway does not hold it",
                     occupied
                         .iter()
                         .map(ToString::to_string)

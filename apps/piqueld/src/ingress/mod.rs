@@ -816,10 +816,12 @@ impl Ingress {
                 gateway = true;
                 self.gateway_converged
                     .store(true, std::sync::atomic::Ordering::SeqCst);
-                stage = "remove the Cloudflare Tunnel credentials";
-                removed?;
                 stage = "run cloudflared for the Cloudflare Tunnel";
-                self.ensure_tunnel().await?;
+                let tunnel = self.ensure_tunnel().await;
+                if removed.is_err() {
+                    stage = "remove the Cloudflare Tunnel credentials";
+                }
+                removed.and(tunnel)?;
             } else {
                 stage = "stop the disabled Caddy gateway";
                 let shutdown = self.stop_gateway().await;
