@@ -1,9 +1,9 @@
 //! An operation's progress as one ordered list of steps: what it did, what it
 //! is doing, and what is left.
 //!
-//! A [`Timeline`] is never stored: the
-//! daemon folds an operation's events into one with [`Timeline::apply`], and
-//! keeps applying new events to stream it live. Steps not yet started come
+//! The daemon builds a [`Timeline`] from the operation's events with
+//! [`Timeline::apply`]. It updates progress from stored build output and
+//! checks for slow steps even between events. Steps not yet started come
 //! from the operation's latest recorded plan ([`EventDetail::Planned`]), or,
 //! before the operation planned that far, from its environment's previous
 //! successful operation ([`StepState::Forecast`]).
