@@ -128,6 +128,20 @@ pub struct Operation {
 }
 
 impl Operation {
+    /// Earliest automatic retry after a transient failure, in Unix milliseconds.
+    /// The coordinator still has to find the operation current and runnable.
+    #[must_use]
+    pub fn retry_at_ms(&self) -> Option<i64> {
+        if !matches!(self.state, OperationState::Failed | OperationState::Running)
+            || !crate::observability::DiagnosticCode::parse(self.error_code.as_deref()?)?
+                .retryable()
+        {
+            return None;
+        }
+        let delay = (5_i64 << self.consecutive_failures.saturating_sub(1).min(4)).min(60);
+        self.updated_at_ms.checked_add(delay * 1_000)
+    }
+
     /// Whether `attempt` is the operation's current run. A timeline shows
     /// only that: running an operation again, e.g. to start a stopped
     /// environment, starts over, and while it is requested again its latest

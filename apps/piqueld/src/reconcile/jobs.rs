@@ -287,7 +287,7 @@ impl<D: DockerApi> Controller<D> {
             self.docker.start_job(job).await
         })
         .await?;
-        let status = self.wait_job(operation, job, cancellation).await?;
+        let status = self.wait_job(operation, job, cancellation, journal).await?;
         let name = job.logical_name.to_string();
         let result = match &status {
             JobStatus::Finished {
@@ -372,9 +372,13 @@ impl<D: DockerApi> Controller<D> {
         operation: &Operation,
         job: &DesiredJobRun,
         cancellation: &CancellationToken,
+        journal: &piqueld_store::JournalAction,
     ) -> Result<JobStatus, OperationError> {
-        let mut deadline =
-            tokio::time::Instant::now() + Duration::from_secs(u64::from(job.timeout_seconds));
+        let timeout = Duration::from_secs(u64::from(job.timeout_seconds));
+        let mut deadline = tokio::time::Instant::now() + timeout;
+        let mut recorded = std::time::SystemTime::now().checked_add(timeout);
+        let reason = piqueld_core::timeline::WaitReason::Job;
+        self.store.action_wait(journal, reason, recorded).await?;
         let mut failure = None;
         loop {
             self.check_current(operation).await?;
@@ -388,7 +392,11 @@ impl<D: DockerApi> Controller<D> {
             match status {
                 Ok(JobStatus::Running { deadline: started }) => {
                     failure = None;
-                    if let Some(started) = started {
+                    if let Some(started) = started
+                        && recorded != Some(started)
+                    {
+                        recorded = Some(started);
+                        self.store.action_wait(journal, reason, recorded).await?;
                         let remaining = started
                             .duration_since(std::time::SystemTime::now())
                             .unwrap_or_default();

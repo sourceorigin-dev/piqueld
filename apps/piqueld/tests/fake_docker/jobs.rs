@@ -783,6 +783,20 @@ async fn job_timeout_keeps_output_and_stops_the_run() {
     );
     let (run, output) = harness.latest_run(&operation.environment_id).await;
     assert_eq!(run.state, piqueld_core::api::BuildState::Failed);
+    let timeline = harness
+        .applications()
+        .timeline(&operation.id)
+        .await
+        .expect("timeline loads");
+    let step = timeline
+        .steps
+        .iter()
+        .find(|step| step.build_id == Some(run.id))
+        .expect("timed out job");
+    assert_eq!(step.state, piqueld_core::timeline::StepState::Failed);
+    assert!(step.deadline_at_ms.is_some());
+    assert_eq!(step.wait_reason, None);
+    assert_eq!(timeline.retry_at_ms, None);
     assert_eq!(output, "migrated\n");
     assert!(harness.docker.jobs.lock().await.is_empty());
     assert_eq!(

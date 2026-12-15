@@ -19,6 +19,8 @@ use std::{collections::VecDeque, sync::Arc};
 pub struct BuildLog {
     /// Database the output is stored in.
     store: Arc<Store>,
+    /// Action that records the build's progress.
+    action: piqueld_store::JournalAction,
     /// ID of the build the output belongs to.
     id: i64,
     /// `build_history.log_max_bytes` as the build started, which it keeps
@@ -29,11 +31,12 @@ pub struct BuildLog {
 }
 impl BuildLog {
     /// Creates the log of build `id`, capped at the store's configured size.
-    fn new(store: Arc<Store>, id: i64) -> Self {
+    fn new(store: Arc<Store>, id: i64, action: piqueld_store::JournalAction) -> Self {
         let cap = store.build_log_max_bytes();
         let kept = Kept::new(usize::try_from(cap).unwrap_or(usize::MAX));
         Self {
             store,
+            action,
             id,
             cap,
             output: Arc::new(tokio::sync::Mutex::new(kept)),
@@ -213,6 +216,16 @@ impl Kept {
 
 #[async_trait::async_trait]
 impl piqueld_docker::command::OutputLog for BuildLog {
+    async fn waiting(
+        &self,
+        reason: piqueld_core::timeline::WaitReason,
+    ) -> Result<(), piqueld_docker::command::LogError> {
+        self.store
+            .action_wait(&self.action, reason, None)
+            .await
+            .map_err(piqueld_docker::command::LogError::new)
+    }
+
     async fn append(
         &self,
         bytes: &[u8],
@@ -271,7 +284,7 @@ impl BuildAttempt {
             .start_build(application, operation, service, source, job, Some(action))
             .await?;
         Ok(Self {
-            log: BuildLog::new(store, id),
+            log: BuildLog::new(store, id, action.clone()),
             completion: Completion::Running,
         })
     }

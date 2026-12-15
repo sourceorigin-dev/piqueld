@@ -4,7 +4,7 @@ use super::{BoundaryError, GitBuildError, RuntimeBoundary};
 use crate::reconcile::ImagesInUse;
 use async_trait::async_trait;
 use futures_util::{StreamExt, TryStreamExt, stream};
-use piqueld_core::timeline::{PlanCoverage, StepKey};
+use piqueld_core::timeline::{PlanCoverage, StepKey, WaitReason};
 use piqueld_core::{
     EnvironmentId, EnvironmentKind, GitCommit, InstanceId, NormalizedApplication, ResolutionSet,
     manifest::{SourceRepository, ValidatedSource as Source},
@@ -250,7 +250,9 @@ impl<D: DockerApi> RuntimeBoundary for ApplicationRuntime<D> {
         application: &NormalizedApplication,
         reusable: &ResolutionSet,
     ) -> Result<piqueld_core::ResolvedApplication, BoundaryError> {
-        tokio::time::timeout(self.prepare_timeout(), async {
+        let timeout = self.prepare_timeout();
+        let deadline = std::time::SystemTime::now().checked_add(timeout);
+        tokio::time::timeout(timeout, async {
             let pending = application
                 .spec()
                 .services
@@ -270,14 +272,13 @@ impl<D: DockerApi> RuntimeBoundary for ApplicationRuntime<D> {
                     .record_plan(id, steps, PlanCoverage::Preparation, None)
                     .await?;
             }
-            let sources = stream::iter(
-                pending
-                    .into_iter()
-                    .map(|(name, source)| self.prepare_source(environment, name, source)),
-            )
-            .buffer_unordered(4)
-            .try_collect::<Vec<_>>()
-            .await;
+            let sources =
+                stream::iter(pending.into_iter().map(|(name, source)| {
+                    self.prepare_source(environment, name, source, deadline)
+                }))
+                .buffer_unordered(4)
+                .try_collect::<Vec<_>>()
+                .await;
             let sources = sources?;
             let mut resolutions = reusable.clone();
             resolutions.sources.extend(sources);
@@ -365,6 +366,7 @@ impl<D: DockerApi> ApplicationRuntime<D> {
         environment: &EnvironmentId,
         name: piqueld_core::ServiceName,
         source: Source,
+        deadline: Option<std::time::SystemTime>,
     ) -> Result<(piqueld_core::ServiceName, ResolvedSource), BoundaryError> {
         let journal = match &self.progress {
             Some((store, id)) => Some(
@@ -374,9 +376,18 @@ impl<D: DockerApi> ApplicationRuntime<D> {
             ),
             None => None,
         };
-        let result = self
-            .resolve_source(environment, name.as_str(), source, journal.as_ref())
-            .await;
+        let result = async {
+            if let (Some((store, _)), Some(action)) = (&self.progress, &journal) {
+                let reason = match &source {
+                    Source::Image { .. } => WaitReason::ImageResolution,
+                    Source::Git { .. } => WaitReason::Source,
+                };
+                store.action_wait(action, reason, deadline).await?;
+            }
+            self.resolve_source(environment, name.as_str(), source, journal.as_ref())
+                .await
+        }
+        .await;
         let result = match (&self.progress, &journal) {
             (Some((store, _)), Some(journal)) => {
                 store

@@ -273,6 +273,30 @@ impl Store {
         Self::action_event_on(&mut tx, action, step).await?;
         tx.commit().await.map_err(StoreError::database)
     }
+    /// Records what an action waits for and any new timeout deadline.
+    ///
+    /// # Errors
+    /// Returns storage errors.
+    pub async fn action_wait(
+        &self,
+        action: &JournalAction,
+        reason: piqueld_core::timeline::WaitReason,
+        deadline: Option<std::time::SystemTime>,
+    ) -> Result<(), StoreError> {
+        let deadline_at_ms = deadline.and_then(|time| {
+            let since_epoch = time.duration_since(std::time::UNIX_EPOCH).ok()?;
+            i64::try_from(since_epoch.as_millis()).ok()
+        });
+        self.action_progress(
+            action,
+            &EventDetail::Waiting {
+                reason,
+                deadline_at_ms,
+            },
+        )
+        .await
+    }
+
     /// Records what an open action observed while it runs
     /// (`action_progressed`), e.g. a service's tasks while it waits for a
     /// rollout.

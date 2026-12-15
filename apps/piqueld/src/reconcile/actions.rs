@@ -343,6 +343,14 @@ impl<D: DockerApi> Controller<D> {
         cancellation: &CancellationToken,
         deadline: tokio::time::Instant,
     ) -> Result<(), OperationError> {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        self.store
+            .action_wait(
+                journal,
+                piqueld_core::timeline::WaitReason::Service,
+                std::time::SystemTime::now().checked_add(remaining),
+            )
+            .await?;
         let mut poll = SERVICE_POLL;
         let mut tasks = Vec::new();
         loop {

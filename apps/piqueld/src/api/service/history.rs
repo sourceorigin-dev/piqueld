@@ -100,7 +100,19 @@ impl ApplicationService {
                 timeline.set_operation(operation);
             }
         }
-        Ok(advanced)
+        let mut changed = advanced;
+        for step in &mut timeline.steps {
+            if step.state.running()
+                && let Some(id) = step.build_id
+                && let Some(observed) = self.store.build_progress(id).await?
+                && Some(observed) > step.last_progress_at_ms
+            {
+                step.last_progress_at_ms = Some(observed);
+                timeline.last_progress_at_ms = timeline.last_progress_at_ms.max(Some(observed));
+                changed = true;
+            }
+        }
+        Ok(changed)
     }
 
     /// Lists deployments, newest first, `limit` per page (up to

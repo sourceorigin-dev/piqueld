@@ -168,7 +168,17 @@ impl<D: DockerApi> DockerApi for LimitedDocker<D> {
         build: &super::ImageBuild<'_>,
         log: Option<&dyn crate::command::OutputLog>,
     ) -> Result<super::Built, DockerError> {
+        if let Some(log) = log {
+            log.waiting(piqueld_core::timeline::WaitReason::BuildQueue)
+                .await
+                .map_err(crate::BuildError::from)?;
+        }
         let _turn = self.builds.turn(build.priority).await;
+        if let Some(log) = log {
+            log.waiting(piqueld_core::timeline::WaitReason::Build)
+                .await
+                .map_err(crate::BuildError::from)?;
+        }
         self.inner.build_image(build, log).await
     }
     /// Waiting for an observation permit counts against the request budget.

@@ -485,6 +485,10 @@ impl LiveTimeline {
                             self.error.with(Option::is_none).then(|| loading("Loading the timeline…"))
                         }}
                     >
+                        {move || self.timeline.with(|timeline| timeline.as_ref()?.retry_at_ms)
+                            .map(|at| view! {
+                                <p class="hint">"Eligible for automatic retry from "{clock(at)}"."</p>
+                            })}
                         <StepWaterfall
                             waterfall={self.waterfall.into()}
                             selection={Selection {
@@ -856,6 +860,22 @@ fn StepDetail(
                                 {step.expected_ms.map_or_else(|| "Not known yet".into(), duration)}
                             </dd>
                             {took}
+                            {step.wait_reason.map(|reason| view! {
+                                <dt>"Waiting for"</dt>
+                                <dd>{reason.label()}</dd>
+                            })}
+                            {step.last_progress_at_ms.filter(|_| step.state.running()).map(|at| view! {
+                                <dt>"Last progress"</dt>
+                                <dd>{clock(at)}</dd>
+                            })}
+                            {step.deadline_at_ms.filter(|_| step.state != StepState::Succeeded).map(|at| view! {
+                                <dt>"Deadline"</dt>
+                                <dd>{clock(at)}</dd>
+                            })}
+                            {step.retry_at_ms.map(|at| view! {
+                                <dt>"Request retry"</dt>
+                                <dd>{clock(at)}</dd>
+                            })}
                             {step
                                 .attempt
                                 .map(|attempt| {

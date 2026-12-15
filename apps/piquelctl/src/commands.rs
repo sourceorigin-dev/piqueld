@@ -872,13 +872,19 @@ impl Wait {
     /// with `code`.
     ///
     /// ```text
-    /// attempt 2 failed with docker_unavailable; the daemon retries it
+    /// attempt 2 failed with docker_unavailable, retry from 2026-01-03T11:35:10.000Z
     /// ```
     pub(crate) fn retrying(operation: &Operation, code: DiagnosticCode) -> String {
-        format!(
-            "attempt {} failed with {code}; the daemon retries it",
-            operation.attempt
-        )
+        let retry = operation.retry_at_ms().map_or_else(
+            || "waiting for retry".to_owned(),
+            |at| {
+                format!(
+                    "retry from {}",
+                    piqueld_client::observability::UtcTime(at).rfc3339()
+                )
+            },
+        );
+        format!("attempt {} failed with {code}, {retry}", operation.attempt)
     }
 }
 

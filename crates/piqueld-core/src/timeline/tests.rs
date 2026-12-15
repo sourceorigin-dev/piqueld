@@ -166,6 +166,7 @@ fn an_operation_that_ended_forecasts_nothing() {
 fn retries_and_failures_stay_on_their_step() {
     let mut timeline = timeline(&[]);
     let mut retry = action("action_retry", "a1", Phase::EnsureService, "web", 200);
+    retry.retry_delay_ms = Some(100);
     retry.diagnostic = Some(Diagnostic::from_recorded_code(
         "d1".into(),
         "docker_unavailable",
@@ -181,6 +182,8 @@ fn retries_and_failures_stay_on_their_step() {
         ],
     );
     assert_eq!(timeline.steps[0].state, StepState::Retrying);
+    assert_eq!(timeline.steps[0].retry_at_ms, Some(300));
+    assert_eq!(timeline.steps[0].wait_reason, Some(WaitReason::Retry));
     apply(
         &mut timeline,
         vec![
@@ -197,6 +200,8 @@ fn retries_and_failures_stay_on_their_step() {
         ]
     );
     assert_eq!(timeline.steps[0].retries, 2);
+    assert_eq!(timeline.steps[0].retry_at_ms, None);
+    assert_eq!(timeline.steps[0].wait_reason, None);
 }
 
 #[test]
@@ -425,10 +430,12 @@ fn another_attempt_starts_over() {
             action("action_failed", "a1", Phase::BuildGit, "web", 2),
         ],
     );
+    assert_eq!(timeline.last_progress_at_ms, Some(2));
     let mut requested = timeline.operation.clone();
     requested.state = OperationState::Requested;
     timeline.set_operation(requested.clone());
     assert_eq!(timeline.steps.len(), 0, "{:?}", timeline.steps);
+    assert_eq!(timeline.last_progress_at_ms, None);
     let mut retried = requested;
     retried.state = OperationState::Running;
     retried.attempt = 2;
@@ -438,6 +445,7 @@ fn another_attempt_starts_over() {
     late.operation_id = Some("op".into());
     late.attempt = Some(1);
     timeline.apply(&late);
+    assert_eq!(timeline.last_progress_at_ms, None);
     assert_eq!(timeline.steps.len(), 0);
 }
 

@@ -258,6 +258,14 @@ pub enum EventDetail {
         /// Which of the operation's steps the plan lists.
         coverage: crate::timeline::PlanCoverage,
     },
+    /// A change in what an action is waiting for.
+    Waiting {
+        /// Work the action is waiting on.
+        reason: crate::timeline::WaitReason,
+        /// New deadline in Unix milliseconds, if set or changed.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        deadline_at_ms: Option<i64>,
+    },
     /// The build or job run started by this action.
     Build {
         /// The record whose output the build logs endpoint serves.

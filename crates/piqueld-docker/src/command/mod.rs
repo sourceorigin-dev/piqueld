@@ -28,6 +28,14 @@ impl Drop for ProcessGroup {
 /// durable log.
 #[async_trait::async_trait]
 pub trait OutputLog: Send + Sync {
+    /// Reports a change in what the image build is waiting for.
+    ///
+    /// # Errors
+    /// The change could not be recorded.
+    async fn waiting(&self, _reason: piqueld_core::timeline::WaitReason) -> Result<(), LogError> {
+        Ok(())
+    }
+
     /// Appends `bytes` the command wrote to `stream`. They end on a character
     /// boundary unless the command wrote invalid UTF-8.
     ///
