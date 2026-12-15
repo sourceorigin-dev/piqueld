@@ -560,6 +560,7 @@ impl Store {
             .collect::<Result<_, _>>()?;
         Ok(Page { items, next_cursor })
     }
+
     /// Latest persisted output or completion time of build `id`, in Unix milliseconds.
     ///
     /// # Errors

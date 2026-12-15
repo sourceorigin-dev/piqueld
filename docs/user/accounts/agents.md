@@ -393,8 +393,9 @@ build slot. With `build`, it has the slot and is waiting for the builder.
 Compare `last_progress_at_ms` across calls. It advances on
 [recorded activity](../reference/api.md#operation-timelines), including
 stored build output. A quiet build can show `slow: true` once it
-takes noticeably longer than its usual `expected_ms`. Silence alone cannot tell you it is stuck. Look for a recorded
-`deadline_at_ms` and check the outcome before reporting a timeout.
+takes noticeably longer than its usual `expected_ms`. Silence alone cannot
+tell you it is stuck. Look for a recorded `deadline_at_ms` and check the
+outcome before reporting a timeout.
 
 On failure, read the step's diagnostic and use its `build_id` for output.
 The timeline's `retry_at_ms` gives the earliest automatic retry of the
