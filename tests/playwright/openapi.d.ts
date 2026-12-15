@@ -6523,9 +6523,10 @@ export interface components {
             /** @description The connected app once its webhook changed. */
             data: {
                 /**
-                 * @description Whether the app's webhook must still be turned on in its settings on
-                 *     GitHub: **Active**, and the **Push** event. GitHub's API can't change
-                 *     either, so this is `true` when piqueld held no webhook secret before.
+                 * @description Whether the app's webhook may still need turning on in its settings
+                 *     on GitHub: **Active**, and the **Push** event, which GitHub's API
+                 *     can't change. `false` only when piqueld held a webhook secret before
+                 *     and GitHub's latest delivery was a push piqueld accepted.
                  */
                 activate: boolean;
                 /** @description The app. */
@@ -8617,9 +8618,10 @@ export interface components {
         /** @description The connected app once its webhook changed. */
         GithubWebhookChange: {
             /**
-             * @description Whether the app's webhook must still be turned on in its settings on
-             *     GitHub: **Active**, and the **Push** event. GitHub's API can't change
-             *     either, so this is `true` when piqueld held no webhook secret before.
+             * @description Whether the app's webhook may still need turning on in its settings
+             *     on GitHub: **Active**, and the **Push** event, which GitHub's API
+             *     can't change. `false` only when piqueld held a webhook secret before
+             *     and GitHub's latest delivery was a push piqueld accepted.
              */
             activate: boolean;
             /** @description The app. */

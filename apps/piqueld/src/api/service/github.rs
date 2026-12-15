@@ -140,7 +140,7 @@ impl ApplicationService {
                 .await
                 .ok()
                 .and_then(|check| check.latest_delivery)
-                .is_some_and(|delivery| delivery.succeeded());
+                .is_some_and(|delivery| delivery.event == "push" && delivery.succeeded());
         Ok(GithubWebhookChange {
             app,
             activate: !delivered,

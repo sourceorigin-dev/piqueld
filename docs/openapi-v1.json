@@ -6369,7 +6369,7 @@
             "description": "The connected app once its webhook changed.",
             "properties": {
               "activate": {
-                "description": "Whether the app's webhook must still be turned on in its settings on\nGitHub: **Active**, and the **Push** event. GitHub's API can't change\neither, so this is `true` when piqueld held no webhook secret before.",
+                "description": "Whether the app's webhook may still need turning on in its settings\non GitHub: **Active**, and the **Push** event, which GitHub's API\ncan't change. `false` only when piqueld held a webhook secret before\nand GitHub's latest delivery was a push piqueld accepted.",
                 "type": "boolean"
               },
               "app": {
@@ -11263,7 +11263,7 @@
         "description": "The connected app once its webhook changed.",
         "properties": {
           "activate": {
-            "description": "Whether the app's webhook must still be turned on in its settings on\nGitHub: **Active**, and the **Push** event. GitHub's API can't change\neither, so this is `true` when piqueld held no webhook secret before.",
+            "description": "Whether the app's webhook may still need turning on in its settings\non GitHub: **Active**, and the **Push** event, which GitHub's API\ncan't change. `false` only when piqueld held a webhook secret before\nand GitHub's latest delivery was a push piqueld accepted.",
             "type": "boolean"
           },
           "app": {

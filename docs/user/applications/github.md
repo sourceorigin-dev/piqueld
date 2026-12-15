@@ -204,8 +204,8 @@ changes.
 
 3. When the output asks you to turn the webhook on, do it on GitHub: its
    API can't. It asks after the first time, after push delivery was off,
-   and until GitHub has delivered successfully. Open the **Settings**
-   address it prints. Under **Webhook**, select **Active**. Under
+   and until GitHub's latest delivery is a push piqueld accepted. Open the
+   **Settings** address it prints. Under **Webhook**, select **Active**. Under
    **Subscribe to events**, select **Push**. Then select **Save changes**.
    A webhook that is already active and subscribed to **Push** needs
    nothing more.

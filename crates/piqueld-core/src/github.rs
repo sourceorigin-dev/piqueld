@@ -319,7 +319,7 @@ pub struct GithubWebhookChange {
     /// Whether the app's webhook may still need turning on in its settings
     /// on GitHub: **Active**, and the **Push** event, which GitHub's API
     /// can't change. `false` only when piqueld held a webhook secret before
-    /// and GitHub's latest delivery succeeded.
+    /// and GitHub's latest delivery was a push piqueld accepted.
     pub activate: bool,
 }
 
