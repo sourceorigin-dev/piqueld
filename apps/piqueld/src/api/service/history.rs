@@ -102,11 +102,11 @@ impl ApplicationService {
         }
         let mut changed = advanced;
         if timeline.retry_at_ms.is_some()
-            && !self
+            && self
                 .store
                 .latest_operation_for_environment(&timeline.operation.environment_id)
                 .await?
-                .is_some_and(|latest| latest.id == timeline.operation.id)
+                .is_none_or(|latest| latest.id != timeline.operation.id)
         {
             timeline.retry_at_ms = None;
             changed = true;

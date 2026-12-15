@@ -95,7 +95,7 @@ impl Pace {
             Some(delay) => {
                 lease
                     .wait(tokio::time::timeout(delay, self.written.changed()))
-                    .await
+                    .await;
             }
             None => lease.wait(self.written.changed()).await,
         }
