@@ -5,14 +5,14 @@ import type { AddressInfo } from 'node:net';
 
 test('destinations are added, refused with a reason in their dialog, tested, edited and deleted', async ({ page, account }) => {
   void account;
-  // A local receiver acknowledging every notification.
   const received: unknown[] = [];
   const receiver = createServer((request, response) => {
     let body = '';
     request.on('data', chunk => { body += chunk; });
     request.on('end', () => {
       received.push(JSON.parse(body));
-      response.writeHead(204).end();
+      if (received.length === 1) response.writeHead(403).end('private receiver details');
+      else response.writeHead(200).end('ok');
     });
   });
   await new Promise<void>(done => receiver.listen(0, '127.0.0.1', done));
@@ -34,6 +34,9 @@ test('destinations are added, refused with a reason in their dialog, tested, edi
     // An unchecked category's message is kept but not sent, so it saves.
     await dialog.getByRole('checkbox', { name: 'Build failures', exact: true }).uncheck();
     await expect(message).toHaveValue('x'.repeat(1001));
+    const kind = dialog.getByRole('combobox', { name: 'Kind', exact: true });
+    await kind.selectOption('slack');
+    await expect(message).toBeHidden();
     await dialog.getByRole('button', { name: 'Save destination', exact: true }).click();
     await expect(dialog).toBeHidden();
     const row = page.getByRole('row', { name: /ops/ });
@@ -41,8 +44,8 @@ test('destinations are added, refused with a reason in their dialog, tested, edi
     await expect(row).toContainText('Enabled');
 
     await row.getByRole('button', { name: 'Test', exact: true }).click();
-    await expect(page.getByText('The test notification was acknowledged.')).toBeVisible();
-    expect(received).toHaveLength(1);
+    await expect(page.getByText('The test notification failed: Receiver returned HTTP 403 Forbidden', { exact: true })).toBeVisible();
+    expect(received).toEqual([{ text: '🔔 Test notification', unfurl_links: false, unfurl_media: false }]);
 
     // Editing shows the saved destination, without the earlier error, and
     // keeps the URL unless a new one is typed.
@@ -51,10 +54,14 @@ test('destinations are added, refused with a reason in their dialog, tested, edi
     await expect(dialog.getByRole('checkbox', { name: 'Build failures', exact: true })).not.toBeChecked();
     await expect(dialog.getByRole('alert')).toHaveCount(0);
     await expect(dialog.getByLabel('Webhook URL')).toHaveValue('');
+    await expect(kind).toHaveValue('slack');
     await dialog.getByRole('checkbox', { name: 'Previews', exact: true }).check();
     await dialog.getByRole('button', { name: 'Save destination', exact: true }).click();
     await expect(page.getByText('Saved ops.')).toBeVisible();
     await expect(row).toContainText('previews');
+    await row.getByRole('button', { name: 'Test', exact: true }).click();
+    await expect(page.getByText('The test notification was acknowledged.')).toBeVisible();
+    expect(received).toHaveLength(2);
 
     await row.getByRole('button', { name: 'Delete', exact: true }).click();
     await confirmDialog(page, 'Delete destination');

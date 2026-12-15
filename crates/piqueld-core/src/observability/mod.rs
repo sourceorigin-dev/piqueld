@@ -230,6 +230,8 @@ string_enum! {
         Json => "json",
         /// A Discord webhook message.
         Discord => "discord",
+        /// A Slack incoming webhook message.
+        Slack => "slack",
     }
 }
 
@@ -252,7 +254,7 @@ pub enum ApplicationSelection {
 #[serde(default, deny_unknown_fields)]
 pub struct CategoryRule {
     /// Text sent with each notification of the category. Discord sends it as
-    /// the message content, so mentions in it notify.
+    /// the message content, so mentions in it notify. Slack omits it.
     pub message: Option<NotificationMessage>,
 }
 

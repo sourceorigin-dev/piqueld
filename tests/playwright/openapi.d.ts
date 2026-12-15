@@ -5256,7 +5256,7 @@ export interface components {
          * @description Payload format a destination receives.
          * @enum {string}
          */
-        DestinationKind: "json" | "discord";
+        DestinationKind: "json" | "discord" | "slack";
         /** @description Unique name of a notification destination, such as `ops`. */
         DestinationName: string;
         /** @description Creates or replaces a destination. Its `Debug` hides the URL, a credential. */

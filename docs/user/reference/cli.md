@@ -150,11 +150,11 @@ omits keep the current settings, and a new destination receives every category
 but `deployment_succeeded` about every application, without previews. The URL is read from `--url-file`
 or `--url-stdin`, never an argument, and is required to create one. On a
 terminal, `--url-stdin` asks for it without echoing it. `--kind
-json|discord` picks the payload, `--enabled true|false` pauses it,
+json|discord|slack` picks the payload, `--enabled true|false` pauses it,
 `--categories a,b` replaces the categories it receives, and
 `--message CATEGORY=TEXT` (repeatable) sends text with a category's
 notifications, such as a Discord role mention `<@&ROLE_ID>`, which also adds
-the category; `--no-message CATEGORY` removes it. `--apps a,b` limits it to
+the category. Slack omits that text. `--no-message CATEGORY` removes it. `--apps a,b` limits it to
 those applications, by name or ID, `--all-apps` selects every one, and
 `--previews true|false` chooses previews:
 

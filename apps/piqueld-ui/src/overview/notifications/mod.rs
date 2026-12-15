@@ -133,8 +133,12 @@ impl DestinationDraft {
                     .map(|message| message.trim())
                     .filter(|message| !message.is_empty())
                     .map(NotificationMessage::parse)
-                    .transpose()
-                    .map_err(|error| format!("{}: {error}", category.label()))?;
+                    .transpose();
+                let message = match message {
+                    Ok(message) => message,
+                    Err(_) if self.kind == DestinationKind::Slack => None,
+                    Err(error) => return Err(format!("{}: {error}", category.label())),
+                };
                 Ok((category, CategoryRule { message }))
             })
             .collect::<Result<_, String>>()?;

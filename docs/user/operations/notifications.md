@@ -1,6 +1,6 @@
 # Notifications
 
-Get a message in Discord, or a JSON webhook of your own, when a deployment
+Get a message in Slack, Discord or your own JSON receiver when a deployment
 fails, a service degrades, or someone gains administrator access.
 
 ## Before you start
@@ -10,9 +10,10 @@ fails, a service degrades, or someone gains administrator access.
   history needs `system:read`, and retrying a delivery `system:operate`.
   Administrators have all three; see
   [permissions](../accounts/permissions.md).
-- A webhook URL: a Discord channel's webhook, or an endpoint of your own that
-  accepts JSON. It must use HTTPS, except to `localhost` or a loopback IP
-  address.
+- For Slack, [create an incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/)
+  for the channel that should receive alerts. For Discord, create a channel
+  webhook. You can also use your own JSON endpoint. The URL must use HTTPS
+  except on `localhost` or a loopback IP address.
 - Run the `piquelctl` commands on the host, or on any machine where
   `piquelctl` is [signed in](../getting-started/first-account.md#sign-piquelctl-in).
 
@@ -27,8 +28,9 @@ manifest can't set them: use the dashboard or `piquelctl`.
 In the dashboard:
 
 1. On the **Notifications** page, select **Add destination**.
-2. Enter a **Name**, such as `ops`, choose its **Kind**, and paste the
-   **Webhook URL**. The form also chooses
+2. Enter a **Name**, such as `ops`. Choose **Slack webhook**, **Discord
+   webhook** or **JSON webhook** under **Kind** and paste the **Webhook URL**.
+   The form also chooses
    [what it receives](#choose-what-it-receives).
 3. Select **Save destination**, then **Test** on its row to send a test
    notification.
@@ -38,8 +40,10 @@ With `piquelctl`:
 1. Create the destination, then paste the webhook URL and press Enter:
 
    ```console
-   piquelctl notification set ops --kind discord --url-stdin
+   piquelctl notification set ops --kind slack --url-stdin
    ```
+
+   For Discord, use `--kind discord`. For your own receiver, use `--kind json`.
 
    `ops` is its name. The URL is read from standard input rather than the
    command line, so it stays out of your shell's history, and it isn't shown
@@ -55,6 +59,13 @@ With `piquelctl`:
 A new destination receives every category but successful deployments, about
 every application, without previews.
 
+In Slack, look for **🔔 Test notification**. Alerts show the title, the
+application and environment when known, and an **Open dashboard** link
+when there is a page to visit. Slack alerts omit logs, diagnostic text,
+branch names and custom category messages.
+
+![Slack webhook settings for deployment failures and recoveries in shop](../../images/operations/slack.png)
+
 In Discord, each notification shows as a card coloured by category, such as
 red for failures and green for recoveries. It names the application,
 environment and branch, with the cause and next step of a failure, and links
@@ -64,8 +75,8 @@ to its page or diagnostic in the dashboard.
 
 Each destination picks:
 
-- its categories, from the table below. Each can carry a message of up to
-  1000 characters, added to its notifications. In Discord, that text is the
+- its categories, from the table below. For Discord and JSON, each can
+  carry a message of up to 1000 characters. In Discord, that text is the
   message, so mentions in it notify people.
 - the applications it's about: every application, including later ones, or
   some, which stay selected when renamed. Daemon notifications, such as
@@ -163,11 +174,11 @@ non-2xx answer fails the delivery at once. To send a failed delivery again, sele
   instead of a `deployment_succeeded` notification, unless the recovery
   couldn't be delivered.
 - `daemon_started` is sent as soon as the daemon accepts requests, even
-  before Docker is ready. After an update, its message names the previous
+  before Docker is ready. After an update, Discord and JSON name the previous
   version, such as `piqueld 0.2.0 started (previously 0.1.0)`. A missing one
   doesn't prove the start failed: check the daemon's
   [history](history.md).
-- `daemon_rolled_back` names the backup restored, the schema versions, and
+- In Discord and JSON, `daemon_rolled_back` names the backup, schema versions and
   where the state it replaced is.
 
 ## Receive notifications in your own service
