@@ -150,6 +150,8 @@ A latest delivery that failed says why:
 - `401`: GitHub reached piqueld, which refused the delivery's signature. Push
   delivery is off in piqueld, or another app sent it; see
   [receiving webhooks](../networking/webhooks.md#troubleshooting).
+- `408`, `413` or `503`: piqueld answered, but couldn't take the delivery;
+  the [responses](../networking/webhooks.md#what-piqueld-accepts) say why.
 - Any other failure, such as `502 Invalid HTTP Response: 502`, or `0` with
   no answer: GitHub couldn't reach piqueld. Check the webhook hostname's DNS
   record and what serves it with `piquelctl addresses status`, as in
@@ -205,7 +207,8 @@ changes.
    and until GitHub has delivered successfully. Open the **Settings**
    address it prints. Under **Webhook**, select **Active**. Under
    **Subscribe to events**, select **Push**. Then select **Save changes**.
-   A webhook that is already active needs nothing more.
+   A webhook that is already active and subscribed to **Push** needs
+   nothing more.
 
 4. Push to a repository the app is installed on, then run
    `piquelctl github check`. **Latest delivery** says `push` with `204`.

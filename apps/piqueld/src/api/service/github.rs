@@ -2,6 +2,7 @@
 //! repository access alone or with push delivery, checking it on GitHub,
 //! turning its push delivery on or off, and disconnecting it.
 use super::{ApplicationError, ApplicationService, Author};
+use piqueld_core::access::GlobalPermission;
 use piqueld_core::github::{
     GithubApp, GithubAppCode, GithubAppForm, GithubAppMode, GithubAppStart, GithubCheck,
     GithubStatus, GithubWebhookChange,
@@ -111,6 +112,8 @@ impl ApplicationService {
         &self,
         author: impl Into<Author<'_>>,
     ) -> Result<GithubWebhookChange, ApplicationError> {
+        let author = author.into();
+        let _changing = self.github_changing.lock().await;
         if self.restart_requested() {
             return Err(ApplicationError::SetupRestarting);
         }
@@ -118,7 +121,9 @@ impl ApplicationService {
             .addresses()
             .webhook_url()
             .ok_or(ApplicationError::WebhookHostnameMissing)?;
-        let _changing = self.github_changing.lock().await;
+        self.store
+            .require_global(author.actor, GlobalPermission::SettingsManage)
+            .await?;
         let before = self.store.github_app().await?.ok_or(StoreError::NotFound)?;
         self.store.require_secret_key().await?;
         let key = self.github_app_key().await?;

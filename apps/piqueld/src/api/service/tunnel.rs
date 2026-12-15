@@ -2,6 +2,7 @@
 use super::{ApplicationError, ApplicationService, Author, setup::PUBLIC};
 use crate::ingress::Ingress;
 use piqueld_config::{TunnelCredentials, dns::provider::Cloudflare};
+use piqueld_core::access::GlobalPermission;
 use piqueld_core::api::{
     DnsCredentials, DnsProviderName, PublicIngressStatus, PublicTraffic, SetupRouteSwitch,
     TunnelAccounts, TunnelChange, TunnelOwner, TunnelSource, TunnelState, TunnelStatus,
@@ -250,7 +251,9 @@ impl ApplicationService {
                 "Cloudflare Tunnel credentials",
             ));
         }
-        self.store.authorize_tunnel(author).await?;
+        self.store
+            .require_global(author.actor, GlobalPermission::SettingsManage)
+            .await?;
         let saved = self.store.tunnel().await?;
         let matches = |id: &str| {
             saved
