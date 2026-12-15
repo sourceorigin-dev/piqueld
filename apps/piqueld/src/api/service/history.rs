@@ -101,7 +101,11 @@ impl ApplicationService {
             }
         }
         let mut changed = advanced;
+        let now = piqueld_store::wall_time_ms();
         for step in &mut timeline.steps {
+            let slow = step.slow_at(now);
+            changed |= slow != step.slow;
+            step.slow = slow;
             if step.state.running()
                 && let Some(id) = step.build_id
                 && let Some(observed) = self.store.build_progress(id).await?

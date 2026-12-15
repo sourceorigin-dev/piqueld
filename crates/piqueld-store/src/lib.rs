@@ -1055,14 +1055,20 @@ fn ensure_database_target(path: &Path) -> Result<(), StoreError> {
 /// Last timestamp returned by `now_ms`, keeping it strictly increasing.
 static LAST_NOW_MS: AtomicI64 = AtomicI64::new(0);
 
-/// Returns the current Unix time in milliseconds, monotonic within this
-/// process so clock step-backs can never violate schema timestamp checks.
-pub fn now_ms() -> i64 {
+/// Reads Unix milliseconds without advancing the store's timestamp counter.
+#[must_use]
+pub fn wall_time_ms() -> i64 {
     let millis = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis();
-    let observed = i64::try_from(millis).unwrap_or(i64::MAX);
+    i64::try_from(millis).unwrap_or(i64::MAX)
+}
+
+/// Returns the current Unix time in milliseconds, monotonic within this
+/// process so clock step-backs can never violate schema timestamp checks.
+pub fn now_ms() -> i64 {
+    let observed = wall_time_ms();
     let mut last = LAST_NOW_MS.load(Ordering::Relaxed);
     loop {
         let next = last.saturating_add(1).max(observed);

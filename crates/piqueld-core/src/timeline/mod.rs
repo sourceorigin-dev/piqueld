@@ -307,6 +307,9 @@ pub struct Step {
     /// When it ended, in Unix milliseconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finished_at_ms: Option<i64>,
+    /// Whether the elapsed time noticeably exceeds the median, when comparable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slow: Option<bool>,
     /// Requests retried after a retryable failure.
     #[serde(default)]
     pub retries: u64,
@@ -489,6 +492,7 @@ impl Step {
             attempt: None,
             started_at_ms: None,
             finished_at_ms: None,
+            slow: None,
             retries: 0,
             expected_ms,
             diagnostic: None,
@@ -640,6 +644,14 @@ impl Step {
         let started = self.started_at_ms?;
         let ended = self.finished_at_ms.unwrap_or(now_ms);
         Some(u64::try_from(ended - started).unwrap_or(0))
+    }
+
+    /// Whether this step has taken noticeably longer than usual at `now_ms`.
+    #[must_use]
+    pub fn slow_at(&self, now_ms: i64) -> Option<bool> {
+        let took = self.duration_ms(now_ms)?;
+        let usual = self.expected_ms?;
+        Some(took > usual && Self::noticeable(took, usual))
     }
 
     /// How long it usually takes, when it succeeded in noticeably more or

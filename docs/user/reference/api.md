@@ -952,6 +952,7 @@ infrastructure that the event history only shows with `system:read`.
 | `steps[].deadline_at_ms` | Recorded deadline, shared across sources during preparation |
 | `steps[].retry_at_ms` | Earliest retry of a request within the step |
 | `retry_at_ms` | Earliest time the coordinator can retry this operation after a transient failure |
+| `steps[].slow` | Whether the step has exceeded the median by at least half the median and at least one second, absent without a start or median |
 | `steps[].expected_ms` | The median duration of the same step in the environment's last five successful operations of the same kind |
 | `steps[].action_id` | The journaled action: filter events by it for its requests and retries |
 | `steps[].attempt` | The operation attempt that started the step |
@@ -996,8 +997,8 @@ steps of the environment's previous successful operation stand in, as
 `forecast`; an operation that already ended has no forecast.
 
 `GET /api/v1/operations/{id}/timeline/stream` sends a `timeline` message with
-the whole timeline at once, then again when events or observed build
-progress change it, at most every 100 ms. Build output alone can advance
+the whole timeline at once, then again when events, build progress or a
+change to `slow` change it, at most every 100 ms. Build output alone can advance
 `last_progress_at_ms` without changing the event `cursor`. It ends like the event stream, with `stream_error` or
 `access_ended`, or without a message when the daemon shuts down; reconnecting
 sends the whole timeline again.

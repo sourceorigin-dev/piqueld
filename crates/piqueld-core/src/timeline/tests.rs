@@ -163,6 +163,36 @@ fn an_operation_that_ended_forecasts_nothing() {
 }
 
 #[test]
+fn a_quiet_build_keeps_its_deadline_as_it_leaves_the_queue() {
+    let mut timeline = timeline(&[(Phase::BuildGit, "web", 1_000)]);
+    let build = |kind, at| action(kind, "a1", Phase::BuildGit, "web", at);
+    let wait = |reason, deadline_at_ms, at| Event {
+        detail: Some(EventDetail::Waiting {
+            reason,
+            deadline_at_ms,
+        }),
+        ..build("action_progressed", at)
+    };
+    assert_eq!(timeline.steps[0].slow_at(5_000), None);
+    apply(
+        &mut timeline,
+        vec![
+            build("action_started", 100),
+            wait(WaitReason::Source, Some(10_000), 200),
+            wait(WaitReason::BuildQueue, None, 300),
+        ],
+    );
+    assert_eq!(timeline.steps[0].wait_reason, Some(WaitReason::BuildQueue));
+    apply(&mut timeline, vec![wait(WaitReason::Build, None, 400)]);
+    let step = &timeline.steps[0];
+    assert_eq!(step.slow_at(5_000), Some(true));
+    assert_eq!(step.state, StepState::Running);
+    assert_eq!(step.last_progress_at_ms, Some(400));
+    assert_eq!(step.wait_reason, Some(WaitReason::Build));
+    assert_eq!(step.deadline_at_ms, Some(10_000));
+}
+
+#[test]
 fn retries_and_failures_stay_on_their_step() {
     let mut timeline = timeline(&[]);
     let mut retry = action("action_retry", "a1", Phase::EnsureService, "web", 200);

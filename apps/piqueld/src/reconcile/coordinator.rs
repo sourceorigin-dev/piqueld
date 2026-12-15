@@ -331,11 +331,9 @@ impl<D: DockerApi> Controller<D> {
     /// delay:    5s  10s  20s  40s  60s
     /// ```
     fn retry_due(operation: &Operation) -> bool {
-        operation.retry_at_ms().is_some_and(|at| {
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .is_ok_and(|elapsed| elapsed.as_millis() >= u128::try_from(at).unwrap_or(u128::MAX))
-        })
+        operation
+            .retry_at_ms()
+            .is_some_and(|at| piqueld_store::wall_time_ms() >= at)
     }
 
     /// The classification of the operation's recorded failure, if any.

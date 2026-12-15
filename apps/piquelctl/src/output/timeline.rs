@@ -32,6 +32,7 @@ type Printed = (
     Option<i64>,
     Option<NewTasks>,
     Option<WaitReason>,
+    Option<bool>,
     Option<i64>,
     Option<i64>,
 );
@@ -130,6 +131,7 @@ impl TimelineProgress {
                     step.build_id,
                     step.new_tasks(),
                     step.wait_reason,
+                    step.slow,
                     step.deadline_at_ms,
                     step.retry_at_ms,
                 );
@@ -490,6 +492,9 @@ impl fmt::Display for StepDetail<'_> {
             gap = "  ";
         }
         let mut parts = Vec::new();
+        if step.state.running() && step.slow == Some(true) {
+            parts.push("slower than usual".into());
+        }
         if let Some(reason) = step.wait_reason {
             parts.push(format!("waiting for {}", reason.label()));
         }
