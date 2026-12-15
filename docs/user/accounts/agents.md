@@ -141,6 +141,31 @@ An agent with `system:read` can see how ready the installation is, over MCP:
 An agent can't change settings. It tells you what to change, in
 **Settings** or with `piquelctl`, and you change it.
 
+## Check deployments with an agent
+
+1. Ask the agent to page through `list_applications` and call `list_previews`
+   for each application. The application list leaves out previews.
+   In `get_application`, a missing `drift` means there are no environment
+   changes to report.
+2. Ask for branch sync, runtime health and deployment progress separately.
+   A refresh can be pending while the previous release is healthy.
+   `get_environment_status` reports aggregate health. For replica counts
+   by service, route readiness and the latest operation, use
+   `get_environment_detail`.
+3. After `apply_application`, follow every deployment in `operation_ids`
+   and every `operation_id` in `deletions`. A save can start no work or
+   affect several environments. The top-level `operation_id` only identifies
+   the first deployment.
+4. Poll each ID with `get_operation`. Stop on `succeeded`, `failed`,
+   `cancelled` or `superseded`. A superseded deployment was replaced.
+   Check which release is live before reporting success.
+5. For each deletion, also keep its `environment_id`. Successful cleanup
+   removes the operation itself. If `get_operation` returns `not_found`
+   (404), call `get_application` with the saved ID. Verify that
+   `data.environments` no longer contains that environment ID. If the
+   application is hidden or missing, report that you couldn't verify
+   deletion.
+
 ## Change an agent's access
 
 ### In the dashboard
