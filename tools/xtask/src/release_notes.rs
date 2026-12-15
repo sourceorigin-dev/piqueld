@@ -3,7 +3,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
-use std::ops::RangeInclusive;
 use std::path::Path;
 use std::time::Duration;
 
@@ -94,7 +93,7 @@ struct Item {
 
 impl Item {
     /// Whether this bullet has one line of text and references only source commits.
-    fn valid(&self, ids: RangeInclusive<usize>) -> bool {
+    fn valid(&self, ids: &BTreeSet<usize>) -> bool {
         !self.text.trim().is_empty()
             && !self.text.contains(['\n', '\r'])
             && !self.commits.is_empty()
@@ -103,8 +102,7 @@ impl Item {
 }
 
 /// The sections above the full changelog.
-#[derive(Default, Deserialize)]
-#[serde(default)]
+#[derive(Default)]
 struct Summary {
     /// The most important changes.
     highlights: Vec<Item>,
@@ -115,27 +113,79 @@ struct Summary {
 }
 
 impl Summary {
-    /// Render the channel's notes, skipping invalid bullets and restoring
-    /// any declared breaking changes missing from the upgrade notes.
-    fn markdown(mut self, commits: &[Commit<'_>], channel: Channel) -> Result<String> {
-        let valid = |item: &Item| {
-            let keep = item.valid(1..=commits.len());
-            if !keep {
-                Self::warn("skipping a release note with invalid text or commit references");
-            }
-            keep
+    /// Keep the well-formed items in one response field that cite only input IDs.
+    fn items(field: &Value, ids: &BTreeSet<usize>) -> Vec<Item> {
+        field
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(
+                |value| match serde_json::from_value::<Item>(value.clone()) {
+                    Ok(item) if item.valid(ids) => Some(item),
+                    Ok(_) => {
+                        Self::warn(
+                            "skipping a release note with invalid text or commit references",
+                        );
+                        None
+                    }
+                    Err(error) => {
+                        Self::warn(&format!("skipping a malformed release note: {error}"));
+                        None
+                    }
+                },
+            )
+            .collect()
+    }
+
+    /// Parse each group independently and fail if no usable notes remain.
+    fn parse(response: &Value, ids: &BTreeSet<usize>, channel: Channel) -> Result<Self> {
+        let mut summary = Self {
+            highlights: Self::items(&response["highlights"], ids),
+            upgrades: Self::items(&response["upgrades"], ids),
+            ..Self::default()
         };
-        self.highlights.retain(valid);
+        if channel == Channel::Stable
+            && let Some(groups) = response["sections"].as_object()
+        {
+            for (heading, values) in groups {
+                let items = Self::items(values, ids);
+                if !items.is_empty()
+                    && !heading.trim().is_empty()
+                    && !heading.contains(['\n', '\r'])
+                {
+                    summary.sections.insert(heading.clone(), items);
+                }
+            }
+        }
+        ensure!(
+            !summary.highlights.is_empty()
+                || !summary.upgrades.is_empty()
+                || !summary.sections.is_empty(),
+            "no usable release notes"
+        );
+        Ok(summary)
+    }
+
+    /// Render the channel's notes and restore any declared breaking changes
+    /// missing from the upgrade notes.
+    fn markdown(mut self, commits: &[Commit<'_>], channel: Channel) -> Result<String> {
         self.highlights.truncate(match channel {
             Channel::Nightly => 7,
             Channel::Stable => 5,
         });
-        self.upgrades.retain(valid);
         for (index, commit) in commits.iter().enumerate() {
             let id = index + 1;
             if commit.breaking && !self.upgrades.iter().any(|item| item.commits.contains(&id)) {
+                let text = if let Some((title, number)) = commit.subject.rsplit_once(" (#")
+                    && let Some(number) = number.strip_suffix(')')
+                    && number.parse::<u64>().is_ok()
+                {
+                    format!("{title} — see #{number} for upgrade details.")
+                } else {
+                    commit.subject.to_owned()
+                };
                 self.upgrades.push(Item {
-                    text: commit.subject.to_owned(),
+                    text,
                     commits: vec![id],
                 });
             }
@@ -155,13 +205,8 @@ impl Summary {
         };
         bullets("Highlights", &self.highlights)?;
         bullets("Breaking changes and upgrading", &self.upgrades)?;
-        if channel == Channel::Stable {
-            for (heading, mut items) in self.sections {
-                if !heading.trim().is_empty() && !heading.contains(['\n', '\r']) {
-                    items.retain(valid);
-                    bullets(&heading, &items)?;
-                }
-            }
+        for (heading, items) in self.sections {
+            bullets(&heading, &items)?;
         }
         let fixes = commits
             .iter()
@@ -234,22 +279,21 @@ impl Summary {
                 })
             })
             .collect();
+        let mut ids = BTreeSet::new();
         let style = match channel {
             Channel::Nightly => {
+                ids.extend(1..=commits.len());
                 "Choose up to seven important new capabilities or fixes to broken workflows. Set sections to {}."
             }
             Channel::Stable => {
                 let mut items = Vec::new();
                 let mut offset = 0;
                 for batch in input.chunks(100) {
-                    let mut result = Self::request(&client, key, EXTRACT, batch).await?;
-                    let extracted: Vec<Item> = serde_json::from_value(result["items"].take())?;
-                    for item in extracted {
-                        if item.valid(offset + 1..=offset + batch.len()) {
-                            items.push(serde_json::to_value(item)?);
-                        } else {
-                            Self::warn("skipping an invalid extracted change");
-                        }
+                    let result = Self::request(&client, key, EXTRACT, batch).await?;
+                    let batch_ids = (offset + 1..=offset + batch.len()).collect();
+                    for item in Self::items(&result["items"], &batch_ids) {
+                        ids.extend(&item.commits);
+                        items.push(serde_json::to_value(item)?);
                     }
                     offset += batch.len();
                 }
@@ -257,18 +301,9 @@ impl Summary {
                 "Lead with three to five headline features, fewer for small releases. Group all distinct features and notable fixes by area in sections without a bullet limit. Consolidate related items across batches and describe the final behavior. Keep patch notes short."
             }
         };
-        let mut response =
-            Self::request(&client, key, &format!("{FORMAT} {style}"), &input).await?;
-        if let Some(fields) = response.as_object_mut()
-            && (channel == Channel::Nightly
-                || fields
-                    .get("sections")
-                    .and_then(Value::as_array)
-                    .is_some_and(Vec::is_empty))
-        {
-            fields.remove("sections");
-        }
-        Ok(serde_json::from_value(response)?)
+        ensure!(!input.is_empty(), "no changes extracted for the release");
+        let response = Self::request(&client, key, &format!("{FORMAT} {style}"), &input).await?;
+        Self::parse(&response, &ids, channel)
     }
 
     /// Send the task and input to the Responses API and parse its JSON reply.
@@ -343,6 +378,12 @@ impl Workspace {
                     path.display()
                 )
             })?;
+        self.command("git")
+            .args(["merge-base", "--is-ancestor", through, "HEAD"])
+            .read()
+            .with_context(|| {
+                format!("the reviewed commit {through} must be in the release history")
+            })?;
         let log = self.release_log(through)?;
         let breaks: Vec<_> = log
             .split_terminator('\0')
@@ -385,6 +426,17 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::{Channel, Commit, Summary};
+
+    #[test]
+    fn a_malformed_bullet_does_not_discard_its_neighbors() {
+        let response = serde_json::json!({"highlights": [
+            {"text":"First", "commits":[1]}, "malformed", {"text":"Second", "commits":[2]}
+        ]});
+        let ids = [1, 2].into();
+        let notes = Summary::parse(&response, &ids, Channel::Nightly).expect("two valid bullets");
+        assert_eq!(notes.highlights.len(), 2);
+        assert!(Summary::parse(&serde_json::json!({}), &ids, Channel::Nightly).is_err());
+    }
 
     #[test]
     fn a_breaking_heading_keeps_the_migration_beyond_the_short_description() {
