@@ -366,7 +366,7 @@
             },
             {
               "$ref": "#/definitions/Hostname",
-              "description": "A public hostname that serves GitHub push webhooks, and nothing else,\nfor applications whose repository syncs with `webhook`, while public\ntraffic, `ingress.public`, is on. No application may route it or its\nsubdomains."
+              "description": "A public hostname that serves GitHub push webhooks, and nothing else,\nfor applications whose repository syncs with `webhook`, while public\ntraffic, `ingress.public`, is on, or through a reverse proxy of your\nown. No application may route it or its subdomains. When unset, the\nhostname stored with `piquelctl addresses set-webhook`, in Settings or\nthrough the API applies."
             }
           ]
         }

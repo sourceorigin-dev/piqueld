@@ -1,6 +1,8 @@
-//! The addresses piqueld serves itself at: the dashboard's origin and the
-//! public MCP hostname, and changing the MCP hostname once set up.
-use super::SettingSource;
+//! The addresses piqueld serves itself at: the dashboard's origin, the
+//! public MCP hostname and the webhook hostname, and changing the last two
+//! once set up.
+use super::{PublicTraffic, SettingSource};
+use crate::github::WEBHOOK_PATH;
 use crate::manifest::Hostname;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -21,6 +23,20 @@ pub struct Addresses {
     pub mcp_hostname: Option<Hostname>,
     /// Where it comes from.
     pub mcp_hostname_source: SettingSource,
+    /// The public hostname GitHub webhook deliveries arrive on
+    /// (`ingress.webhook_hostname`), which serves nothing else; none when
+    /// unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webhook_hostname: Option<Hostname>,
+    /// Where it comes from; `default` from older daemons.
+    #[serde(default)]
+    pub webhook_hostname_source: SettingSource,
+    /// How public traffic reaches piqueld now, which decides what forwards
+    /// the MCP and webhook hostnames to it: the gateway, on ports 80 and 443
+    /// or through the Cloudflare Tunnel, or, while it is `off`, only a
+    /// reverse proxy of your own. `off` from older daemons.
+    #[serde(default)]
+    pub public_traffic: PublicTraffic,
 }
 
 impl Addresses {
@@ -35,6 +51,40 @@ impl Addresses {
     pub const fn mcp_hostname_pinned(&self) -> bool {
         matches!(self.mcp_hostname_source, SettingSource::Configured)
     }
+
+    /// Whether the configuration file sets the webhook hostname.
+    #[must_use]
+    pub const fn webhook_hostname_pinned(&self) -> bool {
+        matches!(self.webhook_hostname_source, SettingSource::Configured)
+    }
+
+    /// The URL GitHub delivers pushes to, `https://<webhook hostname>/hooks/github`,
+    /// when a webhook hostname is set.
+    #[must_use]
+    pub fn webhook_url(&self) -> Option<String> {
+        self.webhook_hostname
+            .as_ref()
+            .map(|hostname| format!("https://{hostname}{WEBHOOK_PATH}"))
+    }
+
+    /// What delivers webhooks on the webhook hostname now, and what it
+    /// needs, as a sentence for the CLI and the dashboard; `None` without a
+    /// webhook hostname.
+    #[must_use]
+    pub fn webhook_readiness(&self) -> Option<&'static str> {
+        self.webhook_hostname.as_ref()?;
+        Some(match self.public_traffic {
+            PublicTraffic::Direct => {
+                "The gateway serves it on ports 80 and 443: its DNS record must point at this server."
+            }
+            PublicTraffic::Tunnel => {
+                "The Cloudflare Tunnel serves it: its DNS record must be a proxied CNAME record to the tunnel."
+            }
+            PublicTraffic::Off => {
+                "Public traffic is off, so the gateway doesn't serve it: only a reverse proxy of your own, forwarding /hooks/github to piqueld's webhook socket, delivers pushes."
+            }
+        })
+    }
 }
 
 /// Sets the public hostname serving the MCP endpoint.
@@ -46,13 +96,67 @@ pub struct McpHostnameRequest {
     pub hostname: Hostname,
 }
 
+/// Sets the public hostname GitHub webhook deliveries arrive on.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WebhookHostnameRequest {
+    /// The hostname, such as `hooks.example.com`. Its DNS record must point
+    /// at this server or its tunnel, or at a reverse proxy of your own.
+    pub hostname: Hostname,
+}
+
 /// A change to the addresses: the addresses piqueld serves once it
-/// restarts, and whether it is restarting to apply them.
+/// restarts, whether it is restarting to apply them, and what a connected
+/// GitHub App needs.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct AddressesChange {
     /// The addresses once the change applies.
     pub addresses: Addresses,
-    /// Whether piqueld is restarting to apply them; `false` when nothing
-    /// changed.
+    /// Whether piqueld is restarting to apply them, or, for a check, would
+    /// restart; `false` when nothing changed.
     pub restart: bool,
+    /// Whether this only checked the change, saving nothing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub checked: bool,
+    /// What the connected GitHub App needs on GitHub once the webhook
+    /// hostname changes; `none` from older daemons.
+    #[serde(default)]
+    pub github_app: GithubAppFollowUp,
+}
+
+impl AddressesChange {
+    /// What to do on GitHub after this change, as a sentence for the CLI and
+    /// the dashboard; `None` when nothing.
+    #[must_use]
+    pub fn github_app_advice(&self) -> Option<String> {
+        match (self.github_app, self.addresses.webhook_url()) {
+            (GithubAppFollowUp::None, _) => None,
+            (GithubAppFollowUp::UpdateWebhookUrl, Some(url)) => Some(format!(
+                "The connected GitHub App still sends pushes to its old webhook URL: change its webhook URL to {url} in the app's settings on GitHub."
+            )),
+            (GithubAppFollowUp::UpdateWebhookUrl, None) => Some(
+                "The connected GitHub App still sends pushes, which piqueld no longer receives: turn off its webhook in the app's settings on GitHub. Applications that deploy on push stop following pushes.".to_owned(),
+            ),
+            (GithubAppFollowUp::Reconnect, _) => Some(
+                "The connected GitHub App was created without a webhook, so it doesn't report pushes: disconnect it, delete it on GitHub, and connect a new one.".to_owned(),
+            ),
+        }
+    }
+}
+
+/// What the connected GitHub App needs on GitHub after the webhook hostname
+/// changes. piqueld changes nothing on GitHub itself.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum GithubAppFollowUp {
+    /// Nothing: no app is connected, or the webhook hostname didn't change.
+    #[default]
+    None,
+    /// The app reports pushes to the webhook URL it was created with: change
+    /// it, or turn the webhook off once the hostname is removed, in the
+    /// app's settings on GitHub.
+    UpdateWebhookUrl,
+    /// The app was created without a webhook, so it never reports pushes:
+    /// connect a new one to receive them.
+    Reconnect,
 }

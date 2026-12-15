@@ -334,7 +334,7 @@ in
               type = lib.types.nullOr lib.types.str;
               default = null;
               example = "hooks.example.com";
-              description = "Public hostname on which the gateway forwards GitHub push webhooks, and only them, to piqueld, for applications whose repository syncs with `webhook`. It gets a public route's DNS records, managed when a provider sets manage_records, and applications may not route it or its subdomains. Without public traffic, the daemon still serves the webhook socket for another proxy running as its user. Restart piqueld to apply.";
+              description = "Public hostname on which the gateway forwards GitHub push webhooks, and only them, to piqueld, for applications whose repository syncs with `webhook`. It gets a public route's DNS records, managed when a provider sets manage_records, and applications may not route it or its subdomains. Without public traffic, the daemon still serves the webhook socket for another proxy running as its user. When null, the hostname set in Settings or with `piquelctl addresses set-webhook` applies. Restart piqueld to apply.";
             };
             ingress.mcp_hostname = lib.mkOption {
               type = lib.types.nullOr lib.types.str;

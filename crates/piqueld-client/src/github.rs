@@ -2,7 +2,7 @@
 //! app manifest flow.
 pub use piqueld_core::github::{
     GITHUB_URL, GithubApp, GithubAppCode, GithubAppForm, GithubAppStart, GithubLogin,
-    GithubRepository, GithubStatus,
+    GithubRepository, GithubStatus, WEBHOOK_PATH,
 };
 
 use crate::{Client, ClientError, client::EnvelopedCall};

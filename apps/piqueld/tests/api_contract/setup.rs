@@ -19,6 +19,7 @@ const SETUP_ORIGIN: &str = "http://localhost:7845";
 const CONFIGURED: AddressSources = AddressSources {
     public_url: SettingSource::Configured,
     mcp_hostname: SettingSource::Configured,
+    webhook_hostname: SettingSource::Configured,
 };
 
 /// Builds an uninitialized daemon router backed by real passkey [`Auth`] with
@@ -499,6 +500,7 @@ async fn choosing_tailnet_address_saves_url_rotates_setup_link_and_requests_rest
             dashboard_hostname: None,
             public_url: Some("https://piqueld.tail.ts.net".into()),
             mcp_hostname: Some(Hostname::parse("mcp.example.com").expect("hostname")),
+            webhook_hostname: None,
         }
     );
     assert_eq!(
@@ -615,6 +617,7 @@ async fn the_host_operator_moves_a_pending_address_back_to_localhost() {
     .with_address_sources(AddressSources {
         public_url: SettingSource::Changed,
         mcp_hostname: SettingSource::Default,
+        webhook_hostname: SettingSource::Default,
     })
     .with_tailnet(TailnetControl::pinned(rx));
     let auth = Auth::new(&store, TAILNET).expect("auth builds");

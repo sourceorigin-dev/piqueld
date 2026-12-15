@@ -380,11 +380,8 @@ impl DaemonConfig {
         let Some(mcp) = &self.ingress.mcp_hostname else {
             return Ok(());
         };
-        let website = (self.auth.public_url.as_deref())
-            .and_then(|url| url::Url::parse(url).ok())
-            .and_then(|url| url.host_str().map(str::to_owned));
         ConfigError::require(
-            website.as_deref() != Some(mcp.as_str()),
+            self.website_host().as_deref() != Some(mcp.as_str()),
             "ingress.mcp_hostname must differ from auth.public_url's host",
         )?;
         ConfigError::require(
@@ -395,6 +392,35 @@ impl DaemonConfig {
             self.ingress.private.dashboard_hostname.as_ref() != Some(mcp),
             "ingress.private.dashboard_hostname must differ from ingress.mcp_hostname",
         )
+    }
+
+    /// Checks that `ingress.webhook_hostname`, when set, differs from
+    /// `auth.public_url`'s host, `ingress.mcp_hostname` and
+    /// `ingress.private.dashboard_hostname`. Runs on a stored webhook
+    /// hostname before it is saved and before it applies.
+    ///
+    /// # Errors
+    /// Names the hostname it collides with.
+    pub fn check_webhook_hostname(&self) -> Result<(), ConfigError> {
+        let Some(webhooks) = &self.ingress.webhook_hostname else {
+            return Ok(());
+        };
+        ConfigError::require(
+            self.website_host().as_deref() != Some(webhooks.as_str()),
+            "ingress.webhook_hostname must differ from auth.public_url's host",
+        )?;
+        ConfigError::require(
+            self.ingress.private.dashboard_hostname.as_ref() != Some(webhooks),
+            "ingress.private.dashboard_hostname must differ from ingress.webhook_hostname",
+        )?;
+        self.check_mcp_hostname()
+    }
+
+    /// The host of `auth.public_url`, when set.
+    fn website_host(&self) -> Option<String> {
+        (self.auth.public_url.as_deref())
+            .and_then(|url| url::Url::parse(url).ok())
+            .and_then(|url| url.host_str().map(str::to_owned))
     }
 }
 
@@ -557,8 +583,10 @@ pub struct IngressConfig {
     pub tunnel: TunnelConfig,
     /// A public hostname that serves GitHub push webhooks, and nothing else,
     /// for applications whose repository syncs with `webhook`, while public
-    /// traffic, `ingress.public`, is on. No application may route it or its
-    /// subdomains.
+    /// traffic, `ingress.public`, is on, or through a reverse proxy of your
+    /// own. No application may route it or its subdomains. When unset, the
+    /// hostname stored with `piquelctl addresses set-webhook`, in Settings or
+    /// through the API applies.
     #[serde(default)]
     pub webhook_hostname: Option<piqueld_core::manifest::Hostname>,
     /// A public hostname, such as `mcp.example.com`, that serves the MCP

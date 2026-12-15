@@ -251,7 +251,7 @@ The Cloudflare Tunnel that replaces ports 80 and 443 for public routes.
 
 Type: [hostname](#hostname). Optional.
 
-A public hostname that serves GitHub push webhooks, and nothing else, for applications whose repository syncs with `webhook`, while public traffic, `ingress.public`, is on. No application may route it or its subdomains.
+A public hostname that serves GitHub push webhooks, and nothing else, for applications whose repository syncs with `webhook`, while public traffic, `ingress.public`, is on, or through a reverse proxy of your own. No application may route it or its subdomains. When unset, the hostname stored with `piquelctl addresses set-webhook`, in Settings or through the API applies.
 
 ## `[ingress.acme]` table
 

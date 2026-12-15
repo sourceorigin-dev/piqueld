@@ -480,15 +480,30 @@ report!(Addresses, self, out, {
             ),
         ),
         None => out.label("Public MCP endpoint", "none"),
+    }?;
+    match self.webhook_url() {
+        Some(url) => out.label(
+            "Webhook URL",
+            format_args!("{url}{}", source(self.webhook_hostname_source)),
+        )?,
+        None => out.label("Webhook URL", "none")?,
     }
+    if let Some(readiness) = self.webhook_readiness() {
+        out.label("Webhook delivery", readiness)?;
+    }
+    Ok(())
 });
 
 report!(AddressesChange, self, out, {
     self.addresses.render_human(out)?;
-    if self.restart {
-        out.line("piqueld is restarting to apply the change.")
-    } else {
-        out.line("Nothing changed.")
+    match (self.restart, self.checked) {
+        (true, true) => out.line("The change is free to make: saving it restarts piqueld."),
+        (true, false) => out.line("piqueld is restarting to apply the change."),
+        (false, _) => out.line("Nothing changed."),
+    }?;
+    match self.github_app_advice() {
+        Some(advice) => out.line(advice),
+        None => Ok(()),
     }
 });
 

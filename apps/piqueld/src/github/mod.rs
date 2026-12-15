@@ -39,8 +39,7 @@ const JWT_LIFETIME_SECONDS: i64 = 540;
 /// The Git configuration key whose value Git sends with every request to
 /// github.com.
 const EXTRA_HEADER: &str = "http.https://github.com/.extraHeader";
-/// Path of the app's webhook deliveries, on the webhook hostname.
-pub const WEBHOOK_PATH: &str = "/hooks/github";
+pub use piqueld_core::github::WEBHOOK_PATH;
 
 /// Why connecting the GitHub App failed.
 #[derive(Debug, thiserror::Error)]

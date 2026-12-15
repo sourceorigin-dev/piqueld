@@ -83,7 +83,7 @@ Commands:
 - [`piquelctl doctor`](#piquelctl-doctor): Check this CLI's connection and the installation's health.
 - [`piquelctl dns`](#piquelctl-dns): Check the daemon's DNS providers, and store their accounts.
 - [`piquelctl tunnel`](#piquelctl-tunnel): Manage the Cloudflare Tunnel that carries public traffic. Changes need settings:manage.
-- [`piquelctl addresses`](#piquelctl-addresses): Show where piqueld serves the dashboard and the MCP endpoint, and set the public MCP hostname agents on the internet connect to.
+- [`piquelctl addresses`](#piquelctl-addresses): Show where piqueld serves the dashboard, the MCP endpoint and GitHub webhooks, and set the public MCP and webhook hostnames.
 - [`piquelctl tailnet`](#piquelctl-tailnet): Connect piqueld to Tailscale, and show what each capability needs.
 - [`piquelctl builder`](#piquelctl-builder): Inspect the build machine images build on.
 - [`piquelctl update`](#piquelctl-update): Check for, install and roll back piqueld updates.
@@ -1443,7 +1443,7 @@ Options:
 
 ## `piquelctl addresses`
 
-Show where piqueld serves the dashboard and the MCP endpoint, and set the public MCP hostname agents on the internet connect to.
+Show where piqueld serves the dashboard, the MCP endpoint and GitHub webhooks, and set the public MCP and webhook hostnames.
 
 ```text
 piquelctl addresses [OPTIONS] <COMMAND>
@@ -1451,13 +1451,15 @@ piquelctl addresses [OPTIONS] <COMMAND>
 
 Commands:
 
-- [`piquelctl addresses status`](#piquelctl-addresses-status): Show the dashboard's address and the MCP endpoint's, and where each comes from. Needs `system:read` or `settings:manage`.
+- [`piquelctl addresses status`](#piquelctl-addresses-status): Show the dashboard's address, the MCP endpoint's and the webhook URL, where each comes from, and what delivers webhooks. Needs `system:read` or `settings:manage`.
 - [`piquelctl addresses set-mcp`](#piquelctl-addresses-set-mcp): Serve the MCP endpoint at `https://<hostname>/api/v1/mcp`, for agents on the internet such as Claude on claude.ai, and restart piqueld to apply it.
 - [`piquelctl addresses remove-mcp`](#piquelctl-addresses-remove-mcp): Stop serving the MCP endpoint on a public hostname, and restart piqueld to apply it. Agents on your tailnet still reach it at the dashboard's address. Needs `settings:manage`.
+- [`piquelctl addresses set-webhook`](#piquelctl-addresses-set-webhook): Receive GitHub webhook deliveries at `https://<hostname>/hooks/github`, for applications that deploy on push, and restart piqueld to apply it.
+- [`piquelctl addresses remove-webhook`](#piquelctl-addresses-remove-webhook): Stop receiving GitHub webhook deliveries, and restart piqueld to apply it. Applications that deploy on push stop following pushes, and a connected GitHub App keeps sending them until you turn its webhook off on GitHub. Needs `settings:manage`.
 
 ## `piquelctl addresses status`
 
-Show the dashboard's address and the MCP endpoint's, and where each comes from. Needs `system:read` or `settings:manage`.
+Show the dashboard's address, the MCP endpoint's and the webhook URL, where each comes from, and what delivers webhooks. Needs `system:read` or `settings:manage`.
 
 ```text
 piquelctl addresses status [OPTIONS]
@@ -1483,6 +1485,36 @@ Stop serving the MCP endpoint on a public hostname, and restart piqueld to apply
 
 ```text
 piquelctl addresses remove-mcp [OPTIONS]
+```
+
+Options:
+
+- `-y, --yes`: Skip the confirmation prompt.
+
+## `piquelctl addresses set-webhook`
+
+Receive GitHub webhook deliveries at `https://<hostname>/hooks/github`, for applications that deploy on push, and restart piqueld to apply it.
+
+The gateway serves it while public traffic is on; otherwise only your own reverse proxy does. A connected GitHub App keeps its webhook URL on GitHub: the output says what to change there. Refused while the configuration file sets `ingress.webhook_hostname`, when the hostname is another of piqueld's, or when an application's route overlaps it. Needs `settings:manage`.
+
+```text
+piquelctl addresses set-webhook [OPTIONS] <HOSTNAME>
+```
+
+Arguments:
+
+- `<HOSTNAME>`: The public hostname, such as `hooks.example.com`.
+
+Options:
+
+- `--check`: Only check the hostname, as setting it would, without saving it or restarting piqueld.
+
+## `piquelctl addresses remove-webhook`
+
+Stop receiving GitHub webhook deliveries, and restart piqueld to apply it. Applications that deploy on push stop following pushes, and a connected GitHub App keeps sending them until you turn its webhook off on GitHub. Needs `settings:manage`.
+
+```text
+piquelctl addresses remove-webhook [OPTIONS]
 ```
 
 Options:

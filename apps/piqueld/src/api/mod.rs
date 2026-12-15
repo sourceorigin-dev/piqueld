@@ -5,6 +5,7 @@ mod service;
 
 pub use service::{
     Actor, AddressSources, ApplicationError, ApplicationService, Delivery, ExecSession, Expensive,
-    ListedHead, LogFollower, ManifestExport, Mutation, MutationResponse, PreviewMutation,
-    PromotionMutation, Restore, SourceChoice, SyncOutcome, WEBHOOK_BODY_LIMIT, WebhookError,
+    HostnameChange, ListedHead, LogFollower, ManifestExport, Mutation, MutationResponse,
+    PreviewMutation, PromotionMutation, PublicHostname, Restore, SourceChoice, SyncOutcome,
+    WEBHOOK_BODY_LIMIT, WebhookError,
 };

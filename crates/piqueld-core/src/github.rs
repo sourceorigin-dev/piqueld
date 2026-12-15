@@ -8,6 +8,8 @@ use utoipa::ToSchema;
 
 /// GitHub's website, which the app's pages are on.
 pub const GITHUB_URL: &str = "https://github.com";
+/// Path of the app's webhook deliveries, on the webhook hostname.
+pub const WEBHOOK_PATH: &str = "/hooks/github";
 
 validated_string!(
     /// A GitHub account or organization login, such as `example`.

@@ -31,6 +31,7 @@ mod volumes;
 mod webhooks;
 
 use crate::application::{BoundaryError, RuntimeBoundary};
+pub use addresses::{HostnameChange, PublicHostname};
 pub use admission::Expensive;
 pub use exec::ExecSession;
 pub use history::ManifestExport;
@@ -251,7 +252,8 @@ pub struct ApplicationService {
     notifier: notification_worker::Notifier,
     /// The website's origin, `auth.public_url`, which notifications link to.
     public_url: String,
-    /// Where `auth.public_url` and `ingress.mcp_hostname` come from.
+    /// Where `auth.public_url`, `ingress.mcp_hostname` and
+    /// `ingress.webhook_hostname` come from.
     address_sources: AddressSources,
     /// Set when the daemon shuts down so its service manager restarts it.
     restart_requested: Arc<std::sync::atomic::AtomicBool>,
@@ -363,7 +365,8 @@ impl ApplicationService {
         &self.public_url
     }
 
-    /// Records where `auth.public_url` and `ingress.mcp_hostname` come from.
+    /// Records where `auth.public_url`, `ingress.mcp_hostname` and
+    /// `ingress.webhook_hostname` come from.
     #[must_use]
     pub const fn with_address_sources(mut self, sources: AddressSources) -> Self {
         self.address_sources = sources;
