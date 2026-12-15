@@ -1089,9 +1089,9 @@ fn RolloutTasks(
     }
 }
 
-/// The end of a build or job step's output, scrolled to its newest line,
-/// read again every 2 seconds while the step runs (and the page is
-/// visible) and once after it ends.
+/// Shows the newest build or job output. While the page is visible, reads
+/// every two seconds until a read after the step ends succeeds. Retries
+/// transport and server errors and stops on other errors.
 #[component]
 fn StepOutput(
     /// ID of this step's build or job run.
