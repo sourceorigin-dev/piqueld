@@ -511,8 +511,8 @@ report!(GithubWebhookChange, self, out, {
     ))?;
     if self.activate {
         out.line("Unless the webhook is already on, turn it on in the app's settings, which GitHub's API can't: select Active under Webhook and Push under Subscribe to events, then Save changes.")?;
-        out.label("Settings", self.app.settings_url())?;
     }
+    out.label("Settings", self.app.settings_url())?;
     out.line("Then run `piquelctl github check` to see GitHub's deliveries.")
 });
 
