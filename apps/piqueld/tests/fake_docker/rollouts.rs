@@ -911,6 +911,27 @@ async fn preparation_timeout_is_retried_after_backoff() {
     let failed = harness.operation(&operation.id).await;
     assert_eq!(failed.state, OperationState::Failed);
     assert_eq!(failed.error_code.as_deref(), Some("preparation_timeout"));
+    let timeline = harness
+        .applications()
+        .timeline(&operation.id)
+        .await
+        .expect("timeline loads");
+    assert_eq!(timeline.retry_at_ms, Some(failed.updated_at_ms + 5_000));
+    let step = timeline
+        .steps
+        .iter()
+        .find(|step| step.key.phase == piqueld_core::Phase::ResolveImage)
+        .expect("timed out source");
+    assert_eq!(step.state, piqueld_core::timeline::StepState::Failed);
+    assert!(
+        step.deadline_at_ms
+            .is_some_and(|at| at <= failed.updated_at_ms)
+    );
+    assert_eq!(
+        step.diagnostic.as_ref().map(|d| d.code.as_str()),
+        Some("preparation_timeout")
+    );
+    assert_eq!(step.wait_reason, None);
     assert!(
         harness
             .store

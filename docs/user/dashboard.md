@@ -618,6 +618,13 @@ that run's output, read again every 2 seconds while it runs. The detail
 says when the output expired or was truncated. An older step without a
 recorded ID has no output link.
 
+For the running step, **Waiting for** names the current wait when known.
+**Last progress** shows the last observed activity, including stored build
+output. **Deadline** shows an actual timeout when recorded. An amber outline
+means the step is slow. A retry within the step shows under **Request
+retry**. When the operation can retry automatically, the earliest retry
+time appears above the steps.
+
 A **Wait for service** step shows the service's Swarm tasks as it rolls out:
 a lane per task, old and new, colored by state (preparing, starting while its
 health check runs, running, stopped). While Docker watches a new task for

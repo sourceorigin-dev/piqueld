@@ -80,9 +80,9 @@ pub(super) async fn timeline(
 
 /// Streams an operation's timeline as server-sent events.
 ///
-/// Sends a `timeline` message with the whole timeline at once, then again
-/// each time one of the operation's events changes it, at most every 100 ms.
-/// A running step's progress between messages is the time since it started.
+/// Sends the whole timeline at once and on changes, at most every 100 ms.
+/// Stored build output, a step becoming slow or a newer operation cancelling
+/// a retry can change the timeline without advancing its event cursor.
 /// The stream ends with a `stream_error` message when history can no longer
 /// be read, with an `access_ended` message whose data is the `ErrorBody` of
 /// the request that would now be refused once the caller loses access, and
@@ -167,7 +167,15 @@ impl Follow for FollowTimeline {
                     &self.timeline,
                 ));
             }
-            self.pace.wait(&self.lease, false).await;
+            let now = piqueld_store::wall_time_ms();
+            let delay = self
+                .timeline
+                .steps
+                .iter()
+                .filter(|step| step.state.running() && step.slow == Some(false))
+                .filter_map(|step| step.until_slow(now))
+                .min();
+            self.pace.wait(&self.lease, delay).await;
             let Ok(changed) = self.state.advance_timeline(&mut self.timeline).await else {
                 self.done = true;
                 return Some(

@@ -69,6 +69,12 @@ for example. Run `piquelctl build logs 42` to read that run's output with
 `logs:read`. The API returns the same number as `build_id` on the timeline
 step. Keep it with the attempt number if the operation retries.
 
+While following a deployment, `piquelctl` shows what a step is waiting for,
+its most recent [progress](../reference/api.md#operation-timelines), and
+any known deadline or request retry. If the daemon retries a failed
+operation, the wait message gives the earliest time it can try again.
+The CLI shows these times in UTC.
+
 ## Find out why something failed
 
 The **Errors** page lists failures, newest first. Filter them by period,

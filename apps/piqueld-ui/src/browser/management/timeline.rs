@@ -3,7 +3,7 @@
 //! step's detail and output, and the operation's events as they happen.
 //!
 //! Each open timeline holds one `EventStream`, closed once the operation
-//! ended, and one clock ticking every second while it runs. Rows are keyed
+//! ends with no pending retry. One clock ticks while it runs. Rows are keyed
 //! by step and read their own memo, so a new snapshot only redraws the rows
 //! it changed; bars grow between ticks through CSS transitions. A rollout's
 //! task lanes are redrawn only when its step changes: the clock moves one
@@ -25,7 +25,7 @@ use leptos_router::components::A;
 use piqueld_client::observability::Elapsed;
 use piqueld_client::timeline::{Progress, Step, StepKey, StepState, Timeline};
 use piqueld_client::{
-    Client, ClientError, Event, Operation, Phase, StreamMessage, access::AppPermission, paths,
+    Client, Event, Operation, Phase, StreamMessage, access::AppPermission, paths,
 };
 use std::collections::VecDeque;
 
@@ -63,7 +63,7 @@ pub(super) struct LiveTimeline {
 }
 
 impl LiveTimeline {
-    /// Follows `operation`'s timeline until it ended or the calling
+    /// Follows `operation` through any retries until it ends or the calling
     /// component unmounts.
     pub(super) fn follow(operation: String) -> Self {
         let timeline = RwSignal::new(None::<Timeline>);
@@ -153,7 +153,9 @@ impl LiveTimeline {
                     return;
                 }
                 match serde_json::from_str(data) {
-                    Ok(timeline) => self.show(timeline),
+                    Ok(timeline) => {
+                        self.show(timeline);
+                    }
                     Err(error) => self
                         .error
                         .set(Some(format!("The timeline could not be read: {error}"))),
@@ -164,15 +166,18 @@ impl LiveTimeline {
         self.stream.set_value(stream);
     }
 
-    /// Shows `timeline`, then closes the stream once it ended, or keeps the
-    /// clock ticking while it runs.
-    fn show(self, timeline: Timeline) {
+    /// Shows `timeline` and returns whether to keep following it. A failed
+    /// attempt can still retry or lose its eligibility to a newer deployment.
+    fn show(self, timeline: Timeline) -> bool {
         let ended = timeline.ended();
+        let follow = !ended || timeline.retry_at_ms.is_some();
         self.now.set(now_ms());
         self.timeline.set(Some(timeline));
         self.error.set(None);
-        if ended {
+        if !follow {
             self.stop();
+        } else if ended {
+            self.clock.set_value(None);
         } else if self.clock.with_value(Option::is_none) {
             let now = self.now;
             self.clock
@@ -184,6 +189,7 @@ impl LiveTimeline {
                 let _ = settled.try_set_value(true);
             });
         }
+        follow
     }
 
     /// Closes the stream and stops the clock.
@@ -192,9 +198,9 @@ impl LiveTimeline {
         let _ = self.clock.try_set_value(None);
     }
 
-    /// After the browser gave up on the stream: reads the timeline once, to
-    /// show it or why it cannot be read, then follows it again while the
-    /// operation runs and the failure may pass.
+    /// Reads the timeline once after the stream closes. Reconnects while
+    /// the operation runs, a retry is pending or the read failed with a
+    /// transport or server error.
     fn recover(self) {
         self.stop();
         spawn_local(async move {
@@ -205,14 +211,10 @@ impl LiveTimeline {
                 return;
             }
             let retry = match result {
-                Ok(timeline) => {
-                    let ended = timeline.ended();
-                    self.show(timeline);
-                    !ended
-                }
+                Ok(timeline) => self.show(timeline),
                 Err(error) => {
                     self.error.set(Some(error.user_message()));
-                    error.transport()
+                    error.retry_read()
                 }
             };
             if retry {
@@ -485,6 +487,10 @@ impl LiveTimeline {
                             self.error.with(Option::is_none).then(|| loading("Loading the timeline…"))
                         }}
                     >
+                        {move || self.timeline.with(|timeline| timeline.as_ref()?.retry_at_ms)
+                            .map(|at| view! {
+                                <p class="hint">"Eligible for automatic retry from "{clock(at)}"."</p>
+                            })}
                         <StepWaterfall
                             waterfall={self.waterfall.into()}
                             selection={Selection {
@@ -856,6 +862,22 @@ fn StepDetail(
                                 {step.expected_ms.map_or_else(|| "Not known yet".into(), duration)}
                             </dd>
                             {took}
+                            {step.wait_reason.map(|reason| view! {
+                                <dt>"Waiting for"</dt>
+                                <dd>{reason.label()}</dd>
+                            })}
+                            {step.last_progress_at_ms.filter(|_| step.state.running()).map(|at| view! {
+                                <dt>"Last progress"</dt>
+                                <dd>{clock(at)}</dd>
+                            })}
+                            {step.deadline_at_ms.filter(|_| step.state != StepState::Succeeded).map(|at| view! {
+                                <dt>"Deadline"</dt>
+                                <dd>{clock(at)}</dd>
+                            })}
+                            {step.retry_at_ms.map(|at| view! {
+                                <dt>"Request retry"</dt>
+                                <dd>{clock(at)}</dd>
+                            })}
                             {step
                                 .attempt
                                 .map(|attempt| {
@@ -1146,9 +1168,7 @@ fn StepOutput(
                     }
                     Err(e) => {
                         error.set(Some(e.user_message()));
-                        if !e.transport()
-                            && !matches!(e, ClientError::Api { status, .. } if status.is_server_error())
-                        {
+                        if !e.retry_read() {
                             break;
                         }
                     }

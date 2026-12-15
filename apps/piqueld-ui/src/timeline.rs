@@ -264,12 +264,8 @@ impl Waterfall {
                 } else {
                     step.expected_ms
                 };
-                let slow = started
-                    && matches!(
-                        (duration_ms, step.expected_ms),
-                        (Some(duration), Some(usual))
-                            if duration > usual && Step::noticeable(duration, usual)
-                    );
+                let slow =
+                    now.or(step.finished_at_ms).and_then(|at| step.slow_at(at)) == Some(true);
                 Row {
                     id,
                     bar: axis

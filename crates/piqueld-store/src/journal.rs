@@ -273,6 +273,30 @@ impl Store {
         Self::action_event_on(&mut tx, action, step).await?;
         tx.commit().await.map_err(StoreError::database)
     }
+    /// Records what an action waits for and any new timeout deadline.
+    ///
+    /// # Errors
+    /// Returns storage errors.
+    pub async fn action_wait(
+        &self,
+        action: &JournalAction,
+        reason: piqueld_core::timeline::WaitReason,
+        deadline: Option<std::time::SystemTime>,
+    ) -> Result<(), StoreError> {
+        let deadline_at_ms = deadline.and_then(|time| {
+            let since_epoch = time.duration_since(std::time::UNIX_EPOCH).ok()?;
+            i64::try_from(since_epoch.as_millis()).ok()
+        });
+        self.action_progress(
+            action,
+            &EventDetail::Waiting {
+                reason,
+                deadline_at_ms,
+            },
+        )
+        .await
+    }
+
     /// Records what an open action observed while it runs
     /// (`action_progressed`), e.g. a service's tasks while it waits for a
     /// rollout.
@@ -499,21 +523,49 @@ impl Store {
     /// Returns a storage error; reconciliation must not resume if it cannot record recovery.
     pub async fn interrupt_actions(&self, operation: Option<&str>) -> Result<(), StoreError> {
         let mut tx = self.begin_immediate().await?;
-        let now = now_ms();
-        let event_kind = EventKind::ActionOutcomeUnknown.as_str();
+        Self::close_actions_on(&mut tx, operation, None, now_ms()).await?;
+        tx.commit().await.map_err(StoreError::database)
+    }
+
+    /// Closes all outstanding actions in scope with their shared failure,
+    /// or with an unknown outcome after an interruption.
+    pub(super) async fn close_actions_on(
+        tx: &mut SqliteConnection,
+        operation: Option<&str>,
+        failure: Option<&Diagnostic>,
+        now: i64,
+    ) -> Result<(), StoreError> {
+        let event_kind = if failure.is_some() {
+            EventKind::ActionFailed
+        } else {
+            EventKind::ActionOutcomeUnknown
+        }
+        .as_str();
+        let message = failure.map_or("Execution was interrupted before its result was committed; reconciliation will inspect current runtime state", |d| d.summary.as_str());
+        let code = failure.map(|d| d.code.as_str());
+        let id = failure.map(|d| d.id.as_str());
+        let json = failure
+            .map(serde_json::to_string)
+            .transpose()
+            .map_err(StoreError::corrupt)?;
         sqlx::query!(
             "INSERT INTO events(application_id,environment_id,operation_id,generation,attempt,kind,message,phase,
-            resource,created_at_ms,scope,action_id,retry,actor_user_id,actor_credential_id,actor_operator_uid,actor_system)
+            resource,created_at_ms,scope,action_id,retry,actor_user_id,actor_credential_id,actor_operator_uid,actor_system,
+            error_code,diagnostic_id,diagnostic_json,duration_ms)
             SELECT (SELECT application_id FROM environments WHERE id=active_actions.environment_id),
-            environment_id,operation_id,generation,attempt,?3,
-            'Execution was interrupted before its result was committed; reconciliation will inspect current runtime state',
-            phase,resource,?1,CASE WHEN environment_id IS NULL THEN 'daemon' ELSE 'application' END,
-            id,retry,actor_user_id,actor_credential_id,actor_operator_uid,actor_system
+            environment_id,operation_id,generation,attempt,?3,?4,phase,resource,?1,
+            CASE WHEN environment_id IS NULL THEN 'daemon' ELSE 'application' END,
+            id,retry,actor_user_id,actor_credential_id,actor_operator_uid,actor_system,
+            ?5,?6,?7,CASE WHEN ?5 IS NOT NULL THEN MAX(0,?1-started_at_ms) END
             FROM active_actions
             WHERE ?2 IS NULL OR operation_id=?2",
             now,
             operation,
             event_kind,
+            message,
+            code,
+            id,
+            json,
         )
         .execute(&mut *tx)
         .await
@@ -525,6 +577,6 @@ impl Store {
         .execute(&mut *tx)
         .await
         .map_err(StoreError::database)?;
-        tx.commit().await.map_err(StoreError::database)
+        Ok(())
     }
 }

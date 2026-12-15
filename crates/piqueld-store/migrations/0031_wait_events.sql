@@ -1,0 +1,2 @@
+-- Action progress can now include a waiting detail that older daemons
+-- cannot read. Mark the rollback boundary without rewriting old events.

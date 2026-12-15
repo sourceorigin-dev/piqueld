@@ -20,14 +20,22 @@ use indicatif::{ProgressBar, ProgressState, ProgressStyle};
 use parking_lot::Mutex;
 use piqueld_client::{
     OperationState,
-    observability::Elapsed,
-    timeline::{self, NewTasks, Step, StepState, Timeline},
+    observability::{Elapsed, UtcTime},
+    timeline::{self, NewTasks, Step, StepState, Timeline, WaitReason},
 };
 use std::{collections::HashMap, fmt, io, sync::Arc, time::Duration};
 
-/// What a step was printed with in line modes: its state, its retries, build ID and
-/// a rollout's new tasks.
-type Printed = (StepState, u64, Option<i64>, Option<NewTasks>);
+/// Changes worth another line, excluding output arriving at the same build.
+type Printed = (
+    StepState,
+    u64,
+    Option<i64>,
+    Option<NewTasks>,
+    Option<WaitReason>,
+    Option<bool>,
+    Option<i64>,
+    Option<i64>,
+);
 
 /// Step rows a terminal shows at most; see [`Rows`].
 const MAX_ROWS: usize = 15;
@@ -101,8 +109,7 @@ impl TimelineProgress {
 
     /// Shows the operation's latest timeline. In line modes, prints the
     /// operation's state when it changed and each step that started or
-    /// changed since last printed: its state, retries, or a rollout's new
-    /// tasks running.
+    /// changed since last printed, including changes in what it waits for.
     pub(crate) fn update(&mut self, timeline: &Timeline) {
         if self.row.is_finished() {
             return;
@@ -118,7 +125,16 @@ impl TimelineProgress {
                 let Some(action) = &step.action_id else {
                     continue;
                 };
-                let shown = (step.state, step.retries, step.build_id, step.new_tasks());
+                let shown = (
+                    step.state,
+                    step.retries,
+                    step.build_id,
+                    step.new_tasks(),
+                    step.wait_reason,
+                    step.slow,
+                    step.deadline_at_ms,
+                    step.retry_at_ms,
+                );
                 if self.printed.get(action) != Some(&shown) {
                     self.printed.insert(action.clone(), shown);
                     self.print(&label, step);
@@ -476,6 +492,25 @@ impl fmt::Display for StepDetail<'_> {
             gap = "  ";
         }
         let mut parts = Vec::new();
+        if step.state.running() && step.slow == Some(true) {
+            parts.push("slower than usual".into());
+        }
+        if let Some(reason) = step.wait_reason {
+            parts.push(format!("waiting for {}", reason.label()));
+        }
+        if step.state.running() {
+            if let Some(at) = step.last_progress_at_ms {
+                parts.push(format!("last progress {}", UtcTime(at).rfc3339()));
+            }
+            if let Some(at) = step.retry_at_ms {
+                parts.push(format!("retry {}", UtcTime(at).rfc3339()));
+            }
+        }
+        if step.state != StepState::Succeeded
+            && let Some(at) = step.deadline_at_ms
+        {
+            parts.push(format!("deadline {}", UtcTime(at).rfc3339()));
+        }
         if let Some(tasks) = step.new_tasks().filter(|_| step.state.running()) {
             parts.push(tasks.to_string());
         }

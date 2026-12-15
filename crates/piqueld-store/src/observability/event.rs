@@ -7,7 +7,7 @@ use crate::{
 use piqueld_core::{
     ErrorChain as _, Event, EventActor, EventDetail, EventKind, Operation,
     api::Page,
-    observability::{Diagnostic, EventFilter, EventScope},
+    observability::{Diagnostic, DiagnosticCode, EventFilter, EventScope},
     sync::SystemActor,
     timeline::{PlanCoverage, StepKey},
 };
@@ -29,7 +29,6 @@ impl Store {
         message: Option<&str>,
         now: i64,
     ) -> Result<(), StoreError> {
-        let kind = kind.as_str();
         let operation = Self::operation_on(tx, id).await?;
         let diagnostic = if let Some(code) = &operation.error_code {
             let attempt = i64::try_from(operation.attempt).map_err(StoreError::corrupt)?;
@@ -56,6 +55,12 @@ impl Store {
         } else {
             None
         };
+        if kind == EventKind::OperationFailed
+            && operation.error_code.as_deref() == Some(DiagnosticCode::PreparationTimeout.as_str())
+        {
+            Self::close_actions_on(tx, Some(id), diagnostic.as_ref(), now).await?;
+        }
+        let kind = kind.as_str();
         let scope = diagnostic
             .as_ref()
             .map_or(EventScope::Application, |d| d.scope)

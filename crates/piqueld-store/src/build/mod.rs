@@ -560,6 +560,24 @@ impl Store {
             .collect::<Result<_, _>>()?;
         Ok(Page { items, next_cursor })
     }
+
+    /// Latest persisted output or completion time of build `id`, in Unix milliseconds.
+    ///
+    /// # Errors
+    /// Returns storage errors.
+    pub async fn build_progress(&self, id: i64) -> Result<Option<i64>, StoreError> {
+        sqlx::query_scalar!(
+            r#"SELECT coalesce(finished_at_ms, (SELECT timestamp_ms FROM build_log_chunks
+                WHERE build_id = builds.id ORDER BY offset DESC LIMIT 1)) AS "progress?: i64"
+                FROM builds WHERE id = ?"#,
+            id,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map(Option::flatten)
+        .map_err(StoreError::database)
+    }
+
     /// Returns the owner of the environment a build attempt belongs to, if
     /// the build exists.
     /// # Errors

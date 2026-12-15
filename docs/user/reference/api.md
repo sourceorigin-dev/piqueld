@@ -947,6 +947,12 @@ infrastructure that the event history only shows with `system:read`.
 | `operation` | The operation, as of the newest event applied |
 | `steps[].state` | `forecast`, `planned`, `running`, `retrying`, `succeeded`, `failed`, or `interrupted` |
 | `steps[].started_at_ms`, `finished_at_ms` | When the step started and ended |
+| `last_progress_at_ms`, `steps[].last_progress_at_ms` | Latest observation for this attempt or step |
+| `steps[].wait_reason` | When known, `image_resolution`, `source`, `build_queue`, `build`, `job`, `service` or `retry` |
+| `steps[].deadline_at_ms` | Recorded deadline, shared across sources during preparation |
+| `steps[].retry_at_ms` | Earliest retry of a request within the step |
+| `retry_at_ms` | Earliest automatic retry after a transient failure, absent once a newer operation replaces this one |
+| `steps[].slow` | Whether the step has exceeded the median by at least half the median and at least one second, absent without a start or median |
 | `steps[].expected_ms` | The median duration of the same step in the environment's last five successful operations of the same kind |
 | `steps[].action_id` | The journaled action: filter events by it for its requests and retries |
 | `steps[].attempt` | The operation attempt that started the step |
@@ -956,6 +962,19 @@ infrastructure that the event history only shows with `system:read`.
 | `steps[].monitor_seconds` | How long Swarm watches each new task of that service once it runs |
 | `promoted_at_ms` | When the operation's target was promoted |
 | `cursor` | The newest event applied |
+
+Times ending in `_at_ms` are Unix milliseconds. The duration `expected_ms`
+is a historical median. A build can run longer and still succeed. Only a
+recorded deadline gives a timeout, and the outcome tells you whether it
+fired. A retry can start later than its backoff allows or be superseded.
+
+Starting or ending an action, sending a request, scheduling a retry,
+recording a build ID, changing the wait or observing changed rollout tasks
+counts as progress. While the step runs, the daemon also checks the linked
+build's latest stored output time and completion time. Buffered or discarded
+output can leave the time unchanged. Polling, elapsed time, plans and
+forecasts never advance it. Missing fields mean no observation is available.
+A new attempt starts with no progress from the previous one.
 
 Read the linked output with `GET /api/v1/builds/{id}/logs` and
 `logs:read`. A retained record with `expired: true` has lost its output.
@@ -977,12 +996,14 @@ one each time its runtime plan changes. Until it has planned that far, the
 steps of the environment's previous successful operation stand in, as
 `forecast`; an operation that already ended has no forecast.
 
-`GET /api/v1/operations/{id}/timeline/stream` sends a `timeline` message with
-the whole timeline at once, then again each time an event changes it, at
-most every 100 ms. A running step's progress between messages is the time
-since it started. It ends like the event stream, with `stream_error` or
-`access_ended`, or without a message when the daemon shuts down; reconnecting
-sends the whole timeline again.
+`GET /api/v1/operations/{id}/timeline/stream` sends the whole timeline in
+a `timeline` message when you connect and whenever it changes, at most
+every 100 ms. New events advance the `cursor`. Stored build output, a step
+becoming slow or a newer operation cancelling a retry can change the
+timeline without advancing the `cursor`.
+
+The stream ends with `stream_error` or `access_ended`, or without a message
+when the daemon shuts down. Reconnecting sends the whole timeline again.
 
 ## URL readiness
 

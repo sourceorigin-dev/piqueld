@@ -82,7 +82,7 @@ mcp_tools! {
     GetOperation = "get_operation" => "getOperation":
         "Poll each operation by ID until `succeeded`, `failed`, `cancelled` or `superseded`. For superseded deployments, verify the live release with `get_environment_detail`. Cleanup removes delete operations. On `not_found` for a deletion, confirm the `environment_id` is absent from the parent's `environments` or `previews` in `get_application`.";
     GetOperationTimeline = "get_operation_timeline" => "getOperationTimeline":
-        "Gets an operation's timeline: the steps it ran, is running and has left, with how long each usually takes. Pass a build or job step's `build_id` as id to `get_build_logs` for that exact run.";
+        "Gets the current attempt's timeline. Check running steps for `wait_reason`, `last_progress_at_ms`, `deadline_at_ms` and `retry_at_ms` (Unix milliseconds). The operation's retry time is on the timeline. A forecast has not started. `slow` compares elapsed time with the historical median `expected_ms`. It does not imply a timeout. Pass a build or job step's `build_id` as id to `get_build_logs` for that exact run.";
     ListEvents = "list_events" => "listEvents":
         "Lists structured events, such as deployment steps and errors, filtered by application, environment, operation or kind.";
     GetDiagnostic = "get_diagnostic" => "getDiagnostic":

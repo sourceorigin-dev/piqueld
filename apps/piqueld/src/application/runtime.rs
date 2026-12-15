@@ -4,7 +4,7 @@ use super::{BoundaryError, GitBuildError, RuntimeBoundary};
 use crate::reconcile::ImagesInUse;
 use async_trait::async_trait;
 use futures_util::{StreamExt, TryStreamExt, stream};
-use piqueld_core::timeline::{PlanCoverage, StepKey};
+use piqueld_core::timeline::{PlanCoverage, StepKey, WaitReason};
 use piqueld_core::{
     EnvironmentId, EnvironmentKind, GitCommit, InstanceId, NormalizedApplication, ResolutionSet,
     manifest::{SourceRepository, ValidatedSource as Source},
@@ -22,6 +22,16 @@ const LOG_READ_TIMEOUT: Duration = Duration::from_secs(10);
 const DOCKER_PING_TIMEOUT: Duration = Duration::from_secs(2);
 /// Bounds the Swarm probe of a readiness check.
 const SWARM_PROBE_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Journal and deadline of an operation preparing its sources.
+struct Preparation {
+    /// Where the actions and their build records are written.
+    store: Arc<piqueld_store::Store>,
+    /// Operation preparing the deployment.
+    operation: String,
+    /// When the controller's preparation budget expires.
+    deadline: Option<std::time::SystemTime>,
+}
 
 /// Application runtime orchestration backed by Docker.
 pub struct ApplicationRuntime<D> {
@@ -41,7 +51,7 @@ pub struct ApplicationRuntime<D> {
     settings: tokio::sync::watch::Receiver<piqueld_store::SettingsState>,
     /// Set only for execution, never API previews. Records the source-preparation
     /// phase and service names, and journals each source-preparation action.
-    progress: Option<(Arc<piqueld_store::Store>, String)>,
+    progress: Option<Preparation>,
     /// The build queue its Git sources wait in.
     priority: BuildPriority,
     /// Whether Git sources build even when an earlier build's image could
@@ -111,9 +121,14 @@ impl<D> ApplicationRuntime<D> {
     pub(crate) fn with_progress(
         mut self,
         store: Arc<piqueld_store::Store>,
-        operation_id: String,
+        operation: String,
+        deadline: Option<std::time::SystemTime>,
     ) -> Self {
-        self.progress = Some((store, operation_id));
+        self.progress = Some(Preparation {
+            store,
+            operation,
+            deadline,
+        });
         self
     }
 
@@ -243,14 +258,15 @@ impl<D: DockerApi> RuntimeBoundary for ApplicationRuntime<D> {
     ///    a failure's action names the failing service and its phase.
     /// 3. Compiles the application with the combined resolution set.
     ///
-    /// The whole sequence is bounded by `prepare_timeout`.
+    /// The controller bounds the whole operation's preparation. Standalone
+    /// calls get a fresh preparation budget.
     async fn prepare(
         &self,
         environment: &EnvironmentId,
         application: &NormalizedApplication,
         reusable: &ResolutionSet,
     ) -> Result<piqueld_core::ResolvedApplication, BoundaryError> {
-        tokio::time::timeout(self.prepare_timeout(), async {
+        let prepare = async {
             let pending = application
                 .spec()
                 .services
@@ -258,7 +274,7 @@ impl<D: DockerApi> RuntimeBoundary for ApplicationRuntime<D> {
                 .filter(|service| !reusable.sources.contains_key(&service.name))
                 .map(|service| (service.name.clone(), service.source.clone()))
                 .collect::<Vec<_>>();
-            if let Some((store, id)) = &self.progress {
+            if let Some(progress) = &self.progress {
                 let steps = pending
                     .iter()
                     .map(|(name, source)| StepKey {
@@ -266,8 +282,9 @@ impl<D: DockerApi> RuntimeBoundary for ApplicationRuntime<D> {
                         resource: Some(name.to_string()),
                     })
                     .collect();
-                store
-                    .record_plan(id, steps, PlanCoverage::Preparation, None)
+                progress
+                    .store
+                    .record_plan(&progress.operation, steps, PlanCoverage::Preparation, None)
                     .await?;
             }
             let sources = stream::iter(
@@ -285,11 +302,15 @@ impl<D: DockerApi> RuntimeBoundary for ApplicationRuntime<D> {
                 .compile_application(environment, self.instance_id.clone(), &resolutions)
                 .map_err(BoundaryError::Compilation)?;
             Ok(resolved)
-        })
-        .await
-        .map_err(|source| {
-            BoundaryError::Runtime(DockerError::unavailable("prepare application", source))
-        })?
+        };
+        if self.progress.is_some() {
+            return prepare.await;
+        }
+        tokio::time::timeout(self.prepare_timeout(), prepare)
+            .await
+            .map_err(|source| {
+                BoundaryError::Runtime(DockerError::unavailable("prepare application", source))
+            })?
     }
 
     async fn local_images(&self) -> Result<piqueld_core::LocalImages, BoundaryError> {
@@ -366,24 +387,40 @@ impl<D: DockerApi> ApplicationRuntime<D> {
         name: piqueld_core::ServiceName,
         source: Source,
     ) -> Result<(piqueld_core::ServiceName, ResolvedSource), BoundaryError> {
-        let journal = match &self.progress {
-            Some((store, id)) => Some(
-                store
-                    .begin_action(Some(id), source.phase(), Some(name.as_str()))
-                    .await?,
-            ),
-            None => None,
-        };
-        let result = self
-            .resolve_source(environment, name.as_str(), source, journal.as_ref())
-            .await;
-        let result = match (&self.progress, &journal) {
-            (Some((store, _)), Some(journal)) => {
-                store
-                    .end_action(journal, result, BoundaryError::diagnostic)
+        let result = if let Some(progress) = &self.progress {
+            let action = progress
+                .store
+                .begin_action(
+                    Some(&progress.operation),
+                    source.phase(),
+                    Some(name.as_str()),
+                )
+                .await?;
+            let result = async {
+                let (reason, deadline) = match &source {
+                    Source::Image { .. } => {
+                        let pull = std::time::SystemTime::now()
+                            + DockerTimeout::ImageResolution.duration();
+                        let deadline = progress.deadline.map_or(pull, |end| end.min(pull));
+                        (WaitReason::ImageResolution, Some(deadline))
+                    }
+                    Source::Git { .. } => (WaitReason::Source, progress.deadline),
+                };
+                progress
+                    .store
+                    .action_wait(&action, reason, deadline)
+                    .await?;
+                self.resolve_source(environment, name.as_str(), source, Some(&action))
                     .await
             }
-            _ => result,
+            .await;
+            progress
+                .store
+                .end_action(&action, result, BoundaryError::diagnostic)
+                .await
+        } else {
+            self.resolve_source(environment, name.as_str(), source, None)
+                .await
         };
         result.map(|source| (name, source))
     }
@@ -459,7 +496,13 @@ impl<D: DockerApi> ApplicationRuntime<D> {
             crate::git::snapshot::SnapshotSource::checkout(self.snapshot.as_ref(), repository);
         let unavailable = self.settings.borrow().effective().build.unavailable;
         let owner = (&self.instance_id, self.priority, unavailable);
-        let Some(((store, operation), journal)) = self.progress.as_ref().zip(journal) else {
+        let Some((
+            Preparation {
+                store, operation, ..
+            },
+            journal,
+        )) = self.progress.as_ref().zip(journal)
+        else {
             let checkout = self.checkouts.checkout(repository, None).await?;
             let image = checkout.build(build, owner, docker, None).await?;
             return Ok((checkout.commit, image.image));

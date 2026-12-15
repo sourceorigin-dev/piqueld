@@ -1,9 +1,9 @@
 //! An operation's progress as one ordered list of steps: what it did, what it
 //! is doing, and what is left.
 //!
-//! The event journal is the only record. A [`Timeline`] is never stored: the
-//! daemon folds an operation's events into one with [`Timeline::apply`], and
-//! keeps applying new events to stream it live. Steps not yet started come
+//! The daemon builds a [`Timeline`] from the operation's events with
+//! [`Timeline::apply`]. It updates progress from stored build output and
+//! checks for slow steps even between events. Steps not yet started come
 //! from the operation's latest recorded plan ([`EventDetail::Planned`]), or,
 //! before the operation planned that far, from its environment's previous
 //! successful operation ([`StepState::Forecast`]).
@@ -194,6 +194,43 @@ impl crate::manifest::ValidatedSource {
 
 string_enum! {
     #[serde]
+    /// What an active action is waiting for, when observed.
+    pub enum WaitReason {
+        /// Resolving an image digest.
+        ImageResolution => "image_resolution",
+        /// Preparing a source checkout or checking for a reusable image.
+        Source => "source",
+        /// Waiting for an image build slot.
+        BuildQueue => "build_queue",
+        /// Waiting for the builder to return an image.
+        Build => "build",
+        /// Waiting for a job to exit.
+        Job => "job",
+        /// Waiting for a service to converge or disappear.
+        Service => "service",
+        /// Waiting to retry a request.
+        Retry => "retry",
+    }
+}
+
+impl WaitReason {
+    /// What the CLI and dashboard show after “Waiting for”.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::ImageResolution => "image resolution",
+            Self::Source => "source preparation",
+            Self::BuildQueue => "a build slot",
+            Self::Build => "the image build",
+            Self::Job => "the job to finish",
+            Self::Service => "service convergence",
+            Self::Retry => "a request retry",
+        }
+    }
+}
+
+string_enum! {
+    #[serde]
     /// Where one step stands.
     pub enum StepState {
         /// Expected from the environment's previous successful operation;
@@ -249,6 +286,18 @@ pub struct Step {
     /// ID of this action's source build or job run, when recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build_id: Option<i64>,
+    /// Latest action observation or stored build output, in Unix milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_progress_at_ms: Option<i64>,
+    /// What the running action is waiting for, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait_reason: Option<WaitReason>,
+    /// Recorded timeout deadline, in Unix milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deadline_at_ms: Option<i64>,
+    /// Earliest retry of the current request, in Unix milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_at_ms: Option<i64>,
     /// The operation attempt that ran it, once started.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attempt: Option<u64>,
@@ -258,6 +307,9 @@ pub struct Step {
     /// When it ended, in Unix milliseconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finished_at_ms: Option<i64>,
+    /// Whether the elapsed time noticeably exceeds the median, when comparable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slow: Option<bool>,
     /// Requests retried after a retryable failure.
     #[serde(default)]
     pub retries: u64,
@@ -433,9 +485,14 @@ impl Step {
             state,
             action_id: None,
             build_id: None,
+            last_progress_at_ms: None,
+            wait_reason: None,
+            deadline_at_ms: None,
+            retry_at_ms: None,
             attempt: None,
             started_at_ms: None,
             finished_at_ms: None,
+            slow: None,
             retries: 0,
             expected_ms,
             diagnostic: None,
@@ -589,6 +646,22 @@ impl Step {
         Some(u64::try_from(ended - started).unwrap_or(0))
     }
 
+    /// Whether this step has taken noticeably longer than usual at `now_ms`.
+    #[must_use]
+    pub fn slow_at(&self, now_ms: i64) -> Option<bool> {
+        Some(self.until_slow(now_ms)?.is_zero())
+    }
+
+    /// How much more running time would make this step slow, if comparable.
+    #[must_use]
+    pub fn until_slow(&self, now_ms: i64) -> Option<Duration> {
+        let usual = self.expected_ms?;
+        let threshold = usual.saturating_add(Self::noticeable_difference(usual));
+        Some(Duration::from_millis(
+            threshold.saturating_sub(self.duration_ms(now_ms)?),
+        ))
+    }
+
     /// How long it usually takes, when it succeeded in noticeably more or
     /// less time than that.
     #[must_use]
@@ -605,7 +678,12 @@ impl Step {
     /// `expected_ms`: by half of it, and a second at least.
     #[must_use]
     pub fn noticeable(took_ms: u64, expected_ms: u64) -> bool {
-        took_ms.abs_diff(expected_ms) >= (expected_ms / 2).max(1_000)
+        took_ms.abs_diff(expected_ms) >= Self::noticeable_difference(expected_ms)
+    }
+
+    /// The smallest difference worth showing for this usual duration.
+    fn noticeable_difference(expected_ms: u64) -> u64 {
+        (expected_ms / 2).max(1_000)
     }
 }
 
@@ -628,6 +706,12 @@ pub struct Timeline {
     /// Its steps: those started, in the order they started, then those left,
     /// in the order they are expected to run.
     pub steps: Vec<Step>,
+    /// Latest step observation in this attempt, in Unix milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_progress_at_ms: Option<i64>,
+    /// Earliest automatic retry of this operation, in Unix milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_at_ms: Option<i64>,
     /// When the operation's target was promoted, in Unix milliseconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub promoted_at_ms: Option<i64>,
@@ -645,6 +729,8 @@ impl Timeline {
     #[must_use]
     pub fn new(operation: Operation, forecast: Vec<StepKey>, expected: Vec<ExpectedStep>) -> Self {
         let mut timeline = Self {
+            last_progress_at_ms: None,
+            retry_at_ms: operation.retry_at_ms(),
             operation,
             steps: Vec::new(),
             promoted_at_ms: None,
@@ -691,10 +777,20 @@ impl Timeline {
                 };
                 match kind {
                     EventKind::ActionRequested => {
+                        step.wait_reason = None;
+                        step.retry_at_ms = None;
                         step.retries = event.retry.unwrap_or(1).saturating_sub(1);
                         step.state = StepState::Running;
                     }
                     EventKind::ActionProgressed => {
+                        if let Some(EventDetail::Waiting {
+                            reason,
+                            deadline_at_ms,
+                        }) = &event.detail
+                        {
+                            step.wait_reason = Some(*reason);
+                            step.deadline_at_ms = deadline_at_ms.or(step.deadline_at_ms);
+                        }
                         if let Some(EventDetail::Build { build_id }) = &event.detail {
                             step.build_id = Some(*build_id);
                         }
@@ -708,6 +804,10 @@ impl Timeline {
                     }
                     EventKind::ActionRetry => {
                         step.state = StepState::Retrying;
+                        step.wait_reason = Some(WaitReason::Retry);
+                        step.retry_at_ms = event
+                            .retry_delay_ms
+                            .and_then(|delay| event.created_at_ms.checked_add_unsigned(delay));
                         step.diagnostic.clone_from(&event.diagnostic);
                     }
                     EventKind::ActionSucceeded
@@ -718,12 +818,18 @@ impl Timeline {
                             EventKind::ActionFailed => StepState::Failed,
                             _ => StepState::Interrupted,
                         };
+                        step.wait_reason = None;
+                        step.retry_at_ms = None;
                         step.finished_at_ms = Some(event.created_at_ms);
                         step.diagnostic.clone_from(&event.diagnostic);
                     }
-                    _ => {}
+                    _ => return,
                 }
+                step.last_progress_at_ms = Some(event.created_at_ms);
             }
+        }
+        if kind != EventKind::TargetPromoted {
+            self.last_progress_at_ms = Some(event.created_at_ms);
         }
     }
 
@@ -731,8 +837,14 @@ impl Timeline {
     /// requested or runs again, the steps earlier attempts started are
     /// dropped, and once it ended, its forecast.
     pub fn set_operation(&mut self, operation: Operation) {
+        self.retry_at_ms = operation.retry_at_ms();
         self.operation = operation;
         self.retain_steps();
+        self.last_progress_at_ms = self
+            .steps
+            .iter()
+            .filter_map(|step| step.last_progress_at_ms)
+            .max();
     }
 
     /// Keeps the steps the timeline shows: those of the current attempt,
@@ -851,6 +963,7 @@ impl Timeline {
         step.action_id.clone_from(&event.action_id);
         step.attempt = event.attempt;
         step.started_at_ms = Some(event.created_at_ms);
+        step.last_progress_at_ms = Some(event.created_at_ms);
         self.order();
     }
 

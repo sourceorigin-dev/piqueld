@@ -100,7 +100,33 @@ impl ApplicationService {
                 timeline.set_operation(operation);
             }
         }
-        Ok(advanced)
+        let mut changed = advanced;
+        if timeline.retry_at_ms.is_some()
+            && self
+                .store
+                .latest_operation_for_environment(&timeline.operation.environment_id)
+                .await?
+                .is_none_or(|latest| latest.id != timeline.operation.id)
+        {
+            timeline.retry_at_ms = None;
+            changed = true;
+        }
+        let now = piqueld_store::wall_time_ms();
+        for step in &mut timeline.steps {
+            let slow = step.slow_at(now);
+            changed |= slow != step.slow;
+            step.slow = slow;
+            if step.state.running()
+                && let Some(id) = step.build_id
+                && let Some(observed) = self.store.build_progress(id).await?
+                && Some(observed) > step.last_progress_at_ms
+            {
+                step.last_progress_at_ms = Some(observed);
+                timeline.last_progress_at_ms = timeline.last_progress_at_ms.max(Some(observed));
+                changed = true;
+            }
+        }
+        Ok(changed)
     }
 
     /// Lists deployments, newest first, `limit` per page (up to
