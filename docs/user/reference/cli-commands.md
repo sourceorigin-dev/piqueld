@@ -1457,6 +1457,10 @@ Commands:
 - [`piquelctl addresses remove-mcp`](#piquelctl-addresses-remove-mcp): Stop serving the MCP endpoint on a public hostname, and restart piqueld to apply it. Agents on your tailnet still reach it at the dashboard's address. Needs `settings:manage`.
 - [`piquelctl addresses set-webhook`](#piquelctl-addresses-set-webhook): Receive GitHub webhook deliveries at `https://<hostname>/hooks/github`, for applications that deploy on push, and restart piqueld to apply it.
 - [`piquelctl addresses remove-webhook`](#piquelctl-addresses-remove-webhook): Stop receiving GitHub webhook deliveries, and restart piqueld to apply it. Applications that deploy on push stop following pushes, and a connected GitHub App keeps sending them until you turn its webhook off on GitHub. Needs `settings:manage`.
+- [`piquelctl addresses dashboard`](#piquelctl-addresses-dashboard): Show the dashboard's address and the dashboard move in progress, or confirmed and still restorable, with which accounts have a passkey at the new address. Needs `system:read` or `settings:manage`.
+- [`piquelctl addresses move-dashboard`](#piquelctl-addresses-move-dashboard): Move the dashboard to another address on this host, your tailnet or the private gateway, and restart piqueld there.
+- [`piquelctl addresses confirm-move`](#piquelctl-addresses-confirm-move): Confirm the pending dashboard move from its new address, once you signed in there with a passkey. Needs `settings:manage` and a passkey confirmation at the new address.
+- [`piquelctl addresses roll-back-move`](#piquelctl-addresses-roll-back-move): Roll the dashboard move back to its prior address, pending or confirmed within the last week, and restart piqueld there. The host operator can run it over the Unix socket without signing in. Needs `settings:manage`.
 
 ## `piquelctl addresses status`
 
@@ -1516,6 +1520,52 @@ Stop receiving GitHub webhook deliveries, and restart piqueld to apply it. Appli
 
 ```text
 piquelctl addresses remove-webhook [OPTIONS]
+```
+
+Options:
+
+- `-y, --yes`: Skip the confirmation prompt.
+
+## `piquelctl addresses dashboard`
+
+Show the dashboard's address and the dashboard move in progress, or confirmed and still restorable, with which accounts have a passkey at the new address. Needs `system:read` or `settings:manage`.
+
+```text
+piquelctl addresses dashboard [OPTIONS]
+```
+
+## `piquelctl addresses move-dashboard`
+
+Move the dashboard to another address on this host, your tailnet or the private gateway, and restart piqueld there.
+
+The output has a one-time link adding a passkey to your account at the new address. Open it, sign in there and run `confirm-move` within an hour, or piqueld moves back on its own. Refused while the configuration file sets the dashboard's address, or another move is pending. Needs `settings:manage` and a passkey confirmation.
+
+```text
+piquelctl addresses move-dashboard [OPTIONS] <--localhost|--tailscale|--domain <HOSTNAME>>
+```
+
+Options:
+
+- `--localhost`: The loopback listener, `http://localhost:<server.port>`, which needs `server.listen_mode = "localhost"`.
+- `--tailscale`: piqueld's running tailnet node's HTTPS address.
+- `--domain <HOSTNAME>`: A hostname of your own, served over HTTPS to your tailnet through the private gateway. Needs private routes, a signed-in apps node and a DNS provider for its zone.
+- `--check`: Only check the move and say what it involves, without saving it or restarting piqueld.
+- `-y, --yes`: Skip the confirmation prompt.
+
+## `piquelctl addresses confirm-move`
+
+Confirm the pending dashboard move from its new address, once you signed in there with a passkey. Needs `settings:manage` and a passkey confirmation at the new address.
+
+```text
+piquelctl addresses confirm-move [OPTIONS]
+```
+
+## `piquelctl addresses roll-back-move`
+
+Roll the dashboard move back to its prior address, pending or confirmed within the last week, and restart piqueld there. The host operator can run it over the Unix socket without signing in. Needs `settings:manage`.
+
+```text
+piquelctl addresses roll-back-move [OPTIONS]
 ```
 
 Options:

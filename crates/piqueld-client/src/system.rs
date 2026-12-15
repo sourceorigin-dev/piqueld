@@ -1,21 +1,23 @@
 //! Control-plane status, configuration, and readiness.
 pub use piqueld_core::api::{
     Addresses, AddressesChange, BackendState, BuilderCheck, BuilderStatus, BuiltOn,
-    CertificateStatus, CheckAction, CheckState, CheckStatus, CloudflareAccount, DatabaseBackup,
-    DependencyStatus, DnsCredentials, DnsProviderAccount, DnsProviderKind, DnsProviderName,
-    DnsProviderNameError, DnsProviderRequest, DnsProviderStatus, DnsProviders, DnsRecordState,
-    DnsRecords, DnsStatus, GithubAppFollowUp, HostConfiguration, ImageStatus, IngressStatus,
-    InstallMethod, InstalledBuild, McpHostnameRequest, Overview, OvhEndpoint, PrivateIngressStatus,
-    Pruning, PublicIngressStatus, PublicTraffic, ReadinessStatus, RegistryImageStatus,
-    RestoreBackupRequest, RouteState, RouteStatus, Setting, SettingApplies, SettingChange,
-    SettingKind, SettingSource, SnapshotLimits, SystemCheck, SystemCheckId, SystemChecks,
-    SystemStatus, TailnetHostname, TailnetHostnameError, TailnetNodeRequest,
-    TailnetServicesApiStatus, TailnetServicesIntegration, TailnetServicesRequest, TailnetStatus,
-    TailnetTag, TailnetTagError, TailscaleCapability, TailscaleCapabilityId, TailscaleOverview,
-    TailscaleProgram, TailscaleRequest, TelemetryDestinationStatus, TelemetryReceiver,
-    TelemetryStatus, TunnelAccounts, TunnelChange, TunnelOwner, TunnelSource, TunnelState,
-    TunnelStatus, UpdateAction, UpdateRun, UpdateRunPhase, UpdateRunState, UpdateStatus,
-    WebhookHostnameRequest,
+    CertificateStatus, CheckAction, CheckState, CheckStatus, CloudflareAccount, DashboardAddress,
+    DashboardMove, DashboardMoveAccount, DashboardMoveDependency, DashboardMovePlan,
+    DashboardMoveRequest, DashboardMoveRollback, DashboardMoveStarted, DashboardMoveState,
+    DashboardMoveStatus, DatabaseBackup, DependencyStatus, DnsCredentials, DnsProviderAccount,
+    DnsProviderKind, DnsProviderName, DnsProviderNameError, DnsProviderRequest, DnsProviderStatus,
+    DnsProviders, DnsRecordState, DnsRecords, DnsStatus, GithubAppFollowUp, HostConfiguration,
+    ImageStatus, IngressStatus, InstallMethod, InstalledBuild, McpHostnameRequest, Overview,
+    OvhEndpoint, PrivateIngressStatus, Pruning, PublicIngressStatus, PublicTraffic,
+    ReadinessStatus, RegistryImageStatus, RestoreBackupRequest, RouteState, RouteStatus, Setting,
+    SettingApplies, SettingChange, SettingKind, SettingSource, SnapshotLimits, SystemCheck,
+    SystemCheckId, SystemChecks, SystemStatus, TailnetHostname, TailnetHostnameError,
+    TailnetNodeRequest, TailnetServicesApiStatus, TailnetServicesIntegration,
+    TailnetServicesRequest, TailnetStatus, TailnetTag, TailnetTagError, TailscaleCapability,
+    TailscaleCapabilityId, TailscaleOverview, TailscaleProgram, TailscaleRequest,
+    TelemetryDestinationStatus, TelemetryReceiver, TelemetryStatus, TunnelAccounts, TunnelChange,
+    TunnelOwner, TunnelSource, TunnelState, TunnelStatus, UpdateAction, UpdateRun, UpdateRunPhase,
+    UpdateRunState, UpdateStatus, WebhookHostnameRequest,
 };
 
 use crate::{
@@ -277,6 +279,64 @@ impl Client {
     /// response handling fails, such as a pinned hostname.
     pub async fn remove_webhook_hostname(&self) -> Result<AddressesChange, ClientError> {
         self.generated.remove_webhook_hostname().data().await
+    }
+
+    /// Reports the dashboard's origin and the dashboard move in progress or
+    /// still restorable.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API
+    /// response handling fails.
+    pub async fn dashboard_move(&self) -> Result<DashboardMoveStatus, ClientError> {
+        self.generated.dashboard_move().data().await
+    }
+
+    /// Checks moving the dashboard to `request.address` as
+    /// [`Self::move_dashboard`] would, and says what the move involves,
+    /// saving nothing.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API
+    /// response handling fails, such as a pinned or unready address.
+    pub async fn check_dashboard_move(
+        &self,
+        request: &DashboardMoveRequest,
+    ) -> Result<DashboardMovePlan, ClientError> {
+        self.generated.check_dashboard_move(request).data().await
+    }
+
+    /// Moves the dashboard to `request.address` and restarts piqueld there,
+    /// pending until confirmed from the new address. Returns an enrollment
+    /// link that adds a passkey to the caller's account there.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API
+    /// response handling fails, such as a stale passkey sign-in.
+    pub async fn move_dashboard(
+        &self,
+        request: &DashboardMoveRequest,
+    ) -> Result<DashboardMoveStarted, ClientError> {
+        self.generated.move_dashboard(request).data().await
+    }
+
+    /// Confirms the pending dashboard move from its new address.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API
+    /// response handling fails, such as no passkey sign-in at the new
+    /// address.
+    pub async fn confirm_dashboard_move(&self) -> Result<DashboardMove, ClientError> {
+        self.generated.confirm_dashboard_move().data().await
+    }
+
+    /// Rolls the dashboard move back to its prior address and restarts
+    /// piqueld there.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API
+    /// response handling fails, such as no move to roll back.
+    pub async fn roll_back_dashboard_move(&self) -> Result<DashboardMoveRollback, ClientError> {
+        self.generated.roll_back_dashboard_move().data().await
     }
 
     /// Checks the build machine's `BuildKit` daemon and its build registry

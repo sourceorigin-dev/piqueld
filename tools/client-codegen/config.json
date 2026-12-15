@@ -226,6 +226,36 @@
       "rustType": "piqueld_core::api::Envelope<piqueld_core::api::AddressesChange>"
     },
     {
+      "schema": "DashboardMoveRequest",
+      "name": "DashboardMoveRequest",
+      "rustType": "piqueld_core::api::DashboardMoveRequest"
+    },
+    {
+      "schema": "Envelope_DashboardMoveStatus",
+      "name": "EnvelopeDashboardMoveStatus",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::DashboardMoveStatus>"
+    },
+    {
+      "schema": "Envelope_DashboardMovePlan",
+      "name": "EnvelopeDashboardMovePlan",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::DashboardMovePlan>"
+    },
+    {
+      "schema": "Envelope_DashboardMoveStarted",
+      "name": "EnvelopeDashboardMoveStarted",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::DashboardMoveStarted>"
+    },
+    {
+      "schema": "Envelope_DashboardMove",
+      "name": "EnvelopeDashboardMove",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::DashboardMove>"
+    },
+    {
+      "schema": "Envelope_DashboardMoveRollback",
+      "name": "EnvelopeDashboardMoveRollback",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::DashboardMoveRollback>"
+    },
+    {
       "schema": "Envelope_BuilderCheck",
       "name": "EnvelopeBuilderCheck",
       "rustType": "piqueld_core::api::Envelope<piqueld_core::api::BuilderCheck>"

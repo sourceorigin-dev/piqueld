@@ -1581,7 +1581,7 @@ impl Store {
 
     /// Inserts an invitation row issued by the account `issuer` through its
     /// `credential`, targeting `user_id` for enrollment.
-    async fn insert_invitation_on(
+    pub(crate) async fn insert_invitation_on(
         db: &mut SqliteConnection,
         invitation: &NewInvitation,
         issuer: &str,

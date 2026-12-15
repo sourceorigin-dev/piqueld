@@ -258,6 +258,7 @@ impl Carrier for ApplicationError {
             | Self::AddressesChange(_)
             | Self::DashboardZone(_)
             | Self::DashboardInUse(_)
+            | Self::DashboardMove(_)
             | Self::SetupAddressNotReady(_)
             | Self::SetupRestarting
             | Self::HostnameConflict(_)

@@ -1,10 +1,12 @@
 //! `addresses`: where piqueld serves the dashboard, the MCP endpoint and
-//! GitHub webhooks, and the public MCP and webhook hostnames.
+//! GitHub webhooks, the public MCP and webhook hostnames, and moving the
+//! dashboard.
 use crate::{error::Result, output::Console};
-use clap::Subcommand;
+use clap::{Args, Subcommand};
 use piqueld_client::{
     Client, Hostname,
-    system::{McpHostnameRequest, WebhookHostnameRequest},
+    auth::SensitiveAction,
+    system::{DashboardAddress, DashboardMoveRequest, McpHostnameRequest, WebhookHostnameRequest},
 };
 
 /// `piquelctl addresses` subcommands.
@@ -64,6 +66,75 @@ pub(crate) enum AddressesCommand {
         #[arg(long, short)]
         yes: bool,
     },
+    /// Show the dashboard's address and the dashboard move in progress, or
+    /// confirmed and still restorable, with which accounts have a passkey at
+    /// the new address. Needs `system:read` or `settings:manage`.
+    Dashboard,
+    /// Move the dashboard to another address on this host, your tailnet or
+    /// the private gateway, and restart piqueld there.
+    ///
+    /// The output has a one-time link adding a passkey to your account at
+    /// the new address. Open it, sign in there and run `confirm-move` within
+    /// an hour, or piqueld moves back on its own. Refused while the
+    /// configuration file sets the dashboard's address, or another move is
+    /// pending. Needs `settings:manage` and a passkey confirmation.
+    MoveDashboard {
+        /// Where the dashboard moves.
+        #[command(flatten)]
+        address: DashboardAddressArgs,
+        /// Only check the move and say what it involves, without saving it
+        /// or restarting piqueld.
+        #[arg(long)]
+        check: bool,
+        /// Skip the confirmation prompt.
+        #[arg(long, short)]
+        yes: bool,
+    },
+    /// Confirm the pending dashboard move from its new address, once you
+    /// signed in there with a passkey. Needs `settings:manage` and a passkey
+    /// confirmation at the new address.
+    ConfirmMove,
+    /// Roll the dashboard move back to its prior address, pending or
+    /// confirmed within the last week, and restart piqueld there. The host
+    /// operator can run it over the Unix socket without signing in. Needs
+    /// `settings:manage`.
+    RollBackMove {
+        /// Skip the confirmation prompt.
+        #[arg(long, short)]
+        yes: bool,
+    },
+}
+
+/// The address the dashboard moves to; exactly one.
+#[derive(Args, Debug)]
+#[group(required = true, multiple = false)]
+pub(crate) struct DashboardAddressArgs {
+    /// The loopback listener, `http://localhost:<server.port>`, which needs
+    /// `server.listen_mode = "localhost"`.
+    #[arg(long)]
+    localhost: bool,
+    /// piqueld's running tailnet node's HTTPS address.
+    #[arg(long)]
+    tailscale: bool,
+    /// A hostname of your own, served over HTTPS to your tailnet through the
+    /// private gateway. Needs private routes, a signed-in apps node and a DNS
+    /// provider for its zone.
+    #[arg(long, value_name = "HOSTNAME", value_parser = Hostname::parse_canonical)]
+    domain: Option<Hostname>,
+}
+
+impl DashboardAddressArgs {
+    /// The request for the chosen address.
+    fn request(&self) -> DashboardMoveRequest {
+        let address = match &self.domain {
+            Some(hostname) => DashboardAddress::Custom {
+                hostname: hostname.clone(),
+            },
+            None if self.tailscale => DashboardAddress::Tailnet,
+            None => DashboardAddress::Localhost,
+        };
+        DashboardMoveRequest { address }
+    }
 }
 
 impl AddressesCommand {
@@ -96,6 +167,50 @@ impl AddressesCommand {
                     client.set_webhook_hostname(&request).await?
                 };
                 console.emit(&change)
+            }
+            Self::Dashboard => console.emit(&client.dashboard_move().await?),
+            Self::MoveDashboard {
+                address,
+                check: true,
+                ..
+            } => console.emit(&client.check_dashboard_move(&address.request()).await?),
+            Self::MoveDashboard {
+                address,
+                check: false,
+                yes,
+            } => {
+                let request = address.request();
+                let plan = client.check_dashboard_move(&request).await?;
+                console.emit(&plan)?;
+                console
+                    .confirm(
+                        *yes,
+                        "Move the dashboard? piqueld restarts at the new address, and every account needs a new passkey there.",
+                    )
+                    .await?;
+                let action = SensitiveAction::MoveDashboard;
+                let started = crate::auth::confirmed(client, console, action, || {
+                    client.move_dashboard(&request)
+                })
+                .await?;
+                console.emit(&started)
+            }
+            Self::ConfirmMove => {
+                let action = SensitiveAction::ConfirmDashboardMove;
+                let confirmed = crate::auth::confirmed(client, console, action, || {
+                    client.confirm_dashboard_move()
+                })
+                .await?;
+                console.emit(&confirmed)
+            }
+            Self::RollBackMove { yes } => {
+                console
+                    .confirm(
+                        *yes,
+                        "Roll the dashboard back to its prior address? piqueld restarts there, and passkeys added at the new address stop working.",
+                    )
+                    .await?;
+                console.emit(&client.roll_back_dashboard_move().await?)
             }
             Self::RemoveWebhook { yes } => {
                 console

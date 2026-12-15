@@ -6,9 +6,11 @@ use piqueld_client::{
     DnsStatus, ImageStatus, PreviewUsage, RegistryImageStatus, SystemStatus, TelemetryStatus,
     observability::{Bytes, DaemonStats, Elapsed, Timestamp, Uptime},
     system::{
-        Addresses, AddressesChange, BackendState, BuilderCheck, BuilderStatus, DnsProviderAccount,
-        DnsProviders, HostConfiguration, IngressStatus, PublicIngressStatus, PublicTraffic,
-        SettingSource, SystemCheck, TailnetServicesIntegration, TailnetStatus, TailscaleOverview,
+        Addresses, AddressesChange, BackendState, BuilderCheck, BuilderStatus, DashboardMove,
+        DashboardMoveAccount, DashboardMovePlan, DashboardMoveRollback, DashboardMoveStarted,
+        DashboardMoveState, DashboardMoveStatus, DnsProviderAccount, DnsProviders,
+        HostConfiguration, IngressStatus, PublicIngressStatus, PublicTraffic, SettingSource,
+        SystemCheck, TailnetServicesIntegration, TailnetStatus, TailscaleOverview,
         TailscaleProgram, TunnelAccounts, TunnelSource, TunnelState, UpdateStatus,
     },
 };
@@ -497,6 +499,98 @@ report!(Addresses, self, out, {
 report!(AddressesChange, self, out, {
     self.addresses.render_human(out)?;
     out.line(self.summary())
+});
+
+/// Prints each account and whether it has a passkey at the new address,
+/// for a move that started or, before it does, for one being checked.
+fn dashboard_move_accounts(
+    out: &mut crate::output::HumanWriter<'_>,
+    accounts: &[DashboardMoveAccount],
+    started: bool,
+) -> std::io::Result<()> {
+    for account in accounts {
+        let passkeys = match (started, account.passkeys) {
+            (false, _) => "needs a passkey at the new address",
+            (true, 0) => "no passkey at the new address yet: create an enrollment link for it",
+            (true, _) => "has a passkey at the new address",
+        };
+        out.label("Account", format_args!("{} {passkeys}", account.username))?;
+    }
+    Ok(())
+}
+
+report!(DashboardMovePlan, self, out, {
+    out.label("From", &self.prior_origin)?;
+    out.label("To", &self.origin)?;
+    dashboard_move_accounts(out, &self.accounts, false)?;
+    for dependency in &self.dependencies {
+        out.label("Also", dependency.advice())?;
+    }
+    out.line(format_args!(
+        "piqueld restarts at the new address. Confirm the move from there within {} minutes, or piqueld moves back on its own; once confirmed, `piquelctl addresses roll-back-move` restores {} for {} days.",
+        self.confirm_within_secs / 60,
+        self.prior_origin,
+        self.rollback_within_secs / 86_400,
+    ))
+});
+
+report!(once DashboardMoveStarted, self, out, {
+    self.plan.render_human(out)?;
+    out.label("Enrollment link", &self.enrollment_url)?;
+    out.label("Confirm by", Timestamp(self.confirm_by * 1000))?;
+    out.line(
+        "Once piqueld restarts, open the enrollment link to add a passkey at the new address, sign in there, and confirm the move in Settings or with `piquelctl addresses confirm-move`.",
+    )
+});
+
+report!(DashboardMove, self, out, {
+    out.label("From", &self.prior_origin)?;
+    out.label("To", &self.origin)?;
+    if let Some(initiator) = &self.initiator {
+        out.label("Started by", initiator)?;
+    }
+    match self.state {
+        DashboardMoveState::Pending { confirm_by } => {
+            out.label(
+                "State",
+                format_args!(
+                    "pending: piqueld moves back at {} unless confirmed from the new address",
+                    Timestamp(confirm_by * 1000)
+                ),
+            )?;
+        }
+        DashboardMoveState::Confirmed { rollback_until, .. } => {
+            out.label(
+                "State",
+                format_args!(
+                    "confirmed: {} is restorable until {}",
+                    self.prior_origin,
+                    Timestamp(rollback_until * 1000)
+                ),
+            )?;
+        }
+    }
+    dashboard_move_accounts(out, &self.accounts, true)
+});
+
+report!(DashboardMoveStatus, self, out, {
+    let pinned = if self.pinned {
+        " (set by the configuration file)"
+    } else {
+        ""
+    };
+    out.label("Dashboard", format_args!("{}{pinned}", self.public_url))?;
+    match &self.current {
+        Some(current) => current.render_human(out),
+        None => out.label("Move", "none"),
+    }
+});
+
+report!(DashboardMoveRollback, self, out, {
+    out.line(format_args!(
+        "Rolled back. piqueld restarts at {}, where the passkeys from before the move work again.",
+        self.origin
+    ))
 });
 
 report!(TailscaleOverview, self, out, {

@@ -778,6 +778,7 @@
           "setup_address_not_ready",
           "setup_restarting",
           "setup_change_failed",
+          "dashboard_move_unavailable",
           "github_app_connected",
           "github_flow_unknown",
           "github_start_failed",
@@ -2822,6 +2823,327 @@
           "queued_operations",
           "pending_deliveries",
           "failed_deliveries"
+        ],
+        "type": "object"
+      },
+      "DashboardAddress": {
+        "description": "An address the dashboard can move to. None of them is public: each is\nserved only on this host, the tailnet, or through the private gateway.",
+        "oneOf": [
+          {
+            "description": "The loopback HTTP listener's origin, `http://localhost:<server.port>`.\nRefused while `server.listen_mode` is `off`.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "localhost"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "piqueld's running tailnet node's HTTPS address.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "tailnet"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A hostname of your own, served over HTTPS to the tailnet through the\nprivate gateway. Needs private routes, a signed-in apps node and a\nDNS provider for the hostname's zone.",
+            "properties": {
+              "hostname": {
+                "$ref": "#/components/schemas/Hostname",
+                "description": "The hostname, such as `piqueld.example.com`."
+              },
+              "kind": {
+                "enum": [
+                  "custom"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "hostname",
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "DashboardMove": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DashboardMoveState",
+            "description": "Where it stands."
+          },
+          {
+            "properties": {
+              "accounts": {
+                "description": "Every account, and the passkeys each added at the new address.",
+                "items": {
+                  "$ref": "#/components/schemas/DashboardMoveAccount"
+                },
+                "type": "array"
+              },
+              "initiator": {
+                "description": "The username of the account that started it; none once deleted.",
+                "nullable": true,
+                "type": "string"
+              },
+              "origin": {
+                "description": "The origin it moved to.",
+                "type": "string"
+              },
+              "prior_origin": {
+                "description": "The origin it moved from, which rolling back restores.",
+                "type": "string"
+              },
+              "staged_at": {
+                "description": "When it started, in Unix seconds.",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "prior_origin",
+              "origin",
+              "staged_at",
+              "accounts"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "A dashboard move that is pending, or confirmed and still restorable."
+      },
+      "DashboardMoveAccount": {
+        "description": "An account a dashboard move affects, and the passkeys it has at the new\naddress.",
+        "properties": {
+          "id": {
+            "description": "Account ID, for an enrollment link.",
+            "type": "string"
+          },
+          "passkeys": {
+            "description": "Passkeys the account added since the move started, which work at the\nnew address; zero before it starts.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "username": {
+            "description": "Username.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "passkeys"
+        ],
+        "type": "object"
+      },
+      "DashboardMoveDependency": {
+        "description": "Something that follows the dashboard's address and needs changing when it\nmoves.",
+        "enum": [
+          "sessions",
+          "mcp_at_dashboard",
+          "github_app"
+        ],
+        "type": "string"
+      },
+      "DashboardMovePlan": {
+        "description": "What moving the dashboard to a new address involves.",
+        "properties": {
+          "accounts": {
+            "description": "The accounts that sign in with passkeys. Passkeys belong to an\naddress, so each needs a new one at the new address.",
+            "items": {
+              "$ref": "#/components/schemas/DashboardMoveAccount"
+            },
+            "type": "array"
+          },
+          "confirm_within_secs": {
+            "description": "Seconds the move has to be confirmed from the new address in, before\npiqueld moves back on its own.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "dependencies": {
+            "description": "What else follows the dashboard's address and needs changing.",
+            "items": {
+              "$ref": "#/components/schemas/DashboardMoveDependency"
+            },
+            "type": "array"
+          },
+          "origin": {
+            "description": "The origin it moves to.",
+            "type": "string"
+          },
+          "prior_origin": {
+            "description": "The dashboard's origin now, which stays restorable after the move.",
+            "type": "string"
+          },
+          "rollback_within_secs": {
+            "description": "Seconds the prior address stays restorable once the move is confirmed.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "prior_origin",
+          "origin",
+          "accounts",
+          "dependencies",
+          "confirm_within_secs",
+          "rollback_within_secs"
+        ],
+        "type": "object"
+      },
+      "DashboardMoveRequest": {
+        "additionalProperties": false,
+        "description": "Moves, or checks moving, the dashboard to `address`.",
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/DashboardAddress",
+            "description": "Where the dashboard moves."
+          }
+        },
+        "required": [
+          "address"
+        ],
+        "type": "object"
+      },
+      "DashboardMoveRollback": {
+        "description": "A rolled back dashboard move: piqueld restarts at the prior address.",
+        "properties": {
+          "origin": {
+            "description": "The origin the dashboard returns to.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "origin"
+        ],
+        "type": "object"
+      },
+      "DashboardMoveStarted": {
+        "description": "A started dashboard move: piqueld restarts at the new address.",
+        "properties": {
+          "confirm_by": {
+            "description": "When piqueld moves back unless confirmed, in Unix seconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "enrollment_url": {
+            "description": "A one-time link that adds a passkey to the caller's account at the\nnew address, valid for a day. Open it once piqueld restarts, then\nconfirm the move from there.",
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/DashboardMovePlan",
+            "description": "What the move involves."
+          }
+        },
+        "required": [
+          "plan",
+          "enrollment_url",
+          "confirm_by"
+        ],
+        "type": "object"
+      },
+      "DashboardMoveState": {
+        "description": "Where a dashboard move stands.",
+        "oneOf": [
+          {
+            "description": "Waiting for an account to sign in at the new address with a passkey\nand confirm it. piqueld moves back on its own at `confirm_by`.",
+            "properties": {
+              "confirm_by": {
+                "description": "When piqueld moves back, in Unix seconds.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "state": {
+                "enum": [
+                  "pending"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "confirm_by",
+              "state"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Confirmed from the new address. The prior address stays restorable\nuntil `rollback_until`.",
+            "properties": {
+              "confirmed_at": {
+                "description": "When it was confirmed, in Unix seconds.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "rollback_until": {
+                "description": "When the prior address stops being restorable, in Unix seconds.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "state": {
+                "enum": [
+                  "confirmed"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "confirmed_at",
+              "rollback_until",
+              "state"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "DashboardMoveStatus": {
+        "description": "The dashboard's address and the move in progress, if any.",
+        "properties": {
+          "current": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DashboardMove"
+                  }
+                ],
+                "description": "The move in progress, or confirmed and still restorable."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
+          "pinned": {
+            "description": "Whether the configuration file sets the dashboard's address, so it\ncan't move.",
+            "type": "boolean"
+          },
+          "public_url": {
+            "description": "The dashboard's origin now.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "public_url",
+          "pinned"
         ],
         "type": "object"
       },
@@ -5214,6 +5536,216 @@
               "queued_operations",
               "pending_deliveries",
               "failed_deliveries"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_DashboardMove": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardMoveState",
+                "description": "Where it stands."
+              },
+              {
+                "properties": {
+                  "accounts": {
+                    "description": "Every account, and the passkeys each added at the new address.",
+                    "items": {
+                      "$ref": "#/components/schemas/DashboardMoveAccount"
+                    },
+                    "type": "array"
+                  },
+                  "initiator": {
+                    "description": "The username of the account that started it; none once deleted.",
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "origin": {
+                    "description": "The origin it moved to.",
+                    "type": "string"
+                  },
+                  "prior_origin": {
+                    "description": "The origin it moved from, which rolling back restores.",
+                    "type": "string"
+                  },
+                  "staged_at": {
+                    "description": "When it started, in Unix seconds.",
+                    "format": "int64",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "prior_origin",
+                  "origin",
+                  "staged_at",
+                  "accounts"
+                ],
+                "type": "object"
+              }
+            ],
+            "description": "A dashboard move that is pending, or confirmed and still restorable."
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_DashboardMovePlan": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "What moving the dashboard to a new address involves.",
+            "properties": {
+              "accounts": {
+                "description": "The accounts that sign in with passkeys. Passkeys belong to an\naddress, so each needs a new one at the new address.",
+                "items": {
+                  "$ref": "#/components/schemas/DashboardMoveAccount"
+                },
+                "type": "array"
+              },
+              "confirm_within_secs": {
+                "description": "Seconds the move has to be confirmed from the new address in, before\npiqueld moves back on its own.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "dependencies": {
+                "description": "What else follows the dashboard's address and needs changing.",
+                "items": {
+                  "$ref": "#/components/schemas/DashboardMoveDependency"
+                },
+                "type": "array"
+              },
+              "origin": {
+                "description": "The origin it moves to.",
+                "type": "string"
+              },
+              "prior_origin": {
+                "description": "The dashboard's origin now, which stays restorable after the move.",
+                "type": "string"
+              },
+              "rollback_within_secs": {
+                "description": "Seconds the prior address stays restorable once the move is confirmed.",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "prior_origin",
+              "origin",
+              "accounts",
+              "dependencies",
+              "confirm_within_secs",
+              "rollback_within_secs"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_DashboardMoveRollback": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "A rolled back dashboard move: piqueld restarts at the prior address.",
+            "properties": {
+              "origin": {
+                "description": "The origin the dashboard returns to.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "origin"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_DashboardMoveStarted": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "A started dashboard move: piqueld restarts at the new address.",
+            "properties": {
+              "confirm_by": {
+                "description": "When piqueld moves back unless confirmed, in Unix seconds.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "enrollment_url": {
+                "description": "A one-time link that adds a passkey to the caller's account at the\nnew address, valid for a day. Open it once piqueld restarts, then\nconfirm the move from there.",
+                "type": "string"
+              },
+              "plan": {
+                "$ref": "#/components/schemas/DashboardMovePlan",
+                "description": "What the move involves."
+              }
+            },
+            "required": [
+              "plan",
+              "enrollment_url",
+              "confirm_by"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_DashboardMoveStatus": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "The dashboard's address and the move in progress, if any.",
+            "properties": {
+              "current": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/DashboardMove"
+                      }
+                    ],
+                    "description": "The move in progress, or confirmed and still restorable."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              },
+              "pinned": {
+                "description": "Whether the configuration file sets the dashboard's address, so it\ncan't move.",
+                "type": "boolean"
+              },
+              "public_url": {
+                "description": "The dashboard's origin now.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "public_url",
+              "pinned"
             ],
             "type": "object"
           }
@@ -15337,7 +15869,9 @@
           "create_invitation",
           "create_enrollment",
           "set_grants",
-          "recover_secret_key"
+          "recover_secret_key",
+          "move_dashboard",
+          "confirm_dashboard_move"
         ],
         "type": "string"
       },
@@ -40264,6 +40798,311 @@
         },
         "summary": "Reports the addresses piqueld serves itself at: the dashboard's origin,\nthe public MCP hostname and the webhook hostname, each with where it\ncomes from, and how public traffic reaches piqueld now. `configured`\nmeans the configuration file sets it, so the API can't change it.",
         "x-piqueld-access": "authenticated"
+      }
+    },
+    "/api/v1/system/addresses/dashboard": {
+      "delete": {
+        "description": "Fails with 409 `dashboard_move_unavailable` when no move can be rolled\nback.",
+        "operationId": "rollBackDashboardMove",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_DashboardMoveRollback"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Rolls the dashboard move back to its prior address, pending or\nconfirmed and still restorable, and restarts piqueld there. The host\noperator can roll back over the Unix socket without signing in.",
+        "x-piqueld-access": "settings:manage"
+      },
+      "get": {
+        "operationId": "dashboardMove",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_DashboardMoveStatus"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          }
+        },
+        "summary": "Reports the dashboard's origin, whether the configuration file pins it,\nand the dashboard move in progress or still restorable, with each\naccount's passkeys at the new address.",
+        "x-piqueld-access": "authenticated"
+      },
+      "put": {
+        "description": "Returns a one-time enrollment link that adds a passkey to the caller's\naccount at the new address. The move stays pending until an account\nconfirms it from there (`confirmDashboardMove`); unconfirmed within\n`confirm_within_secs`, or when the new address doesn't come up, piqueld\nmoves back on its own. Needs an account with a passkey sign-in within 2\nminutes; the host operator can't start a move. Fails like\n`checkDashboardMove`.",
+        "operationId": "moveDashboard",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardMoveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_DashboardMoveStarted"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "`reauthentication_required`: the action needs a passkey sign-in within the last 2 minutes. When `details.step_up` is true, confirm with a passkey (`authReauthenticateStart`) and send the request again, except a refused registration finish, which consumed its ceremony: start again from `authRegistrationStart`. API tokens never can. Also returned when the TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Moves the dashboard to another address on this host, the tailnet or the\nprivate gateway, never a public one, and restarts piqueld there.",
+        "x-piqueld-access": "settings:manage"
+      }
+    },
+    "/api/v1/system/addresses/dashboard/check": {
+      "post": {
+        "description": "Fails like moving it: 409 `integration_pinned` while the configuration\nfile sets the dashboard's address, `setup_pending` before the first\naccount exists, `dashboard_move_unavailable` while another move is\npending or the dashboard is already there, `setup_address_not_ready`\nwhen nothing serves the address yet, and `hostname_conflict`.",
+        "operationId": "checkDashboardMove",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardMoveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_DashboardMovePlan"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Checks moving the dashboard to another address, as moving it would, and\nsays what the move involves: the accounts that need a passkey at the new\naddress and what else follows the dashboard's address. Saves nothing.",
+        "x-piqueld-access": "settings:manage"
+      }
+    },
+    "/api/v1/system/addresses/dashboard/confirm": {
+      "post": {
+        "description": "Fails with 409 `dashboard_move_unavailable` when no move waits for\nconfirmation at this address.",
+        "operationId": "confirmDashboardMove",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_DashboardMove"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "`reauthentication_required`: the action needs a passkey sign-in within the last 2 minutes. When `details.step_up` is true, confirm with a passkey (`authReauthenticateStart`) and send the request again, except a refused registration finish, which consumed its ceremony: start again from `authRegistrationStart`. API tokens never can. Also returned when the TCP authority or browser origin is not trusted"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Confirms the pending dashboard move from its new address. Needs an\naccount that signed in with a passkey since piqueld started there, within\n2 minutes, which proves passkeys work at the new address. The prior\naddress stays restorable for `rollback_within_secs`.",
+        "x-piqueld-access": "settings:manage"
       }
     },
     "/api/v1/system/addresses/mcp": {

@@ -3,6 +3,7 @@
 mod addresses;
 mod admission;
 mod checks;
+mod dashboard_move;
 mod dns;
 mod exec;
 mod github;
@@ -149,6 +150,9 @@ pub enum ApplicationError {
     /// A requested change would stop serving the dashboard's active origin.
     #[error("{0}")]
     DashboardInUse(&'static str),
+    /// A dashboard move can't start, be confirmed or roll back now.
+    #[error("{0}")]
+    DashboardMove(&'static str),
     /// The chosen onboarding dashboard address is not ready yet.
     #[error("{0}")]
     SetupAddressNotReady(&'static str),
@@ -262,6 +266,9 @@ pub struct ApplicationService {
     auth_initialized: Arc<std::sync::atomic::AtomicBool>,
     /// Serializes address changes so only one restart runs.
     addresses_applying: Arc<tokio::sync::Mutex<()>>,
+    /// When this daemon started, in Unix seconds: a passkey sign-in since
+    /// then confirms a dashboard move to the address it serves.
+    started_at: i64,
     /// Checks for newer builds on the release channel.
     updates: Arc<updates::Updates>,
 }
@@ -347,6 +354,7 @@ impl ApplicationService {
             restart_requested: Arc::default(),
             auth_initialized: Arc::default(),
             addresses_applying: Arc::default(),
+            started_at: piqueld_store::now_secs(),
             updates: Arc::new(updates::Updates::new().map_err(StartupError::UpdateClient)?),
         })
     }

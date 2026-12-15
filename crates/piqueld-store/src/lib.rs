@@ -5,7 +5,7 @@
 
 mod acceptance;
 mod addresses;
-pub use addresses::Addresses;
+pub use addresses::{Addresses, DashboardMove, NewDashboardMove};
 mod application;
 mod audit;
 mod auth;

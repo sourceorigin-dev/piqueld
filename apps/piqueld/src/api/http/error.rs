@@ -801,6 +801,7 @@ impl From<ApplicationError> for ApiError {
             error @ (E::SetupAddressNotReady(_) | E::DashboardZone(_)) => {
                 conflict(ApiErrorCode::SetupAddressNotReady, error.to_string())
             }
+            E::DashboardMove(why) => conflict(ApiErrorCode::DashboardMoveUnavailable, why.into()),
             E::DashboardInUse(why) | E::TunnelConflict(why) => {
                 conflict(ApiErrorCode::SettingUnavailable, why.into())
             }

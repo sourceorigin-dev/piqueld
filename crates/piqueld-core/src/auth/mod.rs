@@ -640,6 +640,10 @@ pub enum SensitiveAction {
     SetGrants,
     /// Recovering a lost secret key, discarding stored values.
     RecoverSecretKey,
+    /// Moving the dashboard to another address.
+    MoveDashboard,
+    /// Confirming a dashboard move from its new address.
+    ConfirmDashboardMove,
 }
 
 impl SensitiveAction {
@@ -655,6 +659,8 @@ impl SensitiveAction {
             Self::CreateEnrollment => "create an enrollment link",
             Self::SetGrants => "change an account's grants",
             Self::RecoverSecretKey => "recover the secret key, discarding stored secret values",
+            Self::MoveDashboard => "move the dashboard to another address",
+            Self::ConfirmDashboardMove => "confirm the dashboard's move to this address",
         }
     }
 }

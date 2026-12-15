@@ -198,6 +198,12 @@ pub fn check_builder() -> String {
     String::from("/api/v1/system/builder/check")
 }
 
+/// `POST /api/v1/system/addresses/dashboard/check`
+#[must_use]
+pub fn check_dashboard_move() -> String {
+    String::from("/api/v1/system/addresses/dashboard/check")
+}
+
 /// `POST /api/v1/system/updates/check`
 #[must_use]
 pub fn check_for_updates() -> String {
@@ -208,6 +214,12 @@ pub fn check_for_updates() -> String {
 #[must_use]
 pub fn check_webhook_hostname() -> String {
     String::from("/api/v1/system/addresses/webhook/check")
+}
+
+/// `POST /api/v1/system/addresses/dashboard/confirm`
+#[must_use]
+pub fn confirm_dashboard_move() -> String {
+    String::from("/api/v1/system/addresses/dashboard/confirm")
 }
 
 /// `POST /api/v1/github/app`
@@ -247,6 +259,12 @@ pub fn create_environment(id: &str) -> String {
 #[must_use]
 pub fn create_preview(id: &str) -> String {
     format!("/api/v1/applications/{id}/previews", id = encode_path(id))
+}
+
+/// `GET /api/v1/system/addresses/dashboard`
+#[must_use]
+pub fn dashboard_move() -> String {
+    String::from("/api/v1/system/addresses/dashboard")
 }
 
 /// `DELETE /api/v1/applications/{id}`
@@ -559,6 +577,12 @@ pub fn mcp() -> String {
     String::from("/api/v1/mcp")
 }
 
+/// `PUT /api/v1/system/addresses/dashboard`
+#[must_use]
+pub fn move_dashboard() -> String {
+    String::from("/api/v1/system/addresses/dashboard")
+}
+
 /// `GET /api/v1/notifications/deliveries`
 #[must_use]
 pub fn notification_deliveries() -> String {
@@ -775,6 +799,12 @@ pub fn retry_notification_delivery(id: &str) -> String {
         "/api/v1/notifications/deliveries/{id}/retry",
         id = encode_path(id)
     )
+}
+
+/// `DELETE /api/v1/system/addresses/dashboard`
+#[must_use]
+pub fn roll_back_dashboard_move() -> String {
+    String::from("/api/v1/system/addresses/dashboard")
 }
 
 /// `POST /api/v1/system/updates/rollback`

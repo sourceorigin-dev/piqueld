@@ -11,7 +11,7 @@ use piqueld_core::api::SettingSource;
 use piqueld_core::manifest::Hostname;
 use piqueld_core::wait;
 use piqueld_docker::{BollardDocker, DockerApi};
-use piqueld_store::{Store, StoreError};
+use piqueld_store::{Actor, Store, StoreError};
 use std::{sync::Arc, time::Duration};
 use tokio::{sync::Notify, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
@@ -46,7 +46,11 @@ impl ApplicationService {
         let address_sources = AddressSources::resolve(&store, config).await?;
         let tokens = crate::auth::TokenPolicy::new(config, Some(tailnet.clone()));
         let auth = crate::auth::Auth::initialize(&store, config, tokens).await?;
-        let reserved = Self::installation_hostnames(config)?;
+        let prior = store
+            .dashboard_move()
+            .await?
+            .and_then(|live| live.prior_hostname());
+        let reserved = Self::installation_hostnames(config, prior)?;
         for hostname in store.reserve_installation_hostnames(&reserved).await? {
             tracing::error!(%hostname, "route hostname is reserved for the piqueld website, its webhooks or its MCP endpoint; the gateway will not publish it");
         }
@@ -122,8 +126,9 @@ impl ApplicationService {
                 );
                 result
             };
-            let (result, (), (), (), (), (), (), (), ()) = tokio::join!(
+            let (result, (), (), (), (), (), (), (), (), ()) = tokio::join!(
                 runtime,
+                background.watch_dashboard_move(cancellation.child_token()),
                 background.watch_updates(cancellation.child_token()),
                 background.watch_update_runs(cancellation.child_token()),
                 background.observe_notifications(cancellation.child_token()),
@@ -260,8 +265,12 @@ impl ApplicationService {
     /// The hostnames the installation serves itself, which application routes
     /// may not claim, nor their subdomains: the website's, which could
     /// otherwise act on its passkeys or cookies, the dashboard's, the
-    /// webhooks' and the MCP endpoint's.
-    fn installation_hostnames(config: &DaemonConfig) -> Result<Vec<Hostname>, StartupError> {
+    /// webhooks' and the MCP endpoint's, and the `prior` dashboard's a live
+    /// move can restore.
+    fn installation_hostnames(
+        config: &DaemonConfig,
+        prior: Option<Hostname>,
+    ) -> Result<Vec<Hostname>, StartupError> {
         let website = piqueld_config::AuthConfig::validate_origin(&config.public_url())?
             .domain()
             .and_then(|host| Hostname::parse_canonical(host).ok());
@@ -273,6 +282,7 @@ impl ApplicationService {
             .chain(dashboard)
             .chain(webhooks)
             .chain(mcp)
+            .chain(prior)
             .collect();
         Ok(hostnames.into_iter().collect())
     }
@@ -305,6 +315,9 @@ impl AddressSources {
     /// collide, or, once the first account exists, the stored dashboard address
     /// isn't served.
     async fn resolve(store: &Store, config: &mut DaemonConfig) -> Result<Self, StartupError> {
+        if let Some(expired) = store.expire_dashboard_move().await? {
+            tracing::warn!(origin = %expired.origin, prior = %expired.prior_origin, "the dashboard move was not confirmed in time; moved back");
+        }
         let mut stored = store.addresses().await?;
         let public_url = match (&config.auth.public_url, stored.origin()) {
             (Some(_), _) => SettingSource::Configured,
@@ -323,7 +336,18 @@ impl AddressSources {
                         *config = candidate;
                         SettingSource::Changed
                     }
-                    Err(error) if store.auth_initialized().await? => return Err(error),
+                    Err(error) if store.auth_initialized().await? => {
+                        if !store
+                            .dashboard_move()
+                            .await?
+                            .is_some_and(|live| live.pending())
+                        {
+                            return Err(error);
+                        }
+                        tracing::error!(error = %error.chain_line(), %url, "the dashboard's new address is not served; moving back");
+                        store.roll_back_dashboard_move(Actor::Daemon).await?;
+                        return Box::pin(Self::resolve(store, config)).await;
+                    }
                     Err(error) => {
                         tracing::error!(error = %error.chain_line(), %url, "the stored dashboard address is not served; forgetting it and serving the default address");
                         let kept = piqueld_store::Addresses {
@@ -331,9 +355,7 @@ impl AddressSources {
                             public_url: None,
                             ..stored.clone()
                         };
-                        store
-                            .set_addresses(piqueld_store::Actor::Setup, &kept, None)
-                            .await?;
+                        store.set_addresses(Actor::Setup, &kept, None).await?;
                         SettingSource::Default
                     }
                 }

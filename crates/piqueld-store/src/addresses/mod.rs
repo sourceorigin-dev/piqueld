@@ -165,7 +165,23 @@ impl Store {
             }
         }
         let previous = Self::load_addresses(&mut *tx).await?;
-        Self::claim_addresses_on(&mut tx, actor, addresses, &previous).await?;
+        let change = Self::write_addresses_on(&mut tx, actor, addresses, &previous).await?;
+        author
+            .commit_recorded(tx, change.as_deref(), (None, None))
+            .await?;
+        Ok(true)
+    }
+
+    /// Saves `addresses` over `previous`, reserving the hostnames they add
+    /// for the installation, and raises an `addresses_changed` security
+    /// event when an address changed. Returns the change's description.
+    async fn write_addresses_on(
+        tx: &mut SqliteConnection,
+        actor: Actor<'_>,
+        addresses: &Addresses,
+        previous: &Addresses,
+    ) -> Result<Option<String>, StoreError> {
+        Self::claim_addresses_on(&mut *tx, actor, addresses, previous).await?;
         if *addresses == Addresses::default() {
             sqlx::query!("DELETE FROM addresses")
                 .execute(&mut *tx)
@@ -193,10 +209,10 @@ impl Store {
             .await
             .map_err(StoreError::database)?;
         }
-        let change = addresses.changes(&previous);
+        let change = addresses.changes(previous);
         if let Some(message) = &change {
             Self::security_event_on(
-                &mut tx,
+                &mut *tx,
                 SecurityEvent::AddressesChanged,
                 None,
                 message,
@@ -204,10 +220,7 @@ impl Store {
             )
             .await?;
         }
-        author
-            .commit_recorded(tx, change.as_deref(), (None, None))
-            .await?;
-        Ok(true)
+        Ok(change)
     }
 
     /// Reads the stored addresses through `db`.
@@ -236,6 +249,9 @@ impl Store {
         })
     }
 }
+
+mod moves;
+pub use moves::{DashboardMove, NewDashboardMove};
 
 #[cfg(test)]
 mod tests;

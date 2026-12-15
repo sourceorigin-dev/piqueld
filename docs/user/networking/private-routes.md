@@ -464,7 +464,9 @@ For a new installation, choose **Your own domain** in
 [onboarding](../getting-started/first-account.md). The hostname is saved
 across restarts. To leave this address before creating an account, select
 **Choose another address** in onboarding. After setup,
-use the configuration below to override the saved address. To stop private
+[move the dashboard](moving-the-dashboard.md) to or from this address with
+`piquelctl addresses move-dashboard`, which adds a passkey there and can roll
+back. Or use the configuration below to override the saved address. To stop private
 routes, [move the dashboard off the gateway](routes.md#move-the-dashboard-off-the-gateway)
 first. Keep the new address in your configuration to override the saved one.
 

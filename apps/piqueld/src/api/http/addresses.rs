@@ -1,11 +1,13 @@
-//! The addresses piqueld serves itself at, and changing its public MCP and
-//! webhook hostnames once set up.
+//! The addresses piqueld serves itself at, changing its public MCP and
+//! webhook hostnames once set up, and moving the dashboard.
 use crate::api::{ApplicationError, HostnameChange, PublicHostname};
 use crate::auth::Identity;
 use axum::{Extension, extract::State, response::IntoResponse};
 use piqueld_core::access::GlobalPermission;
 use piqueld_core::api::{
-    Addresses, AddressesChange, Envelope, McpHostnameRequest, WebhookHostnameRequest,
+    Addresses, AddressesChange, DashboardMove, DashboardMovePlan, DashboardMoveRequest,
+    DashboardMoveRollback, DashboardMoveStarted, DashboardMoveStatus, Envelope, McpHostnameRequest,
+    WebhookHostnameRequest,
 };
 
 use super::access::Audited;
@@ -151,6 +153,109 @@ pub(super) async fn remove_webhook(
                 None,
                 HostnameChange::Save,
             )
+            .await
+    };
+    Ok(ok(
+        detached(change, ApplicationError::AddressesChange).await?
+    ))
+}
+
+/// Reports the dashboard's origin, whether the configuration file pins it,
+/// and the dashboard move in progress or still restorable, with each
+/// account's passkeys at the new address.
+#[utoipa::path(get,path="/api/v1/system/addresses/dashboard",operation_id="dashboardMove",responses((status=200,body=Envelope<DashboardMoveStatus>),ApiErrors<403>))]
+pub(super) async fn dashboard_move(
+    State(state): State<ApiState>,
+    Extension(identity): Extension<Identity>,
+) -> Result<impl IntoResponse, ApiError> {
+    identity
+        .grants
+        .require_global_or_read(GlobalPermission::SettingsManage)?;
+    Ok(ok(state.dashboard_move_status().await?))
+}
+
+/// Checks moving the dashboard to another address, as moving it would, and
+/// says what the move involves: the accounts that need a passkey at the new
+/// address and what else follows the dashboard's address. Saves nothing.
+///
+/// Fails like moving it: 409 `integration_pinned` while the configuration
+/// file sets the dashboard's address, `setup_pending` before the first
+/// account exists, `dashboard_move_unavailable` while another move is
+/// pending or the dashboard is already there, `setup_address_not_ready`
+/// when nothing serves the address yet, and `hostname_conflict`.
+#[utoipa::path(post,path="/api/v1/system/addresses/dashboard/check",operation_id="checkDashboardMove",request_body=DashboardMoveRequest,responses((status=200,body=Envelope<DashboardMovePlan>),ApiErrors<400, 409, 415, 503>))]
+pub(super) async fn check_dashboard_move(
+    State(state): State<ApiState>,
+    Extension(identity): Extension<Identity>,
+    ApiJson(request): ApiJson<DashboardMoveRequest>,
+) -> Result<impl IntoResponse, ApiError> {
+    Ok(ok(state
+        .check_dashboard_move(identity.actor(), request.address)
+        .await?))
+}
+
+/// Moves the dashboard to another address on this host, the tailnet or the
+/// private gateway, never a public one, and restarts piqueld there.
+///
+/// Returns a one-time enrollment link that adds a passkey to the caller's
+/// account at the new address. The move stays pending until an account
+/// confirms it from there (`confirmDashboardMove`); unconfirmed within
+/// `confirm_within_secs`, or when the new address doesn't come up, piqueld
+/// moves back on its own. Needs an account with a passkey sign-in within 2
+/// minutes; the host operator can't start a move. Fails like
+/// `checkDashboardMove`.
+#[utoipa::path(put,path="/api/v1/system/addresses/dashboard",operation_id="moveDashboard",request_body=DashboardMoveRequest,
+    responses((status=200,body=Envelope<DashboardMoveStarted>),(status=403,response=inline(super::openapi::ReauthenticationResponse)),ApiErrors<400, 409, 415, 503>))]
+pub(super) async fn move_dashboard(
+    State(state): State<ApiState>,
+    Extension(identity): Extension<Identity>,
+    audited: Audited,
+    ApiJson(request): ApiJson<DashboardMoveRequest>,
+) -> Result<impl IntoResponse, ApiError> {
+    let change = async move {
+        state
+            .move_dashboard(&identity, audited.request(), request.address)
+            .await
+    };
+    Ok(ok(
+        detached(change, ApplicationError::AddressesChange).await?
+    ))
+}
+
+/// Confirms the pending dashboard move from its new address. Needs an
+/// account that signed in with a passkey since piqueld started there, within
+/// 2 minutes, which proves passkeys work at the new address. The prior
+/// address stays restorable for `rollback_within_secs`.
+///
+/// Fails with 409 `dashboard_move_unavailable` when no move waits for
+/// confirmation at this address.
+#[utoipa::path(post,path="/api/v1/system/addresses/dashboard/confirm",operation_id="confirmDashboardMove",
+    responses((status=200,body=Envelope<DashboardMove>),(status=403,response=inline(super::openapi::ReauthenticationResponse)),ApiErrors<409, 503>))]
+pub(super) async fn confirm_dashboard_move(
+    State(state): State<ApiState>,
+    Extension(identity): Extension<Identity>,
+    audited: Audited,
+) -> Result<impl IntoResponse, ApiError> {
+    Ok(ok(state
+        .confirm_dashboard_move(&identity, audited.request())
+        .await?))
+}
+
+/// Rolls the dashboard move back to its prior address, pending or
+/// confirmed and still restorable, and restarts piqueld there. The host
+/// operator can roll back over the Unix socket without signing in.
+///
+/// Fails with 409 `dashboard_move_unavailable` when no move can be rolled
+/// back.
+#[utoipa::path(delete,path="/api/v1/system/addresses/dashboard",operation_id="rollBackDashboardMove",responses((status=200,body=Envelope<DashboardMoveRollback>),ApiErrors<409, 503>))]
+pub(super) async fn roll_back_dashboard_move(
+    State(state): State<ApiState>,
+    Extension(identity): Extension<Identity>,
+    audited: Audited,
+) -> Result<impl IntoResponse, ApiError> {
+    let change = async move {
+        state
+            .roll_back_dashboard_move(audited.author(&identity))
             .await
     };
     Ok(ok(

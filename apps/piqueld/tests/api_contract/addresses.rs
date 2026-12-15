@@ -301,3 +301,192 @@ async fn pinned_and_colliding_webhook_hostnames_are_refused() {
         piqueld_store::Addresses::default()
     );
 }
+
+/// Signs every request in as `alice` through the browser session `.0`,
+/// which a passkey proved when it was stored.
+#[derive(Clone, Copy)]
+struct Browser(&'static str);
+
+impl Browser {
+    /// Stores the session for `alice`, proved now.
+    async fn store(self, store: &Store) -> Self {
+        let credential = piqueld_store::NewCredential {
+            id: self.0.into(),
+            secret_hash: self.0.into(),
+            kind: piqueld_core::auth::CredentialKind::Browser,
+            name: self.0,
+            expires_at: None,
+            grants: None,
+            authenticated_at: Some(piqueld_store::now_secs()),
+        };
+        store
+            .insert_credential("alice", &credential)
+            .await
+            .expect("the session is stored");
+        self
+    }
+}
+
+impl Authenticator for Browser {
+    fn guard<S: Clone + Send + Sync + 'static>(
+        self,
+        router: axum::Router<S>,
+        _document: &utoipa::openapi::OpenApi,
+    ) -> axum::Router<S> {
+        router.layer(axum::Extension(piqueld::auth::Identity {
+            credential: piqueld::auth::Credential::Account {
+                user: piqueld_core::auth::User {
+                    id: "alice".into(),
+                    username: "alice".into(),
+                    display_name: String::new(),
+                },
+                id: self.0.into(),
+                proof: piqueld_store::Proof {
+                    kind: piqueld_core::auth::CredentialKind::Browser,
+                    authenticated_at: Some(piqueld_store::now_secs()),
+                },
+            },
+            grants: piqueld_core::access::Grants::admin(),
+            scoped: false,
+            tailnet: None,
+            resource: None,
+        }))
+    }
+}
+
+/// Moving the dashboard from the tailnet node to localhost saves the new
+/// address with an enrollment link there and restarts piqueld; the restarted
+/// daemon confirms it with a passkey proved since it started, and refuses to
+/// roll back to the tailnet address once no node serves it.
+#[tokio::test]
+async fn the_dashboard_moves_and_confirms_from_the_new_address() {
+    use piqueld_client::system::{
+        DashboardAddress, DashboardMoveDependency, DashboardMoveRequest, DashboardMoveState,
+    };
+    let temp = tempfile::tempdir().expect("the temporary directory is created");
+    let store = open_store(&temp).await;
+    let tailnet = "https://piqueld.tail.ts.net";
+    store
+        .set_addresses(
+            Daemon,
+            &piqueld_store::Addresses {
+                public_url: Some(tailnet.into()),
+                ..piqueld_store::Addresses::default()
+            },
+            None,
+        )
+        .await
+        .expect("the tailnet address is stored");
+    let config =
+        DaemonConfig::from_toml("[server]\nlisten_mode = 'localhost'").expect("the config parses");
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
+    store
+        .seed_auth_user(
+            &piqueld_core::auth::User {
+                id: "alice".into(),
+                username: "alice".into(),
+                display_name: String::new(),
+            },
+            &piqueld_core::access::Grants::admin(),
+        )
+        .await;
+    let before = Browser("before").store(&store).await;
+    let at_tailnet = state
+        .clone()
+        .with_configuration(&config)
+        .with_public_url(tailnet)
+        .with_address_sources(AddressSources {
+            public_url: SettingSource::Changed,
+            ..AddressSources::default()
+        });
+    let server = Server::tcp(at_tailnet.clone().router(before)).await;
+    let client = server.client();
+    let localhost = DashboardMoveRequest {
+        address: DashboardAddress::Localhost,
+    };
+
+    let plan = client
+        .check_dashboard_move(&localhost)
+        .await
+        .expect("the move checks");
+    assert_eq!(
+        (plan.prior_origin.as_str(), plan.origin.as_str()),
+        (tailnet, "http://localhost:7845")
+    );
+    assert!(
+        plan.accounts
+            .iter()
+            .any(|account| account.username == "alice")
+    );
+    assert!(
+        plan.dependencies
+            .contains(&DashboardMoveDependency::McpAtDashboard)
+    );
+    assert!(!at_tailnet.restart_requested());
+
+    let started = client
+        .move_dashboard(&localhost)
+        .await
+        .expect("the move starts");
+    assert!(
+        started
+            .enrollment_url
+            .starts_with("http://localhost:7845/dashboard/auth#enroll=")
+    );
+    assert!(at_tailnet.restart_requested());
+    assert_eq!(
+        store.addresses().await.expect("the store reads").public_url,
+        None
+    );
+
+    let (_runtime, restarted) = contract_state(&temp, Arc::clone(&store), &config).await;
+    let restarted = restarted
+        .with_configuration(&config)
+        .with_public_url("http://localhost:7845");
+    let after = Browser("after").store(&store).await;
+    let server = Server::tcp(restarted.clone().router(after)).await;
+    let client = server.client();
+    let busy = api_error(
+        client
+            .check_dashboard_move(&localhost)
+            .await
+            .expect_err("another move is pending"),
+    );
+    assert_eq!(
+        (busy.status, busy.code.as_str()),
+        (409, "dashboard_move_unavailable")
+    );
+    let confirmed = client
+        .confirm_dashboard_move()
+        .await
+        .expect("the move confirms");
+    assert!(matches!(
+        confirmed.state,
+        DashboardMoveState::Confirmed { .. }
+    ));
+    assert_eq!(
+        client
+            .dashboard_move()
+            .await
+            .expect("the status reads")
+            .current
+            .map(|current| current.state),
+        Some(confirmed.state)
+    );
+
+    let stranded = api_error(
+        client
+            .roll_back_dashboard_move()
+            .await
+            .expect_err("nothing serves the tailnet address any more"),
+    );
+    assert_eq!(
+        (stranded.status, stranded.code.as_str()),
+        (409, "setup_address_not_ready")
+    );
+    assert_eq!(
+        store.addresses().await.expect("the store reads").public_url,
+        None
+    );
+    assert!(!restarted.restart_requested());
+}

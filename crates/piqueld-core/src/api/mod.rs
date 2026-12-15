@@ -6,6 +6,7 @@
 mod addresses;
 mod applications;
 mod builds;
+mod dashboard_move;
 mod deployments;
 mod dns;
 mod environments;
@@ -28,6 +29,7 @@ mod volumes;
 pub use addresses::*;
 pub use applications::*;
 pub use builds::*;
+pub use dashboard_move::*;
 pub use deployments::*;
 pub use dns::*;
 pub use environments::*;
