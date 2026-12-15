@@ -14029,10 +14029,10 @@
       "ReleaseNotes": {
         "description": "One build's release notes from the channel history.",
         "properties": {
-          "changes": {
-            "description": "The release's changes, in publication order, as plain text.",
+          "sections": {
+            "description": "The release's sections in publication order.",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/ReleaseSection"
             },
             "type": "array"
           },
@@ -14043,7 +14043,7 @@
         },
         "required": [
           "version",
-          "changes"
+          "sections"
         ],
         "type": "object"
       },
@@ -14107,6 +14107,27 @@
           "deployment_id",
           "origin",
           "created_at_ms"
+        ],
+        "type": "object"
+      },
+      "ReleaseSection": {
+        "description": "One group of changes in a release summary.",
+        "properties": {
+          "changes": {
+            "description": "The section's bullets as plain text. A standalone fix count has none.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "heading": {
+            "description": "The section title, absent for an ungrouped list.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "changes"
         ],
         "type": "object"
       },

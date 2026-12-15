@@ -1187,17 +1187,28 @@ fn release_notes(status: &UpdateStatus) -> Option<AnyView> {
         return None;
     }
     let releases = status.release_notes.iter().map(|notes| {
-        let changes = notes
-            .changes
-            .iter()
-            .map(|change| view! { <li>{change.clone()}</li> });
+        let sections = notes.sections.iter().map(|section| {
+            let heading = section
+                .heading
+                .clone()
+                .map(|title| view! { <h5>{title}</h5> });
+            let list = (!section.changes.is_empty()).then(|| {
+                let items = section
+                    .changes
+                    .iter()
+                    .map(|change| view! { <li>{change.clone()}</li> });
+                view! { <ul>{items.collect_view()}</ul> }
+            });
+            view! { {heading} {list} }
+        });
+        let empty = notes
+            .sections
+            .is_empty()
+            .then(|| view! { <p>"No changes listed."</p> });
         view! {
             <section>
                 <h4>{notes.version.number.clone()}</h4>
-                <ul>
-                    {changes.collect_view()}
-                    {notes.changes.is_empty().then(|| view! { <li>"No changes listed."</li> })}
-                </ul>
+                <div>{sections.collect_view()}{empty}</div>
             </section>
         }
     });

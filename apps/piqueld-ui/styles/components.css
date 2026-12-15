@@ -1349,8 +1349,24 @@
         font-variant-numeric: tabular-nums;
     }
 
-    .release-notes ul {
+    .release-notes section > div {
         flex: 1 1 32em;
+        min-width: 0;
+    }
+
+    .release-notes h5 {
+        font-weight: 600;
+    }
+
+    .release-notes h5:not(:first-child) {
+        margin-top: 12px;
+    }
+
+    .release-notes h5 + ul {
+        margin-top: 4px;
+    }
+
+    .release-notes ul {
         list-style: disc;
         padding-left: 18px;
         color: var(--ink-soft);

@@ -218,11 +218,16 @@ report!(UpdateStatus, self, out, {
             out.label("Release notes", &latest.notes_url)?;
             for notes in &self.release_notes {
                 out.heading(&notes.version.number)?;
-                if notes.changes.is_empty() {
+                if notes.sections.is_empty() {
                     out.line("  No changes listed.")?;
                 }
-                for change in &notes.changes {
-                    out.line(format_args!("  - {change}"))?;
+                for section in &notes.sections {
+                    if let Some(heading) = &section.heading {
+                        out.line(format_args!("  {heading}"))?;
+                    }
+                    for change in &section.changes {
+                        out.line(format_args!("  - {change}"))?;
+                    }
                 }
             }
             if let Some(how) = self.how_to_update() {

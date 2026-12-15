@@ -84,7 +84,17 @@ pub struct UpdateStatus {
 pub struct ReleaseNotes {
     /// The build these changes shipped in.
     pub version: Version,
-    /// The release's changes, in publication order, as plain text.
+    /// The release's sections in publication order.
+    pub sections: Vec<ReleaseSection>,
+}
+
+/// One group of changes in a release summary.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct ReleaseSection {
+    /// The section title, absent for an ungrouped list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading: Option<String>,
+    /// The section's bullets as plain text. A standalone fix count has none.
     pub changes: Vec<String>,
 }
 

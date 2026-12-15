@@ -9852,8 +9852,8 @@ export interface components {
         ReleaseId: string;
         /** @description One build's release notes from the channel history. */
         ReleaseNotes: {
-            /** @description The release's changes, in publication order, as plain text. */
-            changes: string[];
+            /** @description The release's sections in publication order. */
+            sections: components["schemas"]["ReleaseSection"][];
             /** @description The build these changes shipped in. */
             version: components["schemas"]["Version"];
         };
@@ -9890,6 +9890,13 @@ export interface components {
             environment_id: components["schemas"]["EnvironmentId"];
             /** @description Where it came from; never `build`. */
             origin: components["schemas"]["DeploymentOrigin"];
+        };
+        /** @description One group of changes in a release summary. */
+        ReleaseSection: {
+            /** @description The section's bullets as plain text. A standalone fix count has none. */
+            changes: string[];
+            /** @description The section title, absent for an ungrouped list. */
+            heading?: string | null;
         };
         /**
          * @description An immutable release of an application, recorded by a successful

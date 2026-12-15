@@ -65,15 +65,7 @@ runs:
           local version
           version=$(jq -ec .version)
           gh release view "v$(jq -r .number <<<"$version")" --json body |
-            jq --argjson version "$version" '{
-              $version,
-              changes: [(.body // "") | gsub("\r\n"; "\n")
-                | split("<details>\n<summary>Full changelog</summary>")[0]
-                | split("\n")[] | gsub("^\\s+|\\s+$"; "")
-                | select(length > 0 and . != "## What\u0027s Changed" and (startswith("**Full Changelog**") | not))
-                | sub("^([*-] |#+ )"; "")
-                | sub(" by @[^ ]+ in https://github.com/[^ ]+/pull/(?<pr>[0-9]+)$"; " (#\(.pr))")]
-            }'
+            jq --argjson version "$version" -f "$GITHUB_ACTION_PATH/notes.jq"
         }
         release_notes <"$feed" >new.json
         # Seed the history from the feeds published before it existed.

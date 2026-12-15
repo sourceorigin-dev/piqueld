@@ -659,7 +659,10 @@ mod tests {
         let published = feed.clone();
         let notes = |version| ReleaseNotes {
             version,
-            changes: vec!["Retry failed checks sooner.".into()],
+            sections: vec![piqueld_core::api::ReleaseSection {
+                heading: Some("Highlights".into()),
+                changes: vec!["Retry failed checks sooner.".into()],
+            }],
         };
         let latest = notes(feed.version.clone());
         let skipped = notes(Version {

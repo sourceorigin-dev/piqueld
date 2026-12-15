@@ -182,7 +182,10 @@ publishes a build moves, through
 
 Alongside the feed, the channel action publishes `stable-notes.json` or
 `nightly-notes.json`. Each lists the channel’s builds newest first, with
-each build’s `version` from its feed and `changes` from its GitHub release.
+each build’s `version` from its feed and `sections` from its GitHub release.
+Each section has an optional `heading` and a list of plain-text `changes`.
+The publisher keeps the summary above the collapsible full changelog.
+For releases without a summary, it uses GitHub’s list of pull requests.
 The first run reads earlier feeds from the branch history. The notes survive
 nightly release deletion. When a check finds a newer build, piqueld reads
 the notes through that build and keeps only those newer than the running

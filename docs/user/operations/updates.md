@@ -76,7 +76,9 @@ for it, and a reminder if it is still the newest once piqueld's
    **Daemon status**.
 2. Select **Check now**. Compare **Running** with **Newest build**.
 3. Read **What’s changed** to see the changes in every newer build on your
-   channel, newest first. Select the heading to collapse the list.
+   channel, newest first. Each summary keeps the release’s highlights,
+   upgrade instructions and feature groups. Releases without a summary
+   show the list of pull requests. Select **What’s changed** to collapse the list.
    **Release notes** opens the newest build’s release page.
 
 ![The Updates dialog shows piqueld 0.2.0 running and the changes in 0.3.0 and 0.2.1](../../images/operations/updates.png)
@@ -92,7 +94,9 @@ piqueld 0.2.0 follows the stable channel
 Update available: 0.3.0
 Release notes: https://github.com/sourceorigin-dev/piqueld/releases/tag/v0.3.0
 0.3.0
+  Highlights
   - Send deployment alerts to Slack.
+  Backups
   - Restore a backup from the Updates dialog.
 0.2.1
   - Retry failed update checks sooner.

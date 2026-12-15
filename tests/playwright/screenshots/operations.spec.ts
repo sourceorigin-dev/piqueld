@@ -124,11 +124,13 @@ test('updates', async ({ page, account }) => {
     data.install = 'script';
     data.available = true;
     data.release_notes = [
-      { version: { number: '0.3.0' }, changes: [
-        'Send deployment alerts to Slack.',
-        'Restore a backup from the Updates dialog.',
+      { version: { number: '0.3.0' }, sections: [
+        { heading: 'Highlights', changes: ['Send deployment alerts to Slack.'] },
+        { heading: 'Backups', changes: ['Restore a backup from the Updates dialog.'] },
       ] },
-      { version: { number: '0.2.1' }, changes: ['Retry failed update checks sooner.'] },
+      { version: { number: '0.2.1' }, sections: [
+        { changes: ['Retry failed update checks sooner.'] },
+      ] },
     ];
     data.checked_at_ms = Date.now();
     data.latest = {
@@ -140,5 +142,6 @@ test('updates', async ({ page, account }) => {
   await page.goto('/dashboard/applications');
   await page.getByRole('button', { name: /Update available/ }).click();
   await expect(page.getByRole('button', { name: 'Update', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Highlights' })).toBeVisible();
   await shoot(page, 'operations/updates');
 });
