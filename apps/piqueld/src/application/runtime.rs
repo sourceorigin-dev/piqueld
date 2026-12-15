@@ -397,13 +397,18 @@ impl<D: DockerApi> ApplicationRuntime<D> {
                 )
                 .await?;
             let result = async {
-                let reason = match &source {
-                    Source::Image { .. } => WaitReason::ImageResolution,
-                    Source::Git { .. } => WaitReason::Source,
+                let (reason, deadline) = match &source {
+                    Source::Image { .. } => {
+                        let pull = std::time::SystemTime::now()
+                            + DockerTimeout::ImageResolution.duration();
+                        let deadline = progress.deadline.map_or(pull, |end| end.min(pull));
+                        (WaitReason::ImageResolution, Some(deadline))
+                    }
+                    Source::Git { .. } => (WaitReason::Source, progress.deadline),
                 };
                 progress
                     .store
-                    .action_wait(&action, reason, progress.deadline)
+                    .action_wait(&action, reason, deadline)
                     .await?;
                 self.resolve_source(environment, name.as_str(), source, Some(&action))
                     .await
