@@ -756,7 +756,7 @@ credentials_file = "cloudflared-tunnel.json"   # from `cloudflared tunnel create
 
 The file is read once at startup. It pins how public traffic arrives, not
 whether it is on, which `ingress.public` decides, and overrides any selection
-saved in onboarding or **Settings → Integrations**. Remove the
+saved in **Settings → Integrations**. Remove the
 override and restart to restore that selection. Each public hostname needs a
 proxied CNAME to
 `<tunnel-id>.cfargotunnel.com`, and Cloudflare sees public traffic in plaintext.

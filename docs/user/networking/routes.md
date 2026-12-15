@@ -41,7 +41,7 @@ Review existing public routes first. Turning public traffic on serves all
 deployed public routes, even ones deployed while it was off.
 
 To use a [Cloudflare Tunnel](cloudflare.md#create-the-tunnel), connect it
-from **Routes** in onboarding or **Settings → Integrations**. That starts
+from **Settings → Integrations**. That starts
 the gateway with both host ports closed. To listen on the host instead,
 follow these steps.
 

@@ -18,7 +18,8 @@ use wasm_bindgen::JsCast;
 
 /// How often the card reads the app again, for changes made elsewhere.
 const REFRESH: std::time::Duration = std::time::Duration::from_secs(30);
-/// The settings tab holding the GitHub card.
+/// The settings tab holding the integrations: GitHub, the addresses, DNS
+/// providers, Cloudflare Tunnel and Tailscale.
 pub(super) const SETTINGS: &str = "/dashboard/settings?tab=integrations";
 /// Why GitHub's page couldn't be opened.
 const UNOPENED: &str = "Couldn't open GitHub's page.";

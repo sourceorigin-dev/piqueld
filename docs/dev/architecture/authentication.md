@@ -140,7 +140,14 @@ private routes on, or `apply_setup_address`, which restarts piqueld. It
 never turns public traffic on. A new step adds a `SetupStepId`, its
 derivation in `setup_plan`, and, if setup can take it, an arm in
 `advance_setup`. `piquelctl setup` and its `status` and `resume` commands
-drive these endpoints.
+drive these endpoints, and so does the dashboard's onboarding
+(`apps/piqueld-ui/src/browser/onboarding`): it shows the plan toward the
+goal the owner picks, keeps that goal in `sessionStorage` until the address
+moves, and takes the `address` step through `POST /setup/address`, whose
+result carries the rotated setup link to redirect to. It adds `?moved` to
+that link, so onboarding at the new origin follows the inferred plan instead
+of asking for an address again. An address the configuration file sets
+always wins over a remembered goal.
 
 ## The host operator
 

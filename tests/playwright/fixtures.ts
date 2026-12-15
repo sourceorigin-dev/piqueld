@@ -165,16 +165,17 @@ export async function me(page: Page): Promise<User> {
   if (!('user' in session)) throw new Error('signed in as the host operator, not an account');
   return session.user;
 }
-/** Opens invitation or setup `link` (advancing to the Account step when
- * first-run onboarding opens) and fills in its account form, the display and
- * passkey names only when given. */
+/** Opens invitation or setup `link` (choosing this computer when first-run
+ * onboarding asks where to open piqueld) and fills in its account form, the
+ * display and passkey names only when given. */
 export async function fillRegistration(page: Page, link: string, username: string, names: { display?: string; passkey?: string } = {}) {
   await page.goto(link);
-  const accountStep = page.getByRole('list', { name: 'Setup steps' }).getByRole('button', { name: /Account/ });
+  const localhost = page.getByRole('radio', { name: /This computer/ });
   const usernameField = page.getByLabel('Username', { exact: true });
-  await expect(accountStep.or(usernameField)).toBeVisible();
-  if (await accountStep.isVisible() && !(await usernameField.isVisible())) {
-    await accountStep.click();
+  await expect(localhost.or(usernameField)).toBeVisible();
+  if (await localhost.isVisible()) {
+    await localhost.check();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
   }
   await usernameField.fill(username);
   if (names.display) await page.getByLabel('Display name (optional)', { exact: true }).fill(names.display);

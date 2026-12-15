@@ -45,99 +45,100 @@ leak.
    [tailnet node](install.md#piquelds-own-tailnet-node), restart piqueld, and run it again.
 
 2. Open the link in your browser. It starts a short-lived setup session and opens
-   onboarding, which walks through five steps before creating your passkey.
-   Anything already set in the configuration file (`[tailscale]`,
-   `[[dns.providers]]`, the ingress switches, `[auth] public_url` or `ingress.mcp_hostname`) is
-   pinned and shown as done:
+   onboarding, which asks **Where will you open piqueld?** Your passkey only
+   works at the address you create it on, so pick the one you will keep
+   using:
 
-   - **Tailscale (optional):** choose a node name and select **Connect
-     Tailscale**, or select **Skip for now**.
+   - **This computer:** piqueld's localhost listener, such as
+     `http://localhost:7845`, on the host or through the SSH port forward.
+   - **Your tailnet:** piqueld's own [tailnet node](../networking/tailscale.md),
+     at `https://<node>.<tailnet>.ts.net`. Keep or change its **Node name**,
+     `piqueld` by default. A node that is connected already keeps its name.
+   - **Your own domain:** a **Dashboard hostname** such as
+     `dashboard.example.com`, served privately on your tailnet through the
+     [private gateway](../networking/private-routes.md). It needs a
+     Cloudflare or OVH account for the hostname's zone.
 
-     ![The Tailscale step of onboarding, with the node name piqueld](../../images/getting-started/onboarding-tailscale.png)
+   ![Onboarding asking where to open piqueld, with Your tailnet selected and the node name piqueld](../../images/getting-started/onboarding-address.png)
 
-     Then select **Log in to Tailscale**, which opens in a new tab, and
-     approve the device there.
+   Select **Continue**. Onboarding shows **Open piqueld at** the address,
+   and each step piqueld still needs to get there, ready, pending or
+   blocked. It works the steps out from piqueld's configuration and state,
+   so anything already set up, in the configuration file or by
+   `piquelctl setup`, shows as ready and is skipped. If the configuration
+   file sets the dashboard's address (`[auth] public_url` or
+   `ingress.private.dashboard_hostname`), or an earlier `piquelctl setup`
+   saved one, onboarding skips the question and goes straight to that
+   address. Onboarding never turns public traffic on.
 
-     ![The Tailscale step waiting for its login, with a Log in to Tailscale button](../../images/getting-started/onboarding-tailscale-login.png)
+3. Take the next step it shows. For **Your tailnet**:
 
-     Onboarding waits until the node is running with HTTPS, then shows its
-     address. Select **Continue**.
+   1. Select **Connect Tailscale**.
 
-     ![The Tailscale step once connected: the node's address and its Running state](../../images/getting-started/onboarding-tailscale-connected.png)
+      ![The steps to the tailnet address, with the Connect Tailscale button](../../images/getting-started/onboarding-tailscale.png)
 
-   - **DNS providers (optional):** select **Add provider** to add Cloudflare
-     or OVH accounts for wildcard certificates and automatic route DNS
-     records, or select **Skip for now**.
+   2. Select **Approve in Tailscale**, which opens in a new tab, then sign
+      in and approve the device there. Onboarding waits until the node
+      runs with HTTPS.
 
-     ![The DNS providers step of onboarding, with no providers added yet](../../images/getting-started/onboarding-dns.png)
+      ![The tailnet node waiting for its approval, with an Approve in Tailscale button](../../images/getting-started/onboarding-tailscale-login.png)
 
-   - **Routes (optional):** select **Skip for now** to leave the gateway off
-     on a fresh installation. To publish HTTP and HTTPS on the host, select
-     **Ports 80 and 443**, then **Open ports 80 and 443**. To keep those
-     ports closed, select [Cloudflare Tunnel](../networking/cloudflare.md#create-the-tunnel).
-     Choose a Cloudflare DNS provider and account, then **Create and connect
-     tunnel**. The token needs **Cloudflare Tunnel Edit** on that account.
-     Use **Add a DNS provider** to go back if you skipped the DNS step.
+   For **Your own domain**, add the DNS provider account under
+   **Add a DNS provider**, then select **Turn on private routes**. That adds
+   a separate device to your tailnet, the apps node: approve it the same
+   way. If your provider doesn't manage the hostname's records, point them
+   at the apps node addresses shown.
 
-     ![Routes with neither public option selected and private routes waiting for the gateway](../../images/getting-started/onboarding-routes.png)
+   ![The steps to dashboard.example.com, waiting for a DNS provider, with its form](../../images/getting-started/onboarding-domain.png)
 
-     For private domains, select **Enable private routes** and follow
-     **Log in the apps node** if prompted. This adds a separate device to
-     your tailnet, and works with or without public routes. Changes apply
-     immediately. **Turn off private routes** stops that node, and **Turn off
-     public routes** stops public routes and closes the ports, each leaving
-     the other running. After setup, use [Settings](../networking/routes.md#enable-the-gateway).
+   A step the configuration file blocks names the setting to change, such
+   as `dns.providers`, instead of asking for anything again. Change it and
+   restart piqueld, which ends the setup session: run `piquelctl setup`
+   again and open its new link. A provider stored in the dashboard whose
+   zones changed needs no restart: run `piquelctl dns refresh` on the host,
+   then select **Check again**.
 
-   - **Dashboard address:** keep the current address, or switch to the tailnet
-     address once Tailscale is running. With public routes on, under **Hosted AI agents** you can
-     also enter an **MCP hostname**, such as `mcp.example.com`, for agents
-     that connect over the internet, such as Claude on claude.ai; see
-     [connecting agents](../networking/mcp.md).
+4. Once the steps before it are ready, select **Move the dashboard**. piqueld
+   saves the address, rotates the setup link and restarts. Your browser
+   waits, then opens the new address with the fresh link, which goes on to
+   the account. Stay connected to your tailnet for a tailnet address or
+   your own domain.
 
-     ![The Dashboard address step, with the Tailscale address chosen and the MCP hostname mcp.example.com](../../images/getting-started/onboarding-address.png)
+   ![Onboarding waiting for piqueld to restart at its tailnet address](../../images/getting-started/onboarding-restarting.png)
 
-     To use your own domain on the tailnet, select **Custom domain**.
-     **Add a DNS provider** takes you back to DNS. **Set up private routes**
-     takes you to Routes. The option becomes available once you have a
-     provider and the apps node is connected.
+   If the new address never comes up, move the dashboard back to localhost;
+   see [troubleshooting](#troubleshooting). To start over before you
+   create the account, select **Choose another address**. Reloading the page
+   keeps your place.
 
-     Enter a **Dashboard hostname** such as `dashboard.example.com` in a
-     zone your provider knows. If you manage DNS yourself, point its A and
-     AAAA records at the apps node addresses shown here. Otherwise piqueld
-     creates the records. Stay connected to your tailnet while piqueld
-     obtains a certificate and restarts.
+5. When the address is ready, **Create your account** appears below the
+   steps. Choose a **Username**, optionally a display name, and keep
+   `My passkey` or name the device under **Passkey name** (such as
+   `Laptop`).
 
-     ![Custom domain selected with a private dashboard hostname](../../images/getting-started/onboarding-domain.png)
+   ![The "Create your account" form below the ready steps, with the username alice, the display name Alice, and the passkey name Laptop](../../images/getting-started/create-account.png)
 
-     Changing either address turns **Continue** into **Save and restart**, which
-     saves it and restarts piqueld. Your browser waits, then opens the
-     dashboard address with a fresh onboarding link once it responds.
-
-     ![Onboarding waiting for piqueld to restart at its tailnet address](../../images/getting-started/onboarding-restarting.png)
-
-     If the new address never comes up, move the dashboard back to localhost;
-     see [troubleshooting](#troubleshooting).
-
-   - **Create your account:** choose a **Username**, optionally a display name,
-     and keep `My passkey` or name the device under **Passkey name** (such as
-     `Laptop`).
-
-     ![The "Create your account" step of onboarding, with the username alice, the display name Alice, and the passkey name Laptop](../../images/getting-started/create-account.png)
-
-3. Select **Create account with a passkey**, and save the passkey when your
+6. Select **Create account with a passkey**, and save the passkey when your
    browser asks.
 
 Onboarding then shows **You're all set**, signed in, with what you can do
-next:
+next, each with a link to its page of this guide:
 
-- **Sign in from your terminal:** the `piquelctl login` command for the
-  dashboard's address, which [sign piquelctl in](#sign-piquelctl-in) explains.
+- **Serve apps on the internet:** **Open Settings** opens
+  **Settings → Integrations**, where you connect a
+  [Cloudflare Tunnel](../networking/cloudflare.md#create-the-tunnel) and
+  give hosted agents such as claude.ai a
+  [public MCP hostname](../networking/mcp.md). To listen on host ports
+  instead, turn on [public traffic](../networking/routes.md#enable-the-gateway)
+  in **Settings → General → Ingress**.
 - **Connect an AI agent:** **Connect an agent** opens the dashboard's
   [new agent](../accounts/agents.md#create-an-agent) page.
 - **Deploy your first application:** **Open applications** opens the
   **Applications** page; see [deploy your first application](first-app.md).
+- **Sign in from your terminal:** `piquelctl login --url` with the dashboard's
+  address, which [sign piquelctl in](#sign-piquelctl-in) explains.
 
-![Onboarding's "You're all set" page, suggesting to sign piquelctl in, connect an AI agent, and deploy a first application](../../images/getting-started/next-steps.png)
+![Onboarding's "You're all set" page, suggesting to serve apps on the internet, connect an AI agent, deploy a first application, and sign piquelctl in](../../images/getting-started/next-steps.png)
 
 Select **Go to the dashboard** to open it. Your account has `admin` on every
 application.

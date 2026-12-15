@@ -27,10 +27,20 @@ test('setup gates anonymous access, closes permanently, and supports username-le
   expect(await auth<Session>(page, 'me')).toEqual({ user: expect.objectContaining({ id: user.id }), grants: [{ permission: 'admin' }], scoped: false });
 });
 
-test('onboarding starts a scoped setup session, survives reload, walks every step, and closes once the first account exists', async ({ page, daemon, passkeys }) => {
+test('onboarding goes straight to the account at a configured address, survives reload, and closes once the first account exists', async ({ page, daemon, passkeys }) => {
   void passkeys;
+  // As if the configuration file set the address the fixture serves.
+  await page.route(/\/api\/v1\/setup(\/session)?$/, async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.data.addresses.public_url_source = 'configured';
+    await route.fulfill({ response, json });
+  });
   await page.goto(daemon.setup);
-  await expect(page.getByRole('heading', { name: 'Tailscale', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: `Open piqueld at ${daemon.origin}`, exact: true })).toBeVisible();
+  const steps = page.getByRole('list', { name: 'Setup steps' });
+  await expect(steps.getByRole('listitem').filter({ hasText: 'Dashboard address' })).toContainText('Ready');
+  await expect(page.getByRole('button', { name: 'Choose another address', exact: true })).toHaveCount(0);
 
   const setupCookie = (await page.context().cookies()).find(cookie => cookie.name.startsWith('piqueld_setup_'));
   expect(setupCookie?.httpOnly).toBe(true);
@@ -38,30 +48,6 @@ test('onboarding starts a scoped setup session, survives reload, walks every ste
 
   // Reloading keeps the setup session without the #invite= fragment.
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Tailscale', exact: true })).toBeVisible();
-
-  await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'DNS providers', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Routes', exact: true })).toBeVisible();
-  await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
-  await page.getByRole('radio', { name: /Cloudflare Tunnel/ }).check();
-  await expect(page.getByRole('button', { name: 'Add a DNS provider' })).toBeVisible();
-  await page.getByRole('button', { name: 'Import an existing tunnel' }).click();
-  await expect(page.getByLabel('Tunnel credentials JSON')).toHaveAttribute('type', 'password');
-  await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
-  await expect(page.getByLabel('MCP hostname (optional)')).toBeDisabled();
-  await expect(page.getByRole('radio', { name: /Custom domain/ })).toBeDisabled();
-  await page.getByRole('button', { name: 'Add a DNS provider' }).click();
-  await expect(page.getByRole('heading', { name: 'DNS providers' })).toBeVisible();
-  await page.getByRole('button', { name: /Address/ }).click();
-  await page.getByRole('button', { name: 'Set up private routes' }).click();
-  await expect(page.getByRole('heading', { name: 'Routes', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: /Address/ }).click();
-  await expect(page.getByRole('heading', { name: 'Dashboard address', exact: true })).toBeVisible();
-  await expect(page.getByRole('radio', { name: /Keep current address/ })).toBeChecked();
-  await expect(page.getByRole('radio', { name: /Use Tailscale address/ })).toBeDisabled();
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Create your account', exact: true })).toBeVisible();
 
   await page.getByLabel('Username', { exact: true }).fill('alice');
@@ -69,54 +55,77 @@ test('onboarding starts a scoped setup session, survives reload, walks every ste
 
   // Once the account exists, onboarding suggests what to do next.
   await expect(page.getByRole('heading', { name: "You're all set", exact: true })).toBeVisible();
-  await expect(page.getByText(`PIQUELD_URL=${daemon.origin} piquelctl login`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`piquelctl login --url ${daemon.origin}`, { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Connect an agent', exact: true })).toHaveAttribute('href', '/dashboard/agents/new');
   await expect(page.getByRole('link', { name: 'Open applications', exact: true })).toHaveAttribute('href', '/dashboard/applications');
+  await expect(page.getByRole('link', { name: 'Open Settings', exact: true })).toHaveAttribute('href', '/dashboard/settings?tab=integrations');
+  await expect(page.getByRole('link', { name: 'CLI reference', exact: true })).toHaveAttribute('href', 'https://docs.piqueld.dev/user/reference/cli.html');
   await page.getByRole('link', { name: 'Go to the dashboard', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard\/$/);
   await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
   expect((await page.request.get(`${daemon.origin}/api/v1/setup`)).status()).toBe(401);
 });
 
-test('onboarding hides the previous tunnel account while another provider loads or fails', async ({ page, daemon }) => {
-  await page.route(/\/setup(\/session)?$/, async route => {
-    const response = await route.fetch();
-    const json = await response.json();
-    json.data.dns_providers.accounts = ['alpha', 'beta'].map(name => ({
-      name, kind: 'cloudflare', manage_records: true, created_at_ms: 0, updated_at_ms: 0,
-    }));
-    await route.fulfill({ response, json });
-  });
-  await page.route('**/setup/tunnel/accounts/alpha', route => route.fulfill({
-    json: { data: { accounts: [{ id: 'a'.repeat(32), name: 'Alpha' }] } },
-  }));
-  let failLookup!: () => void;
-  const lookup = new Promise<void>(resolve => { failLookup = resolve; });
-  await page.route('**/setup/tunnel/accounts/beta', async route => {
-    await lookup;
-    await route.fulfill({ status: 422, json: {
-      code: 'tunnel_change_failed', message: 'Beta lookup failed', request_id: 'beta',
-    } });
-  });
-
+test('onboarding asks where to open piqueld, resumes the chosen address after a reload, and keeps public traffic off', async ({ page, daemon }) => {
   await page.goto(daemon.setup);
-  await page.getByRole('button', { name: /Routes/ }).click();
-  await page.getByRole('radio', { name: /Cloudflare Tunnel/ }).check();
-  const create = page.getByRole('button', { name: 'Create and connect tunnel' });
-  await expect(create).toBeEnabled();
-  await page.getByRole('combobox', { name: 'Cloudflare DNS provider' }).selectOption('beta');
-  await expect(create).toHaveCount(0);
-  failLookup();
-  await expect(page.getByText('Beta lookup failed')).toBeVisible();
-  await expect(create).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Where will you open piqueld?', exact: true })).toBeVisible();
+  const proceed = page.getByRole('button', { name: 'Continue', exact: true });
+  await expect(proceed).toBeDisabled();
+
+  await page.getByRole('radio', { name: /Your own domain/ }).check();
+  await page.getByLabel('Dashboard hostname', { exact: true }).fill('dashboard.example.com');
+  await proceed.click();
+  const domain = page.getByRole('heading', { name: 'Open piqueld at https://dashboard.example.com', exact: true });
+  await expect(domain).toBeVisible();
+  const steps = page.getByRole('list', { name: 'Setup steps' });
+  await expect(steps.getByRole('listitem').filter({ hasText: 'DNS zone' })).toContainText('Blocked');
+  await expect(page.getByRole('heading', { name: 'Add a DNS provider', exact: true })).toBeVisible();
+
+  await page.reload();
+  await expect(domain).toBeVisible();
+  const status = await (await page.request.get(`${daemon.origin}/api/v1/setup`)).json();
+  expect(status.data.routes.public.enabled).toBe(false);
+
+  await page.getByRole('button', { name: 'Choose another address', exact: true }).click();
+  await page.getByRole('radio', { name: /This computer/ }).check();
+  await proceed.click();
+  await expect(page.getByRole('heading', { name: `Open piqueld at ${daemon.origin}`, exact: true })).toBeVisible();
+  await expect(steps.getByRole('listitem').filter({ hasText: 'Dashboard address' })).toContainText('Ready');
+  await expect(page.getByRole('heading', { name: 'Create your account', exact: true })).toBeVisible();
 });
 
-test('onboarding switches to the tailnet address, probes cross-origin health, and lands on account creation', async ({ page, daemon, passkeys }) => {
-  void passkeys;
+test('onboarding names the setting that blocks a step instead of asking for credentials again', async ({ page, daemon }) => {
+  await page.route('**/api/v1/setup/plan', route => route.fulfill({ json: { data: {
+    goal: { kind: 'domain', hostname: 'dashboard.example.com' },
+    url: daemon.origin,
+    restarting: false,
+    steps: [
+      {
+        id: 'dns_zone', state: 'blocked', message: 'No provider manages dashboard.example.com.', automatic: false,
+        next_step: 'Add a provider whose zone contains dashboard.example.com to [[dns.providers]] in the configuration file and restart piqueld.',
+        action: { kind: 'configure', key: 'dns.providers' },
+      },
+      { id: 'private_routes', state: 'pending', message: 'Private routes are off.', automatic: true },
+      { id: 'address', state: 'pending', message: `The dashboard is at ${daemon.origin}.`, automatic: true },
+      { id: 'access', state: 'pending', message: "Waits for the dashboard's new address.", automatic: false },
+      { id: 'account', state: 'pending', message: 'Open the setup link.', automatic: false },
+    ],
+  } } }));
+  await page.goto(daemon.setup);
+  await page.getByRole('radio', { name: /Your own domain/ }).check();
+  await page.getByLabel('Dashboard hostname', { exact: true }).fill('dashboard.example.com');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByText('dns.providers', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Check again', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Add a DNS provider', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Turn on private routes', exact: true })).toHaveCount(0);
+});
+
+test('onboarding moves the dashboard to the tailnet address, probes cross-origin health, and follows the rotated link', async ({ page, daemon }) => {
   const targetOrigin = 'https://piqueld.tail1234.ts.net';
   let targetHealthHits = 0;
   let redirectedTo: string | null = null;
-  const withRunningTailnet = async (route: Parameters<Parameters<typeof page.route>[1]>[0]) => {
+  await page.route(/\/api\/v1\/setup(\/session)?$/, async route => {
     const response = await route.fetch();
     const json = await response.json();
     json.data.tailnet = {
@@ -131,48 +140,40 @@ test('onboarding switches to the tailnet address, probes cross-origin health, an
       message: 'Connected.',
     };
     await route.fulfill({ response, json });
-  };
-  await page.route('**/api/v1/setup', withRunningTailnet);
-  await page.route('**/api/v1/setup/session', withRunningTailnet);
+  });
+  await page.route('**/api/v1/setup/plan', async route => {
+    expect(route.request().postDataJSON()).toEqual({ goal: { kind: 'tailscale' } });
+    await route.fulfill({ json: { data: {
+      goal: { kind: 'tailscale' },
+      url: daemon.origin,
+      restarting: false,
+      steps: [
+        { id: 'tailnet_node', state: 'ready', message: `piqueld.tail1234.ts.net is logged in and serves ${targetOrigin}.`, automatic: false },
+        { id: 'address', state: 'pending', message: `The dashboard is at ${daemon.origin}.`, next_step: 'Setup moves it to the tailnet node\'s address, rotates the setup link and restarts piqueld.', automatic: true },
+        { id: 'access', state: 'pending', message: 'Waits for the dashboard\'s new address.', automatic: false },
+        { id: 'account', state: 'pending', message: 'Open the setup link at the dashboard\'s address.', automatic: false },
+      ],
+    } } });
+  });
   await page.route('**/api/v1/setup/address', async route => {
-    expect(route.request().postDataJSON()).toEqual({
-      address: { kind: 'tailnet' },
-      mcp_hostname: 'mcp.example.com',
-    });
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      json: {
-        data: {
-          url: targetOrigin,
-          restart: true,
-          onboarding_url: `${targetOrigin}/dashboard/auth#invite=rotated`,
-        },
-      },
-    });
+    expect(route.request().postDataJSON()).toEqual({ address: { kind: 'tailnet' } });
+    await route.fulfill({ json: { data: {
+      url: targetOrigin,
+      restart: true,
+      onboarding_url: `${targetOrigin}/dashboard/auth#invite=rotated`,
+    } } });
   });
-  await page.route(`${daemon.origin}/health`, async route => {
-    await route.abort('connectionrefused');
-  });
+  await page.route(`${daemon.origin}/health`, route => route.abort('connectionrefused'));
   await page.route(`${targetOrigin}/health`, async route => {
     targetHealthHits += 1;
-    // First probe happens in Loop 1 (confirming old target listener is down),
-    // second probe simulates a 503 during restart (must NOT redirect yet),
-    // third probe succeeds with CORS headers and triggers the redirect.
-    if (targetHealthHits <= 2) {
-      await route.fulfill({
-        status: 503,
-        headers: { 'access-control-allow-origin': '*' },
-        contentType: 'text/plain',
-        body: 'starting',
-      });
-      return;
-    }
+    // The first probe confirms the old listener is down, the second answers
+    // 503 while starting, which must not redirect, and the third succeeds.
+    const ready = targetHealthHits > 2;
     await route.fulfill({
-      status: 200,
+      status: ready ? 200 : 503,
       headers: { 'access-control-allow-origin': '*' },
-      contentType: 'application/json',
-      body: '{"status":"ok"}',
+      contentType: ready ? 'application/json' : 'text/plain',
+      body: ready ? '{"status":"ok"}' : 'starting',
     });
   });
   await page.route(`${targetOrigin}/dashboard/auth**`, async route => {
@@ -181,25 +182,16 @@ test('onboarding switches to the tailnet address, probes cross-origin health, an
   });
 
   await page.goto(daemon.setup);
-  await page.getByRole('button', { name: '3 Routes' }).click();
-  await page.getByRole('radio', { name: /Ports 80 and 443/ }).check();
-  await page.getByRole('button', { name: 'Open ports 80 and 443' }).click();
+  await expect(page.getByText(`piqueld's tailnet node serves ${targetOrigin}.`)).toBeVisible();
+  await page.getByRole('radio', { name: /Your tailnet/ }).check();
+  await expect(page.getByLabel('Node name', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Dashboard address', exact: true })).toBeVisible();
-  await expect(page.getByRole('radio', { name: /Use Tailscale address/ })).toBeChecked();
-  await page.getByLabel('MCP hostname (optional)').fill('MCP.example.com');
-  await page.getByRole('button', { name: 'Save and restart', exact: true }).click();
+  await expect(page.getByRole('heading', { name: `Open piqueld at ${targetOrigin}`, exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Move the dashboard', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Restarting…', exact: true })).toBeVisible();
-  await expect.poll(() => redirectedTo).toBe(`${targetOrigin}/dashboard/auth?step=account`);
+  await expect.poll(() => redirectedTo).toBe(`${targetOrigin}/dashboard/auth?moved`);
+  expect(new URL(page.url()).hash).toBe('#invite=rotated');
   expect(targetHealthHits).toBeGreaterThanOrEqual(3);
-
-  // Opening the restarted link with ?step=account lands straight on Account
-  // and strips both the query string and the #invite= fragment.
-  await page.unroute('**/api/v1/setup', withRunningTailnet);
-  await page.unroute('**/api/v1/setup/session', withRunningTailnet);
-  await page.goto(daemon.setup.replace('#invite=', '?step=account#invite='));
-  await expect(page.getByRole('heading', { name: 'Create your account', exact: true })).toBeVisible();
-  await expect(page).toHaveURL(/\/dashboard\/auth$/);
 });
 
 test('rejects assertion replay, substituted user handles, and downgraded user verification', async ({ page, account, passkeys }) => {

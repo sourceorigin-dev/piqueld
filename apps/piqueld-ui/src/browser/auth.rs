@@ -8,7 +8,7 @@ use super::ui::{
 };
 use super::{BestEffort, ClientErrorExt, UserError as _, reload};
 use crate::application::{Tab, named_tab};
-use crate::auth::{DeviceRequestLabels, Invite, OnboardingStep, SignInPage, TokenForm};
+use crate::auth::{DeviceRequestLabels, Invite, SignInPage, TokenForm};
 use leptos::ev;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -225,31 +225,20 @@ pub(super) fn navigate(path: &str) {
 
 impl Invite {
     /// Reads an invitation, enrollment, or host operator sign-in secret once,
-    /// notes whether `?step=account` was present (after an onboarding restart),
-    /// and removes both from the address bar and session history.
-    fn take() -> (Option<Self>, bool) {
-        let Some(window) = web_sys::window() else {
-            return (None, false);
-        };
-        let step_account = window
-            .location()
-            .search()
-            .ok()
-            .and_then(|search| OnboardingStep::from_query(&search))
-            == Some(OnboardingStep::Account);
-        let invite = window
-            .location()
-            .hash()
-            .ok()
-            .and_then(|hash| Self::parse(&hash));
-        if (invite.is_some() || step_account)
-            && let (Ok(history), Ok(path)) = (window.history(), window.location().pathname())
+    /// and removes it from the address bar and session history.
+    fn take() -> Option<Self> {
+        let window = web_sys::window()?;
+        let location = window.location();
+        let invite = location.hash().ok().and_then(|hash| Self::parse(&hash));
+        if invite.is_some()
+            && let (Ok(history), Ok(path), Ok(search)) =
+                (window.history(), location.pathname(), location.search())
         {
             history
-                .replace_state_with_url(&JsValue::NULL, "", Some(&path))
+                .replace_state_with_url(&JsValue::NULL, "", Some(&format!("{path}{search}")))
                 .best_effort();
         }
-        (invite, step_account)
+        invite
     }
 }
 
@@ -399,8 +388,6 @@ struct AuthState {
     invitation: StoredValue<Option<Invite>>,
     /// Active first-run onboarding state when a setup session is open.
     setup: RwSignal<Option<SetupStatus>>,
-    /// Whether onboarding should open directly on account creation.
-    start_at_account: bool,
 }
 
 impl AuthState {
@@ -467,7 +454,7 @@ impl AuthState {
             return view! {
                 <super::onboarding::Onboarding
                     initial={setup}
-                    start_at_account={self.start_at_account}
+                    fresh={self.invitation.with_value(Option::is_some)}
                 />
             }
             .into_any();
@@ -521,7 +508,7 @@ pub(super) fn brand() -> AnyView {
 /// Only the route view changes when a browser session is established.
 #[component]
 pub(super) fn Gate() -> impl IntoView {
-    let (invitation, start_at_account) = Invite::take();
+    let invitation = Invite::take();
     let state = AuthState {
         loaded: RwSignal::new(false),
         initialized: RwSignal::new(false),
@@ -530,7 +517,6 @@ pub(super) fn Gate() -> impl IntoView {
         expired: RwSignal::new(false),
         invitation: StoredValue::new(invitation),
         setup: RwSignal::new(None),
-        start_at_account,
     };
     provide_context(state);
     let step_up = StepUp {

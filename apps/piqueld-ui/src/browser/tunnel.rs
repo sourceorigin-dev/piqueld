@@ -1,4 +1,4 @@
-//! Cloudflare Tunnel setup shared by onboarding and Settings.
+//! Cloudflare Tunnel setup in Settings.
 use super::observability::{Outcome, Refresh};
 use super::ui::{Modal, Tone, loaded, text_field};
 use super::{UserError, access::can, confirm};
@@ -12,18 +12,16 @@ use piqueld_client::{
     },
 };
 
-/// Where to find a Cloudflare token and where to send the selection.
+/// Where to send the selection of a tunnel to create or import.
 #[derive(Clone, Copy)]
-pub(super) struct Setup {
-    /// Returns to the DNS step during onboarding.
-    pub(super) dns: Option<Callback<()>>,
+struct Setup {
     /// Creates or imports a tunnel.
-    pub(super) submit: Callback<TunnelChange>,
+    submit: Callback<TunnelChange>,
 }
 
 impl Setup {
     /// Offers a stored provider or an existing locally managed tunnel.
-    pub(super) fn form(self, providers: DnsProviders) -> AnyView {
+    fn form(self, providers: DnsProviders) -> AnyView {
         let accounts: Vec<_> = providers
             .accounts
             .into_iter()
@@ -35,11 +33,6 @@ impl Setup {
         } else if accounts.is_empty() {
             view! {
                 <p class="hint">"Add a Cloudflare DNS provider with Cloudflare Tunnel Edit on the account that owns your zones."</p>
-                {self.dns.map(|go| view! {
-                    <div class="btn-group">
-                        <button class="btn btn-sm" type="button" on:click={move |_| go.run(())}>"Add a DNS provider"</button>
-                    </div>
-                })}
             }.into_any()
         } else {
             self.providers(accounts)
@@ -89,13 +82,11 @@ impl Setup {
         let accounts = LocalResource::new(move || {
             let name = name.clone();
             async move {
-                let client = Client::browser();
-                let result = if self.dns.is_some() {
-                    client.setup_tunnel_accounts(name.as_str()).await
-                } else {
-                    client.tunnel_accounts(name.as_str()).await
-                };
-                result.user_error().map(|list| list.accounts)
+                Client::browser()
+                    .tunnel_accounts(name.as_str())
+                    .await
+                    .user_error()
+                    .map(|list| list.accounts)
             }
         });
         loaded(
@@ -260,7 +251,6 @@ impl Card {
                 || async move { Client::browser().dns_providers().await.user_error() },
             );
         let setup = Setup {
-            dns: None,
             submit: Callback::new(move |change| self.change(change)),
         };
         loaded(providers, "Loading DNS providers…", move |providers| {

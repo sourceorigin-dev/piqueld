@@ -460,10 +460,10 @@ or with two providers claiming it. If you delegated `apps.example.com`,
 a provider for `example.com` alone cannot renew the certificate for
 `dashboard.apps.example.com`.
 
-For a new installation, use **Custom domain** in
+For a new installation, choose **Your own domain** in
 [onboarding](../getting-started/first-account.md). The hostname is saved
-across restarts. To leave this address before creating an account, go back
-to **Address** and choose localhost or the dashboard node. After setup,
+across restarts. To leave this address before creating an account, select
+**Choose another address** in onboarding. After setup,
 use the configuration below to override the saved address. To stop private
 routes, [move the dashboard off the gateway](routes.md#move-the-dashboard-off-the-gateway)
 first. Keep the new address in your configuration to override the saved one.

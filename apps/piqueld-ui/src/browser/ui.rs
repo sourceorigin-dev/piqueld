@@ -811,6 +811,26 @@ pub(super) fn text_input<T: Send + Sync + 'static>(
     .into_any()
 }
 
+/// A `.status-list` row: what is checked, its state, what was found, and
+/// what to do next, if anything.
+pub(super) fn status_row(
+    label: &'static str,
+    state: CheckState,
+    message: String,
+    next_step: Option<String>,
+) -> AnyView {
+    let tone = Tone::from(state);
+    let next = next_step.map(|step| view! { <br /> "Next step: " {step} });
+    view! {
+        <li class="status-row" data-tone={tone.attr()}>
+            <strong>{label}</strong>
+            {tone.badge(state.as_str())}
+            <span class="status-summary">{message} {next}</span>
+        </li>
+    }
+    .into_any()
+}
+
 /// Labelled text input bound to a whole string signal.
 pub(super) fn text_field(label: &'static str, value: RwSignal<String>) -> AnyView {
     text_input(label, value, String::clone, |value, input| *value = input)

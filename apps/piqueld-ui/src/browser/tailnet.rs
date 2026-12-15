@@ -2,7 +2,7 @@
 //! gives piqueld is, the logins it waits for, and one dialog connecting or
 //! editing the dashboard node and the OAuth client together.
 use super::observability::{Outcome, Refresh};
-use super::ui::{Modal, Tone, checkbox, loaded, text_field, when};
+use super::ui::{Modal, Tone, checkbox, loaded, status_row, text_field, when};
 use super::{UserError, access::can, confirm, dashboard_context};
 use leptos::prelude::*;
 use piqueld_client::{
@@ -10,8 +10,7 @@ use piqueld_client::{
     access::{GlobalPermission, Permission},
     system::{
         BackendState, SettingSource, TailnetHostname, TailnetNodeRequest, TailnetServicesRequest,
-        TailnetStatus, TailnetTag, TailscaleCapability, TailscaleOverview, TailscaleProgram,
-        TailscaleRequest,
+        TailnetStatus, TailnetTag, TailscaleOverview, TailscaleProgram, TailscaleRequest,
     },
 };
 use std::time::Duration;
@@ -360,7 +359,7 @@ impl Card {
         let address = dashboard
             .dns_name
             .clone()
-            .map(|name| running(&name, &dashboard, true));
+            .map(|name| running(&name, &dashboard));
         let client = services.oauth_client_id.clone().map(|id| {
             view! {
                 <dl class="kv">
@@ -378,7 +377,15 @@ impl Card {
             {failed}
             {logins}
             <ul class="status-list">
-                {capabilities.into_iter().map(capability_row).collect_view()}
+                {capabilities
+                    .into_iter()
+                    .map(|capability| status_row(
+                        capability.id.label(),
+                        capability.state,
+                        capability.message,
+                        capability.next_step,
+                    ))
+                    .collect_view()}
             </ul>
             {address}
             {client}
@@ -524,22 +531,6 @@ impl Card {
     }
 }
 
-/// One capability: its state, what was found, and what to do next.
-fn capability_row(capability: TailscaleCapability) -> AnyView {
-    let tone = Tone::from(capability.state);
-    let next = capability
-        .next_step
-        .map(|step| view! { <br /> "Next step: " {step} });
-    view! {
-        <li class="status-row" data-tone={tone.attr()}>
-            <strong>{capability.id.label()}</strong>
-            {tone.badge(capability.state.as_str())}
-            <span class="status-summary">{capability.message} {next}</span>
-        </li>
-    }
-    .into_any()
-}
-
 /// Why the dashboard node can't connect while `program` isn't on the
 /// daemon's `PATH`, and how to install it.
 fn missing(program: TailscaleProgram) -> AnyView {
@@ -562,16 +553,14 @@ pub(super) fn login_notice(url: String, label: &'static str, message: &'static s
 }
 
 /// A running node: its address, state and certificate, and what is wrong
-/// with it, if anything. When `show_url_warning` is `false` (during
-/// onboarding, before choosing the dashboard address), an `auth.public_url`
-/// mismatch notice is omitted.
-pub(super) fn running(name: &str, status: &TailnetStatus, show_url_warning: bool) -> AnyView {
+/// with it, if anything, a dashboard address it doesn't serve included.
+fn running(name: &str, status: &TailnetStatus) -> AnyView {
     let address = status
         .url
         .clone()
         .unwrap_or_else(|| format!("https://{}", name.trim_end_matches('.')));
     let tone = if status.healthy { Tone::Ok } else { Tone::Warn };
-    let problem = (!status.healthy || (show_url_warning && !status.public_url_matches))
+    let problem = (!status.healthy || !status.public_url_matches)
         .then(|| Tone::Warn.notice(status.message.clone()));
     view! {
         <dl class="kv">

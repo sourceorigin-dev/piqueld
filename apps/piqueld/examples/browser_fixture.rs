@@ -217,13 +217,14 @@ async fn main() -> anyhow::Result<()> {
     let dir = std::path::PathBuf::from(std::env::var("PIQUELD_PLAYWRIGHT_DATA_DIR")?);
     let store = Arc::new(Store::open_unsynced(dir.join("db")).await?);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
-    let origin = format!("http://localhost:{}", listener.local_addr()?.port());
+    let port = listener.local_addr()?.port();
+    let origin = format!("http://localhost:{port}");
     let auth = piqueld::auth::Auth::new(&store, &origin)?;
     let setup = dir.join("setup-link");
     auth.prepare_setup(&setup).await?;
     let config = piqueld_config::DaemonConfig::from_toml(&format!(
-        "[server]\ndata_dir = '{}'\nruntime_dir = '{}'\n[auth]\npublic_url = '{origin}'\n\
-         [settings.snapshots]\nmax_upload_bytes = 134217728",
+        "[server]\ndata_dir = '{}'\nruntime_dir = '{}'\nlisten_mode = 'localhost'\nport = {port}\n\
+         [auth]\npublic_url = '{origin}'\n[settings.snapshots]\nmax_upload_bytes = 134217728",
         dir.join("data").display(),
         dir.display()
     ))?;
