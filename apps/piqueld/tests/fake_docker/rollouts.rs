@@ -923,7 +923,14 @@ async fn preparation_timeout_is_retried_after_backoff() {
         .find(|step| step.key.phase == piqueld_core::Phase::ResolveImage)
         .expect("timed out source");
     assert_eq!(step.state, piqueld_core::timeline::StepState::Failed);
-    assert!(step.deadline_at_ms.is_some());
+    assert!(
+        step.deadline_at_ms
+            .is_some_and(|at| at <= failed.updated_at_ms)
+    );
+    assert_eq!(
+        step.diagnostic.as_ref().map(|d| d.code.as_str()),
+        Some("preparation_timeout")
+    );
     assert_eq!(step.wait_reason, None);
     assert!(
         harness

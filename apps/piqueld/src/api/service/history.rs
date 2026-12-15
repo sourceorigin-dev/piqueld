@@ -101,6 +101,16 @@ impl ApplicationService {
             }
         }
         let mut changed = advanced;
+        if timeline.retry_at_ms.is_some()
+            && !self
+                .store
+                .latest_operation_for_environment(&timeline.operation.environment_id)
+                .await?
+                .is_some_and(|latest| latest.id == timeline.operation.id)
+        {
+            timeline.retry_at_ms = None;
+            changed = true;
+        }
         let now = piqueld_store::wall_time_ms();
         for step in &mut timeline.steps {
             let slow = step.slow_at(now);

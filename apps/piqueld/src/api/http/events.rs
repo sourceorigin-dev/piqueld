@@ -251,7 +251,12 @@ impl Follow for FollowEvents {
                 self.after = self.checkpoint;
                 return Some(ServerEvent::default().id(format!("v1:{}", self.after)));
             }
-            self.pace.wait(&self.lease, self.behind).await;
+            self.pace
+                .wait(
+                    &self.lease,
+                    self.behind.then_some(std::time::Duration::ZERO),
+                )
+                .await;
             match self
                 .state
                 .stream_events(&self.filter, &self.visible, self.after, self.batch_size)

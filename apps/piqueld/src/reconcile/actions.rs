@@ -467,6 +467,9 @@ impl<D: DockerApi> Controller<D> {
         loop {
             attempt = attempt.saturating_add(1);
             self.check_live(operation, cancellation).await?;
+            if let Some(action) = journal.as_ref() {
+                self.store.action_request(action, attempt).await?;
+            }
             let error = match self.docker.observe(&operation.environment_id).await {
                 Ok(observed) => return Ok(observed),
                 Err(error) => error,

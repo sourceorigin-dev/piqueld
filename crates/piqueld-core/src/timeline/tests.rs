@@ -185,7 +185,9 @@ fn a_quiet_build_keeps_its_deadline_as_it_leaves_the_queue() {
     assert_eq!(timeline.steps[0].wait_reason, Some(WaitReason::BuildQueue));
     apply(&mut timeline, vec![wait(WaitReason::Build, None, 400)]);
     let step = &timeline.steps[0];
-    assert_eq!(step.slow_at(5_000), Some(true));
+    assert_eq!(step.until_slow(400), Some(Duration::from_millis(1_700)));
+    assert_eq!(step.slow_at(2_099), Some(false));
+    assert_eq!(step.slow_at(2_100), Some(true));
     assert_eq!(step.state, StepState::Running);
     assert_eq!(step.last_progress_at_ms, Some(400));
     assert_eq!(step.wait_reason, Some(WaitReason::Build));

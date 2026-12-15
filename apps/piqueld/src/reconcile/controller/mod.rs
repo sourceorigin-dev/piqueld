@@ -425,9 +425,11 @@ impl<D: DockerApi> Controller<D> {
         if operation.kind == OperationKind::Delete {
             return Ok(self.delete_request(&operation.environment_id));
         }
+        let budget = self.prepare_timeout();
+        let deadline = std::time::SystemTime::now().checked_add(budget);
         let prepared = tokio::time::timeout(
-            self.prepare_timeout(),
-            self.prepare_target(operation, &application),
+            budget,
+            self.prepare_target(operation, &application, deadline),
         );
         let desired = tokio::select! {
             () = cancellation.cancelled() => return Err(OperationError::Cancelled),
@@ -534,6 +536,7 @@ impl<D: DockerApi> Controller<D> {
         &self,
         operation: &Operation,
         application: &super::StoredEnvironment,
+        deadline: Option<std::time::SystemTime>,
     ) -> Result<piqueld_core::ResolvedApplication, OperationError> {
         self.check_current(operation).await?;
         self.docker.ensure_swarm(false).await?;
@@ -553,7 +556,7 @@ impl<D: DockerApi> Controller<D> {
         let tracking = application.tracking()?;
         let runtime = self
             .application_runtime(Arc::default())
-            .with_progress(Arc::clone(&self.store), operation.id.clone())
+            .with_progress(Arc::clone(&self.store), operation.id.clone(), deadline)
             .with_build_priority(&application.environment.kind)
             .with_rebuild(self.store.rebuild_requested(&operation.id).await?);
         let (manifest, snapshot) = Box::pin(self.deployment_manifest(operation, tracking)).await?;

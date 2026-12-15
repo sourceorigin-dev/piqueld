@@ -620,8 +620,8 @@ recorded ID has no output link.
 
 For the running step, **Waiting for** names the current wait when known.
 **Last progress** shows the last observed activity, including stored build
-output. **Deadline** shows an actual timeout when recorded. An amber bar
-alone means the step is slow. A retry within the step shows under **Request
+output. **Deadline** shows an actual timeout when recorded. An amber outline
+means the step is slow. A retry within the step shows under **Request
 retry**. When the operation can retry automatically, the earliest retry
 time appears above the steps.
 

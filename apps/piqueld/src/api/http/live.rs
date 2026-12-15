@@ -87,12 +87,17 @@ impl Pace {
         }
     }
 
-    /// Waits until the store may be read again: after a write, unless
-    /// `behind` (more may already be stored), or once `lease` is due for a
-    /// recheck; then until [`PACE`] passed since the last read.
-    pub(super) async fn wait(&mut self, lease: &Lease, behind: bool) {
-        if !behind {
-            lease.wait(self.written.changed()).await;
+    /// Waits for a write, a lease recheck or `delay`, keeping reads at
+    /// least [`PACE`] apart. Pass zero when more data is already available.
+    pub(super) async fn wait(&mut self, lease: &Lease, delay: Option<Duration>) {
+        match delay {
+            Some(Duration::ZERO) => {}
+            Some(delay) => {
+                lease
+                    .wait(tokio::time::timeout(delay, self.written.changed()))
+                    .await
+            }
+            None => lease.wait(self.written.changed()).await,
         }
         wait::pause(self.read_at + PACE).await;
         self.read_at = Instant::now();

@@ -649,9 +649,17 @@ impl Step {
     /// Whether this step has taken noticeably longer than usual at `now_ms`.
     #[must_use]
     pub fn slow_at(&self, now_ms: i64) -> Option<bool> {
-        let took = self.duration_ms(now_ms)?;
+        Some(self.until_slow(now_ms)?.is_zero())
+    }
+
+    /// How much more running time would make this step slow, if comparable.
+    #[must_use]
+    pub fn until_slow(&self, now_ms: i64) -> Option<Duration> {
         let usual = self.expected_ms?;
-        Some(took > usual && Self::noticeable(took, usual))
+        let threshold = usual.saturating_add(Self::noticeable_difference(usual));
+        Some(Duration::from_millis(
+            threshold.saturating_sub(self.duration_ms(now_ms)?),
+        ))
     }
 
     /// How long it usually takes, when it succeeded in noticeably more or
@@ -670,7 +678,12 @@ impl Step {
     /// `expected_ms`: by half of it, and a second at least.
     #[must_use]
     pub fn noticeable(took_ms: u64, expected_ms: u64) -> bool {
-        took_ms.abs_diff(expected_ms) >= (expected_ms / 2).max(1_000)
+        took_ms.abs_diff(expected_ms) >= Self::noticeable_difference(expected_ms)
+    }
+
+    /// The smallest difference worth showing for this usual duration.
+    fn noticeable_difference(expected_ms: u64) -> u64 {
+        (expected_ms / 2).max(1_000)
     }
 }
 
@@ -824,18 +837,6 @@ impl Timeline {
     /// requested or runs again, the steps earlier attempts started are
     /// dropped, and once it ended, its forecast.
     pub fn set_operation(&mut self, operation: Operation) {
-        if operation.error_code.as_deref()
-            == Some(crate::observability::DiagnosticCode::PreparationTimeout.as_str())
-        {
-            for step in &mut self.steps {
-                if step.state == StepState::Interrupted
-                    && step.key.phase.concurrent()
-                    && step.deadline_at_ms.is_some()
-                {
-                    step.state = StepState::Failed;
-                }
-            }
-        }
         self.retry_at_ms = operation.retry_at_ms();
         self.operation = operation;
         self.retain_steps();

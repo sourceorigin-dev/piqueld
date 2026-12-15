@@ -376,9 +376,10 @@ impl<D: DockerApi> Controller<D> {
     ) -> Result<JobStatus, OperationError> {
         let timeout = Duration::from_secs(u64::from(job.timeout_seconds));
         let mut deadline = tokio::time::Instant::now() + timeout;
-        let mut recorded = std::time::SystemTime::now().checked_add(timeout);
+        let fallback = std::time::SystemTime::now().checked_add(timeout);
+        let mut recorded = None;
         let reason = piqueld_core::timeline::WaitReason::Job;
-        self.store.action_wait(journal, reason, recorded).await?;
+        self.store.action_wait(journal, reason, None).await?;
         let mut failure = None;
         loop {
             self.check_current(operation).await?;
@@ -392,7 +393,7 @@ impl<D: DockerApi> Controller<D> {
             match status {
                 Ok(JobStatus::Running { deadline: started }) => {
                     failure = None;
-                    if let Some(started) = started
+                    if let Some(started) = started.or(recorded).or(fallback)
                         && recorded != Some(started)
                     {
                         recorded = Some(started);
