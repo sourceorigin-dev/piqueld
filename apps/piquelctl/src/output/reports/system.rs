@@ -480,16 +480,23 @@ report!(Addresses, self, out, {
             ),
         ),
         None => out.label("Public MCP endpoint", "none"),
+    }?;
+    match self.webhook_url() {
+        Some(url) => out.label(
+            "Webhook URL",
+            format_args!("{url}{}", source(self.webhook_hostname_source)),
+        )?,
+        None => out.label("Webhook URL", "none")?,
     }
+    if let Some(readiness) = self.webhook_readiness() {
+        out.label("Webhook delivery", readiness)?;
+    }
+    Ok(())
 });
 
 report!(AddressesChange, self, out, {
     self.addresses.render_human(out)?;
-    if self.restart {
-        out.line("piqueld is restarting to apply the change.")
-    } else {
-        out.line("Nothing changed.")
-    }
+    out.line(self.summary())
 });
 
 report!(TailscaleOverview, self, out, {

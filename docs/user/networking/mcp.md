@@ -29,8 +29,8 @@ access you choose. You never copy a token.
 1. Set the MCP hostname, which piqueld applies by restarting. Setting it
    needs `settings:manage`. On the dashboard's **Settings** page, open the
    **Integrations** tab and select **Set MCP hostname** on the **Addresses**
-   card. Enter the hostname and select **Save and restart**. The card's **Change MCP hostname** and
-   **Remove** buttons change or remove it later.
+   card. Enter the hostname and select **Save and restart**. The **Change** and **Remove** buttons
+   next to it change or remove it later.
 
    With the CLI, run:
 
@@ -177,6 +177,7 @@ $ piquelctl addresses status
 Dashboard: https://piqueld.example.com
 MCP endpoint: https://piqueld.example.com/api/v1/mcp
 Public MCP endpoint: https://mcp.example.com/api/v1/mcp
+Webhook URL: none
 ```
 
 From any machine, a request to the endpoint without a token gets a 401 that
@@ -310,6 +311,7 @@ certificate: you create the records, and your proxy gets the certificate.
   piqueld doesn't restart.
 - **Setting the hostname is refused with `integration_pinned`.** The
   configuration file sets `ingress.mcp_hostname`. Change it there instead.
-- **The daemon's log says `the stored MCP hostname is not served`.** The
-  configuration file now uses that hostname for something else. Set another
-  one.
+- **The daemon's log says `the stored hostname is not served`, with
+  `setting=ingress.mcp_hostname`.** The configuration file, or another of
+  piqueld's hostnames, now uses that hostname for something else. Set another
+  one, or remove it with `piquelctl addresses remove-mcp`.

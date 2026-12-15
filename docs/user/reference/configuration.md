@@ -765,8 +765,9 @@ See [Cloudflare Tunnel](../networking/cloudflare.md#serve-public-routes-through-
 `ingress.webhook_hostname` serves GitHub push webhooks, and nothing else, on a
 dedicated public hostname, for applications whose repository syncs with
 `webhook`. The daemon then always serves the webhook socket; the gateway
-forwards to it while ingress is enabled. It is read once at startup. See
-[push webhooks](../networking/webhooks.md).
+forwards to it while ingress is enabled. It is read once at startup. When
+unset, the hostname stored in Settings or with `piquelctl addresses
+set-webhook` applies. See [push webhooks](../networking/webhooks.md).
 
 `ingress.mcp_hostname` serves the MCP endpoint and its OAuth discovery, and
 nothing else, on a dedicated public hostname, so MCP clients on the internet,

@@ -16,6 +16,7 @@ async fn stored_addresses_rotate_setup_secret_and_reject_setup_after_init() {
         dashboard_hostname: None,
         public_url: Some("https://piqueld.tail.ts.net".into()),
         mcp_hostname: Some(Hostname::parse("mcp.example.com").expect("hostname")),
+        webhook_hostname: Some(Hostname::parse("hooks.example.com").expect("hostname")),
     };
     let saved = store
         .set_addresses(Actor::Setup, &tailnet, Some("new-hash"))

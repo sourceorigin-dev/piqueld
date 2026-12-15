@@ -28,25 +28,45 @@ which it accepts the GitHub App's webhooks, and nothing else.
 
 ## Set it up
 
-1. Set the hostname in your configuration:
+1. Set the webhook hostname, which piqueld applies by restarting. Setting it
+   needs `settings:manage`. It turns no public traffic on: the gateway serves the
+   hostname while public traffic is on, and otherwise only
+   [your own reverse proxy](#behind-your-own-reverse-proxy) does.
+
+   - In the dashboard, open **Settings**, then the **Integrations** tab. On
+     the **Addresses** card, select **Set webhook hostname**. Enter the
+     hostname, select **Check** to see whether piqueld accepts it, then
+     select **Save and restart**.
+   - With `piquelctl`, check it first, then set it:
+
+     ```console
+     piquelctl addresses set-webhook hooks.example.com --check
+     piquelctl addresses set-webhook hooks.example.com
+     ```
+
+     The first command saves nothing. The second prints the new webhook URL
+     and restarts piqueld.
+   - Through the API, send `PUT /api/v1/system/addresses/webhook` with
+     `{"hostname": "hooks.example.com"}`, or
+     `POST /api/v1/system/addresses/webhook/check` to check it without
+     saving it.
+
+   To pin it instead, set it in your configuration, where it replaces the
+   stored hostname:
 
    ```nix
-   services.piqueld.settings.ingress = {
-     enabled = true;
-     webhook_hostname = "hooks.example.com";
-   };
+   services.piqueld.settings.ingress.webhook_hostname = "hooks.example.com";
    ```
 
    Or, in `config.toml`:
 
    ```toml
    [ingress]
-   enabled = true
    webhook_hostname = "hooks.example.com"
    ```
 
-2. Rebuild the system, or restart the daemon. piqueld reads the setting only
-   when it starts.
+2. If you set it in the configuration, rebuild the system, or restart the
+   daemon. piqueld reads the setting only when it starts.
 
 3. Create the hostname's DNS records, as for a public route: an A record to
    your server, or a proxied CNAME record to your tunnel. If piqueld
@@ -109,7 +129,59 @@ which it accepts the GitHub App's webhooks, and nothing else.
 The [deploying on push](../reference/manifest.md#deploying-on-push) reference
 describes the application's side.
 
+## Change or remove the webhook hostname
+
+Changing or removing the hostname needs `settings:manage`, and restarts
+piqueld. piqueld changes nothing on GitHub: a connected GitHub App keeps
+sending pushes to the webhook URL it was created with.
+
+- In the dashboard, on the **Addresses** card, select **Change** or
+  **Remove** next to the **Webhook URL**.
+- With `piquelctl`, run `piquelctl addresses set-webhook` with the new
+  hostname, or remove it:
+
+  ```console
+  piquelctl addresses remove-webhook
+  ```
+
+- Through the API, send `PUT` or `DELETE` to
+  `/api/v1/system/addresses/webhook`.
+
+The answer says what the connected GitHub App needs, in its `github_app`
+field through the API:
+
+- **`update_webhook_url`**: the app reports pushes. After a change, open the
+  app's settings on GitHub and set its **Webhook URL** to the new one, such
+  as `https://hooks2.example.com/hooks/github`. After removing the hostname,
+  turn its webhook off there. Until then, GitHub's deliveries fail, and
+  applications that deploy on push stop following pushes.
+- **`reconnect`**: the app was connected before piqueld had a webhook
+  hostname, so it never reports pushes. Disconnect it, delete it on GitHub,
+  and [connect a new one](../applications/github.md#connect-the-github-app).
+- **`none`**: nothing to do on GitHub: no app is connected, nothing changed,
+  or the removed hostname's app was created without a webhook.
+
+While the configuration file sets `ingress.webhook_hostname`, the dashboard
+shows **(set by the configuration file)** and offers no changes. Change it
+there instead.
+
 ## Check that it works
+
+The **Addresses** card, on the **Integrations** tab of **Settings**, shows
+the **Webhook URL** and what delivers it. Or show it with `piquelctl`:
+
+```console
+$ piquelctl addresses status
+Dashboard: https://piqueld.example.com
+MCP endpoint: https://piqueld.example.com/api/v1/mcp
+Public MCP endpoint: none
+Webhook URL: https://hooks.example.com/hooks/github
+Webhook delivery: The gateway serves it on ports 80 and 443: its DNS record must point at this server.
+```
+
+**Webhook delivery** says how deliveries reach piqueld now: through the
+gateway on ports 80 and 443, through the Cloudflare Tunnel, or, while public
+traffic is off, only through your own reverse proxy.
 
 `piquelctl github show` says that pushes are reported to the webhook
 hostname:
@@ -170,8 +242,8 @@ logged as `webhook delivery refused: its signature does not verify`.
 
 ## Behind your own reverse proxy
 
-piqueld serves webhooks whenever `webhook_hostname` is set, even with
-public traffic, `ingress.public`, off. It listens on a Unix socket in its data directory,
+piqueld serves webhooks whenever it has a webhook hostname, set in the
+configuration or stored, even with public traffic, `ingress.public`, off. It listens on a Unix socket in its data directory,
 `/var/lib/piqueld/ingress/control/webhooks.sock` by default. Without the
 gateway, another reverse proxy can forward to it:
 
@@ -203,5 +275,17 @@ your proxy gets the certificate.
   secret, for example after its secret key changed.
 - **A route for the webhook hostname, or a name below it, is refused with
   `hostname_conflict`.** piqueld keeps it for webhooks.
+- **Setting the hostname is refused with `hostname_conflict`.** It is your
+  website's, the MCP endpoint's or the dashboard's hostname, or an
+  application's route uses it, a name below it, or a wildcard covering it.
+  Use a different hostname, or remove that route and deploy first. Nothing is
+  saved and piqueld doesn't restart.
+- **Setting the hostname is refused with `integration_pinned`.** The
+  configuration file sets `ingress.webhook_hostname`. Change it there
+  instead.
+- **The daemon's log says `the stored hostname is not served`, with
+  `setting=ingress.webhook_hostname`.** The configuration file, or another of
+  piqueld's hostnames, now uses that hostname for something else. Set another
+  one, or remove it with `piquelctl addresses remove-webhook`.
 - **The daemon doesn't start, with `ingress.private.dashboard_hostname must
   differ from ingress.webhook_hostname`.** Use two different hostnames.

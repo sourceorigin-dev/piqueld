@@ -2,6 +2,7 @@
 
 use super::ApplicationService;
 use super::StartupError;
+use super::addresses::PublicHostname;
 use crate::{operations::OperationError, reconcile::Controller};
 use piqueld_config::DaemonConfig;
 use piqueld_core::ErrorChain as _;
@@ -287,6 +288,8 @@ pub struct AddressSources {
     pub public_url: SettingSource,
     /// Where `ingress.mcp_hostname` comes from.
     pub mcp_hostname: SettingSource,
+    /// Where `ingress.webhook_hostname` comes from.
+    pub webhook_hostname: SettingSource,
 }
 
 impl AddressSources {
@@ -294,7 +297,7 @@ impl AddressSources {
     /// set none, and returns where each comes from. Before the first account
     /// exists, a stored dashboard address private traffic can't
     /// serve is logged and forgotten, so the default origin applies. A
-    /// stored MCP hostname that collides with
+    /// stored MCP or webhook hostname that collides with
     /// another of the installation's hostnames is logged and left unused.
     ///
     /// # Errors
@@ -302,13 +305,13 @@ impl AddressSources {
     /// collide, or, once the first account exists, the stored dashboard address
     /// isn't served.
     async fn resolve(store: &Store, config: &mut DaemonConfig) -> Result<Self, StartupError> {
-        let stored = store.addresses().await?;
+        let mut stored = store.addresses().await?;
         let public_url = match (&config.auth.public_url, stored.origin()) {
             (Some(_), _) => SettingSource::Configured,
             (None, Some(url)) => {
                 let mut candidate = config.clone();
                 let switches = store.settings().ingress;
-                candidate.ingress.private.dashboard_hostname = stored.dashboard_hostname;
+                candidate.ingress.private.dashboard_hostname = stored.dashboard_hostname.clone();
                 let applied = candidate
                     .ingress
                     .check_dashboard(switches.private)
@@ -324,8 +327,9 @@ impl AddressSources {
                     Err(error) => {
                         tracing::error!(error = %error.chain_line(), %url, "the stored dashboard address is not served; forgetting it and serving the default address");
                         let kept = piqueld_store::Addresses {
-                            mcp_hostname: stored.mcp_hostname.clone(),
-                            ..piqueld_store::Addresses::default()
+                            dashboard_hostname: None,
+                            public_url: None,
+                            ..stored.clone()
                         };
                         store
                             .set_addresses(piqueld_store::Actor::Setup, &kept, None)
@@ -337,24 +341,38 @@ impl AddressSources {
             (None, None) => SettingSource::Default,
         };
         config.check_mcp_hostname()?;
-        let mcp_hostname = match (&config.ingress.mcp_hostname, stored.mcp_hostname) {
-            (Some(_), _) => SettingSource::Configured,
-            (None, Some(hostname)) => {
-                config.ingress.mcp_hostname = Some(hostname);
-                if let Err(error) = config.check_mcp_hostname() {
-                    tracing::error!(error = %error.chain_line(), "the stored MCP hostname is not served");
-                    config.ingress.mcp_hostname = None;
-                    SettingSource::Default
-                } else {
-                    SettingSource::Changed
-                }
-            }
-            (None, None) => SettingSource::Default,
-        };
+        let mcp_hostname = Self::resolve_hostname(config, PublicHostname::Mcp, &mut stored);
+        let webhook_hostname =
+            Self::resolve_hostname(config, PublicHostname::Webhooks, &mut stored);
         Ok(Self {
             public_url,
             mcp_hostname,
+            webhook_hostname,
         })
+    }
+
+    /// Applies the stored `address` to `config` where its configuration file
+    /// set none, unless it collides with another of the installation's
+    /// hostnames, which is logged, and returns where it comes from.
+    fn resolve_hostname(
+        config: &mut DaemonConfig,
+        address: PublicHostname,
+        stored: &mut piqueld_store::Addresses,
+    ) -> SettingSource {
+        if address.configured(config).is_some() {
+            return SettingSource::Configured;
+        }
+        let Some(hostname) = address.stored(stored).take() else {
+            return SettingSource::Default;
+        };
+        *address.configured(config) = Some(hostname);
+        if let Err(error) = address.check(config) {
+            tracing::error!(error = %error.chain_line(), setting = address.setting(), "the stored hostname is not served");
+            *address.configured(config) = None;
+            SettingSource::Default
+        } else {
+            SettingSource::Changed
+        }
     }
 }
 
@@ -451,10 +469,12 @@ mod tests {
             .await
             .expect("open store");
         let mcp = Hostname::parse("mcp.example.com").expect("hostname");
+        let hooks = Hostname::parse("hooks.example.com").expect("hostname");
         let stored = piqueld_store::Addresses {
             dashboard_hostname: None,
             public_url: Some("https://piqueld.tail.ts.net/".into()),
             mcp_hostname: Some(mcp.clone()),
+            webhook_hostname: Some(hooks.clone()),
         };
         store
             .set_addresses(Actor::Setup, &stored, None)
@@ -470,10 +490,12 @@ mod tests {
             AddressSources {
                 public_url: SettingSource::Changed,
                 mcp_hostname: SettingSource::Changed,
+                webhook_hostname: SettingSource::Changed,
             }
         );
         assert_eq!(unpinned.public_url(), "https://piqueld.tail.ts.net");
         assert_eq!(unpinned.ingress.mcp_hostname, Some(mcp));
+        assert_eq!(unpinned.ingress.webhook_hostname, Some(hooks));
 
         let mut collision = DaemonConfig::validated_default().expect("default config");
         collision.ingress.mcp_hostname =
@@ -494,6 +516,7 @@ mod tests {
             AddressSources {
                 public_url: SettingSource::Configured,
                 mcp_hostname: SettingSource::Default,
+                webhook_hostname: SettingSource::Configured,
             }
         );
         assert_eq!(configured.public_url(), "https://pinned.example.com");

@@ -12773,8 +12773,9 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
-    /*Reports the addresses piqueld serves itself at: the dashboard's origin
-    and the public MCP hostname, each with where it comes from. `configured`
+    /*Reports the addresses piqueld serves itself at: the dashboard's origin,
+    the public MCP hostname and the webhook hostname, each with where it
+    comes from, and how public traffic reaches piqueld now. `configured`
     means the configuration file sets it, so the API can't change it
 
     Sends a `GET` request to `/api/v1/system/addresses`
@@ -12822,7 +12823,7 @@ impl Client {
 
     Saves the hostname and restarts piqueld when it changes. Fails with 409
     `integration_pinned` while the configuration file sets
-    `ingress.mcp_hostname`, and 409 `hostname_conflict` when it is another of
+    `ingress.mcp_hostname` to another hostname, and 409 `hostname_conflict` when it is another of
     the installation's hostnames or an application route overlaps it.
 
     Sends a `PUT` request to `/api/v1/system/addresses/mcp`
@@ -12928,6 +12929,195 @@ impl Client {
                 crate::client::decode_response(response).await?,
             )),
             409u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            503u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /*Receives GitHub webhook deliveries at `https://<hostname>/hooks/github`
+    once piqueld restarts, and serves nothing else on it
+
+    Saves the hostname and restarts piqueld when it changes. The gateway
+    forwards it while public traffic is on; otherwise only a reverse proxy of
+    your own does, and no listener is turned on. A connected GitHub App keeps
+    its webhook URL on GitHub: `github_app` says what to change there. Fails
+    with 409 `integration_pinned` while the configuration file sets
+    `ingress.webhook_hostname` to another hostname, and 409 `hostname_conflict` when it is
+    another of the installation's hostnames or an application route overlaps
+    it.
+
+    Sends a `PUT` request to `/api/v1/system/addresses/webhook`
+
+    */
+    pub async fn set_webhook_hostname<'a>(
+        &'a self,
+        body: &'a piqueld_core::api::WebhookHostnameRequest,
+    ) -> Result<
+        ResponseValue<piqueld_core::api::Envelope<piqueld_core::api::AddressesChange>>,
+        Error<piqueld_core::api::ErrorBody>,
+    > {
+        let url = format!("{}/api/v1/system/addresses/webhook", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .put(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "set_webhook_hostname",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            400u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            408u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            409u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            415u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            503u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /*Stops receiving GitHub webhook deliveries on a public hostname once
+    piqueld restarts. Applications that deploy on push with the webhook stop
+    following pushes
+
+    Restarts piqueld when a hostname was set. A connected GitHub App keeps
+    sending pushes: `github_app` says what to change on GitHub. Fails with
+    409 `integration_pinned` while the configuration file sets
+    `ingress.webhook_hostname`.
+
+    Sends a `DELETE` request to `/api/v1/system/addresses/webhook`
+
+    */
+    pub async fn remove_webhook_hostname<'a>(
+        &'a self,
+    ) -> Result<
+        ResponseValue<piqueld_core::api::Envelope<piqueld_core::api::AddressesChange>>,
+        Error<piqueld_core::api::ErrorBody>,
+    > {
+        let url = format!("{}/api/v1/system/addresses/webhook", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .delete(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "remove_webhook_hostname",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            409u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            503u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /*Checks a webhook hostname as setting it would, and returns the change it
+    would make, without saving it or restarting
+
+    Fails like setting it: 409 `integration_pinned` while the configuration
+    file sets `ingress.webhook_hostname` to another hostname, and 409 `hostname_conflict` when it
+    is another of the installation's hostnames or an application route
+    overlaps it.
+
+    Sends a `POST` request to `/api/v1/system/addresses/webhook/check`
+
+    */
+    pub async fn check_webhook_hostname<'a>(
+        &'a self,
+        body: &'a piqueld_core::api::WebhookHostnameRequest,
+    ) -> Result<
+        ResponseValue<piqueld_core::api::Envelope<piqueld_core::api::AddressesChange>>,
+        Error<piqueld_core::api::ErrorBody>,
+    > {
+        let url = format!("{}/api/v1/system/addresses/webhook/check", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "check_webhook_hostname",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            400u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            408u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            409u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            415u16 => Err(Error::ErrorResponse(
                 crate::client::decode_response(response).await?,
             )),
             503u16 => Err(Error::ErrorResponse(

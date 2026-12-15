@@ -489,6 +489,10 @@
             "$ref": "#/components/schemas/SettingSource",
             "description": "Where it comes from."
           },
+          "public_traffic": {
+            "$ref": "#/components/schemas/PublicTraffic",
+            "description": "How public traffic reaches piqueld now, which decides what forwards\nthe MCP and webhook hostnames to it: the gateway, on ports 80 and 443\nor through the Cloudflare Tunnel, or, while it is `off`, only a\nreverse proxy of your own. `off` from older daemons."
+          },
           "public_url": {
             "description": "The dashboard's origin (`auth.public_url`).",
             "type": "string"
@@ -496,6 +500,29 @@
           "public_url_source": {
             "$ref": "#/components/schemas/SettingSource",
             "description": "Where it comes from. The configuration file sets it directly, through\n`ingress.private.dashboard_hostname`, or through `[tailscale]`."
+          },
+          "webhook_hostname": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Hostname"
+                  }
+                ],
+                "description": "The public hostname GitHub webhook deliveries arrive on\n(`ingress.webhook_hostname`), which serves nothing else; none when\nunset."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
+          "webhook_hostname_source": {
+            "$ref": "#/components/schemas/SettingSource",
+            "description": "Where it comes from; `default` from older daemons."
           }
         },
         "required": [
@@ -506,14 +533,22 @@
         "type": "object"
       },
       "AddressesChange": {
-        "description": "A change to the addresses: the addresses piqueld serves once it\nrestarts, and whether it is restarting to apply them.",
+        "description": "A change to the addresses: the addresses piqueld serves once it\nrestarts, whether it is restarting to apply them, and what a connected\nGitHub App needs.",
         "properties": {
           "addresses": {
             "$ref": "#/components/schemas/Addresses",
             "description": "The addresses once the change applies."
           },
+          "checked": {
+            "description": "Whether this only checked the change, saving nothing.",
+            "type": "boolean"
+          },
+          "github_app": {
+            "$ref": "#/components/schemas/GithubAppFollowUp",
+            "description": "What the connected GitHub App needs on GitHub once the webhook\nhostname changes; `none` from older daemons."
+          },
           "restart": {
-            "description": "Whether piqueld is restarting to apply them; `false` when nothing\nchanged.",
+            "description": "Whether piqueld is restarting to apply them, or, for a check, would\nrestart; `false` when nothing changed.",
             "type": "boolean"
           }
         },
@@ -4556,6 +4591,10 @@
                 "$ref": "#/components/schemas/SettingSource",
                 "description": "Where it comes from."
               },
+              "public_traffic": {
+                "$ref": "#/components/schemas/PublicTraffic",
+                "description": "How public traffic reaches piqueld now, which decides what forwards\nthe MCP and webhook hostnames to it: the gateway, on ports 80 and 443\nor through the Cloudflare Tunnel, or, while it is `off`, only a\nreverse proxy of your own. `off` from older daemons."
+              },
               "public_url": {
                 "description": "The dashboard's origin (`auth.public_url`).",
                 "type": "string"
@@ -4563,6 +4602,29 @@
               "public_url_source": {
                 "$ref": "#/components/schemas/SettingSource",
                 "description": "Where it comes from. The configuration file sets it directly, through\n`ingress.private.dashboard_hostname`, or through `[tailscale]`."
+              },
+              "webhook_hostname": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Hostname"
+                      }
+                    ],
+                    "description": "The public hostname GitHub webhook deliveries arrive on\n(`ingress.webhook_hostname`), which serves nothing else; none when\nunset."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              },
+              "webhook_hostname_source": {
+                "$ref": "#/components/schemas/SettingSource",
+                "description": "Where it comes from; `default` from older daemons."
               }
             },
             "required": [
@@ -4582,14 +4644,22 @@
         "description": "Successful API response envelope.",
         "properties": {
           "data": {
-            "description": "A change to the addresses: the addresses piqueld serves once it\nrestarts, and whether it is restarting to apply them.",
+            "description": "A change to the addresses: the addresses piqueld serves once it\nrestarts, whether it is restarting to apply them, and what a connected\nGitHub App needs.",
             "properties": {
               "addresses": {
                 "$ref": "#/components/schemas/Addresses",
                 "description": "The addresses once the change applies."
               },
+              "checked": {
+                "description": "Whether this only checked the change, saving nothing.",
+                "type": "boolean"
+              },
+              "github_app": {
+                "$ref": "#/components/schemas/GithubAppFollowUp",
+                "description": "What the connected GitHub App needs on GitHub once the webhook\nhostname changes; `none` from older daemons."
+              },
               "restart": {
-                "description": "Whether piqueld is restarting to apply them; `false` when nothing\nchanged.",
+                "description": "Whether piqueld is restarting to apply them, or, for a check, would\nrestart; `false` when nothing changed.",
                 "type": "boolean"
               }
             },
@@ -10620,6 +10690,15 @@
           "state"
         ],
         "type": "object"
+      },
+      "GithubAppFollowUp": {
+        "description": "What the connected GitHub App needs on GitHub after the webhook hostname\nchanges. piqueld changes nothing on GitHub itself.",
+        "enum": [
+          "none",
+          "update_webhook_url",
+          "reconnect"
+        ],
+        "type": "string"
       },
       "GithubAppForm": {
         "description": "The form that creates the app on GitHub: a browser posts `manifest`, as\nthe form field of that name, to `url`. GitHub then sends the browser back\nto the dashboard's settings page, or the loopback port, with the\n[`GithubAppCode`] that finishes connecting it.",
@@ -19232,6 +19311,20 @@
         },
         "required": [
           "value"
+        ],
+        "type": "object"
+      },
+      "WebhookHostnameRequest": {
+        "additionalProperties": false,
+        "description": "Sets the public hostname GitHub webhook deliveries arrive on.",
+        "properties": {
+          "hostname": {
+            "$ref": "#/components/schemas/Hostname",
+            "description": "The hostname, such as `hooks.example.com`. Its DNS record must point\nat this server or its tunnel, or at a reverse proxy of your own."
+          }
+        },
+        "required": [
+          "hostname"
         ],
         "type": "object"
       }
@@ -39712,7 +39805,7 @@
             "description": "TCP authority or browser origin is not trusted"
           }
         },
-        "summary": "Reports the addresses piqueld serves itself at: the dashboard's origin\nand the public MCP hostname, each with where it comes from. `configured`\nmeans the configuration file sets it, so the API can't change it.",
+        "summary": "Reports the addresses piqueld serves itself at: the dashboard's origin,\nthe public MCP hostname and the webhook hostname, each with where it\ncomes from, and how public traffic reaches piqueld now. `configured`\nmeans the configuration file sets it, so the API can't change it.",
         "x-piqueld-access": "authenticated"
       }
     },
@@ -39766,7 +39859,7 @@
         "x-piqueld-access": "settings:manage"
       },
       "put": {
-        "description": "Saves the hostname and restarts piqueld when it changes. Fails with 409\n`integration_pinned` while the configuration file sets\n`ingress.mcp_hostname`, and 409 `hostname_conflict` when it is another of\nthe installation's hostnames or an application route overlaps it.",
+        "description": "Saves the hostname and restarts piqueld when it changes. Fails with 409\n`integration_pinned` while the configuration file sets\n`ingress.mcp_hostname` to another hostname, and 409 `hostname_conflict` when it is another of\nthe installation's hostnames or an application route overlaps it.",
         "operationId": "setMcpHostname",
         "requestBody": {
           "content": {
@@ -39851,6 +39944,234 @@
           }
         },
         "summary": "Serves the MCP endpoint at `https://<hostname>`, for agents on the\ninternet such as claude.ai, once piqueld restarts.",
+        "x-piqueld-access": "settings:manage"
+      }
+    },
+    "/api/v1/system/addresses/webhook": {
+      "delete": {
+        "description": "Restarts piqueld when a hostname was set. A connected GitHub App keeps\nsending pushes: `github_app` says what to change on GitHub. Fails with\n409 `integration_pinned` while the configuration file sets\n`ingress.webhook_hostname`.",
+        "operationId": "removeWebhookHostname",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_AddressesChange"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Stops receiving GitHub webhook deliveries on a public hostname once\npiqueld restarts. Applications that deploy on push with the webhook stop\nfollowing pushes.",
+        "x-piqueld-access": "settings:manage"
+      },
+      "put": {
+        "description": "Saves the hostname and restarts piqueld when it changes. The gateway\nforwards it while public traffic is on; otherwise only a reverse proxy of\nyour own does, and no listener is turned on. A connected GitHub App keeps\nits webhook URL on GitHub: `github_app` says what to change there. Fails\nwith 409 `integration_pinned` while the configuration file sets\n`ingress.webhook_hostname` to another hostname, and 409 `hostname_conflict` when it is\nanother of the installation's hostnames or an application route overlaps\nit.",
+        "operationId": "setWebhookHostname",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookHostnameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_AddressesChange"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Receives GitHub webhook deliveries at `https://<hostname>/hooks/github`\nonce piqueld restarts, and serves nothing else on it.",
+        "x-piqueld-access": "settings:manage"
+      }
+    },
+    "/api/v1/system/addresses/webhook/check": {
+      "post": {
+        "description": "Fails like setting it: 409 `integration_pinned` while the configuration\nfile sets `ingress.webhook_hostname` to another hostname, and 409 `hostname_conflict` when it\nis another of the installation's hostnames or an application route\noverlaps it.",
+        "operationId": "checkWebhookHostname",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookHostnameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_AddressesChange"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Checks a webhook hostname as setting it would, and returns the change it\nwould make, without saving it or restarting.",
         "x-piqueld-access": "settings:manage"
       }
     },

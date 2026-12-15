@@ -372,7 +372,8 @@ daemon's user, which the gateway runs as: the three below, and
   API's middleware. The public or tunnel listener forwards
   `https://<webhook_hostname>/hooks/github` to it, with Caddy's
   `request_body` limit of 1 MiB. The daemon binds it whenever
-  `ingress.webhook_hostname` is set, even with ingress disabled, without
+  `ingress.webhook_hostname` is set, from the file or stored in Settings and
+  applied at startup by `AddressSources::resolve`, even with ingress disabled, without
   waiting for Swarm.
 - `mcp.sock` serves `ApiState::mcp_router` (`api/http/oauth/mod.rs`), whose
   only routes are `MCP_HOST_ROUTES`: the MCP endpoint, its OAuth discovery
@@ -486,11 +487,13 @@ withholds the route, and startup logs `route hostname is reserved for the
 piqueld website, its webhooks or its MCP endpoint; the gateway will not
 publish it`. A `public_url` host that isn't a public DNS name, such as
 `localhost`, isn't reserved. The webhook, MCP and dashboard hostnames must
-all differ; nothing checks them against `auth.public_url`.
+all differ. The MCP hostname, and a stored webhook hostname, must also differ
+from `auth.public_url`'s host (`check_mcp_hostname`,
+`check_webhook_hostname`).
 
 Startup takes the installation's hostnames over routes, but an address change
-is never accepted over one. `Store::set_addresses`, which the Settings MCP hostname and
-first-run setup write through, checks each hostname it adds against every
+is never accepted over one. `Store::set_addresses`, which the Settings MCP and webhook
+hostnames and first-run setup write through (`ApplicationService::change_hostname`), checks each hostname it adds against every
 reservation in the same transaction
 (`Store::claim_installation_hostnames_on`): a route that
 overlaps it (`RouteHostname::overlaps`), being the name, a name below it or a

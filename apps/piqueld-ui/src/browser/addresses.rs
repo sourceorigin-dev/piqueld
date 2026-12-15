@@ -1,21 +1,138 @@
-//! The addresses card on `/settings`: where piqueld serves the dashboard and
-//! its MCP endpoint, and the dialog setting the public MCP hostname.
+//! The addresses card on `/settings`: where piqueld serves the dashboard,
+//! its MCP endpoint and GitHub webhooks, and the dialog setting the public
+//! MCP and webhook hostnames.
 use super::observability::{Outcome, Refresh};
 use super::ui::{Modal, Tone, loaded, text_field};
 use super::{UserError, access::can, confirm};
 use leptos::prelude::*;
 use piqueld_client::{
-    Client, Hostname,
+    Client, ClientError, Hostname,
     access::{GlobalPermission, Permission},
-    system::{Addresses, AddressesChange, McpHostnameRequest},
+    github::WEBHOOK_PATH,
+    system::{Addresses, AddressesChange, McpHostnameRequest, WebhookHostnameRequest},
 };
 
 /// The path of the MCP endpoint on each address serving it.
 const MCP_PATH: &str = "/api/v1/mcp";
 
-/// The dashboard's address and MCP endpoints, with buttons to set, change and
-/// remove the public MCP hostname for accounts with `settings:manage`. While
-/// the configuration file sets the hostname, it says so and offers no changes.
+/// A public hostname the card sets, changes and removes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Public {
+    /// The MCP endpoint's, for hosted agents.
+    Mcp,
+    /// GitHub webhook deliveries'.
+    Webhooks,
+}
+
+impl Public {
+    /// Its row's label.
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Mcp => "Public MCP endpoint",
+            Self::Webhooks => "Webhook URL",
+        }
+    }
+
+    /// The dialog's title.
+    const fn title(self) -> &'static str {
+        match self {
+            Self::Mcp => "Public MCP hostname",
+            Self::Webhooks => "Webhook hostname",
+        }
+    }
+
+    /// The dialog's field label.
+    const fn field(self) -> &'static str {
+        match self {
+            Self::Mcp => "MCP hostname",
+            Self::Webhooks => "Webhook hostname",
+        }
+    }
+
+    /// The button setting it while none is set.
+    const fn set(self) -> &'static str {
+        match self {
+            Self::Mcp => "Set MCP hostname",
+            Self::Webhooks => "Set webhook hostname",
+        }
+    }
+
+    /// The path served on it, and an example hostname.
+    const fn path_and_example(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Mcp => (MCP_PATH, "mcp.example.com"),
+            Self::Webhooks => (WEBHOOK_PATH, "hooks.example.com"),
+        }
+    }
+
+    /// Who uses the URL, before it in the dialog.
+    const fn audience(self) -> &'static str {
+        match self {
+            Self::Mcp => "Agents on the internet connect to ",
+            Self::Webhooks => "GitHub reports pushes to ",
+        }
+    }
+
+    /// Where its DNS record must point before saving it.
+    const fn dns(self) -> &'static str {
+        match self {
+            Self::Mcp => "Point its DNS record at this server first.",
+            Self::Webhooks => {
+                "Point its DNS record at this server, its Cloudflare Tunnel or your own reverse proxy first."
+            }
+        }
+    }
+
+    /// The confirmation before removing it.
+    const fn removal(self) -> &'static str {
+        match self {
+            Self::Mcp => {
+                "Remove the public MCP hostname? piqueld restarts, and agents connected through it, such as claude.ai, stop reaching it."
+            }
+            Self::Webhooks => {
+                "Remove the webhook hostname? piqueld restarts, and GitHub can no longer report pushes, so applications that deploy on push stop following them."
+            }
+        }
+    }
+
+    /// Its current hostname, and whether the configuration file sets it.
+    fn current(self, addresses: &Addresses) -> (Option<Hostname>, bool) {
+        match self {
+            Self::Mcp => (
+                addresses.mcp_hostname.clone(),
+                addresses.mcp_hostname_pinned(),
+            ),
+            Self::Webhooks => (
+                addresses.webhook_hostname.clone(),
+                addresses.webhook_hostname_pinned(),
+            ),
+        }
+    }
+
+    /// Sets it to `hostname`, or removes it with `None`.
+    async fn send(self, hostname: Option<Hostname>) -> Result<AddressesChange, ClientError> {
+        let client = Client::browser();
+        match (self, hostname) {
+            (Self::Mcp, Some(hostname)) => {
+                client
+                    .set_mcp_hostname(&McpHostnameRequest { hostname })
+                    .await
+            }
+            (Self::Mcp, None) => client.remove_mcp_hostname().await,
+            (Self::Webhooks, Some(hostname)) => {
+                client
+                    .set_webhook_hostname(&WebhookHostnameRequest { hostname })
+                    .await
+            }
+            (Self::Webhooks, None) => client.remove_webhook_hostname().await,
+        }
+    }
+}
+
+/// The dashboard's address, MCP endpoints and webhook URL, with buttons to
+/// set, change and remove the public hostnames for accounts with
+/// `settings:manage`. A hostname the configuration file sets says so and
+/// offers no changes.
 #[component]
 pub(super) fn Addresses() -> impl IntoView {
     let refresh = Refresh::new();
@@ -23,83 +140,33 @@ pub(super) fn Addresses() -> impl IntoView {
         refresh.track();
         async move { Client::browser().addresses().await.user_error() }
     });
-    let addresses = Signal::derive(move || match data.get() {
-        Some(Ok(addresses)) => Some(addresses),
-        _ => None,
-    });
-    let manage = can(Permission::Global(GlobalPermission::SettingsManage));
     let card = Card {
         refresh,
         outcome: Outcome::new(),
         hostname: RwSignal::new(String::new()),
         opened: RwSignal::new(false),
-    };
-    let changeable = move || {
-        manage.get()
-            && addresses.with(|addresses| {
-                addresses
-                    .as_ref()
-                    .is_some_and(|addresses| !addresses.mcp_hostname_pinned())
-            })
-    };
-    let current = move || {
-        addresses.with(|addresses| {
-            addresses
-                .as_ref()
-                .and_then(|addresses| addresses.mcp_hostname.clone())
-        })
+        editing: RwSignal::new(Public::Mcp),
+        checking: RwSignal::new(false),
+        manage: can(Permission::Global(GlobalPermission::SettingsManage)),
     };
     view! {
         <section class="card">
             <header>
                 <div>
                     <h3>"Addresses"</h3>
-                    <p>"Manage the public MCP hostname for hosted agents."</p>
-                    {super::ui::guide("networking/mcp", "MCP setup")}
-                </div>
-                <Show when={changeable}>
-                    <span class="btn-group btn-group-end">
-                        <Show
-                            when={move || current().is_some()}
-                            fallback={move || {
-                                view! {
-                                    <button
-                                        type="button"
-                                        class="btn btn-sm"
-                                        disabled={move || card.outcome.busy.get()}
-                                        on:click={move |_| card.edit(None)}
-                                    >
-                                        "Set MCP hostname"
-                                    </button>
-                                }
-                            }}
-                        >
-                            <button
-                                type="button"
-                                class="btn btn-sm"
-                                disabled={move || card.outcome.busy.get()}
-                                on:click={move |_| card.edit(current())}
-                            >
-                                "Change MCP hostname"
-                            </button>
-                            <button
-                                type="button"
-                                class="btn btn-ghost btn-sm"
-                                disabled={move || card.outcome.busy.get()}
-                                on:click={move |_| card.remove()}
-                            >
-                                "Remove"
-                            </button>
-                        </Show>
+                    <p>"Manage the public hostnames for hosted agents and GitHub pushes."</p>
+                    <span class="btn-group">
+                        {super::ui::guide("networking/mcp", "MCP setup")}
+                        {super::ui::guide("networking/webhooks", "Receiving webhooks")}
                     </span>
-                </Show>
+                </div>
             </header>
             <div class="stack-sm">
                 {move || {
                     (!card.opened.get())
                         .then(|| card.outcome.message.get().map(|(tone, message)| tone.notice(message)))
                 }}
-                {loaded(data, "Loading the addresses…", |addresses| body(&addresses))}
+                {loaded(data, "Loading the addresses…", move |addresses| card.body(&addresses))}
             </div>
             {card.dialog()}
         </section>
@@ -117,86 +184,214 @@ struct Card {
     hostname: RwSignal<String>,
     /// Whether the dialog is open.
     opened: RwSignal<bool>,
+    /// The hostname the dialog sets.
+    editing: RwSignal<Public>,
+    /// Whether the last request sent is a check rather than a change.
+    checking: RwSignal<bool>,
+    /// Whether the account may change the hostnames.
+    manage: Signal<bool>,
 }
 
 impl Card {
-    /// Opens the dialog on the current hostname, if any.
-    fn edit(self, hostname: Option<Hostname>) {
+    /// Opens the dialog for `public` on its current hostname, if any.
+    fn edit(self, public: Public, hostname: Option<Hostname>) {
         self.hostname
             .set(hostname.map_or_default(|hostname| hostname.to_string()));
         self.outcome.message.set(None);
+        self.editing.set(public);
         self.opened.set(true);
+    }
+
+    /// The dialog's hostname, or why it is invalid, which it shows.
+    fn parsed(self) -> Option<Hostname> {
+        Hostname::parse_canonical(self.hostname.get_untracked().trim())
+            .map_err(|error| {
+                self.outcome
+                    .message
+                    .set(Some((Tone::Bad, error.to_string())));
+            })
+            .ok()
     }
 
     /// Sets the dialog's hostname, closing it once the daemon accepted it. An
     /// invalid hostname is refused before sending.
-    fn save(self) {
-        match Hostname::parse_canonical(self.hostname.get_untracked().trim()) {
-            Ok(hostname) => self.outcome.run(
-                async move {
-                    Client::browser()
-                        .set_mcp_hostname(&McpHostnameRequest { hostname })
-                        .await
-                },
+    fn save(self, public: Public) {
+        if let Some(hostname) = self.parsed() {
+            self.checking.set(false);
+            self.outcome.run(
+                public.send(Some(hostname)),
                 move |change| {
                     self.opened.set(false);
-                    applied(&change)
+                    change.summary()
                 },
                 self.refresh,
-            ),
-            Err(error) => self
-                .outcome
-                .message
-                .set(Some((Tone::Bad, error.to_string()))),
+            );
         }
     }
 
-    /// Asks, then removes the public MCP hostname.
-    fn remove(self) {
-        confirm(
-            "Remove",
-            "Remove the public MCP hostname? piqueld restarts, and agents connected through it, such as claude.ai, stop reaching it.",
-            move || {
-                self.outcome.run(
-                    async move { Client::browser().remove_mcp_hostname().await },
-                    |change| applied(&change),
-                    self.refresh,
-                );
-            },
-        );
+    /// Checks the dialog's webhook hostname as saving it would, keeping the
+    /// dialog open with the result.
+    fn check(self) {
+        if let Some(hostname) = self.parsed() {
+            self.checking.set(true);
+            self.outcome.run(
+                async move {
+                    Client::browser()
+                        .check_webhook_hostname(&WebhookHostnameRequest { hostname })
+                        .await
+                },
+                |change| change.summary(),
+                self.refresh,
+            );
+        }
     }
 
-    /// The dialog setting the public MCP hostname. It stays open on a
-    /// refusal, showing why.
+    /// Asks, then removes `public`'s hostname.
+    fn remove(self, public: Public) {
+        confirm("Remove", public.removal(), move || {
+            self.outcome
+                .run(public.send(None), |change| change.summary(), self.refresh);
+        });
+    }
+
+    /// The buttons changing `public`'s `hostname`, for accounts that may
+    /// while the configuration file doesn't set it.
+    fn actions(self, public: Public, hostname: Option<Hostname>, pinned: bool) -> impl IntoView {
+        let busy = move || self.outcome.busy.get();
+        let set = hostname.is_none();
+        move || {
+            let hostname = hostname.clone();
+            (self.manage.get() && !pinned).then(|| {
+                view! {
+                    <span class="btn-group">
+                        <button
+                            type="button"
+                            class="btn btn-sm"
+                            disabled={busy}
+                            on:click={move |_| self.edit(public, hostname.clone())}
+                        >
+                            {if set { public.set() } else { "Change" }}
+                        </button>
+                        {(!set)
+                            .then(|| {
+                                view! {
+                                    <button
+                                        type="button"
+                                        class="btn btn-ghost btn-sm"
+                                        disabled={busy}
+                                        on:click={move |_| self.remove(public)}
+                                    >
+                                        "Remove"
+                                    </button>
+                                }
+                            })}
+                    </span>
+                }
+            })
+        }
+    }
+
+    /// A row for `public`: its URL, or none, where it comes from, and its
+    /// buttons.
+    fn row(self, public: Public, addresses: &Addresses) -> impl IntoView {
+        let (hostname, pinned) = public.current(addresses);
+        let (path, _) = public.path_and_example();
+        let url = hostname.as_ref().map_or_else(
+            || view! { <span class="muted">"None"</span> }.into_any(),
+            |hostname| view! { <code>{format!("https://{hostname}{path}")}</code> }.into_any(),
+        );
+        view! {
+            <dt>{public.label()}</dt>
+            <dd>
+                <span class="btn-group">
+                    {url}
+                    {configured(pinned)}
+                    {self.actions(public, hostname, pinned)}
+                </span>
+            </dd>
+        }
+    }
+
+    /// The dashboard's address, the MCP endpoint on it, the public MCP
+    /// endpoint and the webhook URL, with what delivers webhooks.
+    fn body(self, addresses: &Addresses) -> AnyView {
+        let dashboard = addresses.public_url.clone();
+        let readiness = addresses
+            .webhook_readiness()
+            .map(|readiness| view! { <p class="muted">{readiness}</p> });
+        view! {
+            <dl class="kv">
+                <dt>"Dashboard"</dt>
+                <dd>
+                    <a href={dashboard.clone()} target="_blank" rel="noopener noreferrer">
+                        {dashboard.clone()}
+                    </a>
+                    {configured(addresses.public_url_pinned())}
+                </dd>
+                <dt>"MCP endpoint"</dt>
+                <dd>
+                    <code>{format!("{dashboard}{MCP_PATH}")}</code>
+                </dd>
+                {self.row(Public::Mcp, addresses)}
+                {self.row(Public::Webhooks, addresses)}
+            </dl>
+            {readiness}
+        }
+        .into_any()
+    }
+
+    /// The dialog setting the hostname being edited. It stays open on a
+    /// refusal, or a check, showing the result until the hostname changes.
     fn dialog(self) -> impl IntoView {
+        let public = move || self.editing.get();
+        Effect::new(move |_| {
+            self.hostname.track();
+            self.outcome.message.set(None);
+        });
+        let sending =
+            move |checking: bool| self.outcome.busy.get() && self.checking.get() == checking;
         view! {
             <Modal
-                title="Public MCP hostname"
+                title={Signal::derive(move || public().title())}
                 opened={self.opened}
                 busy={self.outcome.busy}
                 on_close={move |()| self.outcome.message.set(None)}
             >
-                {text_field("MCP hostname", self.hostname)}
+                <fieldset class="stack-sm" disabled={move || self.outcome.busy.get()}>
+                    {move || text_field(public().field(), self.hostname)}
+                </fieldset>
                 <p class="muted">
-                    "Agents on the internet connect to "
+                    {move || public().audience()}
                     <code>
                         {move || {
+                            let (path, example) = public().path_and_example();
                             let hostname = self.hostname.get().trim().to_lowercase();
-                            let preview = if hostname.is_empty() { "mcp.example.com" } else { &hostname };
-                            format!("https://{preview}{MCP_PATH}")
+                            let preview = if hostname.is_empty() { example } else { &hostname };
+                            format!("https://{preview}{path}")
                         }}
                     </code>
-                    ". Point its DNS record at this server first."
+                    ". "
+                    {move || public().dns()}
                 </p>
                 {move || self.outcome.message.get().map(|(tone, message)| tone.notice(message))}
                 <div class="form-actions">
+                    <Show when={move || public() == Public::Webhooks}>
+                        <button
+                            type="button"
+                            class="btn"
+                            disabled={move || self.outcome.busy.get()}
+                            on:click={move |_| self.check()}
+                        >
+                            {move || if sending(true) { "Checking…" } else { "Check" }}
+                        </button>
+                    </Show>
                     <button
                         type="button"
                         class="btn btn-primary"
                         disabled={move || self.outcome.busy.get()}
-                        on:click={move |_| self.save()}
+                        on:click={move |_| self.save(public())}
                     >
-                        {move || if self.outcome.busy.get() { "Saving…" } else { "Save and restart" }}
+                        {move || if sending(false) { "Saving…" } else { "Save and restart" }}
                     </button>
                 </div>
             </Modal>
@@ -204,42 +399,7 @@ impl Card {
     }
 }
 
-/// What a change did: piqueld restarting to apply it, or nothing.
-fn applied(change: &AddressesChange) -> String {
-    if change.restart {
-        "Saved. piqueld is restarting to apply it.".into()
-    } else {
-        "Nothing changed.".into()
-    }
-}
-
-/// The dashboard's address, the MCP endpoint on it, and the public MCP
-/// endpoint, if any.
-fn body(addresses: &Addresses) -> AnyView {
-    let dashboard = addresses.public_url.clone();
-    let configured = |pinned: bool| {
-        pinned.then(|| view! { <span class="muted">" (set by the configuration file)"</span> })
-    };
-    let public = addresses.mcp_hostname.as_ref().map_or_else(
-        || view! { <span class="muted">"None"</span> }.into_any(),
-        |hostname| view! { <code>{format!("https://{hostname}{MCP_PATH}")}</code> }.into_any(),
-    );
-    view! {
-        <dl class="kv">
-            <dt>"Dashboard"</dt>
-            <dd>
-                <a href={dashboard.clone()} target="_blank" rel="noopener noreferrer">
-                    {dashboard.clone()}
-                </a>
-                {configured(addresses.public_url_pinned())}
-            </dd>
-            <dt>"MCP endpoint"</dt>
-            <dd>
-                <code>{format!("{dashboard}{MCP_PATH}")}</code>
-            </dd>
-            <dt>"Public MCP endpoint"</dt>
-            <dd>{public} {configured(addresses.mcp_hostname_pinned())}</dd>
-        </dl>
-    }
-    .into_any()
+/// Says the configuration file sets an address, when `pinned`.
+fn configured(pinned: bool) -> Option<impl IntoView> {
+    pinned.then(|| view! { <span class="muted">" (set by the configuration file)"</span> })
 }

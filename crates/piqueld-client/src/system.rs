@@ -4,8 +4,8 @@ pub use piqueld_core::api::{
     CertificateStatus, CheckAction, CheckState, CheckStatus, CloudflareAccount, DatabaseBackup,
     DependencyStatus, DnsCredentials, DnsProviderAccount, DnsProviderKind, DnsProviderName,
     DnsProviderNameError, DnsProviderRequest, DnsProviderStatus, DnsProviders, DnsRecordState,
-    DnsRecords, DnsStatus, HostConfiguration, ImageStatus, IngressStatus, InstallMethod,
-    InstalledBuild, McpHostnameRequest, OvhEndpoint, PrivateIngressStatus, Pruning,
+    DnsRecords, DnsStatus, GithubAppFollowUp, HostConfiguration, ImageStatus, IngressStatus,
+    InstallMethod, InstalledBuild, McpHostnameRequest, OvhEndpoint, PrivateIngressStatus, Pruning,
     PublicIngressStatus, PublicTraffic, ReadinessStatus, RegistryImageStatus, RestoreBackupRequest,
     RouteState, RouteStatus, Setting, SettingApplies, SettingChange, SettingKind, SettingSource,
     SnapshotLimits, SystemCheck, SystemCheckId, SystemChecks, SystemStatus, TailnetHostname,
@@ -14,7 +14,7 @@ pub use piqueld_core::api::{
     TailscaleCapabilityId, TailscaleOverview, TailscaleProgram, TailscaleRequest,
     TelemetryDestinationStatus, TelemetryReceiver, TelemetryStatus, TunnelAccounts, TunnelChange,
     TunnelOwner, TunnelSource, TunnelState, TunnelStatus, UpdateAction, UpdateRun, UpdateRunPhase,
-    UpdateRunState, UpdateStatus,
+    UpdateRunState, UpdateStatus, WebhookHostnameRequest,
 };
 
 use crate::{
@@ -201,7 +201,8 @@ impl Client {
     }
 
     /// Reports the addresses piqueld serves itself at: the dashboard's
-    /// origin and the public MCP hostname, each with where it comes from.
+    /// origin, the public MCP hostname and the webhook hostname, each with
+    /// where it comes from, and how public traffic reaches piqueld.
     ///
     /// # Errors
     /// Returns [`ClientError`] when transport, authorization, or API
@@ -231,6 +232,42 @@ impl Client {
     /// response handling fails, such as a pinned hostname.
     pub async fn remove_mcp_hostname(&self) -> Result<AddressesChange, ClientError> {
         self.generated.remove_mcp_hostname().data().await
+    }
+
+    /// Receives GitHub webhook deliveries on `request.hostname` once piqueld
+    /// restarts, which it does when the hostname changes.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API
+    /// response handling fails, such as a pinned or conflicting hostname.
+    pub async fn set_webhook_hostname(
+        &self,
+        request: &WebhookHostnameRequest,
+    ) -> Result<AddressesChange, ClientError> {
+        self.generated.set_webhook_hostname(request).data().await
+    }
+
+    /// Checks `request.hostname` as [`Self::set_webhook_hostname`] would,
+    /// and returns the change it would make, saving nothing.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API
+    /// response handling fails, such as a pinned or conflicting hostname.
+    pub async fn check_webhook_hostname(
+        &self,
+        request: &WebhookHostnameRequest,
+    ) -> Result<AddressesChange, ClientError> {
+        self.generated.check_webhook_hostname(request).data().await
+    }
+
+    /// Stops receiving GitHub webhook deliveries on a public hostname once
+    /// piqueld restarts, which it does when one was set.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API
+    /// response handling fails, such as a pinned hostname.
+    pub async fn remove_webhook_hostname(&self) -> Result<AddressesChange, ClientError> {
+        self.generated.remove_webhook_hostname().data().await
     }
 
     /// Checks the build machine's `BuildKit` daemon and its build registry

@@ -483,8 +483,8 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: crate::tunnel::TunnelCommand,
     },
-    /// Show where piqueld serves the dashboard and the MCP endpoint, and set
-    /// the public MCP hostname agents on the internet connect to.
+    /// Show where piqueld serves the dashboard, the MCP endpoint and GitHub
+    /// webhooks, and set the public MCP and webhook hostnames.
     Addresses {
         /// The addresses operation to run.
         #[command(subcommand)]

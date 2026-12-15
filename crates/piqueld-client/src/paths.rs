@@ -204,6 +204,12 @@ pub fn check_for_updates() -> String {
     String::from("/api/v1/system/updates/check")
 }
 
+/// `POST /api/v1/system/addresses/webhook/check`
+#[must_use]
+pub fn check_webhook_hostname() -> String {
+    String::from("/api/v1/system/addresses/webhook/check")
+}
+
 /// `POST /api/v1/github/app`
 #[must_use]
 pub fn connect_github_app() -> String {
@@ -718,6 +724,12 @@ pub fn remove_service_mount(id: &str, service: &str) -> String {
         id = encode_path(id),
         service = encode_path(service)
     )
+}
+
+/// `DELETE /api/v1/system/addresses/webhook`
+#[must_use]
+pub fn remove_webhook_hostname() -> String {
+    String::from("/api/v1/system/addresses/webhook")
 }
 
 /// `POST /api/v1/environments/{id}/rename`
@@ -1258,6 +1270,12 @@ pub fn set_service_source(id: &str, service: &str) -> String {
         id = encode_path(id),
         service = encode_path(service)
     )
+}
+
+/// `PUT /api/v1/system/addresses/webhook`
+#[must_use]
+pub fn set_webhook_hostname() -> String {
+    String::from("/api/v1/system/addresses/webhook")
 }
 
 /// `POST /api/v1/setup/advance`

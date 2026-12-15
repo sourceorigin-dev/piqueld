@@ -231,8 +231,9 @@ string_enum! {
         /// disconnected through the API.
         TailnetServicesChanged => "tailnet_services_changed",
         /// A stored address piqueld serves itself at, the dashboard's
-        /// (`auth.public_url`) or the MCP endpoint's
-        /// (`ingress.mcp_hostname`), was changed or cleared.
+        /// (`auth.public_url`), the MCP endpoint's (`ingress.mcp_hostname`)
+        /// or the webhooks' (`ingress.webhook_hostname`), was changed or
+        /// cleared.
         AddressesChanged => "addresses_changed",
     }
 }

@@ -1,7 +1,6 @@
 //! The GitHub App: connecting it through GitHub's app manifest flow, and
 //! disconnecting it.
 use super::{ApplicationError, ApplicationService, Author};
-use crate::github::WEBHOOK_PATH;
 use piqueld_core::github::{GithubApp, GithubAppCode, GithubAppForm, GithubAppStart, GithubStatus};
 use piqueld_store::StoreError;
 
@@ -30,10 +29,7 @@ impl ApplicationService {
     ) -> Result<GithubAppForm, ApplicationError> {
         self.require_no_github_app().await?;
         self.store.require_secret_key().await?;
-        let webhook = self
-            .webhook_hostname
-            .as_ref()
-            .map(|hostname| format!("https://{hostname}{WEBHOOK_PATH}"));
+        let webhook = self.addresses().webhook_url();
         Ok(self
             .sources
             .github()

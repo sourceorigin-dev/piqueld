@@ -1,7 +1,8 @@
 //! The stored addresses piqueld serves itself at, chosen during onboarding,
 //! `piquelctl setup` or in Settings, and read when the daemon starts: the
-//! dashboard's origin (`auth.public_url`) and the public MCP hostname
-//! (`ingress.mcp_hostname`).
+//! dashboard's origin (`auth.public_url`), the public MCP hostname
+//! (`ingress.mcp_hostname`) and the webhook hostname
+//! (`ingress.webhook_hostname`).
 use crate::{Actor, Author, SecurityEvent, Store, StoreError, now_ms};
 use piqueld_core::access::{GlobalPermission, Permission};
 use piqueld_core::manifest::Hostname;
@@ -21,6 +22,9 @@ pub struct Addresses {
     /// The public hostname serving the MCP endpoint (`ingress.mcp_hostname`);
     /// `None` serves none.
     pub mcp_hostname: Option<Hostname>,
+    /// The public hostname GitHub webhook deliveries arrive on
+    /// (`ingress.webhook_hostname`); `None` serves none.
+    pub webhook_hostname: Option<Hostname>,
 }
 
 impl Addresses {
@@ -34,7 +38,8 @@ impl Addresses {
     }
 
     /// The hostnames whose address changed from `previous`: the dashboard
-    /// origin's domain, if it has one, and the MCP hostname. An unchanged
+    /// origin's domain, if it has one, the MCP hostname and the webhook
+    /// hostname. An unchanged
     /// address adds none, even one the configuration file overrides.
     fn added_hostnames(&self, previous: &Self) -> Vec<Hostname> {
         let origin = self.origin();
@@ -45,7 +50,10 @@ impl Addresses {
         let mcp = (self.mcp_hostname != previous.mcp_hostname)
             .then(|| self.mcp_hostname.clone())
             .flatten();
-        website.into_iter().chain(mcp).collect()
+        let webhooks = (self.webhook_hostname != previous.webhook_hostname)
+            .then(|| self.webhook_hostname.clone())
+            .flatten();
+        website.into_iter().chain(mcp).chain(webhooks).collect()
     }
 
     /// Describes what changed from `previous`, a sentence per address, or
@@ -64,7 +72,17 @@ impl Addresses {
                 |hostname| format!("The MCP hostname was set to {hostname}."),
             )
         });
-        let changes: Vec<_> = public_url.into_iter().chain(mcp_hostname).collect();
+        let webhook_hostname = (self.webhook_hostname != previous.webhook_hostname).then(|| {
+            self.webhook_hostname.as_ref().map_or_else(
+                || "The webhook hostname was removed.".to_owned(),
+                |hostname| format!("The webhook hostname was set to {hostname}."),
+            )
+        });
+        let changes: Vec<_> = public_url
+            .into_iter()
+            .chain(mcp_hostname)
+            .chain(webhook_hostname)
+            .collect();
         (!changes.is_empty()).then(|| changes.join(" "))
     }
 }
@@ -156,17 +174,20 @@ impl Store {
         } else {
             let now = now_ms();
             let dashboard_hostname = addresses.dashboard_hostname.as_ref().map(Hostname::as_str);
-            let mcp_hostname = addresses.mcp_hostname.as_ref().map(ToString::to_string);
+            let mcp_hostname = addresses.mcp_hostname.as_ref().map(Hostname::as_str);
+            let webhook_hostname = addresses.webhook_hostname.as_ref().map(Hostname::as_str);
             sqlx::query!(
-                "INSERT INTO addresses(id,public_url,mcp_hostname,created_at_ms,updated_at_ms,dashboard_hostname)
-                VALUES(1,?1,?2,?3,?3,?4)
+                "INSERT INTO addresses(id,public_url,mcp_hostname,created_at_ms,updated_at_ms,dashboard_hostname,webhook_hostname)
+                VALUES(1,?1,?2,?3,?3,?4,?5)
                 ON CONFLICT(id) DO UPDATE SET public_url=excluded.public_url,
                 dashboard_hostname=excluded.dashboard_hostname,
-                mcp_hostname=excluded.mcp_hostname,updated_at_ms=excluded.updated_at_ms",
+                mcp_hostname=excluded.mcp_hostname,webhook_hostname=excluded.webhook_hostname,
+                updated_at_ms=excluded.updated_at_ms",
                 addresses.public_url,
                 mcp_hostname,
                 now,
                 dashboard_hostname,
+                webhook_hostname,
             )
             .execute(&mut *tx)
             .await
@@ -193,24 +214,25 @@ impl Store {
     async fn load_addresses<'e>(
         db: impl sqlx::SqliteExecutor<'e>,
     ) -> Result<Addresses, StoreError> {
-        let Some(row) =
-            sqlx::query!("SELECT public_url, mcp_hostname, dashboard_hostname FROM addresses")
-                .fetch_optional(db)
-                .await
-                .map_err(StoreError::database)?
+        let Some(row) = sqlx::query!(
+            "SELECT public_url, mcp_hostname, dashboard_hostname, webhook_hostname FROM addresses"
+        )
+        .fetch_optional(db)
+        .await
+        .map_err(StoreError::database)?
         else {
             return Ok(Addresses::default());
         };
+        let parse = |hostname: Option<String>| {
+            hostname
+                .map(|hostname| Hostname::parse(hostname).map_err(StoreError::corrupt))
+                .transpose()
+        };
         Ok(Addresses {
             public_url: row.public_url,
-            dashboard_hostname: row
-                .dashboard_hostname
-                .map(|name| Hostname::parse(name).map_err(StoreError::corrupt))
-                .transpose()?,
-            mcp_hostname: row
-                .mcp_hostname
-                .map(|hostname| Hostname::parse(hostname).map_err(StoreError::corrupt))
-                .transpose()?,
+            dashboard_hostname: parse(row.dashboard_hostname)?,
+            mcp_hostname: parse(row.mcp_hostname)?,
+            webhook_hostname: parse(row.webhook_hostname)?,
         })
     }
 }

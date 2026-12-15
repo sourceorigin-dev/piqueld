@@ -3099,8 +3099,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Reports the addresses piqueld serves itself at: the dashboard's origin
-         *     and the public MCP hostname, each with where it comes from. `configured`
+         * Reports the addresses piqueld serves itself at: the dashboard's origin,
+         *     the public MCP hostname and the webhook hostname, each with where it
+         *     comes from, and how public traffic reaches piqueld now. `configured`
          *     means the configuration file sets it, so the API can't change it.
          */
         get: operations["addresses"];
@@ -3125,7 +3126,7 @@ export interface paths {
          *     internet such as claude.ai, once piqueld restarts.
          * @description Saves the hostname and restarts piqueld when it changes. Fails with 409
          *     `integration_pinned` while the configuration file sets
-         *     `ingress.mcp_hostname`, and 409 `hostname_conflict` when it is another of
+         *     `ingress.mcp_hostname` to another hostname, and 409 `hostname_conflict` when it is another of
          *     the installation's hostnames or an application route overlaps it.
          */
         put: operations["setMcpHostname"];
@@ -3139,6 +3140,67 @@ export interface paths {
          *     `ingress.mcp_hostname`.
          */
         delete: operations["removeMcpHostname"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/addresses/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Receives GitHub webhook deliveries at `https://<hostname>/hooks/github`
+         *     once piqueld restarts, and serves nothing else on it.
+         * @description Saves the hostname and restarts piqueld when it changes. The gateway
+         *     forwards it while public traffic is on; otherwise only a reverse proxy of
+         *     your own does, and no listener is turned on. A connected GitHub App keeps
+         *     its webhook URL on GitHub: `github_app` says what to change there. Fails
+         *     with 409 `integration_pinned` while the configuration file sets
+         *     `ingress.webhook_hostname` to another hostname, and 409 `hostname_conflict` when it is
+         *     another of the installation's hostnames or an application route overlaps
+         *     it.
+         */
+        put: operations["setWebhookHostname"];
+        post?: never;
+        /**
+         * Stops receiving GitHub webhook deliveries on a public hostname once
+         *     piqueld restarts. Applications that deploy on push with the webhook stop
+         *     following pushes.
+         * @description Restarts piqueld when a hostname was set. A connected GitHub App keeps
+         *     sending pushes: `github_app` says what to change on GitHub. Fails with
+         *     409 `integration_pinned` while the configuration file sets
+         *     `ingress.webhook_hostname`.
+         */
+        delete: operations["removeWebhookHostname"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/addresses/webhook/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Checks a webhook hostname as setting it would, and returns the change it
+         *     would make, without saving it or restarting.
+         * @description Fails like setting it: 409 `integration_pinned` while the configuration
+         *     file sets `ingress.webhook_hostname` to another hostname, and 409 `hostname_conflict` when it
+         *     is another of the installation's hostnames or an application route
+         *     overlaps it.
+         */
+        post: operations["checkWebhookHostname"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3870,6 +3932,13 @@ export interface components {
             mcp_hostname?: components["schemas"]["Hostname"] | (null);
             /** @description Where it comes from. */
             mcp_hostname_source: components["schemas"]["SettingSource"];
+            /**
+             * @description How public traffic reaches piqueld now, which decides what forwards
+             *     the MCP and webhook hostnames to it: the gateway, on ports 80 and 443
+             *     or through the Cloudflare Tunnel, or, while it is `off`, only a
+             *     reverse proxy of your own. `off` from older daemons.
+             */
+            public_traffic?: components["schemas"]["PublicTraffic"];
             /** @description The dashboard's origin (`auth.public_url`). */
             public_url: string;
             /**
@@ -3877,17 +3946,28 @@ export interface components {
              *     `ingress.private.dashboard_hostname`, or through `[tailscale]`.
              */
             public_url_source: components["schemas"]["SettingSource"];
+            webhook_hostname?: components["schemas"]["Hostname"] | (null);
+            /** @description Where it comes from; `default` from older daemons. */
+            webhook_hostname_source?: components["schemas"]["SettingSource"];
         };
         /**
          * @description A change to the addresses: the addresses piqueld serves once it
-         *     restarts, and whether it is restarting to apply them.
+         *     restarts, whether it is restarting to apply them, and what a connected
+         *     GitHub App needs.
          */
         AddressesChange: {
             /** @description The addresses once the change applies. */
             addresses: components["schemas"]["Addresses"];
+            /** @description Whether this only checked the change, saving nothing. */
+            checked?: boolean;
             /**
-             * @description Whether piqueld is restarting to apply them; `false` when nothing
-             *     changed.
+             * @description What the connected GitHub App needs on GitHub once the webhook
+             *     hostname changes; `none` from older daemons.
+             */
+            github_app?: components["schemas"]["GithubAppFollowUp"];
+            /**
+             * @description Whether piqueld is restarting to apply them, or, for a check, would
+             *     restart; `false` when nothing changed.
              */
             restart: boolean;
         };
@@ -5561,6 +5641,13 @@ export interface components {
                 mcp_hostname?: components["schemas"]["Hostname"] | (null);
                 /** @description Where it comes from. */
                 mcp_hostname_source: components["schemas"]["SettingSource"];
+                /**
+                 * @description How public traffic reaches piqueld now, which decides what forwards
+                 *     the MCP and webhook hostnames to it: the gateway, on ports 80 and 443
+                 *     or through the Cloudflare Tunnel, or, while it is `off`, only a
+                 *     reverse proxy of your own. `off` from older daemons.
+                 */
+                public_traffic?: components["schemas"]["PublicTraffic"];
                 /** @description The dashboard's origin (`auth.public_url`). */
                 public_url: string;
                 /**
@@ -5568,20 +5655,31 @@ export interface components {
                  *     `ingress.private.dashboard_hostname`, or through `[tailscale]`.
                  */
                 public_url_source: components["schemas"]["SettingSource"];
+                webhook_hostname?: components["schemas"]["Hostname"] | (null);
+                /** @description Where it comes from; `default` from older daemons. */
+                webhook_hostname_source?: components["schemas"]["SettingSource"];
             };
         };
         /** @description Successful API response envelope. */
         Envelope_AddressesChange: {
             /**
              * @description A change to the addresses: the addresses piqueld serves once it
-             *     restarts, and whether it is restarting to apply them.
+             *     restarts, whether it is restarting to apply them, and what a connected
+             *     GitHub App needs.
              */
             data: {
                 /** @description The addresses once the change applies. */
                 addresses: components["schemas"]["Addresses"];
+                /** @description Whether this only checked the change, saving nothing. */
+                checked?: boolean;
                 /**
-                 * @description Whether piqueld is restarting to apply them; `false` when nothing
-                 *     changed.
+                 * @description What the connected GitHub App needs on GitHub once the webhook
+                 *     hostname changes; `none` from older daemons.
+                 */
+                github_app?: components["schemas"]["GithubAppFollowUp"];
+                /**
+                 * @description Whether piqueld is restarting to apply them, or, for a check, would
+                 *     restart; `false` when nothing changed.
                  */
                 restart: boolean;
             };
@@ -8130,6 +8228,12 @@ export interface components {
              */
             state: string;
         };
+        /**
+         * @description What the connected GitHub App needs on GitHub after the webhook hostname
+         *     changes. piqueld changes nothing on GitHub itself.
+         * @enum {string}
+         */
+        GithubAppFollowUp: "none" | "update_webhook_url" | "reconnect";
         /**
          * @description The form that creates the app on GitHub: a browser posts `manifest`, as
          *     the form field of that name, to `url`. GitHub then sends the browser back
@@ -11867,6 +11971,14 @@ export interface components {
         VolumesValue: {
             /** @description New value; null explicitly clears an optional setting. */
             value: components["schemas"]["Volume"][];
+        };
+        /** @description Sets the public hostname GitHub webhook deliveries arrive on. */
+        WebhookHostnameRequest: {
+            /**
+             * @description The hostname, such as `hooks.example.com`. Its DNS record must point
+             *     at this server or its tunnel, or at a reverse proxy of your own.
+             */
+            hostname: components["schemas"]["Hostname"];
         };
     };
     responses: never;
@@ -27260,6 +27372,206 @@ export interface operations {
             };
             /** @description Structured, sanitized error */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setWebhookHostname: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookHostnameRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_AddressesChange"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The request body stopped arriving */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeWebhookHostname: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_AddressesChange"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    checkWebhookHostname: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookHostnameRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_AddressesChange"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The request body stopped arriving */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

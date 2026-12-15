@@ -1,11 +1,100 @@
-//! The addresses piqueld serves itself at, and changing the stored MCP
-//! hostname, which applies when piqueld restarts.
+//! The addresses piqueld serves itself at, and changing the stored MCP and
+//! webhook hostnames, which applies when piqueld restarts.
 use super::{ApplicationError, ApplicationService, Author};
-use piqueld_core::api::{Addresses, AddressesChange, SettingSource};
+use piqueld_config::{ConfigError, DaemonConfig};
+use piqueld_core::api::{
+    Addresses, AddressesChange, GithubAppFollowUp, PublicTraffic, SettingSource,
+};
 use piqueld_core::manifest::Hostname;
 
+/// A public hostname piqueld serves itself at that can change once set up.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PublicHostname {
+    /// The MCP endpoint's, `ingress.mcp_hostname`.
+    Mcp,
+    /// GitHub webhook deliveries', `ingress.webhook_hostname`.
+    Webhooks,
+}
+
+impl PublicHostname {
+    /// The configuration file's setting, which pins it.
+    pub(super) const fn setting(self) -> &'static str {
+        match self {
+            Self::Mcp => "ingress.mcp_hostname",
+            Self::Webhooks => "ingress.webhook_hostname",
+        }
+    }
+
+    /// Its hostname and where that comes from, in `addresses`.
+    fn read(self, addresses: &Addresses) -> (&Option<Hostname>, SettingSource) {
+        match self {
+            Self::Mcp => (&addresses.mcp_hostname, addresses.mcp_hostname_source),
+            Self::Webhooks => (
+                &addresses.webhook_hostname,
+                addresses.webhook_hostname_source,
+            ),
+        }
+    }
+
+    /// Sets it to `hostname` from `source` in `addresses`.
+    fn write(self, addresses: &mut Addresses, hostname: Option<Hostname>, source: SettingSource) {
+        let (field, field_source) = match self {
+            Self::Mcp => (
+                &mut addresses.mcp_hostname,
+                &mut addresses.mcp_hostname_source,
+            ),
+            Self::Webhooks => (
+                &mut addresses.webhook_hostname,
+                &mut addresses.webhook_hostname_source,
+            ),
+        };
+        *field = hostname;
+        *field_source = source;
+    }
+
+    /// Its field in the stored addresses.
+    pub(super) const fn stored(
+        self,
+        addresses: &mut piqueld_store::Addresses,
+    ) -> &mut Option<Hostname> {
+        match self {
+            Self::Mcp => &mut addresses.mcp_hostname,
+            Self::Webhooks => &mut addresses.webhook_hostname,
+        }
+    }
+
+    /// Its field in the daemon's configuration.
+    pub(super) const fn configured(self, config: &mut DaemonConfig) -> &mut Option<Hostname> {
+        match self {
+            Self::Mcp => &mut config.ingress.mcp_hostname,
+            Self::Webhooks => &mut config.ingress.webhook_hostname,
+        }
+    }
+
+    /// Checks it against the installation's other hostnames in `config`.
+    ///
+    /// # Errors
+    /// Names the hostname it collides with.
+    pub(super) fn check(self, config: &DaemonConfig) -> Result<(), ConfigError> {
+        match self {
+            Self::Mcp => config.check_mcp_hostname(),
+            Self::Webhooks => config.check_webhook_hostname(),
+        }
+    }
+}
+
+/// Whether a hostname change is saved, or only checked.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HostnameChange {
+    /// Saved, and applied by a restart.
+    Save,
+    /// Checked as saving it would be, writing nothing.
+    Check,
+}
+
 impl ApplicationService {
-    /// The addresses piqueld serves itself at, and where each comes from.
+    /// The addresses piqueld serves itself at, where each comes from, and
+    /// how public traffic reaches piqueld now.
     #[must_use]
     pub fn addresses(&self) -> Addresses {
         Addresses {
@@ -13,70 +102,127 @@ impl ApplicationService {
             public_url_source: self.address_sources.public_url,
             mcp_hostname: self.mcp_hostname.clone(),
             mcp_hostname_source: self.address_sources.mcp_hostname,
+            webhook_hostname: self.webhook_hostname.clone(),
+            webhook_hostname_source: self.address_sources.webhook_hostname,
+            public_traffic: self
+                .ingress
+                .as_ref()
+                .map_or(PublicTraffic::Off, |ingress| ingress.public_traffic()),
         }
     }
 
     /// Stores `hostname` as the public MCP hostname, or removes it with
-    /// `None`, which the author needs `settings:manage` for, and requests a
-    /// graceful restart to apply it. Changes nothing when it is already the
-    /// one piqueld serves.
+    /// `None`, as [`Self::change_hostname`] does.
     ///
     /// # Errors
-    /// Returns restarting, pinned or hostname-conflict conflicts, or the
-    /// store's refusal.
+    /// As [`Self::change_hostname`].
     pub async fn set_mcp_hostname(
         &self,
         author: impl Into<Author<'_>>,
         hostname: Option<Hostname>,
     ) -> Result<AddressesChange, ApplicationError> {
+        self.change_hostname(author, PublicHostname::Mcp, hostname, HostnameChange::Save)
+            .await
+    }
+
+    /// Stores `hostname` as `address`, or removes it with `None`, which the
+    /// author needs `settings:manage` for, and requests a graceful restart to
+    /// apply it; with [`HostnameChange::Check`], runs the same checks and writes
+    /// nothing. Changes nothing when it is already the one piqueld serves and
+    /// stores, or the configuration file sets. Says what a connected GitHub
+    /// App needs once the webhook hostname changes.
+    ///
+    /// # Errors
+    /// Returns restarting, pinned or hostname-conflict conflicts, for an
+    /// installation hostname or an application route it overlaps, or the
+    /// store's refusal.
+    pub async fn change_hostname(
+        &self,
+        author: impl Into<Author<'_>>,
+        address: PublicHostname,
+        hostname: Option<Hostname>,
+        change: HostnameChange,
+    ) -> Result<AddressesChange, ApplicationError> {
+        let author = author.into();
         let _applying = self.addresses_applying.lock().await;
         if self.restart_requested() {
             return Err(ApplicationError::SetupRestarting);
         }
-        let current = self.addresses();
-        if hostname == current.mcp_hostname {
+        let mut addresses = self.addresses();
+        let (current, source) = address.read(&addresses);
+        let mut stored = self.store.addresses().await?;
+        let unchanged =
+            source == SettingSource::Configured || hostname == *address.stored(&mut stored);
+        if hostname == *current && unchanged {
             return Ok(AddressesChange {
-                addresses: current,
+                addresses,
                 restart: false,
+                checked: change == HostnameChange::Check,
+                github_app: GithubAppFollowUp::None,
             });
         }
-        if current.mcp_hostname_pinned() {
-            return Err(ApplicationError::IntegrationPinned("ingress.mcp_hostname"));
+        if source == SettingSource::Configured {
+            return Err(ApplicationError::IntegrationPinned(address.setting()));
         }
-        self.check_mcp_hostname(&current.public_url, hostname.clone())?;
-        let mut stored = self.store.addresses().await?;
-        stored.mcp_hostname.clone_from(&hostname);
-        self.store.set_addresses(author, &stored, None).await?;
-        self.request_restart();
-        Ok(AddressesChange {
-            addresses: Addresses {
-                mcp_hostname_source: if hostname.is_some() {
-                    SettingSource::Changed
-                } else {
-                    SettingSource::Default
-                },
-                mcp_hostname: hostname,
-                ..current
+        self.check_hostname(&addresses.public_url, address, hostname.clone())?;
+        let github_app = match address {
+            PublicHostname::Mcp => GithubAppFollowUp::None,
+            PublicHostname::Webhooks => match self.store.github_app().await? {
+                Some(app) if app.webhook => GithubAppFollowUp::UpdateWebhookUrl,
+                Some(_) if hostname.is_some() => GithubAppFollowUp::Reconnect,
+                _ => GithubAppFollowUp::None,
             },
+        };
+        address.stored(&mut stored).clone_from(&hostname);
+        match change {
+            HostnameChange::Save => {
+                self.store.set_addresses(author, &stored, None).await?;
+            }
+            HostnameChange::Check => self.store.check_addresses(author.actor, &stored).await?,
+        }
+        if change == HostnameChange::Save {
+            self.request_restart();
+        }
+        let source = if hostname.is_some() {
+            SettingSource::Changed
+        } else {
+            SettingSource::Default
+        };
+        address.write(&mut addresses, hostname, source);
+        Ok(AddressesChange {
+            addresses,
             restart: true,
+            checked: change == HostnameChange::Check,
+            github_app,
         })
     }
 
-    /// Checks `mcp_hostname` against the installation's other hostnames, with
-    /// the dashboard at `public_url`.
+    /// Checks the MCP hostname `mcp_hostname` against the installation's
+    /// other hostnames, with the dashboard at `public_url`.
     pub(super) fn check_mcp_hostname(
         &self,
         public_url: &str,
         mcp_hostname: Option<Hostname>,
+    ) -> Result<(), ApplicationError> {
+        self.check_hostname(public_url, PublicHostname::Mcp, mcp_hostname)
+    }
+
+    /// Checks `hostname` as `address` against the installation's other
+    /// hostnames, with the dashboard at `public_url`.
+    fn check_hostname(
+        &self,
+        public_url: &str,
+        address: PublicHostname,
+        hostname: Option<Hostname>,
     ) -> Result<(), ApplicationError> {
         let mut candidate = self.configuration()?.daemon.clone();
         if public_url != self.public_url {
             candidate.ingress.private.dashboard_hostname = None;
         }
         candidate.auth.public_url = Some(public_url.to_owned());
-        candidate.ingress.mcp_hostname = mcp_hostname;
-        candidate
-            .check_mcp_hostname()
+        *address.configured(&mut candidate) = hostname;
+        address
+            .check(&candidate)
             .map_err(ApplicationError::HostnameConflict)
     }
 }
