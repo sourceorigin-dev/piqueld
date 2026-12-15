@@ -290,12 +290,19 @@ impl Summary {
                 let mut offset = 0;
                 for batch in input.chunks(100) {
                     let result = Self::request(&client, key, EXTRACT, batch).await?;
-                    let batch_ids = (offset + 1..=offset + batch.len()).collect();
+                    let first = offset + 1;
+                    offset += batch.len();
+                    if !result["items"].is_array() {
+                        Self::warn(&format!(
+                            "Missing or invalid items array for commits {first}–{offset}. Review this range manually."
+                        ));
+                        continue;
+                    }
+                    let batch_ids = (first..=offset).collect();
                     for item in Self::items(&result["items"], &batch_ids) {
                         ids.extend(&item.commits);
                         items.push(serde_json::to_value(item)?);
                     }
-                    offset += batch.len();
                 }
                 input = items;
                 "Lead with three to five headline features, fewer for small releases. Group all distinct features and notable fixes by area in sections without a bullet limit. Consolidate related items across batches and describe the final behavior. Keep patch notes short."
