@@ -8658,12 +8658,24 @@
                 "format": "int64",
                 "type": "integer"
               },
+              "last_progress_at_ms": {
+                "description": "Latest step observation in this attempt, in Unix milliseconds.",
+                "format": "int64",
+                "nullable": true,
+                "type": "integer"
+              },
               "operation": {
                 "$ref": "#/components/schemas/Operation",
                 "description": "The operation, as of the newest event applied."
               },
               "promoted_at_ms": {
                 "description": "When the operation's target was promoted, in Unix milliseconds.",
+                "format": "int64",
+                "nullable": true,
+                "type": "integer"
+              },
+              "retry_at_ms": {
+                "description": "Earliest automatic retry of this operation, in Unix milliseconds.",
                 "format": "int64",
                 "nullable": true,
                 "type": "integer"
@@ -10518,6 +10530,32 @@
             "required": [
               "steps",
               "coverage",
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A change in what an action is waiting for.",
+            "properties": {
+              "deadline_at_ms": {
+                "description": "New deadline in Unix milliseconds, if set or changed.",
+                "format": "int64",
+                "nullable": true,
+                "type": "integer"
+              },
+              "reason": {
+                "$ref": "#/components/schemas/WaitReason",
+                "description": "Work the action is waiting on."
+              },
+              "type": {
+                "enum": [
+                  "waiting"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason",
               "type"
             ],
             "type": "object"
@@ -16602,6 +16640,12 @@
                 "nullable": true,
                 "type": "integer"
               },
+              "deadline_at_ms": {
+                "description": "Recorded timeout deadline, in Unix milliseconds.",
+                "format": "int64",
+                "nullable": true,
+                "type": "integer"
+              },
               "diagnostic": {
                 "oneOf": [
                   {
@@ -16634,6 +16678,12 @@
                 "nullable": true,
                 "type": "integer"
               },
+              "last_progress_at_ms": {
+                "description": "Latest action observation or stored build output, in Unix milliseconds.",
+                "format": "int64",
+                "nullable": true,
+                "type": "integer"
+              },
               "monitor_seconds": {
                 "description": "How long Swarm watches each new task once it runs, in seconds.",
                 "format": "int32",
@@ -16646,6 +16696,17 @@
                 "format": "int64",
                 "minimum": 0,
                 "type": "integer"
+              },
+              "retry_at_ms": {
+                "description": "Earliest retry of the current request, in Unix milliseconds.",
+                "format": "int64",
+                "nullable": true,
+                "type": "integer"
+              },
+              "slow": {
+                "description": "Whether the elapsed time noticeably exceeds the median, when comparable.",
+                "nullable": true,
+                "type": "boolean"
               },
               "started_at_ms": {
                 "description": "When it started, in Unix milliseconds.",
@@ -16663,6 +16724,25 @@
                   "$ref": "#/components/schemas/TaskLane"
                 },
                 "type": "array"
+              },
+              "wait_reason": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/WaitReason"
+                      }
+                    ],
+                    "description": "What the running action is waiting for, when known."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
               }
             },
             "required": [
@@ -17766,12 +17846,24 @@
             "format": "int64",
             "type": "integer"
           },
+          "last_progress_at_ms": {
+            "description": "Latest step observation in this attempt, in Unix milliseconds.",
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
           "operation": {
             "$ref": "#/components/schemas/Operation",
             "description": "The operation, as of the newest event applied."
           },
           "promoted_at_ms": {
             "description": "When the operation's target was promoted, in Unix milliseconds.",
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "retry_at_ms": {
+            "description": "Earliest automatic retry of this operation, in Unix milliseconds.",
             "format": "int64",
             "nullable": true,
             "type": "integer"
@@ -19616,6 +19708,19 @@
           "value"
         ],
         "type": "object"
+      },
+      "WaitReason": {
+        "description": "What an active action is waiting for, when observed.",
+        "enum": [
+          "image_resolution",
+          "source",
+          "build_queue",
+          "build",
+          "job",
+          "service",
+          "retry"
+        ],
+        "type": "string"
       },
       "WebhookHostnameRequest": {
         "additionalProperties": false,
@@ -38499,7 +38604,7 @@
     },
     "/api/v1/operations/{id}/timeline/stream": {
       "get": {
-        "description": "Sends a `timeline` message with the whole timeline at once, then again\neach time one of the operation's events changes it, at most every 100 ms.\nA running step's progress between messages is the time since it started.\nThe stream ends with a `stream_error` message when history can no longer\nbe read, with an `access_ended` message whose data is the `ErrorBody` of\nthe request that would now be refused once the caller loses access, and\nwithout a message when the daemon shuts down. Reconnecting sends the\nwhole timeline again.",
+        "description": "Sends the whole timeline at once and on changes, at most every 100 ms.\nStored build output, a step becoming slow or a newer operation cancelling\na retry can change the timeline without advancing its event cursor.\nThe stream ends with a `stream_error` message when history can no longer\nbe read, with an `access_ended` message whose data is the `ErrorBody` of\nthe request that would now be refused once the caller loses access, and\nwithout a message when the daemon shuts down. Reconnecting sends the\nwhole timeline again.",
         "operationId": "streamOperationTimeline",
         "parameters": [
           {

@@ -2799,9 +2799,9 @@ export interface paths {
         };
         /**
          * Streams an operation's timeline as server-sent events.
-         * @description Sends a `timeline` message with the whole timeline at once, then again
-         *     each time one of the operation's events changes it, at most every 100 ms.
-         *     A running step's progress between messages is the time since it started.
+         * @description Sends the whole timeline at once and on changes, at most every 100 ms.
+         *     Stored build output, a step becoming slow or a newer operation cancelling
+         *     a retry can change the timeline without advancing its event cursor.
          *     The stream ends with a `stream_error` message when history can no longer
          *     be read, with an `access_ended` message whose data is the `ErrorBody` of
          *     the request that would now be refused once the caller loses access, and
@@ -7450,6 +7450,11 @@ export interface components {
                  * @description The newest event applied: the stream resumes after it.
                  */
                 cursor: number;
+                /**
+                 * Format: int64
+                 * @description Latest step observation in this attempt, in Unix milliseconds.
+                 */
+                last_progress_at_ms?: number | null;
                 /** @description The operation, as of the newest event applied. */
                 operation: components["schemas"]["Operation"];
                 /**
@@ -7457,6 +7462,11 @@ export interface components {
                  * @description When the operation's target was promoted, in Unix milliseconds.
                  */
                 promoted_at_ms?: number | null;
+                /**
+                 * Format: int64
+                 * @description Earliest automatic retry of this operation, in Unix milliseconds.
+                 */
+                retry_at_ms?: number | null;
                 /**
                  * @description Its steps: those started, in the order they started, then those left,
                  *     in the order they are expected to run.
@@ -8176,6 +8186,16 @@ export interface components {
             steps: components["schemas"]["StepKey"][];
             /** @enum {string} */
             type: "planned";
+        } | {
+            /**
+             * Format: int64
+             * @description New deadline in Unix milliseconds, if set or changed.
+             */
+            deadline_at_ms?: number | null;
+            /** @description Work the action is waiting on. */
+            reason: components["schemas"]["WaitReason"];
+            /** @enum {string} */
+            type: "waiting";
         } | {
             /**
              * Format: int64
@@ -10920,6 +10940,11 @@ export interface components {
              * @description ID of this action's source build or job run, when recorded.
              */
             build_id?: number | null;
+            /**
+             * Format: int64
+             * @description Recorded timeout deadline, in Unix milliseconds.
+             */
+            deadline_at_ms?: number | null;
             diagnostic?: components["schemas"]["Diagnostic"] | (null);
             /**
              * Format: int64
@@ -10933,6 +10958,11 @@ export interface components {
              */
             finished_at_ms?: number | null;
             /**
+             * Format: int64
+             * @description Latest action observation or stored build output, in Unix milliseconds.
+             */
+            last_progress_at_ms?: number | null;
+            /**
              * Format: int32
              * @description How long Swarm watches each new task once it runs, in seconds.
              */
@@ -10942,6 +10972,13 @@ export interface components {
              * @description Requests retried after a retryable failure.
              */
             retries?: number;
+            /**
+             * Format: int64
+             * @description Earliest retry of the current request, in Unix milliseconds.
+             */
+            retry_at_ms?: number | null;
+            /** @description Whether the elapsed time noticeably exceeds the median, when comparable. */
+            slow?: boolean | null;
             /**
              * Format: int64
              * @description When it started, in Unix milliseconds.
@@ -10954,6 +10991,7 @@ export interface components {
              *     old and new, as they moved through their states.
              */
             tasks?: components["schemas"]["TaskLane"][];
+            wait_reason?: components["schemas"]["WaitReason"] | (null);
         };
         /** @description What a step does and on what: a journaled action's identity. */
         StepKey: {
@@ -11372,6 +11410,11 @@ export interface components {
              * @description The newest event applied: the stream resumes after it.
              */
             cursor: number;
+            /**
+             * Format: int64
+             * @description Latest step observation in this attempt, in Unix milliseconds.
+             */
+            last_progress_at_ms?: number | null;
             /** @description The operation, as of the newest event applied. */
             operation: components["schemas"]["Operation"];
             /**
@@ -11379,6 +11422,11 @@ export interface components {
              * @description When the operation's target was promoted, in Unix milliseconds.
              */
             promoted_at_ms?: number | null;
+            /**
+             * Format: int64
+             * @description Earliest automatic retry of this operation, in Unix milliseconds.
+             */
+            retry_at_ms?: number | null;
             /**
              * @description Its steps: those started, in the order they started, then those left,
              *     in the order they are expected to run.
@@ -12181,6 +12229,11 @@ export interface components {
             /** @description New value; null explicitly clears an optional setting. */
             value: components["schemas"]["Volume"][];
         };
+        /**
+         * @description What an active action is waiting for, when observed.
+         * @enum {string}
+         */
+        WaitReason: "image_resolution" | "source" | "build_queue" | "build" | "job" | "service" | "retry";
         /** @description Sets the public hostname GitHub webhook deliveries arrive on. */
         WebhookHostnameRequest: {
             /**
