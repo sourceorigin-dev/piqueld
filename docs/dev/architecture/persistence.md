@@ -133,3 +133,8 @@ it must not start or commit a transaction itself, and `PRAGMA foreign_keys` has
 no effect there. Never edit or renumber a released migration's statements:
 databases that already applied it would not run it again. Work a migration can't
 do in SQL belongs in Rust, in `Store::open` after the migrations.
+
+The schema version also covers JSON stored in the database. If an older
+daemon cannot decode a new event detail, add a migration even when the
+tables stay the same. A comment-only migration like `0030_build_events.sql`
+lets rollback select a backup from before the new events were written.

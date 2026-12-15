@@ -1,0 +1,3 @@
+-- New action progress events can store a build ID in detail_json. Older
+-- daemons cannot decode that variant, so rollback needs a pre-migration
+-- backup. Existing events and tables stay unchanged.

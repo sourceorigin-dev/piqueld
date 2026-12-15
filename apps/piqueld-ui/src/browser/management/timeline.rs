@@ -25,7 +25,7 @@ use leptos_router::components::A;
 use piqueld_client::observability::Elapsed;
 use piqueld_client::timeline::{Progress, Step, StepKey, StepState, Timeline};
 use piqueld_client::{
-    Client, Event, Operation, Phase, StreamMessage, access::AppPermission, paths,
+    Client, ClientError, Event, Operation, Phase, StreamMessage, access::AppPermission, paths,
 };
 use std::collections::VecDeque;
 
@@ -1140,16 +1140,18 @@ fn StepOutput(
                         });
                         error.set(None);
                         lines.set(Some(all));
-                    }
-                    Err(e) => {
-                        error.set(Some(e.user_message()));
-                        if e.is_not_found() || e.unauthorized() {
+                        if ran {
                             break;
                         }
                     }
-                }
-                if ran {
-                    break;
+                    Err(e) => {
+                        error.set(Some(e.user_message()));
+                        if !e.transport()
+                            && !matches!(e, ClientError::Api { status, .. } if status.is_server_error())
+                        {
+                            break;
+                        }
+                    }
                 }
             }
             TimeoutFuture::new(2_000).await;
