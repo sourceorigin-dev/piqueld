@@ -1,7 +1,6 @@
 //! `github`: the GitHub App piqueld reads repositories and receives pushes
 //! through. GitHub creates the app in a browser, which `connect` sends to
-//! GitHub through a page on a loopback port, where GitHub sends it back, or,
-//! with `--dashboard`, through the dashboard, which any browser can reach.
+//! GitHub through a page on a loopback port, where GitHub sends it back.
 use crate::error::{CliError, ErrorKind, Result};
 use crate::output::{Console, reports::report};
 use axum::{
@@ -19,13 +18,9 @@ use piqueld_client::{
     },
     observability::Timestamp,
 };
-use piqueld_core::wait;
 use serde::{Deserialize, Serialize};
-use std::{net::Ipv4Addr, num::NonZeroU16, sync::Arc, time::Duration};
+use std::{net::Ipv4Addr, num::NonZeroU16, sync::Arc};
 use tokio::sync::{Notify, oneshot};
-
-/// How often `connect --dashboard` asks whether the app is connected.
-const POLL: Duration = Duration::from_secs(3);
 
 /// `piquelctl github` subcommands.
 #[derive(Debug, Subcommand)]
@@ -46,9 +41,9 @@ pub(crate) enum GithubCommand {
     /// GitHub creates the app in a browser on this machine: piquelctl opens a
     /// page on a `127.0.0.1` port that continues to GitHub, and GitHub sends
     /// the browser back there once the app exists. Then install the app on
-    /// repositories at the address it prints. Over SSH, or anywhere a
-    /// browser can't open `127.0.0.1`, add `--dashboard`. Needs
-    /// `settings:manage`.
+    /// repositories at the address it prints. Run it where a browser can
+    /// open `127.0.0.1`; elsewhere, connect on the dashboard's Settings page.
+    /// Needs `settings:manage`.
     Connect {
         /// The organization to create the app in, such as `example`. By
         /// default, the account signed in to GitHub in the browser owns it.
@@ -60,10 +55,6 @@ pub(crate) enum GithubCommand {
         /// default, `push` when piqueld has a webhook hostname.
         #[arg(long, value_enum)]
         mode: Option<Mode>,
-        /// Finish in the dashboard, from a browser on any machine: print a
-        /// link to its Settings page, then wait until the app is connected.
-        #[arg(long)]
-        dashboard: bool,
         /// Print the page's address without opening a browser.
         #[arg(long)]
         no_open: bool,
@@ -140,7 +131,6 @@ impl GithubCommand {
             Self::Connect {
                 organization,
                 mode,
-                dashboard,
                 no_open,
             } => {
                 let start = GithubAppStart {
@@ -148,16 +138,11 @@ impl GithubCommand {
                     mode: mode.map(GithubAppMode::from),
                     loopback_port: None,
                 };
-                let app = if *dashboard {
-                    Self::through_dashboard(client, console, &start, !*no_open).await?
-                } else {
-                    let code = Loopback::open()
-                        .await?
-                        .code(client, console, start, !*no_open)
-                        .await?;
-                    client.connect_github_app(&code).await?
-                };
-                console.emit(&ConnectReport(app))
+                let code = Loopback::open()
+                    .await?
+                    .code(client, console, start, !*no_open)
+                    .await?;
+                console.emit(&ConnectReport(client.connect_github_app(&code).await?))
             }
             Self::Webhook {
                 command: WebhookCommand::Enable,
@@ -181,60 +166,6 @@ impl GithubCommand {
                     )
                     .await?;
                 console.emit(&DisconnectReport(client.disconnect_github_app().await?))
-            }
-        }
-    }
-
-    /// Hands connecting over to the dashboard: prints, and opens when
-    /// `open`, the link to its Settings page with `start`'s choices, then
-    /// waits until an app is connected and returns it. Checking `start`
-    /// first refuses what the dashboard would.
-    async fn through_dashboard(
-        client: &Client,
-        console: &mut Console,
-        start: &GithubAppStart,
-        open: bool,
-    ) -> Result<GithubApp> {
-        let status = client.github().await?;
-        if status.app.is_some() {
-            return Err(CliError::new(
-                ErrorKind::Conflict,
-                "a GitHub App is already connected; disconnect it first",
-            ));
-        }
-        if matches!(start.mode, Some(GithubAppMode::Push)) && status.webhook_url.is_none() {
-            return Err(CliError::new(
-                ErrorKind::Conflict,
-                "push delivery needs a webhook hostname; set one with `piquelctl addresses set-webhook`, or connect with `--mode repositories`",
-            ));
-        }
-        let mode = start.mode.map_or("", |mode| match mode {
-            GithubAppMode::Repositories => "&mode=repositories",
-            GithubAppMode::Push => "&mode=push",
-        });
-        let organization = start
-            .organization
-            .as_ref()
-            .map_or(String::new(), |login| format!("&organization={login}"));
-        let url = format!(
-            "{}/dashboard/settings?tab=integrations&github=connect{mode}{organization}",
-            client.addresses().await?.public_url
-        );
-        console.prompt_lines(&[
-            format!("Continue in a browser on any machine: {url}"),
-            "Select Create GitHub App there, then again on GitHub. piquelctl waits until the app is connected; if you stop it, `piquelctl github show` says whether it was."
-                .into(),
-        ])?;
-        if open {
-            crate::support::open_in_browser(&url)?;
-        }
-        let _waiting = crate::support::Waiting::start();
-        loop {
-            wait::pause(POLL).await;
-            match client.github().await {
-                Ok(GithubStatus { app: Some(app), .. }) => return Ok(app),
-                Ok(_) => {}
-                Err(error) => crate::support::Waiting::failed(CliError::from(error).code_name()),
             }
         }
     }
