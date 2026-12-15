@@ -5,16 +5,17 @@ pub use piqueld_core::api::{
     DependencyStatus, DnsCredentials, DnsProviderAccount, DnsProviderKind, DnsProviderName,
     DnsProviderNameError, DnsProviderRequest, DnsProviderStatus, DnsProviders, DnsRecordState,
     DnsRecords, DnsStatus, GithubAppFollowUp, HostConfiguration, ImageStatus, IngressStatus,
-    InstallMethod, InstalledBuild, McpHostnameRequest, OvhEndpoint, PrivateIngressStatus, Pruning,
-    PublicIngressStatus, PublicTraffic, ReadinessStatus, RegistryImageStatus, RestoreBackupRequest,
-    RouteState, RouteStatus, Setting, SettingApplies, SettingChange, SettingKind, SettingSource,
-    SnapshotLimits, SystemCheck, SystemCheckId, SystemChecks, SystemStatus, TailnetHostname,
-    TailnetHostnameError, TailnetNodeRequest, TailnetServicesApiStatus, TailnetServicesIntegration,
-    TailnetServicesRequest, TailnetStatus, TailnetTag, TailnetTagError, TailscaleCapability,
-    TailscaleCapabilityId, TailscaleOverview, TailscaleProgram, TailscaleRequest,
-    TelemetryDestinationStatus, TelemetryReceiver, TelemetryStatus, TunnelAccounts, TunnelChange,
-    TunnelOwner, TunnelSource, TunnelState, TunnelStatus, UpdateAction, UpdateRun, UpdateRunPhase,
-    UpdateRunState, UpdateStatus, WebhookHostnameRequest,
+    InstallMethod, InstalledBuild, McpHostnameRequest, Overview, OvhEndpoint, PrivateIngressStatus,
+    Pruning, PublicIngressStatus, PublicTraffic, ReadinessStatus, RegistryImageStatus,
+    RestoreBackupRequest, RouteState, RouteStatus, Setting, SettingApplies, SettingChange,
+    SettingKind, SettingSource, SnapshotLimits, SystemCheck, SystemCheckId, SystemChecks,
+    SystemStatus, TailnetHostname, TailnetHostnameError, TailnetNodeRequest,
+    TailnetServicesApiStatus, TailnetServicesIntegration, TailnetServicesRequest, TailnetStatus,
+    TailnetTag, TailnetTagError, TailscaleCapability, TailscaleCapabilityId, TailscaleOverview,
+    TailscaleProgram, TailscaleRequest, TelemetryDestinationStatus, TelemetryReceiver,
+    TelemetryStatus, TunnelAccounts, TunnelChange, TunnelOwner, TunnelSource, TunnelState,
+    TunnelStatus, UpdateAction, UpdateRun, UpdateRunPhase, UpdateRunState, UpdateStatus,
+    WebhookHostnameRequest,
 };
 
 use crate::{
@@ -45,6 +46,14 @@ impl Client {
     /// Returns transport, authorization, decoding or API errors.
     pub async fn change_tunnel(&self, change: &TunnelChange) -> Result<TunnelState, ClientError> {
         self.generated.change_tunnel(change).data().await
+    }
+
+    /// Gets the visible inventory, replica observations and active operations.
+    ///
+    /// # Errors
+    /// Returns transport, authorization, decoding or API errors.
+    pub async fn overview(&self) -> Result<Overview, ClientError> {
+        self.generated.get_overview().data().await
     }
 
     /// Fetches control-plane status.

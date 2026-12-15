@@ -93,6 +93,7 @@ async fn routed_statuses_and_media_types_are_documented_in_openapi() {
     let document =
         serde_json::to_value(piqueld::api::http::openapi_document()).expect("the value serialises");
     let cases = [
+        (Method::GET, "/overview", 200),
         (Method::GET, "/system/status", 200),
         (Method::GET, "/system/configuration", 503),
         (Method::GET, "/system/checks", 503),

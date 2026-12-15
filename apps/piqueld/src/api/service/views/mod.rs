@@ -2,7 +2,7 @@
 use piqueld_core::{
     ApiErrorCode, ObservedApplication,
     api::{DiagnosticView, EnvironmentStatusView, ObservedApplicationView, ObservedServiceView},
-    resource::{Convergence, ObservedService, RuntimeMessage, TaskDiagnostic, TaskState},
+    resource::{Convergence, ObservedService, RuntimeMessage, TaskDiagnostic},
 };
 use piqueld_store::StoredEnvironment;
 
@@ -35,7 +35,7 @@ pub(super) fn observed_view(
                     Some(service) => (
                         Some(service.image.clone()),
                         service.replicas,
-                        healthy_replicas(service),
+                        service.healthy_replicas(),
                         service.convergence,
                         service_diagnostics(service),
                     ),
@@ -81,27 +81,6 @@ pub(super) fn observed_view(
     }
 }
 
-/// Counts desired, running tasks that are healthy. With a healthcheck the task
-/// must report healthy; without one, it only must not report unhealthy.
-fn healthy_replicas(service: &ObservedService) -> u16 {
-    u16::try_from(
-        service
-            .tasks
-            .iter()
-            .filter(|task| {
-                task.desired_running
-                    && task.state == TaskState::Running
-                    && if service.healthcheck_configured {
-                        task.healthy == Some(true)
-                    } else {
-                        task.healthy != Some(false)
-                    }
-            })
-            .count(),
-    )
-    .unwrap_or(u16::MAX)
-}
-
 /// Summarizes a service's problems: a convergence diagnostic when degraded or
 /// failed, with Docker's reason ([`ObservedService::failure_reason`]), then
 /// failures of currently desired tasks (historical tasks are ignored).
@@ -114,7 +93,7 @@ fn service_diagnostics(service: &ObservedService) -> Vec<DiagnosticView> {
     ) {
         let healthy = format!(
             "{} of {} observed replicas are healthy",
-            healthy_replicas(service),
+            service.healthy_replicas(),
             service.replicas
         );
         diagnostics.push(DiagnosticView::new(

@@ -400,6 +400,27 @@ pub struct ObservedService {
 }
 
 impl ObservedService {
+    /// Counts desired, running tasks that are healthy. With a healthcheck the task
+    /// must report healthy; without one, it only must not report unhealthy.
+    #[must_use]
+    pub fn healthy_replicas(&self) -> u16 {
+        u16::try_from(
+            self.tasks
+                .iter()
+                .filter(|task| {
+                    task.desired_running
+                        && task.state == TaskState::Running
+                        && if self.healthcheck_configured {
+                            task.healthy == Some(true)
+                        } else {
+                            task.healthy != Some(false)
+                        }
+                })
+                .count(),
+        )
+        .unwrap_or(u16::MAX)
+    }
+
     /// Docker's reason the service is failing, when it gave one: the first
     /// error of a task Swarm still wants running, else of a task on the new
     /// specification, which Swarm stops wanting once it replaces it, else

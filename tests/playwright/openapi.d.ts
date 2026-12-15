@@ -2817,6 +2817,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Summarize visible applications and active changes */
+        get: operations["getOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/previews/{id}": {
         parameters: {
             query?: never;
@@ -3924,6 +3941,51 @@ export interface components {
         } | {
             /** @enum {string} */
             reason: "deployment_job";
+        };
+        /** @description A change in progress and the revisions known at the time of the snapshot. */
+        ActiveChange: {
+            /** @description Application name. */
+            application: string;
+            /** @description Application to inspect. */
+            application_id: components["schemas"]["ApplicationId"];
+            /**
+             * Format: int64
+             * @description Attempt number, zero before the first attempt.
+             */
+            attempt: number;
+            /** @description Currently published deployment, even while it is converging. */
+            current_deployment_id?: string | null;
+            /**
+             * Format: int64
+             * @description Application revision of the published deployment.
+             */
+            current_generation?: number | null;
+            /** @description Manifest commit of the published deployment, when recorded. */
+            current_git_sha?: string | null;
+            /** @description Environment name or preview slug. */
+            environment: string;
+            /** @description Environment or preview to inspect. */
+            environment_id: components["schemas"]["EnvironmentId"];
+            /** @description Requested change. */
+            kind: components["schemas"]["OperationKind"];
+            /** @description Operation to follow. */
+            operation_id: string;
+            /** @description Whether this change affects a preview. */
+            preview: boolean;
+            /** @description Whether the change is waiting or running. */
+            state: components["schemas"]["OperationState"];
+            /**
+             * Format: int64
+             * @description Application revision the operation targets.
+             */
+            target_generation: number;
+            /** @description Manifest commit of the requested deployment, when recorded. */
+            target_git_sha?: string | null;
+            /**
+             * Format: int64
+             * @description Last operation update in Unix milliseconds.
+             */
+            updated_at_ms: number;
         };
         /**
          * @description The addresses piqueld serves itself at, and where each comes from. A
@@ -6456,6 +6518,74 @@ export interface components {
                  * @description Last update timestamp in Unix milliseconds.
                  */
                 updated_at_ms: number;
+            };
+        };
+        /** @description Successful API response envelope. */
+        Envelope_Overview: {
+            /** @description One snapshot of the applications the caller may read. */
+            data: {
+                /** @description Up to 50 active changes, newest first. */
+                active: components["schemas"]["ActiveChange"][];
+                /**
+                 * Format: int64
+                 * @description All requested and running operations.
+                 */
+                active_count: number;
+                /**
+                 * Format: int64
+                 * @description Applications, including those without environments.
+                 */
+                applications: number;
+                /**
+                 * Format: int64
+                 * @description Snapshot time in Unix milliseconds.
+                 */
+                as_of_ms: number;
+                /**
+                 * Format: int64
+                 * @description Desired replicas in the same observations.
+                 */
+                desired_replicas?: number | null;
+                /**
+                 * Format: int64
+                 * @description Regular environments, excluding previews.
+                 */
+                environments: number;
+                /**
+                 * Format: int64
+                 * @description Observations before this Unix millisecond are stale.
+                 */
+                fresh_since_ms: number;
+                /**
+                 * Format: int64
+                 * @description Healthy replicas across fresh observations, absent when there are none.
+                 */
+                healthy_replicas?: number | null;
+                /**
+                 * Format: int64
+                 * @description Environments and previews without a replica observation.
+                 */
+                missing_observations: number;
+                /**
+                 * Format: int64
+                 * @description Newest available replica observation in Unix milliseconds.
+                 */
+                newest_observation_ms?: number | null;
+                /**
+                 * Format: int64
+                 * @description Oldest available replica observation in Unix milliseconds, including stale ones.
+                 */
+                oldest_observation_ms?: number | null;
+                /**
+                 * Format: int64
+                 * @description Preview environments.
+                 */
+                previews: number;
+                /**
+                 * Format: int64
+                 * @description Observations too old to include in replica totals.
+                 */
+                stale_observations: number;
             };
         };
         /** @description Successful API response envelope. */
@@ -9131,6 +9261,71 @@ export interface components {
         OptionalStringValue: {
             /** @description New value; null explicitly clears an optional setting. */
             value: string | null;
+        };
+        /** @description One snapshot of the applications the caller may read. */
+        Overview: {
+            /** @description Up to 50 active changes, newest first. */
+            active: components["schemas"]["ActiveChange"][];
+            /**
+             * Format: int64
+             * @description All requested and running operations.
+             */
+            active_count: number;
+            /**
+             * Format: int64
+             * @description Applications, including those without environments.
+             */
+            applications: number;
+            /**
+             * Format: int64
+             * @description Snapshot time in Unix milliseconds.
+             */
+            as_of_ms: number;
+            /**
+             * Format: int64
+             * @description Desired replicas in the same observations.
+             */
+            desired_replicas?: number | null;
+            /**
+             * Format: int64
+             * @description Regular environments, excluding previews.
+             */
+            environments: number;
+            /**
+             * Format: int64
+             * @description Observations before this Unix millisecond are stale.
+             */
+            fresh_since_ms: number;
+            /**
+             * Format: int64
+             * @description Healthy replicas across fresh observations, absent when there are none.
+             */
+            healthy_replicas?: number | null;
+            /**
+             * Format: int64
+             * @description Environments and previews without a replica observation.
+             */
+            missing_observations: number;
+            /**
+             * Format: int64
+             * @description Newest available replica observation in Unix milliseconds.
+             */
+            newest_observation_ms?: number | null;
+            /**
+             * Format: int64
+             * @description Oldest available replica observation in Unix milliseconds, including stale ones.
+             */
+            oldest_observation_ms?: number | null;
+            /**
+             * Format: int64
+             * @description Preview environments.
+             */
+            previews: number;
+            /**
+             * Format: int64
+             * @description Observations too old to include in replica totals.
+             */
+            stale_observations: number;
         };
         /**
          * @description An OVH API region.
@@ -25940,6 +26135,53 @@ export interface operations {
             };
             /** @description Structured, sanitized error */
             410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_Overview"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -363,6 +363,7 @@ pub(crate) fn documented_router() -> OpenApiRouter<ApiState> {
             .merge(auth::router())
             .merge(oauth::api_router()),
     )
+        .routes(granted!(App(Read) => system::overview))
         .routes(authenticated!(system::status))
         .routes(authenticated!(system::readiness))
         .routes(granted!(Global(SystemRead) => system::configuration))

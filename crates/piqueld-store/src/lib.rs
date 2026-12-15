@@ -47,6 +47,7 @@ pub(crate) use observability::DESTINATION_CHANGED;
 pub use observability::{ContainerCursors, DestinationError, RetryError, traffic};
 pub use secret::{SecretDeletion, SecretFailure, SecretPrecondition};
 mod operation;
+mod overview;
 mod preview;
 mod promotion;
 pub use operation::{JournalPosition, OperationFailure};

@@ -10,12 +10,33 @@ use axum::{
 use piqueld_core::ApiErrorCode;
 use piqueld_core::access::{AppPermission, GlobalPermission};
 use piqueld_core::api::{
-    BuilderCheck, DnsStatus, Envelope, RestoreBackupRequest, SystemStatus, TailnetStatus,
+    BuilderCheck, DnsStatus, Envelope, Overview, RestoreBackupRequest, SystemStatus, TailnetStatus,
     TailscaleOverview, UpdateAction, UpdateStatus,
 };
 
 use super::access::Audited;
 use super::{ApiError, ApiJson, ApiPath, ApiState, ok, openapi::ApiErrors};
+
+/// Counts visible applications, environments, previews and fresh replica
+/// observations, with the newest active operations. Requires `apps:read`.
+#[utoipa::path(
+    get,
+    path = "/api/v1/overview",
+    operation_id = "getOverview",
+    summary = "Summarize visible applications and active changes",
+    responses(
+        (status = 200, description = "Success", body = Envelope<Overview>),
+        ApiErrors<500, 503>,
+    )
+)]
+pub(super) async fn overview(
+    State(state): State<ApiState>,
+    Extension(identity): Extension<Identity>,
+) -> Result<impl IntoResponse, ApiError> {
+    Ok(ok(state
+        .overview(&identity.grants.app_scope(AppPermission::Read))
+        .await?))
+}
 
 /// Gets daemon status.
 ///

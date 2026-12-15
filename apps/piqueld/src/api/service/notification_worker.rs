@@ -143,13 +143,7 @@ impl ApplicationService {
                         )
                         .await?;
                 }
-                let scan_seconds = self.store.settings().reconciliation.scan_interval_seconds;
-                self.store
-                    .observe_services(
-                        i64::try_from(scan_seconds.max(15).saturating_mul(3000))
-                            .unwrap_or(i64::MAX),
-                    )
-                    .await?;
+                self.store.observe_services().await?;
                 self.store.daemon_stats().await?;
                 Ok::<_, StoreError>(())
             }

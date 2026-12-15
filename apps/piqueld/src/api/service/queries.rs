@@ -18,6 +18,16 @@ use piqueld_core::{
 use piqueld_store::{StoreError, StoredApplication, StoredEnvironment};
 
 impl ApplicationService {
+    /// Summarizes the applications in `visible` and their active changes.
+    /// # Errors
+    /// Returns storage errors.
+    pub async fn overview(
+        &self,
+        visible: &Scope,
+    ) -> Result<piqueld_core::api::Overview, ApplicationError> {
+        Ok(self.store.overview(visible).await?)
+    }
+
     /// Lists saved application summaries and their environments without
     /// observing the runtime, only the one named `name` when it is given.
     /// # Errors
