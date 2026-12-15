@@ -1,5 +1,4 @@
-//! What a notification says: a Discord message, or the versioned JSON
-//! envelope, built from its event and what it is about.
+//! Renders a notification for Discord, Slack or a versioned JSON webhook.
 use piqueld_core::{
     Event,
     observability::{NotificationCategory, NotificationSubject},
@@ -65,6 +64,30 @@ impl Notification<'_> {
         }
     }
 
+    /// The category title with the application and environment names, when known.
+    fn title(&self) -> String {
+        let heading = self.heading();
+        let title = format!("{} {}", heading.emoji, heading.title);
+        match self.subject.describe() {
+            Some(subject) => format!("{title} · {subject}"),
+            None => title,
+        }
+    }
+
+    /// The Slack alert, linking to the dashboard when it has a public URL.
+    pub(super) fn slack(&self, dashboard: &str) -> Value {
+        let mut text = self.title();
+        if !dashboard.is_empty()
+            && let Some(path) = self.link()
+            && path
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"/-#".contains(&byte))
+        {
+            text = format!("{text}\n<{dashboard}{path}|Open dashboard>");
+        }
+        json!({"text": text, "unfurl_links": false, "unfurl_media": false})
+    }
+
     /// What happened, in a sentence.
     fn summary(&self) -> &str {
         self.event
@@ -98,10 +121,6 @@ impl Notification<'_> {
     /// at `dashboard` (the daemon's public URL).
     pub(super) fn discord(&self, dashboard: &str) -> Value {
         let heading = self.heading();
-        let mut title = format!("{} {}", heading.emoji, heading.title);
-        if let Some(subject) = self.subject.describe() {
-            title = format!("{title} · {subject}");
-        }
         let mut fields = Vec::new();
         let mut field = |name: &str, value: String, inline: bool| {
             fields.push(json!({"name": name, "value": truncate(&value, 1024), "inline": inline}));
@@ -130,7 +149,7 @@ impl Notification<'_> {
             .split_once("://")
             .map_or(dashboard, |(_, host)| host);
         let mut embed = json!({
-            "title": truncate(&title, 256),
+            "title": truncate(&self.title(), 256),
             "description": truncate(self.summary(), 2000),
             "color": heading.color,
             "fields": fields,
@@ -194,10 +213,8 @@ mod tests {
     use super::*;
     use piqueld_core::{ApplicationId, EnvironmentId, observability::Diagnostic};
 
-    /// A failure names its application and environment, with the next step,
-    /// and links to its diagnostic; only the category message can ping.
     #[test]
-    fn discord_messages_name_what_failed_without_identifiers() {
+    fn chat_alerts_name_the_failure_but_only_discord_includes_details() {
         let diagnostic = Diagnostic::new(
             "diagnostic-1".into(),
             piqueld_core::observability::DiagnosticCode::ServiceUpdateFailed,
@@ -228,6 +245,19 @@ mod tests {
             subject: &subject,
             message: Some("<@&1234>"),
         };
+        assert_eq!(
+            notification.slack("https://piqueld.example"),
+            json!({
+                "text": "❌ Deployment failed · shop / feat-checkout\n<https://piqueld.example/dashboard/errors/diagnostic-1|Open dashboard>",
+                "unfurl_links": false,
+                "unfurl_media": false,
+            })
+        );
+        assert_eq!(
+            notification.slack("")["text"],
+            "❌ Deployment failed · shop / feat-checkout"
+        );
+
         let message = notification.discord("https://piqueld.example");
         let embed = &message["embeds"][0];
         assert_eq!(message["content"], "<@&1234>");

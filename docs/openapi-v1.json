@@ -2134,7 +2134,7 @@
                     "$ref": "#/components/schemas/NotificationMessage"
                   }
                 ],
-                "description": "Text sent with each notification of the category. Discord sends it as\nthe message content, so mentions in it notify."
+                "description": "Text sent with each notification of the category. Discord sends it as\nthe message content, so mentions in it notify. Slack omits it."
               },
               {
                 "enum": [
@@ -3589,7 +3589,8 @@
         "description": "Payload format a destination receives.",
         "enum": [
           "json",
-          "discord"
+          "discord",
+          "slack"
         ],
         "type": "string"
       },

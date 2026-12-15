@@ -278,6 +278,7 @@ impl DestinationForm {
     /// Renders the form's fields.
     fn view(self) -> impl IntoView {
         let applications = dashboard_context().signals.applications;
+        let slack = move || self.kind.get() == DestinationKind::Slack;
         let category = move |category: NotificationCategory| {
             let checked = move || self.categories.with(|set| set.contains(&category));
             view! {
@@ -286,7 +287,7 @@ impl DestinationForm {
                         {member_checkbox(self.categories, category)}
                         {category.label()}
                     </label>
-                    <div class="field">
+                    <div class="field" hidden=slack>
                         <input
                             type="text"
                             aria-label={format!("{} message", category.label())}
@@ -325,6 +326,7 @@ impl DestinationForm {
                         }}
                     >
                         <option value="discord">"Discord webhook"</option>
+                        <option value="slack">"Slack webhook"</option>
                         <option value="json">"JSON webhook"</option>
                     </select>
                 </label>
@@ -346,7 +348,11 @@ impl DestinationForm {
                 {checkbox("Enabled", self.enabled)}
                 <h4>"Categories"</h4>
                 <p class="hint">
-                    "A category's message is sent with each of its notifications. On Discord it is the message text, so mentions in it notify."
+                    {move || if slack() {
+                        "Slack receives the alert title, application, environment and dashboard link when available. It omits custom messages."
+                    } else {
+                        "A category's message is sent with each of its notifications. On Discord it is the message text, so mentions in it notify."
+                    }}
                 </p>
                 {NotificationCategory::ALL.into_iter().map(category).collect_view()}
                 <h4>"Applications"</h4>

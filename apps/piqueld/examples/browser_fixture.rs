@@ -174,6 +174,7 @@ impl Backend {
         self,
         store: Arc<Store>,
         sources: Arc<Sources>,
+        origin: &str,
     ) -> anyhow::Result<(ApiState, JoinHandle<anyhow::Result<()>>)> {
         let Self::FakeDocker = self else {
             let state = ApiState::new(store, Arc::new(Runtime), sources)?;
@@ -192,7 +193,7 @@ impl Backend {
         let state = ApiState::new(store, controller.runtime(Arc::clone(&wake)), sources)?
             .with_image_status(controller.image_status())
             .with_webhook_hostname(Hostname::parse("hooks.example.com").ok());
-        let notifications = state.clone();
+        let notifications = state.clone().with_public_url(origin);
         let run = tokio::spawn(async move {
             let cancellation = tokio_util::sync::CancellationToken::new();
             let reconcile = async {
@@ -230,7 +231,7 @@ async fn main() -> anyhow::Result<()> {
     ))?;
     store.configure_settings(config.settings.clone(), config.requirements());
     let sources = Arc::new(Sources::open(&dir, Arc::clone(&store)).await?);
-    let (state, mut controller) = Backend::from_env().serve(store, sources)?;
+    let (state, mut controller) = Backend::from_env().serve(store, sources, &origin)?;
     let state = state.with_configuration(&config).with_public_url(&origin);
     let router = state.clone().web_router(UiAssets::resolve(), auth.clone());
     let mut server = tokio::spawn(async move {

@@ -1045,6 +1045,7 @@ Options:
   A new destination defaults to `json`.
   - `json`: Versioned JSON describing the event.
   - `discord`: A Discord webhook message.
+  - `slack`: A Slack incoming webhook message.
 - `--url-file <PATH>`: Read the webhook URL from this file.
 - `--url-stdin`: Read the webhook URL from standard input. A terminal asks for it without echo.
 - `--enabled <BOOL>`: Whether to send notifications.
@@ -1055,7 +1056,7 @@ Options:
   A category that stays keeps its message. Values: `build_failures`, `deployment_failures`, `service_degradation`, `daemon_failures`, `recovery`, `security`, `daemon_started`, `daemon_rolled_back`, `deployment_succeeded`, `update_available`, `update_succeeded`, `update_failed`.
 - `--message <CATEGORY=TEXT>`: Send TEXT with each notification of CATEGORY, and receive that category.
 
-  TEXT has 1 to 1000 characters, such as a Discord role mention `<@&ROLE_ID>`. CATEGORY is one of the values `--categories` accepts. Repeat it for several categories.
+  TEXT has 1 to 1000 characters, such as a Discord role mention `<@&ROLE_ID>`. CATEGORY is one of the values `--categories` accepts. Repeat it for several categories. Slack omits this text.
 - `--no-message <CATEGORY>`: Stop sending text with this category's notifications.
 
   Repeat it for several categories. Values: `build_failures`, `deployment_failures`, `service_degradation`, `daemon_failures`, `recovery`, `security`, `daemon_started`, `daemon_rolled_back`, `deployment_succeeded`, `update_available`, `update_succeeded`, `update_failed`.

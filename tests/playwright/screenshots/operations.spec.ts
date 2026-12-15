@@ -76,6 +76,8 @@ test('destination', async ({ page, cli, account }) => {
     '--message', 'deployment_failures=<@&123456789012345678>',
   ], undefined, 'https://discord.example/webhook\n');
   await shoot(page, 'operations/destination', await destination(page, 'ops'));
+  await piquelctl.run(['notification', 'set', 'ops', '--kind', 'slack', '--url-stdin'], undefined, 'https://slack.example/webhook\n');
+  await shoot(page, 'operations/slack', await destination(page, 'ops'));
 });
 
 test('telemetry', async ({ page, cli, account }) => {

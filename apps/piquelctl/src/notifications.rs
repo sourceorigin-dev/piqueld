@@ -105,7 +105,7 @@ pub(crate) struct SetArgs {
     ///
     /// TEXT has 1 to 1000 characters, such as a Discord role mention
     /// `<@&ROLE_ID>`. CATEGORY is one of the values `--categories` accepts.
-    /// Repeat it for several categories.
+    /// Repeat it for several categories. Slack omits this text.
     #[arg(long = "message", value_name = "CATEGORY=TEXT", value_parser = parse_message)]
     messages: Vec<(NotificationCategory, NotificationMessage)>,
     /// Stop sending text with this category's notifications.
@@ -174,6 +174,7 @@ impl SetArgs {
         match kind {
             DestinationKind::Json => "Versioned JSON describing the event",
             DestinationKind::Discord => "A Discord webhook message",
+            DestinationKind::Slack => "A Slack incoming webhook message",
         }
     }
 

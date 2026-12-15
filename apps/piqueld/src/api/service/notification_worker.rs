@@ -281,6 +281,7 @@ impl ApplicationService {
         match kind {
             DestinationKind::Json => notification.json(delivery, self.store.instance_id().as_str()),
             DestinationKind::Discord => notification.discord(&self.public_url),
+            DestinationKind::Slack => notification.slack(&self.public_url),
         }
     }
 }

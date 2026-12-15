@@ -348,6 +348,11 @@ Each delivery keeps the names of the application, and of the environment or
 preview, it is about as they were when it was queued, as its `subject`, so
 notifications name them even after a rename or deletion.
 
+Slack incoming webhooks receive the category title, the application and
+environment names and a dashboard link when available. Only the validated
+names appear alongside the title. The renderer omits category messages,
+branch names and event details, and disables link and media previews.
+
 Discord messages send the category's message as their text, and describe the
 notification in an embed coloured by category, whose title starts with an emoji,
 such as `❌ Deployment failed · shop / production`: red ❌ for build and
