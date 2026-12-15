@@ -20,7 +20,7 @@ pub(crate) enum AddressesCommand {
     ///
     /// The hostname's DNS record must point at this server, and the gateway
     /// serve public routes. Refused while the configuration file sets
-    /// `ingress.mcp_hostname`, when the hostname is the dashboard's or the
+    /// `ingress.mcp_hostname` to another one, when the hostname is the dashboard's or the
     /// webhooks', or when an application's route uses it, a name below it or
     /// a wildcard covering it. Needs `settings:manage`.
     SetMcp {
@@ -43,7 +43,7 @@ pub(crate) enum AddressesCommand {
     /// The gateway serves it while public traffic is on; otherwise only your
     /// own reverse proxy does. A connected GitHub App keeps its webhook URL
     /// on GitHub: the output says what to change there. Refused while the
-    /// configuration file sets `ingress.webhook_hostname`, when the hostname
+    /// configuration file sets `ingress.webhook_hostname` to another one, when the hostname
     /// is another of piqueld's, or when an application's route overlaps it.
     /// Needs `settings:manage`.
     SetWebhook {

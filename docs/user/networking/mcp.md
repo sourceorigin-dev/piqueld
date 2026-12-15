@@ -312,6 +312,6 @@ certificate: you create the records, and your proxy gets the certificate.
 - **Setting the hostname is refused with `integration_pinned`.** The
   configuration file sets `ingress.mcp_hostname`. Change it there instead.
 - **The daemon's log says `the stored hostname is not served`, with
-  `setting=ingress.mcp_hostname`.** The
-  configuration file now uses that hostname for something else. Set another
-  one.
+  `setting=ingress.mcp_hostname`.** The configuration file, or another of
+  piqueld's hostnames, now uses that hostname for something else. Set another
+  one, or remove it with `piquelctl addresses remove-mcp`.

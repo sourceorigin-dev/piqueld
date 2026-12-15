@@ -125,6 +125,21 @@ pub struct AddressesChange {
 }
 
 impl AddressesChange {
+    /// What the change did, or what saving the checked one does, followed
+    /// by [`Self::github_app_advice`], for the CLI and the dashboard.
+    #[must_use]
+    pub fn summary(&self) -> String {
+        let result = match (self.restart, self.checked) {
+            (true, true) => "The hostname is free to use. Saving it restarts piqueld.",
+            (true, false) => "Saved. piqueld restarts to apply the change.",
+            (false, _) => "Nothing changed.",
+        };
+        match self.github_app_advice() {
+            Some(advice) => format!("{result} {advice}"),
+            None => result.to_owned(),
+        }
+    }
+
     /// What to do on GitHub after this change, as a sentence for the CLI and
     /// the dashboard; `None` when nothing.
     #[must_use]
@@ -142,9 +157,9 @@ impl AddressesChange {
             (GithubAppFollowUp::UpdateWebhookUrl, None) => Some(format!(
                 "{then}, turn off the connected GitHub App's webhook in the app's settings on GitHub: piqueld no longer receives its pushes, so applications that deploy on push stop following them."
             )),
-            (GithubAppFollowUp::Reconnect, _) => Some(
-                "The connected GitHub App was created without a webhook, so it doesn't report pushes: disconnect it, delete it on GitHub, and connect a new one.".to_owned(),
-            ),
+            (GithubAppFollowUp::Reconnect, _) => Some(format!(
+                "{then}, disconnect the connected GitHub App, delete it on GitHub, and connect a new one: it was created without a webhook, so it doesn't report pushes."
+            )),
         }
     }
 }

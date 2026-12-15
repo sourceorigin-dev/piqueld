@@ -218,7 +218,7 @@ impl Card {
                 public.send(Some(hostname)),
                 move |change| {
                     self.opened.set(false);
-                    applied(&change)
+                    change.summary()
                 },
                 self.refresh,
             );
@@ -235,7 +235,7 @@ impl Card {
                         .check_webhook_hostname(&WebhookHostnameRequest { hostname })
                         .await
                 },
-                |change| applied(&change),
+                |change| change.summary(),
                 self.refresh,
             );
         }
@@ -245,7 +245,7 @@ impl Card {
     fn remove(self, public: Public) {
         confirm("Remove", public.removal(), move || {
             self.outcome
-                .run(public.send(None), |change| applied(&change), self.refresh);
+                .run(public.send(None), |change| change.summary(), self.refresh);
         });
     }
 
@@ -389,18 +389,4 @@ impl Card {
 /// Says the configuration file sets an address, when `pinned`.
 fn configured(pinned: bool) -> Option<impl IntoView> {
     pinned.then(|| view! { <span class="muted">" (set by the configuration file)"</span> })
-}
-
-/// What a change did, or a check found, and what a connected GitHub App
-/// needs on GitHub after it.
-fn applied(change: &AddressesChange) -> String {
-    let result = match (change.restart, change.checked) {
-        (true, true) => "The hostname is free to use. Saving it restarts piqueld.",
-        (true, false) => "Saved. piqueld is restarting to apply it.",
-        (false, _) => "Nothing changed.",
-    };
-    match change.github_app_advice() {
-        Some(advice) => format!("{result} {advice}"),
-        None => result.to_owned(),
-    }
 }

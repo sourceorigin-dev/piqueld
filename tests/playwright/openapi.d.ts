@@ -3126,7 +3126,7 @@ export interface paths {
          *     internet such as claude.ai, once piqueld restarts.
          * @description Saves the hostname and restarts piqueld when it changes. Fails with 409
          *     `integration_pinned` while the configuration file sets
-         *     `ingress.mcp_hostname`, and 409 `hostname_conflict` when it is another of
+         *     `ingress.mcp_hostname` to another hostname, and 409 `hostname_conflict` when it is another of
          *     the installation's hostnames or an application route overlaps it.
          */
         put: operations["setMcpHostname"];
@@ -3161,7 +3161,7 @@ export interface paths {
          *     your own does, and no listener is turned on. A connected GitHub App keeps
          *     its webhook URL on GitHub: `github_app` says what to change there. Fails
          *     with 409 `integration_pinned` while the configuration file sets
-         *     `ingress.webhook_hostname`, and 409 `hostname_conflict` when it is
+         *     `ingress.webhook_hostname` to another hostname, and 409 `hostname_conflict` when it is
          *     another of the installation's hostnames or an application route overlaps
          *     it.
          */
@@ -3195,7 +3195,7 @@ export interface paths {
          * Checks a webhook hostname as setting it would, and returns the change it
          *     would make, without saving it or restarting.
          * @description Fails like setting it: 409 `integration_pinned` while the configuration
-         *     file sets `ingress.webhook_hostname`, and 409 `hostname_conflict` when it
+         *     file sets `ingress.webhook_hostname` to another hostname, and 409 `hostname_conflict` when it
          *     is another of the installation's hostnames or an application route
          *     overlaps it.
          */

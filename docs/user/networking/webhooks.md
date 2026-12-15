@@ -283,7 +283,8 @@ your proxy gets the certificate.
   configuration file sets `ingress.webhook_hostname`. Change it there
   instead.
 - **The daemon's log says `the stored hostname is not served`, with
-  `setting=ingress.webhook_hostname`.** The configuration file now uses that
-  hostname for something else. Set another one.
+  `setting=ingress.webhook_hostname`.** The configuration file, or another of
+  piqueld's hostnames, now uses that hostname for something else. Set another
+  one, or remove it with `piquelctl addresses remove-webhook`.
 - **The daemon doesn't start, with `ingress.private.dashboard_hostname must
   differ from ingress.webhook_hostname`.** Use two different hostnames.

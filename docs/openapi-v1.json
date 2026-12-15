@@ -39859,7 +39859,7 @@
         "x-piqueld-access": "settings:manage"
       },
       "put": {
-        "description": "Saves the hostname and restarts piqueld when it changes. Fails with 409\n`integration_pinned` while the configuration file sets\n`ingress.mcp_hostname`, and 409 `hostname_conflict` when it is another of\nthe installation's hostnames or an application route overlaps it.",
+        "description": "Saves the hostname and restarts piqueld when it changes. Fails with 409\n`integration_pinned` while the configuration file sets\n`ingress.mcp_hostname` to another hostname, and 409 `hostname_conflict` when it is another of\nthe installation's hostnames or an application route overlaps it.",
         "operationId": "setMcpHostname",
         "requestBody": {
           "content": {
@@ -39997,7 +39997,7 @@
         "x-piqueld-access": "settings:manage"
       },
       "put": {
-        "description": "Saves the hostname and restarts piqueld when it changes. The gateway\nforwards it while public traffic is on; otherwise only a reverse proxy of\nyour own does, and no listener is turned on. A connected GitHub App keeps\nits webhook URL on GitHub: `github_app` says what to change there. Fails\nwith 409 `integration_pinned` while the configuration file sets\n`ingress.webhook_hostname`, and 409 `hostname_conflict` when it is\nanother of the installation's hostnames or an application route overlaps\nit.",
+        "description": "Saves the hostname and restarts piqueld when it changes. The gateway\nforwards it while public traffic is on; otherwise only a reverse proxy of\nyour own does, and no listener is turned on. A connected GitHub App keeps\nits webhook URL on GitHub: `github_app` says what to change there. Fails\nwith 409 `integration_pinned` while the configuration file sets\n`ingress.webhook_hostname` to another hostname, and 409 `hostname_conflict` when it is\nanother of the installation's hostnames or an application route overlaps\nit.",
         "operationId": "setWebhookHostname",
         "requestBody": {
           "content": {
@@ -40087,7 +40087,7 @@
     },
     "/api/v1/system/addresses/webhook/check": {
       "post": {
-        "description": "Fails like setting it: 409 `integration_pinned` while the configuration\nfile sets `ingress.webhook_hostname`, and 409 `hostname_conflict` when it\nis another of the installation's hostnames or an application route\noverlaps it.",
+        "description": "Fails like setting it: 409 `integration_pinned` while the configuration\nfile sets `ingress.webhook_hostname` to another hostname, and 409 `hostname_conflict` when it\nis another of the installation's hostnames or an application route\noverlaps it.",
         "operationId": "checkWebhookHostname",
         "requestBody": {
           "content": {

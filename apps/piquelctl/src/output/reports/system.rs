@@ -496,15 +496,7 @@ report!(Addresses, self, out, {
 
 report!(AddressesChange, self, out, {
     self.addresses.render_human(out)?;
-    match (self.restart, self.checked) {
-        (true, true) => out.line("The hostname is free to use. Saving it restarts piqueld."),
-        (true, false) => out.line("piqueld is restarting to apply the change."),
-        (false, _) => out.line("Nothing changed."),
-    }?;
-    match self.github_app_advice() {
-        Some(advice) => out.line(advice),
-        None => Ok(()),
-    }
+    out.line(self.summary())
 });
 
 report!(TailscaleOverview, self, out, {

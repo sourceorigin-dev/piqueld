@@ -12823,7 +12823,7 @@ impl Client {
 
     Saves the hostname and restarts piqueld when it changes. Fails with 409
     `integration_pinned` while the configuration file sets
-    `ingress.mcp_hostname`, and 409 `hostname_conflict` when it is another of
+    `ingress.mcp_hostname` to another hostname, and 409 `hostname_conflict` when it is another of
     the installation's hostnames or an application route overlaps it.
 
     Sends a `PUT` request to `/api/v1/system/addresses/mcp`
@@ -12945,7 +12945,7 @@ impl Client {
     your own does, and no listener is turned on. A connected GitHub App keeps
     its webhook URL on GitHub: `github_app` says what to change there. Fails
     with 409 `integration_pinned` while the configuration file sets
-    `ingress.webhook_hostname`, and 409 `hostname_conflict` when it is
+    `ingress.webhook_hostname` to another hostname, and 409 `hostname_conflict` when it is
     another of the installation's hostnames or an application route overlaps
     it.
 
@@ -13065,7 +13065,7 @@ impl Client {
     would make, without saving it or restarting
 
     Fails like setting it: 409 `integration_pinned` while the configuration
-    file sets `ingress.webhook_hostname`, and 409 `hostname_conflict` when it
+    file sets `ingress.webhook_hostname` to another hostname, and 409 `hostname_conflict` when it
     is another of the installation's hostnames or an application route
     overlaps it.
 

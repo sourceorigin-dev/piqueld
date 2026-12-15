@@ -31,7 +31,7 @@ pub(super) async fn status(
 ///
 /// Saves the hostname and restarts piqueld when it changes. Fails with 409
 /// `integration_pinned` while the configuration file sets
-/// `ingress.mcp_hostname`, and 409 `hostname_conflict` when it is another of
+/// `ingress.mcp_hostname` to another hostname, and 409 `hostname_conflict` when it is another of
 /// the installation's hostnames or an application route overlaps it.
 #[utoipa::path(put,path="/api/v1/system/addresses/mcp",operation_id="setMcpHostname",request_body=McpHostnameRequest,responses((status=200,body=Envelope<AddressesChange>),ApiErrors<400, 409, 415, 503>))]
 pub(super) async fn set_mcp(
@@ -80,7 +80,7 @@ pub(super) async fn remove_mcp(
 /// your own does, and no listener is turned on. A connected GitHub App keeps
 /// its webhook URL on GitHub: `github_app` says what to change there. Fails
 /// with 409 `integration_pinned` while the configuration file sets
-/// `ingress.webhook_hostname`, and 409 `hostname_conflict` when it is
+/// `ingress.webhook_hostname` to another hostname, and 409 `hostname_conflict` when it is
 /// another of the installation's hostnames or an application route overlaps
 /// it.
 #[utoipa::path(put,path="/api/v1/system/addresses/webhook",operation_id="setWebhookHostname",request_body=WebhookHostnameRequest,responses((status=200,body=Envelope<AddressesChange>),ApiErrors<400, 409, 415, 503>))]
@@ -110,7 +110,7 @@ pub(super) async fn set_webhook(
 /// would make, without saving it or restarting.
 ///
 /// Fails like setting it: 409 `integration_pinned` while the configuration
-/// file sets `ingress.webhook_hostname`, and 409 `hostname_conflict` when it
+/// file sets `ingress.webhook_hostname` to another hostname, and 409 `hostname_conflict` when it
 /// is another of the installation's hostnames or an application route
 /// overlaps it.
 #[utoipa::path(post,path="/api/v1/system/addresses/webhook/check",operation_id="checkWebhookHostname",request_body=WebhookHostnameRequest,responses((status=200,body=Envelope<AddressesChange>),ApiErrors<400, 409, 415, 503>))]
