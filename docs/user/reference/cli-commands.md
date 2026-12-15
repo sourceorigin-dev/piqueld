@@ -847,6 +847,7 @@ Commands:
 
 - [`piquelctl setup status`](#piquelctl-setup-status): Show the steps that remain to reach a dashboard address, without taking any.
 - [`piquelctl setup resume`](#piquelctl-setup-resume): Take the steps that remain to reach a dashboard address, then print the setup link at that address.
+- [`piquelctl setup mcp`](#piquelctl-setup-mcp): Serve first-run setup to an AI agent over MCP, on stdin and stdout.
 
 ## `piquelctl setup status`
 
@@ -893,6 +894,16 @@ Options:
   It needs a DNS provider managing HOSTNAME's zone, and private traffic, whose apps node a person approves on the tailnet. Setup never turns public traffic on.
 - `--open`: Also open the setup link in your default browser.
 - `--no-wait`: Take the steps piqueld can take, then stop instead of waiting for a person or a restart. Run `piquelctl setup resume` with the same address to go on.
+
+## `piquelctl setup mcp`
+
+Serve first-run setup to an AI agent over MCP, on stdin and stdout.
+
+Register it as a local stdio server in the agent's client, such as `claude mcp add piqueld-setup -- sudo piquelctl setup mcp`. Its tools show and take the same steps as `status` and `resume`. The agent never sees approval links or the setup link: it asks you to approve a tailnet device and to create the first account's passkey yourself, with `piquelctl setup status` and `piquelctl setup`. It refuses to start, and its tools say setup is done, once the first account exists. Run it on the daemon host as root or piqueld's user.
+
+```text
+piquelctl setup mcp [OPTIONS]
+```
 
 ## `piquelctl profiles`
 

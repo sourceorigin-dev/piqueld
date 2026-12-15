@@ -1,7 +1,7 @@
 use super::{
     ApplicationView, BuildLogChunk, CheckState, DeploymentPage, EnvironmentAccess, EnvironmentView,
-    LogRecord, LogTime, MountedSecret, SecretAccess, SecretMetadata, SetupPlan, SetupStep,
-    SetupStepId, StoredSecret,
+    LogRecord, LogTime, MountedSecret, SecretAccess, SecretMetadata, SetupAction, SetupPlan,
+    SetupStep, SetupStepId, StoredSecret,
 };
 
 use crate::{ApplicationId, EnvironmentId, EnvironmentName, EnvironmentSource};
@@ -27,6 +27,42 @@ fn a_setup_plan_works_on_the_blocker_setup_cannot_take() {
         Some(SetupStepId::Address)
     );
     assert_eq!(next(&plan(vec![retry])), Some(SetupStepId::TailnetNode));
+}
+
+/// A restart outranks every step, an automatic step is taken even when it
+/// failed, and the first account ends what setup can do.
+#[test]
+fn a_setup_plan_names_its_next_action() {
+    let plan = |steps, restarting| SetupPlan {
+        goal: None,
+        url: String::new(),
+        steps,
+        restarting,
+    };
+    let approve = SetupStep::new(SetupStepId::TailnetNode, CheckState::Pending, "approve");
+    let retry = SetupStep {
+        automatic: true,
+        ..SetupStep::new(SetupStepId::TailnetNode, CheckState::Blocked, "failed")
+    };
+    let pinned = SetupStep::new(SetupStepId::Address, CheckState::Blocked, "pinned");
+    let account = SetupStep::new(SetupStepId::Account, CheckState::Pending, "passkey");
+    let step = SetupStepId::TailnetNode;
+    assert_eq!(
+        plan(vec![approve.clone()], false).action(),
+        SetupAction::Wait { step }
+    );
+    assert_eq!(plan(vec![approve], true).action(), SetupAction::Restart);
+    assert_eq!(
+        plan(vec![retry], false).action(),
+        SetupAction::Advance { step }
+    );
+    assert_eq!(
+        plan(vec![pinned], false).action(),
+        SetupAction::Blocked {
+            step: SetupStepId::Address
+        }
+    );
+    assert_eq!(plan(vec![account], false).action(), SetupAction::Account);
 }
 
 #[test]

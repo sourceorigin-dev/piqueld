@@ -33,7 +33,9 @@ its own credential.
 
 - You have [an account](../getting-started/first-account.md) with a passkey.
   The host operator, who isn't an account, an API token and another agent
-  can't create agents.
+  can't create agents. Before the first account exists, an agent on the host
+  can [set piqueld up](../getting-started/first-account.md#set-up-with-an-ai-agent)
+  instead, without a token.
 - You hold every permission you give an agent.
 - The `piquelctl` commands on this page run on your machine, signed in to
   your account as in [sign piquelctl in](cli-and-tokens.md#sign-piquelctl-in),

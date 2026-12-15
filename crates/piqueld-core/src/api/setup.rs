@@ -325,6 +325,49 @@ impl SetupPlan {
             .or_else(|| self.steps.iter().find(blocked))
             .or_else(|| self.steps.iter().find(|step| !step.ready()))
     }
+
+    /// What to do about the [`next`](Self::next) step.
+    #[must_use]
+    pub fn action(&self) -> SetupAction {
+        match self.next() {
+            _ if self.restarting => SetupAction::Restart,
+            None => SetupAction::Account,
+            Some(step) if step.id == SetupStepId::Account => SetupAction::Account,
+            Some(step) if step.automatic => SetupAction::Advance { step: step.id },
+            Some(step) if step.state == CheckState::Blocked => {
+                SetupAction::Blocked { step: step.id }
+            }
+            Some(step) => SetupAction::Wait { step: step.id },
+        }
+    }
+}
+
+/// What to do about a [`SetupPlan`]'s next step.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SetupAction {
+    /// Take `step` with `POST /api/v1/setup/advance`.
+    Advance {
+        /// The step setup takes.
+        step: SetupStepId,
+    },
+    /// Wait while a person approves `step` at its `url`, or piqueld finishes
+    /// it.
+    Wait {
+        /// The step waited on.
+        step: SetupStepId,
+    },
+    /// Wait while piqueld restarts to apply a new address.
+    Restart,
+    /// Only the operator or the configuration file can take `step`, as its
+    /// `next_step` says.
+    Blocked {
+        /// The step that blocks setup.
+        step: SetupStepId,
+    },
+    /// Only the first account remains: a person opens the setup link and
+    /// registers its passkey.
+    Account,
 }
 
 /// The result of taking the next setup step.

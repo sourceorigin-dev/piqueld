@@ -155,3 +155,82 @@ fn setup_stops_at_approvals_and_blocked_steps() {
     );
     let _ = server.finish();
 }
+
+/// `setup mcp` answers an agent with the plan and what to do next, keeping
+/// the approval link out and sending the person to the CLI for it, and says
+/// setup is done once the first account exists.
+#[test]
+fn setup_mcp_hands_approvals_to_the_person_and_closes_with_setup() {
+    let login = "https://login.tailscale.com/a/secret";
+    let mut approval = step("tailnet_node", "pending", false);
+    approval["url"] = json!(login);
+    let waiting = plan(&[approval, step("account", "pending", false)], false);
+    let replies = Arc::new(Mutex::new(vec![
+        Reply::status(
+            "409 Conflict",
+            &json!({ "code": "setup_completed", "message": "setup is done", "request_id": "r" }),
+        ),
+        Reply::json(waiting.clone()),
+        Reply::json(waiting),
+    ]));
+    let server = start_server(true, 3, move |_| replies.lock().pop().expect("a reply"));
+    let mut child = server
+        .command()
+        .args(["setup", "mcp"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("piquelctl process");
+    let mut stdin = child.stdin.take().expect("child stdin");
+    let mut stdout = BufReader::new(child.stdout.take().expect("child stdout"));
+    let mut exchange = |message: Value| {
+        writeln!(stdin, "{message}").expect("the request is sent");
+        if message.get("id").is_none() {
+            return Value::Null;
+        }
+        let mut line = String::new();
+        stdout.read_line(&mut line).expect("a response line");
+        assert!(!line.contains(login), "{line}");
+        serde_json::from_str::<Value>(&line).expect("a JSON-RPC response")["result"].clone()
+    };
+    exchange(
+        json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": "2025-06-18", "capabilities": {},
+            "clientInfo": {"name": "test", "version": "1"},
+        }}),
+    );
+    exchange(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
+    let call = |id, name: &str| {
+        json!({"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": {
+            "name": name, "arguments": {"goal": {"kind": "tailscale", "hostname": "home"}},
+        }})
+    };
+    let open = exchange(call(2, "setup_plan"))["structuredContent"].clone();
+    assert_eq!(open["state"], "open");
+    assert_eq!(
+        open["action"],
+        json!({"kind": "wait", "step": "tailnet_node"})
+    );
+    let guidance = open["guidance"].as_str().unwrap_or_default();
+    assert!(
+        guidance.contains("sudo piquelctl setup status --tailscale home"),
+        "{guidance}"
+    );
+    let done = exchange(call(3, "setup_advance"))["structuredContent"].clone();
+    assert_eq!(done["state"], "done");
+    drop(stdin);
+    let output = child.wait_with_output().expect("piquelctl exits");
+    assert!(output.status.success(), "{output:?}");
+    let _ = server.finish();
+
+    let server = start_server(true, 1, |_| {
+        Reply::status(
+            "409 Conflict",
+            &json!({ "code": "setup_completed", "message": "setup is done", "request_id": "r" }),
+        )
+    });
+    let error = json_error(&run(&server, &["setup", "mcp"]));
+    assert_eq!(error["code"], "conflict");
+    let _ = server.finish();
+}

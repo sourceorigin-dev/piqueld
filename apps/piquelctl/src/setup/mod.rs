@@ -1,5 +1,8 @@
 //! `piquelctl setup`: the first-account setup link, and the steps that
-//! remain to reach a dashboard address, which piqueld derives and takes.
+//! remain to reach a dashboard address, which piqueld derives and takes,
+//! for a person or, over MCP, an agent.
+mod mcp;
+
 use crate::{
     cli::Cli,
     error::{CliError, ErrorKind, Result},
@@ -10,12 +13,13 @@ use clap::{Args, Subcommand};
 use piqueld_client::{
     Client, ClientError, Hostname,
     auth::{SetupLink, SetupLinkAccess},
-    setup::{SetupGoal, SetupPlan, SetupStep, SetupStepId},
+    setup::{SetupAction, SetupGoal, SetupPlan, SetupStep},
     system::TailnetHostname,
 };
 use piqueld_core::api::{ApiErrorCode, CheckState};
 use piqueld_core::wait;
 use serde::Serialize;
+use tokio::time::Instant;
 
 /// Why nothing serves the setup link while `server.listen_mode` is `off`, and
 /// how to serve it.
@@ -50,6 +54,17 @@ pub(crate) enum SetupCommand {
     /// dashboard where it is, so name the address again to go on moving it.
     /// Run it on the daemon host as root or piqueld's user.
     Resume(SetupArgs),
+    /// Serve first-run setup to an AI agent over MCP, on stdin and stdout.
+    ///
+    /// Register it as a local stdio server in the agent's client, such as
+    /// `claude mcp add piqueld-setup -- sudo piquelctl setup mcp`. Its tools
+    /// show and take the same steps as `status` and `resume`. The agent never
+    /// sees approval links or the setup link: it asks you to approve a
+    /// tailnet device and to create the first account's passkey yourself,
+    /// with `piquelctl setup status` and `piquelctl setup`. It refuses to
+    /// start, and its tools say setup is done, once the first account exists.
+    /// Run it on the daemon host as root or piqueld's user.
+    Mcp,
 }
 
 /// The dashboard address to reach, and how to follow the steps.
@@ -109,7 +124,7 @@ impl GoalArgs {
         if value == "help" {
             return Err("for help, run `piquelctl setup --help`".to_owned());
         }
-        if matches!(value, "status" | "resume") {
+        if matches!(value, "status" | "resume" | "mcp") {
             return Err(format!(
                 "`{value}` is a `setup` subcommand, not a node name; put it before the address"
             ));
@@ -170,7 +185,7 @@ report!(SetupWaiting, self, out, {
     render_plan(&self.plan, out)?;
     out.line(format_args!(
         "Run `{}` to go on.",
-        resume_command(self.goal.as_ref())
+        setup_command("resume", self.goal.as_ref())
     ))
 });
 
@@ -211,8 +226,8 @@ fn goal_label(goal: Option<&SetupGoal>) -> String {
     }
 }
 
-/// The `piquelctl setup resume` command that goes on toward `goal`.
-fn resume_command(goal: Option<&SetupGoal>) -> String {
+/// The `piquelctl setup <subcommand>` command toward `goal`.
+fn setup_command(subcommand: &str, goal: Option<&SetupGoal>) -> String {
     let flag = match goal {
         None => String::new(),
         Some(SetupGoal::Localhost) => " --localhost".to_owned(),
@@ -222,7 +237,7 @@ fn resume_command(goal: Option<&SetupGoal>) -> String {
         }) => format!(" --tailscale {hostname}"),
         Some(SetupGoal::Domain { hostname }) => format!(" --domain {hostname}"),
     };
-    format!("piquelctl setup resume{flag}")
+    format!("piquelctl setup {subcommand}{flag}")
 }
 
 /// Whether `error` says the first account exists.
@@ -266,6 +281,7 @@ impl Cli {
                 .map_err(operator_error)
                 .and_then(|plan| console.emit(&plan)),
             Some(SetupCommand::Resume(resume)) => self.resume(client, console, resume).await,
+            Some(SetupCommand::Mcp) => return Box::pin(self.setup_mcp(client)).await,
             None if args.goal.goal().is_some() => self.resume(client, console, args).await,
             None => match client.auth_setup_link().await {
                 Ok(link) => Self::print_link(console, link, args.open),
@@ -300,24 +316,28 @@ impl Cli {
                 Self::show_step(console, &next, shown.as_ref())?;
                 shown = Some(next.clone());
             }
-            if !plan.restarting {
-                if next.id == SetupStepId::Account {
-                    break;
-                }
-                if next.automatic && !taken.contains(&next.id) {
+            match plan.action() {
+                SetupAction::Account => break,
+                SetupAction::Advance { step } if !taken.contains(&step) => {
                     let advance = client.setup_advance(goal.clone()).await?;
                     taken.extend(advance.applied);
                     plan = advance.plan;
                     continue;
                 }
-                if next.state == CheckState::Blocked {
+                SetupAction::Blocked { .. } => return Err(Self::blocked(&next, &plan)),
+                SetupAction::Advance { .. } if next.state == CheckState::Blocked => {
                     return Err(Self::blocked(&next, &plan));
                 }
+                SetupAction::Advance { .. } | SetupAction::Wait { .. } | SetupAction::Restart => {}
             }
             if args.no_wait {
                 return console.emit(&SetupWaiting { plan, goal });
             }
-            plan = Self::changed(client, goal.as_ref(), &plan).await?;
+            let _waiting = Waiting::start();
+            plan = match Self::changed(client, goal.as_ref(), Some(&plan), None).await? {
+                Some(changed) => changed,
+                None => plan,
+            };
         }
         Self::print_link(console, client.auth_setup_link().await?, args.open)
     }
@@ -339,22 +359,26 @@ impl Cli {
         }
     }
 
-    /// The plan toward `goal` once `plan`'s next step or restart changes,
-    /// polling through errors while piqueld restarts. `--wait-timeout`
-    /// bounds the wait.
+    /// The plan toward `goal` once its next step or restart differs from
+    /// `plan`'s, or once piqueld answers when there is no `plan`, polling
+    /// through errors while piqueld restarts. `None` once `until` passes.
     ///
     /// # Errors
     /// Setup-completed.
     async fn changed(
         client: &Client,
         goal: Option<&SetupGoal>,
-        plan: &SetupPlan,
-    ) -> Result<SetupPlan> {
-        let _waiting = Waiting::start();
+        plan: Option<&SetupPlan>,
+        until: Option<Instant>,
+    ) -> Result<Option<SetupPlan>> {
         loop {
             match client.setup_plan(goal.cloned()).await {
-                Ok(next) if next.restarting != plan.restarting || next.next() != plan.next() => {
-                    return Ok(next);
+                Ok(next)
+                    if plan.is_none_or(|plan| {
+                        next.restarting != plan.restarting || next.next() != plan.next()
+                    }) =>
+                {
+                    return Ok(Some(next));
                 }
                 Ok(_) => {}
                 Err(error) => {
@@ -365,7 +389,15 @@ impl Cli {
                     Waiting::failed(error.code_name());
                 }
             }
-            wait::pause(MAX_POLL_INTERVAL).await;
+            let pause = until.map_or(MAX_POLL_INTERVAL, |until| {
+                until
+                    .saturating_duration_since(Instant::now())
+                    .min(MAX_POLL_INTERVAL)
+            });
+            if pause.is_zero() {
+                return Ok(None);
+            }
+            wait::pause(pause).await;
         }
     }
 

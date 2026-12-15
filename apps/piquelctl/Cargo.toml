@@ -32,6 +32,8 @@ http.workspace = true
 piqueld-client.workspace = true
 # `wait::pause`, the only way to sleep.
 piqueld-core.workspace = true
+# `piquelctl setup mcp`, a stdio MCP server.
+rmcp.workspace = true
 # Raw mode and window size for `app exec --tty`.
 rustix = { workspace = true, features = ["termios"] }
 serde.workspace = true

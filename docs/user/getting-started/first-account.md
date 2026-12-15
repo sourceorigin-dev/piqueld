@@ -209,6 +209,45 @@ up steps taken in onboarding. Without an address, it keeps the dashboard
 where it is.
 Add `--json` to any of these commands for a machine-readable result.
 
+## Set up with an AI agent
+
+An AI agent running on the host, such as Claude Code, can take these steps
+for you through `piquelctl setup mcp`, a local MCP server on stdin and
+stdout. It reaches piqueld over the daemon's socket as the host operator,
+so it works before any account exists and needs no token. Register it in the
+agent's client as a stdio server run as root or piqueld's user:
+
+```console
+claude mcp add piqueld-setup -- sudo piquelctl setup mcp
+```
+
+The client starts the command without a terminal, where `sudo` can't ask
+for a password: let `sudo` run `piquelctl setup mcp` without one
+(`NOPASSWD` in sudoers), or run the client itself as piqueld's user and
+register `piquelctl setup mcp` without `sudo`.
+
+The server offers two tools, `setup_plan` and `setup_advance`, which show and
+take the same steps as `piquelctl setup status` and `piquelctl setup resume`.
+Each answer names the next action, `advance`, `wait`, `restart`, `blocked` or
+`account`, with guidance for the agent. piqueld decides what each step may
+change, as it does for the commands: settings the configuration file sets
+stay as they are, and the agent can only ask you to change them.
+
+Some steps stay with you, and the agent asks you to take them:
+
+- **Approving a tailnet device.** The agent never sees the Tailscale login
+  link. Run `sudo piquelctl setup status` with the same address, such as
+  `--tailscale`, open the link it prints, and approve the device.
+- **Creating the first account.** The agent never sees the setup link. Run
+  `sudo piquelctl setup`, open the link, and register your passkey as above.
+
+While piqueld restarts at a new address, the tools say so and the agent
+waits for it. Once the first account exists, the tools say setup is done and
+`piquelctl setup mcp` refuses to start: from then on, connect agents to the
+[MCP endpoint](../accounts/agents.md) with an agent your account creates.
+You can remove the server from the client, such as with
+`claude mcp remove piqueld-setup`.
+
 ## Sign piquelctl in
 
 On the host, `piquelctl` connects to the daemon's socket. Root doesn't need to
