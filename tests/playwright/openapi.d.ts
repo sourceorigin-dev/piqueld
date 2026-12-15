@@ -3469,9 +3469,10 @@ export interface paths {
         };
         /**
          * Get daemon status
-         * @description DNS providers and certificates are empty without `system:read`, and the
-         *     build machine is absent; see [`Identity::redact_host`]. Preview counts
-         *     per application list only readable applications.
+         * @description DNS providers, certificates, the build machine, its registry and the
+         *     configured telemetry endpoint require `system:read`. Telemetry receivers
+         *     and per-application preview counts cover readable applications only.
+         *     Preview quota and resource totals cover the whole installation.
          */
         get: operations["systemStatus"];
         put?: never;
@@ -11117,9 +11118,9 @@ export interface components {
              */
             containers?: boolean;
             /**
-             * @description Collectors receiving telemetry: the `[telemetry]` endpoint, if set,
-             *     then the receiving service of each granted environment the caller
-             *     can read.
+             * @description The configured `[telemetry]` endpoint, if set and the caller has
+             *     `system:read`, then the receiving service of each granted environment
+             *     the caller can read.
              */
             destinations: components["schemas"]["TelemetryDestinationStatus"][];
         };

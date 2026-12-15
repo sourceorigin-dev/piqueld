@@ -1,9 +1,12 @@
 //! The tools agents may call, each one API operation, resolved against the
 //! `OpenAPI` document when the router is built.
-use super::super::{access::Access, extract::IDEMPOTENCY_KEY};
+use super::super::{
+    access::{Access, history},
+    extract::IDEMPOTENCY_KEY,
+};
 use http::Method;
 use piqueld_core::ErrorChain as _;
-use piqueld_core::access::{Grants, Permission};
+use piqueld_core::access::{AppPermission, GlobalPermission, Grants, Permission};
 use rmcp::model::{JsonObject, Tool, ToolAnnotations};
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -44,6 +47,10 @@ macro_rules! mcp_tools {
 }
 
 mcp_tools! {
+    GetSystemStatus = "get_system_status" => "systemStatus":
+        "Gets daemon and API versions and system status. Any agent can see the public MCP URL and the dashboard's tailnet address when configured. Agents never receive the tailnet login link.";
+    GetEffectiveGrants = "get_effective_grants" => "authMe":
+        "Gets your identity and effective grants by application. previews:deploy allows creating and redeploying previews and reading their logs. previews:delete allows removing them. Deploying or promoting to regular environments requires apps:deploy, as does reconciling, starting or stopping any environment, even if you can plan a promotion.";
     ListApplications = "list_applications" => "listApplications":
         "Lists visible applications and their environments. Pass `next_cursor` as `cursor` and call `list_previews` for each application to include previews.";
     GetApplication = "get_application" => "getApplication":
@@ -179,10 +186,26 @@ impl Resolved {
     /// Whether a caller with `grants` could ever be allowed to call it:
     /// `tools/list` shows only those.
     pub(super) fn offered_to(&self, grants: &Grants) -> bool {
-        match self.access {
-            Access::Public | Access::Authenticated => true,
-            Access::Setup => false,
-            Access::Granted(permission) => grants.require(permission).is_ok(),
+        match (self.access, self.tool) {
+            (Access::Authenticated, McpTool::GetAddresses | McpTool::GetTailscale) => grants
+                .require_global_or_read(GlobalPermission::SettingsManage)
+                .is_ok(),
+            (Access::Authenticated, McpTool::ListEvents | McpTool::GetDiagnostic) => {
+                history(grants).is_ok()
+            }
+            (Access::Authenticated, McpTool::PlanApplication | McpTool::ApplyApplication) => {
+                grants.has_global(GlobalPermission::AppsCreate)
+                    || !grants.app_scope(AppPermission::Write).is_empty()
+            }
+            (Access::Public | Access::Authenticated, _) => true,
+            (Access::Setup, _) => false,
+            (Access::Granted(Permission::App(permission)), _) => {
+                !grants.app_scope(permission).is_empty()
+                    || permission
+                        .on_previews()
+                        .is_some_and(|preview| !grants.app_scope(preview).is_empty())
+            }
+            (Access::Granted(permission), _) => grants.require(permission).is_ok(),
         }
     }
 

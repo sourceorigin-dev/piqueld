@@ -11044,7 +11044,7 @@
                     "$ref": "#/components/schemas/RegistryImageStatus"
                   }
                 ],
-                "description": "The images this host's builds pushed to the build registry,\nas of the last cleanup; absent without a build machine, and before\ncleanup first ran."
+                "description": "Images this host's builds pushed to the build registry, as of the\nlast cleanup. Absent without a build machine or `system:read`, and\nbefore cleanup first ran."
               },
               {
                 "enum": [
@@ -17389,7 +17389,7 @@
             "type": "boolean"
           },
           "destinations": {
-            "description": "Collectors receiving telemetry: the `[telemetry]` endpoint, if set,\nthen the receiving service of each granted environment the caller\ncan read.",
+            "description": "The configured `[telemetry]` endpoint, if set and the caller has\n`system:read`, then the receiving service of each granted environment\nthe caller can read.",
             "items": {
               "$ref": "#/components/schemas/TelemetryDestinationStatus"
             },
@@ -40886,7 +40886,7 @@
     },
     "/api/v1/system/status": {
       "get": {
-        "description": "DNS providers and certificates are empty without `system:read`, and the\nbuild machine is absent; see [`Identity::redact_host`]. Preview counts\nper application list only readable applications.",
+        "description": "DNS providers, certificates, the build machine, its registry and the\nconfigured telemetry endpoint require `system:read`. Telemetry receivers\nand per-application preview counts cover readable applications only.\nPreview quota and resource totals cover the whole installation.",
         "operationId": "systemStatus",
         "responses": {
           "200": {

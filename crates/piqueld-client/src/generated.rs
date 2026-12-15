@@ -13813,9 +13813,10 @@ impl Client {
     }
     /*Get daemon status
 
-    DNS providers and certificates are empty without `system:read`, and the
-    build machine is absent; see [`Identity::redact_host`]. Preview counts
-    per application list only readable applications.
+    DNS providers, certificates, the build machine, its registry and the
+    configured telemetry endpoint require `system:read`. Telemetry receivers
+    and per-application preview counts cover readable applications only.
+    Preview quota and resource totals cover the whole installation.
 
     Sends a `GET` request to `/api/v1/system/status`
 

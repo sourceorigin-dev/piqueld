@@ -132,9 +132,9 @@ pub struct ImageStatus {
     /// ran.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cleaned_at_ms: Option<i64>,
-    /// The images this host's builds pushed to the build registry,
-    /// as of the last cleanup; absent without a build machine, and before
-    /// cleanup first ran.
+    /// Images this host's builds pushed to the build registry, as of the
+    /// last cleanup. Absent without a build machine or `system:read`, and
+    /// before cleanup first ran.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub registry: Option<RegistryImageStatus>,
 }

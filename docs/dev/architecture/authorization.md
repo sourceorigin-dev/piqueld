@@ -90,7 +90,8 @@ single permission, so it omits combined checks: granting telemetry also needs
 
 Applications a caller cannot read are left out of lists, history, builds,
 analytics, the event stream, the ingress routes in system readiness
-(`service/system.rs`), and the preview counts in system status;
+(`service/system.rs`), and per-application preview counts in system status.
+Preview usage against the installation's quota includes every application.
 `preview_limit_reached` details list only readable previews. Daemon-scoped
 history and diagnostics require `system:read`; application history requires
 `events:read` on that application. Event IDs and stream checkpoints are

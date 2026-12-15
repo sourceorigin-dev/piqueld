@@ -141,6 +141,28 @@ An agent with `system:read` can see how ready the installation is, over MCP:
 An agent can't change settings. It tells you what to change, in
 **Settings** or with `piquelctl`, and you change it.
 
+## Check access from an MCP client
+
+Ask the agent to call `get_effective_grants`. It returns the signed-in
+identity and the grants the daemon allows now. The grants you configured
+can be broader if your account has since lost access.
+
+The tool list reflects those effective grants. Each call also checks the
+target application. A 404 can mean the target is missing or hidden.
+With `apps:read`, `previews:deploy` and `previews:delete`, the agent can
+create, redeploy and delete previews, read their logs and plan a promotion.
+It needs `apps:deploy` to deploy or promote to a regular environment, or to
+reconcile, start or stop any environment, including a preview.
+
+Call `get_system_status` for the daemon and API versions and instance status.
+Any agent can see the public MCP URL and the dashboard's tailnet address
+when configured. Agents never receive the link to enroll the tailnet node.
+Without `system:read`, the daemon hides DNS providers, certificates, the
+build machine, its registry and the configured telemetry endpoint.
+Preview quota and resource totals cover the whole installation. Only
+readable applications appear in the per-application counts and telemetry
+receivers.
+
 ## Plan and save a manifest with an agent
 
 If your MCP client shows `body: unknown`, give `plan_application` these

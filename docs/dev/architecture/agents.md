@@ -160,9 +160,10 @@ An entry that names a missing operation, or one that needs a permission
 agents never hold, is left out of the catalog with an error logged, and the
 catalog's unit test fails on it.
 
-`tools/list` lists the tools whose access the agent's grants could ever
-meet, using `Grants::require`. It only hides tools: the call itself is what
-gets checked.
+`tools/list` filters by the route permission, including grants that apply
+only to previews. For authenticated routes, `Resolved::offered_to` also
+checks which agents can read host settings or history, or plan or apply a
+manifest. The API checks each call against its target.
 
 ## A tool call is an API request
 
