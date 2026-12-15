@@ -571,10 +571,12 @@ pub struct IngressConfig {
     /// This server's public IPv4 and IPv6 addresses, such as
     /// `["203.0.113.10", "2001:db8::10"]`. Public routes in zones whose DNS
     /// provider sets `manage_records` get A and AAAA records to them; without
-    /// any, those records stay manual. Unused with `tunnel`.
+    /// any, those records stay manual. Unused with `tunnel`. Setting it, even
+    /// to `[]`, pins it; when omitted, the addresses saved in Settings, with
+    /// `piquelctl dns addresses set` or through the API apply.
     #[serde(default)]
-    #[schema(value_type = Vec<String>, default = json!([]))]
-    pub public_addresses: Vec<std::net::IpAddr>,
+    #[schema(value_type = Option<Vec<String>>)]
+    pub public_addresses: Option<Vec<std::net::IpAddr>>,
     /// The ACME account DNS-01 certificates are ordered with.
     #[serde(default)]
     pub acme: AcmeConfig,

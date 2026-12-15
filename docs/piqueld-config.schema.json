@@ -348,12 +348,14 @@
           "description": "The apps tailnet node, which serves private routes."
         },
         "public_addresses": {
-          "default": [],
-          "description": "This server's public IPv4 and IPv6 addresses, such as\n`[\"203.0.113.10\", \"2001:db8::10\"]`. Public routes in zones whose DNS\nprovider sets `manage_records` get A and AAAA records to them; without\nany, those records stay manual. Unused with `tunnel`.",
+          "description": "This server's public IPv4 and IPv6 addresses, such as\n`[\"203.0.113.10\", \"2001:db8::10\"]`. Public routes in zones whose DNS\nprovider sets `manage_records` get A and AAAA records to them; without\nany, those records stay manual. Unused with `tunnel`. Setting it, even\nto `[]`, pins it; when omitted, the addresses saved in Settings, with\n`piquelctl dns addresses set` or through the API apply.",
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "tunnel": {
           "$ref": "#/definitions/TunnelConfig",

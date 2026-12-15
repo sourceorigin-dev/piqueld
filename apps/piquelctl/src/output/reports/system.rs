@@ -7,9 +7,10 @@ use piqueld_client::{
     observability::{Bytes, DaemonStats, Elapsed, Timestamp, Uptime},
     system::{
         Addresses, AddressesChange, BackendState, BuilderCheck, BuilderStatus, DnsProviderAccount,
-        DnsProviders, HostConfiguration, IngressStatus, PublicIngressStatus, PublicTraffic,
-        SettingSource, SystemCheck, TailnetServicesIntegration, TailnetStatus, TailscaleOverview,
-        TailscaleProgram, TunnelAccounts, TunnelSource, TunnelState, UpdateStatus,
+        DnsProviders, HostConfiguration, IngressStatus, PublicDns, PublicDnsPreview,
+        PublicIngressStatus, PublicTraffic, RecordChange, SettingSource, SystemCheck,
+        TailnetServicesIntegration, TailnetStatus, TailscaleOverview, TailscaleProgram,
+        TunnelAccounts, TunnelSource, TunnelState, UpdateStatus,
     },
 };
 use serde::Serialize;
@@ -450,11 +451,7 @@ report!(TunnelAccounts, self, out, {
 });
 
 report!(TunnelState, self, out, {
-    let mode = match self.mode {
-        PublicTraffic::Off => "off",
-        PublicTraffic::Direct => "ports 80 and 443",
-        PublicTraffic::Tunnel => "Cloudflare Tunnel",
-    };
+    let mode = self.mode.label();
     let pinned = if self.public.pinned {
         " (set by the configuration file)"
     } else {
@@ -588,6 +585,78 @@ report!(TailnetStatus, self, out, {
     }
     if self.source == SettingSource::Configured {
         out.label("Set by", "the configuration file's [tailscale]")?;
+    }
+    Ok(())
+});
+
+report!(PublicDns, self, out, {
+    let addresses = join_or(
+        &self.addresses,
+        "none: direct public routes' A and AAAA records are yours to keep",
+    );
+    let source = match self.source {
+        SettingSource::Configured => " (set by the configuration file)",
+        SettingSource::Changed => " (saved)",
+        SettingSource::Default => "",
+    };
+    out.label("Public addresses", format_args!("{addresses}{source}"))?;
+    if let Some(overridden) = &self.overridden {
+        out.label(
+            "Saved addresses",
+            format_args!(
+                "{} (unused while the configuration file sets them)",
+                join_or(overridden, "none")
+            ),
+        )?;
+    }
+    let published = match self.public_traffic {
+        PublicTraffic::Direct => "",
+        PublicTraffic::Off | PublicTraffic::Tunnel => ", so the addresses aren't published",
+    };
+    out.label(
+        "Public traffic",
+        format_args!("{}{published}", self.public_traffic.label()),
+    )?;
+    for candidate in &self.candidates {
+        out.label(
+            "Suggested",
+            format_args!("{}: {}", candidate.address, candidate.scope.advice()),
+        )?;
+    }
+    Ok(())
+});
+
+report!(PublicDnsPreview, self, out, {
+    out.label(
+        "Public traffic",
+        format_args!("{}", self.public_traffic.label()),
+    )?;
+    for hostname in &self.hostnames {
+        let records = match (hostname.change, hostname.current.is_empty()) {
+            (RecordChange::Update | RecordChange::Conflict, false) => format!(
+                ": {} -> {}",
+                hostname.current.join(", "),
+                join_or(&hostname.desired, "none")
+            ),
+            _ if hostname.desired.is_empty() => String::new(),
+            _ => format!(": {}", hostname.desired.join(", ")),
+        };
+        out.label(
+            &hostname.hostname,
+            format_args!("{}{records}. {}", hostname.change, hostname.message),
+        )?;
+    }
+    if self.hostnames.is_empty() {
+        out.line("No public hostname is served.")?;
+    }
+    if self.hidden > 0 {
+        out.line(format_args!(
+            "{} more public routes of applications you can't read change too.",
+            self.hidden
+        ))?;
+    }
+    for warning in &self.warnings {
+        out.label("Warning", warning)?;
     }
     Ok(())
 });

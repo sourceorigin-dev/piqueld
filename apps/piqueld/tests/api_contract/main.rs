@@ -1291,6 +1291,7 @@ mod field_edits;
 mod mcp;
 mod openapi;
 mod previews;
+mod public_dns;
 mod secrets;
 mod settings;
 mod setup;

@@ -2,7 +2,8 @@ import { register, card, environmentTab, rewrite } from '../fixtures.js';
 import { test, environment, manifest, Piquelctl, routes, shoot } from './docs.js';
 
 // docs/user/networking: hello from the first application, with the route its
-// guide adds, and the dialog adding a DNS provider.
+// guide adds, the dialog adding a DNS provider, and the preview of public
+// addresses.
 test('networking', async ({ page, daemon, cli, passkeys }) => {
   void passkeys;
   await register(page, daemon.setup, 'alice');
@@ -43,6 +44,39 @@ test('networking', async ({ page, daemon, cli, passkeys }) => {
   const dialog = page.getByRole('dialog', { name: 'Add DNS provider' });
   await dialog.getByRole('textbox', { name: 'Name' }).fill('cloudflare');
   await shoot(page, 'networking/dns-provider');
+  await page.keyboard.press('Escape');
+  // This host's own addresses would show: suggest a documentation one, and
+  // preview records as a provider managing example.com would.
+  await rewrite(page, '/api/v1/system/public-dns', data => {
+    data.public_traffic = 'direct';
+    data.candidates = [{ address: '203.0.113.10', scope: 'public' }];
+  });
+  await page.route(url => url.pathname === '/api/v1/system/public-dns/addresses/check', route => route.fulfill({
+    json: {
+      data: {
+        addresses: ['203.0.113.10'],
+        public_traffic: 'direct',
+        hidden: 0,
+        hostnames: [
+          {
+            hostname: 'hello.example.com', serves: 'route', change: 'create', current: [],
+            desired: ['A 203.0.113.10'], message: 'piqueld claims the name and creates the records.',
+          },
+          {
+            hostname: 'hooks.example.com', serves: 'webhooks', change: 'update', current: ['A 198.51.100.7'],
+            desired: ['A 203.0.113.10'], message: 'piqueld repoints the records it owns.',
+          },
+        ],
+      },
+    },
+  }));
+  await page.reload();
+  await card(page, 'Public addresses').getByRole('button', { name: 'Change' }).click();
+  const addresses = page.getByRole('dialog', { name: 'Public addresses' });
+  await addresses.getByRole('button', { name: 'Use 203.0.113.10' }).click();
+  await addresses.getByRole('button', { name: 'Preview changes' }).click();
+  await addresses.getByRole('table').waitFor();
+  await shoot(page, 'networking/public-addresses');
 });
 
 test('tailnet connections', async ({ page, account }) => {

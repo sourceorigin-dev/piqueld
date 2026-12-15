@@ -170,9 +170,10 @@ pub struct Ingress {
     tunnel: parking_lot::RwLock<Option<Arc<tunnel::Selected>>>,
     /// Wakes the gateway after a public route mode change.
     tunnel_changed: tokio::sync::Notify,
-    /// `[ingress] public_addresses`, which direct public routes' managed
-    /// A/AAAA records point at.
-    public_addresses: Vec<IpAddr>,
+    /// This server's public addresses, `ingress.public_addresses` or those
+    /// saved in Settings, which direct public routes' managed A/AAAA records
+    /// point at.
+    public_addresses: parking_lot::RwLock<Vec<IpAddr>>,
     /// Each route hostname's DNS record state from the latest pass.
     records: parking_lot::RwLock<BTreeMap<RouteHostname, records::RouteDns>>,
     /// Hostnames another installation claimed at the same time as this one,
@@ -271,7 +272,7 @@ impl Ingress {
             dashboard: private.dashboard_hostname.clone(),
             tunnel: parking_lot::RwLock::default(),
             tunnel_changed: tokio::sync::Notify::new(),
-            public_addresses: Vec::new(),
+            public_addresses: parking_lot::RwLock::default(),
             records: parking_lot::RwLock::default(),
             withdrawing: parking_lot::Mutex::default(),
             gateway_converged: std::sync::atomic::AtomicBool::new(false),
@@ -301,7 +302,13 @@ impl Ingress {
         .with_dns(&config.dns, &config.ingress.acme)?
         .with_tailnet_services(&config.ingress.private.services)?
         .with_tunnel(&config.ingress.tunnel)
-        .with_public_addresses(&config.ingress.public_addresses)
+        .with_public_addresses(
+            config
+                .ingress
+                .public_addresses
+                .as_deref()
+                .unwrap_or_default(),
+        )
         .with_webhooks(config.ingress.webhook_hostname.clone())
         .with_mcp(config.ingress.mcp_hostname.clone()))
     }
@@ -385,9 +392,20 @@ impl Ingress {
 
     /// Points direct public routes' managed A/AAAA records at `addresses`.
     #[must_use]
-    pub fn with_public_addresses(mut self, addresses: &[IpAddr]) -> Self {
-        self.public_addresses = addresses.to_vec();
+    pub fn with_public_addresses(self, addresses: &[IpAddr]) -> Self {
+        self.set_public_addresses(addresses.to_vec());
         self
+    }
+
+    /// Points direct public routes' managed A/AAAA records at `addresses`
+    /// from the next DNS pass on, within ten seconds.
+    pub fn set_public_addresses(&self, addresses: Vec<IpAddr>) {
+        *self.public_addresses.write() = addresses;
+    }
+
+    /// The addresses direct public routes' managed A/AAAA records point at.
+    pub fn public_addresses(&self) -> Vec<IpAddr> {
+        self.public_addresses.read().clone()
     }
 
     /// Forwards GitHub webhook deliveries on `hostname` to the daemon.
@@ -1131,7 +1149,7 @@ impl Ingress {
                         },
                         (None, Visibility::Public, None) => DnsRecords::ServerAddresses {
                             addresses: self
-                                .public_addresses
+                                .public_addresses()
                                 .iter()
                                 .map(ToString::to_string)
                                 .collect(),

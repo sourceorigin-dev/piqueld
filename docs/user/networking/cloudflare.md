@@ -323,7 +323,8 @@ To serve public routes on ports 80 and 443 again:
    [Enable the gateway](routes.md#enable-the-gateway).
 3. Replace each proxied CNAME record to the tunnel with A and AAAA records to
    your server. If piqueld [manages your DNS records](dns-records.md) and you
-   listed your `public_addresses`, it does that itself.
+   set your [public addresses](dns-records.md#set-the-public-addresses), it
+   does that itself.
 
 Once stopped or switched to ports, `piquelctl tunnel forget <id>` removes
 the connector locally. To delete a tunnel piqueld created, use

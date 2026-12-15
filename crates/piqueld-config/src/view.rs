@@ -125,14 +125,13 @@ impl DaemonConfig {
     /// Builds the `Ingress` group.
     fn ingress_view(&self) -> Group {
         let ingress = &self.ingress;
-        let addresses = &ingress.public_addresses;
         group([
             (
                 "Public addresses",
-                if addresses.is_empty() {
-                    "none".into()
-                } else {
-                    joined(addresses)
+                match &ingress.public_addresses {
+                    None => "not set".into(),
+                    Some(addresses) if addresses.is_empty() => "none".into(),
+                    Some(addresses) => joined(addresses),
                 },
             ),
             ("ACME directory", ingress.acme.directory.clone()),

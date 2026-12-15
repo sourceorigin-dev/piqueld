@@ -221,6 +221,21 @@
       "rustType": "piqueld_core::api::WebhookHostnameRequest"
     },
     {
+      "schema": "Envelope_PublicDns",
+      "name": "EnvelopePublicDns",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::PublicDns>"
+    },
+    {
+      "schema": "PublicAddressesRequest",
+      "name": "PublicAddressesRequest",
+      "rustType": "piqueld_core::api::PublicAddressesRequest"
+    },
+    {
+      "schema": "Envelope_PublicDnsPreview",
+      "name": "EnvelopePublicDnsPreview",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::PublicDnsPreview>"
+    },
+    {
       "schema": "Envelope_AddressesChange",
       "name": "EnvelopeAddressesChange",
       "rustType": "piqueld_core::api::Envelope<piqueld_core::api::AddressesChange>"

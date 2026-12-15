@@ -48,6 +48,7 @@ mod observability;
 mod openapi;
 mod operations;
 mod previews;
+mod public_dns;
 mod secrets;
 mod setup;
 mod system;
@@ -379,6 +380,9 @@ pub(crate) fn documented_router() -> OpenApiRouter<ApiState> {
         .routes(granted!(Global(SettingsManage) => addresses::set_mcp, addresses::remove_mcp))
         .routes(granted!(Global(SettingsManage) => addresses::set_webhook, addresses::remove_webhook))
         .routes(granted!(Global(SettingsManage) => addresses::check_webhook))
+        .routes(authenticated!(public_dns::status))
+        .routes(granted!(Global(SettingsManage) => public_dns::set, public_dns::reset))
+        .routes(granted!(Global(SettingsManage) => public_dns::check))
         .routes(authenticated!(tailnet::overview))
         .routes(granted!(Global(SettingsManage) => tailnet::connect_all, tailnet::disconnect_all))
         .routes(authenticated!(tailnet::status))

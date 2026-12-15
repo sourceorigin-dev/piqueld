@@ -14,6 +14,7 @@ mod notification_worker;
 mod observability;
 mod previews;
 mod promotions;
+mod public_dns;
 mod queries;
 mod restores;
 mod setup;

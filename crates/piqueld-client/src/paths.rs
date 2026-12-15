@@ -210,6 +210,12 @@ pub fn check_github_app() -> String {
     String::from("/api/v1/github/check")
 }
 
+/// `POST /api/v1/system/public-dns/addresses/check`
+#[must_use]
+pub fn check_public_addresses() -> String {
+    String::from("/api/v1/system/public-dns/addresses/check")
+}
+
 /// `POST /api/v1/system/addresses/webhook/check`
 #[must_use]
 pub fn check_webhook_hostname() -> String {
@@ -625,6 +631,12 @@ pub fn prune_previews(id: &str) -> String {
     )
 }
 
+/// `GET /api/v1/system/public-dns`
+#[must_use]
+pub fn public_dns() -> String {
+    String::from("/api/v1/system/public-dns")
+}
+
 /// `PUT /api/v1/applications/{id}/secrets/{name}`
 #[must_use]
 pub fn put_application_secret(id: &str, name: &str) -> String {
@@ -760,6 +772,12 @@ pub fn remove_webhook_hostname() -> String {
 #[must_use]
 pub fn rename_environment(id: &str) -> String {
     format!("/api/v1/environments/{id}/rename", id = encode_path(id))
+}
+
+/// `DELETE /api/v1/system/public-dns/addresses`
+#[must_use]
+pub fn reset_public_addresses() -> String {
+    String::from("/api/v1/system/public-dns/addresses")
 }
 
 /// `DELETE /api/v1/system/settings/{key}`
@@ -933,6 +951,12 @@ pub fn set_manifest_repository_url(id: &str) -> String {
 #[must_use]
 pub fn set_mcp_hostname() -> String {
     String::from("/api/v1/system/addresses/mcp")
+}
+
+/// `PUT /api/v1/system/public-dns/addresses`
+#[must_use]
+pub fn set_public_addresses() -> String {
+    String::from("/api/v1/system/public-dns/addresses")
 }
 
 /// `PUT /api/v1/applications/{id}/secrets/{name}/access`

@@ -63,6 +63,16 @@ impl PublicTraffic {
             (true, true) => Self::Tunnel,
         }
     }
+
+    /// How the CLI and the dashboard name it.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Direct => "ports 80 and 443",
+            Self::Tunnel => "Cloudflare Tunnel",
+        }
+    }
 }
 
 /// How public routes reach the gateway, with the tunnel's connection.

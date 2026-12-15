@@ -4,7 +4,7 @@
 //! ```text
 //! private route           A/AAAA -> the apps node's tailnet addresses
 //! public route, tunnel    CNAME (proxied) -> <tunnel-id>.cfargotunnel.com
-//! public route, direct    A/AAAA -> [ingress] public_addresses (else manual)
+//! public route, direct    A/AAAA -> the public addresses (else manual)
 //! ```
 //!
 //! **Ordering.** Records follow the routes the gateway has acknowledged: written
@@ -29,7 +29,8 @@ use piqueld_config::dns::provider::{
 };
 use piqueld_core::Phase;
 use piqueld_core::{
-    api::{DnsRecordState, PublicTraffic},
+    EnvironmentId,
+    api::{DnsRecordState, HostnameRecords, PublicHostnameUse, PublicTraffic, RecordChange},
     manifest::{Hostname, RouteHostname, Visibility},
     observability::DiagnosticCode,
 };
@@ -62,7 +63,7 @@ enum Desired {
     /// No route needs the hostname: the records piqueld owns are deleted.
     Removed,
     /// The operator manages them, such as a direct public route's without
-    /// `[ingress] public_addresses`.
+    /// public addresses.
     Manual,
 }
 
@@ -271,7 +272,9 @@ impl Ingress {
             routes.applied.filter(|_| self.enabled())
         };
         let wanted = match served {
-            Some(visibility) => self.desired_records(visibility, addresses),
+            Some(visibility) => {
+                self.desired_records(visibility, addresses, &self.public_addresses())
+            }
             None if self.enabled() && routes.desired => {
                 Desired::Pending("Waiting for the gateway to apply the route")
             }
@@ -331,9 +334,14 @@ impl Ingress {
     }
 
     /// The records a hostname served with `visibility` needs, manual for a
-    /// direct public one without `[ingress] public_addresses`. Private ones
-    /// only ever get the apps node's tailnet `addresses`.
-    fn desired_records(&self, visibility: Visibility, addresses: &[IpAddr]) -> Desired {
+    /// direct public one without `public` addresses. Private ones only ever
+    /// get the apps node's tailnet `addresses`.
+    fn desired_records(
+        &self,
+        visibility: Visibility,
+        addresses: &[IpAddr],
+        public: &[IpAddr],
+    ) -> Desired {
         let addresses = match (visibility, self.tunnel()) {
             (Visibility::Private, _) if self.node().is_none() => {
                 return Desired::Pending("Private traffic is off, so the route is not served");
@@ -354,12 +362,170 @@ impl Ingress {
                     proxied: true,
                 }]));
             }
-            (Visibility::Public, None) if self.public_addresses.is_empty() => {
+            (Visibility::Public, None) if public.is_empty() => {
                 return Desired::Manual;
             }
-            (Visibility::Public, None) => &self.public_addresses,
+            (Visibility::Public, None) => public,
         };
         Desired::Records(addresses.iter().copied().map(Record::address).collect())
+    }
+
+    /// What saving `addresses` as the public addresses would do to each
+    /// public hostname's records: the webhook and MCP hostnames' and applied
+    /// public routes', each with its route's environment. Reads the records
+    /// in zones of providers that manage them, as a pass would, and writes
+    /// nothing.
+    ///
+    /// # Errors
+    /// Returns storage errors; a provider that can't be read makes its
+    /// hostnames' change [`RecordChange::Unavailable`].
+    pub(crate) async fn preview_public_records(
+        &self,
+        addresses: &[IpAddr],
+    ) -> std::result::Result<Vec<(Option<EnvironmentId>, HostnameRecords)>, piqueld_store::StoreError>
+    {
+        let installation = (self
+            .webhooks
+            .iter()
+            .map(|name| (name, PublicHostnameUse::Webhooks)))
+        .chain(self.mcp.iter().map(|name| (name, PublicHostnameUse::Mcp)))
+        .map(|(name, serves)| (RouteHostname::from(name.clone()), (None, serves)));
+        let mut hostnames: BTreeMap<RouteHostname, (Option<EnvironmentId>, PublicHostnameUse)> =
+            installation.collect();
+        for (environment, routes) in self.store.applied_table().await? {
+            for route in routes {
+                if route.visibility == Visibility::Public {
+                    hostnames
+                        .entry(route.hostname)
+                        .or_insert((Some(environment.clone()), PublicHostnameUse::Route));
+                }
+            }
+        }
+        let desired = self.desired_records(Visibility::Public, &[], addresses);
+        let mut previews = Vec::with_capacity(hostnames.len());
+        for (hostname, (environment, serves)) in hostnames {
+            let (change, current, wanted, message) =
+                self.preview_hostname(&hostname, &desired).await;
+            previews.push((
+                environment,
+                HostnameRecords {
+                    hostname: hostname.to_string(),
+                    serves,
+                    change,
+                    current,
+                    desired: wanted,
+                    message,
+                },
+            ));
+        }
+        Ok(previews)
+    }
+
+    /// What a pass would do to `hostname`'s records to make them `desired`,
+    /// a direct public hostname's: the change, its records now where piqueld
+    /// can read them, the records it needs, and why.
+    async fn preview_hostname(
+        &self,
+        hostname: &RouteHostname,
+        desired: &Desired,
+    ) -> (RecordChange, Vec<String>, Vec<String>, String) {
+        let records =
+            |records: &BTreeSet<Record>| records.iter().map(ToString::to_string).collect();
+        let wanted: Vec<String> = match desired {
+            Desired::Records(desired) => records(desired),
+            Desired::Pending(_) | Desired::Removed | Desired::Manual => Vec::new(),
+        };
+        let unpublished = match self.public_traffic() {
+            PublicTraffic::Direct => None,
+            PublicTraffic::Off => Some("Public traffic is off, so no public record is published."),
+            PublicTraffic::Tunnel => Some(
+                "Public traffic goes through the Cloudflare Tunnel, whose CNAME record piqueld keeps instead. The addresses apply once you switch to host ports.",
+            ),
+        };
+        if let Some(reason) = unpublished {
+            return (
+                RecordChange::Unpublished,
+                Vec::new(),
+                wanted,
+                reason.to_owned(),
+            );
+        }
+        let manual = |message: &str| {
+            (
+                RecordChange::Manual,
+                Vec::new(),
+                wanted.clone(),
+                message.to_owned(),
+            )
+        };
+        let dns = &self.certificates.dns;
+        let (provider, zone) = match dns.zone_for(&hostname.domain()).await {
+            Ok((provider, zone)) if provider.manage_records => (provider, zone),
+            _ if wanted.is_empty() => {
+                return manual(
+                    "Point its A and AAAA records at this server's public addresses yourself.",
+                );
+            }
+            _ => {
+                return manual(
+                    "No DNS provider that manages records holds its zone: set these records yourself.",
+                );
+            }
+        };
+        let site = Site {
+            provider: &provider.provider,
+            http: dns.http(),
+            zone: &zone,
+            hostname,
+        };
+        let (current, ownership) = match site.read().await {
+            Ok(read) => read,
+            Err(error) => {
+                log_error!(WARN, error, %hostname, "could not read route DNS records for a preview");
+                return (
+                    RecordChange::Unavailable,
+                    Vec::new(),
+                    wanted,
+                    "The DNS provider couldn't be read. See daemon logs for details.".to_owned(),
+                );
+            }
+        };
+        let found: Vec<String> = current
+            .iter()
+            .map(|found| found.record.to_string())
+            .collect();
+        let ours = Record::Txt(self.instance_id.clone());
+        let owned = ownership.iter().any(|found| found.record == ours)
+            && ownership.iter().all(|found| found.record == ours);
+        let (change, message) = match desired {
+            Desired::Records(desired) if owned => {
+                if Changes::between(&current, desired).is_empty() {
+                    (RecordChange::Unchanged, "The records already match.")
+                } else {
+                    (
+                        RecordChange::Update,
+                        "piqueld repoints the records it owns.",
+                    )
+                }
+            }
+            Desired::Records(_) if current.is_empty() && ownership.is_empty() => (
+                RecordChange::Create,
+                "piqueld claims the name and creates the records.",
+            ),
+            Desired::Records(_) => (
+                RecordChange::Conflict,
+                "Records piqueld doesn't own are already there, and piqueld never overwrites them: remove them to let it manage the name.",
+            ),
+            _ if owned => (
+                RecordChange::Release,
+                "piqueld stops keeping these records current and leaves them as they are.",
+            ),
+            _ => (
+                RecordChange::Manual,
+                "Point its A and AAAA records at this server's public addresses yourself.",
+            ),
+        };
+        (change, found, wanted, message.to_owned())
     }
 
     /// Reconciles the `due` hostnames of `plan`, one at a time, and publishes

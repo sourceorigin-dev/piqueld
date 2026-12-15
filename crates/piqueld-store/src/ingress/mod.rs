@@ -623,20 +623,32 @@ impl Store {
         readable: &Scope,
         mut routes: Vec<RouteStatus>,
     ) -> Result<Vec<RouteStatus>, StoreError> {
+        if let Some(environments) = self.readable_environments(readable).await? {
+            routes.retain(|route| environments.contains(route.environment_id.as_str()));
+        }
+        Ok(routes)
+    }
+
+    /// The IDs of the environments of `readable` applications; `None` when
+    /// every application is readable.
+    ///
+    /// # Errors
+    /// Returns a storage error.
+    pub async fn readable_environments(
+        &self,
+        readable: &Scope,
+    ) -> Result<Option<HashSet<String>>, StoreError> {
         let Some(applications) = scope_json(readable) else {
-            return Ok(routes);
+            return Ok(None);
         };
-        let environments: HashSet<String> = sqlx::query_scalar!(
+        let environments = sqlx::query_scalar!(
             r#"SELECT id AS "id!" FROM environments WHERE application_id IN (SELECT value FROM json_each(?1))"#,
             applications
         )
         .fetch_all(&self.pool)
         .await
-        .map_err(StoreError::database)?
-        .into_iter()
-        .collect();
-        routes.retain(|route| environments.contains(route.environment_id.as_str()));
-        Ok(routes)
+        .map_err(StoreError::database)?;
+        Ok(Some(environments.into_iter().collect()))
     }
 
     /// Records `table` as each application's applied routes and recomputes the
