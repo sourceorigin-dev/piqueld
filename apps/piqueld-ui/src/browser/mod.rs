@@ -701,6 +701,8 @@ trait ClientErrorExt {
     /// Whether the request failed before a response was received, so the
     /// daemon may or may not have applied it.
     fn transport(&self) -> bool;
+    /// Whether a read can succeed on retry after a transport or server error.
+    fn retry_read(&self) -> bool;
     /// Whether the daemon refused the request for want of a valid session.
     fn unauthorized(&self) -> bool;
     /// The persisted diagnostic occurrence attached to an API failure.
@@ -755,6 +757,10 @@ impl ClientErrorExt for ClientError {
 
     fn transport(&self) -> bool {
         matches!(self, Self::Transport { .. })
+    }
+
+    fn retry_read(&self) -> bool {
+        self.transport() || matches!(self, Self::Api { status, .. } if status.is_server_error())
     }
 
     fn unauthorized(&self) -> bool {

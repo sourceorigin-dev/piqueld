@@ -25,7 +25,7 @@ use leptos_router::components::A;
 use piqueld_client::observability::Elapsed;
 use piqueld_client::timeline::{Progress, Step, StepKey, StepState, Timeline};
 use piqueld_client::{
-    Client, ClientError, Event, Operation, Phase, StreamMessage, access::AppPermission, paths,
+    Client, Event, Operation, Phase, StreamMessage, access::AppPermission, paths,
 };
 use std::collections::VecDeque;
 
@@ -198,9 +198,9 @@ impl LiveTimeline {
         let _ = self.clock.try_set_value(None);
     }
 
-    /// After the browser gave up on the stream: reads the timeline once, to
-    /// show it or why it cannot be read, then follows it again while the
-    /// operation runs and the failure may pass.
+    /// Reads the timeline once after the stream closes. Reconnects while
+    /// the operation runs, a retry is pending or the read failed with a
+    /// transport or server error.
     fn recover(self) {
         self.stop();
         spawn_local(async move {
@@ -214,7 +214,7 @@ impl LiveTimeline {
                 Ok(timeline) => self.show(timeline),
                 Err(error) => {
                     self.error.set(Some(error.user_message()));
-                    error.transport()
+                    error.retry_read()
                 }
             };
             if retry {
@@ -1168,9 +1168,7 @@ fn StepOutput(
                     }
                     Err(e) => {
                         error.set(Some(e.user_message()));
-                        if !e.transport()
-                            && !matches!(e, ClientError::Api { status, .. } if status.is_server_error())
-                        {
+                        if !e.retry_read() {
                             break;
                         }
                     }
