@@ -14,7 +14,7 @@ use sourceorigin_standard::CommandExt as _;
 
 use crate::Workspace;
 
-/// How long to wait for each response from OpenAI.
+/// How long to wait for each response from the model.
 const REQUEST_TIMEOUT: Duration = Duration::from_mins(3);
 
 /// The rules for every pass over the numbered changes.
