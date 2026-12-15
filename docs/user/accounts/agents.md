@@ -141,6 +141,46 @@ An agent with `system:read` can see how ready the installation is, over MCP:
 An agent can't change settings. It tells you what to change, in
 **Settings** or with `piquelctl`, and you change it.
 
+## Plan and save a manifest with an agent
+
+If your MCP client shows `body: unknown`, give `plan_application` these
+arguments. Planning a new application requires `apps:create`.
+
+```json
+{
+  "body": {
+    "expected_generation": 0,
+    "manifest": {
+      "api_version": "piqueld.dev/v1alpha1",
+      "kind": "Application",
+      "metadata": {"name": "hello"},
+      "spec": {
+        "services": [{
+          "name": "web",
+          "source": {"type": "image", "image": "nginx:alpine"}
+        }]
+      }
+    }
+  }
+}
+```
+
+1. Review the plan. Generation zero requires the name to be unused.
+   Planning leaves the instance unchanged.
+2. To create the application, pass the same arguments to `apply_application`.
+   This saves the manifest. To deploy as well, you need `apps:deploy`.
+   Add `"deploy": true` alongside `body`.
+3. For an update, use the application ID from `list_applications` to call
+   `get_application`. Put that ID in `body.expected_application_id` and
+   the generation you inspected in `body.expected_generation`. To edit the
+   saved manifest, copy only `api_version`, `kind`, `metadata` and `spec`
+   from `data.application` into `body.manifest`. Plan and apply with both
+   preconditions.
+
+See [manifest settings](../reference/manifest-settings.md) for all fields.
+In the raw MCP `tools/list` response, `inputSchema.properties.body` refers
+to `$defs.ApplyApplicationRequest` in the same schema.
+
 ## Check deployments with an agent
 
 1. Ask the agent to page through `list_applications` and call `list_previews`

@@ -75,9 +75,9 @@ mcp_tools! {
     GetEnvironmentLogs = "get_environment_logs" => "environmentLogs":
         "Gets the recent container output of an environment or preview: at most `tail` lines (1000 at most) from the last `since_seconds`.";
     PlanApplication = "plan_application" => "planApplication":
-        "Plans applying a manifest without changing anything: validates it and lists what applying it would do. Plan before applying.";
+        r#"Validates without saving. For a new name, try `{"body":{"expected_generation":0,"manifest":{"api_version":"piqueld.dev/v1alpha1","kind":"Application","metadata":{"name":"hello"},"spec":{"services":[{"name":"web","source":{"type":"image","image":"nginx:alpine"}}]}}}}`. For updates, include the inspected `expected_application_id` and `expected_generation` in `body`."#;
     ApplyApplication = "apply_application" => "applyApplication":
-        "Saves a manifest and deploys when `deploy` is true. A save can start zero or more operations. Follow every `operation_ids[]` and `deletions[].operation_id` with `get_operation`. The top-level `operation_id` covers only the first deployment.";
+        "Saves the same `body` as `plan_application` and deploys when `deploy` is true. A save can start zero or more operations. Follow every `operation_ids[]` and `deletions[].operation_id` with `get_operation`. The top-level `operation_id` covers only the first deployment.";
     DeployEnvironment = "deploy_environment" => "deployEnvironment":
         "Deploys an environment from its source. Returns the accepted operation; follow it with `get_operation`.";
     PlanPromotion = "plan_promotion" => "planPromotion":
