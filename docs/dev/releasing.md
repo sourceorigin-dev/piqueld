@@ -272,6 +272,8 @@ publishing, fix the cause and run the same command again (see
    version from `Cargo.toml`.
 2. Review `releases/v<version>.md` in the draft pull request. Edit it on
    that branch to cover any missing changes, especially upgrade steps.
+   Check each step against the previous stable release. Leave out steps
+   that only apply to users of intervening nightlies.
    The first line records the commit the draft covers. Fetch `main` and
    check for later changes with the command in the pull request. If a
    breaking change landed, add its upgrade steps and replace the commit
@@ -281,8 +283,11 @@ publishing, fix the cause and run the same command again (see
    commit. If the command stops or its three-hour review wait expires,
    rerun it with the same version. It reuses the pull request and your edits.
    If a marked breaking change lands after review, `just release` stops
-   before publishing any crates. Merge a follow-up pull request with the
-   upgrade steps and updated first line, pull `main` and rerun the command.
+   before publishing any crates. In a follow-up pull request, add the
+   upgrade steps to the notes and update the first line. Keep
+   [breaking-change markers](#release-notes) out of the pull request title
+   and description, or the check will flag the correction itself. Once it
+   merges, pull `main` and rerun the command.
 3. It waits for the [release checks](validation.md#release-checks) on that
    commit to pass: the run that pushing the version started, or one it starts
    when there is none, unless one passed there already. If `main` moves on
