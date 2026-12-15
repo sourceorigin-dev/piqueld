@@ -230,6 +230,82 @@ Never set `force` automatically to get past a conflict.
    application is hidden or missing, report that you couldn't verify
    deletion.
 
+## Recover an environment and verify the release
+
+First confirm the application, environment and outcome you requested.
+Check that the agent has effective `apps:deploy` access to that application.
+A listed tool may only be available for another application. If the agent
+can't verify access, ask its owner to confirm both the agent's grants and
+their own current access. Without confirmation, stop at a recommendation.
+
+For a lost response, [replay the request](#retry-a-change-after-a-lost-response).
+For a new recovery action, inspect `get_environment_detail` and choose a
+new key. Check `application.generation`, `environment.run_state` and
+`latest_operation` before choosing what to do.
+
+- **Retry saved inputs.** After fixing a transient failure, use
+  `reconcile_environment` if the latest operation still matches your
+  intent. It returns an in-progress operation unchanged unless a running
+  deletion has a recorded error, in which case it retries the deletion.
+  Reconciliation can start a stopped environment.
+- **Resolve fresh sources.** Use `deploy_environment` for a tracking
+  environment. Pass the inspected generation as `expected_generation`
+  alongside `id`. A promoted environment takes a release instead.
+- **Return to an earlier release.** Only a promoted environment can
+  accept a promotion, even if a plan succeeds elsewhere. Promotion reuses
+  the release's images and renders the target's variables from that
+  release's manifest, using current secret versions. For a tracking
+  environment, or to recover the exact deployment with its pinned secret
+  versions, recommend a [restore](../applications/restore.md) from the
+  dashboard or `piquelctl env restore` with the deployment ID.
+
+### Example — return blog production to yesterday's release
+
+1. Find blog's ID and its production environment ID with `list_applications`.
+   In `get_environment_detail`, verify that `environment.source.type` is
+   `promoted`. Page through `list_deployments` using `next_cursor` as
+   `cursor` to find yesterday's successful deployment. Match its `release`
+   to the commit and images in `list_releases`. Confirm this is the
+   release you want.
+2. Call `plan_promotion` with production's ID and that release. Substitute
+   the IDs you found for the example values.
+
+   ```json
+   {
+     "id": "env-01a16b1282cf755287920502b5793cd2",
+     "body": {"release": "rel-01a16d95e1627d5191c37f6cf0e8a041"}
+   }
+   ```
+
+3. Review `data.changes`, `data.plan.actions` and `data.release.new_volumes`.
+   New volumes start empty. Check `data.release.release.availability.state`.
+   Images must be `present` or `pullable` by digest. Stop if availability
+   is unknown, if `data.release.secrets` lists problems or if any
+   `data.plan.diagnostics` entry has `blocking: true`.
+4. Without `apps:deploy`, make no deployment call. For example, report
+   “Blog production is still on the newer release. The requested release
+   `rel-01a16d95e1627d5191c37f6cf0e8a041` has all images present and no
+   blockers. I recommend a deployer review the changes and promote it
+   to production. I made no changes.”
+5. With permission and approval for that target, call `promote_environment`
+   with the same `id` and `body.release`. Add the inspected generation as
+   `body.expected_generation` and a fresh `idempotency_key` alongside `id`.
+   Compare the returned `data.release_id` with the requested ID.
+6. [Follow every operation](#check-deployments-with-an-agent). If one is
+   superseded, inspect the replacement before drawing a conclusion.
+   Use `get_deployment` with the environment ID and the deployment's
+   operation ID as `deployment`. Look for `operation.state` of `succeeded`,
+   `current_target: true` and the requested `release`.
+7. Read `get_environment_detail` again. Check that `release` matches and
+   `status.health_observed_at_ms` is later than the deployment's
+   `operation.finished_at_ms`. Compare the age of that observation with
+   `reconciliation.scan_interval_seconds`. If it's older than one scan
+   interval or you don't know the interval, wait for a new observation
+   before calling it fresh. A failed scan can leave the old timestamp
+   in place. Confirm that `status.runtime_health` is `ready`, replicas are
+   healthy and routes are ready. Report any mismatch or pending work.
+   A healthy previous release alone cannot confirm recovery.
+
 ## Change an agent's access
 
 ### In the dashboard

@@ -103,8 +103,9 @@ Fix the cause, or revert it in the repository, before you deploy again.
 > against, such as adding a column before the code that needs it.
 
 A promoted environment can also
-[deploy an earlier release](environments.md#deploy-an-earlier-release),
-rendered with its current variables and secrets instead.
+[deploy an earlier release](environments.md#deploy-an-earlier-release).
+Promotion uses the target environment's variables from that release's
+manifest and the current versions of its secrets.
 
 ## Stop a rollout in progress
 
