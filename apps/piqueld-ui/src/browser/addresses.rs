@@ -357,7 +357,9 @@ impl Card {
                 busy={self.outcome.busy}
                 on_close={move |()| self.outcome.message.set(None)}
             >
-                {move || text_field(public().field(), self.hostname)}
+                <fieldset class="stack-sm" disabled={move || self.outcome.busy.get()}>
+                    {move || text_field(public().field(), self.hostname)}
+                </fieldset>
                 <p class="muted">
                     {move || public().audience()}
                     <code>
