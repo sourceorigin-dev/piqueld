@@ -19,9 +19,10 @@ use super::{ApiError, ApiJson, ApiPath, ApiState, ok, openapi::ApiErrors};
 
 /// Gets daemon status.
 ///
-/// DNS providers and certificates are empty without `system:read`, and the
-/// build machine is absent; see [`Identity::redact_host`]. Preview counts
-/// per application list only readable applications.
+/// DNS providers, certificates, the build machine, its registry and the
+/// configured telemetry endpoint require `system:read`. Telemetry receivers
+/// and per-application preview counts cover readable applications only.
+/// Preview quota and resource totals cover the whole installation.
 #[utoipa::path(
     get,
     path = "/api/v1/system/status",
@@ -43,13 +44,17 @@ pub(super) async fn status(
 }
 
 impl Identity {
-    /// Empties host configuration in `status` without `system:read`: DNS
-    /// providers and certificates, which name every application's routed
-    /// hostnames, and the build machine.
+    /// Hides host configuration without `system:read`, keeping the telemetry
+    /// receivers of readable applications.
     fn redact_host(&self, status: &mut SystemStatus) {
         if !self.grants.has_global(GlobalPermission::SystemRead) {
             status.dns = DnsStatus::default();
             status.builder = None;
+            status.images.registry = None;
+            status
+                .telemetry
+                .destinations
+                .retain(|destination| destination.receiver.is_some());
         }
         self.redact_tailnet(&mut status.tailscale);
     }
@@ -374,7 +379,7 @@ pub(super) async fn checks(State(state): State<ApiState>) -> Result<impl IntoRes
 mod tests {
     use super::*;
     use piqueld_core::access::Grants;
-    use piqueld_core::api::BuilderStatus;
+    use piqueld_core::api::{BuilderStatus, ImageStatus, RegistryImageStatus};
 
     #[test]
     fn the_build_machine_shows_only_with_system_read() {
@@ -388,10 +393,18 @@ mod tests {
             identity.grants = grants;
             let mut status = SystemStatus {
                 builder: Some(builder.clone()),
+                images: ImageStatus {
+                    registry: Some(RegistryImageStatus {
+                        repository: builder.repository.clone(),
+                        ..RegistryImageStatus::default()
+                    }),
+                    ..ImageStatus::default()
+                },
                 ..SystemStatus::default()
             };
             identity.redact_host(&mut status);
             assert_eq!(status.builder.is_some(), shown);
+            assert_eq!(status.images.registry.is_some(), shown);
         }
     }
 }

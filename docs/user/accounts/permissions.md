@@ -178,8 +178,9 @@ previews permissions can't hand out the others.
 
 - An application you can't read doesn't exist for you. It answers as not found
   (404), and it's left out of lists, history, builds, analytics, the event
-  stream, the routes in system readiness, and the preview counts in system
-  status.
+  stream, the routes in system readiness, and the per-application preview
+  counts in system status. Preview quota and resource totals cover the
+  whole installation.
 - On an application you can read, a missing permission is refused with 403
   `permission_denied`, naming the permission:
 
@@ -292,7 +293,8 @@ Marking a service as the receiver is ordinary configuration, which needs
 `apps:write`, and does nothing until the environment is granted. Revoking
 with `off` stops the export at once. The telemetry status in
 `piquelctl status` and on the dashboard's **Daemon status** only lists the
-receivers of applications you can read.
+receivers of applications you can read. Seeing the daemon's configured
+telemetry endpoint requires `system:read`.
 
 ## When access changes take effect
 

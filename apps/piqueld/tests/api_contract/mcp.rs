@@ -5,19 +5,16 @@ use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
-/// An account holding `admin` and its agent, limited to reading,
-/// writing and deploying `blog`: the account's token and the agent's.
-async fn agent(f: &GrantFixture) -> (String, String) {
+/// Tokens for an administrator and an agent with `permissions` on `blog`.
+async fn agent<const N: usize>(f: &GrantFixture, permissions: [&str; N]) -> (String, String) {
     let database = database(&f.temp);
     let owner = seed_account(&database, "owner", &[("admin", None)]).await;
     sign_in_with_passkey(&database, "owner").await;
+    let grants =
+        permissions.map(|permission| json!({"permission": permission, "applications": [f.blog]}));
     let create = json!({
         "action": "create_agent",
-        "grants": [
-            {"permission": "apps:read", "applications": [f.blog]},
-            {"permission": "apps:write", "applications": [f.blog]},
-            {"permission": "apps:deploy", "applications": [f.blog]},
-        ],
+        "grants": grants.as_slice(),
         "name": "claude",
         "days": 1,
     });
@@ -52,13 +49,20 @@ fn call(name: &str, arguments: &Value) -> Value {
     })
 }
 
+/// The tools offered to the agent with `token`.
+async fn listed_tools(f: &GrantFixture, token: &str) -> Value {
+    let list = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"});
+    let mut listed = mcp(&f.router, "localhost", token, &list).await.json();
+    listed["result"]["tools"].take()
+}
+
 /// An agent connects, sees only the tools its grants could allow, and calls
 /// them exactly as the API would answer it: a hidden application is the same
 /// 404, recorded in the audit trail with the tool behind it.
 #[tokio::test]
 async fn agents_call_api_operations_as_tools_within_their_grants() {
     let f = GrantFixture::new().await;
-    let (owner, token) = agent(&f).await;
+    let (owner, token) = agent(&f, ["apps:read", "previews:deploy", "previews:delete"]).await;
     let initialize = json!({
         "jsonrpc": "2.0", "id": 1, "method": "initialize",
         "params": {
@@ -83,31 +87,55 @@ async fn agents_call_api_operations_as_tools_within_their_grants() {
         (&json!("claude-code"), &json!("2.1.0"))
     );
 
-    let list = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"});
-    let listed = mcp(&f.router, "localhost", &token, &list).await.json();
-    let tools = listed["result"]["tools"].as_array().expect("tools");
-    for name in ["plan_application", "plan_promotion", "apply_application"] {
-        let tool = tools
-            .iter()
-            .find(|tool| tool["name"] == name)
-            .expect("tool");
-        let plan = name != "apply_application";
-        assert_eq!(tool["annotations"]["readOnlyHint"], plan, "{name}");
-        let properties = &tool["inputSchema"]["properties"];
-        assert_eq!(properties.get("idempotency_key").is_some(), !plan, "{name}");
-    }
+    let tools = listed_tools(&f, &token).await;
     let names: Vec<_> = tools
+        .as_array()
+        .expect("tools")
         .iter()
         .map(|tool| tool["name"].as_str().expect("tools are named"))
         .collect();
-    for offered in ["list_applications", "get_application", "deploy_environment"] {
+    for offered in [
+        "list_applications",
+        "get_application",
+        "get_environment_logs",
+        "get_effective_grants",
+        "get_system_status",
+        "plan_promotion",
+        "create_preview",
+        "deploy_preview",
+        "delete_preview",
+    ] {
         assert!(
             names.contains(&offered),
             "{offered} is missing from {names:?}"
         );
     }
-    for withheld in ["get_environment_logs", "delete_preview"] {
+    for withheld in [
+        "get_addresses",
+        "get_tailscale",
+        "list_events",
+        "get_diagnostic",
+        "apply_application",
+        "plan_application",
+        "deploy_environment",
+        "promote_environment",
+        "reconcile_environment",
+        "start_environment",
+        "stop_environment",
+    ] {
         assert!(!names.contains(&withheld), "{withheld} is listed");
+    }
+
+    for (tool, path) in [
+        ("get_effective_grants", "/api/v1/auth/me"),
+        ("get_system_status", "/api/v1/system/status"),
+    ] {
+        let (status, direct) = f.router.call(&token, "GET", path, Value::Null).await;
+        assert_eq!(status, 200);
+        let reply = mcp(&f.router, "localhost", &token, &call(tool, &json!({})))
+            .await
+            .json();
+        assert_eq!(reply["result"]["structuredContent"], direct);
     }
 
     for (application, success) in [(&f.blog, true), (&f.shop, false)] {
@@ -150,7 +178,19 @@ async fn agents_call_api_operations_as_tools_within_their_grants() {
 #[tokio::test]
 async fn retrying_an_apply_replays_its_operations() {
     let f = GrantFixture::new().await;
-    let (_, token) = agent(&f).await;
+    let (_, token) = agent(&f, ["apps:read", "apps:write", "apps:deploy"]).await;
+    let listed = listed_tools(&f, &token).await;
+    let tools = listed.as_array().expect("tools");
+    for name in ["plan_application", "plan_promotion", "apply_application"] {
+        let tool = tools
+            .iter()
+            .find(|tool| tool["name"] == name)
+            .expect("tool");
+        let plan = name != "apply_application";
+        assert_eq!(tool["annotations"]["readOnlyHint"], plan, "{name}");
+        let properties = &tool["inputSchema"]["properties"];
+        assert_eq!(properties.get("idempotency_key").is_some(), !plan, "{name}");
+    }
     let mut manifest = manifest();
     manifest.metadata.name = "blog".into();
     manifest.spec.services[0].replicas = 2.into();

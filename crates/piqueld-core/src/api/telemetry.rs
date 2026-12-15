@@ -9,9 +9,9 @@ use crate::{EnvironmentId, EnvironmentName};
 /// containers' logs and resource usage.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct TelemetryStatus {
-    /// Collectors receiving telemetry: the `[telemetry]` endpoint, if set,
-    /// then the receiving service of each granted environment the caller
-    /// can read.
+    /// The configured `[telemetry]` endpoint, if set and the caller has
+    /// `system:read`, then the receiving service of each granted environment
+    /// the caller can read.
     pub destinations: Vec<TelemetryDestinationStatus>,
     /// Whether the logs and resource usage of the containers piqueld runs are
     /// exported along with the daemon's own telemetry.
