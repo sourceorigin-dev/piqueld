@@ -30,7 +30,7 @@ const FORMAT: &str = "Return an object with highlights and upgrades (arrays of i
 struct Commit<'a> {
     /// The subject, including the pull request number when present.
     subject: &'a str,
-    /// Introductory prose and any breaking-change footer.
+    /// Upgrade instructions, introductory prose and any breaking-change footer.
     description: String,
     /// Whether the commit declares a breaking change.
     breaking: bool,
@@ -43,30 +43,60 @@ impl<'a> Commit<'a> {
         let footer = body.lines().find(|line| {
             line.starts_with("BREAKING CHANGE:") || line.starts_with("BREAKING-CHANGE:")
         });
-        let upgrade_notice = body.to_ascii_lowercase().lines().any(|line| {
-            line.contains("**breaking")
-                || line.contains("**upgrade note:")
-                || line.contains("**upgrade impact:")
-                || (line.starts_with('#')
-                    && matches!(
-                        line.trim_start_matches('#').trim(),
-                        "breaking change" | "breaking changes" | "upgrade note" | "upgrade notes"
-                    ))
-        });
-        let breaking = subject
+        let mut breaking = subject
             .split_once(':')
             .is_some_and(|(prefix, _)| prefix.ends_with('!') && !prefix.contains(' '))
-            || footer.is_some()
-            || upgrade_notice;
-        let mut description: String = body
-            .lines()
-            .take_while(|line| {
-                !line.starts_with("## Checklist")
-                    && !line.starts_with("## Testing")
-                    && !line.starts_with("## Verification")
-                    && !line.starts_with("<!--")
-            })
-            .filter(|line| !line.starts_with(['#', '!', '|']))
+            || footer.is_some();
+        let mut intro = Vec::new();
+        let mut upgrades = Vec::new();
+        let mut in_intro = true;
+        let mut in_section = false;
+        let mut in_notice = false;
+        for line in body.lines() {
+            if line.starts_with("## Checklist")
+                || line.starts_with("## Testing")
+                || line.starts_with("## Verification")
+                || line.starts_with("<!--")
+            {
+                in_intro = false;
+                in_section = false;
+                in_notice = false;
+            }
+            if line.starts_with('#') {
+                in_section = matches!(
+                    line.trim_start_matches('#')
+                        .trim()
+                        .to_ascii_lowercase()
+                        .as_str(),
+                    "breaking change" | "breaking changes" | "upgrade note" | "upgrade notes"
+                );
+                breaking |= in_section;
+                in_notice = false;
+                continue;
+            }
+            if line.trim().is_empty() {
+                in_notice = false;
+                continue;
+            }
+            if line.starts_with(['!', '|', '<']) {
+                continue;
+            }
+            if line.contains("**") {
+                let lower = line.to_ascii_lowercase();
+                in_notice |= lower.contains("**breaking")
+                    || lower.contains("**upgrade note:")
+                    || lower.contains("**upgrade impact:");
+            }
+            if in_section || in_notice {
+                breaking = true;
+                upgrades.push(line);
+            } else if in_intro {
+                intro.push(line);
+            }
+        }
+        let mut description: String = upgrades
+            .into_iter()
+            .chain(intro)
             .flat_map(|line| line.chars().chain([' ']))
             .take(if breaking { 4000 } else { 500 })
             .collect();
@@ -456,11 +486,12 @@ mod tests {
             "**Upgrade impact:**",
         ] {
             let record = format!(
-                "chore(store): replace the schema\n{}\n{notice}\nUse a fresh data directory.",
+                "chore(store): replace the schema\n{}\n## Checklist\nSkip this.\n{notice}\nUse a fresh data directory.\n## Other\nSkip this too.",
                 "Background. ".repeat(50)
             );
             let commit = Commit::read(&record);
             assert!(commit.breaking, "{notice}");
+            assert!(!commit.description.contains("Skip this"), "{notice}");
             assert!(
                 commit.description.contains("Use a fresh data directory."),
                 "{notice}"

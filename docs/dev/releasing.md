@@ -201,7 +201,8 @@ same name on the repository. To turn generation off, unset the variable
 or remove the secret. When enabled, the generator sends commit subjects
 and up to 500 characters from each squash commit's description to the
 OpenAI Responses API. For marked breaking changes it sends up to 4,000
-characters and up to 500 more from a breaking-change footer.
+characters, starting with explicit upgrade notices even when they follow
+the checklist, and up to 500 more from a breaking-change footer.
 
 - A nightly gets up to seven highlights. Its range starts at the last
   stable release if the previous nightly is missing.
