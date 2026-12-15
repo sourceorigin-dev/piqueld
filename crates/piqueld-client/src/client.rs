@@ -436,6 +436,7 @@ pub(crate) async fn decode_response<T, E>(
 ) -> Result<ResponseValue<T>, Error<E>>
 where
     T: DeserializeOwned,
+    E: ApiErrorPayload,
 {
     let status = response.status();
     let headers = response.headers().clone();
@@ -445,6 +446,13 @@ where
             BodyError::Read(error) => Error::ResponseBodyError(error),
             BodyError::TooLarge => Error::Custom(BodyError::TooLarge.to_string()),
         })?;
+    if !status.is_success()
+        && let Some(error) = E::decode_error(&full)
+    {
+        return Err(Error::ErrorResponse(ResponseValue::new(
+            error, status, headers,
+        )));
+    }
     let full = Bytes::from(full);
     let value = serde_json::from_slice(&full)
         .map_err(|error| Error::InvalidResponsePayload(full, error))?;
@@ -518,12 +526,22 @@ pub(crate) fn check_page_limit(list: &str, limit: u16) -> Result<(), ClientError
 /// Documented error payload types of generated operations. Converts the payload into
 /// an `ErrorBody` when it has one; `None` makes `ClientError::from_generated` report
 /// an undocumented status instead.
-pub(crate) trait ApiErrorPayload {
+pub(crate) trait ApiErrorPayload: Sized {
+    /// Reads an API error, or leaves endpoint-specific payloads to the
+    /// generated decoder.
+    fn decode_error(_payload: &[u8]) -> Option<Self> {
+        None
+    }
+
     /// Returns the structured API error carried by this payload, if any.
     fn into_error_body(self) -> Option<ErrorBody>;
 }
 
 impl ApiErrorPayload for ErrorBody {
+    fn decode_error(payload: &[u8]) -> Option<Self> {
+        Some(ClientError::error_body(payload))
+    }
+
     fn into_error_body(self) -> Option<ErrorBody> {
         Some(self)
     }
@@ -621,18 +639,23 @@ impl ClientError {
         }
     }
 
-    /// Decodes a non-success body as an `ErrorBody`, substituting a synthetic
-    /// `invalid_error_response` body when the server's error is not valid JSON.
+    /// Reads a server error, preserving its HTTP status even when a proxy
+    /// returned a non-JSON body.
     pub(crate) fn api(status: reqwest::StatusCode, payload: &[u8]) -> Self {
         Self::Api {
             status,
-            error: serde_json::from_slice(payload).unwrap_or_else(|error| ErrorBody {
-                code: ApiErrorCode::InvalidErrorResponse.into(),
-                message: format!("server returned an unreadable error: {error}"),
-                details: serde_json::Value::Null,
-                request_id: String::new(),
-            }),
+            error: Self::error_body(payload),
         }
+    }
+
+    /// Returns the server's diagnostic or an explanation of the decode error.
+    fn error_body(payload: &[u8]) -> ErrorBody {
+        serde_json::from_slice(payload).unwrap_or_else(|error| ErrorBody {
+            code: ApiErrorCode::InvalidErrorResponse.into(),
+            message: format!("server returned an unreadable error: {error}"),
+            details: serde_json::Value::Null,
+            request_id: String::new(),
+        })
     }
 
     /// Converts an unsuccessful handwritten response into its API error.
