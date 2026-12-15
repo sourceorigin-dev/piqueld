@@ -276,15 +276,18 @@ publishing, fix the cause and run the same command again (see
    that only apply to users of intervening nightlies.
    The first line records the commit the draft covers. Fetch `main` and
    check for later changes with the command in the pull request. If a
-   breaking change landed, add its upgrade steps and replace the commit
-   on the first line with the full SHA from `git rev-parse origin/main`.
+   breaking change landed, add any steps needed to upgrade from the
+   previous stable release. Replace the commit on the first line with
+   the full SHA from `git rev-parse origin/main` even if the change
+   affects only nightlies.
    Mark the pull request **Ready for review** when the notes can ship.
    `just release` then queues it, waits for it to merge and pulls the merge
    commit. If the command stops or its three-hour review wait expires,
    rerun it with the same version. It reuses the pull request and your edits.
    If a marked breaking change lands after review, `just release` stops
-   before publishing any crates. In a follow-up pull request, add the
-   upgrade steps to the notes and update the first line. Keep
+   before publishing any crates. In a follow-up pull request, update the
+   first line and add any steps needed to upgrade from the previous stable
+   release. If only nightlies are affected, update just the first line. Keep
    [breaking-change markers](#release-notes) out of the pull request title
    and description, or the check will flag the correction itself. Once it
    merges, pull `main` and rerun the command.

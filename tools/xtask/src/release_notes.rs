@@ -436,7 +436,7 @@ impl Workspace {
             .collect();
         ensure!(
             breaks.is_empty(),
-            "breaking changes since {through}:\n{}\nAdd their upgrade steps to {} and update the first line to the reviewed commit before releasing.",
+            "breaking changes since {through}:\n{}\nUpdate the first line of {} to the commit you reviewed. Add only the steps needed to upgrade from the previous stable release.",
             breaks.join("\n"),
             path.display()
         );

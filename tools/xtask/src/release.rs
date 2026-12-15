@@ -287,7 +287,7 @@ impl Release<'_> {
         self.git(&["push", "--force", "--set-upstream", "origin", &branch])?;
         let title = format!("chore: release piqueld {}", self.version);
         let body = format!(
-            "## What and why\n\nReview and edit `{path}` including upgrade instructions. The draft covers changes through `{through}`. Check `git log {through}..origin/main` for later changes. If a breaking change landed, add its upgrade steps and update the first line to the commit you reviewed. Mark this draft ready to let `just release` queue it and publish {version} from its merge commit.\n\n## Checklist\n\n- [x] The feature reaches each surface in `AGENTS.md` it applies to,\n      documentation included, with its reverse states. A version changes none.\n\n## Testing\n\n`just release` runs the release checks on the merge commit before it publishes {version}.\n",
+            "## What and why\n\nReview and edit `{path}` including upgrade instructions. The draft covers changes through `{through}`. Check `git log {through}..origin/main` for later changes. If a breaking change landed, update the first line to the commit you reviewed. Add only the steps needed to upgrade from the previous stable release. Mark this draft ready to let `just release` queue it and publish {version} from its merge commit.\n\n## Checklist\n\n- [x] The feature reaches each surface in `AGENTS.md` it applies to,\n      documentation included, with its reverse states. A version changes none.\n\n## Testing\n\n`just release` runs the release checks on the merge commit before it publishes {version}.\n",
             version = self.version
         );
         let url = self
