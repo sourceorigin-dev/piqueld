@@ -61,7 +61,7 @@ mcp_tools! {
     ListDeployments = "list_deployments" => "listDeployments":
         "Lists an environment's deployments, newest first.";
     GetDeployment = "get_deployment" => "getDeployment":
-        "Gets one deployment of an environment, with its release and outcome.";
+        "Gets a deployment's release and outcome by environment ID and deployment operation ID. Verify `current_target` and `release`, then check fresh health with `get_environment_detail`. An older release can be healthy.";
     ListReleases = "list_releases" => "listReleases":
         "Lists an application's releases: what each deployment ran, down to the images, which promotion reuses.";
     GetOperation = "get_operation" => "getOperation":
@@ -79,13 +79,13 @@ mcp_tools! {
     ApplyApplication = "apply_application" => "applyApplication":
         "Saves the same `body` as `plan_application` and deploys when `deploy` is true. A save can start zero or more operations. Follow every `operation_ids[]` and `deletions[].operation_id` with `get_operation`. The top-level `operation_id` covers only the first deployment. On a generation conflict, inspect and plan again. Never force automatically.";
     DeployEnvironment = "deploy_environment" => "deployEnvironment":
-        "Deploys an environment from its source. Returns the accepted operation; follow it with `get_operation`.";
+        "Resolves sources again for a tracking environment. Confirm the target and `apps:deploy`, then pass the inspected `expected_generation` alongside `id`. Use a fresh key for new work.";
     PlanPromotion = "plan_promotion" => "planPromotion":
-        "Plans promoting a release into an environment without changing anything.";
+        "Only promoted environments can accept a promotion. For an earlier release, set `body.release` to its ID. Review image availability, changes, new volumes, secrets and blockers. Without `apps:deploy` on the target application, recommend only.";
     PromoteEnvironment = "promote_environment" => "promoteEnvironment":
-        "Promotes a release into an environment, deploying the images it recorded without building.";
+        "Confirm a promoted target and `apps:deploy`. Repeat the planned `body.release` or `body.deployment` with `body.expected_generation`. Omitting both selects the current source deployment. Compare `release_id` with the plan and verify the requested release is live.";
     ReconcileEnvironment = "reconcile_environment" => "reconcileEnvironment":
-        "Reconciles an environment with its saved configuration, starting it if it is stopped.";
+        "Retries the latest operation with saved inputs. Returns work in progress unchanged unless a deletion has a recorded error, which it retries. Can start a stopped environment. Confirm the intended action and `apps:deploy` first.";
     StopEnvironment = "stop_environment" => "stopEnvironment":
         "Stops an environment: scales its services to zero, keeping their configuration, volumes and secrets.";
     StartEnvironment = "start_environment" => "startEnvironment":
