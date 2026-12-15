@@ -326,7 +326,9 @@ impl Summary {
                     offset += batch.len();
                     if !result["items"].is_array() {
                         Self::warn(&format!(
-                            "Missing or invalid items array for commits {first}–{offset}. Review this range manually."
+                            "Missing or invalid items array for commits {first}–{offset}. Review from '{}' through '{}'.",
+                            commits[first - 1].subject,
+                            commits[offset - 1].subject
                         ));
                         continue;
                     }
