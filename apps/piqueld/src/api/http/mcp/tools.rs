@@ -1,6 +1,6 @@
 //! The tools agents may call, each one API operation, resolved against the
 //! `OpenAPI` document when the router is built.
-use super::super::access::Access;
+use super::super::{access::Access, extract::IDEMPOTENCY_KEY};
 use http::Method;
 use piqueld_core::ErrorChain as _;
 use piqueld_core::access::{Grants, Permission};
@@ -77,7 +77,7 @@ mcp_tools! {
     PlanApplication = "plan_application" => "planApplication":
         r#"Validates without saving. For a new name, try `{"body":{"expected_generation":0,"manifest":{"api_version":"piqueld.dev/v1alpha1","kind":"Application","metadata":{"name":"hello"},"spec":{"services":[{"name":"web","source":{"type":"image","image":"nginx:alpine"}}]}}}}`. For updates, include the inspected `expected_application_id` and `expected_generation` in `body`."#;
     ApplyApplication = "apply_application" => "applyApplication":
-        "Saves the same `body` as `plan_application` and deploys when `deploy` is true. A save can start zero or more operations. Follow every `operation_ids[]` and `deletions[].operation_id` with `get_operation`. The top-level `operation_id` covers only the first deployment.";
+        "Saves the same `body` as `plan_application` and deploys when `deploy` is true. A save can start zero or more operations. Follow every `operation_ids[]` and `deletions[].operation_id` with `get_operation`. The top-level `operation_id` covers only the first deployment. On a generation conflict, inspect and plan again. Never force automatically.";
     DeployEnvironment = "deploy_environment" => "deployEnvironment":
         "Deploys an environment from its source. Returns the accepted operation; follow it with `get_operation`.";
     PlanPromotion = "plan_promotion" => "planPromotion":
@@ -113,9 +113,11 @@ enum Location {
     Path,
     /// Into the query string.
     Query,
+    /// Into the request's `Idempotency-Key` header.
+    Header,
 }
 
-/// One path or query parameter of an operation.
+/// One parameter of an operation.
 #[derive(Debug)]
 struct Parameter {
     /// The parameter's name, which is the tool argument's.
@@ -134,7 +136,7 @@ pub(super) struct Resolved {
     pub(super) method: Method,
     /// The operation's path template, e.g. `/api/v1/environments/{id}/deploy`.
     path: String,
-    /// Its path and query parameters.
+    /// Its supported request parameters.
     parameters: Vec<Parameter>,
     /// Whether it takes a JSON request body, the `body` argument.
     body: bool,
@@ -156,14 +158,21 @@ pub(super) enum ArgumentError {
     /// A path or query argument is an object, or a path argument a list.
     #[error("argument `{0}` must be a string, number or boolean")]
     NotScalar(String),
+    /// The request key does not match the API's request ID format.
+    #[error(
+        "`idempotency_key` must contain 1–128 ASCII letters, digits, hyphens, underscores, dots or colons"
+    )]
+    KeyFormat,
 }
 
-/// The request a tool call makes: its path and query, and its JSON body.
+/// The API request a tool call makes.
 pub(super) struct Call {
     /// Path and query string, percent-encoded.
     pub(super) uri: String,
     /// The JSON body, when the call passed one.
     pub(super) body: Option<Value>,
+    /// The caller's key for replaying an accepted mutation.
+    pub(super) idempotency_key: Option<String>,
 }
 
 impl Resolved {
@@ -177,9 +186,8 @@ impl Resolved {
         }
     }
 
-    /// The request `arguments` make: path parameters percent-encoded into
-    /// the template, query parameters into the query string, and `body`, for
-    /// an operation that takes one, as the JSON body.
+    /// Maps `arguments` to the operation's path, query, optional
+    /// idempotency key and JSON body.
     ///
     /// # Errors
     /// Returns an [`ArgumentError`] for missing, unknown or malformed
@@ -201,15 +209,20 @@ impl Resolved {
             uri.push('/');
             uri.push_str(&encoded.replace('+', "%20"));
         }
+        let mut idempotency_key = None;
         let mut query = url::form_urlencoded::Serializer::new(String::new());
         for Parameter { name, location } in &self.parameters {
-            if *location != Location::Query {
-                continue;
-            }
-            let values = match arguments.remove(name) {
-                None | Some(Value::Null) => Vec::new(),
-                Some(Value::Array(values)) => values,
-                Some(value) => vec![value],
+            let values = match (location, arguments.remove(name)) {
+                (_, None | Some(Value::Null)) => continue,
+                (Location::Header, Some(Value::String(key)))
+                    if piqueld_core::is_request_id(&key) =>
+                {
+                    idempotency_key = Some(key);
+                    continue;
+                }
+                (Location::Header, _) => return Err(ArgumentError::KeyFormat),
+                (_, Some(Value::Array(values))) => values,
+                (_, Some(value)) => vec![value],
             };
             for value in values {
                 query.append_pair(name, &Self::scalar(name, value)?);
@@ -223,7 +236,11 @@ impl Resolved {
             uri.push('?');
             uri.push_str(&query);
         }
-        Ok(Call { uri, body })
+        Ok(Call {
+            uri,
+            body,
+            idempotency_key,
+        })
     }
 
     /// `value` of argument `name` as request text.
@@ -359,16 +376,26 @@ impl Resolved {
             let Ok(location) = Location::deserialize(&parameter["in"]) else {
                 continue;
             };
-            let name = parameter["name"].as_str().unwrap_or_default().to_owned();
+            let mut name = parameter["name"].as_str().unwrap_or_default();
             let mut property = parameter["schema"].clone();
             if let (Some(property), Some(description)) =
                 (property.as_object_mut(), parameter.get("description"))
             {
                 property.insert("description".into(), description.clone());
             }
+            if location == Location::Header {
+                if !name.eq_ignore_ascii_case(IDEMPOTENCY_KEY) {
+                    continue;
+                }
+                name = "idempotency_key";
+                property["description"] = "Choose a unique key such as a UUID (1–128 ASCII letters, digits, hyphens, underscores, dots or colons). Retry identical input with the same key. Receipts last up to 24 hours. Deletion can remove them sooner, so check before recreating a resource. Use a new key for new work.".into();
+            }
             let required = location == Location::Path || parameter["required"] == true;
-            schema.property(&name, property, required);
-            parameters.push(Parameter { name, location });
+            schema.property(name, property, required);
+            parameters.push(Parameter {
+                name: name.to_owned(),
+                location,
+            });
         }
         let body = &operation["requestBody"];
         let json = &body["content"]["application/json"]["schema"];
@@ -376,11 +403,12 @@ impl Resolved {
         if takes_body {
             schema.property("body", json.clone(), body["required"] == true);
         }
-        let annotations = match method {
-            Method::GET => ToolAnnotations::new().read_only(true),
-            Method::DELETE => ToolAnnotations::new().read_only(false).destructive(true),
-            _ => ToolAnnotations::new().read_only(false),
-        };
+        let read_only = method == Method::GET
+            || matches!(tool, McpTool::PlanApplication | McpTool::PlanPromotion);
+        let mut annotations = ToolAnnotations::new().read_only(read_only);
+        if method == Method::DELETE {
+            annotations = annotations.destructive(true);
+        }
         let description = match operation["description"].as_str() {
             Some(detail) => format!("{}\n\n{detail}", tool.description()),
             None => tool.description().to_owned(),

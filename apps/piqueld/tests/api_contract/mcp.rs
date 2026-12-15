@@ -5,8 +5,8 @@ use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
-/// An account holding `admin` and its agent, limited to reading and
-/// deploying `blog`: the account's token and the agent's.
+/// An account holding `admin` and its agent, limited to reading,
+/// writing and deploying `blog`: the account's token and the agent's.
 async fn agent(f: &GrantFixture) -> (String, String) {
     let database = database(&f.temp);
     let owner = seed_account(&database, "owner", &[("admin", None)]).await;
@@ -15,6 +15,7 @@ async fn agent(f: &GrantFixture) -> (String, String) {
         "action": "create_agent",
         "grants": [
             {"permission": "apps:read", "applications": [f.blog]},
+            {"permission": "apps:write", "applications": [f.blog]},
             {"permission": "apps:deploy", "applications": [f.blog]},
         ],
         "name": "claude",
@@ -84,9 +85,18 @@ async fn agents_call_api_operations_as_tools_within_their_grants() {
 
     let list = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"});
     let listed = mcp(&f.router, "localhost", &token, &list).await.json();
-    let names: Vec<_> = listed["result"]["tools"]
-        .as_array()
-        .expect("tools")
+    let tools = listed["result"]["tools"].as_array().expect("tools");
+    for name in ["plan_application", "plan_promotion", "apply_application"] {
+        let tool = tools
+            .iter()
+            .find(|tool| tool["name"] == name)
+            .expect("tool");
+        let plan = name != "apply_application";
+        assert_eq!(tool["annotations"]["readOnlyHint"], plan, "{name}");
+        let properties = &tool["inputSchema"]["properties"];
+        assert_eq!(properties.get("idempotency_key").is_some(), !plan, "{name}");
+    }
+    let names: Vec<_> = tools
         .iter()
         .map(|tool| tool["name"].as_str().expect("tools are named"))
         .collect();
@@ -133,6 +143,45 @@ async fn agents_call_api_operations_as_tools_within_their_grants() {
     assert_eq!(refused["action"], "GET /api/v1/applications/{id}");
     assert_eq!(refused["outcome"], "denied");
     assert_eq!(refused["credential_kind"], "agent");
+}
+
+/// Retrying a lost apply response returns the original deployments. Changed
+/// input conflicts with the receipt, and fresh work checks the generation.
+#[tokio::test]
+async fn retrying_an_apply_replays_its_operations() {
+    let f = GrantFixture::new().await;
+    let (_, token) = agent(&f).await;
+    let mut manifest = manifest();
+    manifest.metadata.name = "blog".into();
+    manifest.spec.services[0].replicas = 2.into();
+    let mut args = json!({
+        "body": {"manifest": manifest, "expected_application_id": f.blog, "expected_generation": 1},
+        "deploy": true, "idempotency_key": "blog-update",
+    });
+    let apply = async |args: &Value| {
+        let request = call("apply_application", args);
+        mcp(&f.router, "localhost", &token, &request).await.json()["result"].clone()
+    };
+    let accepted = apply(&args).await;
+    assert_eq!(accepted["isError"], false, "{accepted}");
+    assert!(accepted["structuredContent"]["data"]["operation_ids"][0].is_string());
+    assert_eq!(
+        apply(&args).await["structuredContent"],
+        accepted["structuredContent"]
+    );
+
+    args["deploy"] = false.into();
+    let conflict = apply(&args).await;
+    assert_eq!(
+        conflict["structuredContent"]["code"], "request_id_conflict",
+        "{conflict}"
+    );
+    args["idempotency_key"] = "new-work".into();
+    let stale = apply(&args).await;
+    assert_eq!(
+        stale["structuredContent"]["code"], "generation_conflict",
+        "{stale}"
+    );
 }
 
 /// Credentials other than agents are refused the MCP endpoint.

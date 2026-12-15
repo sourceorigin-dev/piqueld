@@ -181,6 +181,30 @@ See [manifest settings](../reference/manifest-settings.md) for all fields.
 In the raw MCP `tools/list` response, `inputSchema.properties.body` refers
 to `$defs.ApplyApplicationRequest` in the same schema.
 
+## Retry a change after a lost response
+
+1. Before the first call, choose a unique key such as a UUID. On tools that
+   list `idempotency_key`, pass it at the top level, alongside `body` or
+   `id`. Use 1–128 ASCII letters, digits, hyphens, underscores, dots or
+   colons. Omitting the key or sending `null` gives no replay protection.
+   Plans are read-only and take no key.
+2. If the connection drops, repeat the same call with the same key and
+   arguments, including the inspected application ID and generation.
+   While the receipt exists, piqueld returns the original result and
+   operation IDs without restarting work. Receipts last up to 24 hours.
+   Deleting a resource can remove its receipts sooner. If deletion is
+   possible, check the current state before retrying a create request.
+   Sending it again could recreate the resource.
+3. For deliberate new work, inspect the target again and use a new key.
+   If the first call had no key or its receipt may have expired, check
+   deployment history before deciding whether to submit work again.
+
+A `request_id_conflict` means the key already belongs to a different
+request or account. Check what was sent before proceeding. After a
+`generation_conflict` or `identity_conflict`, check the application ID
+again, read the current manifest and generation, and review a new plan.
+Never set `force` automatically to get past a conflict.
+
 ## Check deployments with an agent
 
 1. Ask the agent to page through `list_applications` and call `list_previews`

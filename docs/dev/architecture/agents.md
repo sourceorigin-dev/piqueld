@@ -150,7 +150,10 @@ entry against the `OpenAPI` document:
 - its input schema: an object whose properties are those parameters, plus
   `body`, the operation's JSON request body, when it takes one. Component
   references move under the schema's own `$defs`, so it is self-contained;
-- its hints: a `GET` is read-only, a `DELETE` destructive;
+- an optional `idempotency_key` argument only for operations declaring the
+  `Idempotency-Key` header. Other headers stay out of the input schema;
+- its hints: `GET`, `plan_application` and `plan_promotion` are read-only,
+  and `DELETE` is destructive;
 - its access, the operation's `x-piqueld-access`.
 
 An entry that names a missing operation, or one that needs a permission
@@ -164,9 +167,10 @@ gets checked.
 ## A tool call is an API request
 
 A `tools/call` builds the operation's request from the arguments: path
-parameters percent-encoded into the template, the rest into the query
-string, and `body` as JSON. It carries the outer request's `Authorization`
-and `Host` headers, and the connection's extensions the layers read:
+parameters percent-encoded into the template, query parameters in the query
+string, `idempotency_key` in the `Idempotency-Key` header and `body` as JSON.
+It carries the outer request's `Authorization` and `Host` headers, and the
+connection's extensions the layers read:
 `ConnectInfo` (TCP or Unix peer), the `UnixSocket` marker, the tailnet
 lookup and the `TailnetPeer`.
 
