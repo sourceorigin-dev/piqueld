@@ -29,6 +29,19 @@ async fn a_deployment_reuses_the_image_of_an_unchanged_build_unless_it_rebuilds_
     assert_eq!(harness.image_builds().await, 1);
     let builds = harness.builds(environment).await;
     let (reused, built) = (&builds[0], &builds[1]);
+    for build in [built, reused] {
+        let timeline = harness
+            .applications()
+            .timeline(&build.operation_id)
+            .await
+            .expect("timeline loads");
+        let step = timeline
+            .steps
+            .iter()
+            .find(|step| step.key.phase == piqueld_core::Phase::BuildGit)
+            .expect("a Git build");
+        assert_eq!(step.build_id, Some(build.id));
+    }
     assert_eq!(reused.state, BuildState::Succeeded);
     assert_eq!(reused.reused_build, Some(built.id));
     assert_eq!(

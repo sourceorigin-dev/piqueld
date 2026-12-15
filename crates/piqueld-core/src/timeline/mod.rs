@@ -246,6 +246,9 @@ pub struct Step {
     /// for its full history.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action_id: Option<String>,
+    /// ID of this action's source build or job run, when recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build_id: Option<i64>,
     /// The operation attempt that ran it, once started.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attempt: Option<u64>,
@@ -429,6 +432,7 @@ impl Step {
             key,
             state,
             action_id: None,
+            build_id: None,
             attempt: None,
             started_at_ms: None,
             finished_at_ms: None,
@@ -691,6 +695,9 @@ impl Timeline {
                         step.state = StepState::Running;
                     }
                     EventKind::ActionProgressed => {
+                        if let Some(EventDetail::Build { build_id }) = &event.detail {
+                            step.build_id = Some(*build_id);
+                        }
                         if let Some(EventDetail::Rollout {
                             tasks,
                             monitor_seconds,

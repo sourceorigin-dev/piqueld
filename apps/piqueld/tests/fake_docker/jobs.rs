@@ -976,6 +976,19 @@ async fn retry_reruns_a_failed_run_left_in_place() {
         (OperationState::Failed, Some("job_failed".into()))
     );
     assert_eq!(harness.docker.jobs.lock().await.len(), 1);
+    let job_build = async || {
+        harness
+            .applications()
+            .timeline(&operation.id)
+            .await
+            .expect("timeline loads")
+            .steps
+            .into_iter()
+            .find(|step| step.key.phase == piqueld_core::Phase::RunJob)
+            .and_then(|step| step.build_id)
+            .expect("the job links to its run")
+    };
+    let failed = job_build().await;
     harness.docker.job_exit.store(0, Ordering::SeqCst);
     harness
         .docker
@@ -989,6 +1002,9 @@ async fn retry_reruns_a_failed_run_left_in_place() {
     assert_eq!(retry.id, operation.id);
     harness.finish(&operation).await;
     assert_eq!(harness.started_jobs().await, ["migrate", "migrate"]);
+    let succeeded = job_build().await;
+    let runs = harness.builds(&operation.environment_id).await;
+    assert_eq!([succeeded, failed], [runs[0].id, runs[1].id]);
 }
 
 #[tokio::test]

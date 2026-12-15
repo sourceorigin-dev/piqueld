@@ -25,7 +25,7 @@ use leptos_router::components::A;
 use piqueld_client::observability::Elapsed;
 use piqueld_client::timeline::{Progress, Step, StepKey, StepState, Timeline};
 use piqueld_client::{
-    BuildRecord, Client, Event, Operation, Phase, StreamMessage, access::AppPermission, paths,
+    Client, Event, Operation, Phase, StreamMessage, access::AppPermission, paths,
 };
 use std::collections::VecDeque;
 
@@ -770,17 +770,7 @@ fn StepDetail(
     let output = Memo::new(move |_| {
         row.with(|row| {
             row.as_ref()
-                .filter(|row| {
-                    row.step.state.started()
-                        && matches!(row.step.key.phase, Phase::BuildGit | Phase::RunJob)
-                })
-                .map(|row| {
-                    (
-                        row.id.clone(),
-                        row.step.action_id.clone(),
-                        row.step.started_at_ms.unwrap_or_default(),
-                    )
-                })
+                .and_then(|row| row.step.build_id.map(|build| (build, row.step.key.clone())))
         })
     });
     let running = Signal::derive(move || {
@@ -874,6 +864,10 @@ fn StepDetail(
                                         <dd>{attempt}</dd>
                                     }
                                 })}
+                            {step.build_id.map(|id| view! {
+                                <dt>"Build ID"</dt>
+                                <dd>{id}</dd>
+                            })}
                             <dt>"Retries"</dt>
                             <dd>{step.retries}</dd>
                             {step
@@ -888,6 +882,14 @@ fn StepDetail(
                                 })}
                         </dl>
                         {diagnostic}
+                        {if step.build_id.is_some() && !logs {
+                            Some("Reading output requires logs:read.")
+                        } else if step.build_id.is_none() && step.state.finished()
+                            && matches!(step.key.phase, Phase::BuildGit | Phase::RunJob) {
+                            Some("No build ID was recorded for this step.")
+                        } else {
+                            None
+                        }.map(|message| view! { <p class="hint">{message}</p> })}
                     },
                 )
             }}
@@ -895,24 +897,7 @@ fn StepDetail(
                 output
                     .get()
                     .filter(|_| logs)
-                    .map(|(id, _, since)| {
-                        let operation = live.operation.get_value();
-                        let environment = live
-                            .timeline
-                            .with_untracked(|t| {
-                                t.as_ref().map(|t| t.operation.environment_id.to_string())
-                            })
-                            .unwrap_or_default();
-                        view! {
-                            <StepOutput
-                                environment={environment}
-                                operation={operation}
-                                id={id}
-                                since={since}
-                                running={running}
-                            />
-                        }
-                    })
+                    .map(|(build, step)| view! { <StepOutput build_id={build} step={step} running={running} /> })
             }}
             <RolloutTasks row={row} now={live.now} />
         </section>
@@ -1106,24 +1091,21 @@ fn RolloutTasks(
 
 /// The end of a build or job step's output, scrolled to its newest line,
 /// read again every 2 seconds while the step runs (and the page is
-/// visible), then until a read made after it ended succeeds.
+/// visible) and once after it ends.
 #[component]
 fn StepOutput(
-    /// ID of the environment that ran the step.
-    environment: String,
-    /// ID of the operation that ran the step.
-    operation: String,
+    /// ID of this step's build or job run.
+    build_id: i64,
     /// The step whose output to show.
-    id: RowId,
-    /// When the step started, in Unix milliseconds.
-    since: i64,
+    step: StepKey,
     /// Whether the step is running.
     running: Signal<bool>,
 ) -> impl IntoView {
     let lines = RwSignal::new(None::<Vec<LogLine>>);
     let error = RwSignal::new(None::<String>);
     let alive = Alive::new();
-    let label = id.key.to_string();
+    let label = step.to_string();
+    let notice = RwSignal::new(None::<&'static str>);
     let tail = NodeRef::<leptos::html::Pre>::new();
     Effect::new(move |_| {
         lines.track();
@@ -1135,30 +1117,38 @@ fn StepOutput(
     });
     spawn_local(async move {
         let client = Client::browser();
-        let mut build = None;
         loop {
             let ran = !running.get_untracked();
             if !document_hidden() {
-                let mut failed = None;
-                if build.is_none() {
-                    match find_build(&client, &environment, &operation, &id.key, since).await {
-                        Ok(found) => build = found,
-                        Err(e) => failed = Some(e.user_message()),
-                    }
+                let result = client.build_logs(build_id, None, None).await;
+                if !alive.get() {
+                    break;
                 }
-                if let Some(build) = &build {
-                    match client.build_logs(build.id, None, None).await {
-                        Ok(page) => {
-                            let mut all = LogLine::build(&page.items, &build.service);
-                            all.drain(..all.len().saturating_sub(TAIL));
-                            lines.set(Some(all));
+                match result {
+                    Ok(page) => {
+                        let mut all = LogLine::build(
+                            &page.items,
+                            step.resource.as_deref().unwrap_or_default(),
+                        );
+                        all.drain(..all.len().saturating_sub(TAIL));
+                        notice.set(if page.expired {
+                            Some("Output has expired.")
+                        } else if page.truncated {
+                            Some("Output was truncated.")
+                        } else {
+                            None
+                        });
+                        error.set(None);
+                        lines.set(Some(all));
+                    }
+                    Err(e) => {
+                        error.set(Some(e.user_message()));
+                        if e.is_not_found() || e.unauthorized() {
+                            break;
                         }
-                        Err(e) => failed = Some(e.user_message()),
                     }
                 }
-                let done = failed.is_none();
-                error.set(failed);
-                if ran && done {
+                if ran {
                     break;
                 }
             }
@@ -1171,10 +1161,13 @@ fn StepOutput(
     view! {
         <div class="step-output" role="region" aria-label={format!("Output of {label}")}>
             {move || error.get().map(|e| Tone::Bad.notice(e))}
+            {move || notice.get().map(|message| view! { <p class="hint">{message}</p> })}
             {move || match lines.get() {
+                None if error.get().is_some() => ().into_any(),
+                Some(lines) if lines.is_empty() && notice.get().is_some() => ().into_any(),
                 None => view! { <p class="hint">"Waiting for output…"</p> }.into_any(),
                 Some(lines) if lines.is_empty() => {
-                    view! { <p class="hint">"No output yet."</p> }.into_any()
+                    view! { <p class="hint">{if running.get() { "No output yet." } else { "No output captured." }}</p> }.into_any()
                 }
                 Some(lines) => {
                     view! {
@@ -1197,88 +1190,6 @@ fn StepOutput(
             }}
         </div>
     }
-}
-
-/// The build record of `operation` running the build or job step `key` in
-/// the run that started at `since_ms`, looked up in `environment`'s newest
-/// builds; `None` until it is recorded. A job's build starts just before its
-/// step does, so an earlier run's is told apart by having ended before.
-async fn find_build(
-    client: &Client,
-    environment: &str,
-    operation: &str,
-    key: &StepKey,
-    since_ms: i64,
-) -> Result<Option<BuildRecord>, piqueld_client::ClientError> {
-    let resource = key.resource.as_deref();
-    let runs = |build: &BuildRecord| {
-        build.operation_id == operation
-            && build
-                .finished_at_ms
-                .is_none_or(|finished| finished >= since_ms)
-            && match key.phase {
-                Phase::RunJob => build.job.as_deref() == resource,
-                Phase::Preparing
-                | Phase::FetchManifest
-                | Phase::BuildGit
-                | Phase::ResolveImage
-                | Phase::Planning
-                | Phase::RemoveJobs
-                | Phase::EnsureNetwork
-                | Phase::EnsureVolume
-                | Phase::EnsureService
-                | Phase::WaitForService
-                | Phase::WaitForServiceRemoval
-                | Phase::RemoveService
-                | Phase::RemoveNetwork
-                | Phase::RetainVolume
-                | Phase::DetachNetwork
-                | Phase::RemoveVolumes
-                | Phase::RemoveSecrets
-                | Phase::Routing
-                | Phase::Observation
-                | Phase::EnsureSwarm
-                | Phase::RemoveImage
-                | Phase::DeleteRegistryImage
-                | Phase::IngressCreateNetwork
-                | Phase::IngressRemoveNetwork
-                | Phase::IngressStartGateway
-                | Phase::IngressStopGateway
-                | Phase::IngressRemoveContainer
-                | Phase::IngressPullImage
-                | Phase::IngressReplaceGateway
-                | Phase::IngressStartTunnel
-                | Phase::IngressStartTailnet
-                | Phase::IngressRecoverGateway
-                | Phase::IngressConfigureRoutes
-                | Phase::IngressDnsCreate
-                | Phase::IngressDnsUpdate
-                | Phase::IngressDnsDelete
-                | Phase::IngressTailnetServiceCreate
-                | Phase::IngressTailnetServiceUpdate
-                | Phase::IngressTailnetServiceDelete
-                | Phase::IngressCertificateIssue
-                | Phase::IngressCertificateRenew
-                | Phase::IngressCertificateDelete
-                | Phase::IngressCertificateChallengeDelete => {
-                    build.job.is_none() && Some(build.service.as_str()) == resource
-                }
-            }
-    };
-    let mut cursor = None;
-    for _ in 0..5 {
-        let page = client
-            .builds(None, Some(environment), cursor.as_deref(), None)
-            .await?;
-        if let Some(build) = page.items.into_iter().find(runs) {
-            return Ok(Some(build));
-        }
-        cursor = page.next_cursor;
-        if cursor.is_none() {
-            break;
-        }
-    }
-    Ok(None)
 }
 
 /// The operation's events as they are recorded, newest first, keeping the

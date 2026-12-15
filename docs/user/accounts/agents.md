@@ -354,21 +354,32 @@ new key. Check `application.generation`, `environment.run_state` and
 ## Find output from a failed deployment
 
 Give the agent `apps:read` for build history and `logs:read` for output
-on the application. The `read-only` preset includes both.
+on the application. Looking up earlier actions in events also needs
+`events:read`. The `read-only` preset includes all three.
 
-1. Call `list_builds` with `environment_id` for one environment or
-   `application_id` for all its environments. Match the deployment's
-   `operation_id` and the service in `data.items`. A record with a `job`
-   names the job that ran and the service whose image it used. Results
-   start with the newest record. Pass `next_cursor` as `cursor` with the
-   same filters to read older records.
-2. Call `get_build_logs` with the record's numeric `id`. Each page holds
+1. Call `list_deployment_attempts` with the environment ID as `id` and
+   the deployment ID as `deployment`. Retained outcomes come newest first.
+   Follow `next_cursor` with `cursor` for older outcomes.
+2. Call `get_operation_timeline` with the operation ID. Check the step's
+   `attempt` and take its `build_id`. The timeline follows the current
+   attempt. For an earlier attempt, use `list_events` with `operation_id`
+   and look for the matching `attempt` and `action_id`. The
+   `action_progressed` event with `detail.type` set to `build` has the
+   same ID in `detail.build_id`.
+3. Call `get_build_logs` with that number as `id`. Each page holds
    captured output in chronological order, starting with the newest page.
    To read older output, pass `previous_offset` as `before`. Set `stream`
    to `stdout` or `stderr` to read just that stream.
-3. Check `expired` and `truncated`. An expired log was removed by retention.
+4. Check `expired` and `truncated`. An expired log was removed by retention.
    An empty page means no stored output matched the request. A truncated
    log lost some output.
+
+To browse build history, call `list_builds` with `environment_id` for one
+environment or `application_id` for all its environments. Records in
+`data.items` include the numeric `id`, `operation_id`, service and, for job
+runs, `job`. Pass `next_cursor` as `cursor` to read older records. If a
+step has no recorded ID, the newest record for its service can belong to
+a different attempt.
 
 For output from service containers after rollout, use `get_environment_logs`.
 

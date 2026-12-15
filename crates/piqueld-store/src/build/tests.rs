@@ -62,6 +62,7 @@ impl Fixture {
                 "web",
                 &self.app.spec().services[0].source,
                 None,
+                None,
             )
             .await
             .expect("start build succeeds")
@@ -103,7 +104,7 @@ async fn record(
 ) -> i64 {
     let store = &fixture.store;
     let id = store
-        .start_build(environment, &fixture.operation, "web", source, None)
+        .start_build(environment, &fixture.operation, "web", source, None, None)
         .await
         .expect("start build succeeds");
     store
@@ -317,6 +318,7 @@ async fn build_pages_filter_before_applying_the_limit() {
                 &other_operation.id,
                 "web",
                 &other.spec().services[0].source,
+                None,
                 None,
             )
             .await

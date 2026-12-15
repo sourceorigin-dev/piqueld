@@ -11,7 +11,7 @@ use piqueld_core::{
     resource::{GitSource, ResolvedSource},
 };
 use piqueld_docker::{BuildPriority, DockerApi, DockerError, DockerTimeout};
-use piqueld_store::StoredEnvironment;
+use piqueld_store::{JournalAction, StoredEnvironment};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Notify;
@@ -375,7 +375,7 @@ impl<D: DockerApi> ApplicationRuntime<D> {
             None => None,
         };
         let result = self
-            .resolve_source(environment, name.as_str(), source)
+            .resolve_source(environment, name.as_str(), source, journal.as_ref())
             .await;
         let result = match (&self.progress, &journal) {
             (Some((store, _)), Some(journal)) => {
@@ -395,6 +395,7 @@ impl<D: DockerApi> ApplicationRuntime<D> {
         environment: &EnvironmentId,
         name: &str,
         source: Source,
+        journal: Option<&JournalAction>,
     ) -> Result<ResolvedSource, BoundaryError> {
         match &source {
             Source::Image { image } => {
@@ -413,7 +414,7 @@ impl<D: DockerApi> ApplicationRuntime<D> {
                     return Err(BoundaryError::GitBuild(GitBuildError::NoFetchedCommit));
                 };
                 let (commit, image_id) = self
-                    .prepare_git(environment, name, &source, repository, build)
+                    .prepare_git(environment, name, &source, repository, build, journal)
                     .await
                     .map_err(|error| match error {
                         GitBuildError::Git(crate::git::GitError::Build(
@@ -451,13 +452,14 @@ impl<D: DockerApi> ApplicationRuntime<D> {
         source: &Source,
         repository: &piqueld_core::manifest::GitRepository,
         build: &piqueld_core::manifest::ValidatedBuild,
+        journal: Option<&JournalAction>,
     ) -> Result<(GitCommit, piqueld_core::BuiltImage), GitBuildError> {
         let docker = self.docker.as_ref();
         let repository =
             crate::git::snapshot::SnapshotSource::checkout(self.snapshot.as_ref(), repository);
         let unavailable = self.settings.borrow().effective().build.unavailable;
         let owner = (&self.instance_id, self.priority, unavailable);
-        let Some((store, operation)) = &self.progress else {
+        let Some(((store, operation), journal)) = self.progress.as_ref().zip(journal) else {
             let checkout = self.checkouts.checkout(repository, None).await?;
             let image = checkout.build(build, owner, docker, None).await?;
             return Ok((checkout.commit, image.image));
@@ -469,6 +471,7 @@ impl<D: DockerApi> ApplicationRuntime<D> {
             service,
             source,
             None,
+            journal,
         )
         .await?;
         let log = &attempt.log;

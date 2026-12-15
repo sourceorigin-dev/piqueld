@@ -140,7 +140,7 @@ test('a deployment\'s timeline lays its steps out by stage, and shows the one pi
   await expect(deploymentRows(page)).toHaveCount(1);
 });
 
-test('a job step shows the output of its own run, whose build starts just before it', async ({ page, account }) => {
+test('a job step reads its recorded build even when a later run exists', async ({ page, account }) => {
   void account;
   const { app, env, deployment } = await deployed(page);
   const id = deployment.operation.id;
@@ -148,7 +148,7 @@ test('a job step shows the output of its own run, whose build starts just before
   const timeline = {
     operation,
     steps: [{
-      phase: 'run_job', resource: 'migrate', state: 'succeeded', action_id: 'job-2', attempt: 1,
+      phase: 'run_job', resource: 'migrate', state: 'succeeded', action_id: 'job-2', attempt: 4, build_id: 2,
       started_at_ms: 10_000, finished_at_ms: 15_000, retries: 0,
     }],
     cursor: 42,
@@ -161,11 +161,9 @@ test('a job step shows the output of its own run, whose build starts just before
     source: { type: 'image', image: 'nginx:alpine' }, state: 'succeeded',
     started_at_ms: started, finished_at_ms: finished, log_bytes: 9, log_truncated: false, log_expired: false,
   });
-  // The run's build is recorded a moment before its step starts; an earlier
-  // run's ended before it.
   await page.route(url => url.pathname === '/api/v1/builds', (route: Route) =>
-    route.fulfill({ json: { data: { items: [build(2, 9_999, 15_000), build(1, 1_000, 5_000)], next_cursor: null } } }));
-  for (const [number, text] of [[2, 'migrated\n'], [1, 'earlier run\n']] as const) {
+    route.fulfill({ json: { data: { items: [build(3, 16_000, 19_000), build(2, 9_999, 15_000)], next_cursor: null } } }));
+  for (const [number, text] of [[2, 'migrated\n'], [3, 'later run\n']] as const) {
     await page.route(url => url.pathname === `/api/v1/builds/${number}/logs`, (route: Route) =>
       route.fulfill({ json: { data: { items: [{ offset: 0, timestamp_ms: 10_000, stream: 'stdout', text }], truncated: false, expired: false } } }));
   }
@@ -173,7 +171,7 @@ test('a job step shows the output of its own run, whose build starts just before
   await page.goto(`/dashboard/applications/${app}/environments/${env}/deployments/${id}`);
   const output = page.getByRole('region', { name: 'Output of Run job migrate' });
   await expect(output).toContainText('migrated');
-  await expect(output).not.toContainText('earlier run');
+  await expect(output).not.toContainText('later run');
 });
 
 test('a deployment\'s page reads it again once it ran again under its ID', async ({ page, account }) => {
