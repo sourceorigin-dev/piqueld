@@ -2,7 +2,8 @@ import { register, card, environmentTab, rewrite } from '../fixtures.js';
 import { test, environment, manifest, Piquelctl, routes, shoot } from './docs.js';
 
 // docs/user/networking: hello from the first application, with the route its
-// guide adds, and the dialog adding a DNS provider.
+// guide adds, the dialog adding a DNS provider, and the one moving the
+// dashboard.
 test('networking', async ({ page, daemon, cli, passkeys }) => {
   void passkeys;
   await register(page, daemon.setup, 'alice');
@@ -43,6 +44,12 @@ test('networking', async ({ page, daemon, cli, passkeys }) => {
   const dialog = page.getByRole('dialog', { name: 'Add DNS provider' });
   await dialog.getByRole('textbox', { name: 'Name' }).fill('cloudflare');
   await shoot(page, 'networking/dns-provider');
+  await page.keyboard.press('Escape');
+  await card(page, 'Dashboard address').getByRole('button', { name: 'Move', exact: true }).click();
+  const move = page.getByRole('dialog', { name: 'Move the dashboard' });
+  await move.getByText('Your own domain', { exact: true }).click();
+  await move.getByRole('textbox', { name: 'Hostname' }).fill('piqueld.example.com');
+  await shoot(page, 'networking/dashboard-move');
 });
 
 test('tailnet connections', async ({ page, account }) => {

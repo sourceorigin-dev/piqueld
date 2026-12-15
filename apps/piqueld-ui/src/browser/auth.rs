@@ -151,7 +151,7 @@ async fn reauthenticate() -> Result<(), ActionError> {
 ///
 /// It runs in a task spawned by [`Feedback::run`], which keeps the reactive
 /// owner, so it can reach the prompt `Gate` provides.
-async fn confirmed<T, E, F>(request: impl Fn() -> F) -> Result<T, ActionError>
+pub(super) async fn confirmed<T, E, F>(request: impl Fn() -> F) -> Result<T, ActionError>
 where
     E: Into<ActionError>,
     F: Future<Output = Result<T, E>>,

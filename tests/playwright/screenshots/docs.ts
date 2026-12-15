@@ -134,10 +134,13 @@ export const test = base.extend<{ gitHost: GitHost }>({
     await rewrite(page, '/api/v1/system/readiness', data => {
       if (!data.ingress.enabled) Object.assign(data.ingress, { healthy: true, message: 'Public and private traffic are off in Settings; the gateway is stopped' });
     });
-    // The fixture listens on a random port, which the Addresses card shows.
-    await rewrite(page, '/api/v1/system/addresses', data => {
-      data.public_url = 'http://localhost:7845';
-    });
+    // The fixture listens on a random port, which the Addresses and
+    // Dashboard address cards show.
+    for (const path of ['/api/v1/system/addresses', '/api/v1/system/addresses/dashboard']) {
+      await rewrite(page, path, data => {
+        data.public_url = 'http://localhost:7845';
+      });
+    }
     // The sidebar and Overview show the running version, which each release
     // changes.
     await rewrite(page, '/api/v1/system/updates', data => {

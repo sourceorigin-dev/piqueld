@@ -32,10 +32,40 @@ the prior address stays restorable for a week.
 None of these addresses is public: piqueld never moves the dashboard to the
 internet.
 
-## Check a move
+## Move the dashboard
 
-The dashboard can't move the dashboard yet: use `piquelctl` or
-[the HTTP API](../reference/api.md).
+### In the dashboard
+
+1. Open **Settings**, then **Integrations**. The **Dashboard address** card
+   shows where the dashboard is now.
+
+2. Select **Move**, and choose **This computer**, **Tailscale** or **Your own
+   domain**. For your own domain, enter the hostname.
+
+   ![The Move the dashboard dialog: This computer, Tailscale and Your own domain, the hostname piqueld.example.com, and the Check and Move and restart buttons](../../images/networking/dashboard-move.png)
+
+3. Select **Check**. The dialog shows where the dashboard moves, the
+   accounts that need a new passkey, and what else follows the dashboard's
+   address, such as agents or a connected GitHub App. A check that fails
+   says why, such as an address nothing serves yet.
+
+4. Select **Move and restart**, and confirm with your passkey. The card
+   shows an enrollment link for the new address, and when piqueld moves back
+   unless you confirm. Copy the link before piqueld restarts.
+
+5. Open the enrollment link at the new address, save the new passkey, and
+   sign in with it.
+
+6. In **Settings**, the **Dashboard address** card says the dashboard moved
+   here. Select **Confirm move**, and confirm with the new passkey, within the
+   hour.
+
+7. Give everyone else a new passkey. The card lists each account, and
+   whether it has a passkey here. An account manager selects **Create
+   enrollment link** next to an account, and sends the link to its owner.
+   API tokens and agents keep working.
+
+### With piquelctl
 
 See what a move involves, without changing anything:
 
@@ -50,12 +80,8 @@ Also:     Agents reach the MCP endpoint at the dashboard's address: reconnect th
 ```
 
 Use `--localhost` or `--tailscale` for the other addresses. The check
-lists every account, since each needs a new passkey, and what else follows
-the dashboard's address, such as a connected GitHub App's URLs. It fails
-when the address isn't ready, when a route or another of piqueld's hostnames
-uses it, or while another move is pending.
-
-## Move the dashboard
+fails when the address isn't ready, when a route or another of piqueld's
+hostnames uses it, or while another move is pending.
 
 1. Start the move, from a `piquelctl` signed in with your account:
 
@@ -80,8 +106,7 @@ uses it, or while another move is pending.
 
    Confirming needs a passkey sign-in at the new address since piqueld
    restarted there. When `piquelctl` asks you to confirm with your passkey,
-   it opens the new address. This proves the passkey works there before the
-   move becomes final.
+   it opens the new address.
 
 5. Give everyone else a new passkey. An account manager creates an
    enrollment link for each account at the new address:
@@ -90,15 +115,19 @@ uses it, or while another move is pending.
    piquelctl account enroll bob
    ```
 
-   API tokens and agents keep working.
+### With the HTTP API
 
-Over the API, `POST /api/v1/system/addresses/dashboard/check` checks a move,
+`POST /api/v1/system/addresses/dashboard/check` checks a move,
 `PUT /api/v1/system/addresses/dashboard` starts it with a body such as
 `{"address":{"kind":"custom","hostname":"piqueld.example.com"}}`, and
 `POST /api/v1/system/addresses/dashboard/confirm` confirms it. The other
 kinds are `localhost` and `tailnet`.
 
 ## See where a move stands
+
+The **Dashboard address** card in **Settings** shows a move in progress,
+when it becomes final or stops being restorable, and each account's
+passkeys at the new address. With `piquelctl`:
 
 ```console
 $ piquelctl addresses dashboard
@@ -118,7 +147,8 @@ and raise an `addresses_changed` security event.
 ## Roll a move back
 
 Roll back to the prior address, whether the move is pending or was confirmed
-in the last week:
+in the last week. In **Settings**, select **Roll back** on the **Dashboard
+address** card. With `piquelctl`:
 
 ```console
 piquelctl addresses roll-back-move

@@ -57,6 +57,7 @@ fn Integrations() -> impl IntoView {
         <div class="stack connections">
             <GithubCard />
             <super::addresses::Addresses />
+            <super::dashboard_move::DashboardAddressCard />
             <super::dns::DnsProviders />
             <super::tunnel::Tunnel />
             <super::tailnet::Tailscale />
