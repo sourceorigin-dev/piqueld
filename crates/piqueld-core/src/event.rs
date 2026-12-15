@@ -220,6 +220,10 @@ string_enum! {
         /// A DNS provider account stored in the database was created,
         /// changed or deleted.
         DnsProviderChanged => "dns_provider_changed",
+        /// The ACME account settings saved through the API, the certificate
+        /// authority piqueld orders DNS-01 certificates from or its contact
+        /// email, were changed or reset.
+        AcmeAccountChanged => "acme_account_changed",
         /// Cloudflare Tunnel credentials or the public route mode changed.
         TunnelChanged => "tunnel_changed",
         /// The GitHub App was connected or disconnected.

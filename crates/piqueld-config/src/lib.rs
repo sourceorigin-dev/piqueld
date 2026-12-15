@@ -827,43 +827,36 @@ schema_from_raw!(TailnetServicesConfig => RawTailnetServicesConfig);
 
 /// The certificate authority (CA) piqueld orders DNS-01 certificates from,
 /// for hostnames a public CA cannot reach over HTTP, such as those of
-/// private routes. The gateway obtains other certificates itself.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, ToSchema)]
+/// private routes. The gateway obtains other certificates itself. Each field
+/// set here pins it; an omitted one takes the value saved in Settings, with
+/// `piquelctl dns acme set` or through the API, or its default.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct AcmeConfig {
     /// The ACME directory URL of the CA, which must be HTTPS. The default is
     /// Let's Encrypt's production CA.
-    pub directory: String,
-    /// An email address the CA may send expiry and policy notices to.
-    /// piqueld sends it only when it first registers its account with the CA.
+    pub directory: Option<String>,
+    /// An email address the CA may send expiry and policy notices to; `""`
+    /// pins none. piqueld gives it to the CA each time it opens its account:
+    /// at the first order after it starts, and when the settings change.
     pub email: Option<String>,
 }
 
-impl Default for AcmeConfig {
-    fn default() -> Self {
-        Self {
-            directory: "https://acme-v02.api.letsencrypt.org/directory".into(),
-            email: None,
+impl AcmeConfig {
+    /// The fields this file pins, as settings.
+    #[must_use]
+    pub fn pinned(&self) -> piqueld_core::api::AcmeSettings {
+        piqueld_core::api::AcmeSettings {
+            directory: self.directory.clone(),
+            email: self.email.clone(),
         }
     }
-}
 
-impl AcmeConfig {
     /// Requires an HTTPS directory URL and an email address without whitespace.
     fn validate(&self) -> Result<(), ConfigError> {
-        ConfigError::require(
-            url::Url::parse(&self.directory).is_ok_and(|url| url.scheme() == "https"),
-            "ingress.acme.directory must be an HTTPS URL",
-        )?;
-        ConfigError::require(
-            self.email.as_ref().is_none_or(|email| {
-                email
-                    .split_once('@')
-                    .is_some_and(|(user, domain)| !user.is_empty() && !domain.is_empty())
-                    && !email.contains(char::is_whitespace)
-            }),
-            "ingress.acme.email must be an email address",
-        )
+        self.pinned()
+            .check()
+            .map_err(|error| ConfigError::Invalid(format!("ingress.acme: {error}")))
     }
 }
 

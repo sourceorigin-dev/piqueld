@@ -1,6 +1,7 @@
 //! Leptos client-side-rendered dashboard routes and shared data services.
 
 mod access;
+mod acme;
 mod addresses;
 mod agents;
 mod auth;

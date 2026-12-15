@@ -13,11 +13,11 @@ use hickory_resolver::{
     config::{ConnectionConfig, NameServerConfig, ResolverConfig},
     net::runtime::TokioRuntimeProvider,
 };
-use piqueld_config::AcmeConfig;
 use piqueld_config::dns::{
     Dns,
     provider::{DnsProvider, Record, challtestsrv::Challtestsrv},
 };
+use piqueld_core::api::AcmeSettings;
 use piqueld_core::wait;
 use piqueld_core::{
     api::DnsRecordState,
@@ -185,8 +185,11 @@ impl Scenario {
         let mut ingress = self.replica().with_private(&private_config());
         ingress.certificates = Certificates::new(
             dns,
-            AcmeConfig {
-                directory: format!("https://127.0.0.1:{}/dir", port("PIQUELD_PEBBLE_PORT")),
+            AcmeSettings {
+                directory: Some(format!(
+                    "https://127.0.0.1:{}/dir",
+                    port("PIQUELD_PEBBLE_PORT")
+                )),
                 email: Some("admin@example.test".into()),
             },
             ingress.directory.clone(),
@@ -516,6 +519,7 @@ impl Scenario {
         self.private_listener_requires_the_hybrid_key_exchange()
             .await;
         self.dns01_renew(&ingress, &desired, expires).await;
+        Self::dns01_account_change(&ingress).await;
         self.dns01_failure(&ingress, now).await;
         self.dns01_cancel(&root_path, now).await;
         self.dns01_leftover(&ingress, now).await;
@@ -687,6 +691,22 @@ impl Scenario {
             renewed,
             "the gateway serves the renewed certificate, which it loads only with its own key"
         );
+    }
+
+    /// A new email updates the account piqueld registered with Pebble, which
+    /// orders the certificates that follow.
+    async fn dns01_account_change(ingress: &Ingress) {
+        let changed = AcmeSettings {
+            email: Some("certificates@example.test".into()),
+            ..ingress.acme()
+        };
+        ingress
+            .prepare_acme(changed.clone())
+            .await
+            .expect("Pebble updates the account's contact")
+            .expect("a new email changes the account")
+            .apply();
+        assert_eq!(ingress.acme(), changed);
     }
 
     /// A record that never becomes visible fails issuance after it was

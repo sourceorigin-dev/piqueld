@@ -2,6 +2,12 @@
 
 use progenitor_client::encode_path;
 
+/// `GET /api/v1/system/acme`
+#[must_use]
+pub fn acme_account() -> String {
+    String::from("/api/v1/system/acme")
+}
+
 /// `POST /api/v1/applications/{id}/services`
 #[must_use]
 pub fn add_application_service(id: &str) -> String {
@@ -774,6 +780,12 @@ pub fn rename_environment(id: &str) -> String {
     format!("/api/v1/environments/{id}/rename", id = encode_path(id))
 }
 
+/// `DELETE /api/v1/system/acme`
+#[must_use]
+pub fn reset_acme_account() -> String {
+    String::from("/api/v1/system/acme")
+}
+
 /// `DELETE /api/v1/system/public-dns/addresses`
 #[must_use]
 pub fn reset_public_addresses() -> String {
@@ -817,6 +829,12 @@ pub fn retry_notification_delivery(id: &str) -> String {
 #[must_use]
 pub fn rollback_update() -> String {
     String::from("/api/v1/system/updates/rollback")
+}
+
+/// `PUT /api/v1/system/acme`
+#[must_use]
+pub fn set_acme_account() -> String {
+    String::from("/api/v1/system/acme")
 }
 
 /// `PUT /api/v1/applications/{id}/exports`

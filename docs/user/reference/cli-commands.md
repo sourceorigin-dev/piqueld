@@ -1289,6 +1289,7 @@ Commands:
 - [`piquelctl dns refresh`](#piquelctl-dns-refresh): Check every DNS provider's credentials and zones now.
 - [`piquelctl dns provider`](#piquelctl-dns-provider): List, store and delete the DNS provider accounts piqueld stores.
 - [`piquelctl dns addresses`](#piquelctl-dns-addresses): Show, preview and save this server's public addresses, which direct public routes' A and AAAA records point at.
+- [`piquelctl dns acme`](#piquelctl-dns-acme): Show and change the ACME account DNS-01 certificates are ordered with: its certificate authority and its contact email.
 
 ## `piquelctl dns refresh`
 
@@ -1439,6 +1440,61 @@ piquelctl dns addresses reset [OPTIONS]
 Options:
 
 - `-y, --yes`: Skip the preview and the confirmation prompt.
+
+## `piquelctl dns acme`
+
+Show and change the ACME account DNS-01 certificates are ordered with: its certificate authority and its contact email.
+
+```text
+piquelctl dns acme [OPTIONS] <COMMAND>
+```
+
+Commands:
+
+- [`piquelctl dns acme show`](#piquelctl-dns-acme-show): Show the ACME account: its certificate authority's directory, its email, where each comes from, and how many certificates fail.
+- [`piquelctl dns acme set`](#piquelctl-dns-acme-set): Change the certificate authority or the account's email, after asking to confirm.
+- [`piquelctl dns acme reset`](#piquelctl-dns-acme-reset): Forget the saved ACME settings, after asking to confirm, so the configuration file's and the defaults apply: Let's Encrypt, without an email.
+
+## `piquelctl dns acme show`
+
+Show the ACME account: its certificate authority's directory, its email, where each comes from, and how many certificates fail.
+
+Needs `system:read` or `settings:manage`.
+
+```text
+piquelctl dns acme show [OPTIONS]
+```
+
+## `piquelctl dns acme set`
+
+Change the certificate authority or the account's email, after asking to confirm.
+
+piqueld opens the account with the certificate authority first: it updates the account it registered with that directory, or registers a new one, accepting the authority's terms of service. Nothing is saved unless that succeeds. Issued certificates stay, and renew with the new account when due. Options left out keep their values. Refused for a field the configuration file sets. Needs `settings:manage`.
+
+```text
+piquelctl dns acme set [OPTIONS] <--directory <URL>|--email <ADDRESS>|--no-email>
+```
+
+Options:
+
+- `--directory <URL>`: The certificate authority's ACME directory URL, which must be HTTPS, such as `https://acme-staging-v02.api.letsencrypt.org/directory`.
+- `--email <ADDRESS>`: An email address the certificate authority may send expiry and policy notices to.
+- `--no-email`: Remove the account's email.
+- `-y, --yes`: Skip the confirmation prompt.
+
+## `piquelctl dns acme reset`
+
+Forget the saved ACME settings, after asking to confirm, so the configuration file's and the defaults apply: Let's Encrypt, without an email.
+
+piqueld opens that account first, as `set` does. Needs `settings:manage`.
+
+```text
+piquelctl dns acme reset [OPTIONS]
+```
+
+Options:
+
+- `-y, --yes`: Skip the confirmation prompt.
 
 ## `piquelctl tunnel`
 

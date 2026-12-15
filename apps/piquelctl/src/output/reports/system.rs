@@ -6,11 +6,11 @@ use piqueld_client::{
     DnsStatus, ImageStatus, PreviewUsage, RegistryImageStatus, SystemStatus, TelemetryStatus,
     observability::{Bytes, DaemonStats, Elapsed, Timestamp, Uptime},
     system::{
-        Addresses, AddressesChange, BackendState, BuilderCheck, BuilderStatus, DnsProviderAccount,
-        DnsProviders, HostConfiguration, IngressStatus, PublicDns, PublicDnsPreview,
-        PublicIngressStatus, PublicTraffic, RecordChange, SettingSource, SystemCheck,
-        TailnetServicesIntegration, TailnetStatus, TailscaleOverview, TailscaleProgram,
-        TunnelAccounts, TunnelSource, TunnelState, UpdateStatus,
+        AcmeAccount, Addresses, AddressesChange, BackendState, BuilderCheck, BuilderStatus,
+        DnsProviderAccount, DnsProviders, HostConfiguration, IngressStatus, PublicDns,
+        PublicDnsPreview, PublicIngressStatus, PublicTraffic, RecordChange, SettingSource,
+        SystemCheck, TailnetServicesIntegration, TailnetStatus, TailscaleOverview,
+        TailscaleProgram, TunnelAccounts, TunnelSource, TunnelState, UpdateStatus,
     },
 };
 use serde::Serialize;
@@ -594,12 +594,10 @@ report!(PublicDns, self, out, {
         &self.addresses,
         "none: direct public routes' A and AAAA records are yours to keep",
     );
-    let source = match self.source {
-        SettingSource::Configured => " (set by the configuration file)",
-        SettingSource::Changed => " (saved)",
-        SettingSource::Default => "",
-    };
-    out.label("Public addresses", format_args!("{addresses}{source}"))?;
+    out.label(
+        "Public addresses",
+        format_args!("{addresses}{}", saved_or_set(self.source)),
+    )?;
     if let Some(overridden) = &self.overridden {
         out.label(
             "Saved addresses",
@@ -624,6 +622,35 @@ report!(PublicDns, self, out, {
         )?;
     }
     Ok(())
+});
+
+/// How a report marks a value saved through the API, or set by the
+/// configuration file; a default one goes unmarked.
+const fn saved_or_set(source: SettingSource) -> &'static str {
+    match source {
+        SettingSource::Configured => " (set by the configuration file)",
+        SettingSource::Changed => " (saved)",
+        SettingSource::Default => "",
+    }
+}
+
+report!(AcmeAccount, self, out, {
+    out.label(
+        "ACME directory",
+        format_args!("{}{}", self.directory, saved_or_set(self.directory_source)),
+    )?;
+    out.label(
+        "ACME email",
+        format_args!(
+            "{}{}",
+            self.email.as_deref().unwrap_or("none"),
+            saved_or_set(self.email_source)
+        ),
+    )?;
+    out.label(
+        "Certificates",
+        format_args!("{} ({} failing)", self.certificates, self.failing),
+    )
 });
 
 report!(PublicDnsPreview, self, out, {

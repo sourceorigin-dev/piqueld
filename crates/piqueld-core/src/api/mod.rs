@@ -3,6 +3,7 @@
 //! The submodules group them by what they describe; everything is re-exported
 //! here, so callers name them `api::<Type>`.
 
+mod acme;
 mod addresses;
 mod applications;
 mod builds;
@@ -26,6 +27,7 @@ mod tunnel;
 mod updates;
 mod volumes;
 
+pub use acme::*;
 pub use addresses::*;
 pub use applications::*;
 pub use builds::*;

@@ -16,19 +16,18 @@ mod tunnel;
 mod wire;
 
 use crate::ticker::Ticker;
+pub use certificates::AcmeChange;
 use certificates::Certificates;
 pub use error::{ControlError, IngressError};
 use futures_util::{StreamExt, stream};
 pub use gateway::UnmetRequirement;
 use piqueld_config::dns::Dns;
-use piqueld_config::{
-    AcmeConfig, DnsConfig, PrivateIngressConfig, TailnetServicesConfig, TunnelConfig,
-};
+use piqueld_config::{DnsConfig, PrivateIngressConfig, TailnetServicesConfig, TunnelConfig};
 use piqueld_core::{
     EnvironmentId, InstanceId,
     api::{
-        DnsRecordState, DnsRecords, IngressStatus, PrivateIngressStatus, PublicIngressStatus,
-        PublicTraffic, RouteState, RouteStatus,
+        AcmeSettings, DnsRecordState, DnsRecords, IngressStatus, PrivateIngressStatus,
+        PublicIngressStatus, PublicTraffic, RouteState, RouteStatus,
     },
     manifest::{Hostname, RouteHostname, ValidatedRoute, Visibility},
     observability::DiagnosticCode,
@@ -218,7 +217,7 @@ impl Ingress {
         let request_timeout = piqueld_docker::DockerTimeout::Request.duration();
         let certificates = Certificates::new(
             Dns::new(Vec::new())?,
-            AcmeConfig::default(),
+            AcmeSettings::default(),
             directory.clone(),
         );
         let listeners = store.settings().ingress;
@@ -299,7 +298,7 @@ impl Ingress {
             &config.server.data_dir,
             store,
         )?
-        .with_dns(&config.dns, &config.ingress.acme)?
+        .with_dns(&config.dns, config.ingress.acme.pinned())?
         .with_tailnet_services(&config.ingress.private.services)?
         .with_tunnel(&config.ingress.tunnel)
         .with_public_addresses(
@@ -592,10 +591,10 @@ impl Ingress {
     ///
     /// # Errors
     /// Returns HTTP client initialization failures.
-    pub fn with_dns(mut self, dns: &DnsConfig, acme: &AcmeConfig) -> Result<Self> {
+    pub fn with_dns(mut self, dns: &DnsConfig, acme: AcmeSettings) -> Result<Self> {
         self.certificates = Certificates::new(
             Dns::new(dns.providers.clone())?,
-            acme.clone(),
+            acme,
             self.directory.clone(),
         );
         Ok(self)

@@ -255,11 +255,11 @@ A public hostname that serves GitHub push webhooks, and nothing else, for applic
 
 ## `[ingress.acme]` table
 
-The certificate authority (CA) piqueld orders DNS-01 certificates from, for hostnames a public CA cannot reach over HTTP, such as those of private routes. The gateway obtains other certificates itself.
+The certificate authority (CA) piqueld orders DNS-01 certificates from, for hostnames a public CA cannot reach over HTTP, such as those of private routes. The gateway obtains other certificates itself. Each field set here pins it; an omitted one takes the value saved in Settings, with `piquelctl dns acme set` or through the API, or its default.
 
 ### `ingress.acme.directory`
 
-Type: string. Default: `"https://acme-v02.api.letsencrypt.org/directory"`.
+Type: string. Optional.
 
 The ACME directory URL of the CA, which must be HTTPS. The default is Let's Encrypt's production CA.
 
@@ -267,7 +267,7 @@ The ACME directory URL of the CA, which must be HTTPS. The default is Let's Encr
 
 Type: string. Optional.
 
-An email address the CA may send expiry and policy notices to. piqueld sends it only when it first registers its account with the CA.
+An email address the CA may send expiry and policy notices to; `""` pins none. piqueld gives it to the CA each time it opens its account: at the first order after it starts, and when the settings change.
 
 ## `[ingress.private]` table
 

@@ -801,6 +801,10 @@ A/AAAA/CNAME records in their zones (see
 paths resolve against `$CREDENTIALS_DIRECTORY`. They are read once at startup and
 never enter a container. Settings show only their file paths.
 
+Each `[ingress.acme]` field pins the
+[certificate authority setting](../networking/wildcards.md#choose-the-certificate-authority)
+it sets; omitted ones take the values saved in Settings.
+
 ```toml
 [ingress.acme]
 # directory = "https://acme-v02.api.letsencrypt.org/directory"

@@ -433,6 +433,12 @@ fn dns_providers_accept_credentials_only_from_files() {
         (None, Some(Vec::new())),
         "an empty list pins no addresses, while omitting it leaves them to Settings"
     );
+    let no_email = DaemonConfig::from_toml("[ingress.acme]\nemail = ''").expect("parses");
+    assert_eq!(
+        (omitted.ingress.acme.email, no_email.ingress.acme.email),
+        (None, Some(String::new())),
+        "an empty email pins none, while omitting it leaves it to Settings"
+    );
 
     for invalid in [
         "[[dns.providers]]\nkind = 'cloudflare'\napi_token = 'inline'",

@@ -231,6 +231,16 @@
       "rustType": "piqueld_core::api::PublicAddressesRequest"
     },
     {
+      "schema": "Envelope_AcmeAccount",
+      "name": "EnvelopeAcmeAccount",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::AcmeAccount>"
+    },
+    {
+      "schema": "AcmeSettings",
+      "name": "AcmeSettings",
+      "rustType": "piqueld_core::api::AcmeSettings"
+    },
+    {
       "schema": "Envelope_PublicDnsPreview",
       "name": "EnvelopePublicDnsPreview",
       "rustType": "piqueld_core::api::Envelope<piqueld_core::api::PublicDnsPreview>"

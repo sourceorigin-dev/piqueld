@@ -145,11 +145,60 @@ that two providers both list is a conflict, and neither uses it.
 ### Choose the certificate authority
 
 piqueld uses Let's Encrypt by default. It registers an account the first time
-it needs a certificate, and accepts the authority's terms of service.
+it needs a certificate, and accepts the authority's terms of service. You can
+give the account an email address, for the authority's expiry and policy
+notices, or use another ACME certificate authority.
 
-[`email`](../reference/configuration-settings.md#ingressacmeemail) is the
-account's contact address. piqueld sends it only when it first
-registers, so set it before your first DNS-01 certificate:
+You need `settings:manage`. In the dashboard:
+
+1. Open **Settings**, then **Integrations**.
+2. On the **Certificate authority** card, select **Change**.
+3. Enter the **Directory URL**, the HTTPS URL of the authority's ACME
+   directory, and the **Email**, or leave **Email** empty for none.
+4. Select **Save**.
+
+Or, with `piquelctl`:
+
+```console
+piquelctl dns acme set --email admin@example.com
+piquelctl dns acme set --directory https://acme-staging-v02.api.letsencrypt.org/directory
+```
+
+Each option you leave out keeps its value, and `--no-email` removes the
+email. `piquelctl dns acme show` prints the directory, the email, where each
+comes from, and how many certificates fail. Through the API, the same
+settings are at [`/api/v1/system/acme`](../reference/api.md).
+
+Saving opens the account with the authority before anything changes:
+
+- **With a directory piqueld already has an account at**, it updates that
+  account's email.
+- **With a new directory**, it registers a new account there, with the email.
+- **If the authority refuses, or can't be reached**, piqueld saves nothing,
+  keeps the account in use, and shows the authority's error, such as
+  `acme_check_failed: the certificate authority could not open the ACME
+  account: …`.
+
+Certificates already issued stay in use. piqueld renews each with the new
+account when it is due, and retries failed ones at once. Switching back to
+an earlier directory reuses the account registered there.
+
+**Reset** on the card, or `piquelctl dns acme reset`, forgets the saved
+settings: Let's Encrypt applies again, without an email.
+
+piqueld registers without external account binding, so the authority must
+not require it: ZeroSSL, for example, can't be the directory. The authority
+must also issue certificates for ECDSA P-384 keys, the only kind piqueld
+orders.
+
+#### Set it in the configuration file
+
+[`directory`](../reference/configuration-settings.md#ingressacmedirectory) and
+[`email`](../reference/configuration-settings.md#ingressacmeemail) in the
+configuration file pin each field: Settings and the API can't change a field
+the file sets, and show it as set by the configuration file. `email = ""`
+pins no email. A field the file leaves out takes the saved value, or its
+default.
 
 ```nix
 services.piqueld.settings.ingress.acme.email = "admin@example.com";
@@ -162,13 +211,11 @@ Or, in `config.toml`:
 email = "admin@example.com"
 ```
 
-[`directory`](../reference/configuration-settings.md#ingressacmedirectory)
-sets another ACME certificate authority, by the HTTPS URL of its
-directory. The default is
-`https://acme-v02.api.letsencrypt.org/directory`. piqueld registers without
-external account binding, so the authority must not require it: ZeroSSL, for
-example, can't be the `directory`. The authority must also issue certificates
-for ECDSA P-384 keys, the only kind piqueld orders.
+piqueld reads the file when it starts, without contacting the authority. It
+opens the account, and gives it the email, when it next orders or renews a
+certificate. A mistake in the file therefore shows as a failing certificate
+rather than a refused change: check the **Certificate authority** card, or
+`piquelctl dns acme show`, after a restart.
 
 ### Renewal and failures
 
