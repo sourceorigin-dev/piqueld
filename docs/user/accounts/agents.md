@@ -367,7 +367,8 @@ on the application. The `read-only` preset includes both.
    To read older output, pass `previous_offset` as `before`. Set `stream`
    to `stdout` or `stderr` to read just that stream.
 3. Check `expired` and `truncated`. An expired log was removed by retention.
-   An empty page alone means no output matched. A truncated log lost some output.
+   An empty page means no stored output matched the request. A truncated
+   log lost some output.
 
 For output from service containers after rollout, use `get_environment_logs`.
 

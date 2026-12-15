@@ -72,9 +72,9 @@ mcp_tools! {
     GetDeployment = "get_deployment" => "getDeployment":
         "Gets a deployment's release and outcome by environment ID and deployment operation ID. Verify `current_target` and `release`, then check fresh health with `get_environment_detail`. An older release can be healthy.";
     ListBuilds = "list_builds" => "listBuilds":
-        "Lists source builds and job runs newest first. Filter by application_id or environment_id and pass next_cursor as cursor for older records. Match operation_id and service or job, then use the record's id with get_build_logs.";
+        "Lists source builds and job runs newest first. Filter by `application_id` or `environment_id` and pass `next_cursor` as cursor for older records. Match `operation_id` and service or job, then use the record's id with `get_build_logs`.";
     GetBuildLogs = "get_build_logs" => "buildLogs":
-        "Gets the newest page of captured source build or job output by build id. Filter stream by stdout or stderr. Pass previous_offset as before for older output. Check expired and truncated before interpreting missing output. For running services use get_environment_logs.";
+        "Gets the newest page of captured source build or job output by build id. Filter stream by stdout or stderr. Pass `previous_offset` as before for older output. Check expired and truncated before interpreting missing output. For running services use `get_environment_logs`.";
     ListReleases = "list_releases" => "listReleases":
         "Lists an application's releases: what each deployment ran, down to the images, which promotion reuses.";
     GetOperation = "get_operation" => "getOperation":
