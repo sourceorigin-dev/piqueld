@@ -73,7 +73,8 @@ GitHub creates the app in your browser, from the dashboard or from
 
 Run `piquelctl` on a machine with a browser: GitHub sends the browser back
 to `piquelctl` on that machine's `127.0.0.1`. Over SSH, or on a machine
-without a browser, [connect in the dashboard](#in-the-dashboard) instead.
+without a browser, [finish in the dashboard](#finish-in-the-dashboard-from-another-machine)
+instead.
 
 1. Start connecting. Add `--organization example` to create the app in the
    organization `example`, and `--mode` to choose what it does:
@@ -304,8 +305,8 @@ Then open the app's settings on GitHub, at the address the dashboard or
   Delete the app GitHub created, then connect again.
 - **`piquelctl github connect` waits, and the browser can't open
   `127.0.0.1`.** The browser runs on another machine than `piquelctl`.
-  Press Ctrl-C, then connect on the dashboard's **Settings** page, or run
-  `piquelctl` where you browse. GitHub created no app until you selected
+  Press Ctrl-C, then run it again with `--dashboard`, or run `piquelctl`
+  where you browse. GitHub created no app until you selected
   **Create GitHub App** there.
 - **GitHub sends you to an address that doesn't open.** It is the daemon's
   [public URL](../reference/configuration-settings.md#authpublic_url). Set it
