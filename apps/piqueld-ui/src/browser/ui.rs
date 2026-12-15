@@ -587,8 +587,9 @@ pub(super) fn loading(message: impl Into<String>) -> AnyView {
 
 /// A loaded resource: `pending` until it loads, then `show` of its value. A
 /// failed load shows its error, and a failed refetch keeps showing the last
-/// value under its error, marked stale. While an update restarts the daemon,
-/// a failure shows the last value, or `pending` before there is one.
+/// value under its error, marked stale. A failed load that finishes while an
+/// update or restart stops the daemon shows the last value, or `pending`
+/// before there is one, until the next load finishes.
 pub(super) fn loaded<T: Clone + Send + Sync + 'static>(
     data: LocalResource<Result<T, String>>,
     pending: &'static str,
@@ -596,16 +597,19 @@ pub(super) fn loaded<T: Clone + Send + Sync + 'static>(
 ) -> impl Fn() -> AnyView + Send + Sync + 'static {
     let last = StoredValue::new(None::<T>);
     let updating = use_context::<super::DashboardContext>().map(|context| context.signals.updating);
+    let stopped = move || updating.is_some_and(|updating| updating.get());
+    let masked = RwSignal::new(false);
+    Effect::new(move |_| {
+        data.track();
+        masked.set(updating.is_some_and(|updating| updating.get_untracked()));
+    });
     move || match data.get() {
         None => loading(pending),
         Some(Ok(value)) => {
             last.set_value(Some(value.clone()));
             show(value)
         }
-        Some(Err(error)) => match (
-            last.get_value(),
-            updating.is_some_and(|updating| updating.get()),
-        ) {
+        Some(Err(error)) => match (last.get_value(), stopped() || masked.get()) {
             (None, true) => loading(pending),
             (None, false) => Tone::Bad.notice(error),
             (Some(value), true) => show(value),

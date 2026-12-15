@@ -139,3 +139,46 @@ test('GitHub sending the browser back opens the Integrations tab', async ({ page
   await page.getByRole('tab', { name: 'Integrations', exact: true }).click();
   await expect(saved).toBeVisible();
 });
+
+test('saving a public hostname follows piqueld through its restart', async ({ page, account }) => {
+  void account;
+  // The browser plays the daemon's restart: the save answers as piqueld
+  // would, then piqueld answers nothing until /health was probed 3 times,
+  // and the first read of the addresses afterwards is slow.
+  let down = 0;
+  let slow = false;
+  await page.route('**/health', route => (down > 0 ? (down--, route.abort()) : route.continue()));
+  await page.route('**/api/v1/**', async route => {
+    if (down > 0) return route.abort();
+    if (slow && route.request().url().endsWith('/system/addresses')) {
+      slow = false;
+      await new Promise(resolve => setTimeout(resolve, 1500));
+    }
+    return route.fallback();
+  });
+  await page.route('**/api/v1/system/addresses/mcp', async route => {
+    const addresses = (await apiRequest<{ data: object }>(page, 'GET', 'system/addresses')).body.data;
+    down = 3;
+    slow = true;
+    await route.fulfill({
+      json: {
+        data: {
+          addresses: { ...addresses, mcp_hostname: 'mcp.example.com', mcp_hostname_source: 'changed' },
+          restart: true,
+        },
+      },
+    });
+  });
+  await page.goto('/dashboard/settings?tab=integrations');
+  await page.getByRole('button', { name: 'Set MCP hostname' }).click();
+  await page.getByLabel('MCP hostname', { exact: true }).fill('mcp.example.com');
+  await page.getByRole('button', { name: 'Save and restart', exact: true }).click();
+  const restarting = page.getByRole('dialog', { name: 'Restarting piqueld' });
+  await expect(restarting).toContainText('Waiting for piqueld to start again…');
+  await expect(page.getByRole('complementary').locator('.connection')).toHaveText('Restarting…');
+  await expect(restarting).toContainText('piqueld is back. Reconnecting…', { timeout: 15_000 });
+  await expect(restarting).toBeHidden();
+  expect(await page.getByText(/refresh failed/i).locator('visible=true').count()).toBe(0);
+  await expect(page.getByText('Saved. piqueld restarted with the change.').locator('visible=true')).toBeVisible();
+  await expect(page.getByRole('complementary').locator('.connection')).toHaveText('Reachable');
+});

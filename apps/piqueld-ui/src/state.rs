@@ -21,6 +21,8 @@ pub enum ConnectionState {
     Reachable,
     /// An update, rollback or restore is running and the daemon is restarting.
     Updating,
+    /// The daemon is restarting to apply a change made in the dashboard.
+    Restarting,
     /// The daemon answered, but the requested resource failed.
     Failed,
     /// The browser could not reach the daemon.

@@ -1,5 +1,6 @@
 //! Check the release channel, update piqueld, roll back or restore a backup,
-//! and follow the run through the daemon restart in one dashboard dialog.
+//! and follow the run through the daemon restart in one dashboard dialog,
+//! which also follows a restart that applies a change made in the dashboard.
 
 use super::format::{now_ms, timestamp};
 use super::ui::{Icon, Modal, Tone, confirm, when};
@@ -59,11 +60,14 @@ pub(super) fn UpdateLink() -> impl IntoView {
     }
 }
 
-/// Time between reads of the status while an update or rollback runs.
+/// Time between reads of the status while an update or rollback runs, and
+/// between probes while piqueld restarts to apply a change, the first one
+/// included.
 const RUN_POLL_MS: u32 = 1_000;
 /// How long a status read can hold up the next progress check.
 const STATUS_TIMEOUT_MS: u32 = 5_000;
-/// Pause after a run succeeds before reloading into the new dashboard bundle.
+/// Pause after a run succeeds before reloading into the new dashboard
+/// bundle, and after piqueld is back from a restart before the dialog closes.
 const RELOAD_DELAY_MS: u32 = 900;
 /// How many steps the progress view shows.
 const STEPS: usize = 3;
@@ -84,6 +88,9 @@ pub(super) enum UpdateView {
     Reloading(String),
     /// The followed run failed: the dialog shows it until dismissed.
     Failed(UpdateRun),
+    /// piqueld restarts to apply a change made in the dashboard, and
+    /// dashboard polling pauses until it answers again.
+    Restarting(Restart),
     /// The daemon cannot report the result to this browser.
     Unavailable {
         /// Why the dashboard stopped following the run.
@@ -97,7 +104,73 @@ impl UpdateView {
     /// Whether a run is in progress or the page is about to reload, which
     /// pauses the dashboard's polling and hides its connection alarms.
     pub(super) const fn active(&self) -> bool {
-        matches!(self, Self::Following(_) | Self::Reloading(_))
+        matches!(
+            self,
+            Self::Following(_) | Self::Restarting(_) | Self::Reloading(_)
+        )
+    }
+
+    /// What the progress view shows of a run or restart in progress.
+    fn shown(&self) -> Option<Shown> {
+        match self {
+            Self::Following(progress) => Some(progress.shown()),
+            Self::Restarting(restart) => Some(restart.shown()),
+            Self::Idle | Self::Reloading(_) | Self::Failed(_) | Self::Unavailable { .. } => None,
+        }
+    }
+}
+
+/// A restart piqueld began to apply a change, as the dashboard last saw it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Restart {
+    /// When the change was saved, in ms since the epoch.
+    started_at_ms: i64,
+    /// When the browser last probed piqueld, in ms since the epoch.
+    now: i64,
+    /// Whether piqueld answers.
+    link: Link,
+}
+
+impl Restart {
+    /// The restart after a probe at `now` that piqueld answered, or not.
+    /// piqueld stops accepting connections as it answers the save, and the
+    /// first probe waits [`RUN_POLL_MS`], so any answer comes from the
+    /// restarted piqueld.
+    const fn read(mut self, now: i64, answered: bool) -> Self {
+        self.now = now;
+        self.link = match (self.link, answered) {
+            (_, true) => Link::Back,
+            (Link::Down { since }, false) => Link::Down { since },
+            (Link::Up | Link::Back, false) => Link::Down { since: now },
+        };
+        self
+    }
+
+    /// Whether piqueld answers again after the restart.
+    fn finished(&self) -> bool {
+        self.link == Link::Back
+    }
+
+    /// What the progress view shows of it.
+    fn shown(&self) -> Shown {
+        let stalled = self.link.stalled(self.now);
+        let (index, detail) = match self.link {
+            Link::Up => (1, "Restarting piqueld to apply the change…"),
+            Link::Down { .. } if stalled => (
+                1,
+                "piqueld hasn't come back for over two minutes. Check its logs on the host, such as journalctl -u piqueld.",
+            ),
+            Link::Down { .. } => (1, "Waiting for piqueld to start again…"),
+            Link::Back => (2, "piqueld is back. Reconnecting…"),
+        };
+        Shown {
+            tone: if stalled { Tone::Bad } else { Tone::Info },
+            title: "Applying the change".to_owned(),
+            elapsed: format_elapsed(self.now.saturating_sub(self.started_at_ms)),
+            steps: ["Save", "Restart", "Reconnect"],
+            index,
+            detail,
+        }
     }
 }
 
@@ -124,6 +197,13 @@ enum Link {
     },
     /// piqueld answers again after a restart.
     Back,
+}
+
+impl Link {
+    /// Whether piqueld has been silent for [`STALLED_MS`] at `now`.
+    const fn stalled(self, now: i64) -> bool {
+        matches!(self, Self::Down { since } if now.saturating_sub(since) >= STALLED_MS)
+    }
 }
 
 impl Progress {
@@ -153,10 +233,7 @@ impl Progress {
     fn shown(&self) -> Shown {
         let run = &self.run;
         let phase = run.phase.as_deref().and_then(UpdateRunPhase::parse);
-        let stalled = match self.link {
-            Link::Down { since } => self.now.saturating_sub(since) >= STALLED_MS,
-            Link::Up | Link::Back => false,
-        };
+        let stalled = self.link.stalled(self.now);
         let (steps, index, detail) = run_progress(run, phase, self.link);
         Shown {
             tone: if stalled && phase == Some(UpdateRunPhase::Restoring) {
@@ -247,6 +324,55 @@ impl DashboardSignals {
             }
             (changed, ())
         });
+    }
+
+    /// Follows the restart piqueld began to apply a change, unless an update
+    /// run already holds the dialog: pauses dashboard polling and shows the
+    /// restart's progress in the updates dialog, probing `/health` every
+    /// [`RUN_POLL_MS`]. Once piqueld answers again, it shows the Reconnect
+    /// step, then closes the dialog, resumes polling and calls `back`. Stops
+    /// when anything else replaces the view.
+    pub(super) fn follow_restart(self, back: impl FnOnce() + 'static) {
+        if self.updating.try_get_untracked() != Some(false) {
+            return;
+        }
+        let now = now_ms();
+        let mut restart = Restart {
+            started_at_ms: now,
+            now,
+            link: Link::Up,
+        };
+        self.update.set(UpdateView::Restarting(restart));
+        self.updates_open.set(true);
+        spawn_local(async move {
+            while !restart.finished() {
+                TimeoutFuture::new(RUN_POLL_MS).await;
+                let answered = super::reachable("/health").await;
+                restart = restart.read(now_ms(), answered);
+                if !self.still_restarting(UpdateView::Restarting(restart)) {
+                    return;
+                }
+            }
+            TimeoutFuture::new(RELOAD_DELAY_MS).await;
+            if self.still_restarting(UpdateView::Idle) {
+                self.updates_open.set(false);
+                back();
+            }
+        });
+    }
+
+    /// Replaces the restart being followed with `view`; `false` once the
+    /// dashboard is gone or something else replaced the restart.
+    fn still_restarting(self, view: UpdateView) -> bool {
+        self.update
+            .try_update(|current| {
+                let following = matches!(current, UpdateView::Restarting(_));
+                if following {
+                    *current = view;
+                }
+                following
+            })
+            .unwrap_or(false)
     }
 
     /// Reads the update status every [`RUN_POLL_MS`] until the followed run
@@ -367,20 +493,22 @@ pub(super) fn UpdatesDialog() -> impl IntoView {
         pending: RwSignal::new(None),
         error: RwSignal::new(None),
     };
-    let shown = Memo::new(move |_| {
-        signals.update.with(|view| match view {
-            UpdateView::Following(progress) => Some(progress.shown()),
-            UpdateView::Idle
-            | UpdateView::Reloading(_)
-            | UpdateView::Failed(_)
-            | UpdateView::Unavailable { .. } => None,
-        })
-    });
+    let shown = Memo::new(move |_| signals.update.with(UpdateView::shown));
     let settled = Memo::new(move |_| {
         signals.update.with(|view| match view {
-            UpdateView::Following(_) => None,
+            UpdateView::Following(_) | UpdateView::Restarting(_) => None,
             view => Some(view.clone()),
         })
+    });
+    let title = Signal::derive(move || {
+        if signals
+            .update
+            .with(|view| matches!(view, UpdateView::Restarting(_)))
+        {
+            "Restarting piqueld"
+        } else {
+            "piqueld updates"
+        }
     });
     let busy = Signal::derive(move || signals.updating.get() || panel.pending.get().is_some());
     super::management::HistoryGuard::during_update(busy);
@@ -392,7 +520,7 @@ pub(super) fn UpdatesDialog() -> impl IntoView {
     });
     view! {
         <Modal
-            title="piqueld updates"
+            title={title}
             opened={signals.updates_open}
             wide=true
             busy={busy}
@@ -403,7 +531,7 @@ pub(super) fn UpdatesDialog() -> impl IntoView {
         >
             {move || match settled.get() {
                 None => in_progress(shown),
-                Some(UpdateView::Idle | UpdateView::Following(_)) => signals.updates_open.get().then(|| panel.options()).into_any(),
+                Some(UpdateView::Idle | UpdateView::Following(_) | UpdateView::Restarting(_)) => signals.updates_open.get().then(|| panel.options()).into_any(),
                 Some(UpdateView::Reloading(title)) => Tone::Ok.update_outcome(
                     title,
                     "Reloading the dashboard…",
@@ -516,13 +644,13 @@ fn in_progress(shown: Memo<Option<Shown>>) -> AnyView {
                     {text(|shown| shown.elapsed.clone())}
                 </span>
             </div>
-            <ol class="update-steps" aria-label="Update progress">{steps}</ol>
+            <ol class="update-steps" aria-label="Progress">{steps}</ol>
             <div>
                 <p role={move || if tone() == Tone::Bad { "alert" } else { "status" }}>
                     {text(|shown| shown.detail.to_owned())}
                 </p>
                 <p class="update-detail">
-                    "Keep this page open. The dashboard reloads automatically when piqueld is ready."
+                    "Keep this page open. The dashboard continues automatically when piqueld is ready."
                 </p>
             </div>
         </section>

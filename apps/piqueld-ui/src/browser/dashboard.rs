@@ -41,6 +41,7 @@ impl ConnectionState {
             Self::Loading => "Checking…",
             Self::Reachable => "Reachable",
             Self::Updating => "Updating…",
+            Self::Restarting => "Restarting…",
             Self::Failed => "Request failed",
             Self::Unreachable => "Unreachable",
         }
@@ -51,7 +52,7 @@ impl ConnectionState {
         match self {
             Self::Loading => Tone::Pending,
             Self::Reachable => Tone::Ok,
-            Self::Updating => Tone::Info,
+            Self::Updating | Self::Restarting => Tone::Info,
             Self::Failed | Self::Unreachable => Tone::Bad,
         }
     }
@@ -831,6 +832,9 @@ impl ConnectionState {
             ConnectionState::Loading => "Waiting for the daemon",
             ConnectionState::Reachable => "The API is responding",
             ConnectionState::Updating => "piqueld is updating and will reconnect automatically",
+            ConnectionState::Restarting => {
+                "piqueld is restarting to apply a change and will reconnect automatically"
+            }
             ConnectionState::Failed => "The daemon returned an error",
             ConnectionState::Unreachable => "The dashboard cannot connect to piqueld",
         };

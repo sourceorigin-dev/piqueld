@@ -518,7 +518,14 @@ fn DashboardLayout() -> impl IntoView {
     Effect::new(move |was_active: Option<bool>| {
         let active = signals.updating.get();
         if active {
-            signals.connection.set(ConnectionState::Updating);
+            let restarting = signals
+                .update
+                .with_untracked(|view| matches!(view, UpdateView::Restarting(_)));
+            signals.connection.set(if restarting {
+                ConnectionState::Restarting
+            } else {
+                ConnectionState::Updating
+            });
         } else if was_active == Some(true) {
             signals.start_refresh(update_client.clone(), controller, true);
         }
@@ -795,6 +802,37 @@ fn document_hidden() -> bool {
 /// [`ui::confirm`].
 fn confirm_leave(message: &str) -> bool {
     browser_window().is_some_and(|window| window.confirm_with_message(message).unwrap_or(false))
+}
+
+#[wasm_bindgen::prelude::wasm_bindgen(inline_js = r#"
+export async function piqueldProbeOrigin(url) {
+    try {
+        const response = await fetch(url, { mode: 'cors', cache: 'no-store', signal: AbortSignal.timeout(3000) });
+        return response.ok && (await response.json()).status === 'ok';
+    } catch (_) {
+        return false;
+    }
+}
+"#)]
+extern "C" {
+    /// Resolves to `true` when `url` answers a CORS `GET` with a 2xx status
+    /// and piqueld's `{"status":"ok"}`, and `false` otherwise.
+    #[wasm_bindgen(catch, js_name = piqueldProbeOrigin)]
+    fn probe_origin(url: &str) -> Result<js_sys::Promise, wasm_bindgen::JsValue>;
+}
+
+/// Whether `url` answered piqueld's `{"status":"ok"}` on a CORS fetch within
+/// 3 seconds: a daemon's `/health` endpoint rather than a proxy's page or a
+/// dying listener.
+async fn reachable(url: &str) -> bool {
+    let Ok(promise) = probe_origin(url) else {
+        return false;
+    };
+    wasm_bindgen_futures::JsFuture::from(promise)
+        .await
+        .ok()
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false)
 }
 
 /// Reloads the current page.
