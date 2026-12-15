@@ -168,15 +168,13 @@ Consider the trade-offs first:
 1. Save a [Cloudflare DNS provider](#use-cloudflare-as-a-dns-provider)
    with **Account › Cloudflare Tunnel › Edit** on the account that owns
    your public routes' zones. Enable route records to automate the DNS step.
-2. In onboarding, open **Routes** and select **Cloudflare Tunnel**. After
-   setup, open **Settings → Integrations → Cloudflare Tunnel** and select
-   **Connect tunnel**.
+2. Once you have created your account, open
+   **Settings → Integrations → Cloudflare Tunnel** and select
+   **Connect tunnel**. Onboarding leaves public traffic off.
 3. Choose the provider. piqueld lists the accounts that own its zones.
    If several appear, choose the one to use. Check **Tunnel name**, then
    select **Create and connect tunnel**. The gateway applies the change
    without restarting piqueld. You can follow the connection on this page.
-
-![The Routes step showing the Cloudflare provider, account and tunnel name before creation](../../images/getting-started/onboarding-tunnel.png)
 
 Already have a locally managed tunnel? Select **Import an existing tunnel**,
 paste the credentials JSON and select **Import and connect**. This works

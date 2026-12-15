@@ -324,63 +324,28 @@
         width: min(560px, 100%);
     }
 
-    .onboarding-steps {
-        display: grid;
-        grid-template-columns: auto auto auto auto auto;
-        gap: 8px;
-        margin: 0 0 20px;
+    /* The address onboarding works toward, the screen's anchor. */
+    .onboarding-target span {
+        display: block;
+        margin-top: 2px;
+        color: var(--accent);
+        font-family: var(--font-mono);
+        font-size: 0.8em;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+    }
+
+    .onboarding-plan {
+        margin: 0;
         padding: 0;
         list-style: none;
-    }
-
-    .onboarding-step {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        width: 100%;
-        padding: 7px 10px;
         border: 1px solid var(--line);
         border-radius: var(--radius-sm);
-        background: transparent;
-        color: var(--muted);
-        font: inherit;
-        font-size: 12px;
-        text-align: left;
-        cursor: pointer;
     }
 
-    .onboarding-step:disabled {
-        cursor: default;
-        opacity: 0.7;
-    }
-
-    .onboarding-step[data-state="active"] {
-        border-color: var(--accent);
-        background: var(--surface-muted);
-        color: var(--ink);
-        font-weight: 600;
-    }
-
-    .onboarding-step[data-state="done"] {
-        border-color: var(--line-strong);
-        color: var(--ink-soft);
-    }
-
-    .onboarding-step-num {
-        display: inline-grid;
-        place-items: center;
-        flex: 0 0 auto;
-        width: 18px;
-        height: 18px;
-        border-radius: 999px;
-        border: 1px solid currentColor;
-        font-size: 11px;
-        font-variant-numeric: tabular-nums;
-    }
-
-    .onboarding-step[data-state="done"] .onboarding-step-num {
-        border-color: var(--ok);
-        color: var(--ok);
+    .onboarding-plan .status-row {
+        grid-template-columns: minmax(110px, 140px) auto minmax(0, 1fr);
+        padding: 8px 12px;
     }
 
     .address-choices {
@@ -413,11 +378,6 @@
         gap: 8px;
         font-weight: 600;
         color: var(--ink);
-    }
-
-    .address-choice-url {
-        padding-left: 24px;
-        font-size: 13px;
     }
 
     .address-choice-note {
@@ -497,8 +457,12 @@
     }
 
     @media (max-width: 565px) {
-        .onboarding-steps {
-            grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+        .onboarding-plan .status-row {
+            grid-template-columns: minmax(0, 1fr) auto;
+        }
+
+        .onboarding-plan .status-summary {
+            grid-column: 1 / -1;
         }
     }
 

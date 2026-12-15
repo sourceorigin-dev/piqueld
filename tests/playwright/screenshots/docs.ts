@@ -398,134 +398,127 @@ async function freeze(page: Page): Promise<string[]> {
 /** The tailnet address the onboarding screenshots show piqueld joining. */
 const TAILNET_ORIGIN = 'https://piqueld.tail1234.ts.net';
 
-/** Shoots each onboarding step of setup `link` before the account, as
- * docs/images/getting-started/onboarding-*.png: Tailscale before connecting,
- * waiting for its login and connected, then DNS providers, the dashboard
- * address with an MCP hostname, and the restart that applies it. The
- * tailnet node's states and the restart are mocked; nothing is saved. */
-export async function onboardingSteps(page: Page, link: string) {
-  let tailnet: object | null = null;
-  let privateDomain = false;
-  let cloudflare = false;
-  const accounts = (route: Route) => route.fulfill({
-    json: { data: { accounts: [{ id: 'a'.repeat(32), name: 'Example' }] } },
-  });
-  const status = async (route: Route) => {
-    const response = await route.fetch();
-    const json = await response.json();
-    json.data.addresses.public_url = 'http://localhost:7845';
-    if (tailnet) json.data.tailnet = { ...json.data.tailnet, ...tailnet };
-    if (cloudflare) {
-      json.data.routes.public.enabled = false;
-      json.data.dns_providers = { pinned: false, accounts: [{
-        name: 'cloudflare', kind: 'cloudflare', manage_records: true, created_at_ms: 0, updated_at_ms: 0,
-      }] };
-    }
-    if (privateDomain) {
-      json.data.dns_providers.pinned = true;
-      Object.assign(json.data.routes, {
-        gateway: { enabled: true, pinned: false }, private: { enabled: true, pinned: false }, private_ready: true,
-        private_addresses: ['100.92.15.8', 'fd7a:115c:a1e0::8'],
-      });
-    }
-    await route.fulfill({ response, json });
+/** The dashboard address the onboarding screenshots show for the daemon's
+ * own, which a random port would otherwise change on every run. */
+const LOCALHOST = 'http://localhost:7845';
+
+/** Answers `route` with the daemon's response, its `origin` shown as
+ * LOCALHOST and its port as LOCALHOST's, after `edit` changes its data. */
+async function asLocalhost(route: Route, origin: string, edit: (data: any) => void = () => {}) {
+  const response = await route.fetch();
+  const port = new RegExp(`\\b${new URL(origin).port}\\b`, 'g');
+  const json = JSON.parse((await response.text()).replaceAll(origin, LOCALHOST).replace(port, new URL(LOCALHOST).port));
+  edit(json.data);
+  await route.fulfill({ response, json });
+}
+
+/** A plan toward the tailnet node named piqueld: `node` and `address`
+ * steps, then the browser access and account steps waiting for them. */
+function tailnetPlan(node: object, address: object = {
+  id: 'address', state: 'pending', message: "Waits for the tailnet node's address.", automatic: false,
+}) {
+  return {
+    goal: { kind: 'tailscale', hostname: 'piqueld' },
+    url: LOCALHOST,
+    restarting: false,
+    steps: [
+      { automatic: false, ...node },
+      address,
+      { id: 'access', state: 'pending', message: "Waits for the dashboard's new address.", automatic: false },
+      { id: 'account', state: 'pending', message: "Open the setup link at the dashboard's address.", automatic: false },
+    ],
   };
+}
+
+/** Shoots onboarding of setup `link` before the account, as
+ * docs/images/getting-started/onboarding-*.png: choosing the address, the
+ * tailnet node before connecting and waiting for its login, the restart that
+ * moves the dashboard there, and a domain waiting for its DNS provider. The
+ * tailnet plans and the restart are mocked; the domain's plan is the
+ * daemon's, and nothing is saved. */
+export async function onboardingSteps(page: Page, link: string) {
+  const origin = new URL(link).origin;
+  let plan: object | null = null;
+  let tailnet: object | null = null;
+  const status = (route: Route) => asLocalhost(route, origin, data => {
+    if (tailnet) data.tailnet = { ...data.tailnet, ...tailnet };
+  });
+  const plans = (route: Route) => plan ? route.fulfill({ json: { data: plan } }) : asLocalhost(route, origin);
   const address = (route: Route) => route.fulfill({
     json: { data: { url: TAILNET_ORIGIN, restart: true, onboarding_url: `${TAILNET_ORIGIN}/dashboard/auth#invite=rotated` } },
   });
   const unreachable = (route: Route) => route.abort('connectionrefused');
-  await page.route('**/api/v1/setup/session', status);
-  await page.route('**/api/v1/setup', status);
+  const card = page.locator('.onboarding-card');
+  await page.route(/\/api\/v1\/setup(\/session)?$/, status);
+  await page.route('**/api/v1/setup/plan', plans);
   await page.route('**/api/v1/setup/address', address);
-  await page.route('**/api/v1/setup/tunnel/accounts/cloudflare', accounts);
   await page.route(`${TAILNET_ORIGIN}/health`, unreachable);
   try {
     await page.goto(link);
-    await expect(page.getByRole('heading', { name: 'Tailscale', exact: true })).toBeVisible();
-    await shoot(page, 'getting-started/onboarding-tailscale');
+    await page.getByRole('radio', { name: /Your tailnet/ }).check();
+    await expect(page.getByLabel('Node name', { exact: true })).toHaveValue('piqueld');
+    await shoot(page, 'getting-started/onboarding-address', card);
 
-    const node = { enabled: true, source: 'changed', hostname: 'piqueld' };
-    tailnet = {
-      ...node,
-      healthy: false,
-      state: 'NeedsLogin',
-      login_url: 'https://login.tailscale.com/a/1a2b3c4d5e',
-      message: 'Waiting for the node to be logged in.',
-    };
-    await page.reload();
-    await expect(page.getByRole('link', { name: 'Log in to Tailscale', exact: true })).toBeVisible();
-    await shoot(page, 'getting-started/onboarding-tailscale-login');
-
-    tailnet = {
-      ...node,
-      healthy: true,
-      state: 'Running',
-      login_url: null,
-      dns_name: 'piqueld.tail1234.ts.net.',
-      url: TAILNET_ORIGIN,
-      message: 'Connected.',
-    };
-    await page.reload();
-    await expect(page.getByRole('link', { name: TAILNET_ORIGIN, exact: true })).toBeVisible();
-    await shoot(page, 'getting-started/onboarding-tailscale-connected');
-
+    plan = tailnetPlan({
+      id: 'tailnet_node', state: 'pending', automatic: true, message: 'No tailnet node is connected.',
+      next_step: 'Setup connects a dedicated node named piqueld, which a person then approves on the tailnet.',
+    });
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'DNS providers', exact: true })).toBeVisible();
-    await shoot(page, 'getting-started/onboarding-dns');
+    await expect(page.getByRole('button', { name: 'Connect Tailscale', exact: true })).toBeVisible();
+    await shoot(page, 'getting-started/onboarding-tailscale', card);
 
-    await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Routes', exact: true })).toBeVisible();
-    await shoot(page, 'getting-started/onboarding-routes');
-    await page.getByRole('radio', { name: /Ports 80 and 443/ }).check();
-    await page.getByRole('button', { name: 'Open ports 80 and 443' }).click();
-    await page.getByRole('button', { name: 'Continue', exact: true }).click();
-    await expect(page.getByRole('radio', { name: /Use Tailscale address/ })).toBeChecked();
-    await page.getByLabel('MCP hostname (optional)').fill('mcp.example.com');
-    await shoot(page, 'getting-started/onboarding-address', page.locator('.onboarding-card'));
+    plan = tailnetPlan({
+      id: 'tailnet_node', state: 'pending', message: 'piqueld waits for a person to approve it on the tailnet.',
+      next_step: 'Open the login URL and approve the device.', url: 'https://login.tailscale.com/a/1a2b3c4d5e',
+    });
+    await page.reload();
+    await expect(page.getByRole('link', { name: 'Approve in Tailscale', exact: true })).toBeVisible();
+    await shoot(page, 'getting-started/onboarding-tailscale-login', card);
 
-    await page.getByRole('button', { name: 'Save and restart', exact: true }).click();
+    tailnet = {
+      enabled: true, source: 'changed', hostname: 'piqueld', healthy: true, state: 'Running',
+      login_url: null, dns_name: 'piqueld.tail1234.ts.net.', url: TAILNET_ORIGIN, message: 'Connected.',
+    };
+    plan = tailnetPlan(
+      { id: 'tailnet_node', state: 'ready', message: `piqueld.tail1234.ts.net is logged in and serves ${TAILNET_ORIGIN}.` },
+      {
+        id: 'address', state: 'pending', automatic: true, message: `The dashboard is at ${LOCALHOST}.`,
+        next_step: "Setup moves it to the tailnet node's address, rotates the setup link and restarts piqueld.",
+      },
+    );
+    await page.reload();
+    await page.getByRole('button', { name: 'Move the dashboard', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Restarting…', exact: true })).toBeVisible();
-    await shoot(page, 'getting-started/onboarding-restarting');
-    privateDomain = true;
+    await shoot(page, 'getting-started/onboarding-restarting', card);
+
+    plan = null;
+    tailnet = null;
     await page.reload();
-    await page.getByRole('button', { name: /Address/ }).click();
-    await page.getByRole('radio', { name: /Custom domain/ }).check();
-    await page.getByLabel('Dashboard hostname').fill('dashboard.example.com');
-    await shoot(page, 'getting-started/onboarding-domain', page.locator('.onboarding-card'));
-    privateDomain = false;
-    cloudflare = true;
-    await page.reload();
-    await page.getByRole('button', { name: /Routes/ }).click();
-    await page.getByRole('radio', { name: /Cloudflare Tunnel/ }).check();
-    await expect(page.getByRole('button', { name: 'Create and connect tunnel' })).toBeEnabled();
-    await shoot(page, 'getting-started/onboarding-tunnel', page.locator('.onboarding-card'));
+    await page.getByRole('radio', { name: /Your own domain/ }).check();
+    await page.getByLabel('Dashboard hostname', { exact: true }).fill('dashboard.example.com');
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Add a DNS provider', exact: true })).toBeVisible();
+    await shoot(page, 'getting-started/onboarding-domain', card);
+    await page.getByRole('button', { name: 'Choose another address', exact: true }).click();
     await page.goto('about:blank');
   } finally {
-    await page.unroute('**/api/v1/setup/session', status);
-    await page.unroute('**/api/v1/setup', status);
+    await page.unroute(/\/api\/v1\/setup(\/session)?$/, status);
+    await page.unroute('**/api/v1/setup/plan', plans);
     await page.unroute('**/api/v1/setup/address', address);
-    await page.unroute('**/api/v1/setup/tunnel/accounts/cloudflare', accounts);
     await page.unroute(`${TAILNET_ORIGIN}/health`, unreachable);
   }
 }
 
-/** The "Create your account" page of setup `link`, filled in for alice. */
+/** The "Create your account" page of setup `link`, filled in for alice,
+ * with the daemon's address shown as LOCALHOST. */
 export async function accountForm(page: Page, link: string) {
-  const fixedOrigin = async (route: Route) => {
-    const response = await route.fetch();
-    const json = await response.json();
-    if (json?.data?.addresses && typeof json.data.addresses.public_url === 'string') {
-      json.data.addresses.public_url = 'http://localhost:7845';
-    }
-    await route.fulfill({ response, json });
-  };
-  await page.route('**/api/v1/setup/session', fixedOrigin);
-  await page.route('**/api/v1/setup', fixedOrigin);
+  const origin = new URL(link).origin;
+  const fixedOrigin = (route: Route) => asLocalhost(route, origin);
+  await page.route(/\/api\/v1\/setup(\/session|\/plan)?$/, fixedOrigin);
   try {
     await fillRegistration(page, link, 'alice', { display: 'Alice', passkey: 'Laptop' });
   } finally {
-    await page.unroute('**/api/v1/setup/session', fixedOrigin);
-    await page.unroute('**/api/v1/setup', fixedOrigin);
+    await page.unroute(/\/api\/v1\/setup(\/session|\/plan)?$/, fixedOrigin);
   }
 }
 

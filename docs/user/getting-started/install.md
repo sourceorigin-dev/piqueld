@@ -169,9 +169,9 @@ The [NixOS module reference](../reference/nixos.md) describes every option.
 needs an address a browser can open. Pick one before you create your account:
 the passkey you sign in with only works at the address it was created on.
 
-During [onboarding](first-account.md), you can connect Tailscale and switch the
-dashboard to its tailnet address without editing files — piqueld saves the
-address and restarts there. To **pin** the address or Tailscale node in the
+During [onboarding](first-account.md), you choose where to open the dashboard,
+such as its tailnet address, without editing files: piqueld takes the steps,
+saves the address and restarts there. To **pin** the address or Tailscale node in the
 configuration file instead (for example on NixOS, or behind your own reverse
 proxy), use the settings below:
 
