@@ -161,6 +161,9 @@ impl Server {
                 builder = builder.header(name, value);
             }
         }
+        if let Some(key) = call.idempotency_key {
+            builder = builder.header(super::extract::IDEMPOTENCY_KEY, key);
+        }
         let body = match call.body {
             Some(body) => {
                 builder = builder.header(header::CONTENT_TYPE, JSON);
