@@ -186,10 +186,14 @@ each build’s `version` from its feed and `sections` from its GitHub release.
 Each section has an optional `heading` and a list of plain-text `changes`.
 The publisher keeps the summary above the collapsible full changelog.
 For releases without a summary, it uses GitHub’s list of pull requests.
-The first run reads earlier feeds from the branch history. The notes survive
-nightly release deletion. When a check finds a newer build, piqueld reads
-the notes through that build and keeps only those newer than the running
-daemon. A missing or stale notes file leaves the release link available.
+The first run reads earlier feeds from the branch history. It skips deleted
+releases. If another lookup fails, rerun the workflow to retry the import
+before the channel moves. The notes survive nightly release deletion.
+
+When a check finds a newer build, piqueld reads the notes through that build
+and keeps only those newer than the running daemon. It waits up to five
+seconds for notes. If they’re missing, stale or slow, the release link
+remains available.
 
 The nightlies are prereleases, so the latest release, which the install script
 installs, is always a stable one. A channel has neither pointer until its

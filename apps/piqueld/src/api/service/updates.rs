@@ -35,6 +35,10 @@ const UPDATE_RUNTIME_DIR: &str = "/run/piqueld";
 const RUN_POLL: Duration = Duration::from_mins(1);
 /// Time a check may take, redirects included.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
+/// Time to wait for optional notes.
+const NOTES_TIMEOUT: Duration = Duration::from_secs(5);
+/// Time to leave for sending the update status back to the caller.
+const RESPONSE_MARGIN: Duration = Duration::from_secs(2);
 
 /// The release channel's feed, and what its last check found.
 pub(super) struct Updates {
@@ -189,12 +193,12 @@ impl Updates {
     /// Returns the channel's newest build and any notes since the running
     /// build. Returns `FeedError` if the build feed can't be read.
     async fn fetch(&self, channel: Channel) -> Result<(Feed, Vec<ReleaseNotes>), FeedError> {
-        let deadline = Instant::now() + CHECK_TIMEOUT;
+        let deadline = Instant::now() + CHECK_TIMEOUT - RESPONSE_MARGIN;
         let feed: Feed = self.read(channel, &channel.feed_file()).await?;
         let current = Version::current();
         let notes = if feed.version.is_newer_than(&current) {
             let notes = self.pending_notes(channel, &current, &feed.version);
-            tokio::time::timeout_at(deadline, notes)
+            tokio::time::timeout_at(deadline.min(Instant::now() + NOTES_TIMEOUT), notes)
                 .await
                 .inspect_err(|error| log_error!(WARN, *error, "release notes timed out"))
                 .unwrap_or_default()

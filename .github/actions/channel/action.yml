@@ -62,18 +62,24 @@ runs:
         # Keep the changes after a nightly's release expires.
         notes="$CHANNEL-notes.json"
         release_notes() {
-          local version
+          local version release
           version=$(jq -ec .version)
-          gh release view "v$(jq -r .number <<<"$version")" --json body |
-            jq --argjson version "$version" -f "$GITHUB_ACTION_PATH/notes.jq"
+          release="v$(jq -r .number <<<"$version")"
+          if gh api "repos/$GH_REPO/releases/tags/$release" >release.json 2>release.err; then
+            jq --argjson version "$version" -f "$GITHUB_ACTION_PATH/notes.jq" release.json
+          elif [ "$release" != "$tag" ] && grep -q 'HTTP 404' release.err; then
+            echo "::warning::$release has expired" >&2
+          else
+            echo "::error::reading $release failed: $(cat release.err)" >&2
+            return 1
+          fi
         }
         release_notes <"$feed" >new.json
         # Seed the history from the feeds published before it existed.
         if [ ! -f "$notes" ] && [ -f "$CHANNEL.json" ]; then
           git fetch --quiet --unshallow origin channels
           git log --format=%H -- "$CHANNEL.json" | while read -r revision; do
-            git show "$revision:$CHANNEL.json" | release_notes >>new.json ||
-              echo "::warning::couldn't recover release notes from $revision"
+            git show "$revision:$CHANNEL.json" | release_notes >>new.json
           done
         fi
         gh api --method DELETE "repos/$GH_REPO/git/refs/tags/$CHANNEL" >/dev/null 2>&1 || true
