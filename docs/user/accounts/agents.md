@@ -351,6 +351,26 @@ new key. Check `application.generation`, `environment.run_state` and
    healthy and routes are ready. Report any mismatch or pending work.
    A healthy previous release alone cannot confirm recovery.
 
+## Find output from a failed deployment
+
+Give the agent `apps:read` for build history and `logs:read` for output
+on the application. The `read-only` preset includes both.
+
+1. Call `list_builds` with `environment_id` for one environment or
+   `application_id` for all its environments. Match the deployment's
+   `operation_id` and the service in `data.items`. A record with a `job`
+   names the job that ran and the service whose image it used. Results
+   start with the newest record. Pass `next_cursor` as `cursor` with the
+   same filters to read older records.
+2. Call `get_build_logs` with the record's numeric `id`. Each page holds
+   captured output in chronological order, starting with the newest page.
+   To read older output, pass `previous_offset` as `before`. Set `stream`
+   to `stdout` or `stderr` to read just that stream.
+3. Check `expired` and `truncated`. An expired log was removed by retention.
+   An empty page alone means no output matched. A truncated log lost some output.
+
+For output from service containers after rollout, use `get_environment_logs`.
+
 ## Change an agent's access
 
 ### In the dashboard
