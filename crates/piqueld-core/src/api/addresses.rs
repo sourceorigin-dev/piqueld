@@ -129,11 +129,21 @@ impl AddressesChange {
     /// by [`Self::github_app_advice`], for the CLI and the dashboard.
     #[must_use]
     pub fn summary(&self) -> String {
-        let result = match (self.restart, self.checked) {
+        self.with_advice(match (self.restart, self.checked) {
             (true, true) => "The hostname is free to use. Saving it restarts piqueld.",
             (true, false) => "Saved. piqueld restarts to apply the change.",
             (false, _) => "Nothing changed.",
-        };
+        })
+    }
+
+    /// [`Self::summary`] of a saved change once piqueld restarted with it.
+    #[must_use]
+    pub fn restarted_summary(&self) -> String {
+        self.with_advice("Saved. piqueld restarted with the change.")
+    }
+
+    /// `result` followed by [`Self::github_app_advice`].
+    fn with_advice(&self, result: &str) -> String {
         match self.github_app_advice() {
             Some(advice) => format!("{result} {advice}"),
             None => result.to_owned(),

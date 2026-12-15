@@ -3,7 +3,7 @@
 //! MCP and webhook hostnames.
 use super::observability::{Outcome, Refresh};
 use super::ui::{Modal, Tone, loaded, text_field};
-use super::{UserError, access::can, confirm};
+use super::{DashboardSignals, UserError, access::can, confirm, dashboard_context};
 use leptos::prelude::*;
 use piqueld_client::{
     Client, ClientError, Hostname,
@@ -148,6 +148,7 @@ pub(super) fn Addresses() -> impl IntoView {
         editing: RwSignal::new(Public::Mcp),
         checking: RwSignal::new(false),
         manage: can(Permission::Global(GlobalPermission::SettingsManage)),
+        signals: dashboard_context().signals,
     };
     view! {
         <section class="card">
@@ -190,6 +191,9 @@ struct Card {
     checking: RwSignal<bool>,
     /// Whether the account may change the hostnames.
     manage: Signal<bool>,
+    /// The dashboard's shared state, which follows the restart a change
+    /// starts.
+    signals: DashboardSignals,
 }
 
 impl Card {
@@ -222,7 +226,7 @@ impl Card {
                 public.send(Some(hostname)),
                 move |change| {
                     self.opened.set(false);
-                    change.summary()
+                    self.applied(&change)
                 },
                 self.refresh,
             );
@@ -240,7 +244,7 @@ impl Card {
                         .check_webhook_hostname(&WebhookHostnameRequest { hostname })
                         .await
                 },
-                |change| change.summary(),
+                move |change| self.applied(&change),
                 self.refresh,
             );
         }
@@ -249,9 +253,24 @@ impl Card {
     /// Asks, then removes `public`'s hostname.
     fn remove(self, public: Public) {
         confirm("Remove", public.removal(), move || {
-            self.outcome
-                .run(public.send(None), |change| change.summary(), self.refresh);
+            self.outcome.run(
+                public.send(None),
+                move |change| self.applied(&change),
+                self.refresh,
+            );
         });
+    }
+
+    /// What a change did, or a check found, as [`AddressesChange::summary`]
+    /// says. A saved change follows piqueld's restart, then says it
+    /// restarted once it answers again.
+    fn applied(self, change: &AddressesChange) -> String {
+        if change.restart && !change.checked {
+            let restarted = change.restarted_summary();
+            self.signals
+                .follow_restart(move || self.outcome.message.set(Some((Tone::Ok, restarted))));
+        }
+        change.summary()
     }
 
     /// The buttons changing `public`'s `hostname`, for accounts that may

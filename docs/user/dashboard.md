@@ -75,7 +75,9 @@ no environment binds, such as those of deleted environments, each with a **Delet
 restore a database backup. **Check for updates** at the foot of the sidebar,
 which reads **Update available** while a new build is out, opens the same
 dialog from any page. The dialog stays open
-through the restart and the dashboard reloads on success.
+through the restart and the dashboard reloads on success. Changing a public
+hostname on **Settings** restarts piqueld too: the same dialog shows the
+restart, and closes once piqueld answers again.
 
 Applications also has a clickable directory with each application's health (its
 least healthy environment) and last deployment time. Select **Find

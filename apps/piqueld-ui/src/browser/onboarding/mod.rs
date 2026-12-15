@@ -7,6 +7,7 @@ mod routes;
 use super::auth::{brand, navigate, register};
 use super::dns::DnsProviderForm;
 use super::observability::Refresh;
+use super::reachable;
 use super::tailnet;
 use super::ui::{Icon, Modal, Tone, copy_button, empty, text_field};
 use crate::auth::OnboardingStep;
@@ -22,42 +23,11 @@ use piqueld_client::{
     },
 };
 use std::time::Duration;
-use wasm_bindgen::prelude::*;
 
 /// How often Tailscale status is polled while waiting for login or startup.
 const TAILNET_POLL: Duration = Duration::from_secs(2);
 /// Default Tailscale device name suggested during onboarding.
 const DEFAULT_HOSTNAME: &str = "piqueld";
-
-#[wasm_bindgen(inline_js = r#"
-export async function piqueldProbeOrigin(url) {
-    try {
-        const response = await fetch(url, { mode: 'cors', cache: 'no-store', signal: AbortSignal.timeout(3000) });
-        return response.ok;
-    } catch (_) {
-        return false;
-    }
-}
-"#)]
-extern "C" {
-    /// Resolves to `true` when `url` answers a CORS `GET` with a 2xx status,
-    /// and `false` on network, TLS, CORS, or non-2xx failure.
-    #[wasm_bindgen(catch, js_name = piqueldProbeOrigin)]
-    fn probe_origin(url: &str) -> Result<js_sys::Promise, JsValue>;
-}
-
-/// Whether `url` answered `200 OK` on a CORS fetch (requiring the uninitialized
-/// daemon's `/health` endpoint rather than a proxy error or dying listener).
-async fn reachable(url: &str) -> bool {
-    let Ok(promise) = probe_origin(url) else {
-        return false;
-    };
-    wasm_bindgen_futures::JsFuture::from(promise)
-        .await
-        .ok()
-        .and_then(|value| value.as_bool())
-        .unwrap_or(false)
-}
 
 /// What the wizard shows: its steps, the restart after choosing a new
 /// dashboard origin, or what to do next once the account exists.
@@ -133,7 +103,7 @@ impl Wizard {
     }
 
     /// Enters the restarting state, waits for the old daemon (on both origins)
-    /// to stop and the new origin's `/health` to answer `200 OK`, then
+    /// to stop and the new origin's `/health` to answer `{"status":"ok"}`, then
     /// redirects to `redirect_url`.
     fn begin_restart(self, old_origin: String, url: String, onboarding_url: &str) {
         let redirect_url = OnboardingStep::account_redirect_url(onboarding_url);

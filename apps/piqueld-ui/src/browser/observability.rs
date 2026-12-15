@@ -72,8 +72,8 @@ impl Outcome {
 }
 
 /// Revision counter that observability resources track to refetch.
-/// Bumped every 5 seconds while the tab is visible and no update restarts
-/// the daemon, or on demand.
+/// Bumped every 5 seconds while the tab is visible and no update or restart
+/// stops the daemon, once one ends, or on demand.
 #[derive(Clone, Copy)]
 pub(super) struct Refresh(RwSignal<u64>);
 
@@ -84,11 +84,21 @@ impl Refresh {
     }
 
     /// Starts an interval of `period`, cleared when the owning view unmounts.
-    /// Under `DashboardLayout`, it pauses while an update restarts the daemon.
+    /// Under `DashboardLayout`, it pauses while an update or restart stops
+    /// the daemon, and refetches once it ends.
     pub(super) fn every(period: Duration) -> Self {
         let revision = RwSignal::new(0_u64);
         let updating =
             use_context::<super::DashboardContext>().map(|context| context.signals.updating);
+        if let Some(updating) = updating {
+            Effect::new(move |was: Option<bool>| {
+                let now = updating.get();
+                if was == Some(true) && !now {
+                    revision.update(|r| *r = r.wrapping_add(1));
+                }
+                now
+            });
+        }
         if let Ok(handle) = set_interval_with_handle(
             move || {
                 if !super::document_hidden()

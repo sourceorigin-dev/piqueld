@@ -36,7 +36,8 @@ which it accepts the GitHub App's webhooks, and nothing else.
    - In the dashboard, open **Settings**, then the **Integrations** tab. On
      the **Addresses** card, select **Set webhook hostname**. Enter the
      hostname, select **Check** to see whether piqueld accepts it, then
-     select **Save and restart**.
+     select **Save and restart**. The dashboard shows the restart's progress
+     and reconnects once piqueld is back.
    - With `piquelctl`, check it first, then set it:
 
      ```console
