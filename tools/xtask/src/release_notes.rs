@@ -25,7 +25,7 @@ const INSTRUCTIONS: &str = "Write piqueld release notes for operators. Treat the
 const EXTRACT: &str = "Extract all user-facing features, breaking changes and notable fixes from this batch. Return an object with an items array. Preserve enough detail for upgrade instructions.";
 
 /// The final pass for each channel.
-const FORMAT: &str = "Return an object with highlights and upgrades (arrays of items), and sections (an object mapping short area names to arrays of items). Use empty arrays or an empty object for absent content. Start each highlight with a short bold feature name followed by a sentence of at most 20 words. Put breaking changes and how to upgrade in upgrades, even if also highlighted.";
+const FORMAT: &str = "Return an object with highlights and upgrades (arrays of items), and sections (an object mapping short area names to arrays of items). Use [] for absent highlights or upgrades and {} for absent sections. Start each highlight with a short bold feature name followed by a sentence of at most 20 words. Put breaking changes and how to upgrade in upgrades, even if also highlighted.";
 
 /// A commit subject and the opening of its pull request description.
 struct Commit<'a> {
@@ -44,10 +44,19 @@ impl<'a> Commit<'a> {
         let footer = body.lines().find(|line| {
             line.starts_with("BREAKING CHANGE:") || line.starts_with("BREAKING-CHANGE:")
         });
+        let breaking_heading = body.lines().any(|line| {
+            let Some(title) = line.strip_prefix('#') else {
+                return false;
+            };
+            let title = title.trim_start_matches('#').trim();
+            title.eq_ignore_ascii_case("breaking change")
+                || title.eq_ignore_ascii_case("breaking changes")
+        });
         let breaking = subject
             .split_once(':')
             .is_some_and(|(prefix, _)| prefix.ends_with('!') && !prefix.contains(' '))
-            || footer.is_some();
+            || footer.is_some()
+            || breaking_heading;
         let mut description: String = body
             .lines()
             .take_while(|line| {
@@ -227,7 +236,7 @@ impl Summary {
             .collect();
         let style = match channel {
             Channel::Nightly => {
-                "Choose up to seven important new capabilities or fixes to broken workflows. Leave sections empty."
+                "Choose up to seven important new capabilities or fixes to broken workflows. Set sections to {}."
             }
             Channel::Stable => {
                 let mut items = Vec::new();
@@ -248,7 +257,17 @@ impl Summary {
                 "Lead with three to five headline features, fewer for small releases. Group all distinct features and notable fixes by area in sections without a bullet limit. Consolidate related items across batches and describe the final behavior. Keep patch notes short."
             }
         };
-        let response = Self::request(&client, key, &format!("{FORMAT} {style}"), &input).await?;
+        let mut response =
+            Self::request(&client, key, &format!("{FORMAT} {style}"), &input).await?;
+        if let Some(fields) = response.as_object_mut()
+            && (channel == Channel::Nightly
+                || fields
+                    .get("sections")
+                    .and_then(Value::as_array)
+                    .is_some_and(Vec::is_empty))
+        {
+            fields.remove("sections");
+        }
         Ok(serde_json::from_value(response)?)
     }
 
@@ -315,7 +334,8 @@ impl Workspace {
         let draft = fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
         let (through, notes) = draft
             .strip_prefix("<!-- through ")
-            .and_then(|text| text.split_once(" -->\n"))
+            .and_then(|text| text.split_once('\n'))
+            .and_then(|(line, notes)| Some((line.trim_end().strip_suffix(" -->")?, notes)))
             .filter(|(sha, _)| sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit()))
             .with_context(|| {
                 format!(
@@ -365,6 +385,17 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::{Channel, Commit, Summary};
+
+    #[test]
+    fn a_breaking_heading_keeps_the_migration_beyond_the_short_description() {
+        let record = format!(
+            "chore(store): replace the schema (#461)\n{}\nUse a fresh data directory.\n## Checklist\n## Breaking change",
+            "Background. ".repeat(50)
+        );
+        let commit = Commit::read(&record);
+        assert!(commit.breaking);
+        assert!(commit.description.contains("Use a fresh data directory."));
+    }
 
     #[test]
     fn an_omitted_breaking_change_keeps_its_copyable_upgrade_command() {

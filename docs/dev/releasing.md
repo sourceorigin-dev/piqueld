@@ -210,9 +210,10 @@ characters and up to 500 more from a breaking-change footer.
   related changes across batches. It picks up to five highlights and
   groups features and notable fixes by area, without a limit per area.
 
-Both keep upgrade instructions visible. A commit marked with `!` before
-the colon or a `BREAKING CHANGE:` or `BREAKING-CHANGE:` footer appears by
-subject if the generator omits it. The count of other fixes and performance
+Both keep upgrade instructions visible. Mark a breaking change with `!`
+before the colon, a **Breaking change** or **Breaking changes** heading,
+or a `BREAKING CHANGE:` or `BREAKING-CHANGE:` footer. If the generator
+omits a marked commit, its subject appears in the upgrade notes. The count of other fixes and performance
 improvements comes from `fix` and `perf` commits the notes don't cover.
 
 If generation fails or the key is absent, the draft keeps any marked
