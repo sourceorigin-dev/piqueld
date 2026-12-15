@@ -387,10 +387,10 @@ fn GithubWebhookStatus(
                         <div class="integration-inline-info">
                             {Icon::GitHub.view()}
                             <strong>"GitHub App"</strong>
-                            {Tone::Warn.badge("No webhook")}
+                            {Tone::Warn.badge("Push delivery off")}
                             <span class="muted">
                                 {format!(
-                                    "{} was created without a webhook hostname.",
+                                    "{} gives repository access only: turn its push delivery on in Settings.",
                                     app.slug
                                 )}
                             </span>

@@ -261,23 +261,40 @@ test('restoring a deployment', async ({ page, daemon, cli, passkeys }) => {
 
 // docs/user/applications/github.md: the GitHub card before and after the app
 // is connected. GitHub can't create an app for the test daemon, so the card
-// is shown connected to the app the guide names.
+// is shown connected to the app the guide names, with what GitHub reports
+// about it.
 test('connecting GitHub', async ({ page, account }) => {
   void account;
   // The Host tab stays in the page while hidden, and its settings name this
   // run's directories and port, never the same: leave them out.
   await rewrite(page, '/api/v1/system/configuration', data => { data.groups = {}; });
+  const webhookUrl = 'https://hooks.example.com/hooks/github';
+  await rewrite(page, '/api/v1/github', data => { data.webhook_url = webhookUrl; });
   await page.goto('/dashboard/settings?tab=integrations');
   const github = card(page, 'GitHub');
   await github.getByRole('button', { name: 'Connect GitHub' }).click();
-  await expect(page.getByRole('dialog').getByRole('button', { name: 'Create GitHub App' })).toBeVisible();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('radio', { name: 'Repository access and push delivery' })).toBeChecked();
   await shoot(page, 'applications/github-create');
 
   const connectedAt = Date.now() - 3 * 60_000;
   await rewrite(page, '/api/v1/github', data => {
     data.app = { id: 1048576, slug: 'piqueld-a1b2c3d4', name: 'piqueld-a1b2c3d4', owner: 'example', organization: true, webhook: true, connected_at_ms: connectedAt };
+    data.webhook_url = webhookUrl;
+    data.public_traffic = 'direct';
+    data.last_delivery_ms = Date.now() - 60_000;
   });
+  await page.route(url => url.pathname === '/api/v1/github/check', route => route.fulfill({
+    json: {
+      data: {
+        installations: [{ account: 'example', all_repositories: false, push: true, suspended: false }],
+        webhook_url: webhookUrl,
+        latest_delivery: { delivered_at: '2026-12-10T09:42:13Z', event: 'push', status_code: 204, status: 'OK' },
+      },
+    },
+  }));
   await page.reload();
   await expect(github.getByRole('link', { name: 'Choose repositories' })).toBeVisible();
+  await expect(github.getByText('Delivered', { exact: true })).toBeVisible();
   await shoot(page, 'applications/github-connected', github, github);
 });

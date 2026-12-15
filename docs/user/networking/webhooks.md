@@ -154,10 +154,12 @@ The answer says what the connected GitHub App needs, in its `github_app`
 field through the API:
 
 - **`update_webhook_url`**: the app reports pushes. After a change, once
-  piqueld restarted, run `piquelctl github webhook enable`, which points the
+  piqueld restarted, select **Update webhook** on the **GitHub** card, or run
+  `piquelctl github webhook enable`, which points the
   app's webhook at the new URL, such as
   `https://hooks2.example.com/hooks/github`, keeping the app. After removing
-  the hostname, run `piquelctl github webhook disable` and turn the webhook
+  the hostname, select **Turn off push delivery** there, or run
+  `piquelctl github webhook disable`, and turn the webhook
   off in the app's settings on GitHub. Until then, GitHub's deliveries fail,
   and applications that deploy on push stop following pushes.
 - **`enable_webhook`**: the app gives repository access only. Once piqueld
