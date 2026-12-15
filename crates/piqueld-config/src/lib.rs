@@ -381,7 +381,7 @@ impl DaemonConfig {
             return Ok(());
         };
         ConfigError::require(
-            self.website_host().as_deref() != Some(mcp.as_str()),
+            self.website_host().as_ref() != Some(mcp),
             "ingress.mcp_hostname must differ from auth.public_url's host",
         )?;
         ConfigError::require(
@@ -406,7 +406,7 @@ impl DaemonConfig {
             return Ok(());
         };
         ConfigError::require(
-            self.website_host().as_deref() != Some(webhooks.as_str()),
+            self.website_host().as_ref() != Some(webhooks),
             "ingress.webhook_hostname must differ from auth.public_url's host",
         )?;
         ConfigError::require(
@@ -416,11 +416,14 @@ impl DaemonConfig {
         self.check_mcp_hostname()
     }
 
-    /// The host of `auth.public_url`, when set.
-    fn website_host(&self) -> Option<String> {
+    /// The canonical host of `auth.public_url`, when set.
+    fn website_host(&self) -> Option<piqueld_core::manifest::Hostname> {
         (self.auth.public_url.as_deref())
             .and_then(|url| url::Url::parse(url).ok())
-            .and_then(|url| url.host_str().map(str::to_owned))
+            .and_then(|url| {
+                url.host_str()
+                    .and_then(|host| piqueld_core::manifest::Hostname::parse_canonical(host).ok())
+            })
     }
 }
 

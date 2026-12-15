@@ -128,9 +128,9 @@ impl ApplicationService {
     /// Stores `hostname` as `address`, or removes it with `None`, which the
     /// author needs `settings:manage` for, and requests a graceful restart to
     /// apply it; with [`HostnameChange::Check`], runs the same checks and writes
-    /// nothing. Changes nothing when it is already the one piqueld serves.
-    /// Says what a connected GitHub App needs once the webhook hostname
-    /// changes.
+    /// nothing. Changes nothing when it is already the one piqueld serves and
+    /// stores, or the configuration file sets. Says what a connected GitHub
+    /// App needs once the webhook hostname changes.
     ///
     /// # Errors
     /// Returns restarting, pinned or hostname-conflict conflicts, for an
@@ -150,7 +150,10 @@ impl ApplicationService {
         }
         let mut addresses = self.addresses();
         let (current, source) = address.read(&addresses);
-        if hostname == *current {
+        let mut stored = self.store.addresses().await?;
+        let unchanged =
+            source == SettingSource::Configured || hostname == *address.stored(&mut stored);
+        if hostname == *current && unchanged {
             return Ok(AddressesChange {
                 addresses,
                 restart: false,
@@ -162,7 +165,14 @@ impl ApplicationService {
             return Err(ApplicationError::IntegrationPinned(address.setting()));
         }
         self.check_hostname(&addresses.public_url, address, hostname.clone())?;
-        let mut stored = self.store.addresses().await?;
+        let github_app = match address {
+            PublicHostname::Mcp => GithubAppFollowUp::None,
+            PublicHostname::Webhooks => match self.store.github_app().await? {
+                Some(app) if app.webhook => GithubAppFollowUp::UpdateWebhookUrl,
+                Some(_) if hostname.is_some() => GithubAppFollowUp::Reconnect,
+                _ => GithubAppFollowUp::None,
+            },
+        };
         address.stored(&mut stored).clone_from(&hostname);
         match change {
             HostnameChange::Save => {
@@ -170,15 +180,6 @@ impl ApplicationService {
             }
             HostnameChange::Check => self.store.check_addresses(author.actor, &stored).await?,
         }
-        let github_app = match (address, self.store.github_app().await?) {
-            (PublicHostname::Webhooks, Some(app)) if app.webhook => {
-                GithubAppFollowUp::UpdateWebhookUrl
-            }
-            (PublicHostname::Webhooks, Some(_)) if hostname.is_some() => {
-                GithubAppFollowUp::Reconnect
-            }
-            _ => GithubAppFollowUp::None,
-        };
         if change == HostnameChange::Save {
             self.request_restart();
         }

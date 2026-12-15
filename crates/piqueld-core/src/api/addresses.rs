@@ -129,14 +129,19 @@ impl AddressesChange {
     /// the dashboard; `None` when nothing.
     #[must_use]
     pub fn github_app_advice(&self) -> Option<String> {
+        let then = if self.checked {
+            "Once you save it"
+        } else {
+            "Now"
+        };
         match (self.github_app, self.addresses.webhook_url()) {
             (GithubAppFollowUp::None, _) => None,
             (GithubAppFollowUp::UpdateWebhookUrl, Some(url)) => Some(format!(
-                "The connected GitHub App still sends pushes to its old webhook URL: change its webhook URL to {url} in the app's settings on GitHub."
+                "{then}, set the connected GitHub App's webhook URL to {url} and make sure its webhook is active, in the app's settings on GitHub."
             )),
-            (GithubAppFollowUp::UpdateWebhookUrl, None) => Some(
-                "The connected GitHub App still sends pushes, which piqueld no longer receives: turn off its webhook in the app's settings on GitHub. Applications that deploy on push stop following pushes.".to_owned(),
-            ),
+            (GithubAppFollowUp::UpdateWebhookUrl, None) => Some(format!(
+                "{then}, turn off the connected GitHub App's webhook in the app's settings on GitHub: piqueld no longer receives its pushes, so applications that deploy on push stop following them."
+            )),
             (GithubAppFollowUp::Reconnect, _) => Some(
                 "The connected GitHub App was created without a webhook, so it doesn't report pushes: disconnect it, delete it on GitHub, and connect a new one.".to_owned(),
             ),

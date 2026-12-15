@@ -29,7 +29,7 @@ which it accepts the GitHub App's webhooks, and nothing else.
 ## Set it up
 
 1. Set the webhook hostname, which piqueld applies by restarting. Setting it
-   needs `settings:manage`. It turns no listener on: the gateway serves the
+   needs `settings:manage`. It turns no public traffic on: the gateway serves the
    hostname while public traffic is on, and otherwise only
    [your own reverse proxy](#behind-your-own-reverse-proxy) does.
 
@@ -55,17 +55,13 @@ which it accepts the GitHub App's webhooks, and nothing else.
    stored hostname:
 
    ```nix
-   services.piqueld.settings.ingress = {
-     enabled = true;
-     webhook_hostname = "hooks.example.com";
-   };
+   services.piqueld.settings.ingress.webhook_hostname = "hooks.example.com";
    ```
 
    Or, in `config.toml`:
 
    ```toml
    [ingress]
-   enabled = true
    webhook_hostname = "hooks.example.com"
    ```
 
