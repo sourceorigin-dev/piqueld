@@ -265,9 +265,10 @@ impl BuildAttempt {
         service: &str,
         source: &Source,
         job: Option<&str>,
+        action: &piqueld_store::JournalAction,
     ) -> Result<Self, StoreError> {
         let id = store
-            .start_build(application, operation, service, source, job)
+            .start_build(application, operation, service, source, job, Some(action))
             .await?;
         Ok(Self {
             log: BuildLog::new(store, id),

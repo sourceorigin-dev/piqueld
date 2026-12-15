@@ -285,8 +285,17 @@ impl Store {
         detail: &EventDetail,
     ) -> Result<(), StoreError> {
         let mut tx = self.begin_immediate().await?;
-        Self::action_event_on(&mut tx, action, Step::Progressed(detail)).await?;
+        Self::action_progress_on(&mut tx, action, detail).await?;
         tx.commit().await.map_err(StoreError::database)
+    }
+
+    /// Records an observation in the transaction that produced it.
+    pub(super) async fn action_progress_on(
+        tx: &mut SqliteConnection,
+        action: &JournalAction,
+        detail: &EventDetail,
+    ) -> Result<(), StoreError> {
+        Self::action_event_on(tx, action, Step::Progressed(detail)).await
     }
     /// Records the action's final outcome (`action_succeeded`, or
     /// `action_failed` with a diagnostic) and removes it from `active_actions`.
@@ -427,7 +436,18 @@ impl Store {
             .as_str();
         let code = diagnostic.map(|d| d.code.as_str());
         let id = diagnostic.map(|d| d.id.as_str());
-        let message = message.or_else(|| diagnostic.map(|d| d.summary.as_str()));
+        let build = if let Some(EventDetail::Build { build_id }) = detail {
+            let step = piqueld_core::timeline::StepKey {
+                phase: action.phase,
+                resource: action.resource.clone(),
+            };
+            Some(format!("{step} · build #{build_id}"))
+        } else {
+            None
+        };
+        let message = message
+            .or(build.as_deref())
+            .or_else(|| diagnostic.map(|d| d.summary.as_str()));
         let json = diagnostic
             .map(serde_json::to_string)
             .transpose()

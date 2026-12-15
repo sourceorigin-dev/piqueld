@@ -258,6 +258,11 @@ pub enum EventDetail {
         /// Which of the operation's steps the plan lists.
         coverage: crate::timeline::PlanCoverage,
     },
+    /// The build or job run started by this action.
+    Build {
+        /// The record whose output the build logs endpoint serves.
+        build_id: i64,
+    },
     /// What a service's Swarm tasks are doing while an action waits for it
     /// to roll out (`action_progressed`), recorded when that changes.
     Rollout {

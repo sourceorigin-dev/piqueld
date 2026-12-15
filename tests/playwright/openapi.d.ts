@@ -8178,6 +8178,14 @@ export interface components {
             type: "planned";
         } | {
             /**
+             * Format: int64
+             * @description The record whose output the build logs endpoint serves.
+             */
+            build_id: number;
+            /** @enum {string} */
+            type: "build";
+        } | {
+            /**
              * Format: int32
              * @description How long Swarm watches each new task once it runs, in seconds.
              */
@@ -10907,6 +10915,11 @@ export interface components {
              * @description The operation attempt that ran it, once started.
              */
             attempt?: number | null;
+            /**
+             * Format: int64
+             * @description ID of this action's source build or job run, when recorded.
+             */
+            build_id?: number | null;
             diagnostic?: components["schemas"]["Diagnostic"] | (null);
             /**
              * Format: int64

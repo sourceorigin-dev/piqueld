@@ -92,6 +92,14 @@ async fn attempt(directory: &std::path::Path, cap: u32) -> BuildAttempt {
     let source = Source::Image {
         image: piqueld_core::ImageReference::parse("nginx").expect("the image is valid"),
     };
+    let action = store
+        .begin_action(
+            Some(&operation.id),
+            piqueld_core::Phase::BuildGit,
+            Some("web"),
+        )
+        .await
+        .expect("begin action succeeds");
     BuildAttempt::start(
         Arc::new(store),
         &operation.environment_id,
@@ -99,6 +107,7 @@ async fn attempt(directory: &std::path::Path, cap: u32) -> BuildAttempt {
         "web",
         &source,
         None,
+        &action,
     )
     .await
     .expect("start succeeds")

@@ -10523,6 +10523,27 @@
             "type": "object"
           },
           {
+            "description": "The build or job run started by this action.",
+            "properties": {
+              "build_id": {
+                "description": "The record whose output the build logs endpoint serves.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "type": {
+                "enum": [
+                  "build"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "build_id",
+              "type"
+            ],
+            "type": "object"
+          },
+          {
             "description": "What a service's Swarm tasks are doing while an action waits for it\nto roll out (`action_progressed`), recorded when that changes.",
             "properties": {
               "monitor_seconds": {
@@ -16572,6 +16593,12 @@
                 "description": "The operation attempt that ran it, once started.",
                 "format": "int64",
                 "minimum": 0,
+                "nullable": true,
+                "type": "integer"
+              },
+              "build_id": {
+                "description": "ID of this action's source build or job run, when recorded.",
+                "format": "int64",
                 "nullable": true,
                 "type": "integer"
               },

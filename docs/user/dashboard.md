@@ -613,8 +613,10 @@ briefly.
 
 The step running is shown below the steps: how long it usually takes and has
 taken, its attempt, how many requests it retried, and why it failed. A build
-or a job also shows the end of its output, read again every 2 seconds while
-it runs, with `logs:read`.
+or job step shows its **Build ID**. With `logs:read`, it shows the end of
+that run's output, read again every 2 seconds while it runs. The detail
+says when the output expired or was truncated. An older step without a
+recorded ID has no output link.
 
 A **Wait for service** step shows the service's Swarm tasks as it rolls out:
 a lane per task, old and new, colored by state (preparing, starting while its

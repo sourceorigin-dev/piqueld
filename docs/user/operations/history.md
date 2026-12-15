@@ -64,6 +64,11 @@ Add `--deployment <operation-id>` for an earlier deployment, as
 `piquelctl env history` lists them.
 `piquelctl preview attempts` does the same for a preview.
 
+Build and job steps in `piquelctl operation` show the run as `build #42`,
+for example. Run `piquelctl build logs 42` to read that run's output with
+`logs:read`. The API returns the same number as `build_id` on the timeline
+step. Keep it with the attempt number if the operation retries.
+
 ## Find out why something failed
 
 The **Errors** page lists failures, newest first. Filter them by period,

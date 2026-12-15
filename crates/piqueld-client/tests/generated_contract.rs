@@ -89,6 +89,13 @@ async fn log_parameters_are_encoded_and_readiness_keeps_its_503_payload() {
         "/api/v1/environments/a%2Fb/logs?service=web+%26+worker&since_seconds=90&tail=20"
     );
 
+    let server = Server::start(http::StatusCode::SERVICE_UNAVAILABLE, "busy").await;
+    assert!(matches!(
+        server.client.build_logs(42, None, None).await,
+        Err(ClientError::Api { status: http::StatusCode::SERVICE_UNAVAILABLE, error })
+            if error.code == "invalid_error_response"
+    ));
+
     let readiness = ReadinessStatus {
         ingress: piqueld_core::api::IngressStatus::default(),
         ready: false,

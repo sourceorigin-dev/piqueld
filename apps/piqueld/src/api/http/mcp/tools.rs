@@ -71,8 +71,10 @@ mcp_tools! {
         "Lists an environment's deployments, newest first.";
     GetDeployment = "get_deployment" => "getDeployment":
         "Gets a deployment's release and outcome by environment ID and deployment operation ID. Verify `current_target` and `release`, then check fresh health with `get_environment_detail`. An older release can be healthy.";
+    ListDeploymentAttempts = "list_deployment_attempts" => "listDeploymentAttempts":
+        "Lists retained attempt outcomes newest first. Pass the environment id as id and the deployment ID as deployment. Follow `next_cursor` with cursor. For the current attempt's steps use `get_operation_timeline`.";
     ListBuilds = "list_builds" => "listBuilds":
-        "Lists source builds and job runs newest first. Filter by `application_id` or `environment_id` and pass `next_cursor` as cursor for older records. Match `operation_id` and service or job, then use the record's id with `get_build_logs`.";
+        "Lists source builds and job runs newest first. Filter by `application_id` or `environment_id` and pass `next_cursor` as cursor for older records. For a specific attempt prefer the timeline step's `build_id` over matching by service or job.";
     GetBuildLogs = "get_build_logs" => "buildLogs":
         "Gets the newest page of captured source build or job output by build id. Filter stream by stdout or stderr. Pass `previous_offset` as before for older output. Check expired and truncated before interpreting missing output. For running services use `get_environment_logs`.";
     ListReleases = "list_releases" => "listReleases":
@@ -80,7 +82,7 @@ mcp_tools! {
     GetOperation = "get_operation" => "getOperation":
         "Poll each operation by ID until `succeeded`, `failed`, `cancelled` or `superseded`. For superseded deployments, verify the live release with `get_environment_detail`. Cleanup removes delete operations. On `not_found` for a deletion, confirm the `environment_id` is absent from the parent's `environments` or `previews` in `get_application`.";
     GetOperationTimeline = "get_operation_timeline" => "getOperationTimeline":
-        "Gets an operation's timeline: the steps it ran, is running and has left, with how long each usually takes.";
+        "Gets an operation's timeline: the steps it ran, is running and has left, with how long each usually takes. Pass a build or job step's `build_id` as id to `get_build_logs` for that exact run.";
     ListEvents = "list_events" => "listEvents":
         "Lists structured events, such as deployment steps and errors, filtered by application, environment, operation or kind.";
     GetDiagnostic = "get_diagnostic" => "getDiagnostic":

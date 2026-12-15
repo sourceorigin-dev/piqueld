@@ -1176,7 +1176,7 @@ async fn visibility_limits_history_builds_and_analytics() {
                 .expect("the image is valid"),
         };
         store
-            .start_build(&op.environment_id, &op.id, "web", &source, None)
+            .start_build(&op.environment_id, &op.id, "web", &source, None, None)
             .await
             .expect("the store can start build");
         ids.push((application_of(&store, &op).await, op.environment_id));

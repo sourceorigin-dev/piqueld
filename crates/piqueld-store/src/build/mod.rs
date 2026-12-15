@@ -183,7 +183,8 @@ impl Store {
         self.settings().build_history.log_max_bytes
     }
     /// Records a new running build attempt for one service of an operation, or
-    /// a job run when `job` names the job, and returns its row ID.
+    /// a job run when `job` names the job, and returns its row ID. Records
+    /// that ID on the journaled action in the same transaction.
     ///
     /// # Errors
     /// Returns a storage error.
@@ -194,11 +195,31 @@ impl Store {
         service: &str,
         source: &Source,
         job: Option<&str>,
+        action: Option<&super::JournalAction>,
     ) -> Result<i64, StoreError> {
         let source = serde_json::to_string(source).map_err(StoreError::invalid_input)?;
         let id = environment.as_str();
         let now = now_ms();
-        Ok(self.write(sqlx::query!("INSERT INTO builds(environment_id,operation_id,service,job,source_json,state,started_at_ms) VALUES(?1,?2,?3,?4,?5,'running',?6)",id,operation,service,job,source,now)).await.map_err(StoreError::database)?.last_insert_rowid())
+        let mut tx = self.begin_immediate().await?;
+        let build_id = sqlx::query!(
+            "INSERT INTO builds(environment_id,operation_id,service,job,source_json,state,started_at_ms)
+             VALUES(?1,?2,?3,?4,?5,'running',?6)",
+            id, operation, service, job, source, now
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(StoreError::database)?
+        .last_insert_rowid();
+        if let Some(action) = action {
+            Self::action_progress_on(
+                &mut tx,
+                action,
+                &piqueld_core::EventDetail::Build { build_id },
+            )
+            .await?;
+        }
+        tx.commit().await.map_err(StoreError::database)?;
+        Ok(build_id)
     }
     /// Appends build output, splitting it into chunks of at most 4096 bytes.
     /// Output past `cap`, the build's byte cap, is dropped and the build is

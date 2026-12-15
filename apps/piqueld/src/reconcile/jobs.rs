@@ -154,6 +154,10 @@ impl<D: DockerApi> Controller<D> {
         cancellation: &CancellationToken,
     ) -> Result<(), OperationError> {
         let name = job.logical_name.as_str();
+        let journal = self
+            .store
+            .begin_action(Some(&operation.id), Phase::RunJob, Some(name))
+            .await?;
         let attempt = crate::build::BuildAttempt::start(
             Arc::clone(&self.store),
             &operation.environment_id,
@@ -161,12 +165,22 @@ impl<D: DockerApi> Controller<D> {
             job.container.logical_name.as_str(),
             &job.container.source.requested(),
             Some(name),
+            &journal,
         )
-        .await?;
-        let journal = self
-            .store
-            .begin_action(Some(&operation.id), Phase::RunJob, Some(name))
-            .await?;
+        .await;
+        let attempt = match attempt {
+            Ok(attempt) => attempt,
+            Err(error) => {
+                return self
+                    .store
+                    .end_action(
+                        &journal,
+                        Err(OperationError::from(error)),
+                        OperationError::diagnostic,
+                    )
+                    .await;
+            }
+        };
         let result = self
             .execute_job(
                 operation,

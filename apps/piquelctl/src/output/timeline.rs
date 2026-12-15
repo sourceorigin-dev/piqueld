@@ -25,9 +25,9 @@ use piqueld_client::{
 };
 use std::{collections::HashMap, fmt, io, sync::Arc, time::Duration};
 
-/// What a step was printed with in line modes: its state, its retries, and
+/// What a step was printed with in line modes: its state, its retries, build ID and
 /// a rollout's new tasks.
-type Printed = (StepState, u64, Option<NewTasks>);
+type Printed = (StepState, u64, Option<i64>, Option<NewTasks>);
 
 /// Step rows a terminal shows at most; see [`Rows`].
 const MAX_ROWS: usize = 15;
@@ -118,7 +118,7 @@ impl TimelineProgress {
                 let Some(action) = &step.action_id else {
                     continue;
                 };
-                let shown = (step.state, step.retries, step.new_tasks());
+                let shown = (step.state, step.retries, step.build_id, step.new_tasks());
                 if self.printed.get(action) != Some(&shown) {
                     self.printed.insert(action.clone(), shown);
                     self.print(&label, step);
@@ -461,6 +461,10 @@ impl fmt::Display for StepDetail<'_> {
         let now_ms = self.now_ms.or(step.finished_at_ms);
         if let Some(took) = now_ms.and_then(|now_ms| step.duration_ms(now_ms)) {
             write!(formatter, "{}", Elapsed(Duration::from_millis(took)))?;
+            gap = "  ";
+        }
+        if let Some(id) = step.build_id {
+            write!(formatter, "{gap}build #{id}")?;
             gap = "  ";
         }
         if let Some(usual) = step.unusual_ms() {
