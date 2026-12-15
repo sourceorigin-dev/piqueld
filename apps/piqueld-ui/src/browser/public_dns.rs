@@ -257,8 +257,9 @@ impl Card {
         .into_any()
     }
 
-    /// The dialog changing the addresses: suggestions, the field, and a
-    /// preview that saving needs. Changing the text drops the preview.
+    /// The dialog changing the addresses: suggestions, drawn only while it is
+    /// open, the field, and a preview that saving needs. Changing the text
+    /// drops the preview.
     fn dialog(self, data: LocalResource<Result<PublicDns, String>>) -> impl IntoView {
         Effect::new(move |_| {
             self.input.track();
@@ -271,7 +272,7 @@ impl Card {
                 .map(|(_, preview)| preview)
         };
         let candidates = move || match data.get() {
-            Some(Ok(dns)) => dns.candidates,
+            Some(Ok(dns)) if self.opened.get() => dns.candidates,
             _ => Vec::new(),
         };
         let busy = move || self.outcome.busy.get();
