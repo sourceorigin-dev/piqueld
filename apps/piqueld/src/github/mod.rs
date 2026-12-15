@@ -37,6 +37,8 @@ const TOKEN_LIFETIME: Duration = Duration::from_mins(50);
 /// How long a repository the app isn't installed on is read anonymously
 /// before the app is asked again.
 const UNINSTALLED_LIFETIME: Duration = Duration::from_mins(1);
+/// Installations GitHub lists a page, its most.
+const INSTALLATIONS_PAGE: usize = 100;
 /// How long the app's signed requests are valid; GitHub accepts at most 10
 /// minutes.
 const JWT_LIFETIME_SECONDS: i64 = 540;
@@ -495,8 +497,24 @@ impl Github {
                 .get(format!("{}{path}", self.api_url))
                 .bearer_auth(jwt.as_str())
         };
+        let installations = async {
+            let mut listed = Vec::new();
+            for page in 1.. {
+                let next = self
+                    .send::<Vec<ListedInstallation>>(get(&format!(
+                        "/app/installations?per_page={INSTALLATIONS_PAGE}&page={page}"
+                    )))
+                    .await?;
+                let last = next.len() < INSTALLATIONS_PAGE;
+                listed.extend(next);
+                if last {
+                    break;
+                }
+            }
+            Ok::<_, GithubError>(listed)
+        };
         let (installations, config, deliveries) = tokio::join!(
-            self.send::<Vec<ListedInstallation>>(get("/app/installations?per_page=100")),
+            installations,
             self.send::<HookConfig>(get("/app/hook/config")),
             self.send::<Vec<GithubDelivery>>(get("/app/hook/deliveries?per_page=1")),
         );

@@ -76,6 +76,7 @@ impl ApplicationService {
         author: impl Into<Author<'_>>,
         code: &GithubAppCode,
     ) -> Result<GithubApp, ApplicationError> {
+        let _changing = self.github_changing.lock().await;
         self.require_no_github_app().await?;
         self.store.require_secret_key().await?;
         let app = self.sources.github().finish(code).await?;
@@ -96,16 +97,16 @@ impl ApplicationService {
     }
 
     /// Turns the connected app's push delivery on, or follows a changed
-    /// hostname: points its webhook on GitHub at the webhook hostname, with a
-    /// new secret piqueld stores, keeping the app. Says whether the webhook
-    /// must still be turned on in the app's settings.
+    /// hostname: points its webhook at the webhook hostname with a new secret,
+    /// keeping the app. Says whether the webhook may still need turning on.
+    /// Run it again after a failure: GitHub may hold an unstored secret.
     ///
     /// # Errors
     /// [`StoreError::NotFound`] without an app,
     /// [`ApplicationError::WebhookHostnameMissing`],
-    /// [`ApplicationError::SetupRestarting`] while a restart applies a
-    /// changed hostname, an unusable secret
-    /// master key, GitHub's failure, refusal, or storage errors.
+    /// [`ApplicationError::SetupRestarting`] during a hostname restart, an
+    /// unusable secret master key, GitHub's failure, refusal, or storage
+    /// errors.
     pub async fn enable_github_webhook(
         &self,
         author: impl Into<Author<'_>>,
@@ -117,15 +118,27 @@ impl ApplicationService {
             .addresses()
             .webhook_url()
             .ok_or(ApplicationError::WebhookHostnameMissing)?;
+        let _changing = self.github_changing.lock().await;
         let before = self.store.github_app().await?.ok_or(StoreError::NotFound)?;
         self.store.require_secret_key().await?;
         let key = self.github_app_key().await?;
-        let secret = self.sources.github().point_webhook(&key, &url).await?;
-        let app = self.store.set_github_webhook(author, Some(&secret)).await?;
+        let github = self.sources.github();
+        let secret = github.point_webhook(&key, &url).await?;
+        let app = self
+            .store
+            .set_github_webhook(author, before.id, Some(&secret))
+            .await?;
         self.github_delivery_ms.store(0, Ordering::Relaxed);
+        let delivered = before.webhook
+            && github
+                .check(&key)
+                .await
+                .ok()
+                .and_then(|check| check.latest_delivery)
+                .is_some_and(|delivery| delivery.succeeded());
         Ok(GithubWebhookChange {
             app,
-            activate: !before.webhook,
+            activate: !delivered,
         })
     }
 
@@ -139,7 +152,9 @@ impl ApplicationService {
         &self,
         author: impl Into<Author<'_>>,
     ) -> Result<GithubApp, ApplicationError> {
-        let app = self.store.set_github_webhook(author, None).await?;
+        let _changing = self.github_changing.lock().await;
+        let app = self.store.github_app().await?.ok_or(StoreError::NotFound)?;
+        let app = self.store.set_github_webhook(author, app.id, None).await?;
         self.github_delivery_ms.store(0, Ordering::Relaxed);
         Ok(app)
     }
@@ -153,6 +168,7 @@ impl ApplicationService {
         &self,
         author: impl Into<Author<'_>>,
     ) -> Result<GithubApp, ApplicationError> {
+        let _changing = self.github_changing.lock().await;
         Ok(self.store.disconnect_github_app(author).await?)
     }
 

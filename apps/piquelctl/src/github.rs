@@ -449,21 +449,21 @@ report!(CheckReport, self, out, {
             ),
         )?;
     }
+    let enable = if self.status.webhook_url.is_some() {
+        "run `piquelctl github webhook enable`"
+    } else {
+        "set a webhook hostname with `piquelctl addresses set-webhook`, then run `piquelctl github webhook enable`"
+    };
     let webhook = match (&check.webhook_url, &self.status.webhook_url) {
-        (_, _) if !app.webhook => {
-            "off in piqueld: run `piquelctl github webhook enable` to turn push delivery on"
-                .to_owned()
-        }
-        (None, _) => "no URL set on GitHub: run `piquelctl github webhook enable`".to_owned(),
+        _ if !app.webhook => format!("off in piqueld: to turn push delivery on, {enable}"),
+        (None, _) => format!("no URL set on GitHub: {enable}"),
         (Some(url), _) if check.webhook_matches(&self.status) => {
             format!("{url}, which is piqueld's")
         }
-        (Some(url), Some(expected)) => format!(
-            "{url}, but piqueld receives at {expected}: run `piquelctl github webhook enable`"
-        ),
-        (Some(url), None) => format!(
-            "{url}, but piqueld has no webhook hostname: set one with `piquelctl addresses set-webhook`"
-        ),
+        (Some(url), Some(expected)) => {
+            format!("{url}, but piqueld receives at {expected}: {enable}")
+        }
+        (Some(url), None) => format!("{url}, but piqueld has no webhook hostname: {enable}"),
     };
     out.label("Webhook", webhook)?;
     if app.webhook {
@@ -510,7 +510,7 @@ report!(GithubWebhookChange, self, out, {
         self.app.slug
     ))?;
     if self.activate {
-        out.line("GitHub's API can't turn the webhook on: in the app's settings, select Active under Webhook and Push under Subscribe to events, then Save changes.")?;
+        out.line("Unless the webhook is already on, turn it on in the app's settings, which GitHub's API can't: select Active under Webhook and Push under Subscribe to events, then Save changes.")?;
         out.label("Settings", self.app.settings_url())?;
     }
     out.line("Then run `piquelctl github check` to see GitHub's deliveries.")

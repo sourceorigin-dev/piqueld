@@ -31,8 +31,8 @@ validated_string!(
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum GithubAppMode {
-    /// Reads the repositories it is installed on. Applications deploy pushes
-    /// by polling.
+    /// Reads the repositories it is installed on. Applications that deploy
+    /// on push by polling find pushes; those waiting for the webhook don't.
     Repositories,
     /// Reads them, and reports each push to the webhook hostname, so
     /// applications deploying on push with `webhook` deploy within seconds.
@@ -234,7 +234,7 @@ impl GithubPush {
     pub const fn summary(self) -> &'static str {
         match self {
             Self::Off => {
-                "Off: the app gives repository access only, so applications deploy pushes by polling."
+                "Off: the app gives repository access only. Applications that deploy on push by polling still find pushes; those waiting for the webhook don't."
             }
             Self::NoHostname => {
                 "Not received: piqueld has no webhook hostname, so nothing receives the app's deliveries."
@@ -316,9 +316,10 @@ impl GithubDelivery {
 pub struct GithubWebhookChange {
     /// The app.
     pub app: GithubApp,
-    /// Whether the app's webhook must still be turned on in its settings on
-    /// GitHub: **Active**, and the **Push** event. GitHub's API can't change
-    /// either, so this is `true` when piqueld held no webhook secret before.
+    /// Whether the app's webhook may still need turning on in its settings
+    /// on GitHub: **Active**, and the **Push** event, which GitHub's API
+    /// can't change. `false` only when piqueld held a webhook secret before
+    /// and GitHub's latest delivery succeeded.
     pub activate: bool,
 }
 

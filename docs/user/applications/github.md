@@ -145,10 +145,15 @@ Webhook: https://hooks.example.com/hooks/github, which is piqueld's
 Latest delivery: push at 2026-12-10T09:42:13Z: 204 OK
 ```
 
-A latest delivery that failed, such as `502 Invalid HTTP Response: 502`, means
-GitHub couldn't reach piqueld: check the webhook hostname's DNS record and
-what serves it with `piquelctl addresses status`, as in
-[receiving webhooks](../networking/webhooks.md#check-that-it-works).
+A latest delivery that failed says why:
+
+- `401`: GitHub reached piqueld, which refused the delivery's signature. Push
+  delivery is off in piqueld, or another app sent it; see
+  [receiving webhooks](../networking/webhooks.md#troubleshooting).
+- Any other failure, such as `502 Invalid HTTP Response: 502`, or `0` with
+  no answer: GitHub couldn't reach piqueld. Check the webhook hostname's DNS
+  record and what serves it with `piquelctl addresses status`, as in
+  [receiving webhooks](../networking/webhooks.md#check-that-it-works).
 
 Connecting records a `github_app_changed` event in the
 [audit trail](../operations/audit.md#get-alerted).
@@ -188,18 +193,19 @@ changes.
    ```console
    $ piquelctl github webhook enable
    Pointed GitHub App piqueld-3f9c2a1b's webhook at piqueld's webhook URL, with a new secret.
-   GitHub's API can't turn the webhook on: in the app's settings, select Active under Webhook and Push under Subscribe to events, then Save changes.
+   Unless the webhook is already on, turn it on in the app's settings, which GitHub's API can't: select Active under Webhook and Push under Subscribe to events, then Save changes.
    Settings: https://github.com/organizations/example/settings/apps/piqueld-3f9c2a1b
    Then run `piquelctl github check` to see GitHub's deliveries.
    ```
 
    Through the API, send `PUT /api/v1/github/app/webhook`.
 
-3. If the app gave repository access only, GitHub's API can't turn its
-   webhook on. Open the **Settings** address it prints. Under **Webhook**,
-   select **Active**. Under **Subscribe to events**, select **Push**. Then
-   select **Save changes**. An app whose webhook was already active needs
-   nothing more.
+3. When the output asks you to turn the webhook on, do it on GitHub: its
+   API can't. It asks after the first time, after push delivery was off,
+   and until GitHub has delivered successfully. Open the **Settings**
+   address it prints. Under **Webhook**, select **Active**. Under
+   **Subscribe to events**, select **Push**. Then select **Save changes**.
+   A webhook that is already active needs nothing more.
 
 4. Push to a repository the app is installed on, then run
    `piquelctl github check`. **Latest delivery** says `push` with `204`.

@@ -191,7 +191,8 @@ impl Store {
         })
     }
 
-    /// Stores `secret` as the connected GitHub App's webhook secret, which
+    /// Stores `secret` as the webhook secret of the connected GitHub App
+    /// `app_id`, which
     /// piqueld then accepts its deliveries with, or forgets it with `None`,
     /// so piqueld refuses them, and records a `github_app_changed` security
     /// event. The author's actor needs `settings:manage`, checked in the
@@ -199,11 +200,12 @@ impl Store {
     /// secret.
     ///
     /// # Errors
-    /// [`StoreError::NotFound`] when no app is connected, or refusal, secret
-    /// storage or database errors.
+    /// [`StoreError::NotFound`] when `app_id` isn't the connected app, or
+    /// refusal, secret storage or database errors.
     pub async fn set_github_webhook(
         &self,
         author: impl Into<Author<'_>>,
+        app_id: i64,
         secret: Option<&Zeroizing<String>>,
     ) -> Result<GithubApp, StoreError> {
         let author = author.into();
@@ -230,9 +232,10 @@ impl Store {
         let app = GithubApp::try_from(
             sqlx::query_as!(
                 GithubAppRow,
-                r#"UPDATE github_app SET webhook_nonce=?1,webhook_ciphertext=?2 RETURNING app_id,slug,name,owner,organization AS "organization: bool",webhook_nonce IS NOT NULL AS "webhook!: bool",connected_at_ms"#,
+                r#"UPDATE github_app SET webhook_nonce=?1,webhook_ciphertext=?2 WHERE app_id=?3 RETURNING app_id,slug,name,owner,organization AS "organization: bool",webhook_nonce IS NOT NULL AS "webhook!: bool",connected_at_ms"#,
                 nonce,
                 ciphertext,
+                app_id,
             )
             .fetch_optional(&mut *tx)
             .await

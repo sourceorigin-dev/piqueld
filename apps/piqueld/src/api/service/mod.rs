@@ -245,6 +245,9 @@ pub struct ApplicationService {
     /// When piqueld last accepted a signed GitHub delivery, in Unix
     /// milliseconds; `0` for none since it started or the webhook changed.
     github_delivery_ms: Arc<std::sync::atomic::AtomicI64>,
+    /// Held while the GitHub App's credentials change, on GitHub and in the
+    /// store, so changes apply in order.
+    github_changing: Arc<tokio::sync::Mutex<()>>,
     /// Public hostname serving webhook deliveries, `ingress.webhook_hostname`.
     webhook_hostname: Option<piqueld_core::manifest::Hostname>,
     /// Public hostname serving the MCP endpoint, `ingress.mcp_hostname`.
@@ -344,6 +347,7 @@ impl ApplicationService {
             known_addresses: Arc::default(),
             hints: Arc::default(),
             github_delivery_ms: Arc::default(),
+            github_changing: Arc::default(),
             webhook_hostname: None,
             mcp_hostname: None,
             shutdown: tokio_util::sync::CancellationToken::new(),
