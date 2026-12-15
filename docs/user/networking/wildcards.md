@@ -157,6 +157,8 @@ You need `settings:manage`. In the dashboard:
    directory, and the **Email**, or leave **Email** empty for none.
 4. Select **Save**.
 
+![The certificate authority dialog, with the Let's Encrypt directory and an email](../images/networking/certificate-authority.png)
+
 Or, with `piquelctl`:
 
 ```console
