@@ -98,6 +98,8 @@ async fn agents_call_api_operations_as_tools_within_their_grants() {
         "list_applications",
         "get_application",
         "get_environment_logs",
+        "list_builds",
+        "get_build_logs",
         "get_effective_grants",
         "get_system_status",
         "plan_promotion",
