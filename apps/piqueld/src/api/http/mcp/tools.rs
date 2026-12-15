@@ -96,6 +96,12 @@ mcp_tools! {
         "Deploys a preview again from the latest commit of its branch.";
     DeletePreview = "delete_preview" => "deletePreview":
         "Deletes a preview with its services, secrets and volumes.";
+    GetSystemChecks = "get_system_checks" => "systemChecks":
+        "Checks the installation's readiness: each host check and optional feature, such as ingress, the tailnet node or backups, with what was found and the next step. You can't change settings: tell the person which step to take, in the dashboard's Settings or with `piquelctl`.";
+    GetTailscale = "get_tailscale" => "tailscale":
+        "Gets how ready each Tailscale capability is: the dashboard node, the apps node for private routes, Tailscale Services and tailnet-bound tokens, with the next step. Login URLs are left out: the person approves devices themselves.";
+    GetAddresses = "get_addresses" => "addresses":
+        "Gets the addresses piqueld serves itself at: the dashboard's and the public MCP hostname, each with whether the configuration file sets it.";
 }
 
 /// Where a tool argument goes in the API request, read from an `OpenAPI`

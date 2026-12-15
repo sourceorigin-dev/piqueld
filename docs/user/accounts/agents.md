@@ -129,6 +129,18 @@ claude mcp add --transport http piqueld https://piqueld.<tailnet>.ts.net/api/v1/
 
 Claude Code then reaches piqueld as the agent, with the agent's access.
 
+## Let an agent check the installation
+
+An agent with `system:read` can see how ready the installation is, over MCP:
+
+- `get_system_checks` runs the host checks and lists each optional feature,
+  such as ingress, the tailnet node or backups, with the next step;
+- `get_tailscale` shows each Tailscale capability, without login URLs;
+- `get_addresses` shows the dashboard's address and the public MCP hostname.
+
+An agent can't change settings. It tells you what to change, in
+**Settings** or with `piquelctl`, and you change it.
+
 ## Change an agent's access
 
 ### In the dashboard

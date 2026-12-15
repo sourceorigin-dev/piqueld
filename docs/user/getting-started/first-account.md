@@ -209,6 +209,22 @@ up steps taken in onboarding. Without an address, it keeps the dashboard
 where it is.
 Add `--json` to any of these commands for a machine-readable result.
 
+### Let an AI agent take the steps
+
+An AI agent with a shell on the host, such as Claude Code, can run these
+commands for you: ask it to set up piqueld, naming the address you want. It
+runs `sudo piquelctl setup status --json` to see the steps, and
+`sudo piquelctl setup resume --no-wait --json` to take them. Two steps stay
+yours, because they give access:
+
+- **Approving a tailnet device:** open the Tailscale login URL yourself and
+  approve the device.
+- **Creating the first account:** open the setup link yourself and register
+  your passkey. Anyone with the link can create that account.
+
+Once the first account exists, setup is done: connect the agent to piqueld
+as an [agent](../accounts/agents.md) instead.
+
 ## Sign piquelctl in
 
 On the host, `piquelctl` connects to the daemon's socket. Root doesn't need to
