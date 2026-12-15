@@ -324,16 +324,18 @@ impl Summary {
                     let result = Self::request(&client, key, EXTRACT, batch).await?;
                     let first = offset + 1;
                     offset += batch.len();
-                    if !result["items"].is_array() {
+                    let batch_ids = (first..=offset).collect();
+                    let extracted = Self::items(&result["items"], &batch_ids);
+                    if extracted.is_empty()
+                        && !result["items"].as_array().is_some_and(Vec::is_empty)
+                    {
                         Self::warn(&format!(
-                            "Missing or invalid items array for commits {first}–{offset}. Review from '{}' through '{}'.",
+                            "Missing or invalid release notes for commits {first}–{offset}. Review from '{}' through '{}'.",
                             commits[first - 1].subject,
                             commits[offset - 1].subject
                         ));
-                        continue;
                     }
-                    let batch_ids = (first..=offset).collect();
-                    for item in Self::items(&result["items"], &batch_ids) {
+                    for item in extracted {
                         ids.extend(&item.commits);
                         items.push(serde_json::to_value(item)?);
                     }
