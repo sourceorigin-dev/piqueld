@@ -192,7 +192,7 @@ commands read through `HEAD` and print Markdown without publishing anything.
 
 ```console
 cargo xtask release-notes v0.1.0
-cargo xtask release-notes v0.2.0-nightly.20261201T120000 --nightly
+cargo xtask release-notes <previous-nightly-tag> --nightly
 ```
 
 Set `OPENAI_API_KEY` in the releasing shell for stable drafts and local
@@ -200,7 +200,8 @@ previews. For automatic nightly highlights, set the Actions secret of the
 same name on the repository. To turn generation off, unset the variable
 or remove the secret. When enabled, the generator sends commit subjects
 and up to 500 characters from each squash commit's description to the
-OpenAI Responses API.
+OpenAI Responses API. For marked breaking changes it sends up to 4,000
+characters and up to 500 more from a breaking-change footer.
 
 - A nightly gets up to seven highlights. Its range starts at the last
   stable release if the previous nightly is missing.
@@ -264,6 +265,9 @@ publishing, fix the cause and run the same command again (see
    version from `Cargo.toml`.
 2. Review `releases/v<version>.md` in the draft pull request. Edit it on
    that branch to cover any missing changes, especially upgrade steps.
+   Keep the first line, which records the commit the draft covers. Fetch
+   `main` and check for later changes with the command in the pull request.
+   The workflow adds any later marked breaking changes above the changelog.
    Mark the pull request **Ready for review** when the notes can ship.
    `just release` then queues it, waits for it to merge and pulls the merge
    commit. If the command stops or its three-hour review wait expires,

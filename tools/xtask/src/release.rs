@@ -1,6 +1,6 @@
 //! `cargo xtask release`: releases a version from the latest `main` in one
-//! command. It opens the pull request that sets the version and waits for
-//! the merge queue to merge it, runs the release checks on the merge commit,
+//! command. It waits for the draft pull request to be marked ready, queues
+//! it, runs the release checks on the merge commit,
 //! then publishes the crates and tags the commit, from which CI creates the
 //! GitHub release. See docs/dev/releasing.md.
 
@@ -188,9 +188,8 @@ impl Release<'_> {
         format!("release/{}", self.version.tag())
     }
 
-    /// Sets the version on `main` through a pull request, reusing the one a
-    /// stopped run opened, and pulls its merge commit, which the release
-    /// releases even if `main` moved on.
+    /// Open or reuse the version pull request. Wait for it to be marked ready,
+    /// queue it, then pull its merge commit even if `main` has moved on.
     async fn set_version(&self, current: Version) -> Result<()> {
         let branch = self.branch();
         if self.dry_run {
@@ -239,10 +238,9 @@ impl Release<'_> {
             .find(|pull_request| pull_request.state != PullRequestState::Closed))
     }
 
-    /// Commits the new version on [`Self::branch`], from `HEAD`, replacing
-    /// the one a stopped run left, here and on `origin`, as no pull request
-    /// that isn't closed uses it, pushes it, and opens its pull request,
-    /// returning its number. Leaves the checkout on the branch it was on.
+    /// Commit the version and notes on [`Self::branch`] from `HEAD`,
+    /// replacing any branch a stopped run left locally or on `origin`.
+    /// Restore the checkout and return the new draft pull request's number.
     async fn open_pull_request(&self, current: Version) -> Result<u64> {
         let previous = self
             .workspace
@@ -268,6 +266,8 @@ impl Release<'_> {
                 .release_notes(&previous, Channel::Stable)
                 .await?
         };
+        let through = self.git(&["rev-parse", "HEAD"])?;
+        let notes = format!("<!-- through {through} -->\n{notes}");
         let path = format!("releases/{}.md", self.version.tag());
         let branch = self.branch();
         self.git(&["switch", "--force-create", &branch])?;
@@ -278,7 +278,7 @@ impl Release<'_> {
         self.git(&["push", "--force", "--set-upstream", "origin", &branch])?;
         let title = format!("chore: release piqueld {}", self.version);
         let body = format!(
-            "## What and why\n\nReview and edit `{path}` against the changes in this release, especially upgrade instructions. Mark this draft ready to let `just release` queue it and publish {version} from its merge commit.\n\n## Checklist\n\n- [x] The feature reaches each surface in `AGENTS.md` it applies to,\n      documentation included, with its reverse states. A version changes none.\n\n## Testing\n\n`just release` runs the release checks on the merge commit before it publishes {version}.\n",
+            "## What and why\n\nReview and edit `{path}` including upgrade instructions. The draft covers changes through `{through}`. Check `git log {through}..origin/main` for later changes. Mark this draft ready to let `just release` queue it and publish {version} from its merge commit.\n\n## Checklist\n\n- [x] The feature reaches each surface in `AGENTS.md` it applies to,\n      documentation included, with its reverse states. A version changes none.\n\n## Testing\n\n`just release` runs the release checks on the merge commit before it publishes {version}.\n",
             version = self.version
         );
         let url = self

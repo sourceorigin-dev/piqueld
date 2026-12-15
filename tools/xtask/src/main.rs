@@ -29,6 +29,7 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
+use piqueld_core::version::Channel;
 use serde::de::DeserializeOwned;
 use sourceorigin_standard::release::Version;
 use sourceorigin_standard::{CommandExt as _, rules, workspace};
@@ -120,11 +121,14 @@ enum Task {
         /// Write a short nightly summary instead of grouped stable notes.
         #[arg(long)]
         nightly: bool,
+        /// Print the reviewed Markdown file with any later breaking changes.
+        #[arg(long, conflicts_with = "nightly")]
+        reviewed: Option<PathBuf>,
     },
     /// Release a version from the latest main. Unless main has the version,
-    /// wait for review of the draft version and notes. Run release checks on
-    /// the merge commit, then publish the crates, tag the commit, whose
-    /// release workflow creates its GitHub release, and close its milestone.
+    /// wait for you to mark the version and notes pull request ready for review.
+    /// Run release checks on the merge commit, then publish the crates,
+    /// tag the commit and close its milestone. CI creates the GitHub release.
     Release {
         /// The version to release, such as `0.2.1`; by default, the workspace
         /// version if it isn't released yet, else the next minor version.
@@ -160,14 +164,22 @@ async fn main() -> Result<ExitCode> {
         }
         Task::Dist => workspace.dist(),
         Task::Publish { args } => workspace.publish(&args),
-        Task::ReleaseNotes { previous, nightly } => {
-            use piqueld_core::version::Channel;
-            let channel = if nightly {
-                Channel::Nightly
+        Task::ReleaseNotes {
+            previous,
+            nightly,
+            reviewed,
+        } => {
+            let notes = if let Some(path) = reviewed {
+                workspace.reviewed_notes(&previous, &path)?
             } else {
-                Channel::Stable
+                let channel = if nightly {
+                    Channel::Nightly
+                } else {
+                    Channel::Stable
+                };
+                workspace.release_notes(&previous, channel).await?
             };
-            print!("{}", workspace.release_notes(&previous, channel).await?);
+            print!("{notes}");
             Ok(ExitCode::SUCCESS)
         }
         Task::Release { version, dry_run } => workspace.release(version, dry_run).await,

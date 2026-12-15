@@ -2,11 +2,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
+use std::fs;
+use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
 use piqueld_core::version::Channel;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sourceorigin_standard::CommandExt as _;
 
@@ -28,7 +30,7 @@ const FORMAT: &str = "Return an object with highlights and upgrades (arrays of i
 struct Commit<'a> {
     /// The subject, including the pull request number when present.
     subject: &'a str,
-    /// Up to 500 characters of introductory prose from the commit body.
+    /// Introductory prose and any breaking-change footer.
     description: String,
     /// Whether the commit declares a breaking change.
     breaking: bool,
@@ -38,13 +40,14 @@ impl<'a> Commit<'a> {
     /// Read one record from `git log`, retaining conventional breaking-change markers.
     fn read(record: &'a str) -> Self {
         let (subject, body) = record.split_once('\n').unwrap_or((record, ""));
+        let footer = body.lines().find(|line| {
+            line.starts_with("BREAKING CHANGE:") || line.starts_with("BREAKING-CHANGE:")
+        });
         let breaking = subject
             .split_once(':')
-            .is_some_and(|(prefix, _)| prefix.ends_with('!'))
-            || body.lines().any(|line| {
-                line.starts_with("BREAKING CHANGE:") || line.starts_with("BREAKING-CHANGE:")
-            });
-        let description = body
+            .is_some_and(|(prefix, _)| prefix.ends_with('!') && !prefix.contains(' '))
+            || footer.is_some();
+        let mut description: String = body
             .lines()
             .take_while(|line| {
                 !line.starts_with("## Checklist")
@@ -54,8 +57,14 @@ impl<'a> Commit<'a> {
             })
             .filter(|line| !line.starts_with(['#', '!', '|']))
             .flat_map(|line| line.chars().chain([' ']))
-            .take(500)
+            .take(if breaking { 4000 } else { 500 })
             .collect();
+        if let Some(line) = footer
+            && !description.contains(line)
+        {
+            description.push(' ');
+            description.extend(line.chars().take(500));
+        }
         Self {
             subject,
             description,
@@ -65,7 +74,7 @@ impl<'a> Commit<'a> {
 }
 
 /// One release note and the commits that support it.
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 struct Item {
     /// A single Markdown bullet's content.
     text: String,
@@ -73,8 +82,19 @@ struct Item {
     commits: Vec<usize>,
 }
 
+impl Item {
+    /// Whether this bullet has one line of text and references only source commits.
+    fn valid(&self, count: usize) -> bool {
+        !self.text.trim().is_empty()
+            && !self.text.contains(['\n', '\r'])
+            && !self.commits.is_empty()
+            && self.commits.iter().all(|id| (1..=count).contains(id))
+    }
+}
+
 /// The sections above the full changelog.
 #[derive(Default, Deserialize)]
+#[serde(default)]
 struct Summary {
     /// The most important changes.
     highlights: Vec<Item>,
@@ -85,40 +105,22 @@ struct Summary {
 }
 
 impl Summary {
-    /// Render Markdown for the channel, including declared breaking changes
-    /// missing from the upgrade notes. Fail on invalid headings, bullets or
-    /// commit references.
+    /// Render the channel's notes, skipping invalid bullets and restoring
+    /// any declared breaking changes missing from the upgrade notes.
     fn markdown(mut self, commits: &[Commit<'_>], channel: Channel) -> Result<String> {
-        let mut output = String::new();
-        let mut covered = BTreeSet::new();
-        let mut bullets = |heading: &str, items: &[Item]| -> Result<()> {
-            if items.is_empty() {
-                return Ok(());
+        let valid = |item: &Item| {
+            let keep = item.valid(commits.len());
+            if !keep {
+                Self::warn("skipping a release note with invalid text or commit references");
             }
-            writeln!(output, "## {}\n", Self::line(heading)?)?;
-            for item in items {
-                ensure!(
-                    !item.commits.is_empty()
-                        && item
-                            .commits
-                            .iter()
-                            .all(|id| (1..=commits.len()).contains(id)),
-                    "invalid release note or commit reference"
-                );
-                covered.extend(item.commits.iter().copied());
-                writeln!(output, "- {}", Self::line(&item.text)?)?;
-            }
-            output.push('\n');
-            Ok(())
+            keep
         };
-        let limit = match channel {
+        self.highlights.retain(valid);
+        self.highlights.truncate(match channel {
             Channel::Nightly => 7,
             Channel::Stable => 5,
-        };
-        bullets(
-            "Highlights",
-            &self.highlights[..self.highlights.len().min(limit)],
-        )?;
+        });
+        self.upgrades.retain(valid);
         for (index, commit) in commits.iter().enumerate() {
             let id = index + 1;
             if commit.breaking && !self.upgrades.iter().any(|item| item.commits.contains(&id)) {
@@ -128,10 +130,27 @@ impl Summary {
                 });
             }
         }
+        let mut output = String::new();
+        let mut covered = BTreeSet::new();
+        let mut bullets = |heading: &str, items: &[Item]| -> Result<()> {
+            if !items.is_empty() {
+                writeln!(output, "## {}\n", Self::line(heading))?;
+                for item in items {
+                    covered.extend(item.commits.iter().copied());
+                    writeln!(output, "- {}", Self::line(&item.text))?;
+                }
+                output.push('\n');
+            }
+            Ok(())
+        };
+        bullets("Highlights", &self.highlights)?;
         bullets("Breaking changes and upgrading", &self.upgrades)?;
         if channel == Channel::Stable {
-            for (heading, items) in &self.sections {
-                bullets(heading, items)?;
+            for (heading, mut items) in self.sections {
+                if !heading.trim().is_empty() && !heading.contains(['\n', '\r']) {
+                    items.retain(valid);
+                    bullets(&heading, &items)?;
+                }
             }
         }
         let fixes = commits
@@ -154,27 +173,44 @@ impl Summary {
         Ok(output)
     }
 
-    /// Escape Markdown links, HTML and mentions. Reject empty or multiline text.
-    fn line(text: &str) -> Result<String> {
-        ensure!(
-            !text.trim().is_empty() && !text.contains(['\n', '\r']),
-            "expected one line of release notes"
-        );
-        Ok(text
-            .replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;")
-            .replace('@', "&#64;")
-            .replace('[', "&#91;")
-            .replace("://", "&#58;//"))
+    /// Escape HTML, mentions, Markdown link openers and URL schemes outside
+    /// single-backtick spans.
+    fn line(text: &str) -> String {
+        let escape = |part: &str| {
+            part.replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;")
+                .replace('@', "&#64;")
+                .replace('[', "&#91;")
+                .replace("://", "&#58;//")
+        };
+        let mut output = String::new();
+        let mut rest = text;
+        while let Some((before, after)) = rest.split_once('`')
+            && let Some((code, tail)) = after.split_once('`')
+        {
+            output.push_str(&escape(before));
+            output.push('`');
+            output.push_str(code);
+            output.push('`');
+            rest = tail;
+        }
+        output.push_str(&escape(rest));
+        output
+    }
+
+    /// Show a warning in the Actions run as well as the release log.
+    fn warn(message: &str) {
+        if std::env::var_os("GITHUB_ACTIONS").is_some() {
+            eprintln!("::warning::{message}");
+        } else {
+            eprintln!("{message}");
+        }
     }
 
     /// Draft a summary from commit subjects and descriptions. Fail on a
-    /// missing API key, a failed request or an invalid response.
-    async fn generate(commits: &[Commit<'_>], channel: Channel) -> Result<Self> {
-        let key =
-            std::env::var("OPENAI_API_KEY").context("set OPENAI_API_KEY to draft release notes")?;
-        ensure!(!key.is_empty(), "OPENAI_API_KEY is empty");
+    /// failed request or an invalid response.
+    async fn generate(commits: &[Commit<'_>], channel: Channel, key: &str) -> Result<Self> {
         let client = reqwest::Client::builder()
             .timeout(REQUEST_TIMEOUT)
             .build()?;
@@ -195,20 +231,21 @@ impl Summary {
             Channel::Stable => {
                 let mut items = Vec::new();
                 for batch in input.chunks(100) {
-                    let result = Self::request(&client, &key, EXTRACT, batch).await?;
-                    items.extend(
-                        result["items"]
-                            .as_array()
-                            .context("missing extracted items")?
-                            .iter()
-                            .cloned(),
-                    );
+                    let mut result = Self::request(&client, key, EXTRACT, batch).await?;
+                    let extracted: Vec<Item> = serde_json::from_value(result["items"].take())?;
+                    for item in extracted {
+                        if item.valid(commits.len()) {
+                            items.push(serde_json::to_value(item)?);
+                        } else {
+                            Self::warn("skipping an invalid extracted change");
+                        }
+                    }
                 }
                 input = items;
                 "Lead with three to five headline features, fewer for small releases. Group all distinct features and notable fixes by area in sections without a bullet limit. Consolidate related items across batches and describe the final behavior. Keep patch notes short."
             }
         };
-        let response = Self::request(&client, &key, &format!("{FORMAT} {style}"), &input).await?;
+        let response = Self::request(&client, key, &format!("{FORMAT} {style}"), &input).await?;
         Ok(serde_json::from_value(response)?)
     }
 
@@ -253,11 +290,9 @@ impl Summary {
 }
 
 impl Workspace {
-    /// Draft notes after `previous` through HEAD. Fail on an empty or unreadable
-    /// log. If generation fails, return notes for declared breaking changes
-    /// or an empty string when there are none.
-    pub(crate) async fn release_notes(&self, previous: &str, channel: Channel) -> Result<String> {
-        let log = self
+    /// Read the subjects and bodies after `previous` through HEAD.
+    fn release_log(&self, previous: &str) -> Result<String> {
+        Ok(self
             .command("git")
             .args([
                 "log",
@@ -268,22 +303,70 @@ impl Workspace {
                 &format!("{previous}..HEAD"),
                 "--",
             ])
-            .read()?;
-        let commits: Vec<_> = log.split_terminator('\0').map(Commit::read).collect();
-        ensure!(!commits.is_empty(), "no changes since {previous}");
-        match Summary::generate(&commits, channel)
-            .await
-            .and_then(|notes| notes.markdown(&commits, channel))
-        {
-            Ok(notes) => Ok(notes),
-            Err(error) => {
-                eprintln!("Could not generate highlights: {error:#}");
-                if commits.iter().any(|commit| commit.breaking) {
-                    Summary::default().markdown(&commits, channel)
-                } else {
-                    Ok(String::new())
-                }
+            .read()?)
+    }
+
+    /// Read the reviewed draft and append breaking changes since its recorded
+    /// commit, or since `previous` if the reviewer removed the marker.
+    pub(crate) fn reviewed_notes(&self, previous: &str, path: &Path) -> Result<String> {
+        let draft = fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
+        let (through, notes) = draft
+            .strip_prefix("<!-- through ")
+            .and_then(|text| text.split_once(" -->\n"))
+            .filter(|(sha, _)| sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit()))
+            .unwrap_or((previous, &draft));
+        let log = self.release_log(through)?;
+        let mut output = notes.trim().to_owned();
+        let mut breaks = log
+            .split_terminator('\0')
+            .map(Commit::read)
+            .filter(|c| c.breaking)
+            .peekable();
+        if breaks.peek().is_some() {
+            writeln!(output, "\n\n## Additional breaking changes\n")?;
+            for commit in breaks {
+                writeln!(output, "- {}", Summary::line(commit.subject))?;
             }
         }
+        Ok(output)
+    }
+
+    /// Draft notes after `previous` through HEAD. Fail on an empty or unreadable
+    /// log. If generation fails, return notes for declared breaking changes
+    /// or an empty string when there are none.
+    pub(crate) async fn release_notes(&self, previous: &str, channel: Channel) -> Result<String> {
+        let log = self.release_log(previous)?;
+        let commits: Vec<_> = log.split_terminator('\0').map(Commit::read).collect();
+        ensure!(!commits.is_empty(), "no changes since {previous}");
+        if let Ok(key) = std::env::var("OPENAI_API_KEY")
+            && !key.is_empty()
+        {
+            match Summary::generate(&commits, channel, &key).await {
+                Ok(summary) => return summary.markdown(&commits, channel),
+                Err(error) => Summary::warn(&format!("Could not generate highlights: {error:#}")),
+            }
+        }
+        if commits.iter().any(|commit| commit.breaking) {
+            Summary::default().markdown(&commits, channel)
+        } else {
+            Ok(String::new())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Channel, Commit, Summary};
+
+    #[test]
+    fn an_omitted_breaking_change_keeps_its_copyable_upgrade_command() {
+        let commit =
+            Commit::read("fix(cli)!: use `piquelctl app <name>` instead of `app get` (@author)");
+        let notes = Summary::default()
+            .markdown(&[commit], Channel::Nightly)
+            .expect("render");
+        assert!(notes.contains("## Breaking changes and upgrading"));
+        assert!(notes.contains("`piquelctl app <name>`"));
+        assert!(!notes.contains("@author"));
     }
 }
