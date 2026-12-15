@@ -19,6 +19,7 @@ mod playwright;
 mod process;
 mod publish;
 mod release;
+mod release_notes;
 #[cfg(test)]
 mod site;
 
@@ -28,6 +29,7 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
+use piqueld_core::version::Channel;
 use serde::de::DeserializeOwned;
 use sourceorigin_standard::release::Version;
 use sourceorigin_standard::{CommandExt as _, rules, workspace};
@@ -110,10 +112,25 @@ enum Task {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
-    /// Release a version from the latest main: set it through a pull request
-    /// the merge queue merges, unless main has it, run the release checks on
-    /// the merge commit, then publish the crates, tag the commit, whose
-    /// release workflow creates its GitHub release, and close its milestone.
+    /// Print a summary of commits after the previous tag through HEAD.
+    /// Set `OPENAI_API_KEY` for highlights. If generation fails, print
+    /// fallback notes only when a commit declares a breaking change.
+    ReleaseNotes {
+        /// The previous release on this channel.
+        previous: String,
+        /// Write a short nightly summary instead of grouped stable notes.
+        #[arg(long)]
+        nightly: bool,
+    },
+    /// Print the reviewed notes unless a breaking change landed since review.
+    ReviewedNotes {
+        /// The stable release's Markdown file.
+        path: PathBuf,
+    },
+    /// Release a version from the latest main. Unless main has the version,
+    /// wait for you to mark the version and notes pull request ready for review.
+    /// Run release checks on the merge commit, then publish the crates,
+    /// tag the commit and close its milestone. CI creates the GitHub release.
     Release {
         /// The version to release, such as `0.2.1`; by default, the workspace
         /// version if it isn't released yet, else the next minor version.
@@ -149,6 +166,19 @@ async fn main() -> Result<ExitCode> {
         }
         Task::Dist => workspace.dist(),
         Task::Publish { args } => workspace.publish(&args),
+        Task::ReleaseNotes { previous, nightly } => {
+            let channel = if nightly {
+                Channel::Nightly
+            } else {
+                Channel::Stable
+            };
+            print!("{}", workspace.release_notes(&previous, channel).await?);
+            Ok(ExitCode::SUCCESS)
+        }
+        Task::ReviewedNotes { path } => {
+            print!("{}", workspace.reviewed_notes(&path)?);
+            Ok(ExitCode::SUCCESS)
+        }
         Task::Release { version, dry_run } => workspace.release(version, dry_run).await,
     }
 }

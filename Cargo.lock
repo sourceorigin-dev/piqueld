@@ -5757,6 +5757,7 @@ dependencies = [
  "globset",
  "piqueld-client",
  "piqueld-core",
+ "reqwest",
  "rustix",
  "serde",
  "serde_json",
