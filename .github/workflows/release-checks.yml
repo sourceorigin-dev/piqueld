@@ -229,7 +229,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          sparse-checkout: .github/actions
+          fetch-depth: 0
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          shared-key: dist
+          save-if: false
+      - name: Build the release notes generator
+        continue-on-error: true
+        timeout-minutes: 8
+        run: cargo build --locked --package xtask
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: nightly
@@ -238,3 +246,4 @@ jobs:
         with:
           commit: ${{ github.sha }}
           token: ${{ github.token }}
+          openai-key: ${{ secrets.OPENAI_API_KEY }}

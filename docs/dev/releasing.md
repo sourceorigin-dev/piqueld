@@ -4,7 +4,7 @@ A release publishes the daemon, `piquelctl` and `piqueld-client` to
 [crates.io](https://crates.io/crates/piqueld), with the workspace crates they
 depend on, then tags the commit. CI then creates the GitHub release, with the static
 binaries the [install script](../user/getting-started/install.md#install-with-the-script)
-installs. A maintainer runs it with one command, `just release`.
+installs. A maintainer runs `just release` and reviews the notes in the version pull request.
 
 ## Versions
 
@@ -117,8 +117,8 @@ The release workflow,
 [`.github/workflows/release.yml`](https://github.com/sourceorigin-dev/piqueld/blob/main/.github/workflows/release.yml),
 runs on each `v<version>` tag but a nightly's. It builds the archive with `cargo xtask dist`,
 with `PIQUELD_BUILD_CHANNEL=stable`, and creates the GitHub release with it,
-with notes listing the pull requests merged since the previous stable
-release. The release is published only once its files are uploaded,
+with the [reviewed notes](#release-notes) and the pull requests merged since
+the previous stable release. The release is published only once its files are uploaded,
 so the script always finds the latest release's archive. Nothing edits a
 published release afterwards, so the repository can make releases immutable.
 Once the release is published, the workflow also builds a nightly from the
@@ -141,8 +141,8 @@ The nightly run of the [release checks](validation.md#release-checks), at
 00:07 Paris time, publishes the nightly once its checks pass: its `install` job
 builds the archive with `cargo xtask dist`, with
 `PIQUELD_BUILD_CHANNEL=nightly`, and installs it, then its `nightly` job
-publishes that archive as a GitHub prerelease tagged `v<version>`, with notes
-listing the pull requests merged since the channel's previous nightly, through
+publishes that archive as a GitHub prerelease tagged `v<version>`, with [release notes](#release-notes)
+since the channel's previous nightly, through
 [`.github/actions/nightly`](https://github.com/sourceorigin-dev/piqueld/blob/main/.github/actions/nightly/action.yml).
 It skips a commit no newer than the one the channel has, and deletes nightlies
 older than two weeks but the newest. GitHub can start a scheduled run hours
@@ -184,6 +184,40 @@ The nightlies are prereleases, so the latest release, which the install script
 installs, is always a stable one. A channel has neither pointer until its
 first build is published: the first nightly after this was set up, and the
 first release after 0.1.0.
+
+## Release notes
+
+To preview a summary locally, name the previous tag on that channel. Both
+commands read through `HEAD` and print Markdown without publishing anything.
+
+```console
+cargo xtask release-notes v0.1.0
+cargo xtask release-notes v0.2.0-nightly.20261201T120000 --nightly
+```
+
+Set `OPENAI_API_KEY` in the releasing shell for stable drafts and local
+previews. For automatic nightly highlights, set the Actions secret of the
+same name on the repository. To turn generation off, unset the variable
+or remove the secret. When enabled, the generator sends commit subjects
+and up to 500 characters from each squash commit's description to the
+OpenAI Responses API.
+
+- A nightly gets up to seven highlights. Its range starts at the last
+  stable release if the previous nightly is missing.
+- A stable draft starts from the previous stable release. The generator
+  extracts features and fixes in batches of 100 commits, then combines
+  related changes across batches. It picks up to five highlights and
+  groups features and notable fixes by area, without a limit per area.
+
+Both keep upgrade instructions visible. A commit marked with `!` before
+the colon or a `BREAKING CHANGE:` or `BREAKING-CHANGE:` footer appears by
+subject if the generator omits it. The count of other fixes and performance
+improvements comes from `fix` and `perf` commits the notes don't cover.
+
+If generation fails or the key is absent, the draft keeps any marked
+breaking changes. With no summary, GitHub shows its usual list of merged
+pull requests. With a summary, expand **Full changelog** to see that list.
+The workflow builds it from the actual release commit at publication.
 
 ## Set up publishing
 
@@ -227,14 +261,19 @@ publishing, fix the cause and run the same command again (see
    the footer of
    [`apps/site/index.html`](https://github.com/sourceorigin-dev/piqueld/blob/main/apps/site/index.html),
    which <https://piqueld.dev> shows, with the month. The Nix packages read the
-   version from `Cargo.toml`. It adds the pull request to the merge queue,
-   waits for it to merge, and pulls the merge commit.
-2. It waits for the [release checks](validation.md#release-checks) on that
+   version from `Cargo.toml`.
+2. Review `releases/v<version>.md` in the draft pull request. Edit it on
+   that branch to cover any missing changes, especially upgrade steps.
+   Mark the pull request **Ready for review** when the notes can ship.
+   `just release` then queues it, waits for it to merge and pulls the merge
+   commit. If the command stops or its three-hour review wait expires,
+   rerun it with the same version. It reuses the pull request and your edits.
+3. It waits for the [release checks](validation.md#release-checks) on that
    commit to pass: the run that pushing the version started, or one it starts
    when there is none, unless one passed there already. If `main` moves on
    before they pass, which cancels them, it stops: pull and run it again to
    release `main`'s latest commit.
-3. It publishes the crates in dependency order, which takes several minutes,
+4. It publishes the crates in dependency order, which takes several minutes,
    tags the commit `v<version>`, and pushes the tag. Last, it closes the
    GitHub milestone of the minor version, such as `v0.2` for 0.2.0. A patch
    release finds it already closed.
@@ -245,8 +284,7 @@ which builds the release binaries and creates the GitHub release, in about as
 long as the `install` job of the release checks. It then makes the version the
 stable [channel's](#channels) newest build. If that last step fails, rerun the
 workflow: it keeps the published release and only moves the channel's
-pointers. For a release that breaks existing setups, then edit the release on
-GitHub to say how to upgrade.
+pointers. The workflow takes the reviewed notes from the tagged commit.
 
 ## Check that it works
 

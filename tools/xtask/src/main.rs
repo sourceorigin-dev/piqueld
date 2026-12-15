@@ -19,6 +19,7 @@ mod playwright;
 mod process;
 mod publish;
 mod release;
+mod release_notes;
 #[cfg(test)]
 mod site;
 
@@ -110,8 +111,18 @@ enum Task {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
-    /// Release a version from the latest main: set it through a pull request
-    /// the merge queue merges, unless main has it, run the release checks on
+    /// Print a summary of commits after the previous tag through HEAD.
+    /// Set `OPENAI_API_KEY` for highlights. If generation fails, print
+    /// fallback notes only when a commit declares a breaking change.
+    ReleaseNotes {
+        /// The previous release on this channel.
+        previous: String,
+        /// Write a short nightly summary instead of grouped stable notes.
+        #[arg(long)]
+        nightly: bool,
+    },
+    /// Release a version from the latest main. Unless main has the version,
+    /// wait for review of the draft version and notes. Run release checks on
     /// the merge commit, then publish the crates, tag the commit, whose
     /// release workflow creates its GitHub release, and close its milestone.
     Release {
@@ -149,6 +160,16 @@ async fn main() -> Result<ExitCode> {
         }
         Task::Dist => workspace.dist(),
         Task::Publish { args } => workspace.publish(&args),
+        Task::ReleaseNotes { previous, nightly } => {
+            use piqueld_core::version::Channel;
+            let channel = if nightly {
+                Channel::Nightly
+            } else {
+                Channel::Stable
+            };
+            print!("{}", workspace.release_notes(&previous, channel).await?);
+            Ok(ExitCode::SUCCESS)
+        }
         Task::Release { version, dry_run } => workspace.release(version, dry_run).await,
     }
 }

@@ -73,19 +73,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then
-            gh release delete "$GITHUB_REF_NAME" --yes
-          fi
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "$GITHUB_REF_NAME is already published"
-            exit 0
-          fi
-          previous=$(gh release list --exclude-pre-releases --exclude-drafts --limit 1 \
-            --json tagName --jq '.[0].tagName // empty')
-          gh release create "$GITHUB_REF_NAME" --verify-tag \
-            --title "piqueld ${GITHUB_REF_NAME#v}" --generate-notes ${previous:+--notes-start-tag "$previous"} \
-            target/dist/*.tar.gz target/dist/SHA256SUMS
+        run: bash scripts/github-release.sh stable
       - uses: ./.github/actions/channel
         with:
           channel: stable
@@ -110,6 +98,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: ./.github/actions/musl
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
@@ -122,3 +111,4 @@ jobs:
         with:
           commit: ${{ github.sha }}
           token: ${{ github.token }}
+          openai-key: ${{ secrets.OPENAI_API_KEY }}

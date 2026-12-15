@@ -9,6 +9,7 @@ use std::process::{Command, ExitCode};
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, ensure};
+use piqueld_core::version::Channel;
 use piqueld_core::wait;
 use serde::Deserialize;
 use sourceorigin_standard::CommandExt as _;
@@ -103,13 +104,16 @@ struct Release<'a> {
     dry_run: bool,
 }
 
-/// A pull request, as `gh pr list --json number,state` prints it.
+/// A pull request, as `gh pr list --json number,state,isDraft` prints it.
 #[derive(Deserialize)]
 struct PullRequest {
     /// Its number.
     number: u64,
     /// Whether it is open, closed or merged.
     state: PullRequestState,
+    /// Whether GitHub marks the pull request as a draft.
+    #[serde(rename = "isDraft")]
+    is_draft: bool,
 }
 
 /// A pull request's state, as `gh` prints it.
@@ -191,14 +195,14 @@ impl Release<'_> {
         let branch = self.branch();
         if self.dry_run {
             println!(
-                "would open a pull request from {branch} that sets the version from {current} to {}, merge it, and release its merge commit",
+                "would draft release notes and a pull request from {branch} that sets the version from {current} to {}, wait for review, merge it, and release its merge commit",
                 self.version
             );
             return Ok(());
         }
         let number = match self.pull_request()? {
             Some(pull_request) => pull_request.number,
-            None => self.open_pull_request(current)?,
+            None => self.open_pull_request(current).await?,
         };
         self.merge(number).await?;
         let merge_commit = self
@@ -226,7 +230,7 @@ impl Release<'_> {
                 .workspace
                 .command("gh")
                 .args(["pr", "list", "--head", &branch, "--state", "all"])
-                .args(["--json", "number,state"])
+                .args(["--json", "number,state,isDraft"])
                 .read()?,
         )
         .context("parse gh pr list")?;
@@ -239,23 +243,50 @@ impl Release<'_> {
     /// the one a stopped run left, here and on `origin`, as no pull request
     /// that isn't closed uses it, pushes it, and opens its pull request,
     /// returning its number. Leaves the checkout on the branch it was on.
-    fn open_pull_request(&self, current: Version) -> Result<u64> {
+    async fn open_pull_request(&self, current: Version) -> Result<u64> {
+        let previous = self
+            .workspace
+            .command("gh")
+            .args([
+                "release",
+                "list",
+                "--exclude-pre-releases",
+                "--exclude-drafts",
+                "--limit",
+                "1",
+                "--json",
+                "tagName",
+                "--jq",
+                ".[0].tagName // empty",
+            ])
+            .read()?;
+        let notes = if previous.is_empty() {
+            String::new()
+        } else {
+            self.git(&["fetch", "origin", "tag", &previous])?;
+            self.workspace
+                .release_notes(&previous, Channel::Stable)
+                .await?
+        };
+        let path = format!("releases/{}.md", self.version.tag());
         let branch = self.branch();
         self.git(&["switch", "--force-create", &branch])?;
-        let committed = self.commit_version(current);
+        let committed = self.commit_version(current, &path, &notes);
         let switched = self.git(&["switch", "-"]);
         committed?;
         switched?;
         self.git(&["push", "--force", "--set-upstream", "origin", &branch])?;
         let title = format!("chore: release piqueld {}", self.version);
         let body = format!(
-            "## What and why\n\nSets the workspace version to {version}, in `Cargo.toml`, `Cargo.lock` and piqueld.dev's footer, to release it. `just release` opened this pull request, and releases its merge commit once it merges.\n\n## Checklist\n\n- [x] The feature reaches each surface in `AGENTS.md` it applies to,\n      documentation included, with its reverse states. A version changes none.\n\n## Testing\n\n`just release` runs the release checks on the merge commit before it publishes {version}.\n",
+            "## What and why\n\nReview and edit `{path}` against the changes in this release, especially upgrade instructions. Mark this draft ready to let `just release` queue it and publish {version} from its merge commit.\n\n## Checklist\n\n- [x] The feature reaches each surface in `AGENTS.md` it applies to,\n      documentation included, with its reverse states. A version changes none.\n\n## Testing\n\n`just release` runs the release checks on the merge commit before it publishes {version}.\n",
             version = self.version
         );
         let url = self
             .workspace
             .command("gh")
-            .args(["pr", "create", "--base", "main", "--head", &branch])
+            .args([
+                "pr", "create", "--draft", "--base", "main", "--head", &branch,
+            ])
             .args(["--title", &title, "--body", &body])
             .read()?;
         println!("opened {url}");
@@ -266,8 +297,8 @@ impl Release<'_> {
 
     /// Sets the version, from `current`, in the root `Cargo.toml`, its
     /// internal dependencies and `Cargo.lock`, and in piqueld.dev's footer,
-    /// with this month, then commits the change.
-    fn commit_version(&self, current: Version) -> Result<()> {
+    /// with this month. Commits them with the draft notes at `path`.
+    fn commit_version(&self, current: Version, path: &str, notes: &str) -> Result<()> {
         let root = self.workspace.root();
         let bump = VersionBump {
             from: current,
@@ -291,29 +322,55 @@ impl Release<'_> {
             .args(["update", "--workspace"])
             .run()?;
 
+        fs::create_dir_all(root.join("releases")).context("create releases directory")?;
+        fs::write(root.join(path), notes).with_context(|| format!("write {path}"))?;
+        self.git(&["add", "--", path])?;
         let message = format!("chore: release piqueld {}", self.version);
         self.git(&["commit", "--all", "--quiet", "--message", &message])?;
         Ok(())
     }
 
-    /// Pull request `number`'s state.
-    fn state(&self, number: u64) -> Result<PullRequestState> {
+    /// Read pull request `number`, including whether it is still a draft.
+    fn state(&self, number: u64) -> Result<PullRequest> {
         let pull_request: PullRequest = serde_json::from_str(
             &self
                 .workspace
                 .command("gh")
-                .args(["pr", "view", &number.to_string(), "--json", "number,state"])
+                .args([
+                    "pr",
+                    "view",
+                    &number.to_string(),
+                    "--json",
+                    "number,state,isDraft",
+                ])
                 .read()?,
         )
         .context("parse gh pr view")?;
-        Ok(pull_request.state)
+        Ok(pull_request)
     }
 
-    /// Adds pull request `number` to the merge queue, unless it merged
-    /// already, and waits for it to merge.
+    /// Wait for pull request `number` to leave draft, queue it if open and
+    /// wait for it to merge. Fail if it closes or either wait times out.
     async fn merge(&self, number: u64) -> Result<()> {
-        if self.state(number)? == PullRequestState::Merged {
-            return Ok(());
+        println!("Review the release notes on #{number} and mark it ready to continue.");
+        let pr = wait::poll_until(WAIT, POLL, || async {
+            match self.state(number) {
+                Ok(pr) if pr.is_draft && pr.state == PullRequestState::Open => None,
+                result => Some(result),
+            }
+        })
+        .await
+        .with_context(|| {
+            format!(
+                "still waiting for review of #{number}, rerun just release after marking it ready"
+            )
+        })??;
+        match pr.state {
+            PullRequestState::Merged => return Ok(()),
+            PullRequestState::Closed => {
+                return Err(anyhow!("#{number} was closed without merging"));
+            }
+            PullRequestState::Open => {}
         }
         self.workspace
             .command("gh")
@@ -321,7 +378,7 @@ impl Release<'_> {
             .read()?;
         println!("added #{number} to the merge queue; waiting for it to merge");
         wait::poll_until(WAIT, POLL, || async {
-            match self.state(number) {
+            match self.state(number).map(|pr| pr.state) {
                 Ok(PullRequestState::Merged) => Some(Ok(())),
                 Ok(PullRequestState::Closed) => {
                     Some(Err(anyhow!("#{number} was closed without merging")))
