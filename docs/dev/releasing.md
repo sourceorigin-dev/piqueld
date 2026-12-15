@@ -211,10 +211,14 @@ characters and up to 500 more from a breaking-change footer.
   groups features and notable fixes by area, without a limit per area.
 
 Both keep upgrade instructions visible. Mark a breaking change with `!`
-before the colon, a **Breaking change** or **Breaking changes** heading,
-or a `BREAKING CHANGE:` or `BREAKING-CHANGE:` footer. If the generator
-omits a marked commit, the upgrade notes show its subject and point to
-the pull request for details when its number is available. The count of other fixes and performance
+before the colon or a `BREAKING CHANGE:` or `BREAKING-CHANGE:` footer.
+The generator also recognizes **Breaking change** and **Upgrade note**
+headings (singular or plural), and bold labels starting with **Breaking**,
+**Upgrade note:** or **Upgrade impact:**. If it omits a marked commit,
+the upgrade notes show its subject and point to the pull request for
+details when its number is available.
+
+The count of other fixes and performance
 improvements comes from `fix` and `perf` commits the notes don't cover.
 
 If generation fails or the key is absent, the draft keeps any marked

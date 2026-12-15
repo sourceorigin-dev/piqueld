@@ -43,19 +43,21 @@ impl<'a> Commit<'a> {
         let footer = body.lines().find(|line| {
             line.starts_with("BREAKING CHANGE:") || line.starts_with("BREAKING-CHANGE:")
         });
-        let breaking_heading = body.lines().any(|line| {
-            let Some(title) = line.strip_prefix('#') else {
-                return false;
-            };
-            let title = title.trim_start_matches('#').trim();
-            title.eq_ignore_ascii_case("breaking change")
-                || title.eq_ignore_ascii_case("breaking changes")
+        let upgrade_notice = body.to_ascii_lowercase().lines().any(|line| {
+            line.contains("**breaking")
+                || line.contains("**upgrade note:")
+                || line.contains("**upgrade impact:")
+                || (line.starts_with('#')
+                    && matches!(
+                        line.trim_start_matches('#').trim(),
+                        "breaking change" | "breaking changes" | "upgrade note" | "upgrade notes"
+                    ))
         });
         let breaking = subject
             .split_once(':')
             .is_some_and(|(prefix, _)| prefix.ends_with('!') && !prefix.contains(' '))
             || footer.is_some()
-            || breaking_heading;
+            || upgrade_notice;
         let mut description: String = body
             .lines()
             .take_while(|line| {
@@ -446,14 +448,24 @@ mod tests {
     }
 
     #[test]
-    fn a_breaking_heading_keeps_the_migration_beyond_the_short_description() {
-        let record = format!(
-            "chore(store): replace the schema (#461)\n{}\nUse a fresh data directory.\n## Checklist\n## Breaking change",
-            "Background. ".repeat(50)
-        );
-        let commit = Commit::read(&record);
-        assert!(commit.breaking);
-        assert!(commit.description.contains("Use a fresh data directory."));
+    fn upgrade_notices_keep_instructions_beyond_the_short_description() {
+        for notice in [
+            "## Breaking change",
+            "Old syntax. **Breaking:**",
+            "### Upgrade note",
+            "**Upgrade impact:**",
+        ] {
+            let record = format!(
+                "chore(store): replace the schema\n{}\n{notice}\nUse a fresh data directory.",
+                "Background. ".repeat(50)
+            );
+            let commit = Commit::read(&record);
+            assert!(commit.breaking, "{notice}");
+            assert!(
+                commit.description.contains("Use a fresh data directory."),
+                "{notice}"
+            );
+        }
     }
 
     #[test]
