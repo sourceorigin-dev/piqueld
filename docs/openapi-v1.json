@@ -553,6 +553,33 @@
         ],
         "type": "object"
       },
+      "AddressCandidate": {
+        "description": "An address piqueld suggests as a public address, and how far to trust it.",
+        "properties": {
+          "address": {
+            "description": "The address.",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/AddressScope",
+            "description": "What kind of address it is."
+          }
+        },
+        "required": [
+          "address",
+          "scope"
+        ],
+        "type": "object"
+      },
+      "AddressScope": {
+        "description": "What kind of address an IP address is, which says whether others on\nthe internet can reach it.",
+        "enum": [
+          "public",
+          "private",
+          "local"
+        ],
+        "type": "string"
+      },
       "Addresses": {
         "description": "The addresses piqueld serves itself at, and where each comes from. A\nchange applies when piqueld restarts.",
         "properties": {
@@ -7810,6 +7837,108 @@
         ],
         "type": "object"
       },
+      "Envelope_PublicDns": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "This server's public addresses, where they come from, and the addresses\npiqueld suggests, from `GET /api/v1/system/public-dns`.",
+            "properties": {
+              "addresses": {
+                "description": "The addresses direct public routes' managed A and AAAA records point\nat; empty when none, which leaves those records to you.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "candidates": {
+                "description": "Addresses this server reaches the internet from, as seen on its own\nnetwork interfaces, without asking any outside service. Behind NAT or\na load balancer, the address the internet sees is another one.",
+                "items": {
+                  "$ref": "#/components/schemas/AddressCandidate"
+                },
+                "type": "array"
+              },
+              "overridden": {
+                "description": "Addresses saved through the API that the configuration file\noverrides, which apply again once it no longer sets them.",
+                "items": {
+                  "type": "string"
+                },
+                "nullable": true,
+                "type": "array"
+              },
+              "public_traffic": {
+                "$ref": "#/components/schemas/PublicTraffic",
+                "description": "How public traffic reaches piqueld now. Only `direct` publishes the\naddresses: the tunnel has a CNAME record instead, and while public\ntraffic is `off` no public route is served."
+              },
+              "source": {
+                "$ref": "#/components/schemas/SettingSource",
+                "description": "Where they come from: none (`default`), saved through the API\n(`changed`), or the configuration file's `ingress.public_addresses`\n(`configured`), which the API can't change."
+              }
+            },
+            "required": [
+              "addresses",
+              "source",
+              "public_traffic",
+              "candidates"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_PublicDnsPreview": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "What saving a set of public addresses changes in DNS, from\n`POST /api/v1/system/public-dns/addresses/check`. Nothing is written.",
+            "properties": {
+              "addresses": {
+                "description": "The addresses previewed, without duplicates.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "hidden": {
+                "description": "Public route hostnames of applications the caller can't read, which\nthe change affects too.",
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "hostnames": {
+                "description": "Each public hostname piqueld serves: the webhook and MCP hostnames and\nthe public routes of applications the caller can read.",
+                "items": {
+                  "$ref": "#/components/schemas/HostnameRecords"
+                },
+                "type": "array"
+              },
+              "public_traffic": {
+                "$ref": "#/components/schemas/PublicTraffic",
+                "description": "How public traffic reaches piqueld now, which decides whether the\naddresses are published."
+              },
+              "warnings": {
+                "description": "Why some addresses may not reach this server, one sentence each.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "addresses",
+              "public_traffic",
+              "hostnames"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "Envelope_ReadinessStatus": {
         "description": "Successful API response envelope.",
         "properties": {
@@ -11545,6 +11674,48 @@
         "description": "A fully qualified public DNS name, such as `app.example.com`, in\nlowercase ASCII, without a scheme, port, path or wildcard. Write\nUnicode domains in their IDNA (Punycode) form.",
         "type": "string"
       },
+      "HostnameRecords": {
+        "description": "One public hostname's A and AAAA records once the addresses change.",
+        "properties": {
+          "change": {
+            "$ref": "#/components/schemas/RecordChange",
+            "description": "What happens to its records."
+          },
+          "current": {
+            "description": "Its records now, such as `A 203.0.113.10`, where piqueld could read\nthem: in the zone of a DNS provider that sets `manage_records`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "desired": {
+            "description": "The records it needs, which piqueld writes, or you do when its\nrecords are `manual`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hostname": {
+            "description": "The hostname.",
+            "type": "string"
+          },
+          "message": {
+            "description": "Why, for the CLI and the dashboard.",
+            "type": "string"
+          },
+          "serves": {
+            "$ref": "#/components/schemas/PublicHostnameUse",
+            "description": "What it serves."
+          }
+        },
+        "required": [
+          "hostname",
+          "serves",
+          "change",
+          "message"
+        ],
+        "type": "object"
+      },
       "ImageReference": {
         "description": "A syntactically valid requested container image reference.\n\nIt is a lowercase repository path with an optional registry, tag, and\ncontent digest. Registry hostnames are case-insensitive and may include\na valid TCP port. Repository paths follow Docker naming rules,\ntags use Docker's 128-character format, and digests use a lowercase\nalgorithm name with an encoded value of at least 32 characters.\nURLs, credentials, IPv6 registry authorities, whitespace, and query or\nfragment suffixes are rejected.",
         "type": "string"
@@ -14000,6 +14171,116 @@
         ],
         "type": "string"
       },
+      "PublicAddressesRequest": {
+        "additionalProperties": false,
+        "description": "The public addresses to save, or to preview with\n`POST /api/v1/system/public-dns/addresses/check`.",
+        "properties": {
+          "addresses": {
+            "description": "IPv4 and IPv6 addresses, such as `[\"203.0.113.10\", \"2001:db8::10\"]`.\nDuplicates count once. Empty saves no addresses, which leaves direct\npublic routes' A and AAAA records to you.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "addresses"
+        ],
+        "type": "object"
+      },
+      "PublicDns": {
+        "description": "This server's public addresses, where they come from, and the addresses\npiqueld suggests, from `GET /api/v1/system/public-dns`.",
+        "properties": {
+          "addresses": {
+            "description": "The addresses direct public routes' managed A and AAAA records point\nat; empty when none, which leaves those records to you.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "candidates": {
+            "description": "Addresses this server reaches the internet from, as seen on its own\nnetwork interfaces, without asking any outside service. Behind NAT or\na load balancer, the address the internet sees is another one.",
+            "items": {
+              "$ref": "#/components/schemas/AddressCandidate"
+            },
+            "type": "array"
+          },
+          "overridden": {
+            "description": "Addresses saved through the API that the configuration file\noverrides, which apply again once it no longer sets them.",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "public_traffic": {
+            "$ref": "#/components/schemas/PublicTraffic",
+            "description": "How public traffic reaches piqueld now. Only `direct` publishes the\naddresses: the tunnel has a CNAME record instead, and while public\ntraffic is `off` no public route is served."
+          },
+          "source": {
+            "$ref": "#/components/schemas/SettingSource",
+            "description": "Where they come from: none (`default`), saved through the API\n(`changed`), or the configuration file's `ingress.public_addresses`\n(`configured`), which the API can't change."
+          }
+        },
+        "required": [
+          "addresses",
+          "source",
+          "public_traffic",
+          "candidates"
+        ],
+        "type": "object"
+      },
+      "PublicDnsPreview": {
+        "description": "What saving a set of public addresses changes in DNS, from\n`POST /api/v1/system/public-dns/addresses/check`. Nothing is written.",
+        "properties": {
+          "addresses": {
+            "description": "The addresses previewed, without duplicates.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hidden": {
+            "description": "Public route hostnames of applications the caller can't read, which\nthe change affects too.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hostnames": {
+            "description": "Each public hostname piqueld serves: the webhook and MCP hostnames and\nthe public routes of applications the caller can read.",
+            "items": {
+              "$ref": "#/components/schemas/HostnameRecords"
+            },
+            "type": "array"
+          },
+          "public_traffic": {
+            "$ref": "#/components/schemas/PublicTraffic",
+            "description": "How public traffic reaches piqueld now, which decides whether the\naddresses are published."
+          },
+          "warnings": {
+            "description": "Why some addresses may not reach this server, one sentence each.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "addresses",
+          "public_traffic",
+          "hostnames"
+        ],
+        "type": "object"
+      },
+      "PublicHostnameUse": {
+        "description": "What a public hostname serves.",
+        "enum": [
+          "route",
+          "webhooks",
+          "mcp"
+        ],
+        "type": "string"
+      },
       "PublicIngressStatus": {
         "description": "How public routes reach the gateway, with the tunnel's connection.",
         "oneOf": [
@@ -14105,6 +14386,20 @@
           "swarm"
         ],
         "type": "object"
+      },
+      "RecordChange": {
+        "description": "What happens to a public hostname's A and AAAA records once the\npublic addresses change.",
+        "enum": [
+          "create",
+          "update",
+          "unchanged",
+          "release",
+          "manual",
+          "conflict",
+          "unpublished",
+          "unavailable"
+        ],
+        "type": "string"
       },
       "Redirect": {
         "additionalProperties": false,
@@ -41530,6 +41825,222 @@
         },
         "summary": "Check DNS providers now",
         "x-piqueld-access": "system:operate"
+      }
+    },
+    "/api/v1/system/public-dns": {
+      "get": {
+        "operationId": "publicDns",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_PublicDns"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          }
+        },
+        "summary": "Reports this server's public addresses, where they come from, how public\ntraffic reaches piqueld, and the addresses this server reaches the\ninternet from, which piqueld suggests without asking any outside service.\n`configured` means the configuration file sets them, so the API can't\nchange them. Needs `system:read` or `settings:manage`.",
+        "x-piqueld-access": "authenticated"
+      }
+    },
+    "/api/v1/system/public-dns/addresses": {
+      "delete": {
+        "description": "Fails with 409 `integration_pinned` while the configuration file sets\n`ingress.public_addresses`.",
+        "operationId": "resetPublicAddresses",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_PublicDns"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Forgets the saved public addresses, so none apply. piqueld stops keeping\ndirect public routes' A and AAAA records current, and leaves them as\nthey are.",
+        "x-piqueld-access": "settings:manage"
+      },
+      "put": {
+        "description": "Fails with 409 `integration_pinned` while the configuration file sets\n`ingress.public_addresses`.",
+        "operationId": "setPublicAddresses",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicAddressesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_PublicDns"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Saves this server's public addresses. Direct public routes' A and AAAA\nrecords, and the webhook and MCP hostnames', point at them from the next\nDNS pass, within seconds, in zones of providers that set\n`manage_records`; piqueld changes only the names it owns. Empty saves\nnone, which leaves those records to you, as they are. Public traffic\nstays as it is. Preview the change first with\n`POST /api/v1/system/public-dns/addresses/check`.",
+        "x-piqueld-access": "settings:manage"
+      }
+    },
+    "/api/v1/system/public-dns/addresses/check": {
+      "post": {
+        "operationId": "checkPublicAddresses",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicAddressesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_PublicDnsPreview"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Previews what saving these public addresses changes in each public\nhostname's DNS records, reading the records in zones of providers that\nset `manage_records`, and writes nothing. With the current addresses, it\nchecks that the records in place match them. Routes of applications the\ncaller can't read are counted in `hidden`, not named.",
+        "x-piqueld-access": "settings:manage"
       }
     },
     "/api/v1/system/readiness": {

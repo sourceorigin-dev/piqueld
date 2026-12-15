@@ -3434,6 +3434,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/public-dns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reports this server's public addresses, where they come from, how public
+         *     traffic reaches piqueld, and the addresses this server reaches the
+         *     internet from, which piqueld suggests without asking any outside service.
+         *     `configured` means the configuration file sets them, so the API can't
+         *     change them. Needs `system:read` or `settings:manage`.
+         */
+        get: operations["publicDns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/public-dns/addresses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Saves this server's public addresses. Direct public routes' A and AAAA
+         *     records, and the webhook and MCP hostnames', point at them from the next
+         *     DNS pass, within seconds, in zones of providers that set
+         *     `manage_records`; piqueld changes only the names it owns. Empty saves
+         *     none, which leaves those records to you, as they are. Public traffic
+         *     stays as it is. Preview the change first with
+         *     `POST /api/v1/system/public-dns/addresses/check`.
+         * @description Fails with 409 `integration_pinned` while the configuration file sets
+         *     `ingress.public_addresses`.
+         */
+        put: operations["setPublicAddresses"];
+        post?: never;
+        /**
+         * Forgets the saved public addresses, so none apply. piqueld stops keeping
+         *     direct public routes' A and AAAA records current, and leaves them as
+         *     they are.
+         * @description Fails with 409 `integration_pinned` while the configuration file sets
+         *     `ingress.public_addresses`.
+         */
+        delete: operations["resetPublicAddresses"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/public-dns/addresses/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Previews what saving these public addresses changes in each public
+         *     hostname's DNS records, reading the records in zones of providers that
+         *     set `manage_records`, and writes nothing. With the current addresses, it
+         *     checks that the records in place match them. Routes of applications the
+         *     caller can't read are counted in `hidden`, not named.
+         */
+        post: operations["checkPublicAddresses"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/readiness": {
         parameters: {
             query?: never;
@@ -4046,6 +4126,19 @@ export interface components {
              */
             updated_at_ms: number;
         };
+        /** @description An address piqueld suggests as a public address, and how far to trust it. */
+        AddressCandidate: {
+            /** @description The address. */
+            address: string;
+            /** @description What kind of address it is. */
+            scope: components["schemas"]["AddressScope"];
+        };
+        /**
+         * @description What kind of address an IP address is, which says whether others on
+         *     the internet can reach it.
+         * @enum {string}
+         */
+        AddressScope: "public" | "private" | "local";
         /**
          * @description The addresses piqueld serves itself at, and where each comes from. A
          *     change applies when piqueld restarts.
@@ -7161,6 +7254,72 @@ export interface components {
             };
         };
         /** @description Successful API response envelope. */
+        Envelope_PublicDns: {
+            /**
+             * @description This server's public addresses, where they come from, and the addresses
+             *     piqueld suggests, from `GET /api/v1/system/public-dns`.
+             */
+            data: {
+                /**
+                 * @description The addresses direct public routes' managed A and AAAA records point
+                 *     at; empty when none, which leaves those records to you.
+                 */
+                addresses: string[];
+                /**
+                 * @description Addresses this server reaches the internet from, as seen on its own
+                 *     network interfaces, without asking any outside service. Behind NAT or
+                 *     a load balancer, the address the internet sees is another one.
+                 */
+                candidates: components["schemas"]["AddressCandidate"][];
+                /**
+                 * @description Addresses saved through the API that the configuration file
+                 *     overrides, which apply again once it no longer sets them.
+                 */
+                overridden?: string[] | null;
+                /**
+                 * @description How public traffic reaches piqueld now. Only `direct` publishes the
+                 *     addresses: the tunnel has a CNAME record instead, and while public
+                 *     traffic is `off` no public route is served.
+                 */
+                public_traffic: components["schemas"]["PublicTraffic"];
+                /**
+                 * @description Where they come from: none (`default`), saved through the API
+                 *     (`changed`), or the configuration file's `ingress.public_addresses`
+                 *     (`configured`), which the API can't change.
+                 */
+                source: components["schemas"]["SettingSource"];
+            };
+        };
+        /** @description Successful API response envelope. */
+        Envelope_PublicDnsPreview: {
+            /**
+             * @description What saving a set of public addresses changes in DNS, from
+             *     `POST /api/v1/system/public-dns/addresses/check`. Nothing is written.
+             */
+            data: {
+                /** @description The addresses previewed, without duplicates. */
+                addresses: string[];
+                /**
+                 * Format: int32
+                 * @description Public route hostnames of applications the caller can't read, which
+                 *     the change affects too.
+                 */
+                hidden?: number;
+                /**
+                 * @description Each public hostname piqueld serves: the webhook and MCP hostnames and
+                 *     the public routes of applications the caller can read.
+                 */
+                hostnames: components["schemas"]["HostnameRecords"][];
+                /**
+                 * @description How public traffic reaches piqueld now, which decides whether the
+                 *     addresses are published.
+                 */
+                public_traffic: components["schemas"]["PublicTraffic"];
+                /** @description Why some addresses may not reach this server, one sentence each. */
+                warnings?: string[];
+            };
+        };
+        /** @description Successful API response envelope. */
         Envelope_ReadinessStatus: {
             /** @description Deployment prerequisites. Configuration APIs remain available when false. */
             data: {
@@ -8714,6 +8873,27 @@ export interface components {
          *     Unicode domains in their IDNA (Punycode) form.
          */
         Hostname: string;
+        /** @description One public hostname's A and AAAA records once the addresses change. */
+        HostnameRecords: {
+            /** @description What happens to its records. */
+            change: components["schemas"]["RecordChange"];
+            /**
+             * @description Its records now, such as `A 203.0.113.10`, where piqueld could read
+             *     them: in the zone of a DNS provider that sets `manage_records`.
+             */
+            current?: string[];
+            /**
+             * @description The records it needs, which piqueld writes, or you do when its
+             *     records are `manual`.
+             */
+            desired?: string[];
+            /** @description The hostname. */
+            hostname: string;
+            /** @description Why, for the CLI and the dashboard. */
+            message: string;
+            /** @description What it serves. */
+            serves: components["schemas"]["PublicHostnameUse"];
+        };
         /**
          * @description A syntactically valid requested container image reference.
          *
@@ -9892,6 +10072,83 @@ export interface components {
          * @enum {string}
          */
         Pruning: "history" | "images";
+        /**
+         * @description The public addresses to save, or to preview with
+         *     `POST /api/v1/system/public-dns/addresses/check`.
+         */
+        PublicAddressesRequest: {
+            /**
+             * @description IPv4 and IPv6 addresses, such as `["203.0.113.10", "2001:db8::10"]`.
+             *     Duplicates count once. Empty saves no addresses, which leaves direct
+             *     public routes' A and AAAA records to you.
+             */
+            addresses: string[];
+        };
+        /**
+         * @description This server's public addresses, where they come from, and the addresses
+         *     piqueld suggests, from `GET /api/v1/system/public-dns`.
+         */
+        PublicDns: {
+            /**
+             * @description The addresses direct public routes' managed A and AAAA records point
+             *     at; empty when none, which leaves those records to you.
+             */
+            addresses: string[];
+            /**
+             * @description Addresses this server reaches the internet from, as seen on its own
+             *     network interfaces, without asking any outside service. Behind NAT or
+             *     a load balancer, the address the internet sees is another one.
+             */
+            candidates: components["schemas"]["AddressCandidate"][];
+            /**
+             * @description Addresses saved through the API that the configuration file
+             *     overrides, which apply again once it no longer sets them.
+             */
+            overridden?: string[] | null;
+            /**
+             * @description How public traffic reaches piqueld now. Only `direct` publishes the
+             *     addresses: the tunnel has a CNAME record instead, and while public
+             *     traffic is `off` no public route is served.
+             */
+            public_traffic: components["schemas"]["PublicTraffic"];
+            /**
+             * @description Where they come from: none (`default`), saved through the API
+             *     (`changed`), or the configuration file's `ingress.public_addresses`
+             *     (`configured`), which the API can't change.
+             */
+            source: components["schemas"]["SettingSource"];
+        };
+        /**
+         * @description What saving a set of public addresses changes in DNS, from
+         *     `POST /api/v1/system/public-dns/addresses/check`. Nothing is written.
+         */
+        PublicDnsPreview: {
+            /** @description The addresses previewed, without duplicates. */
+            addresses: string[];
+            /**
+             * Format: int32
+             * @description Public route hostnames of applications the caller can't read, which
+             *     the change affects too.
+             */
+            hidden?: number;
+            /**
+             * @description Each public hostname piqueld serves: the webhook and MCP hostnames and
+             *     the public routes of applications the caller can read.
+             */
+            hostnames: components["schemas"]["HostnameRecords"][];
+            /**
+             * @description How public traffic reaches piqueld now, which decides whether the
+             *     addresses are published.
+             */
+            public_traffic: components["schemas"]["PublicTraffic"];
+            /** @description Why some addresses may not reach this server, one sentence each. */
+            warnings?: string[];
+        };
+        /**
+         * @description What a public hostname serves.
+         * @enum {string}
+         */
+        PublicHostnameUse: "route" | "webhooks" | "mcp";
         /** @description How public routes reach the gateway, with the tunnel's connection. */
         PublicIngressStatus: {
             /** @enum {string} */
@@ -9932,6 +10189,12 @@ export interface components {
             /** @description Docker is a compatible single-node Swarm manager. */
             swarm: components["schemas"]["DependencyStatus"];
         };
+        /**
+         * @description What happens to a public hostname's A and AAAA records once the
+         *     public addresses change.
+         * @enum {string}
+         */
+        RecordChange: "create" | "update" | "unchanged" | "release" | "manual" | "conflict" | "unpublished" | "unavailable";
         /** @description A redirect the gateway answers with. */
         Redirect: {
             /**
@@ -28616,6 +28879,198 @@ export interface operations {
             };
             /** @description TCP authority or browser origin is not trusted */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    publicDns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_PublicDns"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setPublicAddresses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicAddressesRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_PublicDns"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The request body stopped arriving */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    resetPublicAddresses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_PublicDns"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    checkPublicAddresses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicAddressesRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_PublicDnsPreview"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The request body stopped arriving */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };
