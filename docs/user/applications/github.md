@@ -152,9 +152,13 @@ A latest delivery that failed says why:
   [receiving webhooks](../networking/webhooks.md#troubleshooting).
 - `408`, `413` or `503`: piqueld answered, but couldn't take the delivery;
   the [responses](../networking/webhooks.md#what-piqueld-accepts) say why.
-- Any other failure, such as `502 Invalid HTTP Response: 502`, or `0` with
-  no answer: GitHub couldn't reach piqueld. Check the webhook hostname's DNS
-  record and what serves it with `piquelctl addresses status`, as in
+- Another status, such as `404` or `502 Invalid HTTP Response: 502`:
+  something other than piqueld's receiver answered, like a proxy in front of
+  it or a server at an old address. Compare the webhook URL
+  `piquelctl github check` shows with piqueld's, and see
+  [behind your own reverse proxy](../networking/webhooks.md#behind-your-own-reverse-proxy).
+- `0`, with no answer: GitHub couldn't reach the webhook hostname. Check its
+  DNS record and what serves it with `piquelctl addresses status`, as in
   [receiving webhooks](../networking/webhooks.md#check-that-it-works).
 
 Connecting records a `github_app_changed` event in the
