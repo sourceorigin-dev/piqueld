@@ -158,7 +158,8 @@ field through the API:
 - **`reconnect`**: the app was connected before piqueld had a webhook
   hostname, so it never reports pushes. Disconnect it, delete it on GitHub,
   and [connect a new one](../applications/github.md#connect-the-github-app).
-- **`none`**: no app is connected, or nothing changed.
+- **`none`**: nothing to do on GitHub: no app is connected, nothing changed,
+  or the removed hostname's app was created without a webhook.
 
 While the configuration file sets `ingress.webhook_hostname`, the dashboard
 shows **(set by the configuration file)** and offers no changes. Change it

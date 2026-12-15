@@ -169,7 +169,8 @@ impl AddressesChange {
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum GithubAppFollowUp {
-    /// Nothing: no app is connected, or the webhook hostname didn't change.
+    /// Nothing to do on GitHub: no app is connected, the webhook hostname
+    /// didn't change, or it was removed from an app created without one.
     #[default]
     None,
     /// The app reports pushes to the webhook URL it was created with: change

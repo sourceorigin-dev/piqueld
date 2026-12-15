@@ -146,6 +146,7 @@ pub(super) fn Addresses() -> impl IntoView {
         hostname: RwSignal::new(String::new()),
         opened: RwSignal::new(false),
         editing: RwSignal::new(Public::Mcp),
+        checking: RwSignal::new(false),
         manage: can(Permission::Global(GlobalPermission::SettingsManage)),
     };
     view! {
@@ -185,6 +186,8 @@ struct Card {
     opened: RwSignal<bool>,
     /// The hostname the dialog sets.
     editing: RwSignal<Public>,
+    /// Whether the last request sent is a check rather than a change.
+    checking: RwSignal<bool>,
     /// Whether the account may change the hostnames.
     manage: Signal<bool>,
 }
@@ -214,6 +217,7 @@ impl Card {
     /// invalid hostname is refused before sending.
     fn save(self, public: Public) {
         if let Some(hostname) = self.parsed() {
+            self.checking.set(false);
             self.outcome.run(
                 public.send(Some(hostname)),
                 move |change| {
@@ -229,6 +233,7 @@ impl Card {
     /// dialog open with the result.
     fn check(self) {
         if let Some(hostname) = self.parsed() {
+            self.checking.set(true);
             self.outcome.run(
                 async move {
                     Client::browser()
@@ -336,9 +341,15 @@ impl Card {
     }
 
     /// The dialog setting the hostname being edited. It stays open on a
-    /// refusal, or a check, showing the result.
+    /// refusal, or a check, showing the result until the hostname changes.
     fn dialog(self) -> impl IntoView {
         let public = move || self.editing.get();
+        Effect::new(move |_| {
+            self.hostname.track();
+            self.outcome.message.set(None);
+        });
+        let sending =
+            move |checking: bool| self.outcome.busy.get() && self.checking.get() == checking;
         view! {
             <Modal
                 title={Signal::derive(move || public().title())}
@@ -369,7 +380,7 @@ impl Card {
                             disabled={move || self.outcome.busy.get()}
                             on:click={move |_| self.check()}
                         >
-                            "Check"
+                            {move || if sending(true) { "Checking…" } else { "Check" }}
                         </button>
                     </Show>
                     <button
@@ -378,7 +389,7 @@ impl Card {
                         disabled={move || self.outcome.busy.get()}
                         on:click={move |_| self.save(public())}
                     >
-                        {move || if self.outcome.busy.get() { "Saving…" } else { "Save and restart" }}
+                        {move || if sending(false) { "Saving…" } else { "Save and restart" }}
                     </button>
                 </div>
             </Modal>
