@@ -39,10 +39,7 @@ pub(super) fn CertificateAuthority() -> impl IntoView {
                     <p>
                         "Where piqueld orders certificates for private routes, the dashboard and public wildcards."
                     </p>
-                    {super::ui::guide(
-                        "networking/wildcards#choose-the-certificate-authority",
-                        "Certificate authority guide",
-                    )}
+                    {super::ui::guide("networking/wildcards", "Certificate authority guide")}
                 </div>
             </header>
             <div class="stack-sm">
