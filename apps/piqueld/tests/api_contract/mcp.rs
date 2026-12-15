@@ -224,6 +224,76 @@ async fn retrying_an_apply_replays_its_operations() {
     );
 }
 
+/// Narrowing access removes other applications from both totals and changes.
+/// Missing and stale observations contribute no replicas.
+#[tokio::test]
+async fn overview_scopes_replica_observations_and_active_changes_together() {
+    let f = GrantFixture::new().await;
+    let (owner, token) = agent(&f, ["apps:read"]).await;
+    for name in ["notes", "news", "docs"] {
+        let mut input = manifest();
+        input.metadata.name = name.into();
+        save(&f.state, input).await;
+    }
+    f.environment(&f.shop, "staging").await;
+    for application in [&f.blog, &f.shop] {
+        f.environment(application, "feature").await;
+        let change = piqueld::api::Mutation::Deploy {
+            id: production(&f.state, application).await,
+            revision: None,
+            rebuild: false,
+        };
+        f.state
+            .accept(Daemon, change, None, true, None)
+            .await
+            .expect("request refresh");
+    }
+    let mut db = sqlite::connect(&database(&f.temp)).await;
+    sqlx::query("UPDATE environments SET kind='preview',branch='feature' WHERE name='feature'")
+        .execute(&mut db)
+        .await
+        .expect("mark both previews");
+    sqlx::query("UPDATE environment_status SET healthy_replicas=3,desired_replicas=3,health_observed_at_ms=?1")
+        .bind(piqueld_store::now_ms()).execute(&mut db).await.expect("record samples");
+    let (status, full) = f
+        .router
+        .call(&owner, "GET", "/api/v1/overview", Value::Null)
+        .await;
+    assert_eq!(status, 200, "{full}");
+    let full = &full["data"];
+    assert_eq!(full["applications"], 5);
+    assert_eq!(full["environments"], 6);
+    assert_eq!(full["previews"], 2);
+    assert_eq!(full["active_count"], 2);
+    assert_eq!(full["healthy_replicas"], 24);
+    assert_eq!(full["desired_replicas"], 24);
+
+    let read = call("get_overview", &json!({}));
+    let reply = mcp(&f.router, "localhost", &token, &read).await.json();
+    let scoped = &reply["result"]["structuredContent"]["data"];
+    assert_eq!(scoped["applications"], 1, "{reply}");
+    assert_eq!(scoped["environments"], 1);
+    assert_eq!(scoped["previews"], 1);
+    assert_eq!(scoped["healthy_replicas"], 6);
+    assert_eq!(scoped["desired_replicas"], 6);
+    assert_eq!(scoped["active_count"], 1);
+    assert_eq!(scoped["active"][0]["application_id"], f.blog);
+    assert_eq!(scoped["active"][0]["kind"], "refresh");
+    assert!(!reply.to_string().contains(&f.shop));
+
+    sqlx::query("UPDATE environment_status SET health_observed_at_ms=0,healthy_replicas=NULL,desired_replicas=NULL WHERE environment_id=?1")
+        .bind(&f.blog_production).execute(&mut db).await.expect("clear one sample");
+    sqlx::query("UPDATE environment_status SET health_observed_at_ms=0")
+        .execute(&mut db)
+        .await
+        .expect("age the remaining samples");
+    let reply = mcp(&f.router, "localhost", &token, &read).await.json();
+    let stale = &reply["result"]["structuredContent"]["data"];
+    assert_eq!(stale["missing_observations"], 1);
+    assert_eq!(stale["stale_observations"], 1);
+    assert_eq!(stale["healthy_replicas"], Value::Null);
+}
+
 /// Credentials other than agents are refused the MCP endpoint.
 #[tokio::test]
 async fn only_agents_may_call_the_mcp_endpoint() {

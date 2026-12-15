@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use piqueld_core::resource::{ObservedTask, TaskDiagnostic};
+use piqueld_core::resource::{ObservedTask, TaskDiagnostic, TaskState};
 
 use super::*;
 
@@ -109,7 +109,7 @@ fn pending_runtime_health_is_not_reported_as_healthy() {
     };
     let mut service = service(vec![task], true);
 
-    assert_eq!(healthy_replicas(&service), 0);
+    assert_eq!(service.healthy_replicas(), 0);
     service.healthcheck_configured = false;
-    assert_eq!(healthy_replicas(&service), 1);
+    assert_eq!(service.healthy_replicas(), 1);
 }

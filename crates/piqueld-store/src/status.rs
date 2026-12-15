@@ -101,8 +101,9 @@ impl Store {
         observed: &piqueld_core::ObservedApplication,
     ) -> Result<(), StoreError> {
         let mut tx = self.snapshot().await?;
-        let expected = sqlx::query_scalar!(
-            r#"SELECT json_extract(service.value,'$.name') AS "name!: String"
+        let expected = sqlx::query!(
+            r#"SELECT json_extract(service.value,'$.name') AS "name!: String",
+            json_extract(service.value,'$.replicas') AS "replicas!: i64"
             FROM operations o JOIN environments e ON e.id=o.environment_id,
             json_each(CASE WHEN o.kind='delete' THEN NULL
             WHEN o.state IN ('requested','running') AND o.target_json IS NOT NULL THEN o.target_json
@@ -122,24 +123,38 @@ impl Store {
         .map_err(StoreError::database)?
         .unwrap_or_default();
         let recorded = sqlx::query!(
-            "SELECT s.runtime_health,s.health_observed_at_ms FROM environment_status s JOIN operations o ON o.environment_id=s.environment_id WHERE o.id=?1",
+            "SELECT s.runtime_health,s.health_observed_at_ms,s.healthy_replicas,s.desired_replicas FROM environment_status s JOIN operations o ON o.environment_id=s.environment_id WHERE o.id=?1",
             operation_id
         )
         .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::database)?;
         tx.commit().await.map_err(StoreError::database)?;
-        let health = if observed.services.is_empty() {
-            RuntimeHealth::Absent
-        } else if expected.iter().all(|name| {
+        let desired = if stopped {
+            0
+        } else {
+            expected.iter().map(|service| service.replicas).sum::<i64>()
+        };
+        let matching = |name: &str| {
             observed
                 .services
                 .iter()
-                .any(|service| &service.name == name)
-        }) && observed
-            .services
+                .find(|service| service.name == name)
+        };
+        let healthy = expected
             .iter()
-            .all(|service| service.convergence == piqueld_core::Convergence::Converged)
+            .filter_map(|service| matching(&service.name))
+            .map(|service| i64::from(service.healthy_replicas()))
+            .sum::<i64>();
+        let health = if observed.services.is_empty() {
+            RuntimeHealth::Absent
+        } else if expected
+            .iter()
+            .all(|service| matching(&service.name).is_some())
+            && observed
+                .services
+                .iter()
+                .all(|service| service.convergence == piqueld_core::Convergence::Converged)
         {
             let down = observed.services.iter().all(|service| {
                 service.replicas == 0 && service.tasks.iter().all(|task| !task.state.is_live())
@@ -156,6 +171,8 @@ impl Store {
         let refresh_ms = crate::seconds_ms(self.settings().reconciliation.scan_interval_seconds);
         if recorded.is_some_and(|recorded| {
             recorded.runtime_health.as_deref() == Some(health.as_str())
+                && recorded.healthy_replicas == Some(healthy)
+                && recorded.desired_replicas == Some(desired)
                 && recorded
                     .health_observed_at_ms
                     .is_some_and(|at| now.saturating_sub(at) < refresh_ms)
@@ -165,7 +182,7 @@ impl Store {
         let mut tx = self.begin_immediate().await?;
         let stored = health.as_str();
         let changed=sqlx::query!("UPDATE environment_status SET runtime_health=?1 WHERE runtime_health IS NOT ?1 AND environment_id=(SELECT environment_id FROM operations WHERE id=?2) AND ?2=(SELECT latest.id FROM operations latest WHERE latest.environment_id=environment_status.environment_id ORDER BY latest.created_at_ms DESC,latest.id DESC LIMIT 1)",stored,operation_id).execute(&mut *tx).await.map_err(StoreError::database)?.rows_affected();
-        sqlx::query!("UPDATE environment_status SET health_observed_at_ms=?1 WHERE environment_id=(SELECT environment_id FROM operations WHERE id=?2) AND ?2=(SELECT id FROM operations WHERE environment_id=environment_status.environment_id ORDER BY created_at_ms DESC,id DESC LIMIT 1)",now,operation_id).execute(&mut *tx).await.map_err(StoreError::database)?;
+        sqlx::query!("UPDATE environment_status SET health_observed_at_ms=?1,healthy_replicas=?3,desired_replicas=?4 WHERE environment_id=(SELECT environment_id FROM operations WHERE id=?2) AND ?2=(SELECT id FROM operations WHERE environment_id=environment_status.environment_id ORDER BY created_at_ms DESC,id DESC LIMIT 1)",now,operation_id,healthy,desired).execute(&mut *tx).await.map_err(StoreError::database)?;
         if changed == 1 {
             let event_kind = EventKind::HealthChanged.as_str();
             sqlx::query!("INSERT INTO events(application_id,environment_id,operation_id,generation,kind,message,created_at_ms) SELECT (SELECT application_id FROM environments WHERE id=operations.environment_id),environment_id,id,generation,?4,?1,?2 FROM operations WHERE id=?3",stored,now,operation_id,event_kind).execute(&mut *tx).await.map_err(StoreError::database)?;

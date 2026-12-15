@@ -456,6 +456,12 @@ pub fn get_operation_timeline(id: &str) -> String {
     format!("/api/v1/operations/{id}/timeline", id = encode_path(id))
 }
 
+/// `GET /api/v1/overview`
+#[must_use]
+pub fn get_overview() -> String {
+    String::from("/api/v1/overview")
+}
+
 /// `GET /api/v1/previews/{id}`
 #[must_use]
 pub fn get_preview(id: &str) -> String {

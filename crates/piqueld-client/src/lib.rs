@@ -136,7 +136,7 @@ pub use previews::{
 };
 pub use sse::LiveStream;
 pub use system::{
-    CertificateStatus, DnsProviderStatus, DnsStatus, ImageStatus, RegistryImageStatus,
+    CertificateStatus, DnsProviderStatus, DnsStatus, ImageStatus, Overview, RegistryImageStatus,
     SnapshotLimits, SystemStatus, TailnetStatus, TelemetryDestinationStatus, TelemetryReceiver,
     TelemetryStatus,
 };

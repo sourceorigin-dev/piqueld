@@ -163,6 +163,29 @@ Preview quota and resource totals cover the whole installation. Only
 readable applications appear in the per-application counts and telemetry
 receivers.
 
+## See what is running
+
+Call `get_overview` or send `GET /api/v1/overview` with `apps:read`.
+Every count and row covers only applications you can read. The snapshot
+counts regular environments and previews separately. It reads stored
+observations without contacting Docker or Git.
+
+Check `missing_observations` and `stale_observations` before using the
+healthy and desired replica totals. Both totals cover the same fresh
+samples and are null if there are none. A scan older than three scan
+intervals (at least 45 seconds) is stale. The snapshot gives the cutoff
+and the oldest and newest sample times in Unix milliseconds. During a
+start-first rollout, old and new tasks can both be healthy, so the healthy
+count can briefly exceed the desired count.
+
+A pending deployment can coexist with healthy replicas. `active_count`
+counts every requested or running operation. `active` lists the newest
+50 with the published and target revisions when known. `current_generation`
+is the revision published by `current_deployment_id`. Renaming an application
+can advance the environment's `resolved_generation` without publishing a
+new deployment. A published target can still be converging. Follow an
+`operation_id` with `get_operation`.
+
 ## Plan and save a manifest with an agent
 
 If your MCP client shows `body: unknown`, give `plan_application` these

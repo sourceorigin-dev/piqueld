@@ -749,6 +749,17 @@ async fn fetches_resolve_their_environment_at_the_revision_they_save() {
         current.environment.resolved_generation,
         Some(current.application.generation)
     );
+    let overview = store
+        .overview(&piqueld_core::access::Scope::All)
+        .await
+        .expect("the overview loads");
+    let change = &overview.active[0];
+    assert_eq!(
+        change.current_generation,
+        current.environment.resolved_generation
+    );
+    assert_eq!(change.current_git_sha, Some("a".repeat(40)));
+    assert_eq!(change.target_git_sha, change.current_git_sha);
     let moved = format!(
         "[spec.environments.production]\nbranch='release'\n{}",
         token_spec(false)

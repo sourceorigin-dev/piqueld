@@ -68,7 +68,7 @@ grants (`Grants::intersection`), so demoting an account demotes its tokens.
   `covers` check answers 403 `permission_exceeded`.
 
 Routes with an application `{id}` check the permission on it; routes without
-one (analytics, operations) need the permission on some application and
+one (analytics, operations, overview) need the permission on some application and
 narrow their results to `Grants::app_scope`. The OpenAPI document names each
 operation's requirement in its `x-piqueld-access` extension: `public`, `setup`
 (first-run onboarding routes, accepting only a setup session cookie or the host

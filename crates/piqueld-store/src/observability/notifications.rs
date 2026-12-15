@@ -771,11 +771,12 @@ impl Store {
 
     /// Feeds each live environment's recent runtime health into
     /// `observe_condition`. Degraded services, or no running services when some
-    /// are expected, count as failing; observations older than `max_gap_ms` are skipped.
+    /// are expected, count as failing; stale observations are skipped.
     ///
     /// # Errors
     /// Returns a storage error.
-    pub async fn observe_services(&self, max_gap_ms: i64) -> Result<(), StoreError> {
+    pub async fn observe_services(&self) -> Result<(), StoreError> {
+        let max_gap_ms = self.health_max_age_ms();
         let rows = sqlx::query!(
             "SELECT s.environment_id AS \"environment_id!\",s.runtime_health,s.health_observed_at_ms,COALESCE(json_array_length(e.resolved_json,
             '$.services'),0) AS \"expected_services!: i64\"
