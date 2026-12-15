@@ -127,7 +127,7 @@ macro_rules! copy_extensions {
 
 impl Server {
     /// What agents read when they connect.
-    const INSTRUCTIONS: &str = "piqueld deploys applications to a Docker Swarm. Each tool calls piqueld's API as you, with your agent's grants: anything you may not see answers 404, like something missing. Find application, environment and preview IDs with list_applications. Changes return an operation; follow it with get_operation until it finishes.";
+    const INSTRUCTIONS: &str = "piqueld deploys applications to Docker Swarm. Hidden resources also return 404. Use list_applications for application and environment IDs, list_previews for preview IDs. Follow every returned operation with get_operation.";
     /// Characters of an MCP client's name and version kept.
     const CLIENT_LIMIT: usize = 128;
 

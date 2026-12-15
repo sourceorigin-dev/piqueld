@@ -45,19 +45,19 @@ macro_rules! mcp_tools {
 
 mcp_tools! {
     ListApplications = "list_applications" => "listApplications":
-        "Lists the applications you can see, with their environments and previews. Start here to find application, environment and preview IDs.";
+        "Lists visible applications and their environments. Pass `next_cursor` as `cursor` and call `list_previews` for each application to include previews.";
     GetApplication = "get_application" => "getApplication":
-        "Gets one application by ID: its manifest, generation, environments, previews and drift.";
+        "Gets the saved manifest, generation, environments and previews. Omits `drift` when the environments match the manifest's declarations.";
     ListPreviews = "list_previews" => "listPreviews":
-        "Lists an application's previews: short-lived environments for branches.";
+        "Pass the application ID as `id`. Read each `preview.id` and report branch sync, runtime health and latest operation separately.";
     GetPreview = "get_preview" => "getPreview":
         "Gets one preview by ID, with its branch and latest operation.";
     GetEnvironment = "get_environment" => "getEnvironment":
-        "Gets one environment by ID: its source, sync settings and latest operation.";
+        "Gets an environment's source, sync setting and last synced branch head. Check `get_environment_detail` for deployment progress.";
     GetEnvironmentStatus = "get_environment_status" => "environmentStatus":
-        "Gets an environment's or preview's runtime status: whether each service is running and healthy.";
+        "Gets aggregate runtime health and when it was observed. A healthy release can still have a refresh pending.";
     GetEnvironmentDetail = "get_environment_detail" => "getEnvironmentDetail":
-        "Gets an environment's desired and observed state side by side, to see what differs.";
+        "Gets observed replica counts by service, route URLs and readiness, the target release and the latest operation. Check deployment state separately from runtime health and branch sync.";
     ListDeployments = "list_deployments" => "listDeployments":
         "Lists an environment's deployments, newest first.";
     GetDeployment = "get_deployment" => "getDeployment":
@@ -65,7 +65,7 @@ mcp_tools! {
     ListReleases = "list_releases" => "listReleases":
         "Lists an application's releases: what each deployment ran, down to the images, which promotion reuses.";
     GetOperation = "get_operation" => "getOperation":
-        "Gets an operation: the daemon's record of work on an environment, such as a deployment. Call it again until its state is final to follow it to completion.";
+        "Poll each operation by ID until `succeeded`, `failed`, `cancelled` or `superseded`. For superseded deployments, verify the live release with `get_environment_detail`. Cleanup removes delete operations. On `not_found` for a deletion, confirm the `environment_id` is absent from the parent's `environments` or `previews` in `get_application`.";
     GetOperationTimeline = "get_operation_timeline" => "getOperationTimeline":
         "Gets an operation's timeline: the steps it ran, is running and has left, with how long each usually takes.";
     ListEvents = "list_events" => "listEvents":
@@ -77,7 +77,7 @@ mcp_tools! {
     PlanApplication = "plan_application" => "planApplication":
         "Plans applying a manifest without changing anything: validates it and lists what applying it would do. Plan before applying.";
     ApplyApplication = "apply_application" => "applyApplication":
-        "Saves an application manifest, creating the application when its name is new, and deploys it when `deploy` is true.";
+        "Saves a manifest and deploys when `deploy` is true. A save can start zero or more operations. Follow every `operation_ids[]` and `deletions[].operation_id` with `get_operation`. The top-level `operation_id` covers only the first deployment.";
     DeployEnvironment = "deploy_environment" => "deployEnvironment":
         "Deploys an environment from its source. Returns the accepted operation; follow it with `get_operation`.";
     PlanPromotion = "plan_promotion" => "planPromotion":
