@@ -216,6 +216,15 @@ report!(UpdateStatus, self, out, {
         Some(latest) if self.available => {
             out.label("Update available", &latest.version.number)?;
             out.label("Release notes", &latest.notes_url)?;
+            for notes in &self.release_notes {
+                out.heading(&notes.version.number)?;
+                if notes.changes.is_empty() {
+                    out.line("  No changes listed.")?;
+                }
+                for change in &notes.changes {
+                    out.line(format_args!("  - {change}"))?;
+                }
+            }
             if let Some(how) = self.how_to_update() {
                 out.label("To update", how)?;
             }

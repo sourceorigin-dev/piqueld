@@ -59,13 +59,42 @@ runs:
           echo "$CHANNEL.json already names a newer build, $(jq -r .version.number "$CHANNEL.json")"
           exit 0
         fi
+        # Keep the changes after a nightly's release expires.
+        notes="$CHANNEL-notes.json"
+        release_notes() {
+          local version
+          version=$(jq -ec .version)
+          gh release view "v$(jq -r .number <<<"$version")" --json body |
+            jq --argjson version "$version" '{
+              $version,
+              changes: [(.body // "") | gsub("\r\n"; "\n")
+                | split("<details>\n<summary>Full changelog</summary>")[0]
+                | split("\n")[] | gsub("^\\s+|\\s+$"; "")
+                | select(length > 0 and . != "## What\u0027s Changed" and (startswith("**Full Changelog**") | not))
+                | sub("^([*-] |#+ )"; "")
+                | sub(" by @[^ ]+ in https://github.com/[^ ]+/pull/(?<pr>[0-9]+)$"; " (#\(.pr))")]
+            }'
+        }
+        release_notes <"$feed" >new.json
+        # Seed the history from the feeds published before it existed.
+        if [ ! -f "$notes" ] && [ -f "$CHANNEL.json" ]; then
+          git fetch --quiet --unshallow origin channels
+          git log --format=%H -- "$CHANNEL.json" | while read -r revision; do
+            git show "$revision:$CHANNEL.json" | release_notes >>new.json ||
+              echo "::warning::couldn't recover release notes from $revision"
+          done
+        fi
         gh api --method DELETE "repos/$GH_REPO/git/refs/tags/$CHANNEL" >/dev/null 2>&1 || true
         gh api --method POST "repos/$GH_REPO/git/refs" \
           -f ref="refs/tags/$CHANNEL" -f sha="$commit" >/dev/null
         # Another channel's publish may push first: start again from it.
         for attempt in 1 2 3; do
           cp "$feed" "$CHANNEL.json"
-          git add "$CHANNEL.json"
+          if [ ! -f "$notes" ]; then echo '[]' >"$notes"; fi
+          jq --slurpfile new new.json '($new + .) | unique_by(.version.number)
+            | sort_by(.version.committed_at_ms) | reverse' "$notes" >"$notes.new"
+          mv "$notes.new" "$notes"
+          git add "$CHANNEL.json" "$notes"
           if git diff --cached --quiet; then
             echo "$CHANNEL.json already names $tag"
             exit 0

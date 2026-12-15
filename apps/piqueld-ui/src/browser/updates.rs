@@ -1012,6 +1012,7 @@ impl Controls {
                 {self.newest(status)}
             </div>
             {how}
+            {release_notes(status)}
             <div>
                 <ul class="status-list update-builds">
                     {self.channel(status)}
@@ -1178,6 +1179,37 @@ impl Controls {
             })
             .collect()
     }
+}
+
+/// Changes in each pending build, with the newest first.
+fn release_notes(status: &UpdateStatus) -> Option<AnyView> {
+    if !status.available || status.release_notes.is_empty() {
+        return None;
+    }
+    let releases = status.release_notes.iter().map(|notes| {
+        let changes = notes
+            .changes
+            .iter()
+            .map(|change| view! { <li>{change.clone()}</li> });
+        view! {
+            <section>
+                <h4>{notes.version.number.clone()}</h4>
+                <ul>
+                    {changes.collect_view()}
+                    {notes.changes.is_empty().then(|| view! { <li>"No changes listed."</li> })}
+                </ul>
+            </section>
+        }
+    });
+    Some(
+        view! {
+            <details class="release-notes" open>
+                <summary>"What’s changed"</summary>
+                {releases.collect_view()}
+            </details>
+        }
+        .into_any(),
+    )
 }
 
 /// When the channel was last checked, or why that failed.

@@ -8,8 +8,8 @@ use super::{ApplicationError, ApplicationService};
 use parking_lot::Mutex;
 use piqueld_config::UpdatesConfig;
 use piqueld_core::api::{
-    DatabaseBackup, InstallMethod, UpdateAction, UpdateRequest, UpdateRun, UpdateRunState,
-    UpdateStatus,
+    DatabaseBackup, InstallMethod, ReleaseNotes, UpdateAction, UpdateRequest, UpdateRun,
+    UpdateRunState, UpdateStatus,
 };
 use piqueld_core::version::{Channel, Feed, Version};
 use piqueld_core::{ErrorChain as _, EventKind};
@@ -67,6 +67,8 @@ struct LastCheck {
     channel: Option<Channel>,
     /// The channel's newest build, from the last check that reached its feed.
     latest: Option<Feed>,
+    /// The changes since the running build through `latest`, newest first.
+    release_notes: Vec<ReleaseNotes>,
     /// When it last checked, in Unix milliseconds.
     checked_at_ms: Option<i64>,
     /// Why the last check couldn't read the feed, if it couldn't.
@@ -184,13 +186,72 @@ impl Updates {
         self.last.lock().clone()
     }
 
-    /// Fetches `channel`'s feed.
-    async fn fetch(&self, channel: Channel) -> Result<Feed, FeedError> {
-        let url = format!(
-            "{}/{}",
-            self.config.feed_url.trim_end_matches('/'),
-            channel.feed_file()
-        );
+    /// Returns the channel's newest build and any notes since the running
+    /// build. Returns `FeedError` if the build feed can't be read.
+    async fn fetch(&self, channel: Channel) -> Result<(Feed, Vec<ReleaseNotes>), FeedError> {
+        let deadline = Instant::now() + CHECK_TIMEOUT;
+        let feed: Feed = self.read(channel, &channel.feed_file()).await?;
+        let current = Version::current();
+        let notes = if feed.version.is_newer_than(&current) {
+            let notes = self.pending_notes(channel, &current, &feed.version);
+            tokio::time::timeout_at(deadline, notes)
+                .await
+                .inspect_err(|error| log_error!(WARN, *error, "release notes timed out"))
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        Ok((feed, notes))
+    }
+
+    /// Returns notes after `current` through `latest`, or an empty list if
+    /// the history is unavailable or stale. Locks `self.last` to check the cache.
+    async fn pending_notes(
+        &self,
+        channel: Channel,
+        current: &Version,
+        latest: &Version,
+    ) -> Vec<ReleaseNotes> {
+        {
+            let last = self.last.lock();
+            if last.channel == Some(channel)
+                && last
+                    .release_notes
+                    .first()
+                    .is_some_and(|notes| notes.version == *latest)
+            {
+                return last.release_notes.clone();
+            }
+        }
+        let history: Result<Vec<ReleaseNotes>, _> =
+            self.read(channel, &format!("{channel}-notes.json")).await;
+        let mut notes = match history {
+            Ok(notes) => notes,
+            Err(FeedError::Missing { .. }) => return Vec::new(),
+            Err(error) => {
+                log_error!(WARN, error, "couldn't load release notes");
+                return Vec::new();
+            }
+        };
+        notes.retain(|entry| {
+            entry.version.channel.as_deref() == Some(channel.as_str())
+                && entry.version.is_newer_than(current)
+                && (entry.version == *latest || latest.is_newer_than(&entry.version))
+        });
+        if notes.first().is_none_or(|entry| entry.version != *latest) {
+            return Vec::new();
+        }
+        notes
+    }
+
+    /// Reads `file` from the channel's feed directory as `T`. Returns
+    /// `FeedError` if the request fails or the response can't be decoded.
+    async fn read<T: serde::de::DeserializeOwned>(
+        &self,
+        channel: Channel,
+        file: &str,
+    ) -> Result<T, FeedError> {
+        let url = format!("{}/{}", self.config.feed_url.trim_end_matches('/'), file);
         let response = self
             .client
             .get(&url)
@@ -280,6 +341,7 @@ impl ApplicationService {
             check_interval_minutes: settings.check_interval_minutes,
             install: self.updates.install.into(),
             latest: last.latest,
+            release_notes: last.release_notes,
             checked_at_ms: last.checked_at_ms,
             error: last.error,
             previous: self.updates.previous(),
@@ -300,7 +362,7 @@ impl ApplicationService {
     pub async fn check_for_updates(&self) -> Result<UpdateStatus, ApplicationError> {
         let channel = self.store.settings().updates.channel;
         let fetched = self.updates.fetch(channel).await;
-        {
+        let available = {
             let mut last = self.updates.last.lock();
             if self.store.settings().updates.channel != channel {
                 drop(last);
@@ -311,24 +373,30 @@ impl ApplicationService {
             }
             last.channel = Some(channel);
             last.checked_at_ms = Some(now_ms());
-            match &fetched {
-                Ok(feed) => {
-                    last.latest = Some(feed.clone());
+            match fetched {
+                Ok((feed, notes)) => {
+                    let available = feed
+                        .version
+                        .is_newer_than(&Version::current())
+                        .then(|| feed.version.number.clone());
+                    last.latest = Some(feed);
+                    last.release_notes = notes;
                     last.error = None;
+                    available
                 }
-                Err(error) => last.error = Some(error.chain()),
+                Err(error) => {
+                    last.error = Some(error.chain());
+                    None
+                }
             }
-        }
-        if let Ok(feed) = fetched
-            && feed.version.is_newer_than(&Version::current())
-        {
-            let number = &feed.version.number;
+        };
+        if let Some(number) = available {
             let message = format!(
                 "piqueld {number} is available on the {channel} channel (running {})",
                 piqueld_core::version::NUMBER
             );
             self.store
-                .record_daemon_event_once(EventKind::UpdateAvailable, number, &message, None)
+                .record_daemon_event_once(EventKind::UpdateAvailable, &number, &message, None)
                 .await?;
         }
         Ok(self.update_status())
@@ -589,10 +657,41 @@ mod tests {
             archive_sha256: "0".repeat(64),
         };
         let published = feed.clone();
-        let feeds = axum::Router::new().route(
-            "/nightly.json",
-            axum::routing::get(move || std::future::ready(axum::Json(published.clone()))),
-        );
+        let notes = |version| ReleaseNotes {
+            version,
+            changes: vec!["Retry failed checks sooner.".into()],
+        };
+        let latest = notes(feed.version.clone());
+        let skipped = notes(Version {
+            number: "9.0.0-nightly.20991230".into(),
+            committed_at_ms: Some(i64::MAX - 1),
+            ..feed.version.clone()
+        });
+        let history = vec![
+            notes(Version {
+                number: "10.0.0-nightly.21000101".into(),
+                ..feed.version.clone()
+            }),
+            latest.clone(),
+            notes(Version {
+                channel: Some("stable".into()),
+                ..skipped.version.clone()
+            }),
+            skipped.clone(),
+            notes(Version {
+                channel: Some("nightly".into()),
+                ..Version::current()
+            }),
+        ];
+        let feeds = axum::Router::new()
+            .route(
+                "/nightly.json",
+                axum::routing::get(move || std::future::ready(axum::Json(published.clone()))),
+            )
+            .route(
+                "/nightly-notes.json",
+                axum::routing::get(move || std::future::ready(axum::Json(history.clone()))),
+            );
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .expect("the feed server binds");
@@ -633,6 +732,7 @@ mod tests {
         assert!(status.available, "{status:?}");
         assert_eq!(status.channel, Channel::Nightly);
         assert_eq!(status.latest, Some(feed));
+        assert_eq!(status.release_notes, [latest, skipped]);
         assert_eq!(status.error, None);
         let again = store
             .record_daemon_event_once(

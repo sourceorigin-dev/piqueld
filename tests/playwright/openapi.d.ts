@@ -7599,6 +7599,11 @@ export interface components {
                  */
                 previous?: string | null;
                 /**
+                 * @description Changes on this channel since the running build through `latest`,
+                 *     newest first. Empty when up to date or when notes are unavailable.
+                 */
+                release_notes?: components["schemas"]["ReleaseNotes"][];
+                /**
                  * @description The backup a rollback to `previous` restores, as the running build
                  *     took it before updating the database, which `previous` can't read;
                  *     absent when a rollback needs none.
@@ -9845,6 +9850,13 @@ export interface components {
          *     records content its application has no release for yet.
          */
         ReleaseId: string;
+        /** @description One build's release notes from the channel history. */
+        ReleaseNotes: {
+            /** @description The release's changes, in publication order, as plain text. */
+            changes: string[];
+            /** @description The build these changes shipped in. */
+            version: components["schemas"]["Version"];
+        };
         /**
          * @description What a plan of a release adds: the release and where it comes from, and
          *     what the environment still lacks.
@@ -11752,6 +11764,11 @@ export interface components {
              *     before an update.
              */
             previous?: string | null;
+            /**
+             * @description Changes on this channel since the running build through `latest`,
+             *     newest first. Empty when up to date or when notes are unavailable.
+             */
+            release_notes?: components["schemas"]["ReleaseNotes"][];
             /**
              * @description The backup a rollback to `previous` restores, as the running build
              *     took it before updating the database, which `previous` can't read;

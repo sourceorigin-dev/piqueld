@@ -123,6 +123,13 @@ test('updates', async ({ page, account }) => {
     data.current = { number: '0.2.0' };
     data.install = 'script';
     data.available = true;
+    data.release_notes = [
+      { version: { number: '0.3.0' }, changes: [
+        'Send deployment alerts to Slack.',
+        'Restore a backup from the Updates dialog.',
+      ] },
+      { version: { number: '0.2.1' }, changes: ['Retry failed update checks sooner.'] },
+    ];
     data.checked_at_ms = Date.now();
     data.latest = {
       version: { number: '0.3.0' },

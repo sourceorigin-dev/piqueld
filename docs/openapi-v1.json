@@ -8923,6 +8923,13 @@
                 "nullable": true,
                 "type": "string"
               },
+              "release_notes": {
+                "description": "Changes on this channel since the running build through `latest`,\nnewest first. Empty when up to date or when notes are unavailable.",
+                "items": {
+                  "$ref": "#/components/schemas/ReleaseNotes"
+                },
+                "type": "array"
+              },
               "rollback_restores": {
                 "description": "The backup a rollback to `previous` restores, as the running build\ntook it before updating the database, which `previous` can't read;\nabsent when a rollback needs none.",
                 "nullable": true,
@@ -14019,6 +14026,27 @@
         "description": "Stable release identity, assigned by persistence when a preparation\nrecords content its application has no release for yet.",
         "type": "string"
       },
+      "ReleaseNotes": {
+        "description": "One build's release notes from the channel history.",
+        "properties": {
+          "changes": {
+            "description": "The release's changes, in publication order, as plain text.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "version": {
+            "$ref": "#/components/schemas/Version",
+            "description": "The build these changes shipped in."
+          }
+        },
+        "required": [
+          "version",
+          "changes"
+        ],
+        "type": "object"
+      },
       "ReleasePlan": {
         "description": "What a plan of a release adds: the release and where it comes from, and\nwhat the environment still lacks.",
         "properties": {
@@ -18524,6 +18552,13 @@
             "description": "The build `piqueld update rollback` returns to, on a host the install\nscript set up or with NixOS's managed updates, where it is `package`,\nthe module's package, after the first update; absent elsewhere, and\nbefore an update.",
             "nullable": true,
             "type": "string"
+          },
+          "release_notes": {
+            "description": "Changes on this channel since the running build through `latest`,\nnewest first. Empty when up to date or when notes are unavailable.",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseNotes"
+            },
+            "type": "array"
           },
           "rollback_restores": {
             "description": "The backup a rollback to `previous` restores, as the running build\ntook it before updating the database, which `previous` can't read;\nabsent when a rollback needs none.",

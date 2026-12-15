@@ -1322,14 +1322,46 @@
         width: fit-content;
     }
 
+    .release-notes summary,
     .recovery summary {
         cursor: pointer;
         color: var(--ink-soft);
         font-weight: 600;
     }
 
+    .release-notes[open] summary,
     .recovery[open] summary {
         margin-bottom: 12px;
+    }
+
+    .release-notes section {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 16px;
+    }
+
+    .release-notes section + section {
+        margin-top: 16px;
+    }
+
+    .release-notes h4 {
+        min-width: min(7em, 100%);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .release-notes ul {
+        flex: 1 1 32em;
+        list-style: disc;
+        padding-left: 18px;
+        color: var(--ink-soft);
+    }
+
+    .release-notes li::marker {
+        color: var(--accent);
+    }
+
+    .release-notes li + li {
+        margin-top: 4px;
     }
 
     .update-builds {
