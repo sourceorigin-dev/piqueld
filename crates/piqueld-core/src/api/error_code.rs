@@ -309,6 +309,9 @@ string_enum! {
         GithubStartFailed => "github_start_failed",
         /// 502: GitHub couldn't be reached, or refused the request.
         GithubUnavailable => "github_unavailable",
+        /// 409: the GitHub App's push delivery needs a webhook hostname,
+        /// which piqueld doesn't have; set one first.
+        GithubWebhookHostnameMissing => "github_webhook_hostname_missing",
 
         /// 503: the effective host configuration is unavailable.
         ConfigurationUnavailable => "configuration_unavailable",

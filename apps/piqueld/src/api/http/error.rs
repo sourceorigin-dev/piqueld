@@ -813,6 +813,10 @@ impl From<ApplicationError> for ApiError {
             error @ E::SetupRestarting => {
                 conflict(ApiErrorCode::SetupRestarting, error.to_string())
             }
+            error @ E::WebhookHostnameMissing => conflict(
+                ApiErrorCode::GithubWebhookHostnameMissing,
+                error.to_string(),
+            ),
             E::UpdateRunning => conflict(
                 ApiErrorCode::UpdateRunning,
                 "an update or rollback is running; wait for it to finish".into(),

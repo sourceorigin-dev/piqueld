@@ -336,6 +336,7 @@ fn Create(
             let started = Client::browser()
                 .start_github_app(&GithubAppStart {
                     organization,
+                    mode: None,
                     loopback_port: None,
                 })
                 .await

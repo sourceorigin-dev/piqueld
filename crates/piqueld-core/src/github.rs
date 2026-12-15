@@ -1,6 +1,7 @@
 //! The GitHub App piqueld reads private repositories and receives pushes
 //! through: starting and finishing GitHub's app manifest flow, which creates
-//! it, and the app once connected.
+//! it, the app once connected, and how ready its push delivery is.
+use crate::api::PublicTraffic;
 use crate::names::validated_string;
 use serde::{Deserialize, Serialize};
 use std::num::NonZeroU16;
@@ -26,8 +27,21 @@ validated_string!(
     }
 );
 
-/// Starts connecting a GitHub App: who will own it, and where GitHub sends
-/// the browser back to.
+/// What a GitHub App does for piqueld, chosen before GitHub creates it.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum GithubAppMode {
+    /// Reads the repositories it is installed on. Applications deploy pushes
+    /// by polling.
+    Repositories,
+    /// Reads them, and reports each push to the webhook hostname, so
+    /// applications deploying on push with `webhook` deploy within seconds.
+    /// Needs a webhook hostname.
+    Push,
+}
+
+/// Starts connecting a GitHub App: who will own it, what it does, and where
+/// GitHub sends the browser back to.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GithubAppStart {
@@ -35,6 +49,11 @@ pub struct GithubAppStart {
     /// to GitHub in the browser owns it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub organization: Option<GithubLogin>,
+    /// What the app does. `push` fails with `github_webhook_hostname_missing`
+    /// while piqueld has no webhook hostname. Absent, the app reports pushes
+    /// exactly when piqueld has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<GithubAppMode>,
     /// A port of `127.0.0.1` on the browser's machine that GitHub sends the
     /// browser back to, at [`Self::LOOPBACK_PATH`], instead of the
     /// dashboard's settings page: how `piquelctl github connect` receives
@@ -109,8 +128,9 @@ pub struct GithubApp {
     pub owner: GithubLogin,
     /// Whether `owner` is an organization.
     pub organization: bool,
-    /// Whether GitHub reports pushes to the daemon's webhook hostname, which
-    /// it does when the daemon had one as the app was created.
+    /// Whether piqueld holds the secret of the app's webhook, so it accepts
+    /// the pushes GitHub reports: the app was created to report them, or its
+    /// webhook was turned on later.
     pub webhook: bool,
     /// When it was connected, in Unix milliseconds.
     pub connected_at_ms: i64,
@@ -144,12 +164,162 @@ impl GithubApp {
     }
 }
 
-/// The daemon's GitHub connection.
+/// The daemon's GitHub connection, and what its push delivery needs.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct GithubStatus {
     /// The connected app; absent until one is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<GithubApp>,
+    /// The URL GitHub delivers pushes to, on the webhook hostname; absent
+    /// while piqueld has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webhook_url: Option<String>,
+    /// How public traffic reaches piqueld now, which decides what forwards
+    /// deliveries to it; `off` from older daemons.
+    #[serde(default)]
+    pub public_traffic: PublicTraffic,
+    /// When piqueld last accepted a delivery signed with the app's webhook
+    /// secret, in Unix milliseconds; absent when none arrived since piqueld
+    /// started or the webhook last changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_delivery_ms: Option<i64>,
+}
+
+impl GithubStatus {
+    /// What delivers webhooks to [`Self::webhook_url`] now, as
+    /// [`PublicTraffic::webhook_delivery`] says; `None` without one.
+    #[must_use]
+    pub fn webhook_readiness(&self) -> Option<&'static str> {
+        self.webhook_url.as_ref()?;
+        Some(self.public_traffic.webhook_delivery())
+    }
+
+    /// How far the connected app's push delivery got; `None` without an
+    /// app.
+    #[must_use]
+    pub fn push(&self) -> Option<GithubPush> {
+        let app = self.app.as_ref()?;
+        Some(
+            match (app.webhook, &self.webhook_url, self.last_delivery_ms) {
+                (false, _, _) => GithubPush::Off,
+                (true, None, _) => GithubPush::NoHostname,
+                (true, Some(_), None) => GithubPush::Waiting,
+                (true, Some(_), Some(at_ms)) => GithubPush::Receiving(at_ms),
+            },
+        )
+    }
+}
+
+/// How far the connected GitHub App's push delivery got, from piqueld's
+/// side. [`GithubCheck`] adds GitHub's.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GithubPush {
+    /// The app gives repository access only: piqueld holds no webhook
+    /// secret, so it accepts none of its deliveries.
+    Off,
+    /// piqueld holds the secret, but has no webhook hostname to receive
+    /// deliveries on.
+    NoHostname,
+    /// Ready to receive, but no delivery arrived since piqueld started or
+    /// the webhook last changed.
+    Waiting,
+    /// piqueld accepted a delivery at this time, in Unix milliseconds.
+    Receiving(i64),
+}
+
+impl GithubPush {
+    /// The state as a sentence for the CLI and the dashboard, which add
+    /// their own next step.
+    #[must_use]
+    pub const fn summary(self) -> &'static str {
+        match self {
+            Self::Off => {
+                "Off: the app gives repository access only, so applications deploy pushes by polling."
+            }
+            Self::NoHostname => {
+                "Not received: piqueld has no webhook hostname, so nothing receives the app's deliveries."
+            }
+            Self::Waiting => {
+                "Waiting: no delivery arrived since piqueld started or the webhook changed. Push to a repository the app is installed on."
+            }
+            Self::Receiving(_) => "Receiving: piqueld accepted a signed delivery.",
+        }
+    }
+}
+
+/// What GitHub says about the connected app, read live with its key:
+/// where it is installed, its webhook's URL, and its latest delivery.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct GithubCheck {
+    /// The accounts the app is installed on, each choosing the repositories
+    /// it reads; empty until it is installed.
+    pub installations: Vec<GithubInstallation>,
+    /// The URL the app's webhook delivers to, as set on GitHub; absent when
+    /// none is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webhook_url: Option<String>,
+    /// GitHub's latest attempt at delivering to the webhook; absent when it
+    /// made none it still lists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest_delivery: Option<GithubDelivery>,
+}
+
+impl GithubCheck {
+    /// Whether the app's webhook on GitHub delivers to `status`'s webhook
+    /// URL; `false` while piqueld has none.
+    #[must_use]
+    pub fn webhook_matches(&self, status: &GithubStatus) -> bool {
+        status.webhook_url.is_some() && self.webhook_url == status.webhook_url
+    }
+}
+
+/// An account the GitHub App is installed on.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct GithubInstallation {
+    /// The account's login.
+    pub account: String,
+    /// Whether the app reads all of its repositories, rather than selected
+    /// ones.
+    pub all_repositories: bool,
+    /// Whether the installation receives `push` events, which needs the app
+    /// subscribed to them.
+    pub push: bool,
+    /// Whether the account suspended the app.
+    pub suspended: bool,
+}
+
+/// One of GitHub's attempts at delivering to the app's webhook.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct GithubDelivery {
+    /// When GitHub delivered it, as GitHub's RFC 3339 time.
+    pub delivered_at: String,
+    /// Its event, such as `push` or `ping`.
+    pub event: String,
+    /// The HTTP status it was answered with, `204` from piqueld; `0` when
+    /// GitHub got no answer.
+    pub status_code: u16,
+    /// GitHub's description of the result, such as `OK` or `Invalid HTTP
+    /// Response: 404`.
+    pub status: String,
+}
+
+impl GithubDelivery {
+    /// Whether piqueld accepted it: GitHub reported a success status.
+    #[must_use]
+    pub const fn succeeded(&self) -> bool {
+        matches!(self.status_code, 200..=299)
+    }
+}
+
+/// The connected app once its webhook changed.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct GithubWebhookChange {
+    /// The app.
+    pub app: GithubApp,
+    /// Whether the app's webhook must still be turned on in its settings on
+    /// GitHub: **Active**, and the **Push** event. GitHub's API can't change
+    /// either, so this is `true` when piqueld held no webhook secret before.
+    pub activate: bool,
 }
 
 /// A repository on `github.com` named by its HTTPS URL.

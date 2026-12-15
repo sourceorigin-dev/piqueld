@@ -301,3 +301,99 @@ async fn pinned_and_colliding_webhook_hostnames_are_refused() {
         piqueld_store::Addresses::default()
     );
 }
+
+/// A GitHub App asked to report pushes needs a webhook hostname, and one
+/// for repository access alone reports none, even with one. Once
+/// connected, push delivery can't be pointed anywhere without a hostname,
+/// and turning it off makes piqueld forget the webhook's secret.
+#[tokio::test]
+async fn push_delivery_follows_the_chosen_mode_and_the_webhook_hostname() {
+    use piqueld_client::github::{GithubAppMode, GithubAppStart, GithubPush};
+    let temp = tempfile::tempdir().expect("the temporary directory is created");
+    let store = open_store(&temp).await;
+    let config = DaemonConfig::default();
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
+    let state = state.with_configuration(&config);
+    let start = |mode| GithubAppStart {
+        mode: Some(mode),
+        ..GithubAppStart::default()
+    };
+    let bare = Server::tcp(state.clone().router(FakeAuth)).await;
+    let refused = api_error(
+        bare.client()
+            .start_github_app(&start(GithubAppMode::Push))
+            .await
+            .expect_err("push needs a webhook hostname"),
+    );
+    assert_eq!(
+        (refused.status, refused.code.as_str()),
+        (409, "github_webhook_hostname_missing")
+    );
+    let hooked = Server::tcp(
+        state
+            .clone()
+            .with_webhook_hostname(Some(webhooks("hooks.example.com").hostname))
+            .router(FakeAuth),
+    )
+    .await;
+    for (mode, webhook) in [
+        (GithubAppMode::Repositories, false),
+        (GithubAppMode::Push, true),
+    ] {
+        let form = hooked
+            .client()
+            .start_github_app(&start(mode))
+            .await
+            .expect("the flow starts");
+        let manifest: serde_json::Value =
+            serde_json::from_str(&form.manifest).expect("the manifest is JSON");
+        assert_eq!(
+            manifest.get("hook_attributes").is_some(),
+            webhook,
+            "{mode:?}"
+        );
+    }
+
+    store
+        .connect_github_app(
+            Daemon,
+            piqueld_store::NewGithubApp {
+                id: 7,
+                slug: "piqueld-test".into(),
+                name: "piqueld-test".into(),
+                owner: piqueld_client::github::GithubLogin::parse("example")
+                    .expect("the login is valid"),
+                organization: false,
+                private_key: "-----BEGIN RSA PRIVATE KEY-----".to_owned().into(),
+                webhook_secret: Some("secret".to_owned().into()),
+            },
+        )
+        .await
+        .expect("the GitHub App connects");
+    let client = bare.client();
+    let refused = api_error(
+        client
+            .enable_github_webhook()
+            .await
+            .expect_err("there is no webhook hostname to point at"),
+    );
+    assert_eq!(
+        (refused.status, refused.code.as_str()),
+        (409, "github_webhook_hostname_missing")
+    );
+    let push = async || client.github().await.expect("the status reads").push();
+    assert_eq!(push().await, Some(GithubPush::NoHostname));
+    let app = client
+        .disable_github_webhook()
+        .await
+        .expect("push delivery turns off");
+    assert!(!app.webhook);
+    assert_eq!(push().await, Some(GithubPush::Off));
+    assert!(
+        store
+            .github_webhook_secret()
+            .await
+            .expect("the store reads")
+            .is_none()
+    );
+}

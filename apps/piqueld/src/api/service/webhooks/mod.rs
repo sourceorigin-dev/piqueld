@@ -130,6 +130,7 @@ impl ApplicationService {
         if !signature.verifies(&secret, body) {
             return Err(WebhookError::Unauthorized);
         }
+        self.note_github_delivery();
         let Some(push) = push
             .then(|| serde_json::from_slice::<Push>(body).ok())
             .flatten()

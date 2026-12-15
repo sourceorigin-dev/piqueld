@@ -76,11 +76,13 @@ which it accepts the GitHub App's webhooks, and nothing else.
    The gateway gets the hostname's certificate like a public route's. Through
    a tunnel, Cloudflare serves its HTTPS.
 
-4. [Connect the GitHub App](../applications/github.md#connect-the-github-app),
-   and install it on the application's repository. The application's
-   repository must be its `https://github.com/` URL. An app connected before
-   the hostname was set doesn't report pushes: disconnect it, delete it on
-   GitHub, and connect a new one.
+4. [Connect the GitHub App](../applications/github.md#connect-the-github-app)
+   with push delivery, and install it on the application's repository. The
+   application's repository must be its `https://github.com/` URL. If the app
+   is already connected, for repository access only or before the hostname
+   was set, keep it and
+   [turn its push delivery on](../applications/github.md#turn-push-delivery-on-or-off)
+   with `piquelctl github webhook enable`.
 
 5. Make the application deploy on push with the webhook:
 
@@ -133,8 +135,8 @@ describes the application's side.
 ## Change or remove the webhook hostname
 
 Changing or removing the hostname needs `settings:manage`, and restarts
-piqueld. piqueld changes nothing on GitHub: a connected GitHub App keeps
-sending pushes to the webhook URL it was created with.
+piqueld. It changes nothing on GitHub: a connected GitHub App keeps sending
+pushes to its previous webhook URL until you point it at the new one.
 
 - In the dashboard, on the **Addresses** card, select **Change** or
   **Remove** next to the **Webhook URL**.
@@ -151,14 +153,16 @@ sending pushes to the webhook URL it was created with.
 The answer says what the connected GitHub App needs, in its `github_app`
 field through the API:
 
-- **`update_webhook_url`**: the app reports pushes. After a change, open the
-  app's settings on GitHub and set its **Webhook URL** to the new one, such
-  as `https://hooks2.example.com/hooks/github`. After removing the hostname,
-  turn its webhook off there. Until then, GitHub's deliveries fail, and
-  applications that deploy on push stop following pushes.
-- **`reconnect`**: the app was connected before piqueld had a webhook
-  hostname, so it never reports pushes. Disconnect it, delete it on GitHub,
-  and [connect a new one](../applications/github.md#connect-the-github-app).
+- **`update_webhook_url`**: the app reports pushes. After a change, once
+  piqueld restarted, run `piquelctl github webhook enable`, which points the
+  app's webhook at the new URL, such as
+  `https://hooks2.example.com/hooks/github`, keeping the app. After removing
+  the hostname, run `piquelctl github webhook disable` and turn the webhook
+  off in the app's settings on GitHub. Until then, GitHub's deliveries fail,
+  and applications that deploy on push stop following pushes.
+- **`enable_webhook`**: the app gives repository access only. Once piqueld
+  restarted, [turn its push delivery on](../applications/github.md#turn-push-delivery-on-or-off)
+  to receive its pushes.
 - **`none`**: nothing to do on GitHub: no app is connected, nothing changed,
   or the removed hostname's app was created without a webhook.
 
@@ -184,18 +188,18 @@ Webhook delivery: The gateway serves it on ports 80 and 443: its DNS record must
 gateway on ports 80 and 443, through the Cloudflare Tunnel, or, while public
 traffic is off, only through your own reverse proxy.
 
-`piquelctl github show` says that pushes are reported to the webhook
-hostname:
+`piquelctl github show` says whether piqueld accepted a delivery since it
+started, and `piquelctl github check` says where the app's webhook delivers
+and how GitHub's latest delivery went:
 
 ```console
-$ piquelctl github show
-GitHub App: piqueld-3f9c2a1b (piqueld-3f9c2a1b), ID 1234567
-Owner: example (organization)
-Pushes: reported to the webhook hostname
-…
+$ piquelctl github check
+Repository access: example: selected repositories
+Webhook: https://hooks.example.com/hooks/github, which is piqueld's
+Latest delivery: push at 2026-12-10T09:42:13Z: 204 OK
 ```
 
-On GitHub, the app's settings list its
+On GitHub, the app's settings also list its
 [recent deliveries](https://docs.github.com/en/apps/maintaining-github-apps/troubleshooting-github-app-webhooks)
 under **Advanced**. Each push to a repository the app is installed on adds a
 `push` delivery, answered with `204`.
@@ -260,10 +264,9 @@ your proxy gets the certificate.
 
 ## Troubleshooting
 
-- **`piquelctl github show` says pushes are `not reported`.** The app was
-  connected before the daemon had a webhook hostname. Set it, as in
-  [Set it up](#set-it-up), then disconnect the app, delete it on GitHub, and
-  connect a new one.
+- **`piquelctl github show` says pushes are `Off`.** The app gives
+  repository access only. Set the hostname, as in [Set it up](#set-it-up),
+  then [turn its push delivery on](../applications/github.md#turn-push-delivery-on-or-off).
 - **GitHub reports `204`, but nothing deploys.** The application's
   repository URL isn't the repository's `https://github.com/` URL, such as an
   SSH URL, or its **Deploy on push** isn't **GitHub App webhook**, or the
@@ -271,7 +274,9 @@ your proxy gets the certificate.
   [deploying on push](../applications/deploy-on-push.md#troubleshooting).
 - **GitHub reports `401`.** The app connected to piqueld isn't the one
   sending the delivery, such as an app you disconnected but didn't delete on
-  GitHub. Delete the old app on GitHub.
+  GitHub, or push delivery is off in piqueld. Delete the old app on GitHub,
+  or run `piquelctl github webhook enable`, which also gives the webhook a
+  new secret.
 - **GitHub reports `503`.** Check the daemon logs: piqueld can't decrypt the
   secret, for example after its secret key changed.
 - **A route for the webhook hostname, or a name below it, is refused with

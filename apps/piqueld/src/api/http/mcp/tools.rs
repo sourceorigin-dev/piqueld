@@ -117,6 +117,10 @@ mcp_tools! {
         "Gets how ready each Tailscale capability is: the dashboard node, the apps node for private routes, Tailscale Services and tailnet-bound tokens, with the next step. Login URLs are left out: the person approves devices themselves.";
     GetAddresses = "get_addresses" => "addresses":
         "Gets the addresses piqueld serves itself at: the dashboard's and the public MCP hostname, each with whether the configuration file sets it.";
+    GetGithub = "get_github" => "github":
+        "Gets the connected GitHub App: its owner, whether piqueld accepts its pushes, the webhook URL GitHub must deliver to, and when piqueld last accepted a signed delivery. You can't change it: tell the person which step to take, in the dashboard's Settings or with `piquelctl github`.";
+    CheckGithubApp = "check_github_app" => "checkGithubApp":
+        "Asks GitHub, as the connected app, which accounts it is installed on and whether they receive push events, the URL its webhook delivers to, and its latest delivery with the status it was answered with.";
 }
 
 /// Where a tool argument goes in the API request, read from an `OpenAPI`

@@ -174,7 +174,7 @@ happen:
 | `notification_destination_changed` | A notification destination was created, changed, disabled, enabled or deleted. A destination whose URL or kind changed doesn't receive it, as it's a new receiver |
 | `tunnel_changed` | The stored Cloudflare Tunnel or the choice between the tunnel and public ports changed |
 | `dns_provider_changed` | A DNS provider account piqueld stores was added, changed or removed. Whoever controls one can issue certificates and change records in its zones |
-| `github_app_changed` | The [GitHub App](../applications/github.md) was connected or disconnected, which changes the repositories piqueld can read |
+| `github_app_changed` | The [GitHub App](../applications/github.md) was connected or disconnected, which changes the repositories piqueld can read, or its push delivery was turned on or off |
 | `tailnet_node_changed` | piqueld's tailnet node was connected, renamed or disconnected from the dashboard or `piquelctl`. A connected node serves the dashboard to the tailnet |
 | `tailnet_services_changed` | Tailscale Services OAuth credentials were connected, changed or removed from the dashboard or `piquelctl`. Whoever controls them manages Tailscale Services on the tailnet |
 

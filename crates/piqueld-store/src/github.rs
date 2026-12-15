@@ -191,6 +191,77 @@ impl Store {
         })
     }
 
+    /// Stores `secret` as the connected GitHub App's webhook secret, which
+    /// piqueld then accepts its deliveries with, or forgets it with `None`,
+    /// so piqueld refuses them, and records a `github_app_changed` security
+    /// event. The author's actor needs `settings:manage`, checked in the
+    /// same transaction, which also records the request's change, never the
+    /// secret.
+    ///
+    /// # Errors
+    /// [`StoreError::NotFound`] when no app is connected, or refusal, secret
+    /// storage or database errors.
+    pub async fn set_github_webhook(
+        &self,
+        author: impl Into<Author<'_>>,
+        secret: Option<&Zeroizing<String>>,
+    ) -> Result<GithubApp, StoreError> {
+        let author = author.into();
+        let actor = author.actor;
+        let mut tx = self.begin_immediate().await?;
+        actor.require_on(&mut tx, MANAGE, None).await?;
+        let envelope = match secret {
+            Some(secret) => Some(
+                self.verified_secret_cipher(&mut tx)
+                    .await?
+                    .encrypt(
+                        SecretOwner::GithubApp,
+                        "webhook_secret",
+                        1,
+                        secret.as_bytes(),
+                    )
+                    .map_err(StoreError::secret)?,
+            ),
+            None => None,
+        };
+        let (nonce, ciphertext) = envelope
+            .map(|envelope| (envelope.nonce, envelope.ciphertext))
+            .unzip();
+        let app = GithubApp::try_from(
+            sqlx::query_as!(
+                GithubAppRow,
+                r#"UPDATE github_app SET webhook_nonce=?1,webhook_ciphertext=?2 RETURNING app_id,slug,name,owner,organization AS "organization: bool",webhook_nonce IS NOT NULL AS "webhook!: bool",connected_at_ms"#,
+                nonce,
+                ciphertext,
+            )
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(StoreError::database)?
+            .ok_or(StoreError::NotFound)?,
+        )?;
+        let state = if app.webhook { "on" } else { "off" };
+        let message = format!(
+            "Push delivery of GitHub App {} of {} was turned {state}",
+            app.slug, app.owner
+        );
+        Self::security_event_on(
+            &mut tx,
+            SecurityEvent::GithubAppChanged,
+            None,
+            &message,
+            actor.attribution(),
+        )
+        .await?;
+        let change = format!(
+            "GitHub App {} ({}) of {} push delivery turned {state}",
+            app.slug, app.id, app.owner
+        );
+        author
+            .commit_recorded(tx, Some(&change), (None, None))
+            .await?;
+        Ok(app)
+    }
+
     /// Disconnects the GitHub App, deleting its credentials, records a
     /// `github_app_changed` security event, and returns the app it
     /// disconnected, which stays on GitHub. The

@@ -782,6 +782,7 @@
           "github_flow_unknown",
           "github_start_failed",
           "github_unavailable",
+          "github_webhook_hostname_missing",
           "configuration_unavailable",
           "server_busy",
           "builder_not_configured",
@@ -6215,7 +6216,7 @@
                 "type": "string"
               },
               "webhook": {
-                "description": "Whether GitHub reports pushes to the daemon's webhook hostname, which\nit does when the daemon had one as the app was created.",
+                "description": "Whether piqueld holds the secret of the app's webhook, so it accepts\nthe pushes GitHub reports: the app was created to report them, or its\nwebhook was turned on later.",
                 "type": "boolean"
               }
             },
@@ -6263,11 +6264,60 @@
         ],
         "type": "object"
       },
+      "Envelope_GithubCheck": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "What GitHub says about the connected app, read live with its key:\nwhere it is installed, its webhook's URL, and its latest delivery.",
+            "properties": {
+              "installations": {
+                "description": "The accounts the app is installed on, each choosing the repositories\nit reads; empty until it is installed.",
+                "items": {
+                  "$ref": "#/components/schemas/GithubInstallation"
+                },
+                "type": "array"
+              },
+              "latest_delivery": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/GithubDelivery"
+                      }
+                    ],
+                    "description": "GitHub's latest attempt at delivering to the webhook; absent when it\nmade none it still lists."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              },
+              "webhook_url": {
+                "description": "The URL the app's webhook delivers to, as set on GitHub; absent when\nnone is set.",
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "installations"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "Envelope_GithubStatus": {
         "description": "Successful API response envelope.",
         "properties": {
           "data": {
-            "description": "The daemon's GitHub connection.",
+            "description": "The daemon's GitHub connection, and what its push delivery needs.",
             "properties": {
               "app": {
                 "oneOf": [
@@ -6287,8 +6337,50 @@
                     "type": "string"
                   }
                 ]
+              },
+              "last_delivery_ms": {
+                "description": "When piqueld last accepted a delivery signed with the app's webhook\nsecret, in Unix milliseconds; absent when none arrived since piqueld\nstarted or the webhook last changed.",
+                "format": "int64",
+                "nullable": true,
+                "type": "integer"
+              },
+              "public_traffic": {
+                "$ref": "#/components/schemas/PublicTraffic",
+                "description": "How public traffic reaches piqueld now, which decides what forwards\ndeliveries to it; `off` from older daemons."
+              },
+              "webhook_url": {
+                "description": "The URL GitHub delivers pushes to, on the webhook hostname; absent\nwhile piqueld has none.",
+                "nullable": true,
+                "type": "string"
               }
             },
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_GithubWebhookChange": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "The connected app once its webhook changed.",
+            "properties": {
+              "activate": {
+                "description": "Whether the app's webhook must still be turned on in its settings on\nGitHub: **Active**, and the **Push** event. GitHub's API can't change\neither, so this is `true` when piqueld held no webhook secret before.",
+                "type": "boolean"
+              },
+              "app": {
+                "$ref": "#/components/schemas/GithubApp",
+                "description": "The app."
+              }
+            },
+            "required": [
+              "app",
+              "activate"
+            ],
             "type": "object"
           }
         },
@@ -10904,7 +10996,7 @@
             "type": "string"
           },
           "webhook": {
-            "description": "Whether GitHub reports pushes to the daemon's webhook hostname, which\nit does when the daemon had one as the app was created.",
+            "description": "Whether piqueld holds the secret of the app's webhook, so it accepts\nthe pushes GitHub reports: the app was created to report them, or its\nwebhook was turned on later.",
             "type": "boolean"
           }
         },
@@ -10939,11 +11031,11 @@
         "type": "object"
       },
       "GithubAppFollowUp": {
-        "description": "What the connected GitHub App needs on GitHub after the webhook hostname\nchanges. piqueld changes nothing on GitHub itself.",
+        "description": "What the connected GitHub App needs after the webhook hostname changes.\nChanging the hostname changes nothing on GitHub: turning the app's push\ndelivery on or off, through the GitHub API, is a separate step.",
         "enum": [
           "none",
           "update_webhook_url",
-          "reconnect"
+          "enable_webhook"
         ],
         "type": "string"
       },
@@ -10965,9 +11057,17 @@
         ],
         "type": "object"
       },
+      "GithubAppMode": {
+        "description": "What a GitHub App does for piqueld, chosen before GitHub creates it.",
+        "enum": [
+          "repositories",
+          "push"
+        ],
+        "type": "string"
+      },
       "GithubAppStart": {
         "additionalProperties": false,
-        "description": "Starts connecting a GitHub App: who will own it, and where GitHub sends\nthe browser back to.",
+        "description": "Starts connecting a GitHub App: who will own it, what it does, and where\nGitHub sends the browser back to.",
         "properties": {
           "loopback_port": {
             "description": "A port of `127.0.0.1` on the browser's machine that GitHub sends the\nbrowser back to, at [`Self::LOOPBACK_PATH`], instead of the\ndashboard's settings page: how `piquelctl github connect` receives\nthe [`GithubAppCode`].",
@@ -10975,6 +11075,25 @@
             "minimum": 1,
             "nullable": true,
             "type": "integer"
+          },
+          "mode": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/GithubAppMode"
+                  }
+                ],
+                "description": "What the app does. `push` fails with `github_webhook_hostname_missing`\nwhile piqueld has no webhook hostname. Absent, the app reports pushes\nexactly when piqueld has one."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
           },
           "organization": {
             "oneOf": [
@@ -10998,12 +11117,110 @@
         },
         "type": "object"
       },
+      "GithubCheck": {
+        "description": "What GitHub says about the connected app, read live with its key:\nwhere it is installed, its webhook's URL, and its latest delivery.",
+        "properties": {
+          "installations": {
+            "description": "The accounts the app is installed on, each choosing the repositories\nit reads; empty until it is installed.",
+            "items": {
+              "$ref": "#/components/schemas/GithubInstallation"
+            },
+            "type": "array"
+          },
+          "latest_delivery": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/GithubDelivery"
+                  }
+                ],
+                "description": "GitHub's latest attempt at delivering to the webhook; absent when it\nmade none it still lists."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
+          "webhook_url": {
+            "description": "The URL the app's webhook delivers to, as set on GitHub; absent when\nnone is set.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "installations"
+        ],
+        "type": "object"
+      },
+      "GithubDelivery": {
+        "description": "One of GitHub's attempts at delivering to the app's webhook.",
+        "properties": {
+          "delivered_at": {
+            "description": "When GitHub delivered it, as GitHub's RFC 3339 time.",
+            "type": "string"
+          },
+          "event": {
+            "description": "Its event, such as `push` or `ping`.",
+            "type": "string"
+          },
+          "status": {
+            "description": "GitHub's description of the result, such as `OK` or `Invalid HTTP\nResponse: 404`.",
+            "type": "string"
+          },
+          "status_code": {
+            "description": "The HTTP status it was answered with, `204` from piqueld; `0` when\nGitHub got no answer.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "delivered_at",
+          "event",
+          "status_code",
+          "status"
+        ],
+        "type": "object"
+      },
+      "GithubInstallation": {
+        "description": "An account the GitHub App is installed on.",
+        "properties": {
+          "account": {
+            "description": "The account's login.",
+            "type": "string"
+          },
+          "all_repositories": {
+            "description": "Whether the app reads all of its repositories, rather than selected\nones.",
+            "type": "boolean"
+          },
+          "push": {
+            "description": "Whether the installation receives `push` events, which needs the app\nsubscribed to them.",
+            "type": "boolean"
+          },
+          "suspended": {
+            "description": "Whether the account suspended the app.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "account",
+          "all_repositories",
+          "push",
+          "suspended"
+        ],
+        "type": "object"
+      },
       "GithubLogin": {
         "description": "A GitHub account or organization login, such as `example`.",
         "type": "string"
       },
       "GithubStatus": {
-        "description": "The daemon's GitHub connection.",
+        "description": "The daemon's GitHub connection, and what its push delivery needs.",
         "properties": {
           "app": {
             "oneOf": [
@@ -11023,8 +11240,41 @@
                 "type": "string"
               }
             ]
+          },
+          "last_delivery_ms": {
+            "description": "When piqueld last accepted a delivery signed with the app's webhook\nsecret, in Unix milliseconds; absent when none arrived since piqueld\nstarted or the webhook last changed.",
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "public_traffic": {
+            "$ref": "#/components/schemas/PublicTraffic",
+            "description": "How public traffic reaches piqueld now, which decides what forwards\ndeliveries to it; `off` from older daemons."
+          },
+          "webhook_url": {
+            "description": "The URL GitHub delivers pushes to, on the webhook hostname; absent\nwhile piqueld has none.",
+            "nullable": true,
+            "type": "string"
           }
         },
+        "type": "object"
+      },
+      "GithubWebhookChange": {
+        "description": "The connected app once its webhook changed.",
+        "properties": {
+          "activate": {
+            "description": "Whether the app's webhook must still be turned on in its settings on\nGitHub: **Active**, and the **Push** event. GitHub's API can't change\neither, so this is `true` when piqueld held no webhook secret before.",
+            "type": "boolean"
+          },
+          "app": {
+            "$ref": "#/components/schemas/GithubApp",
+            "description": "The app."
+          }
+        },
+        "required": [
+          "app",
+          "activate"
+        ],
         "type": "object"
       },
       "Grant": {
@@ -37670,7 +37920,7 @@
     },
     "/api/v1/github": {
       "get": {
-        "description": "Needs `system:read` or `settings:manage`. Returns the connected GitHub App,\nwithout its private key or webhook secret.",
+        "description": "Needs `system:read` or `settings:manage`. Returns the connected GitHub App,\nwithout its private key or webhook secret, the webhook URL GitHub\ndelivers its pushes to, how public traffic reaches piqueld, and when\npiqueld last accepted a signed delivery.",
         "operationId": "github",
         "responses": {
           "200": {
@@ -37858,7 +38108,7 @@
     },
     "/api/v1/github/app/form": {
       "post": {
-        "description": "Returns the form a browser posts to GitHub, which creates the app with\nread access to repository contents and, when the daemon has a webhook\nhostname, reports pushes there. GitHub then sends the browser back to the\ndashboard's settings page, with the code that finishes connecting it\nwithin an hour. Fails with 409 `github_app_connected` while an app is\nconnected.",
+        "description": "Returns the form a browser posts to GitHub, which creates the app with\nread access to repository contents. With `mode` `push`, or without a\n`mode` while the daemon has a webhook hostname, the app also reports\npushes there. GitHub then sends the browser back to the dashboard's\nsettings page, with the code that finishes connecting it within an hour.\nFails with 409 `github_app_connected` while an app is connected, and 409\n`github_webhook_hostname_missing` for `push` without a webhook hostname.",
         "operationId": "startGithubApp",
         "requestBody": {
           "content": {
@@ -37954,6 +38204,184 @@
         },
         "summary": "Starts connecting a GitHub App.",
         "x-piqueld-access": "settings:manage"
+      }
+    },
+    "/api/v1/github/app/webhook": {
+      "delete": {
+        "description": "piqueld forgets the webhook's secret and refuses its deliveries. GitHub\nkeeps delivering until the webhook is turned off in the app's settings\nthere. Fails with 404 without an app.",
+        "operationId": "disableGithubWebhook",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_GithubApp"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Turns the GitHub App's push delivery off, and returns the app.",
+        "x-piqueld-access": "settings:manage"
+      },
+      "put": {
+        "description": "Points the app's webhook on GitHub at the webhook hostname, with a new\nsecret piqueld stores, keeping the app and its installations; run it\nagain after the hostname changes. `activate` says whether the webhook\nmust still be made **Active** and subscribed to **Push** in the app's\nsettings on GitHub, which GitHub's API can't do. Fails with 404 without\nan app, 409 `github_webhook_hostname_missing` without a webhook hostname,\n409 `setup_restarting` while a restart applies a changed hostname, and\n502 `github_unavailable` when GitHub refuses, which changes nothing.",
+        "operationId": "enableGithubWebhook",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_GithubWebhookChange"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Turns the GitHub App's push delivery on.",
+        "x-piqueld-access": "settings:manage"
+      }
+    },
+    "/api/v1/github/check": {
+      "get": {
+        "description": "Needs `system:read` or `settings:manage`. Reads, as the app, the accounts\nit is installed on, the URL its webhook delivers to, and GitHub's latest\ndelivery attempt. Fails with 404 without an app, and 502\n`github_unavailable` when GitHub can't be reached or refuses.",
+        "operationId": "checkGithubApp",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_GithubCheck"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Checks the GitHub App on GitHub.",
+        "x-piqueld-access": "authenticated"
       }
     },
     "/api/v1/mcp": {

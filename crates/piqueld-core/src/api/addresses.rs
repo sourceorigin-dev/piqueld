@@ -68,22 +68,31 @@ impl Addresses {
     }
 
     /// What delivers webhooks on the webhook hostname now, and what it
-    /// needs, as a sentence for the CLI and the dashboard; `None` without a
+    /// needs, as [`PublicTraffic::webhook_delivery`] says; `None` without a
     /// webhook hostname.
     #[must_use]
     pub fn webhook_readiness(&self) -> Option<&'static str> {
         self.webhook_hostname.as_ref()?;
-        Some(match self.public_traffic {
-            PublicTraffic::Direct => {
+        Some(self.public_traffic.webhook_delivery())
+    }
+}
+
+impl PublicTraffic {
+    /// What delivers webhooks on the webhook hostname in this mode, and
+    /// what it needs, as a sentence for the CLI and the dashboard.
+    #[must_use]
+    pub const fn webhook_delivery(self) -> &'static str {
+        match self {
+            Self::Direct => {
                 "The gateway serves it on ports 80 and 443: its DNS record must point at this server."
             }
-            PublicTraffic::Tunnel => {
+            Self::Tunnel => {
                 "The Cloudflare Tunnel serves it: its DNS record must be a proxied CNAME record to the tunnel."
             }
-            PublicTraffic::Off => {
+            Self::Off => {
                 "Public traffic is off, so the gateway doesn't serve it: only a reverse proxy of your own, forwarding /hooks/github to piqueld's webhook socket, delivers pushes."
             }
-        })
+        }
     }
 }
 
@@ -154,28 +163,25 @@ impl AddressesChange {
     /// the dashboard; `None` when nothing.
     #[must_use]
     pub fn github_app_advice(&self) -> Option<String> {
-        let then = if self.checked {
-            "Once you save it"
-        } else {
-            "Now"
-        };
+        let then = if self.checked { "Once saved" } else { "Then" };
         match (self.github_app, self.addresses.webhook_url()) {
             (GithubAppFollowUp::None, _) => None,
             (GithubAppFollowUp::UpdateWebhookUrl, Some(url)) => Some(format!(
-                "{then}, set the connected GitHub App's webhook URL to {url} and make sure its webhook is active, in the app's settings on GitHub."
+                "{then}, once piqueld runs with it, point the connected GitHub App's webhook at {url} with `piquelctl github webhook enable`."
             )),
             (GithubAppFollowUp::UpdateWebhookUrl, None) => Some(format!(
-                "{then}, turn off the connected GitHub App's webhook in the app's settings on GitHub: piqueld no longer receives its pushes, so applications that deploy on push stop following them."
+                "{then}, turn off the connected GitHub App's push delivery with `piquelctl github webhook disable`, then clear Active under Webhook in the app's settings on GitHub. Applications that deploy on push with the webhook stop following pushes."
             )),
-            (GithubAppFollowUp::Reconnect, _) => Some(format!(
-                "{then}, disconnect the connected GitHub App, delete it on GitHub, and connect a new one: it was created without a webhook, so it doesn't report pushes."
+            (GithubAppFollowUp::EnableWebhook, _) => Some(format!(
+                "{then}, once piqueld runs with it, turn the connected GitHub App's push delivery on to receive its pushes, with `piquelctl github webhook enable`. It gives repository access only so far."
             )),
         }
     }
 }
 
-/// What the connected GitHub App needs on GitHub after the webhook hostname
-/// changes. piqueld changes nothing on GitHub itself.
+/// What the connected GitHub App needs after the webhook hostname changes.
+/// Changing the hostname changes nothing on GitHub: turning the app's push
+/// delivery on or off, through the GitHub API, is a separate step.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum GithubAppFollowUp {
@@ -183,11 +189,10 @@ pub enum GithubAppFollowUp {
     /// didn't change, or it was removed from an app created without one.
     #[default]
     None,
-    /// The app reports pushes to the webhook URL it was created with: change
-    /// it, or turn the webhook off once the hostname is removed, in the
-    /// app's settings on GitHub.
+    /// The app reports pushes to the previous webhook URL: point it at the
+    /// new one, or turn its push delivery off once the hostname is removed.
     UpdateWebhookUrl,
-    /// The app was created without a webhook, so it never reports pushes:
-    /// connect a new one to receive them.
-    Reconnect,
+    /// The app gives repository access only: turn its push delivery on to
+    /// receive its pushes on the new hostname.
+    EnableWebhook,
 }

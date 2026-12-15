@@ -204,6 +204,12 @@ pub fn check_for_updates() -> String {
     String::from("/api/v1/system/updates/check")
 }
 
+/// `GET /api/v1/github/check`
+#[must_use]
+pub fn check_github_app() -> String {
+    String::from("/api/v1/github/check")
+}
+
 /// `POST /api/v1/system/addresses/webhook/check`
 #[must_use]
 pub fn check_webhook_hostname() -> String {
@@ -344,6 +350,12 @@ pub fn deployment_analytics() -> String {
     String::from("/api/v1/analytics/deployments")
 }
 
+/// `DELETE /api/v1/github/app/webhook`
+#[must_use]
+pub fn disable_github_webhook() -> String {
+    String::from("/api/v1/github/app/webhook")
+}
+
 /// `DELETE /api/v1/github/app`
 #[must_use]
 pub fn disconnect_github_app() -> String {
@@ -378,6 +390,12 @@ pub fn dns_providers() -> String {
 #[must_use]
 pub fn download_application_manifest(id: &str) -> String {
     format!("/api/v1/applications/{id}/manifest", id = encode_path(id))
+}
+
+/// `PUT /api/v1/github/app/webhook`
+#[must_use]
+pub fn enable_github_webhook() -> String {
+    String::from("/api/v1/github/app/webhook")
 }
 
 /// `GET /api/v1/environments/{id}/logs`

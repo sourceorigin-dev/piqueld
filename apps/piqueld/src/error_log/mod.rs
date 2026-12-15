@@ -260,6 +260,7 @@ impl Carrier for ApplicationError {
             | Self::DashboardInUse(_)
             | Self::SetupAddressNotReady(_)
             | Self::SetupRestarting
+            | Self::WebhookHostnameMissing
             | Self::HostnameConflict(_)
             | Self::SetupChange(_)
             | Self::Auth(_)

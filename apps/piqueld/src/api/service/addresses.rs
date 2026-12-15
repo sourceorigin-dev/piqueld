@@ -169,7 +169,7 @@ impl ApplicationService {
             PublicHostname::Mcp => GithubAppFollowUp::None,
             PublicHostname::Webhooks => match self.store.github_app().await? {
                 Some(app) if app.webhook => GithubAppFollowUp::UpdateWebhookUrl,
-                Some(_) if hostname.is_some() => GithubAppFollowUp::Reconnect,
+                Some(_) if hostname.is_some() => GithubAppFollowUp::EnableWebhook,
                 _ => GithubAppFollowUp::None,
             },
         };

@@ -155,6 +155,12 @@ pub enum ApplicationError {
     /// The daemon is already restarting to apply a chosen address.
     #[error("piqueld is already restarting to apply the new addresses")]
     SetupRestarting,
+    /// The GitHub App's push delivery needs a webhook hostname, and piqueld
+    /// runs without one.
+    #[error(
+        "piqueld has no webhook hostname for the GitHub App to deliver pushes to; set one first"
+    )]
+    WebhookHostnameMissing,
     /// The dashboard hostname has no unique DNS zone.
     #[error(transparent)]
     DashboardZone(piqueld_config::dns::ZoneError),
@@ -236,6 +242,9 @@ pub struct ApplicationService {
     known_addresses: Arc<observability::KnownAddresses>,
     /// Applications a webhook said moved, waiting for the sync worker.
     hints: Arc<sync::Hints>,
+    /// When piqueld last accepted a signed GitHub delivery, in Unix
+    /// milliseconds; `0` for none since it started or the webhook changed.
+    github_delivery_ms: Arc<std::sync::atomic::AtomicI64>,
     /// Public hostname serving webhook deliveries, `ingress.webhook_hostname`.
     webhook_hostname: Option<piqueld_core::manifest::Hostname>,
     /// Public hostname serving the MCP endpoint, `ingress.mcp_hostname`.
@@ -334,6 +343,7 @@ impl ApplicationService {
             audit_lost: Arc::default(),
             known_addresses: Arc::default(),
             hints: Arc::default(),
+            github_delivery_ms: Arc::default(),
             webhook_hostname: None,
             mcp_hostname: None,
             shutdown: tokio_util::sync::CancellationToken::new(),

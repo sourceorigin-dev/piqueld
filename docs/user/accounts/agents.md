@@ -136,7 +136,10 @@ An agent with `system:read` can see how ready the installation is, over MCP:
 - `get_system_checks` runs the host checks and lists each optional feature,
   such as ingress, the tailnet node or backups, with the next step;
 - `get_tailscale` shows each Tailscale capability, without login URLs;
-- `get_addresses` shows the dashboard's address and the public MCP hostname.
+- `get_addresses` shows the dashboard's address and the public MCP hostname;
+- `get_github` shows the GitHub App and how far its push delivery got, and
+  `check_github_app` asks GitHub where it is installed, where its webhook
+  delivers, and how its latest delivery went.
 
 An agent can't change settings. It tells you what to change, in
 **Settings** or with `piquelctl`, and you change it.
