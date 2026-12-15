@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
+use std::ops::RangeInclusive;
 use std::path::Path;
 use std::time::Duration;
 
@@ -84,11 +85,11 @@ struct Item {
 
 impl Item {
     /// Whether this bullet has one line of text and references only source commits.
-    fn valid(&self, count: usize) -> bool {
+    fn valid(&self, ids: RangeInclusive<usize>) -> bool {
         !self.text.trim().is_empty()
             && !self.text.contains(['\n', '\r'])
             && !self.commits.is_empty()
-            && self.commits.iter().all(|id| (1..=count).contains(id))
+            && self.commits.iter().all(|id| ids.contains(id))
     }
 }
 
@@ -109,7 +110,7 @@ impl Summary {
     /// any declared breaking changes missing from the upgrade notes.
     fn markdown(mut self, commits: &[Commit<'_>], channel: Channel) -> Result<String> {
         let valid = |item: &Item| {
-            let keep = item.valid(commits.len());
+            let keep = item.valid(1..=commits.len());
             if !keep {
                 Self::warn("skipping a release note with invalid text or commit references");
             }
@@ -230,16 +231,18 @@ impl Summary {
             }
             Channel::Stable => {
                 let mut items = Vec::new();
+                let mut offset = 0;
                 for batch in input.chunks(100) {
                     let mut result = Self::request(&client, key, EXTRACT, batch).await?;
                     let extracted: Vec<Item> = serde_json::from_value(result["items"].take())?;
                     for item in extracted {
-                        if item.valid(commits.len()) {
+                        if item.valid(offset + 1..=offset + batch.len()) {
                             items.push(serde_json::to_value(item)?);
                         } else {
                             Self::warn("skipping an invalid extracted change");
                         }
                     }
+                    offset += batch.len();
                 }
                 input = items;
                 "Lead with three to five headline features, fewer for small releases. Group all distinct features and notable fixes by area in sections without a bullet limit. Consolidate related items across batches and describe the final behavior. Keep patch notes short."
@@ -306,29 +309,34 @@ impl Workspace {
             .read()?)
     }
 
-    /// Read the reviewed draft and append breaking changes since its recorded
-    /// commit, or since `previous` if the reviewer removed the marker.
-    pub(crate) fn reviewed_notes(&self, previous: &str, path: &Path) -> Result<String> {
+    /// Return the reviewed release notes without their revision marker.
+    /// Fail if the marker is missing or a breaking change landed since review.
+    pub(crate) fn reviewed_notes(&self, path: &Path) -> Result<String> {
         let draft = fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
         let (through, notes) = draft
             .strip_prefix("<!-- through ")
             .and_then(|text| text.split_once(" -->\n"))
             .filter(|(sha, _)| sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit()))
-            .unwrap_or((previous, &draft));
+            .with_context(|| {
+                format!(
+                    "restore the first line of {} with the reviewed commit",
+                    path.display()
+                )
+            })?;
         let log = self.release_log(through)?;
-        let mut output = notes.trim().to_owned();
-        let mut breaks = log
+        let breaks: Vec<_> = log
             .split_terminator('\0')
             .map(Commit::read)
-            .filter(|c| c.breaking)
-            .peekable();
-        if breaks.peek().is_some() {
-            writeln!(output, "\n\n## Additional breaking changes\n")?;
-            for commit in breaks {
-                writeln!(output, "- {}", Summary::line(commit.subject))?;
-            }
-        }
-        Ok(output)
+            .filter(|commit| commit.breaking)
+            .map(|commit| commit.subject)
+            .collect();
+        ensure!(
+            breaks.is_empty(),
+            "breaking changes since {through}:\n{}\nAdd their upgrade steps to {} and update the first line to the reviewed commit before releasing.",
+            breaks.join("\n"),
+            path.display()
+        );
+        Ok(notes.trim().to_owned())
     }
 
     /// Draft notes after `previous` through HEAD. Fail on an empty or unreadable

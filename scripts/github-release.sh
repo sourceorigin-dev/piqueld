@@ -37,10 +37,10 @@ if [[ $channel == nightly ]]; then
         echo "::warning::couldn't draft nightly highlights, using GitHub's notes"
         : >"$summary"
     fi
-elif [[ -s $summary ]]; then
+else
     reviewed=$summary
     summary=$(mktemp)
-    target/debug/xtask release-notes "${previous:-HEAD}" --reviewed "$reviewed" >"$summary"
+    target/debug/xtask reviewed-notes "$reviewed" >"$summary"
 fi
 
 notes=(--generate-notes ${previous:+--notes-start-tag "$previous"})

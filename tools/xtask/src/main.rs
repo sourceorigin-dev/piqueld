@@ -121,9 +121,11 @@ enum Task {
         /// Write a short nightly summary instead of grouped stable notes.
         #[arg(long)]
         nightly: bool,
-        /// Print the reviewed Markdown file with any later breaking changes.
-        #[arg(long, conflicts_with = "nightly")]
-        reviewed: Option<PathBuf>,
+    },
+    /// Print the reviewed notes unless a breaking change landed since review.
+    ReviewedNotes {
+        /// The stable release's Markdown file.
+        path: PathBuf,
     },
     /// Release a version from the latest main. Unless main has the version,
     /// wait for you to mark the version and notes pull request ready for review.
@@ -164,22 +166,17 @@ async fn main() -> Result<ExitCode> {
         }
         Task::Dist => workspace.dist(),
         Task::Publish { args } => workspace.publish(&args),
-        Task::ReleaseNotes {
-            previous,
-            nightly,
-            reviewed,
-        } => {
-            let notes = if let Some(path) = reviewed {
-                workspace.reviewed_notes(&previous, &path)?
+        Task::ReleaseNotes { previous, nightly } => {
+            let channel = if nightly {
+                Channel::Nightly
             } else {
-                let channel = if nightly {
-                    Channel::Nightly
-                } else {
-                    Channel::Stable
-                };
-                workspace.release_notes(&previous, channel).await?
+                Channel::Stable
             };
-            print!("{notes}");
+            print!("{}", workspace.release_notes(&previous, channel).await?);
+            Ok(ExitCode::SUCCESS)
+        }
+        Task::ReviewedNotes { path } => {
+            print!("{}", workspace.reviewed_notes(&path)?);
             Ok(ExitCode::SUCCESS)
         }
         Task::Release { version, dry_run } => workspace.release(version, dry_run).await,

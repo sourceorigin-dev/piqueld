@@ -167,6 +167,10 @@ impl Release<'_> {
             self.set_version(current).await?;
         }
         self.check_footer()?;
+        if !self.dry_run || current == self.version {
+            self.workspace
+                .reviewed_notes(&self.workspace.root().join(self.notes_path()))?;
+        }
         self.release_checks().await?;
         let dry_run = self.dry_run.then(|| "--dry-run".to_owned());
         let status = self.workspace.cargo_publish(dry_run.as_slice())?;
@@ -186,6 +190,11 @@ impl Release<'_> {
     /// The branch of the pull request that sets the version.
     fn branch(&self) -> String {
         format!("release/{}", self.version.tag())
+    }
+
+    /// The reviewed notes file for this version, relative to the workspace root.
+    fn notes_path(&self) -> String {
+        format!("releases/{}.md", self.version.tag())
     }
 
     /// Open or reuse the version pull request. Wait for it to be marked ready,
@@ -268,7 +277,7 @@ impl Release<'_> {
         };
         let through = self.git(&["rev-parse", "HEAD"])?;
         let notes = format!("<!-- through {through} -->\n{notes}");
-        let path = format!("releases/{}.md", self.version.tag());
+        let path = self.notes_path();
         let branch = self.branch();
         self.git(&["switch", "--force-create", &branch])?;
         let committed = self.commit_version(current, &path, &notes);
@@ -278,7 +287,7 @@ impl Release<'_> {
         self.git(&["push", "--force", "--set-upstream", "origin", &branch])?;
         let title = format!("chore: release piqueld {}", self.version);
         let body = format!(
-            "## What and why\n\nReview and edit `{path}` including upgrade instructions. The draft covers changes through `{through}`. Check `git log {through}..origin/main` for later changes. Mark this draft ready to let `just release` queue it and publish {version} from its merge commit.\n\n## Checklist\n\n- [x] The feature reaches each surface in `AGENTS.md` it applies to,\n      documentation included, with its reverse states. A version changes none.\n\n## Testing\n\n`just release` runs the release checks on the merge commit before it publishes {version}.\n",
+            "## What and why\n\nReview and edit `{path}` including upgrade instructions. The draft covers changes through `{through}`. Check `git log {through}..origin/main` for later changes. If a breaking change landed, add its upgrade steps and update the first line to the commit you reviewed. Mark this draft ready to let `just release` queue it and publish {version} from its merge commit.\n\n## Checklist\n\n- [x] The feature reaches each surface in `AGENTS.md` it applies to,\n      documentation included, with its reverse states. A version changes none.\n\n## Testing\n\n`just release` runs the release checks on the merge commit before it publishes {version}.\n",
             version = self.version
         );
         let url = self

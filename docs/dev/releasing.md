@@ -265,13 +265,17 @@ publishing, fix the cause and run the same command again (see
    version from `Cargo.toml`.
 2. Review `releases/v<version>.md` in the draft pull request. Edit it on
    that branch to cover any missing changes, especially upgrade steps.
-   Keep the first line, which records the commit the draft covers. Fetch
-   `main` and check for later changes with the command in the pull request.
-   The workflow adds any later marked breaking changes above the changelog.
+   The first line records the commit the draft covers. Fetch `main` and
+   check for later changes with the command in the pull request. If a
+   breaking change landed, add its upgrade steps and replace the commit
+   on the first line with the full SHA from `git rev-parse origin/main`.
    Mark the pull request **Ready for review** when the notes can ship.
    `just release` then queues it, waits for it to merge and pulls the merge
    commit. If the command stops or its three-hour review wait expires,
    rerun it with the same version. It reuses the pull request and your edits.
+   If a marked breaking change lands after review, `just release` stops
+   before publishing any crates. Merge a follow-up pull request with the
+   upgrade steps and updated first line, pull `main` and rerun the command.
 3. It waits for the [release checks](validation.md#release-checks) on that
    commit to pass: the run that pushing the version started, or one it starts
    when there is none, unless one passed there already. If `main` moves on
