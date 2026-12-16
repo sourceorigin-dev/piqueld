@@ -364,7 +364,7 @@ impl Summary {
                 "model": "gpt-6.1-terra", "store": false,
                 "reasoning": {"effort": "low"},
                 "instructions": format!("{INSTRUCTIONS} {task}"),
-                "input": serde_json::to_string(input)?,
+                "input": format!("Return JSON.\n{}", serde_json::to_string(input)?),
                 "text": {"format": {"type": "json_object"}}
             }))
             .send()
