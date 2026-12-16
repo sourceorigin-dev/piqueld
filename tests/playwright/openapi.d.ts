@@ -9852,6 +9852,11 @@ export interface components {
         ReleaseId: string;
         /** @description One build's release notes from the channel history. */
         ReleaseNotes: {
+            /**
+             * @description GitHub's list of the release's pull requests as plain text, which a
+             *     summary in `sections` collapses; empty when `sections` is that list.
+             */
+            changelog?: string[];
             /** @description The release's sections in publication order. */
             sections: components["schemas"]["ReleaseSection"][];
             /** @description The build these changes shipped in. */

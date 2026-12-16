@@ -14029,6 +14029,13 @@
       "ReleaseNotes": {
         "description": "One build's release notes from the channel history.",
         "properties": {
+          "changelog": {
+            "description": "GitHub's list of the release's pull requests as plain text, which a\nsummary in `sections` collapses; empty when `sections` is that list.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "sections": {
             "description": "The release's sections in publication order.",
             "items": {

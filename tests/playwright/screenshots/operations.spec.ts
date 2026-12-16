@@ -127,6 +127,11 @@ test('updates', async ({ page, account }) => {
       { version: { number: '0.3.0' }, sections: [
         { heading: 'Highlights', changes: ['Send deployment alerts to Slack.'] },
         { heading: 'Backups', changes: ['Restore a backup from the Updates dialog.'] },
+        { heading: 'Other fixes and performance improvements · 1', changes: [] },
+      ], changelog: [
+        'feat(ui): send deployment alerts to Slack (#1042)',
+        'feat(ui): restore a backup from the Updates dialog (#1051)',
+        'fix(server): retry a failed backup upload (#1057)',
       ] },
       { version: { number: '0.2.1' }, sections: [
         { changes: ['Retry failed update checks sooner.'] },
@@ -143,5 +148,6 @@ test('updates', async ({ page, account }) => {
   await page.getByRole('button', { name: /Update available/ }).click();
   await expect(page.getByRole('button', { name: 'Update', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Highlights' })).toBeVisible();
+  await expect(page.getByText('Full changelog')).toBeVisible();
   await shoot(page, 'operations/updates');
 });

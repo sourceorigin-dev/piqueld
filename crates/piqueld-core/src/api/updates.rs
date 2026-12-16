@@ -86,6 +86,10 @@ pub struct ReleaseNotes {
     pub version: Version,
     /// The release's sections in publication order.
     pub sections: Vec<ReleaseSection>,
+    /// GitHub's list of the release's pull requests as plain text, which a
+    /// summary in `sections` collapses; empty when `sections` is that list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changelog: Vec<String>,
 }
 
 /// One group of changes in a release summary.

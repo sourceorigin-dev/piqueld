@@ -1322,14 +1322,20 @@
         width: fit-content;
     }
 
-    .release-notes summary,
+    .version-pre {
+        font-size: .7em;
+        font-weight: 500;
+        color: var(--muted);
+    }
+
+    .release-notes > summary,
     .recovery summary {
         cursor: pointer;
         color: var(--ink-soft);
         font-weight: 600;
     }
 
-    .release-notes[open] summary,
+    .release-notes[open] > summary,
     .recovery[open] summary {
         margin-bottom: 12px;
     }
@@ -1342,6 +1348,10 @@
 
     .release-notes section + section {
         margin-top: 16px;
+    }
+
+    .release-notes .version-pre {
+        font-size: .85em;
     }
 
     .release-notes h4 {
@@ -1378,6 +1388,35 @@
 
     .release-notes li + li {
         margin-top: 4px;
+    }
+
+    .release-notes .release-count:not(:first-child) {
+        margin-top: 12px;
+    }
+
+    .release-count {
+        color: var(--ink-soft);
+    }
+
+    .changelog {
+        margin-top: 10px;
+    }
+
+    .changelog summary {
+        width: fit-content;
+        cursor: pointer;
+        color: var(--accent);
+        font-weight: 500;
+    }
+
+    .changelog summary span {
+        margin-left: 6px;
+        color: var(--muted);
+        font-weight: 400;
+    }
+
+    .changelog[open] summary {
+        margin-bottom: 6px;
     }
 
     .update-builds {

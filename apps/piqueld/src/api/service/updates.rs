@@ -667,6 +667,7 @@ mod tests {
                 heading: Some("Highlights".into()),
                 changes: vec!["Retry failed checks sooner.".into()],
             }],
+            changelog: Vec::new(),
         };
         let latest = notes(feed.version.clone());
         let skipped = notes(Version {

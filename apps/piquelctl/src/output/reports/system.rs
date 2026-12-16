@@ -218,7 +218,7 @@ report!(UpdateStatus, self, out, {
             out.label("Release notes", &latest.notes_url)?;
             for notes in &self.release_notes {
                 out.heading(&notes.version.number)?;
-                if notes.sections.is_empty() {
+                if notes.sections.is_empty() && notes.changelog.is_empty() {
                     out.line("  No changes listed.")?;
                 }
                 for section in &notes.sections {
@@ -226,6 +226,12 @@ report!(UpdateStatus, self, out, {
                         out.line(format_args!("  {heading}"))?;
                     }
                     for change in &section.changes {
+                        out.line(format_args!("  - {change}"))?;
+                    }
+                }
+                if !notes.changelog.is_empty() {
+                    out.line("  Full changelog")?;
+                    for change in &notes.changelog {
                         out.line(format_args!("  - {change}"))?;
                     }
                 }

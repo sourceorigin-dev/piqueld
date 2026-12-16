@@ -183,9 +183,10 @@ publishes a build moves, through
 Alongside the feed, the channel action publishes `stable-notes.json` or
 `nightly-notes.json`. Each lists the channel’s builds newest first, with
 each build’s `version` from its feed and `sections` from its GitHub release.
-Each section has an optional `heading` and a list of plain-text `changes`.
-The publisher keeps the summary above the collapsible full changelog.
-For releases without a summary, it uses GitHub’s list of pull requests.
+Each section has an optional `heading` and a list of plain-text `changes`;
+the count of other fixes is a heading with no changes. Below a summary,
+`changelog` keeps GitHub’s list of pull requests from the collapsible full
+changelog. For releases without a summary, `sections` is that list.
 The first run reads earlier feeds from the branch history. It skips deleted
 releases. If another lookup fails, rerun the workflow to retry the import
 before the channel moves. The notes survive nightly release deletion.

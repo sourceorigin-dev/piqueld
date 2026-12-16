@@ -77,8 +77,10 @@ for it, and a reminder if it is still the newest once piqueld's
 2. Select **Check now**. Compare **Running** with **Newest build**.
 3. Read **What’s changed** to see the changes in every newer build on your
    channel, newest first. Each summary keeps the release’s highlights,
-   upgrade instructions and feature groups. Releases without a summary
-   show the list of pull requests. Select **What’s changed** to collapse the list.
+   upgrade instructions and feature groups. Select **Full changelog** under
+   a summary to list every pull request in that build. Releases without a
+   summary show that list directly. Select **What’s changed** to collapse
+   the list.
    **Release notes** opens the newest build’s release page.
 
 ![The Updates dialog shows piqueld 0.2.0 running and the changes in 0.3.0 and 0.2.1](../../images/operations/updates.png)
@@ -98,6 +100,11 @@ Release notes: https://github.com/sourceorigin-dev/piqueld/releases/tag/v0.3.0
   - Send deployment alerts to Slack.
   Backups
   - Restore a backup from the Updates dialog.
+  Other fixes and performance improvements · 1
+  Full changelog
+  - feat(ui): send deployment alerts to Slack (#1042)
+  - feat(ui): restore a backup from the Updates dialog (#1051)
+  - fix(server): retry a failed backup upload (#1057)
 0.2.1
   - Retry failed update checks sooner.
 To update: Install it with piquelctl update apply or the dashboard, or on the host: sudo piqueld update
