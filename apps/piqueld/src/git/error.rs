@@ -1,8 +1,8 @@
-//! Why a Git listing, checkout or build fails.
+//! Why a Git listing or checkout fails.
 
 use super::TreeTooLarge;
 use piqueld_core::{GitCommitError, ValidationErrors};
-use piqueld_docker::{DockerError, command::CommandError};
+use piqueld_docker::command::CommandError;
 use std::{
     io,
     num::{ParseIntError, TryFromIntError},
@@ -37,7 +37,7 @@ pub enum SourcesError {
     GithubClient(#[from] reqwest::Error),
 }
 
-/// Why a Git listing, checkout or build failed.
+/// Why a Git listing or checkout failed.
 #[derive(Debug, Error)]
 pub enum GitError {
     /// `git ls-remote`, with the GitHub App's token, outlived
@@ -118,32 +118,4 @@ pub enum GitError {
     /// The mode-restoring task failed.
     #[error("join the Git checkout mode restoration")]
     RestoreTask(#[source] JoinError),
-    /// The Docker build of the checkout failed.
-    #[error("build Git source image")]
-    Build(#[source] DockerError),
-    /// A manifest path leaves the repository.
-    #[error("path must remain within the repository root")]
-    PathOutside,
-    /// The checkout's root could not be resolved.
-    #[error("locate checkout root")]
-    LocateRoot(#[source] io::Error),
-    /// A repository file could not be resolved.
-    #[error("locate repository file")]
-    LocateFile(#[source] io::Error),
-    /// A path resolves outside the checkout, or into `.git`.
-    #[error("repository path escapes the checkout")]
-    PathEscapes,
-}
-
-impl GitError {
-    /// Whether a file or the checkout's root was missing, which a manifest
-    /// reads as not found.
-    #[must_use]
-    pub fn not_found(&self) -> bool {
-        matches!(
-            self,
-            Self::LocateRoot(error) | Self::LocateFile(error)
-                if error.kind() == io::ErrorKind::NotFound
-        )
-    }
 }

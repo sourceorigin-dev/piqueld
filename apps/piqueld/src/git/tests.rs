@@ -153,14 +153,14 @@ async fn checkout_pins_commits_and_confines_paths() {
         .checkout(&source, None)
         .await
         .expect("checkout succeeds");
-    let first = checkout.commit.to_string();
+    let first = checkout.revision.to_string();
     let second = commit(repository.path(), "FROM scratch\nLABEL version=2\n").await;
     {
         let latest = checkouts
             .checkout(&source, None)
             .await
             .expect("checkout succeeds");
-        assert_eq!(latest.commit.as_str(), second);
+        assert_eq!(latest.revision.as_str(), second);
         let tree = Checkout::command_in(&latest.root())
             .args(["ls-tree", "-r", "--name-only", "HEAD"])
             .output()
@@ -178,7 +178,7 @@ async fn checkout_pins_commits_and_confines_paths() {
             .checkout(&source, None)
             .await
             .expect("checkout succeeds")
-            .commit
+            .revision
             .as_str(),
         first
     );

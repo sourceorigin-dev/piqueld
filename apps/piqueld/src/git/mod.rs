@@ -8,7 +8,7 @@ pub(crate) mod snapshot;
 use crate::github::GitAccess;
 pub use error::{GitError, ModeError, SourcesError};
 use piqueld_core::api::BranchState;
-use piqueld_core::manifest::{GitRepository, GitTransport, valid_repository_path};
+use piqueld_core::manifest::{GitRepository, GitTransport};
 use piqueld_core::wait;
 use piqueld_core::{GitCommit, ValidationErrors};
 use std::path::{Path, PathBuf};
@@ -473,11 +473,7 @@ impl Checkouts {
         .await?;
         let commit = Checkout::head(&root).await?;
         let disk = self.settle(directory.path(), disk).await?;
-        let checkout = Checkout {
-            directory,
-            _disk: disk,
-            commit,
-        };
+        let checkout = Checkout::new(directory, disk, commit);
         checkout.restore_modes().await?;
         Ok(checkout)
     }
@@ -690,53 +686,10 @@ impl Checkouts {
     }
 }
 
-/// A private checkout pinned once, retained until preparation finishes.
-pub(crate) struct Checkout {
-    /// Temporary directory removed when the checkout is dropped.
-    directory: tempfile::TempDir,
-    /// Its share of [`Checkouts`]' disk, released once the directory is gone.
-    _disk: OwnedSemaphorePermit,
-    /// Full commit hash actually checked out.
-    pub(crate) commit: GitCommit,
-}
+/// A Git working tree at its resolved commit.
+pub(crate) type Checkout = crate::repository::Checkout<GitCommit>;
 
 impl Checkout {
-    /// Builds the checkout's image, labelled for `owner`, queued with
-    /// `priority`, and following `unavailable` while the build machine can't
-    /// be reached, streaming Docker's output into `log` when supplied.
-    /// Returns the built image, and how it was built.
-    pub(crate) async fn build(
-        &self,
-        build: &piqueld_core::manifest::ValidatedBuild,
-        (owner, priority, unavailable): (
-            &piqueld_core::InstanceId,
-            piqueld_docker::BuildPriority,
-            piqueld_core::build_machine::WhenUnavailable,
-        ),
-        docker: &impl piqueld_docker::DockerApi,
-        log: Option<&dyn piqueld_docker::command::OutputLog>,
-    ) -> Result<piqueld_docker::Built, GitError> {
-        let piqueld_core::manifest::ValidatedBuild::Docker {
-            dockerfile,
-            context,
-            args,
-            target,
-        } = build;
-        let build = piqueld_docker::ImageBuild {
-            owner,
-            dockerfile: self.path(dockerfile).await?,
-            context: self.path(context).await?,
-            args,
-            target: target.as_deref(),
-            priority,
-            unavailable,
-        };
-        docker
-            .build_image(&build, log)
-            .await
-            .map_err(GitError::Build)
-    }
-
     /// Most memory one Git allocation may take, such as an object being
     /// inflated or resolved from its deltas: a small pack can describe huge
     /// objects. Larger files are streamed instead (`core.bigFileThreshold`).
@@ -829,36 +782,6 @@ impl Checkout {
         .await
         .map_err(GitError::RestoreTask)?
         .map_err(GitError::RestoreModes)
-    }
-
-    /// Working tree root inside the temporary directory.
-    pub(crate) fn root(&self) -> PathBuf {
-        self.directory.path().join("repository")
-    }
-
-    /// Resolves a manifest-relative path to an existing canonical path inside the
-    /// working tree. Symlinks are followed, so anything escaping the checkout or
-    /// pointing into `.git` is rejected.
-    ///
-    /// ```text
-    /// "./Dockerfile"       -> <checkout>/repository/Dockerfile
-    /// "../Dockerfile"      -> error (leaves the repository)
-    /// "link-to-etc/passwd" -> error (symlink escapes the checkout)
-    /// ```
-    pub(crate) async fn path(&self, relative: &str) -> Result<PathBuf, GitError> {
-        if !valid_repository_path(relative) {
-            return Err(GitError::PathOutside);
-        }
-        let root = tokio::fs::canonicalize(self.root())
-            .await
-            .map_err(GitError::LocateRoot)?;
-        let path = tokio::fs::canonicalize(root.join(relative))
-            .await
-            .map_err(GitError::LocateFile)?;
-        if !path.starts_with(&root) || path.starts_with(root.join(".git")) {
-            return Err(GitError::PathEscapes);
-        }
-        Ok(path)
     }
 }
 

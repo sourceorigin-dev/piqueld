@@ -16,7 +16,7 @@ pub(crate) fn diagnostic_id() -> String {
 pub enum ManifestInputError {
     /// The checkout could not locate the file.
     #[error("{0}")]
-    Git(#[from] crate::git::GitError),
+    Tree(#[from] crate::repository::TreeError),
     /// The file could not be read.
     #[error("{0}")]
     Io(#[from] std::io::Error),
@@ -29,7 +29,7 @@ impl ManifestInputError {
     /// Whether a missing file caused it.
     fn not_found(&self) -> bool {
         match self {
-            Self::Git(error) => error.not_found(),
+            Self::Tree(error) => error.not_found(),
             Self::Io(error) => error.kind() == std::io::ErrorKind::NotFound,
             Self::Invalid(_) => false,
         }
