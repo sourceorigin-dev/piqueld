@@ -77,12 +77,20 @@ async fn acme_settings_are_saved_checked_and_reset() {
     );
 }
 
-/// A field the configuration file sets can't be changed, while the other
-/// can.
+/// A field the configuration file sets can't be changed, and keeps the
+/// value saved under it, while the other can.
 #[tokio::test]
 async fn pinned_acme_fields_are_refused() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
     let store = open_store(&temp).await;
+    let saved_email = AcmeSettings {
+        directory: None,
+        email: Some("old@example.com".into()),
+    };
+    store
+        .set_acme_settings(Daemon.into(), Some(&saved_email))
+        .await
+        .expect("the settings are stored");
     let mut config = DaemonConfig::default();
     config.ingress.acme.email = Some(String::new());
     let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
@@ -118,5 +126,13 @@ async fn pinned_acme_fields_are_refused() {
     assert_eq!(
         (saved.directory.as_str(), saved.directory_source),
         (staging, SettingSource::Changed)
+    );
+    assert_eq!(
+        store.acme_settings().await.expect("the store reads"),
+        Some(AcmeSettings {
+            directory: Some(staging.into()),
+            email: Some("old@example.com".into()),
+        }),
+        "the email saved under the pin stays"
     );
 }

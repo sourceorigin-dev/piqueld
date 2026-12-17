@@ -70,6 +70,65 @@
         ],
         "type": "object"
       },
+      "AcmeAccount": {
+        "description": "The ACME account in effect, from `GET /api/v1/system/acme`.",
+        "properties": {
+          "certificates": {
+            "description": "DNS-01 certificates piqueld holds or is ordering.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "directory": {
+            "description": "The certificate authority's ACME directory URL.",
+            "type": "string"
+          },
+          "directory_source": {
+            "$ref": "#/components/schemas/SettingSource",
+            "description": "Where the directory comes from: `default`, saved through the API\n(`changed`), or the configuration file's `ingress.acme.directory`\n(`configured`), which the API can't change."
+          },
+          "email": {
+            "description": "The contact email, absent when there is none.",
+            "nullable": true,
+            "type": "string"
+          },
+          "email_source": {
+            "$ref": "#/components/schemas/SettingSource",
+            "description": "Where the email comes from, as for the directory, from\n`ingress.acme.email`."
+          },
+          "failing": {
+            "description": "Those whose latest order or renewal failed.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "directory",
+          "directory_source",
+          "email_source",
+          "certificates",
+          "failing"
+        ],
+        "type": "object"
+      },
+      "AcmeSettings": {
+        "additionalProperties": false,
+        "description": "ACME account settings, the body of `PUT /api/v1/system/acme`. An omitted\nfield takes its default, unless the configuration file sets it.",
+        "properties": {
+          "directory": {
+            "description": "The certificate authority's ACME directory URL, which must be HTTPS;\nomitted, Let's Encrypt's production CA.",
+            "nullable": true,
+            "type": "string"
+          },
+          "email": {
+            "description": "An email address the certificate authority may send expiry and policy\nnotices to; omitted or empty, none.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ActionDuration": {
         "description": "Aggregated duration for one action phase.",
         "properties": {
@@ -802,6 +861,9 @@
           "addresses_change_failed",
           "github_change_failed",
           "public_address_invalid",
+          "acme_settings_invalid",
+          "acme_check_failed",
+          "acme_change_failed",
           "integration_pinned",
           "tailscale_missing",
           "setup_address_not_ready",
@@ -4676,6 +4738,57 @@
               }
             ],
             "description": "An accepted promotion and the release it pinned."
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_AcmeAccount": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "The ACME account in effect, from `GET /api/v1/system/acme`.",
+            "properties": {
+              "certificates": {
+                "description": "DNS-01 certificates piqueld holds or is ordering.",
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "directory": {
+                "description": "The certificate authority's ACME directory URL.",
+                "type": "string"
+              },
+              "directory_source": {
+                "$ref": "#/components/schemas/SettingSource",
+                "description": "Where the directory comes from: `default`, saved through the API\n(`changed`), or the configuration file's `ingress.acme.directory`\n(`configured`), which the API can't change."
+              },
+              "email": {
+                "description": "The contact email, absent when there is none.",
+                "nullable": true,
+                "type": "string"
+              },
+              "email_source": {
+                "$ref": "#/components/schemas/SettingSource",
+                "description": "Where the email comes from, as for the directory, from\n`ingress.acme.email`."
+              },
+              "failing": {
+                "description": "Those whose latest order or renewal failed.",
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "directory",
+              "directory_source",
+              "email_source",
+              "certificates",
+              "failing"
+            ],
+            "type": "object"
           }
         },
         "required": [
@@ -41053,6 +41166,161 @@
         },
         "summary": "Lists Cloudflare accounts visible during first-run setup.",
         "x-piqueld-access": "setup"
+      }
+    },
+    "/api/v1/system/acme": {
+      "delete": {
+        "description": "Fails with 422 `acme_check_failed` when the certificate authority refuses\nthe account or can't be reached.",
+        "operationId": "resetAcmeAccount",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_AcmeAccount"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Forgets the saved ACME account settings, so the configuration file's\nand the defaults apply: Let's Encrypt, without an email. When that\nchanges the account in effect, piqueld opens it first, as saving does.",
+        "x-piqueld-access": "settings:manage"
+      },
+      "get": {
+        "operationId": "acmeAccount",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_AcmeAccount"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          }
+        },
+        "summary": "Reports the ACME account in effect: the certificate authority's\ndirectory, the contact email, where each comes from, and how many DNS-01\ncertificates piqueld holds and how many fail. `configured` means the\nconfiguration file sets the field, so the API can't change it. Needs\n`system:read` or `settings:manage`.",
+        "x-piqueld-access": "authenticated"
+      },
+      "put": {
+        "description": "Fails with 400 `acme_settings_invalid` for a directory that isn't HTTPS or\nan invalid email, 409 `integration_pinned` when it changes a field the\nconfiguration file sets, and 422 `acme_check_failed` when the\ncertificate authority refuses the account or can't be reached.",
+        "operationId": "setAcmeAccount",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcmeSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_AcmeAccount"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Saves the ACME account settings. When they change the account in effect,\npiqueld first opens it with the certificate authority: it loads the\naccount it registered with that directory and updates its email, or\nregisters a new one, accepting the authority's terms of service. Nothing\nis saved unless that succeeds. Issued certificates stay, and renew with\nthe new account when due.",
+        "x-piqueld-access": "settings:manage"
       }
     },
     "/api/v1/system/addresses": {

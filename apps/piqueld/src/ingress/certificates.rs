@@ -559,17 +559,27 @@ pub struct AcmeChange<'a> {
 
 impl AcmeChange<'_> {
     /// Switches new orders and renewals to the account, and retries failed
-    /// certificates at once.
+    /// DNS-01 certificates at once.
     pub fn apply(mut self) {
         *self.cached = Some(self.account);
         *self.certificates.acme.write() = self.acme;
         for entry in self.certificates.entries.write().values_mut() {
-            entry.backoff = Backoff::default();
+            if !entry.tailnet() {
+                entry.backoff = Backoff::default();
+            }
         }
     }
 }
 
 impl Entry {
+    /// Whether Tailscale issues this certificate, for a Tailscale Service,
+    /// rather than the ACME CA.
+    fn tailnet(&self) -> bool {
+        self.hostnames
+            .iter()
+            .any(|name| name.tailnet_service().is_some())
+    }
+
     /// What keeps this certificate from being issued: no owning zone, or the
     /// latest failure.
     fn problem(&self) -> Option<String> {
@@ -583,8 +593,10 @@ impl Entry {
 impl Certificates {
     /// Loads the account saved for `acme`'s directory and sets its contact
     /// to `acme`'s email, or registers one with it, accepting the CA's terms
-    /// of service, and saves it under `acme/`. Each of those requests first
-    /// commits `journal`'s next request, when given.
+    /// of service, and saves it under `acme/`. With `journal`, for an
+    /// order, each of those requests first commits its next request, and a
+    /// refused contact update is logged and the account used as it is;
+    /// without, the refusal is returned.
     async fn open_account(
         &self,
         acme: &AcmeSettings,
@@ -614,15 +626,25 @@ impl Certificates {
                 builder.from_credentials(credentials),
             )
             .await?;
-            if let Some(journal) = journal {
-                journal.request().await?;
-            }
-            Self::acme(
+            let Some(journal) = journal else {
+                Self::acme(
+                    cancellation,
+                    "update ACME account contact",
+                    account.update_contacts(&contact),
+                )
+                .await?;
+                return Ok(account);
+            };
+            journal.request().await?;
+            if let Err(error) = Self::acme(
                 cancellation,
                 "update ACME account contact",
                 account.update_contacts(&contact),
             )
-            .await?;
+            .await
+            {
+                log_error!(WARN, error, %directory, "could not update the ACME account's contact; ordering with the account as it is");
+            }
             return Ok(account);
         }
         if let Some(journal) = journal {
@@ -718,11 +740,12 @@ impl Ingress {
     /// renewal failed.
     pub fn certificate_counts(&self) -> (usize, usize) {
         let entries = self.certificates.entries.read();
-        let failing = entries
-            .values()
+        let acme = entries.values().filter(|entry| !entry.tailnet());
+        let failing = acme
+            .clone()
             .filter(|entry| entry.problem().is_some())
             .count();
-        (entries.len(), failing)
+        (acme.count(), failing)
     }
 
     /// Opens the ACME account `acme` names: loads the account saved for its

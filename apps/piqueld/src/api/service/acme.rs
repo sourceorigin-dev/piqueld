@@ -67,33 +67,48 @@ impl ApplicationService {
     }
 
     /// Saves `settings` as the ACME account settings, or forgets the saved
-    /// ones with `None` (`settings:manage`). A change of the account in
-    /// effect first opens it with the CA ([`Ingress::prepare_acme`]), and
-    /// nothing is saved unless that succeeds.
+    /// ones with `None` (`settings:manage`). A pinned field may be omitted
+    /// or repeated, and keeps the value saved under it. A changed account
+    /// is first opened with the CA ([`Ingress::prepare_acme`]), and nothing
+    /// is saved unless that succeeds.
     ///
     /// # Errors
-    /// Returns 400 `acme_settings_invalid`, 409 `integration_pinned` for a
-    /// field the configuration file sets, 422 `acme_check_failed` when the CA
-    /// refuses or can't be reached, or the store's refusal.
+    /// Returns 400 `acme_settings_invalid`, 409 `integration_pinned` for
+    /// another value of a field the configuration file sets, 422
+    /// `acme_check_failed` when the CA refuses or can't be reached, or the
+    /// store's refusal.
     pub async fn set_acme(
         &self,
         author: Author<'_>,
         settings: Option<AcmeSettings>,
     ) -> Result<AcmeAccount, ApplicationError> {
-        let settings = settings.map(|settings| AcmeSettings {
-            email: settings.email().map(str::to_owned),
-            ..settings
-        });
         let pinned = self.pinned_acme();
         if let Some(settings) = &settings {
             settings.check()?;
-            if (pinned.directory.is_some() && pinned.directory() != settings.directory())
-                || (pinned.email.is_some() && pinned.email() != settings.email())
+            if (pinned.directory.is_some()
+                && settings.directory.is_some()
+                && pinned.directory() != settings.directory())
+                || (pinned.email.is_some()
+                    && settings.email.is_some()
+                    && pinned.email() != settings.email())
             {
                 return Err(ApplicationError::IntegrationPinned(PINNED));
             }
         }
         let _applying = self.addresses_applying.lock().await;
+        let stored = self.store.acme_settings().await?.unwrap_or_default();
+        let settings = settings.map(|settings| AcmeSettings {
+            directory: if pinned.directory.is_some() {
+                stored.directory.clone()
+            } else {
+                settings.directory.clone()
+            },
+            email: if pinned.email.is_some() {
+                stored.email.clone()
+            } else {
+                settings.email().map(str::to_owned)
+            },
+        });
         let effective = settings.clone().unwrap_or_default().under(&pinned);
         let change = match &self.ingress {
             Some(ingress) => ingress

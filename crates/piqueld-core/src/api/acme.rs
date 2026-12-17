@@ -9,8 +9,9 @@ use utoipa::ToSchema;
 pub const LETS_ENCRYPT_DIRECTORY: &str = "https://acme-v02.api.letsencrypt.org/directory";
 
 /// ACME account settings, the body of `PUT /api/v1/system/acme`. An omitted
-/// field takes its default.
+/// field takes its default, unless the configuration file sets it.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AcmeSettings {
     /// The certificate authority's ACME directory URL, which must be HTTPS;
     /// omitted, Let's Encrypt's production CA.
