@@ -414,18 +414,14 @@ fn github_connect_hands_off_to_the_dashboard_and_waits_for_the_app() {
         "organization": true, "webhook": true, "connected_at_ms": 1,
     });
     let hooks = "https://hooks.example.com/hooks/github";
-    let mut statuses = [
-        json!({"webhook_url": hooks}),
-        json!({"webhook_url": hooks, "app": app}),
-    ]
-    .into_iter();
+    let connected = json!({"webhook_url": hooks, "app": app});
     let server = start_server(false, 3, move |request| {
         match (request.method.as_str(), request.path.as_str()) {
-            ("GET", "/api/v1/github") => Reply::json(
-                statuses
-                    .next()
-                    .expect("the CLI stops once the app connects"),
-            ),
+            ("POST", "/api/v1/github/app/form") => Reply::json(json!({
+                "url": "https://github.com/organizations/example/settings/apps/new?state=s",
+                "manifest": "{}",
+            })),
+            ("GET", "/api/v1/github") => Reply::json(connected.clone()),
             ("GET", "/api/v1/system/addresses") => Reply::json(json!({
                 "public_url": "https://piqueld.example.com", "public_url_source": "configured",
                 "mcp_hostname_source": "default",

@@ -192,26 +192,14 @@ impl GithubCommand {
 
     /// Hands connecting over to the dashboard: prints the link to its
     /// Settings page with `start`'s choices, then waits until an app is
-    /// connected and returns it. Checking `start` first refuses what the
-    /// dashboard would.
+    /// connected and returns it. Starting a flow with `start` first has the
+    /// daemon refuse what it would refuse the dashboard.
     async fn through_dashboard(
         client: &Client,
         console: &mut Console,
         start: &GithubAppStart,
     ) -> Result<GithubApp> {
-        let status = client.github().await?;
-        if status.app.is_some() {
-            return Err(CliError::new(
-                ErrorKind::Conflict,
-                "a GitHub App is already connected; disconnect it first",
-            ));
-        }
-        if matches!(start.mode, Some(GithubAppMode::Push)) && status.webhook_url.is_none() {
-            return Err(CliError::new(
-                ErrorKind::Conflict,
-                "push delivery needs a webhook hostname; set one with `piquelctl addresses set-webhook`, or connect with `--mode repositories`",
-            ));
-        }
+        client.start_github_app(start).await?;
         let mode = start.mode.map_or("", |mode| match mode {
             GithubAppMode::Repositories => "&mode=repositories",
             GithubAppMode::Push => "&mode=push",

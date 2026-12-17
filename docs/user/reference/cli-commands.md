@@ -996,7 +996,7 @@ Options:
 - `--mode <MODE>`: What the app does: `repositories` reads them only, and applications deploy pushes by polling; `push` also reports each push to the webhook hostname, which piqueld must have. By default, `push` when piqueld has a webhook hostname.
   - `repositories`: Repository access only.
   - `push`: Repository access and push delivery.
-- `--dashboard`: Finish in the dashboard, from a browser on any machine: print a link to its Settings page, then wait until the app is connected.
+- `--dashboard`: Finish in the dashboard, from a browser on any machine: print a link to its Settings page, without opening a browser here, then wait until the app is connected.
 - `--no-open`: Print the page's address without opening a browser.
 
 ## `piquelctl github webhook`
