@@ -309,6 +309,25 @@ impl GithubDelivery {
     pub const fn succeeded(&self) -> bool {
         matches!(self.status_code, 200..=299)
     }
+
+    /// What to check after it failed, as a sentence without its final full
+    /// stop, for the CLI and the dashboard; `None` when it succeeded.
+    #[must_use]
+    pub const fn hint(&self) -> Option<&'static str> {
+        Some(match self.status_code {
+            200..=299 => return None,
+            0 => {
+                "GitHub got no answer: check the webhook hostname's DNS record and what serves it, with `piquelctl addresses status`"
+            }
+            401 => {
+                "piqueld refused its signature: push delivery is off in piqueld, or another app sent it"
+            }
+            408 | 413 | 503 => "piqueld answered but couldn't take it: see its logs",
+            _ => {
+                "Something other than piqueld's receiver answered, such as a proxy or a server at an old address: compare the webhook URL with piqueld's"
+            }
+        })
+    }
 }
 
 /// The connected app once its webhook changed.

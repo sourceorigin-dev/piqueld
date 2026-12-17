@@ -9,9 +9,9 @@ A daemon connects one GitHub App, on your GitHub account or on an
 organization. The app asks GitHub for read-only access to the contents of the
 repositories you install it on. Before GitHub creates it, choose what it does:
 
-- **Repository access only**: piqueld reads the repositories. Applications
-  that [deploy on push](deploy-on-push.md) learn about pushes by polling.
-  piqueld needs no public address for this.
+- **Repository access only**: piqueld reads the repositories. To follow
+  pushes, an application that [deploys on push](deploy-on-push.md#deploy-every-push)
+  must poll. piqueld needs no public address for this.
 - **Repository access and push delivery**: GitHub also reports each push to
   piqueld's [webhook hostname](../networking/webhooks.md), so applications
   deploy it within seconds. This needs a webhook hostname that GitHub can
@@ -273,9 +273,9 @@ Then open the app's settings on GitHub, at the address the dashboard or
 - **GitHub sends you to an address that doesn't open.** It is the daemon's
   [public URL](../reference/configuration-settings.md#authpublic_url). Set it
   to the address you open the dashboard at, and connect again.
-- **The card says GitHub doesn't report pushes.** The app gives repository
-  access only. [Turn push delivery on](#turn-push-delivery-on-or-off): you
-  keep the app and its installations.
+- **`github show` or the card says push delivery is `Off`.** The app gives
+  repository access only. [Turn push delivery on](#turn-push-delivery-on-or-off):
+  you keep the app and its installations.
 - **`github check` says `Push events: not sent to example`.** The app isn't
   subscribed to push events. In its settings on GitHub, select **Push** under
   **Subscribe to events** and **Active** under **Webhook**, then save.

@@ -125,8 +125,12 @@ impl GithubCommand {
         match self {
             Self::Show => console.emit(&client.github().await?),
             Self::Check => {
-                let (status, check) = tokio::try_join!(client.github(), client.check_github_app())?;
-                console.emit(&CheckReport { status, check })
+                let status = client.github().await?;
+                let Some(app) = status.app.clone() else {
+                    return console.emit(&status);
+                };
+                let check = client.check_github_app().await?;
+                console.emit(&CheckReport { app, status, check })
             }
             Self::Connect {
                 organization,
@@ -411,15 +415,16 @@ report!(GithubStatus, self, out, {
 /// The connected app as piqueld and GitHub see it.
 #[derive(Serialize)]
 struct CheckReport {
+    /// The connected app, also in `status`.
+    #[serde(skip)]
+    app: GithubApp,
     /// piqueld's side.
     status: GithubStatus,
     /// GitHub's side.
     check: GithubCheck,
 }
 report!(CheckReport, self, out, {
-    let Some(app) = &self.status.app else {
-        return out.line("No GitHub App is connected.");
-    };
+    let app = &self.app;
     let check = &self.check;
     if check.installations.is_empty() {
         out.label(
@@ -488,16 +493,13 @@ report!(CheckReport, self, out, {
         Some(delivery) => out.label(
             "Latest delivery",
             format_args!(
-                "{} at {}: {} {}{}",
+                "{} at {}: {} {}{}{}",
                 delivery.event,
                 delivery.delivered_at,
                 delivery.status_code,
                 delivery.status,
-                if delivery.succeeded() {
-                    ""
-                } else {
-                    "; check the webhook hostname's DNS record and what serves it, with `piquelctl addresses status`"
-                }
+                if delivery.succeeded() { "" } else { ". " },
+                delivery.hint().unwrap_or_default()
             ),
         ),
         None => out.label("Latest delivery", "none listed by GitHub"),

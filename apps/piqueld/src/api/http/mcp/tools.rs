@@ -199,7 +199,13 @@ impl Resolved {
     /// `tools/list` shows only those.
     pub(super) fn offered_to(&self, grants: &Grants) -> bool {
         match (self.access, self.tool) {
-            (Access::Authenticated, McpTool::GetAddresses | McpTool::GetTailscale) => grants
+            (
+                Access::Authenticated,
+                McpTool::GetAddresses
+                | McpTool::GetTailscale
+                | McpTool::GetGithub
+                | McpTool::CheckGithubApp,
+            ) => grants
                 .require_global_or_read(GlobalPermission::SettingsManage)
                 .is_ok(),
             (Access::Authenticated, McpTool::ListEvents | McpTool::GetDiagnostic) => {

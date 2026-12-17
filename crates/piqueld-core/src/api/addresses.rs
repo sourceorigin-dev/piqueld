@@ -163,17 +163,21 @@ impl AddressesChange {
     /// the dashboard; `None` when nothing.
     #[must_use]
     pub fn github_app_advice(&self) -> Option<String> {
-        let then = if self.checked { "Once saved" } else { "Then" };
+        let then = if self.checked {
+            "Once saved and piqueld runs with it"
+        } else {
+            "Then, once piqueld runs with it"
+        };
         match (self.github_app, self.addresses.webhook_url()) {
             (GithubAppFollowUp::None, _) => None,
             (GithubAppFollowUp::UpdateWebhookUrl, Some(url)) => Some(format!(
-                "{then}, once piqueld runs with it, point the connected GitHub App's webhook at {url} with `piquelctl github webhook enable`."
+                "{then}, point the connected GitHub App's webhook at {url} with `piquelctl github webhook enable`."
             )),
             (GithubAppFollowUp::UpdateWebhookUrl, None) => Some(format!(
                 "{then}, turn off the connected GitHub App's push delivery with `piquelctl github webhook disable`, then clear Active under Webhook in the app's settings on GitHub. Applications that deploy on push with the webhook stop following pushes."
             )),
             (GithubAppFollowUp::EnableWebhook, _) => Some(format!(
-                "{then}, once piqueld runs with it, turn the connected GitHub App's push delivery on to receive its pushes, with `piquelctl github webhook enable`. It gives repository access only so far."
+                "{then}, turn the connected GitHub App's push delivery on to receive its pushes, with `piquelctl github webhook enable`. It gives repository access only so far."
             )),
         }
     }
