@@ -319,11 +319,13 @@ impl Console {
     }
 
     /// A report the operator reads before confirming, on stderr so stdout
-    /// keeps only the command's result: its human rendering, or with
-    /// `--json` one `info` event of that text.
+    /// keeps only the command's result: its human rendering without styles,
+    /// or with `--json` one `info` event of that text.
     pub(crate) fn preview<R: Report>(&mut self, report: &R) -> Result<()> {
         let mut text = Vec::new();
-        report.render_human(&mut HumanWriter::new(&mut text))?;
+        report.render_human(&mut HumanWriter::new(&mut anstream::StripStream::new(
+            &mut text,
+        )))?;
         let lines: Vec<String> = String::from_utf8_lossy(&text)
             .lines()
             .map(str::to_owned)
