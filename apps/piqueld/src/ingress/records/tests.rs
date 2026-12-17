@@ -68,7 +68,7 @@ impl Harness {
                         name: None,
                     }],
                 },
-                &piqueld_config::AcmeConfig::default(),
+                piqueld_core::api::AcmeSettings::default(),
             )
             .expect("the ingress builds with DNS")
             .with_private(&private_config())

@@ -286,14 +286,15 @@ in
               description = "This server's public IPv4 and IPv6 addresses. Where a DNS provider sets manage_records, direct public routes get A/AAAA records to them; without any, those records stay manual. Unused in tunnel mode. Setting it, even to [ ], pins it; when null, the addresses saved in Settings or with `piquelctl dns addresses set` apply.";
             };
             ingress.acme.directory = lib.mkOption {
-              type = lib.types.strMatching "https://.+";
-              default = "https://acme-v02.api.letsencrypt.org/directory";
-              description = "ACME directory piqueld orders DNS-01 certificates from.";
+              type = lib.types.nullOr (lib.types.strMatching "https://.+");
+              default = null;
+              example = "https://acme-staging-v02.api.letsencrypt.org/directory";
+              description = "ACME directory piqueld orders DNS-01 certificates from. Setting it pins it; when null, the directory saved in Settings or with `piquelctl dns acme set` applies, else Let's Encrypt's production CA.";
             };
             ingress.acme.email = lib.mkOption {
               type = lib.types.nullOr lib.types.str;
               default = null;
-              description = "Optional ACME account contact address, sent only when piqueld first registers its account with the CA.";
+              description = "ACME account contact address, given to the CA each time piqueld opens its account: at the first order after it starts, and when the settings change. Setting it pins it, and \"\" pins none; when null, the email saved in Settings or with `piquelctl dns acme set` applies.";
             };
             ingress.private.enabled = lib.mkOption {
               type = lib.types.nullOr lib.types.bool;

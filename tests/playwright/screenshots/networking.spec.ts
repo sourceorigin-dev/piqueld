@@ -77,6 +77,12 @@ test('networking', async ({ page, daemon, cli, passkeys }) => {
   await addresses.getByRole('button', { name: 'Preview changes' }).click();
   await addresses.getByRole('table').waitFor();
   await shoot(page, 'networking/public-addresses');
+  await page.keyboard.press('Escape');
+
+  await card(page, 'Certificate authority').getByRole('button', { name: 'Change' }).click();
+  const authority = page.getByRole('dialog', { name: 'Certificate authority' });
+  await authority.getByRole('textbox', { name: 'Email' }).fill('admin@example.com');
+  await shoot(page, 'networking/certificate-authority');
 });
 
 test('tailnet connections', async ({ page, account }) => {

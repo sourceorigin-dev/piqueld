@@ -63,6 +63,7 @@ impl ApplicationService {
         }
         let pinned = config.ingress.public_addresses.is_some();
         Self::restore_public_addresses(&ingress, &store, pinned).await?;
+        Self::restore_acme(&ingress, &store, &config.ingress.acme.pinned()).await?;
         let sources = Arc::new(
             crate::git::Sources::open(&config.server.data_dir, Arc::clone(&store))
                 .await?

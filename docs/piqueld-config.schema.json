@@ -4,16 +4,19 @@
   "definitions": {
     "AcmeConfig": {
       "additionalProperties": false,
-      "description": "The certificate authority (CA) piqueld orders DNS-01 certificates from,\nfor hostnames a public CA cannot reach over HTTP, such as those of\nprivate routes. The gateway obtains other certificates itself.",
+      "description": "The certificate authority (CA) piqueld orders DNS-01 certificates from,\nfor hostnames a public CA cannot reach over HTTP, such as those of\nprivate routes. The gateway obtains other certificates itself. Each field\nset here pins it; an omitted one takes the value saved in Settings, with\n`piquelctl dns acme set` or through the API, or its default.",
       "properties": {
         "directory": {
-          "default": "https://acme-v02.api.letsencrypt.org/directory",
+          "default": null,
           "description": "The ACME directory URL of the CA, which must be HTTPS. The default is\nLet's Encrypt's production CA.",
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "email": {
           "default": null,
-          "description": "An email address the CA may send expiry and policy notices to.\npiqueld sends it only when it first registers its account with the CA.",
+          "description": "An email address the CA may send expiry and policy notices to; `\"\"`\npins none. piqueld gives it to the CA each time it opens its account:\nat the first order after it starts, and when the settings change.",
           "type": [
             "string",
             "null"

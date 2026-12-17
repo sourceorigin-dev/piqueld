@@ -846,6 +846,13 @@ impl From<ApplicationError> for ApiError {
             error @ E::PublicAddressLocal(_) => {
                 bad(ApiErrorCode::PublicAddressInvalid, &error.to_string())
             }
+            E::AcmeSettings(error) => bad(ApiErrorCode::AcmeSettingsInvalid, &error.to_string()),
+            E::AcmeCheck(error) => Self::provider_check(
+                ApiErrorCode::AcmeCheckFailed,
+                "the certificate authority could not open the ACME account",
+                &error,
+            ),
+            error @ E::AcmeChange(_) => Self::internal_kind(&error, InternalKind::Acme),
             error @ E::SetupChange(_) => Self::internal_kind(&error, InternalKind::Setup),
             error @ E::UpdateFile { .. } => Self::internal_kind(&error, InternalKind::Update),
         }
@@ -867,6 +874,8 @@ enum InternalKind {
     Addresses,
     /// Detached GitHub App webhook change stopped before finishing.
     Github,
+    /// Detached ACME account change stopped before finishing.
+    Acme,
     /// Detached onboarding change stopped before finishing.
     Setup,
     /// Could not write the updater request file.
@@ -919,6 +928,11 @@ impl ApiError {
                 "GitHub App change failed",
                 ApiErrorCode::GithubChangeFailed,
                 "the GitHub App change stopped before it finished; see the daemon's log",
+            ),
+            InternalKind::Acme => (
+                "ACME account change failed",
+                ApiErrorCode::AcmeChangeFailed,
+                "the ACME account change stopped before it finished; see the daemon's log",
             ),
             InternalKind::Setup => (
                 "setup change failed",

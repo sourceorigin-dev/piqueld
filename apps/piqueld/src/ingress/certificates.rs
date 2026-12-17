@@ -32,7 +32,6 @@ use instant_acme::{
     Account, AuthorizationStatus, ChallengeType, Identifier, NewAccount, NewOrder, OrderStatus,
     RetryPolicy,
 };
-use piqueld_config::AcmeConfig;
 use piqueld_config::directories::PrivateFile;
 use piqueld_config::dns::{
     Checked, Dns, ZoneError,
@@ -41,7 +40,7 @@ use piqueld_config::dns::{
 use piqueld_core::ErrorChain as _;
 use piqueld_core::Phase;
 use piqueld_core::{
-    api::{CertificateStatus, DnsStatus},
+    api::{AcmeSettings, CertificateStatus, DnsStatus},
     manifest::{Hostname, RouteHostname, TailnetService},
     observability::DiagnosticCode,
 };
@@ -98,6 +97,12 @@ pub(crate) enum CertificateName {
 }
 
 impl CertificateName {
+    /// Whether Tailscale issues this certificate, a Tailscale Service's,
+    /// rather than the ACME CA.
+    fn tailnet(&self) -> bool {
+        matches!(self, Self::Exact(hostname) if RouteHostname::from(hostname.clone()).tailnet_service().is_some())
+    }
+
     /// The name covering `hostname`, which belongs to `zone`.
     pub(crate) fn covering(hostname: &RouteHostname, zone: &Hostname) -> Self {
         if let Some(parent) = hostname.wildcard() {
@@ -306,8 +311,9 @@ struct Entry {
 pub(super) struct Certificates {
     /// DNS providers that issue challenge records and route records.
     pub(super) dns: Dns,
-    /// ACME account and directory settings.
-    acme: AcmeConfig,
+    /// The ACME account's directory and contact, which
+    /// [`Ingress::prepare_acme`] changes.
+    acme: parking_lot::RwLock<AcmeSettings>,
     /// `<data_dir>/ingress`.
     directory: PathBuf,
     /// ACME account, loaded or registered on first use.
@@ -328,7 +334,7 @@ pub(super) struct Certificates {
 impl Certificates {
     /// Loads certificates stored under `directory/certificates`. Unreadable
     /// ones are logged and reissued when a route needs them.
-    pub(super) fn new(dns: Dns, acme: AcmeConfig, directory: PathBuf) -> Self {
+    pub(super) fn new(dns: Dns, acme: AcmeSettings, directory: PathBuf) -> Self {
         let mut entries = BTreeMap::new();
         for entry in std::fs::read_dir(directory.join("certificates"))
             .into_iter()
@@ -368,7 +374,7 @@ impl Certificates {
         }
         Self {
             dns,
-            acme,
+            acme: parking_lot::RwLock::new(acme),
             directory,
             account: tokio::sync::Mutex::new(None),
             entries: parking_lot::RwLock::new(entries),
@@ -544,6 +550,33 @@ impl Certificates {
     }
 }
 
+/// An ACME account [`Ingress::prepare_acme`] opened, which new orders use
+/// once applied.
+pub struct AcmeChange<'a> {
+    /// The certificates whose account changes.
+    certificates: &'a Certificates,
+    /// The account in use, locked until the change is applied or dropped.
+    cached: tokio::sync::MutexGuard<'a, Option<Account>>,
+    /// The opened account.
+    account: Account,
+    /// Its settings.
+    acme: AcmeSettings,
+}
+
+impl AcmeChange<'_> {
+    /// Switches new orders and renewals to the account, and retries failed
+    /// DNS-01 certificates at once.
+    pub fn apply(mut self) {
+        *self.cached = Some(self.account);
+        *self.certificates.acme.write() = self.acme;
+        for (name, entry) in self.certificates.entries.write().iter_mut() {
+            if !name.tailnet() {
+                entry.backoff = Backoff::default();
+            }
+        }
+    }
+}
+
 impl Entry {
     /// What keeps this certificate from being issued: no owning zone, or the
     /// latest failure.
@@ -556,6 +589,86 @@ impl Entry {
 }
 
 impl Certificates {
+    /// Loads the account saved for `acme`'s directory and sets its contact
+    /// to `acme`'s email, or registers one with it, accepting the CA's terms
+    /// of service, and saves it under `acme/`. With `journal`, for an
+    /// order, each of those requests first commits its next request, and a
+    /// refused contact update is logged and the account used as it is;
+    /// without, the refusal is returned.
+    async fn open_account(
+        &self,
+        acme: &AcmeSettings,
+        journal: Option<&Journaled<'_>>,
+        cancellation: &CancellationToken,
+    ) -> Result<Account> {
+        let directory = acme.directory();
+        let path = self.directory.join("acme").join(format!(
+            "account-{}.json",
+            Ingress::short_hash(directory.as_bytes())
+        ));
+        #[cfg(test)]
+        let builder = match &self.acme_root {
+            Some(root) => Account::builder_with_root(root)?,
+            None => Account::builder()?,
+        };
+        #[cfg(not(test))]
+        let builder = Account::builder()?;
+        let contact = acme.email().map(|email| format!("mailto:{email}"));
+        let contact: Vec<_> = contact.as_deref().into_iter().collect();
+        if tokio::fs::try_exists(&path).await? {
+            let credentials = serde_json::from_slice(&tokio::fs::read(&path).await?)
+                .map_err(IngressError::DecodeAccount)?;
+            let account = Self::acme(
+                cancellation,
+                "load ACME account",
+                builder.from_credentials(credentials),
+            )
+            .await?;
+            let Some(journal) = journal else {
+                Self::acme(
+                    cancellation,
+                    "update ACME account contact",
+                    account.update_contacts(&contact),
+                )
+                .await?;
+                return Ok(account);
+            };
+            journal.request().await?;
+            if let Err(error) = Self::acme(
+                cancellation,
+                "update ACME account contact",
+                account.update_contacts(&contact),
+            )
+            .await
+            {
+                log_error!(WARN, error, %directory, "could not update the ACME account's contact; ordering with the account as it is");
+            }
+            return Ok(account);
+        }
+        if let Some(journal) = journal {
+            journal.request().await?;
+        }
+        let (account, credentials) = Self::acme(
+            cancellation,
+            "register ACME account",
+            builder.create(
+                &NewAccount {
+                    contact: &contact,
+                    terms_of_service_agreed: true,
+                    only_return_existing: false,
+                },
+                directory.to_owned(),
+                None,
+            ),
+        )
+        .await?;
+        piqueld_config::directories::prepare_data_dir(&self.directory.join("acme")).await?;
+        PrivateFile::at(path)
+            .write(serde_json::to_vec(&credentials)?)
+            .await?;
+        Ok(account)
+    }
+
     /// Awaits one ACME `step`, bounded by [`ACME_TIMEOUT`] and interrupted by
     /// `cancellation`. Every ACME call goes through here.
     async fn acme<T>(
@@ -608,6 +721,58 @@ impl Ingress {
             providers: self.certificates.dns.status().await,
             certificates: self.certificates.status(),
         }
+    }
+
+    /// The ACME account's directory and contact in effect.
+    pub fn acme(&self) -> AcmeSettings {
+        self.certificates.acme.read().clone()
+    }
+
+    /// Uses `acme` for the ACME account, without contacting the CA: the next
+    /// order opens its account. For settings restored as the daemon starts.
+    pub fn restore_acme(&self, acme: AcmeSettings) {
+        *self.certificates.acme.write() = acme;
+    }
+
+    /// The number of DNS-01 certificates, and of those whose latest order or
+    /// renewal failed.
+    pub fn certificate_counts(&self) -> (usize, usize) {
+        let entries = self.certificates.entries.read();
+        let acme = entries
+            .iter()
+            .filter(|(name, _)| !name.tailnet())
+            .map(|(_, entry)| entry);
+        let failing = acme
+            .clone()
+            .filter(|entry| entry.problem().is_some())
+            .count();
+        (acme.count(), failing)
+    }
+
+    /// Opens the ACME account `acme` names: loads the account saved for its
+    /// directory and sets its contact to `acme`'s email, or registers a new
+    /// one. New orders and renewals wait until the change is applied, which
+    /// switches them to it, or dropped, which keeps the account in use.
+    /// Returns `None` when `acme` names the account in use. Certificates
+    /// already issued stay, and are renewed with the new account when due.
+    ///
+    /// # Errors
+    /// Returns the CA's refusal, or a step that took over 2 minutes.
+    pub async fn prepare_acme(&self, acme: AcmeSettings) -> Result<Option<AcmeChange<'_>>> {
+        let certificates = &self.certificates;
+        let cached = certificates.account.lock().await;
+        if certificates.acme.read().same_account(&acme) {
+            return Ok(None);
+        }
+        let account = certificates
+            .open_account(&acme, None, &CancellationToken::new())
+            .await?;
+        Ok(Some(AcmeChange {
+            certificates,
+            cached,
+            account,
+            acme,
+        }))
     }
 
     /// Replaces the DNS providers with `providers`, the one `checked` names
@@ -1125,56 +1290,10 @@ impl Ingress {
         if let Some(account) = &*cached {
             return Ok(account.clone());
         }
-        let directory = &certificates.acme.directory;
-        let path = certificates.directory.join("acme").join(format!(
-            "account-{}.json",
-            Self::short_hash(directory.as_bytes())
-        ));
-        #[cfg(test)]
-        let builder = match &certificates.acme_root {
-            Some(root) => Account::builder_with_root(root)?,
-            None => Account::builder()?,
-        };
-        #[cfg(not(test))]
-        let builder = Account::builder()?;
-        let account = if tokio::fs::try_exists(&path).await? {
-            let credentials = serde_json::from_slice(&tokio::fs::read(&path).await?)
-                .map_err(IngressError::DecodeAccount)?;
-            Certificates::acme(
-                cancellation,
-                "load ACME account",
-                builder.from_credentials(credentials),
-            )
-            .await?
-        } else {
-            let contact = certificates
-                .acme
-                .email
-                .as_ref()
-                .map(|email| format!("mailto:{email}"));
-            journal.request().await?;
-            let contact: Vec<_> = contact.as_deref().into_iter().collect();
-            let (account, credentials) = Certificates::acme(
-                cancellation,
-                "register ACME account",
-                builder.create(
-                    &NewAccount {
-                        contact: &contact,
-                        terms_of_service_agreed: true,
-                        only_return_existing: false,
-                    },
-                    directory.clone(),
-                    None,
-                ),
-            )
+        let acme = certificates.acme.read().clone();
+        let account = certificates
+            .open_account(&acme, Some(journal), cancellation)
             .await?;
-            piqueld_config::directories::prepare_data_dir(&certificates.directory.join("acme"))
-                .await?;
-            PrivateFile::at(path)
-                .write(serde_json::to_vec(&credentials)?)
-                .await?;
-            account
-        };
         *cached = Some(account.clone());
         Ok(account)
     }
@@ -1275,7 +1394,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("the temp dir is created");
         let certificates = Certificates::new(
             Dns::new(Vec::new()).expect("the value is valid"),
-            AcmeConfig::default(),
+            AcmeSettings::default(),
             directory.path().into(),
         );
         let stored = Stored {
@@ -1331,12 +1450,36 @@ mod tests {
         };
         let ingress = engine
             .ingress(true)
-            .with_dns(&dns, &AcmeConfig::default())
+            .with_dns(&dns, AcmeSettings::default())
             .expect("DNS client");
         ingress
             .check_dashboard_zone(&host("dashboard.example.com"))
             .await
             .expect("discover the zone on demand");
+    }
+
+    #[tokio::test]
+    async fn an_unreachable_certificate_authority_keeps_the_account_in_use() {
+        let engine = crate::ingress::tests::Engine::unused().await;
+        let ingress = engine.ingress(true);
+        let unreachable = AcmeSettings {
+            directory: Some("https://127.0.0.1:1/directory".into()),
+            email: None,
+        };
+        assert!(ingress.prepare_acme(unreachable).await.is_err());
+        assert_eq!(ingress.acme(), AcmeSettings::default());
+        let explicit_default = AcmeSettings {
+            directory: Some(piqueld_core::api::LETS_ENCRYPT_DIRECTORY.into()),
+            email: Some(String::new()),
+        };
+        assert!(
+            ingress
+                .prepare_acme(explicit_default)
+                .await
+                .expect("no CA is contacted")
+                .is_none(),
+            "settings naming the account in use change nothing"
+        );
     }
 
     #[tokio::test]
@@ -1348,7 +1491,7 @@ mod tests {
         let old = provider("piquel.fr");
         let certificates = Certificates::new(
             Dns::new(vec![old.clone()]).expect("the client builds"),
-            AcmeConfig::default(),
+            AcmeSettings::default(),
             directory.path().into(),
         );
         let mut failed = Backoff::default();

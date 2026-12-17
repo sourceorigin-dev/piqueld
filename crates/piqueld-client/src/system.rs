@@ -1,17 +1,18 @@
 //! Control-plane status, configuration, and readiness.
 pub use piqueld_core::api::{
-    AddressCandidate, AddressScope, Addresses, AddressesChange, BackendState, BuilderCheck,
-    BuilderStatus, BuiltOn, CertificateStatus, CheckAction, CheckState, CheckStatus,
-    CloudflareAccount, DatabaseBackup, DependencyStatus, DnsCredentials, DnsProviderAccount,
-    DnsProviderKind, DnsProviderName, DnsProviderNameError, DnsProviderRequest, DnsProviderStatus,
-    DnsProviders, DnsRecordState, DnsRecords, DnsStatus, GithubAppFollowUp, HostConfiguration,
-    HostnameRecords, ImageStatus, IngressStatus, InstallMethod, InstalledBuild, McpHostnameRequest,
-    Overview, OvhEndpoint, PrivateIngressStatus, Pruning, PublicAddressesRequest, PublicDns,
-    PublicDnsPreview, PublicHostnameUse, PublicIngressStatus, PublicTraffic, ReadinessStatus,
-    RecordChange, RegistryImageStatus, ReleaseNotes, ReleaseSection, RestoreBackupRequest,
-    RouteState, RouteStatus, Setting, SettingApplies, SettingChange, SettingKind, SettingSource,
-    SnapshotLimits, SystemCheck, SystemCheckId, SystemChecks, SystemStatus, TailnetHostname,
-    TailnetHostnameError, TailnetNodeRequest, TailnetServicesApiStatus, TailnetServicesIntegration,
+    AcmeAccount, AcmeSettings, AcmeSettingsError, AddressCandidate, AddressScope, Addresses,
+    AddressesChange, BackendState, BuilderCheck, BuilderStatus, BuiltOn, CertificateStatus,
+    CheckAction, CheckState, CheckStatus, CloudflareAccount, DatabaseBackup, DependencyStatus,
+    DnsCredentials, DnsProviderAccount, DnsProviderKind, DnsProviderName, DnsProviderNameError,
+    DnsProviderRequest, DnsProviderStatus, DnsProviders, DnsRecordState, DnsRecords, DnsStatus,
+    GithubAppFollowUp, HostConfiguration, HostnameRecords, ImageStatus, IngressStatus,
+    InstallMethod, InstalledBuild, McpHostnameRequest, Overview, OvhEndpoint, PrivateIngressStatus,
+    Pruning, PublicAddressesRequest, PublicDns, PublicDnsPreview, PublicHostnameUse,
+    PublicIngressStatus, PublicTraffic, ReadinessStatus, RecordChange, RegistryImageStatus,
+    ReleaseNotes, ReleaseSection, RestoreBackupRequest, RouteState, RouteStatus, Setting,
+    SettingApplies, SettingChange, SettingKind, SettingSource, SnapshotLimits, SystemCheck,
+    SystemCheckId, SystemChecks, SystemStatus, TailnetHostname, TailnetHostnameError,
+    TailnetNodeRequest, TailnetServicesApiStatus, TailnetServicesIntegration,
     TailnetServicesRequest, TailnetStatus, TailnetTag, TailnetTagError, TailscaleCapability,
     TailscaleCapabilityId, TailscaleOverview, TailscaleProgram, TailscaleRequest,
     TelemetryDestinationStatus, TelemetryReceiver, TelemetryStatus, TunnelAccounts, TunnelChange,
@@ -323,6 +324,39 @@ impl Client {
         request: &PublicAddressesRequest,
     ) -> Result<PublicDnsPreview, ClientError> {
         self.generated.check_public_addresses(request).data().await
+    }
+
+    /// Reports the ACME account DNS-01 certificates are ordered with.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API
+    /// response handling fails.
+    pub async fn acme_account(&self) -> Result<AcmeAccount, ClientError> {
+        self.generated.acme_account().data().await
+    }
+
+    /// Saves the ACME account settings, which the daemon first opens with
+    /// the certificate authority when they change the account in effect.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API
+    /// response handling fails, such as `acme_check_failed` when the
+    /// certificate authority refuses the account or a pinned field.
+    pub async fn set_acme_account(
+        &self,
+        settings: &AcmeSettings,
+    ) -> Result<AcmeAccount, ClientError> {
+        self.generated.set_acme_account(settings).data().await
+    }
+
+    /// Forgets the saved ACME account settings, so the configuration file's
+    /// and the defaults apply.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API
+    /// response handling fails, such as `acme_check_failed`.
+    pub async fn reset_acme_account(&self) -> Result<AcmeAccount, ClientError> {
+        self.generated.reset_acme_account().data().await
     }
 
     /// Checks the build machine's `BuildKit` daemon and its build registry

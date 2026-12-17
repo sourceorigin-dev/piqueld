@@ -51,6 +51,7 @@ Settings has four tabs. **General** includes the [ingress switches](operations/s
 and other daemon settings. **Retention** controls how long to keep history
 and images. **Integrations** lists DNS providers, the
 [public addresses](networking/dns-records.md#set-the-public-addresses) public routes' records point at, the
+[certificate authority](networking/wildcards.md#choose-the-certificate-authority) DNS-01 certificates come from, the
 [dashboard’s tailnet node](networking/tailscale.md),
 [Tailscale Services](networking/private-routes.md#use-a-tailscale-service-instead-of-a-domain),
 the **Addresses** card, which shows the dashboard's address and sets the

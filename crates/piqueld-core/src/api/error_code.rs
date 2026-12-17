@@ -292,6 +292,15 @@ string_enum! {
         /// 400: a public address no other machine reaches, such as a
         /// loopback, unspecified or multicast one.
         PublicAddressInvalid => "public_address_invalid",
+        /// 400: the ACME directory isn't an HTTPS URL, or the email isn't
+        /// an email address.
+        AcmeSettingsInvalid => "acme_settings_invalid",
+        /// 422: the certificate authority refused the ACME account, or
+        /// couldn't be reached to open it.
+        AcmeCheckFailed => "acme_check_failed",
+        /// 500: an ACME account change stopped in the daemon before it
+        /// finished.
+        AcmeChangeFailed => "acme_change_failed",
         /// 409: the configuration file sets this integration, so the API
         /// can't change it.
         IntegrationPinned => "integration_pinned",

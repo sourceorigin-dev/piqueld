@@ -577,6 +577,13 @@ stay in the daemon, so a compromised gateway can't take over a domain.
 - A hostname belongs to the provider with the longest matching zone. Two
   providers listing the same zone is a conflict
   (`crates/piqueld-config/src/dns/zones/mod.rs`).
+- The ACME account lives in `<data_dir>/ingress/acme/`, one file per
+  directory URL. Its settings are `ingress.acme` over the `acme_account`
+  row, field by field, applied at startup without contacting the CA. The
+  first order then opens the account and sets its contact. A change through
+  the API opens the new account first (`Ingress::prepare_acme`), holding
+  orders until it is saved and applied or dropped, so a refusal changes
+  nothing.
 - Issuing creates the `_acme-challenge` TXT record (TTL 60 s), publishes the
   zone, and polls each authoritative nameserver from the zone's NS records,
   over TCP without recursion or caching, every 5 seconds for up to 10 minutes,

@@ -24,6 +24,7 @@ use utoipa_axum::router::OpenApiRouter;
 
 #[macro_use]
 mod access;
+mod acme;
 mod addresses;
 mod applications;
 mod auth;
@@ -383,6 +384,8 @@ pub(crate) fn documented_router() -> OpenApiRouter<ApiState> {
         .routes(authenticated!(public_dns::status))
         .routes(granted!(Global(SettingsManage) => public_dns::set, public_dns::reset))
         .routes(granted!(Global(SettingsManage) => public_dns::check))
+        .routes(authenticated!(acme::status))
+        .routes(granted!(Global(SettingsManage) => acme::set, acme::reset))
         .routes(authenticated!(tailnet::overview))
         .routes(granted!(Global(SettingsManage) => tailnet::connect_all, tailnet::disconnect_all))
         .routes(authenticated!(tailnet::status))

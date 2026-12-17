@@ -134,8 +134,22 @@ impl DaemonConfig {
                     Some(addresses) => joined(addresses),
                 },
             ),
-            ("ACME directory", ingress.acme.directory.clone()),
-            ("ACME email", or_none(ingress.acme.email.as_ref())),
+            (
+                "ACME directory",
+                ingress
+                    .acme
+                    .directory
+                    .clone()
+                    .unwrap_or_else(|| "not set".into()),
+            ),
+            (
+                "ACME email",
+                match ingress.acme.email.as_deref() {
+                    None => "not set".into(),
+                    Some("") => "none".into(),
+                    Some(email) => email.into(),
+                },
+            ),
             (
                 "Webhook hostname",
                 or_none(ingress.webhook_hostname.as_ref()),

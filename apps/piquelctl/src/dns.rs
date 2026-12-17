@@ -1,5 +1,5 @@
-//! `dns`: checking the DNS providers, the accounts piqueld stores, and
-//! this server's public addresses.
+//! `dns`: checking the DNS providers, the accounts piqueld stores, this
+//! server's public addresses, and the ACME account.
 //! Credentials come from files or a terminal, never shell arguments or
 //! output.
 use crate::{
@@ -11,7 +11,8 @@ use clap::{Args, Subcommand};
 use piqueld_client::{
     Client,
     system::{
-        DnsCredentials, DnsProviderName, DnsProviderRequest, OvhEndpoint, PublicAddressesRequest,
+        AcmeSettings, DnsCredentials, DnsProviderName, DnsProviderRequest, OvhEndpoint,
+        PublicAddressesRequest,
     },
 };
 use std::{io::IsTerminal, net::IpAddr, path::PathBuf};
@@ -37,6 +38,67 @@ pub(crate) enum DnsCommand {
         /// The address operation to run.
         #[command(subcommand)]
         command: AddressesCommand,
+    },
+    /// Show and change the ACME account DNS-01 certificates are ordered
+    /// with: its certificate authority and its contact email.
+    Acme {
+        /// The account operation to run.
+        #[command(subcommand)]
+        command: AcmeCommand,
+    },
+}
+
+/// `piquelctl dns acme` subcommands.
+#[derive(Debug, Subcommand)]
+pub(crate) enum AcmeCommand {
+    /// Show the ACME account: its certificate authority's directory, its
+    /// email, where each comes from, and how many certificates fail.
+    ///
+    /// Needs `system:read` or `settings:manage`.
+    Show,
+    /// Change the certificate authority or the account's email, after
+    /// asking to confirm.
+    ///
+    /// piqueld opens the account with the certificate authority first: it
+    /// updates the account it registered with that directory, or registers
+    /// a new one, accepting the authority's terms of service. Nothing is
+    /// saved unless that succeeds. Issued certificates stay, and renew with
+    /// the new account when due. Options left out keep their values.
+    /// Refused for a field the configuration file sets. Needs
+    /// `settings:manage`.
+    #[command(group(
+        clap::ArgGroup::new("change")
+            .required(true)
+            .multiple(true)
+            .args(["directory", "email", "no_email"])
+    ))]
+    Set {
+        /// The certificate authority's ACME directory URL, which must be
+        /// HTTPS, such as
+        /// `https://acme-staging-v02.api.letsencrypt.org/directory`.
+        #[arg(long, value_name = "URL")]
+        directory: Option<String>,
+        /// An email address the certificate authority may send expiry and
+        /// policy notices to.
+        #[arg(long, value_name = "ADDRESS", conflicts_with = "no_email")]
+        email: Option<String>,
+        /// Remove the account's email.
+        #[arg(long)]
+        no_email: bool,
+        /// Skip the confirmation prompt.
+        #[arg(long, short)]
+        yes: bool,
+    },
+    /// Forget the saved ACME settings, after asking to confirm, so the
+    /// configuration file's and the defaults apply: Let's Encrypt, without
+    /// an email.
+    ///
+    /// piqueld opens that account first, as `set` does. Needs
+    /// `settings:manage`.
+    Reset {
+        /// Skip the confirmation prompt.
+        #[arg(long, short)]
+        yes: bool,
     },
 }
 
@@ -218,7 +280,58 @@ impl DnsCommand {
             }
             Self::Provider { command } => command.run(client, console).await,
             Self::Addresses { command } => command.run(client, console).await,
+            Self::Acme { command } => command.run(client, console).await,
         }
+    }
+}
+
+impl AcmeCommand {
+    /// Runs an ACME command. `set` changes the settings in effect by the
+    /// options given; `set` and `reset` ask to confirm unless `--yes`.
+    async fn run(&self, client: &Client, console: &mut Console) -> Result<()> {
+        let saved = match self {
+            Self::Show => return console.emit(&client.acme_account().await?),
+            Self::Set {
+                directory,
+                email,
+                no_email,
+                yes,
+            } => {
+                let current = client.acme_account().await?.settings();
+                let settings = AcmeSettings {
+                    directory: directory.clone().or(current.directory),
+                    email: if *no_email {
+                        Some(String::new())
+                    } else {
+                        email.clone().or(current.email)
+                    },
+                };
+                let contact = settings.email().map_or_else(
+                    || "no email".to_owned(),
+                    |email| format!("the email {email}"),
+                );
+                console
+                    .confirm(
+                        *yes,
+                        &format!(
+                            "Order certificates from {} with {contact}? piqueld opens the account with the certificate authority first.",
+                            settings.directory()
+                        ),
+                    )
+                    .await?;
+                client.set_acme_account(&settings).await?
+            }
+            Self::Reset { yes } => {
+                console
+                    .confirm(
+                        *yes,
+                        "Forget the saved ACME settings? The configuration file's and the defaults apply: Let's Encrypt, without an email.",
+                    )
+                    .await?;
+                client.reset_acme_account().await?
+            }
+        };
+        console.emit(&saved)
     }
 }
 

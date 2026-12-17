@@ -1,5 +1,6 @@
 //! Shared daemon operations, independent of transport adapters.
 
+mod acme;
 mod addresses;
 mod admission;
 mod checks;
@@ -139,6 +140,18 @@ pub enum ApplicationError {
     /// addresses, panicked, or the daemon stopped it while shutting down.
     #[error("the address change stopped before it finished")]
     AddressesChange(#[source] tokio::task::JoinError),
+    /// The ACME settings name a directory that isn't an HTTPS URL, or an
+    /// email that isn't an email address.
+    #[error(transparent)]
+    AcmeSettings(#[from] piqueld_core::api::AcmeSettingsError),
+    /// The certificate authority refused the ACME account, or couldn't be
+    /// reached to open it.
+    #[error("the certificate authority could not open the ACME account")]
+    AcmeCheck(#[source] crate::ingress::IngressError),
+    /// The task changing the ACME account panicked, or the daemon stopped
+    /// it while shutting down.
+    #[error("the ACME account change stopped before it finished")]
+    AcmeChange(#[source] tokio::task::JoinError),
     /// The task changing the tailnet node panicked, or the daemon stopped it
     /// while shutting down.
     #[error("the tailnet change stopped before it finished")]
@@ -281,7 +294,8 @@ pub struct ApplicationService {
     /// Latches `true` once the first account exists so `/health` and dashboard
     /// headers never touch SQLite after setup closes.
     auth_initialized: Arc<std::sync::atomic::AtomicBool>,
-    /// Serializes address changes so only one restart runs.
+    /// Serializes address and ACME account changes, so only one restart
+    /// runs and saves apply in order.
     addresses_applying: Arc<tokio::sync::Mutex<()>>,
     /// Checks for newer builds on the release channel.
     updates: Arc<updates::Updates>,
