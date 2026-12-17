@@ -984,7 +984,7 @@ piquelctl github check [OPTIONS]
 
 Create a GitHub App for piqueld on GitHub, and connect it.
 
-GitHub creates the app in a browser on this machine: piquelctl opens a page on a `127.0.0.1` port that continues to GitHub, and GitHub sends the browser back there once the app exists. Then install the app on repositories at the address it prints. Run it where a browser can open `127.0.0.1`; elsewhere, connect on the dashboard's Settings page. Needs `settings:manage`.
+GitHub creates the app in a browser on this machine: piquelctl opens a page on a `127.0.0.1` port that continues to GitHub, and GitHub sends the browser back there once the app exists. Then install the app on repositories at the address it prints. Over SSH, or anywhere a browser can't open `127.0.0.1`, add `--dashboard`. Needs `settings:manage`.
 
 ```text
 piquelctl github connect [OPTIONS]
@@ -996,6 +996,7 @@ Options:
 - `--mode <MODE>`: What the app does: `repositories` reads them only, and applications deploy pushes by polling; `push` also reports each push to the webhook hostname, which piqueld must have. By default, `push` when piqueld has a webhook hostname.
   - `repositories`: Repository access only.
   - `push`: Repository access and push delivery.
+- `--dashboard`: Finish in the dashboard, from a browser on any machine: print a link to its Settings page, without opening a browser here, then wait until the app is connected.
 - `--no-open`: Print the page's address without opening a browser.
 
 ## `piquelctl github webhook`

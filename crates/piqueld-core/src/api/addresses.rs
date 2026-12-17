@@ -171,13 +171,13 @@ impl AddressesChange {
         match (self.github_app, self.addresses.webhook_url()) {
             (GithubAppFollowUp::None, _) => None,
             (GithubAppFollowUp::UpdateWebhookUrl, Some(url)) => Some(format!(
-                "{then}, point the connected GitHub App's webhook at {url} with `piquelctl github webhook enable`."
+                "{then}, point the connected GitHub App's webhook at {url}: select Update webhook on the GitHub card, or run `piquelctl github webhook enable`."
             )),
             (GithubAppFollowUp::UpdateWebhookUrl, None) => Some(format!(
-                "{then}, turn off the connected GitHub App's push delivery with `piquelctl github webhook disable`, then clear Active under Webhook in the app's settings on GitHub. Applications that deploy on push with the webhook stop following pushes."
+                "{then}, turn off the connected GitHub App's push delivery, with Turn off push delivery on the GitHub card or `piquelctl github webhook disable`, then clear Active under Webhook in the app's settings on GitHub. Applications that deploy on push with the webhook stop following pushes."
             )),
             (GithubAppFollowUp::EnableWebhook, _) => Some(format!(
-                "{then}, turn the connected GitHub App's push delivery on to receive its pushes, with `piquelctl github webhook enable`. It gives repository access only so far."
+                "{then}, turn the connected GitHub App's push delivery on to receive its pushes: select Turn on push delivery on the GitHub card, or run `piquelctl github webhook enable`. It gives repository access only so far."
             )),
         }
     }

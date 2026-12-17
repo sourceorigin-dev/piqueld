@@ -46,33 +46,35 @@ GitHub creates the app in your browser, from the dashboard or from
 1. Open **Settings** under System, then its **Integrations** tab. The
    **GitHub** card opens setup when you select **Connect GitHub**.
 
-   ![The Connect GitHub dialog with account type and Create GitHub App](../../images/applications/github-create.png)
+   ![The Connect GitHub dialog: account type, What it does with Repository access and Repository access and push delivery, and Create GitHub App](../../images/applications/github-create.png)
 
 2. Leave **Account type** on **Personal account** to create the app on your
    own GitHub account, or choose **Organization** and enter its
    **Organization name**, such as `example`.
 
-3. Select **Create GitHub App**. GitHub shows the app it is about to create,
+3. Under **What it does**, choose **Repository access**, or **Repository
+   access and push delivery**. The second needs a webhook hostname: until
+   piqueld has one, you can't choose it, and the dialog says so.
+
+4. Select **Create GitHub App**. GitHub shows the app it is about to create,
    named `piqueld-` followed by eight random characters. Select
    **Create GitHub App** there.
 
-4. GitHub sends you back to the **Integrations** tab, which says that the
+5. GitHub sends you back to the **Integrations** tab, which says that the
    app is connected. Select **Choose repositories**.
 
-   ![The GitHub card once the app is connected: a Connected badge, Choose repositories and App settings buttons, the app piqueld-a1b2c3d4 owned by @example, active push webhooks, and a Disconnect button](../../images/applications/github-connected.png)
+   ![The GitHub card once the app is connected: Choose repositories and App settings buttons, the app piqueld-a1b2c3d4 owned by @example, repository access installed on example, push delivery receiving, the latest delivery delivered, and Turn off push delivery and Disconnect buttons](../../images/applications/github-connected.png)
 
-5. On GitHub, choose **All repositories**, or **Only select repositories**
+6. On GitHub, choose **All repositories**, or **Only select repositories**
    and the repositories piqueld may read, then select **Install**. GitHub
    sends you back to the **Integrations** tab again.
-
-The dashboard creates an app that reports pushes when the daemon has a
-webhook hostname, and gives repository access only otherwise.
 
 ### With piquelctl
 
 Run `piquelctl` on a machine with a browser: GitHub sends the browser back
 to `piquelctl` on that machine's `127.0.0.1`. Over SSH, or on a machine
-without a browser, [connect in the dashboard](#in-the-dashboard) instead.
+without a browser, [finish in the dashboard](#finish-in-the-dashboard-from-another-machine)
+instead.
 
 1. Start connecting. Add `--organization example` to create the app in the
    organization `example`, and `--mode` to choose what it does:
@@ -104,14 +106,43 @@ without a browser, [connect in the dashboard](#in-the-dashboard) instead.
    **Install**. GitHub then opens the **Integrations** tab of the
    dashboard's **Settings** page.
 
+### Finish in the dashboard from another machine
+
+When `piquelctl` runs over SSH, the browser that GitHub sends back can't
+reach `127.0.0.1` on the host. Add `--dashboard`: `piquelctl` prints a link
+to the dashboard's **Settings** page, which you open in a browser on any
+machine, and waits there until the app is connected.
+
+```console
+$ piquelctl github connect --dashboard --mode push
+Continue in a browser on any machine: https://piqueld.example.com/dashboard/settings?tab=integrations&github=connect&mode=push
+Select Create GitHub App there, then again on GitHub. piquelctl waits until the app is connected; if you stop it, `piquelctl github show` says whether it was.
+Connected GitHub App piqueld-3f9c2a1b of example.
+```
+
+The link opens the **Connect GitHub** dialog with the organization and
+**What it does** you chose. Select **Create GitHub App**, and continue as
+[in the dashboard](#in-the-dashboard). If you stop
+`piquelctl` with Ctrl-C, the dashboard still connects the app; run
+`piquelctl github show` to see it.
+
 ## Check that it works
 
 piqueld reports three things separately: which repositories the app reads,
 whether its webhook points at piqueld, and whether deliveries arrive.
 
-The **GitHub** card shows the app, its owner, whether piqueld accepts its
-pushes, and when it was connected. With `piquelctl`, `github show` says how
-far push delivery got from piqueld's side, and the next step:
+The **GitHub** card shows the app and its owner, then a row for each:
+
+- **Repository access**: the accounts GitHub says the app is installed on,
+  and whether it reads all of their repositories or selected ones.
+- **Push delivery**: how far it got from piqueld's side, as below, and what
+  to do next. It also says when GitHub delivers to another URL than
+  piqueld's, or sends an installation no push events.
+- **Latest delivery**: GitHub's latest attempt and how piqueld answered it,
+  and when piqueld last accepted one.
+
+With `piquelctl`, `github show` says how far push delivery got from
+piqueld's side, and the next step:
 
 ```console
 $ piquelctl github show
@@ -149,7 +180,8 @@ A latest delivery that failed says why:
 
 - `401`: GitHub reached piqueld, which refused the delivery's signature. Push
   delivery is off in piqueld, GitHub holds another secret, or another app
-  sent it. To give GitHub piqueld's secret, run
+  sent it. To give GitHub piqueld's secret, select **Update webhook**, or
+  **Turn on push delivery** while it is off, on the GitHub card, or run
   `piquelctl github webhook enable`; see
   [receiving webhooks](../networking/webhooks.md#troubleshooting).
 - `408`, `413` or `503`: piqueld answered, but couldn't take the delivery;
@@ -197,7 +229,9 @@ changes.
 
 1. Set a [webhook hostname](../networking/webhooks.md#set-it-up), if piqueld
    has none.
-2. Turn push delivery on:
+2. Turn push delivery on. In the dashboard, select **Turn on push delivery**
+   on the **GitHub** card; after a hostname change, select **Update
+   webhook**. With `piquelctl`:
 
    ```console
    $ piquelctl github webhook enable
@@ -221,7 +255,8 @@ changes.
 4. Push to a repository the app is installed on, then run
    `piquelctl github check`. **Latest delivery** says `push` with `204`.
 
-To turn push delivery off, run:
+To turn push delivery off, select **Turn off push delivery** on the
+**GitHub** card and confirm, or run:
 
 ```console
 piquelctl github webhook disable
@@ -271,8 +306,8 @@ Then open the app's settings on GitHub, at the address the dashboard or
   Delete the app GitHub created, then connect again.
 - **`piquelctl github connect` waits, and the browser can't open
   `127.0.0.1`.** The browser runs on another machine than `piquelctl`.
-  Press Ctrl-C, then connect on the dashboard's **Settings** page, or run
-  `piquelctl` where you browse. GitHub created no app until you selected
+  Press Ctrl-C, then run it again with `--dashboard`, or run `piquelctl`
+  where you browse. GitHub created no app until you selected
   **Create GitHub App** there.
 - **GitHub sends you to an address that doesn't open.** It is the daemon's
   [public URL](../reference/configuration-settings.md#authpublic_url). Set it

@@ -372,6 +372,12 @@
         cursor: not-allowed;
     }
 
+    /* Keeps the radio its own size inside a `.field`, which widens inputs. */
+    .address-choices .address-choice input[type="radio"] {
+        width: auto;
+        padding: 0;
+    }
+
     .address-choice-head {
         display: flex;
         align-items: center;
