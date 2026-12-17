@@ -185,9 +185,10 @@ Alongside the feed, the channel action publishes `stable-notes.json` or
 each build’s `version` from its feed and `sections` from its GitHub release.
 Each section has an optional `heading` and a list of plain-text `changes`;
 the count of other fixes is a heading with no changes. A highlight's bold
-feature name becomes a label, and wrapped lines and commands join their item. Below a summary,
-`changelog` keeps GitHub’s list of pull requests from the collapsible full
-changelog. For releases without a summary, `sections` is that list.
+feature name becomes a label, wrapped lines join their item, and a code
+block's lines join it on lines of their own. Below a summary, `changelog`
+keeps GitHub’s list of pull requests from the collapsible full changelog.
+For releases without a summary, `sections` is that list.
 The first run reads earlier feeds from the branch history. It skips deleted
 releases. If another lookup fails, rerun the workflow to retry the import
 before the channel moves. The notes survive nightly release deletion.

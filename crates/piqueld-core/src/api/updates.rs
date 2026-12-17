@@ -98,7 +98,8 @@ pub struct ReleaseSection {
     /// The section title, absent for an ungrouped list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heading: Option<String>,
-    /// The section's bullets as plain text. A standalone fix count has none.
+    /// The section's bullets as plain text, with a line break before each
+    /// line of a command. A standalone fix count has none.
     pub changes: Vec<String>,
 }
 

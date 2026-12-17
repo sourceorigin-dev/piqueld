@@ -14121,7 +14121,7 @@
         "description": "One group of changes in a release summary.",
         "properties": {
           "changes": {
-            "description": "The section's bullets as plain text. A standalone fix count has none.",
+            "description": "The section's bullets as plain text, with a line break before each\nline of a command. A standalone fix count has none.",
             "items": {
               "type": "string"
             },

@@ -9,9 +9,9 @@ def plain:
 # A bullet of a summary or of GitHub's list of pull requests, as plain text,
 # with a highlight's bold feature name as its label.
 def change:
-  sub("^[*-] "; "")
-  | sub("^\\*\\*(?<name>[^*]+?):?\\*\\*:? "; "\(.name): ")
-  | sub(" by @[^ ]+ in https://github.com/[^ ]+/pull/(?<pr>[0-9]+)$"; " (#\(.pr))")
+  sub("\\A[*-] "; "")
+  | sub("\\A\\*\\*(?<name>[^*]+?)[:.]?\\*\\*\\s*[:.—–-]?\\s+"; "\(.name): ")
+  | sub(" by @[^ ]+ in https://github.com/[^ ]+/pull/(?<pr>[0-9]+)\\z"; " (#\(.pr))")
   | plain;
 
 # Whether a line starts a list item.
@@ -29,19 +29,25 @@ def lines:
   as [$summary, $changelog]
 | {
   $version,
-  sections: (reduce ($summary // "" | lines) as $line ([];
-    if $line | test("^#{2,} ") then
-      . + [{heading: ($line | sub("^#+ "; "") | plain), changes: []}]
+  # Each item collects its wrapped lines, and its code blocks a line at a
+  # time, before it becomes plain text.
+  sections: (reduce ($summary // "" | lines) as $line ({sections: [], code: false};
+    (.sections | length > 0 and (.[-1].changes | length) > 0) as $open
+    | if $line | startswith("```") then
+      .code |= not
+    elif .code and $open then
+      .sections[-1].changes[-1] += "\n" + $line
+    elif (.code | not) and ($line | test("^#{2,} ")) then
+      .sections += [{heading: ($line | sub("^#+ "; "")), changes: []}]
     elif $line | startswith("**Other fixes and performance improvements**") then
-      . + [{heading: ($line | plain), changes: []}]
-    elif $line | startswith("```") then
-      .
-    elif ($line | item | not) and length > 0 and (.[-1].changes | length) > 0 then
-      .[-1].changes[-1] += " " + ($line | plain)
+      .sections += [{heading: $line, changes: []}]
+    elif (.code | not) and $open and ($line | item | not) then
+      .sections[-1].changes[-1] += " " + $line
     else
-      if length == 0 then [{changes: []}] else . end
-      | .[-1].changes += [$line | change]
-    end))
+      (if .sections == [] then .sections = [{changes: []}] else . end)
+      | .sections[-1].changes += [$line]
+    end)
+    | .sections | map((if .heading then .heading |= plain else . end) | .changes |= map(change)))
 }
 + if $changelog then
     {changelog: [$changelog | lines | select(item) | change]}

@@ -221,18 +221,23 @@ report!(UpdateStatus, self, out, {
                 if notes.sections.is_empty() && notes.changelog.is_empty() {
                     out.line("  No changes listed.")?;
                 }
-                for section in &notes.sections {
-                    if let Some(heading) = &section.heading {
+                let changelog = (!notes.changelog.is_empty())
+                    .then_some((Some("Full changelog"), &notes.changelog));
+                let groups = notes
+                    .sections
+                    .iter()
+                    .map(|section| (section.heading.as_deref(), &section.changes))
+                    .chain(changelog);
+                for (heading, changes) in groups {
+                    if let Some(heading) = heading {
                         out.line(format_args!("  {heading}"))?;
                     }
-                    for change in &section.changes {
-                        out.line(format_args!("  - {change}"))?;
-                    }
-                }
-                if !notes.changelog.is_empty() {
-                    out.line("  Full changelog")?;
-                    for change in &notes.changelog {
-                        out.line(format_args!("  - {change}"))?;
+                    for change in changes {
+                        let mut lines = change.lines();
+                        out.line(format_args!("  - {}", lines.next().unwrap_or_default()))?;
+                        for line in lines {
+                            out.line(format_args!("    {line}"))?;
+                        }
                     }
                 }
             }

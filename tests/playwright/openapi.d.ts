@@ -9898,7 +9898,10 @@ export interface components {
         };
         /** @description One group of changes in a release summary. */
         ReleaseSection: {
-            /** @description The section's bullets as plain text. A standalone fix count has none. */
+            /**
+             * @description The section's bullets as plain text, with a line break before each
+             *     line of a command. A standalone fix count has none.
+             */
             changes: string[];
             /** @description The section title, absent for an ungrouped list. */
             heading?: string | null;

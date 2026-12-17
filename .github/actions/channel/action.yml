@@ -49,7 +49,7 @@ runs:
         # isn't seeded without the builds before it.
         checkout() {
           local found=0
-          git ls-remote --exit-code --heads origin channels >/dev/null || found=$?
+          git ls-remote --exit-code origin refs/heads/channels >/dev/null || found=$?
           case $found in
             0)
               git fetch --quiet --depth 1 origin channels
