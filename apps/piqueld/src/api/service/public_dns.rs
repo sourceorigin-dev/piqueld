@@ -5,7 +5,8 @@ use super::{ApplicationError, ApplicationService, Author};
 use crate::ingress::Ingress;
 use piqueld_core::access::Scope;
 use piqueld_core::api::{
-    AddressCandidate, AddressScope, PublicDns, PublicDnsPreview, PublicTraffic, SettingSource,
+    AddressCandidate, AddressScope, PublicAddressesRequest, PublicDns, PublicDnsPreview,
+    PublicTraffic, SettingSource,
 };
 use piqueld_store::{Store, StoreError};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -49,7 +50,14 @@ impl ApplicationService {
     pub async fn public_dns(&self) -> Result<PublicDns, ApplicationError> {
         let stored = self.store.public_addresses().await?;
         let (addresses, source, overridden) = match (self.pinned_public_addresses(), stored) {
-            (Some(pinned), stored) => (pinned.to_vec(), SettingSource::Configured, stored),
+            (Some(pinned), stored) => (
+                PublicAddressesRequest {
+                    addresses: pinned.to_vec(),
+                }
+                .unique(),
+                SettingSource::Configured,
+                stored,
+            ),
             (None, Some(stored)) => (stored, SettingSource::Changed, None),
             (None, None) => (Vec::new(), SettingSource::Default, None),
         };
@@ -114,8 +122,13 @@ impl ApplicationService {
         readable: &Scope,
         addresses: Vec<IpAddr>,
     ) -> Result<PublicDnsPreview, ApplicationError> {
+        let public_traffic = self.public_traffic();
         let previews = match &self.ingress {
-            Some(ingress) => ingress.preview_public_records(&addresses).await?,
+            Some(ingress) => {
+                ingress
+                    .preview_public_records(&addresses, public_traffic)
+                    .await?
+            }
             None => Vec::new(),
         };
         let environments = self.store.readable_environments(readable).await?;
@@ -135,7 +148,7 @@ impl ApplicationService {
             .collect();
         Ok(PublicDnsPreview {
             addresses,
-            public_traffic: self.public_traffic(),
+            public_traffic,
             hostnames: hostnames.into_iter().map(|(_, records)| records).collect(),
             hidden: u32::try_from(hidden.len()).unwrap_or(u32::MAX),
             warnings,

@@ -24,6 +24,7 @@ use super::{
 };
 use super::{IngressError, Result};
 use crate::ticker::Ticker;
+use futures_util::StreamExt as _;
 use piqueld_config::dns::provider::{
     DnsProvider, DnsProviderConfig, Found, Record, RecordId, Zone,
 };
@@ -45,6 +46,8 @@ use tokio_util::sync::CancellationToken;
 
 /// Passes run at least this often, repairing drift.
 const REPAIR: Duration = Duration::from_mins(5);
+/// Hostnames whose records a preview reads at once.
+const PREVIEW_READS: usize = 8;
 /// How often [`Ingress::run_records`] checks which records are due.
 const RECORDS_PERIOD: Duration = Duration::from_secs(10);
 /// Retries of a hostname whose records failed to change.
@@ -374,7 +377,8 @@ impl Ingress {
     /// public hostname's records: the webhook and MCP hostnames' and applied
     /// public routes', each with its route's environment. Discovers the
     /// providers' zones that are due, then reads the records in zones of
-    /// providers that manage them, as a pass would, and writes nothing.
+    /// providers that manage them, [`PREVIEW_READS`] hostnames at once, as a
+    /// pass would under public `traffic`, and writes nothing.
     ///
     /// # Errors
     /// Returns storage errors; a provider that can't be read makes its
@@ -382,6 +386,7 @@ impl Ingress {
     pub(crate) async fn preview_public_records(
         &self,
         addresses: &[IpAddr],
+        traffic: PublicTraffic,
     ) -> std::result::Result<Vec<(Option<EnvironmentId>, HostnameRecords)>, piqueld_store::StoreError>
     {
         let installation = (self
@@ -407,35 +412,43 @@ impl Ingress {
         let undiscovered = dns.status().await.iter().any(|provider| {
             provider.manage_records && !provider.healthy && provider.zones.is_empty()
         });
-        let mut previews = Vec::with_capacity(hostnames.len());
-        for (hostname, (environment, serves)) in hostnames {
-            let (change, current, wanted, message) = self
-                .preview_hostname(&hostname, &desired, undiscovered)
-                .await;
-            previews.push((
-                environment,
-                HostnameRecords {
-                    hostname: hostname.to_string(),
-                    serves,
-                    change,
-                    current,
-                    desired: wanted,
-                    message,
-                },
-            ));
-        }
+        let previews = futures_util::stream::iter(hostnames)
+            .map(|(hostname, (environment, serves))| {
+                let desired = &desired;
+                async move {
+                    let (change, current, wanted, message) = self
+                        .preview_hostname(&hostname, desired, traffic, undiscovered)
+                        .await;
+                    (
+                        environment,
+                        HostnameRecords {
+                            hostname: hostname.to_string(),
+                            serves,
+                            change,
+                            current,
+                            desired: wanted,
+                            message,
+                        },
+                    )
+                }
+            })
+            .buffered(PREVIEW_READS)
+            .collect()
+            .await;
         Ok(previews)
     }
 
     /// What a pass would do to `hostname`'s records to make them `desired`,
     /// a direct public hostname's: the change, its records now where piqueld
-    /// can read them, the records it needs, and why. With `undiscovered`, a
+    /// can read them, the records it needs, and why, under public `traffic`.
+    /// With `undiscovered`, a
     /// provider that manages records has no zones because discovery failed,
     /// so a hostname no zone holds is `unavailable` rather than `manual`.
     async fn preview_hostname(
         &self,
         hostname: &RouteHostname,
         desired: &Desired,
+        traffic: PublicTraffic,
         undiscovered: bool,
     ) -> (RecordChange, Vec<String>, Vec<String>, String) {
         let records =
@@ -444,7 +457,7 @@ impl Ingress {
             Desired::Records(desired) => records(desired),
             Desired::Pending(_) | Desired::Removed | Desired::Manual => Vec::new(),
         };
-        let unpublished = match self.public_traffic() {
+        let unpublished = match traffic {
             PublicTraffic::Direct => None,
             PublicTraffic::Off => Some("Public traffic is off, so no public record is published."),
             PublicTraffic::Tunnel => Some(

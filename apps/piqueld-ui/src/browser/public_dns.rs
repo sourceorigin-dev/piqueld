@@ -261,6 +261,7 @@ impl Card {
         Effect::new(move |_| {
             self.input.track();
             self.outcome.message.set(None);
+            self.previewed.set(None);
         });
         let previewed = move || {
             self.previewed
@@ -345,10 +346,14 @@ impl Card {
 
 /// What saving or resetting left, for the card's notice.
 fn saved_message(saved: &PublicDns) -> String {
-    match saved.addresses.as_slice() {
-        [] => "Saved. piqueld leaves direct public routes' records to you.".to_owned(),
-        addresses => format!(
+    match (saved.addresses.as_slice(), saved.public_traffic) {
+        ([], _) => "Saved. piqueld leaves direct public routes' records to you.".to_owned(),
+        (addresses, PublicTraffic::Direct) => format!(
             "Saved. Managed records point at {} within seconds.",
+            joined(addresses)
+        ),
+        (addresses, _) => format!(
+            "Saved. Managed records point at {} once public traffic uses ports 80 and 443.",
             joined(addresses)
         ),
     }

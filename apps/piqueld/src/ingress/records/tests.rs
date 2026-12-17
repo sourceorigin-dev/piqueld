@@ -907,7 +907,7 @@ async fn previews_say_what_new_public_addresses_change_without_writing() {
             .collect();
         let previews = harness
             .ingress
-            .preview_public_records(&addresses)
+            .preview_public_records(&addresses, harness.ingress.public_traffic())
             .await
             .expect("the preview reads the store");
         previews

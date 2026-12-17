@@ -261,7 +261,7 @@ impl PublicDnsPreview {
             sentences.push("The records piqueld manages match the public addresses.".to_owned());
         } else if sentences.is_empty() && !self.hostnames.is_empty() {
             sentences.push(
-                "piqueld publishes no record for these hostnames: see each one's change."
+                "piqueld publishes no A or AAAA records for these hostnames: see each one's change."
                     .to_owned(),
             );
         }

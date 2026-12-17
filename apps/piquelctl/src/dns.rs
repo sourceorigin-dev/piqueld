@@ -245,7 +245,7 @@ impl AddressesCommand {
         };
         if !yes {
             let preview = client.check_public_addresses(&request).await?;
-            console.emit(&preview)?;
+            console.preview(&preview)?;
             console
                 .confirm(false, &format!("{} Save them?", preview.summary()))
                 .await?;
