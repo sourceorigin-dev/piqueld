@@ -647,6 +647,9 @@ report!(AcmeAccount, self, out, {
             saved_or_set(self.email_source)
         ),
     )?;
+    if let Some(saved) = &self.overridden {
+        out.label("Saved, unused", saved.describe())?;
+    }
     out.label(
         "Certificates",
         format_args!("{} ({} failing)", self.certificates, self.failing),

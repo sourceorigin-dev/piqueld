@@ -301,7 +301,7 @@ impl AcmeCommand {
                 let settings = AcmeSettings {
                     directory: directory.clone().or(current.directory),
                     email: if *no_email {
-                        None
+                        Some(String::new())
                     } else {
                         email.clone().or(current.email)
                     },

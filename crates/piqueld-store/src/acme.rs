@@ -43,13 +43,12 @@ impl Store {
         }
         let message = match settings {
             None => "The saved ACME account settings were reset.".to_owned(),
+            Some(settings) if *settings == AcmeSettings::default() => {
+                "The saved ACME account settings were set to the defaults.".to_owned()
+            }
             Some(settings) => format!(
-                "The ACME account was set to the directory {} with {}.",
-                settings.directory(),
-                settings.email().map_or_else(
-                    || "no email".to_owned(),
-                    |email| format!("the email {email}")
-                )
+                "The saved ACME account settings were set to: {}.",
+                settings.describe()
             ),
         };
         match settings {

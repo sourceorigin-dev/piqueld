@@ -46,6 +46,22 @@ impl AcmeSettings {
         }
     }
 
+    /// The fields set, such as `directory https://…, email admin@example.com`,
+    /// for the CLI and the dashboard.
+    #[must_use]
+    pub fn describe(&self) -> String {
+        let directory = self
+            .directory
+            .as_ref()
+            .map(|directory| format!("directory {directory}"));
+        let email = self.email.as_ref().map(|email| format!("email {email}"));
+        directory
+            .into_iter()
+            .chain(email)
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
     /// Whether both settings name the same directory and contact.
     #[must_use]
     pub fn same_account(&self, other: &Self) -> bool {
@@ -99,6 +115,10 @@ pub struct AcmeAccount {
     /// Where the email comes from, as for the directory, from
     /// `ingress.acme.email`.
     pub email_source: SettingSource,
+    /// Saved fields the configuration file overrides, which apply once it
+    /// stops setting them; absent when there are none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overridden: Option<AcmeSettings>,
     /// DNS-01 certificates piqueld holds or is ordering.
     pub certificates: u32,
     /// Those whose latest order or renewal failed.
@@ -122,5 +142,14 @@ impl AcmeAccount {
     pub const fn pinned(&self) -> bool {
         matches!(self.directory_source, SettingSource::Configured)
             && matches!(self.email_source, SettingSource::Configured)
+    }
+
+    /// Whether settings are saved, in effect or overridden, which resetting
+    /// forgets.
+    #[must_use]
+    pub const fn saved(&self) -> bool {
+        matches!(self.directory_source, SettingSource::Changed)
+            || matches!(self.email_source, SettingSource::Changed)
+            || self.overridden.is_some()
     }
 }

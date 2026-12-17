@@ -138,8 +138,13 @@ impl Card {
         };
         let busy = move || self.outcome.busy.get();
         let changeable = !account.pinned();
-        let reset = account.directory_source == SettingSource::Changed
-            || account.email_source == SettingSource::Changed;
+        let reset = account.saved();
+        let overridden = account.overridden.as_ref().map(|saved| {
+            view! {
+                <dt>"Saved, unused"</dt>
+                <dd>{saved.describe()}</dd>
+            }
+        });
         view! {
             <dl class="kv">
                 <dt>"Directory"</dt>
@@ -149,22 +154,26 @@ impl Card {
                 </dd>
                 <dt>"Email"</dt>
                 <dd>{email} {source(account.email_source)}</dd>
+                {overridden}
                 <dt>"Certificates"</dt>
                 <dd>{certificates}</dd>
             </dl>
-            <Show when={move || self.manage.get() && changeable}>
+            <Show when={move || self.manage.get() && (changeable || reset)}>
                 <span class="btn-group">
-                    <button
-                        type="button"
-                        class="btn btn-sm"
-                        disabled={busy}
-                        on:click={
+                    {changeable
+                        .then(|| {
                             let account = account.clone();
-                            move |_| self.edit(account.clone())
-                        }
-                    >
-                        "Change"
-                    </button>
+                            view! {
+                                <button
+                                    type="button"
+                                    class="btn btn-sm"
+                                    disabled={busy}
+                                    on:click={move |_| self.edit(account.clone())}
+                                >
+                                    "Change"
+                                </button>
+                            }
+                        })}
                     {reset
                         .then(|| {
                             view! {

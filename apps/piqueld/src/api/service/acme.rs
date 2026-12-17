@@ -36,8 +36,9 @@ impl ApplicationService {
         Ok(())
     }
 
-    /// The ACME account in effect, where each field comes from, and how
-    /// many DNS-01 certificates piqueld holds and how many fail.
+    /// The ACME account in effect, where each field comes from, saved
+    /// fields the configuration file overrides, and how many DNS-01
+    /// certificates piqueld holds and how many fail.
     ///
     /// # Errors
     /// Returns storage errors.
@@ -51,6 +52,10 @@ impl ApplicationService {
         };
         let directory_source = source(pinned.directory.is_some(), saved.directory.is_some());
         let email_source = source(pinned.email.is_some(), saved.email.is_some());
+        let overridden = AcmeSettings {
+            directory: pinned.directory.as_ref().and(saved.directory.clone()),
+            email: pinned.email.as_ref().and(saved.email.clone()),
+        };
         let effective = saved.under(&pinned);
         let (certificates, failing) = self
             .ingress
@@ -61,6 +66,7 @@ impl ApplicationService {
             directory_source,
             email: effective.email().map(str::to_owned),
             email_source,
+            overridden: (overridden != AcmeSettings::default()).then_some(overridden),
             certificates: u32::try_from(certificates).unwrap_or(u32::MAX),
             failing: u32::try_from(failing).unwrap_or(u32::MAX),
         })
