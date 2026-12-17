@@ -101,6 +101,25 @@
             "format": "int32",
             "minimum": 0,
             "type": "integer"
+          },
+          "overridden": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AcmeSettings"
+                  }
+                ],
+                "description": "Saved fields the configuration file overrides, which apply once it\nstops setting them; absent when there are none."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
           }
         },
         "required": [
@@ -4779,6 +4798,25 @@
                 "format": "int32",
                 "minimum": 0,
                 "type": "integer"
+              },
+              "overridden": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/AcmeSettings"
+                      }
+                    ],
+                    "description": "Saved fields the configuration file overrides, which apply once it\nstops setting them; absent when there are none."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
               }
             },
             "required": [
