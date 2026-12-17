@@ -186,7 +186,8 @@ account when it is due, and retries failed ones at once. Switching back to
 an earlier directory reuses the account registered there.
 
 **Reset** on the card, or `piquelctl dns acme reset`, forgets the saved
-settings: Let's Encrypt applies again, without an email.
+settings, including any the configuration file overrides: Let's Encrypt
+applies again, without an email.
 
 piqueld registers without external account binding, so the authority must
 not require it: ZeroSSL, for example, can't be the directory. The authority
@@ -200,7 +201,9 @@ orders.
 configuration file pin each field: Settings and the API can't change a field
 the file sets, and show it as set by the configuration file. `email = ""`
 pins no email. A field the file leaves out takes the saved value, or its
-default.
+default. A value saved before the file set the field stays saved, shown as
+**Saved, unused** on the card and in `piquelctl dns acme show`, and applies
+again once the file stops setting it: **Reset** forgets it.
 
 ```nix
 services.piqueld.settings.ingress.acme.email = "admin@example.com";
