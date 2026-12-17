@@ -14,7 +14,7 @@ def code: "\u0001";
 # plain text, and its code lines stay as written.
 def change:
   sub("\\A[*-] "; "")
-  | sub("\\A\\*\\*(?<name>[^*]+?)[:.]?\\*\\*[ \\t]*[:.—–-]?[ \\t]*"; "\(.name): ")
+  | sub("\\A\\*\\*(?<name>[^*]+?)[:.]?\\*\\*[ \\t]*[:.—–-]?(?:[ \\t]+|(?=\\n|\\z))"; "\(.name): ")
   | sub(": (?<end>\\n|\\z)"; ":\(.end)")
   | sub(" by @[^ ]+ in https://github.com/[^ ]+/pull/(?<pr>[0-9]+)\\z"; " (#\(.pr))")
   | split("\n")
