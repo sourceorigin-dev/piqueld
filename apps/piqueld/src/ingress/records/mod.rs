@@ -378,7 +378,8 @@ impl Ingress {
     /// public routes', each with its route's environment. Discovers the
     /// providers' zones that are due, then reads the records in zones of
     /// providers that manage them, [`PREVIEW_READS`] hostnames at once, as a
-    /// pass would under public `traffic`, and writes nothing.
+    /// pass would under public `traffic`, and writes nothing. Each hostname
+    /// needs the records direct traffic publishes, whatever the live state.
     ///
     /// # Errors
     /// Returns storage errors; a provider that can't be read makes its
@@ -406,7 +407,10 @@ impl Ingress {
                 }
             }
         }
-        let desired = self.desired_records(Visibility::Public, &[], addresses);
+        let desired = match addresses {
+            [] => Desired::Manual,
+            addresses => Desired::Records(addresses.iter().copied().map(Record::address).collect()),
+        };
         let dns = &self.certificates.dns;
         dns.refresh().await;
         let undiscovered = dns.status().await.iter().any(|provider| {
