@@ -397,10 +397,12 @@ impl Ingress {
         self
     }
 
-    /// Points direct public routes' managed A/AAAA records at `addresses`
-    /// from the next DNS pass on, within ten seconds.
+    /// Points direct public routes' managed A/AAAA records at `addresses`,
+    /// each once and an IPv4-mapped one as IPv4, from the next DNS pass on,
+    /// within ten seconds.
     pub fn set_public_addresses(&self, addresses: Vec<IpAddr>) {
-        *self.public_addresses.write() = addresses;
+        *self.public_addresses.write() =
+            piqueld_core::api::PublicAddressesRequest { addresses }.unique();
     }
 
     /// The addresses direct public routes' managed A/AAAA records point at.
