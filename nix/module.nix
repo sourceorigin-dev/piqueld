@@ -277,13 +277,13 @@ in
               description = "Former form of daemonSettings.ingress.public: pin public traffic on or off. false also pins private traffic off unless daemonSettings.ingress.private is set. Leave unset to manage it in the dashboard or with piquelctl settings. Setting daemonSettings.ingress.public too is refused.";
             };
             ingress.public_addresses = lib.mkOption {
-              type = lib.types.listOf lib.types.str;
-              default = [ ];
+              type = lib.types.nullOr (lib.types.listOf lib.types.str);
+              default = null;
               example = [
                 "203.0.113.10"
                 "2001:db8::10"
               ];
-              description = "This server's public IPv4 and IPv6 addresses. Where a DNS provider sets manage_records, direct public routes get A/AAAA records to them; without any, those records stay manual. Unused in tunnel mode.";
+              description = "This server's public IPv4 and IPv6 addresses. Where a DNS provider sets manage_records, direct public routes get A/AAAA records to them; without any, those records stay manual. Unused in tunnel mode. Setting it, even to [ ], pins it; when null, the addresses saved in Settings or with `piquelctl dns addresses set` apply.";
             };
             ingress.acme.directory = lib.mkOption {
               type = lib.types.strMatching "https://.+";

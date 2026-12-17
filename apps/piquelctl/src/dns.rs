@@ -1,4 +1,5 @@
-//! `dns`: checking the DNS providers, and the accounts piqueld stores.
+//! `dns`: checking the DNS providers, the accounts piqueld stores, and
+//! this server's public addresses.
 //! Credentials come from files or a terminal, never shell arguments or
 //! output.
 use crate::{
@@ -9,9 +10,11 @@ use crate::{
 use clap::{Args, Subcommand};
 use piqueld_client::{
     Client,
-    system::{DnsCredentials, DnsProviderName, DnsProviderRequest, OvhEndpoint},
+    system::{
+        DnsCredentials, DnsProviderName, DnsProviderRequest, OvhEndpoint, PublicAddressesRequest,
+    },
 };
-use std::{io::IsTerminal, path::PathBuf};
+use std::{io::IsTerminal, net::IpAddr, path::PathBuf};
 
 /// `piquelctl dns` subcommands.
 #[derive(Debug, Subcommand)]
@@ -27,6 +30,66 @@ pub(crate) enum DnsCommand {
         /// The account operation to run.
         #[command(subcommand)]
         command: ProviderCommand,
+    },
+    /// Show, preview and save this server's public addresses, which direct
+    /// public routes' A and AAAA records point at.
+    Addresses {
+        /// The address operation to run.
+        #[command(subcommand)]
+        command: AddressesCommand,
+    },
+}
+
+/// `piquelctl dns addresses` subcommands.
+#[derive(Debug, Subcommand)]
+pub(crate) enum AddressesCommand {
+    /// Show the public addresses, where they come from, and the addresses
+    /// this server reaches the internet from, which piqueld suggests.
+    ///
+    /// piqueld reads the suggestions from this server's own routes and asks
+    /// no outside service, so behind NAT or a load balancer the address the
+    /// internet sees is another one. Needs `system:read` or
+    /// `settings:manage`.
+    Show,
+    /// Preview what saving these addresses changes in each public hostname's
+    /// DNS records, without saving them.
+    ///
+    /// Without addresses, checks that the records in place match the
+    /// current ones. piqueld reads the records in zones of DNS providers that
+    /// manage records and writes nothing. Needs `settings:manage`.
+    Check {
+        /// IPv4 and IPv6 addresses, such as `203.0.113.10 2001:db8::10`.
+        addresses: Vec<IpAddr>,
+    },
+    /// Save the public addresses, after previewing what they change and
+    /// asking to confirm.
+    ///
+    /// Managed A and AAAA records of direct public routes, and of the
+    /// webhook and MCP hostnames, point at them within seconds; piqueld
+    /// changes only the names it owns. Public traffic stays as it is.
+    /// Refused while the configuration file sets `ingress.public_addresses`.
+    /// Needs `settings:manage`.
+    Set {
+        /// IPv4 and IPv6 addresses, such as `203.0.113.10 2001:db8::10`.
+        #[arg(required_unless_present = "none")]
+        addresses: Vec<IpAddr>,
+        /// Save no addresses: piqueld stops keeping the records current and
+        /// leaves them as they are.
+        #[arg(long, conflicts_with = "addresses")]
+        none: bool,
+        /// Skip the preview and the confirmation prompt.
+        #[arg(long, short)]
+        yes: bool,
+    },
+    /// Forget the saved public addresses, so none apply, after previewing
+    /// what that changes and asking to confirm.
+    ///
+    /// piqueld stops keeping direct public routes' records current and
+    /// leaves them as they are. Needs `settings:manage`.
+    Reset {
+        /// Skip the preview and the confirmation prompt.
+        #[arg(long, short)]
+        yes: bool,
     },
 }
 
@@ -154,7 +217,44 @@ impl DnsCommand {
                 console.emit(&status)
             }
             Self::Provider { command } => command.run(client, console).await,
+            Self::Addresses { command } => command.run(client, console).await,
         }
+    }
+}
+
+impl AddressesCommand {
+    /// Runs an address command. `set` and `reset` show the preview of the
+    /// addresses they leave and ask to confirm, unless `--yes`.
+    async fn run(&self, client: &Client, console: &mut Console) -> Result<()> {
+        let (addresses, yes) = match self {
+            Self::Show => return console.emit(&client.public_dns().await?),
+            Self::Check { addresses } => {
+                let addresses = if addresses.is_empty() {
+                    client.public_dns().await?.addresses
+                } else {
+                    addresses.clone()
+                };
+                let request = PublicAddressesRequest { addresses };
+                return console.emit(&client.check_public_addresses(&request).await?);
+            }
+            Self::Set { addresses, yes, .. } => (Some(addresses.clone()), *yes),
+            Self::Reset { yes } => (None, *yes),
+        };
+        let request = PublicAddressesRequest {
+            addresses: addresses.clone().unwrap_or_default(),
+        };
+        if !yes {
+            let preview = client.check_public_addresses(&request).await?;
+            console.preview(&preview)?;
+            console
+                .confirm(false, &format!("{} Save them?", preview.summary()))
+                .await?;
+        }
+        let saved = match addresses {
+            Some(_) => client.set_public_addresses(&request).await?,
+            None => client.reset_public_addresses().await?,
+        };
+        console.emit(&saved)
     }
 }
 

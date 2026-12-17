@@ -1,16 +1,17 @@
 //! Control-plane status, configuration, and readiness.
 pub use piqueld_core::api::{
-    Addresses, AddressesChange, BackendState, BuilderCheck, BuilderStatus, BuiltOn,
-    CertificateStatus, CheckAction, CheckState, CheckStatus, CloudflareAccount, DatabaseBackup,
-    DependencyStatus, DnsCredentials, DnsProviderAccount, DnsProviderKind, DnsProviderName,
-    DnsProviderNameError, DnsProviderRequest, DnsProviderStatus, DnsProviders, DnsRecordState,
-    DnsRecords, DnsStatus, GithubAppFollowUp, HostConfiguration, ImageStatus, IngressStatus,
-    InstallMethod, InstalledBuild, McpHostnameRequest, Overview, OvhEndpoint, PrivateIngressStatus,
-    Pruning, PublicIngressStatus, PublicTraffic, ReadinessStatus, RegistryImageStatus,
-    ReleaseNotes, ReleaseSection, RestoreBackupRequest, RouteState, RouteStatus, Setting,
-    SettingApplies, SettingChange, SettingKind, SettingSource, SnapshotLimits, SystemCheck,
-    SystemCheckId, SystemChecks, SystemStatus, TailnetHostname, TailnetHostnameError,
-    TailnetNodeRequest, TailnetServicesApiStatus, TailnetServicesIntegration,
+    AddressCandidate, AddressScope, Addresses, AddressesChange, BackendState, BuilderCheck,
+    BuilderStatus, BuiltOn, CertificateStatus, CheckAction, CheckState, CheckStatus,
+    CloudflareAccount, DatabaseBackup, DependencyStatus, DnsCredentials, DnsProviderAccount,
+    DnsProviderKind, DnsProviderName, DnsProviderNameError, DnsProviderRequest, DnsProviderStatus,
+    DnsProviders, DnsRecordState, DnsRecords, DnsStatus, GithubAppFollowUp, HostConfiguration,
+    HostnameRecords, ImageStatus, IngressStatus, InstallMethod, InstalledBuild, McpHostnameRequest,
+    Overview, OvhEndpoint, PrivateIngressStatus, Pruning, PublicAddressesRequest, PublicDns,
+    PublicDnsPreview, PublicHostnameUse, PublicIngressStatus, PublicTraffic, ReadinessStatus,
+    RecordChange, RegistryImageStatus, ReleaseNotes, ReleaseSection, RestoreBackupRequest,
+    RouteState, RouteStatus, Setting, SettingApplies, SettingChange, SettingKind, SettingSource,
+    SnapshotLimits, SystemCheck, SystemCheckId, SystemChecks, SystemStatus, TailnetHostname,
+    TailnetHostnameError, TailnetNodeRequest, TailnetServicesApiStatus, TailnetServicesIntegration,
     TailnetServicesRequest, TailnetStatus, TailnetTag, TailnetTagError, TailscaleCapability,
     TailscaleCapabilityId, TailscaleOverview, TailscaleProgram, TailscaleRequest,
     TelemetryDestinationStatus, TelemetryReceiver, TelemetryStatus, TunnelAccounts, TunnelChange,
@@ -277,6 +278,51 @@ impl Client {
     /// response handling fails, such as a pinned hostname.
     pub async fn remove_webhook_hostname(&self) -> Result<AddressesChange, ClientError> {
         self.generated.remove_webhook_hostname().data().await
+    }
+
+    /// This server's public addresses, where they come from, and the
+    /// addresses piqueld suggests.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API
+    /// response handling fails.
+    pub async fn public_dns(&self) -> Result<PublicDns, ClientError> {
+        self.generated.public_dns().data().await
+    }
+
+    /// Saves `request.addresses` as this server's public addresses, which
+    /// direct public routes' managed records point at from the next DNS pass.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API
+    /// response handling fails, such as pinned addresses.
+    pub async fn set_public_addresses(
+        &self,
+        request: &PublicAddressesRequest,
+    ) -> Result<PublicDns, ClientError> {
+        self.generated.set_public_addresses(request).data().await
+    }
+
+    /// Forgets the saved public addresses, so none apply.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API
+    /// response handling fails, such as pinned addresses.
+    pub async fn reset_public_addresses(&self) -> Result<PublicDns, ClientError> {
+        self.generated.reset_public_addresses().data().await
+    }
+
+    /// Previews what saving `request.addresses` changes in each public
+    /// hostname's DNS records, writing nothing.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API
+    /// response handling fails.
+    pub async fn check_public_addresses(
+        &self,
+        request: &PublicAddressesRequest,
+    ) -> Result<PublicDnsPreview, ClientError> {
+        self.generated.check_public_addresses(request).data().await
     }
 
     /// Checks the build machine's `BuildKit` daemon and its build registry

@@ -881,3 +881,107 @@ async fn the_webhook_hostname_gets_a_public_routes_records() {
         ]
     );
 }
+
+/// A preview reads each public hostname's records as a pass would and
+/// writes nothing; saving the addresses then repoints the owned records on
+/// the next pass.
+#[tokio::test]
+async fn previews_say_what_new_public_addresses_change_without_writing() {
+    let harness = Harness::new(true).await;
+    harness.applied("www.example.com").await;
+    assert!(harness.pass().await);
+    harness.applied("fresh.example.com").await;
+    let (other, taken) = harness.route("taken.example.com", "public").await;
+    harness.provider.insert(
+        "taken.example.com",
+        Record::A("198.51.100.1".parse().expect("the value parses")),
+    );
+    harness.stage(&other, &[taken], true).await;
+    harness.apply().await;
+    harness.forget_changes();
+
+    let preview = async |addresses: &[&str]| {
+        let addresses: Vec<IpAddr> = addresses
+            .iter()
+            .map(|address| address.parse().expect("the address parses"))
+            .collect();
+        let previews = harness
+            .ingress
+            .preview_public_records(&addresses, harness.ingress.public_traffic())
+            .await
+            .expect("the preview reads the store");
+        previews
+            .into_iter()
+            .map(|(environment, records)| {
+                assert!(environment.is_some(), "every hostname here is a route's");
+                (
+                    records.hostname,
+                    records.change,
+                    records.current,
+                    records.desired,
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let a = |address: &str| vec![format!("A {address}")];
+    assert_eq!(
+        preview(&[PUBLIC]).await,
+        [
+            (
+                "fresh.example.com".into(),
+                RecordChange::Create,
+                vec![],
+                a(PUBLIC)
+            ),
+            (
+                "taken.example.com".into(),
+                RecordChange::Conflict,
+                a("198.51.100.1"),
+                a(PUBLIC)
+            ),
+            (
+                "www.example.com".into(),
+                RecordChange::Unchanged,
+                a(PUBLIC),
+                a(PUBLIC)
+            ),
+        ]
+    );
+    let moved = "198.51.100.20";
+    assert_eq!(
+        preview(&[moved]).await[2],
+        (
+            "www.example.com".into(),
+            RecordChange::Update,
+            a(PUBLIC),
+            a(moved)
+        )
+    );
+    let cleared: Vec<_> = preview(&[])
+        .await
+        .into_iter()
+        .map(|(_, change, ..)| change)
+        .collect();
+    assert_eq!(
+        cleared,
+        [
+            RecordChange::Manual,
+            RecordChange::Manual,
+            RecordChange::Release
+        ]
+    );
+    harness.unchanged();
+
+    harness
+        .ingress
+        .set_public_addresses(vec![moved.parse().expect("the address parses")]);
+    assert!(harness.pass().await);
+    assert!(
+        harness
+            .provider
+            .dump()
+            .contains(&format!("www.example.com A {moved}")),
+        "{:?}",
+        harness.provider.dump()
+    );
+}

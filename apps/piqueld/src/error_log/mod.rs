@@ -257,6 +257,7 @@ impl Carrier for ApplicationError {
             | Self::TailnetServicesCheck(_)
             | Self::AddressesChange(_)
             | Self::GithubChange(_)
+            | Self::PublicAddressLocal(_)
             | Self::DashboardZone(_)
             | Self::DashboardInUse(_)
             | Self::SetupAddressNotReady(_)

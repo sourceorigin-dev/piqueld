@@ -50,6 +50,7 @@ mod operation;
 mod overview;
 mod preview;
 mod promotion;
+mod public_dns;
 pub use operation::{JournalPosition, OperationFailure};
 pub use preview::PreviewOrigins;
 pub use promotion::{Promotion, PromotionCandidate, PromotionError};

@@ -641,11 +641,19 @@ that set `manage_records`:
 | --- | --- |
 | private | A and AAAA to the apps node's tailnet addresses |
 | public, tunnel | a proxied CNAME to `<tunnel-id>.cfargotunnel.com`; a provider that can't proxy, such as OVH, leaves the route `pending` and writes nothing |
-| public, direct | A and AAAA to `public_addresses`, unproxied; without any, `manual` |
+| public, direct | A and AAAA to the public addresses, unproxied; without any, `manual` |
 
-The webhook hostname gets a public route's records and the dashboard hostname
-a private route's, though neither has a status to show it. A wildcard's
+The webhook and MCP hostnames get a public route's records and the dashboard
+hostname a private route's, though none has a status to show it. A wildcard's
 records go on `*.<parent>`.
+
+The public addresses are `ingress.public_addresses` when the configuration
+file sets it, else those saved in the `public_dns` table
+(`Store::set_public_addresses`), else none. `Ingress::set_public_addresses`
+swaps them in place, so the next pass repoints the records without a restart.
+`Ingress::preview_public_records` runs the read half of a pass for each public
+hostname, ownership and `Changes::between` included, and writes nothing: the
+API's `public-dns/addresses/check` returns it.
 
 - **Ownership.** Before writing a hostname's records, piqueld creates a
   `_piqueld.<hostname>` TXT record holding the instance ID
@@ -674,7 +682,7 @@ records go on `*.<parent>`.
   once Caddy runs in that mode. Turning public and private traffic off deletes
   the managed records once the gateway has stopped. A route waiting for the
   gateway, a private route while the node has no addresses, and a route while
-  its kind of traffic is off keep their current records. Removing `public_addresses`
+  its kind of traffic is off keep their current records. Removing the public addresses
   or `manage_records` leaves existing records in place, with their ownership
   record and claim.
 - **Reconciliation.** Every 10 seconds, the loop refreshes stale zones and

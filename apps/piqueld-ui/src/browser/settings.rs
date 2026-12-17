@@ -58,6 +58,7 @@ fn Integrations() -> impl IntoView {
             <GithubCard />
             <super::addresses::Addresses />
             <super::dns::DnsProviders />
+            <super::public_dns::PublicAddresses />
             <super::tunnel::Tunnel />
             <super::tailnet::Tailscale />
         </div>

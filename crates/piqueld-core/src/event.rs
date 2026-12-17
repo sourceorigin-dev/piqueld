@@ -232,8 +232,9 @@ string_enum! {
         TailnetServicesChanged => "tailnet_services_changed",
         /// A stored address piqueld serves itself at, the dashboard's
         /// (`auth.public_url`), the MCP endpoint's (`ingress.mcp_hostname`)
-        /// or the webhooks' (`ingress.webhook_hostname`), was changed or
-        /// cleared.
+        /// or the webhooks' (`ingress.webhook_hostname`), or the public
+        /// addresses direct public routes' records point at
+        /// (`ingress.public_addresses`), was changed or cleared.
         AddressesChanged => "addresses_changed",
     }
 }

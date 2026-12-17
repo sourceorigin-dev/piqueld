@@ -1288,6 +1288,7 @@ Commands:
 
 - [`piquelctl dns refresh`](#piquelctl-dns-refresh): Check every DNS provider's credentials and zones now.
 - [`piquelctl dns provider`](#piquelctl-dns-provider): List, store and delete the DNS provider accounts piqueld stores.
+- [`piquelctl dns addresses`](#piquelctl-dns-addresses): Show, preview and save this server's public addresses, which direct public routes' A and AAAA records point at.
 
 ## `piquelctl dns refresh`
 
@@ -1366,6 +1367,78 @@ Arguments:
 Options:
 
 - `-y, --yes`: Skip the confirmation prompt.
+
+## `piquelctl dns addresses`
+
+Show, preview and save this server's public addresses, which direct public routes' A and AAAA records point at.
+
+```text
+piquelctl dns addresses [OPTIONS] <COMMAND>
+```
+
+Commands:
+
+- [`piquelctl dns addresses show`](#piquelctl-dns-addresses-show): Show the public addresses, where they come from, and the addresses this server reaches the internet from, which piqueld suggests.
+- [`piquelctl dns addresses check`](#piquelctl-dns-addresses-check): Preview what saving these addresses changes in each public hostname's DNS records, without saving them.
+- [`piquelctl dns addresses set`](#piquelctl-dns-addresses-set): Save the public addresses, after previewing what they change and asking to confirm.
+- [`piquelctl dns addresses reset`](#piquelctl-dns-addresses-reset): Forget the saved public addresses, so none apply, after previewing what that changes and asking to confirm.
+
+## `piquelctl dns addresses show`
+
+Show the public addresses, where they come from, and the addresses this server reaches the internet from, which piqueld suggests.
+
+piqueld reads the suggestions from this server's own routes and asks no outside service, so behind NAT or a load balancer the address the internet sees is another one. Needs `system:read` or `settings:manage`.
+
+```text
+piquelctl dns addresses show [OPTIONS]
+```
+
+## `piquelctl dns addresses check`
+
+Preview what saving these addresses changes in each public hostname's DNS records, without saving them.
+
+Without addresses, checks that the records in place match the current ones. piqueld reads the records in zones of DNS providers that manage records and writes nothing. Needs `settings:manage`.
+
+```text
+piquelctl dns addresses check [OPTIONS] [ADDRESSES]...
+```
+
+Arguments:
+
+- `[ADDRESSES]...`: IPv4 and IPv6 addresses, such as `203.0.113.10 2001:db8::10`.
+
+## `piquelctl dns addresses set`
+
+Save the public addresses, after previewing what they change and asking to confirm.
+
+Managed A and AAAA records of direct public routes, and of the webhook and MCP hostnames, point at them within seconds; piqueld changes only the names it owns. Public traffic stays as it is. Refused while the configuration file sets `ingress.public_addresses`. Needs `settings:manage`.
+
+```text
+piquelctl dns addresses set [OPTIONS] [ADDRESSES]...
+```
+
+Arguments:
+
+- `[ADDRESSES]...`: IPv4 and IPv6 addresses, such as `203.0.113.10 2001:db8::10`.
+
+Options:
+
+- `--none`: Save no addresses: piqueld stops keeping the records current and leaves them as they are.
+- `-y, --yes`: Skip the preview and the confirmation prompt.
+
+## `piquelctl dns addresses reset`
+
+Forget the saved public addresses, so none apply, after previewing what that changes and asking to confirm.
+
+piqueld stops keeping direct public routes' records current and leaves them as they are. Needs `settings:manage`.
+
+```text
+piquelctl dns addresses reset [OPTIONS]
+```
+
+Options:
+
+- `-y, --yes`: Skip the preview and the confirmation prompt.
 
 ## `piquelctl tunnel`
 

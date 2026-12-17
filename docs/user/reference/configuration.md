@@ -707,7 +707,9 @@ saved-but-undeployed changes.
 
 `public_addresses` lists the server's public IPv4 and IPv6 addresses. Where a
 DNS provider manages records, direct public routes get A/AAAA records to them;
-without any, those records stay manual. Tunnel mode does not use them. See
+without any, those records stay manual. Tunnel mode does not use them. Setting
+it, even to `[]`, pins it. Leave it out to manage the addresses in Settings or
+with `piquelctl dns addresses`. See
 [managed DNS records](../networking/dns-records.md).
 
 ```toml

@@ -14,6 +14,7 @@ mod management;
 mod notifications;
 mod observability;
 mod onboarding;
+mod public_dns;
 mod runtime;
 mod settings;
 mod stream;

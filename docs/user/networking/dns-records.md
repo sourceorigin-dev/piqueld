@@ -49,43 +49,109 @@ pages describe.
    manage_records = true
    ```
 
-2. List your server's public addresses in
-   [`public_addresses`](../reference/configuration-settings.md#ingresspublic_addresses):
-
-   ```nix
-   services.piqueld.settings.ingress = {
-     enabled = true;
-     public_addresses = [ "203.0.113.10" "2001:db8::10" ];
-   };
-   ```
-
-   Or, in `config.toml`:
-
-   ```toml
-   [ingress]
-   enabled = true
-   public_addresses = ["203.0.113.10", "2001:db8::10"]
-   ```
-
-   List an IPv6 address only if public IPv6 traffic actually reaches your
-   server. With a [Cloudflare Tunnel](cloudflare.md#serve-public-routes-through-a-cloudflare-tunnel),
-   `public_addresses` isn't used.
-
-3. Rebuild the system, or restart the daemon, which reads the configuration
-   file only when it starts.
+2. For public routes on ports 80 and 443, set your server's public
+   addresses, as [Set the public addresses](#set-the-public-addresses)
+   describes. With a
+   [Cloudflare Tunnel](cloudflare.md#serve-public-routes-through-a-cloudflare-tunnel),
+   piqueld writes a CNAME record instead, and doesn't need them.
 
 piqueld only manages records in the zones of providers that set
 `manage_records`. Other providers' zones stay yours to manage.
+
+## Set the public addresses
+
+Public routes on ports 80 and 443 get A and AAAA records to your server's
+public addresses. piqueld applies a change within seconds, without a
+restart, and changes only the records it owns. Saving addresses never turns
+public traffic on or off.
+
+In the dashboard:
+
+1. Open **Settings** under System, then its **Integrations** tab.
+2. In **Public addresses**, select **Change**.
+3. Type the addresses, separated by spaces or commas. Under the field,
+   piqueld suggests the addresses this server reaches the internet from:
+   select **Use** to add one.
+4. Select **Preview changes**. The table lists each public hostname, its
+   records now and after, and what piqueld does to them.
+5. Select **Save addresses**. It stays disabled until you preview exactly
+   what you typed.
+
+![The Public addresses dialog: 203.0.113.10 typed, a suggestion to use it, and a preview where hello.example.com gets a new A record and hooks.example.com is repointed](../../images/networking/public-addresses.png)
+
+With `piquelctl`, preview first, then save:
+
+```console
+piquelctl dns addresses check 203.0.113.10 2001:db8::10
+piquelctl dns addresses set 203.0.113.10 2001:db8::10
+```
+
+`set` prints the same preview and asks you to confirm; `--yes` skips both.
+`piquelctl dns addresses show` prints the addresses, where they come from and
+the suggestions.
+
+To pin them instead, set
+[`public_addresses`](../reference/configuration-settings.md#ingresspublic_addresses)
+in the configuration file, then rebuild the system or restart the daemon:
+
+```nix
+services.piqueld.settings.ingress.public_addresses = [ "203.0.113.10" "2001:db8::10" ];
+```
+
+Or, in `config.toml`:
+
+```toml
+[ingress]
+public_addresses = ["203.0.113.10", "2001:db8::10"]
+```
+
+While the file sets them, even to `[]`, Settings and `piquelctl` can't change
+them. Addresses saved before stay saved and apply again once the file no
+longer sets them.
+
+List an IPv6 address only if public IPv6 traffic actually reaches your
+server.
+
+### Which address to use
+
+piqueld finds its suggestions in this server's own routing table. It never
+asks an outside service what your address is. So it can be wrong:
+
+- A **public** suggestion is an address on this server. A firewall, load
+  balancer or floating IP in front of it can still answer on another one.
+- A **private** suggestion, such as `192.168.1.10` or `10.0.0.5`, means the
+  server is behind NAT. Use your router's or hosting provider's public
+  address, which you find in their console.
+
+The preview warns about a private address you type. piqueld still saves it,
+for setups where every visitor is on the same network.
+
+### What the preview says
+
+| Change | Meaning |
+| --- | --- |
+| `create` | piqueld claims the name and creates its records. |
+| `update` | piqueld repoints the records it owns. |
+| `unchanged` | The records already match. |
+| `release` | Without addresses, piqueld stops keeping its records current and leaves them as they are. |
+| `manual` | No provider manages the zone, or there are no addresses: you keep the records. |
+| `conflict` | Records piqueld doesn't own are there. It never overwrites them; see [records piqueld owns](#records-piqueld-owns). |
+| `unpublished` | Public traffic is off, or goes through the tunnel, so the addresses aren't published. |
+| `unavailable` | The DNS provider couldn't be read. The daemon logs say why. |
+
+The preview covers public routes, and the [webhook](webhooks.md) and
+[MCP](mcp.md) hostnames. Routes of applications you can't read are counted,
+not named.
 
 ## What piqueld creates
 
 | Route | Records |
 | --- | --- |
-| Public, on ports 80 and 443 | A and AAAA records to `public_addresses`. Without any, you create them. |
+| Public, on ports 80 and 443 | A and AAAA records to the [public addresses](#set-the-public-addresses). Without any, you create them. |
 | Public, through a Cloudflare Tunnel | A proxied CNAME record to `<tunnel-id>.cfargotunnel.com`. |
 | Private | A and AAAA records to the [apps node's](private-routes.md) tailnet addresses. |
 
-- The [webhook hostname](webhooks.md) gets a public route's records while
+- The [webhook hostname](webhooks.md) and the [MCP hostname](mcp.md) get a public route's records while
   the gateway serves it, and the
   [dashboard hostname](private-routes.md#serve-the-dashboard-on-your-own-domain)
   a private route's.
@@ -122,6 +188,16 @@ recognizes its own records, and the hostname reports `dns_conflict`.
 
 ## Check that it works
 
+To check that every public hostname's records match the public addresses,
+select **Check records** in **Public addresses**, or run:
+
+```console
+piquelctl dns addresses check
+```
+
+Every managed hostname should say `unchanged`.
+
+
 In the dashboard, the application's **Networking** tab shows each route's DNS in
 the **DNS** and **DNS records** columns of **Where routes are served**. With
 `piquelctl`, the `DNS` and `RECORDS` columns show the same:
@@ -137,7 +213,7 @@ The DNS state is one of:
 | `managed` | piqueld created the records and keeps them current. |
 | `pending` | piqueld will write them, but hasn't yet: the gateway doesn't serve the route yet, the apps node has no tailnet addresses yet, private routes are turned off, or the provider failed and piqueld retries after a minute, then less often, up to every hour. |
 | `dns_conflict` | Records piqueld doesn't own are in the way. |
-| `manual` | No provider manages the zone, a public route has no `public_addresses`, the provider couldn't list its zones, or two providers list the zone. You create the records. |
+| `manual` | No provider manages the zone, a public route has no public addresses, the provider couldn't list its zones, or two providers list the zone. You create the records. |
 | `tailscale` | The route's hostname names a [Tailscale Service](private-routes.md#use-a-tailscale-service-instead-of-a-domain), which Tailscale's MagicDNS answers for. There are no records. |
 
 **DNS records** and `RECORDS` show what the hostname needs, whoever creates
@@ -163,8 +239,9 @@ also records a `dns_records_failed` diagnostic.
 ## Turn it off
 
 Unchecking the box, `piquelctl dns provider set NAME --manage-records false`,
-or removing `manage_records` or `public_addresses` leaves the existing records
-in place. Turning public and private traffic both off deletes the records
+removing `manage_records`, or saving no public addresses
+(`piquelctl dns addresses set --none`, or `reset` to forget the saved ones)
+leaves the existing records in place. Turning public and private traffic both off deletes the records
 piqueld manages, once the gateway has stopped. Turning only one off keeps the
 records of its routes.
 

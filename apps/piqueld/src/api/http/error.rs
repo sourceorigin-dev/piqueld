@@ -843,6 +843,9 @@ impl From<ApplicationError> for ApiError {
             error @ E::TailnetChange(_) => Self::internal_kind(&error, InternalKind::Tailnet),
             error @ E::AddressesChange(_) => Self::internal_kind(&error, InternalKind::Addresses),
             error @ E::GithubChange(_) => Self::internal_kind(&error, InternalKind::Github),
+            error @ E::PublicAddressLocal(_) => {
+                bad(ApiErrorCode::PublicAddressInvalid, &error.to_string())
+            }
             error @ E::SetupChange(_) => Self::internal_kind(&error, InternalKind::Setup),
             error @ E::UpdateFile { .. } => Self::internal_kind(&error, InternalKind::Update),
         }
@@ -860,7 +863,7 @@ enum InternalKind {
     Tunnel,
     /// Detached tailnet change stopped before finishing.
     Tailnet,
-    /// Detached MCP hostname change stopped before finishing.
+    /// Detached address change stopped before finishing.
     Addresses,
     /// Detached GitHub App webhook change stopped before finishing.
     Github,
@@ -908,9 +911,9 @@ impl ApiError {
                 "the tailnet change stopped before it finished; see the daemon's log",
             ),
             InternalKind::Addresses => (
-                "MCP hostname change failed",
+                "address change failed",
                 ApiErrorCode::AddressesChangeFailed,
-                "the MCP hostname change stopped before it finished; see the daemon's log",
+                "the address change stopped before it finished; see the daemon's log",
             ),
             InternalKind::Github => (
                 "GitHub App change failed",

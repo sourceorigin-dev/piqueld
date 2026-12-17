@@ -3434,6 +3434,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/public-dns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reports this server's public addresses, where they come from, how public
+         *     traffic reaches piqueld, and the addresses this server reaches the
+         *     internet from, which piqueld suggests without asking any outside service.
+         *     `configured` means the configuration file sets them, so the API can't
+         *     change them. Needs `system:read` or `settings:manage`.
+         */
+        get: operations["publicDns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/public-dns/addresses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Saves this server's public addresses. Direct public routes' A and AAAA
+         *     records, and the webhook and MCP hostnames', point at them from the next
+         *     DNS pass, within seconds, in zones of providers that set
+         *     `manage_records`; piqueld changes only the names it owns. Empty saves
+         *     none, which leaves those records to you, as they are. Public traffic
+         *     stays as it is. Preview the change first with
+         *     `POST /api/v1/system/public-dns/addresses/check`.
+         * @description Fails with 400 `public_address_invalid` for an address no other machine
+         *     reaches, such as `127.0.0.1` or `0.0.0.0`, and 409 `integration_pinned`
+         *     while the configuration file sets `ingress.public_addresses`.
+         */
+        put: operations["setPublicAddresses"];
+        post?: never;
+        /**
+         * Forgets the saved public addresses, so none apply. piqueld stops keeping
+         *     direct public routes' A and AAAA records current, and leaves them as
+         *     they are.
+         * @description Fails with 409 `integration_pinned` while the configuration file sets
+         *     `ingress.public_addresses`.
+         */
+        delete: operations["resetPublicAddresses"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/public-dns/addresses/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Previews what saving these public addresses changes in each public
+         *     hostname's DNS records, reading the records in zones of providers that
+         *     set `manage_records`, and writes nothing. With the current addresses, it
+         *     checks that the records in place match them. Routes of applications the
+         *     caller can't read are counted in `hidden`, not named.
+         */
+        post: operations["checkPublicAddresses"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/readiness": {
         parameters: {
             query?: never;
@@ -4046,6 +4127,19 @@ export interface components {
              */
             updated_at_ms: number;
         };
+        /** @description An address piqueld suggests as a public address, and how far to trust it. */
+        AddressCandidate: {
+            /** @description The address. */
+            address: string;
+            /** @description What kind of address it is. */
+            scope: components["schemas"]["AddressScope"];
+        };
+        /**
+         * @description What kind of address an IP address is, which says whether others on
+         *     the internet can reach it.
+         * @enum {string}
+         */
+        AddressScope: "public" | "private" | "local";
         /**
          * @description The addresses piqueld serves itself at, and where each comes from. A
          *     change applies when piqueld restarts.
@@ -4101,7 +4195,7 @@ export interface components {
          *     new ones are added, so a client should expect codes it doesn't know.
          * @enum {string}
          */
-        ApiErrorCode: "invalid_request" | "path_invalid" | "query_invalid" | "pagination_invalid" | "build_query_invalid" | "force_invalid" | "logs_query_invalid" | "traffic_query_invalid" | "header_invalid" | "generation_invalid" | "content_type_unsupported" | "json_malformed" | "toml_malformed" | "request_body_too_large" | "request_body_unreadable" | "request_body_timeout" | "endpoint_not_found" | "method_not_allowed" | "not_found" | "request_id_conflict" | "upgrade_required" | "exec_request_missing" | "exec_request_timeout" | "application_id_invalid" | "environment_id_invalid" | "volume_id_invalid" | "preview_slot_invalid" | "destination_name_invalid" | "revision_invalid" | "source_invalid" | "release_invalid" | "promotion_invalid" | "authentication_required" | "authentication_invalid" | "authentication_busy" | "authentication_failed" | "setup_completed" | "setup_pending" | "account_conflict" | "account_lockout" | "origin_mismatch" | "browser_access_denied" | "untrusted_client" | "tailnet_unavailable" | "tailnet_binding_mismatch" | "agent_paused" | "permission_denied" | "permission_exceeded" | "credential_scoped" | "agent_required" | "oauth_request_invalid" | "token_audience_mismatch" | "reauthentication_required" | "precondition_required" | "generation_conflict" | "identity_conflict" | "repository_managed" | "application_busy" | "update_unavailable" | "update_running" | "update_request_failed" | "application_name_collision" | "application_state_conflict" | "history_expired" | "environment_required" | "environment_confirmation_required" | "environment_promoted" | "environment_not_promoted" | "promotion_source_in_use" | "promotion_source_not_ready" | "promotion_source_changed" | "secrets_unavailable" | "deployment_not_restorable" | "restore_secrets_unavailable" | "volume_name_bound" | "volume_attached" | "volume_preview" | "volume_name_undeclared" | "hostname_conflict" | "field_resource_not_found" | "field_resource_exists" | "field_incompatible" | "manifest_validation_failed" | "manifest_serialization_failed" | "plan_blocked" | "repository_unavailable" | "service_not_running" | "snapshot_unavailable" | "secret_generation_conflict" | "secret_unavailable" | "secret_missing" | "secret_key_usable" | "secret_storage_unavailable" | "secret_deleting" | "secret_access_conflict" | "secret_quota_exceeded" | "secret_referenced" | "secret_access_denied" | "secret_generation_required" | "secret_content_type" | "secret_body_invalid" | "secret_value_invalid" | "destination_url_required" | "destination_url_invalid" | "destination_application_unknown" | "delivery_not_retryable" | "dns_provider_credentials_required" | "dns_provider_credential_empty" | "dns_provider_check_failed" | "tunnel_change_failed" | "dns_provider_change_failed" | "tailnet_change_failed" | "tailnet_services_credentials_required" | "tailnet_services_credential_empty" | "tailnet_services_check_failed" | "addresses_change_failed" | "github_change_failed" | "integration_pinned" | "tailscale_missing" | "setup_address_not_ready" | "setup_restarting" | "setup_change_failed" | "github_app_connected" | "github_flow_unknown" | "github_start_failed" | "github_unavailable" | "github_webhook_hostname_missing" | "configuration_unavailable" | "server_busy" | "builder_not_configured" | "docker_unavailable" | "runtime_request_failed" | "git_build_failed" | "application_compilation_failed" | "storage_unavailable" | "schema_mismatch" | "stored_state_corrupt" | "invalid_error_response" | "service_missing" | "service_not_converged" | "task_failed" | "task_rejected" | "application_status" | "manifest_connection_ignored" | "manifest_decode_failed" | "api_version_unsupported" | "kind_unsupported" | "name_invalid" | "service_required" | "service_name_duplicate" | "volume_name_duplicate" | "service_dependency_missing" | "service_dependency_duplicate" | "service_dependency_count_excessive" | "service_dependency_cycle" | "rollout_monitor_invalid" | "rollout_start_first_writable_volume" | "rollback_without_health_check" | "replicas_out_of_range" | "image_invalid" | "git_credentials_inline" | "git_repository_invalid" | "git_transport_not_allowed" | "git_branch_invalid" | "git_commit_invalid" | "repository_path_invalid" | "sync_interval_invalid" | "environment_name_invalid" | "environment_value_invalid" | "environment_count_excessive" | "environment_value_excessive" | "build_arg_name_invalid" | "build_arg_value_invalid" | "build_arg_count_excessive" | "build_arg_value_excessive" | "build_arg_total_excessive" | "build_target_invalid" | "mount_volume_missing" | "mount_target_unsafe" | "mount_target_duplicate" | "mount_count_excessive" | "resource_limits_empty" | "cpu_limit_invalid" | "cpu_limit_excessive" | "memory_limit_invalid" | "port_invalid" | "healthcheck_path_invalid" | "healthcheck_command_invalid" | "healthcheck_interval_invalid" | "healthcheck_interval_excessive" | "healthcheck_timeout_invalid" | "healthcheck_start_period_excessive" | "healthcheck_retries_invalid" | "process_command_invalid" | "process_command_excessive" | "process_arguments_excessive" | "process_argument_invalid" | "service_count_excessive" | "volume_count_excessive" | "job_count_excessive" | "runtime_unavailable" | "routes_limit" | "route_name_duplicate" | "route_hostname_invalid" | "route_hostname_duplicate" | "route_target_invalid" | "route_service_missing" | "route_port_invalid" | "route_redirect_invalid" | "route_redirect_status_invalid" | "route_redirect_loop" | "route_visibility_invalid" | "secrets_excessive" | "secret_target_invalid" | "secret_name_duplicate" | "secret_generator_invalid" | "job_name_duplicate" | "job_service_missing" | "job_dependency_order_invalid" | "job_timeout_invalid" | "job_volume_access_invalid" | "job_setting_conflict" | "job_stops_services" | "template_invalid" | "variable_reserved" | "variable_namespace_unknown" | "variable_unknown" | "variable_undeclared" | "variable_not_allowed" | "variable_unavailable" | "variable_value_missing" | "variable_type_invalid" | "variable_name_invalid" | "variable_count_excessive" | "variable_value_excessive" | "preview_requires_repository" | "preview_limit_reached" | "setting_unknown" | "setting_unavailable" | "setting_configured" | "setting_invalid" | "preview_limits_defaulted" | "preview_replicas_capped" | "snapshot_too_large" | "snapshot_invalid" | "snapshot_base_unavailable" | "snapshot_timed_out" | "manifest_repository_required" | "environment_source_conflict" | "environment_sync_pinned" | "promotion_source_invalid" | "promotion_cycle" | "environment_declared" | "environment_unknown" | "variable_unresolved" | "secret_name_conflict" | "file_target_invalid" | "file_requires_repository" | "file_empty" | "file_too_large" | "file_count_excessive" | "file_total_excessive" | "source_unresolved" | "secret_unresolved" | "source_resolution_mismatch" | "file_unresolved" | "link_count_excessive" | "export_service_missing" | "export_duplicate" | "export_applications_empty" | "import_duplicate" | "import_unconnected" | "telemetry_receiver_duplicate" | "telemetry_receiver_replicas" | "telemetry_receiver_user" | "read_only_root_tmp_mount" | "telemetry_not_granted" | "release_incompatible" | "unowned_name_collision" | "immutable_configuration_drift" | "foreign_resource_ignored" | "service_update_failed" | "cleanup_deferred" | "image_unavailable";
+        ApiErrorCode: "invalid_request" | "path_invalid" | "query_invalid" | "pagination_invalid" | "build_query_invalid" | "force_invalid" | "logs_query_invalid" | "traffic_query_invalid" | "header_invalid" | "generation_invalid" | "content_type_unsupported" | "json_malformed" | "toml_malformed" | "request_body_too_large" | "request_body_unreadable" | "request_body_timeout" | "endpoint_not_found" | "method_not_allowed" | "not_found" | "request_id_conflict" | "upgrade_required" | "exec_request_missing" | "exec_request_timeout" | "application_id_invalid" | "environment_id_invalid" | "volume_id_invalid" | "preview_slot_invalid" | "destination_name_invalid" | "revision_invalid" | "source_invalid" | "release_invalid" | "promotion_invalid" | "authentication_required" | "authentication_invalid" | "authentication_busy" | "authentication_failed" | "setup_completed" | "setup_pending" | "account_conflict" | "account_lockout" | "origin_mismatch" | "browser_access_denied" | "untrusted_client" | "tailnet_unavailable" | "tailnet_binding_mismatch" | "agent_paused" | "permission_denied" | "permission_exceeded" | "credential_scoped" | "agent_required" | "oauth_request_invalid" | "token_audience_mismatch" | "reauthentication_required" | "precondition_required" | "generation_conflict" | "identity_conflict" | "repository_managed" | "application_busy" | "update_unavailable" | "update_running" | "update_request_failed" | "application_name_collision" | "application_state_conflict" | "history_expired" | "environment_required" | "environment_confirmation_required" | "environment_promoted" | "environment_not_promoted" | "promotion_source_in_use" | "promotion_source_not_ready" | "promotion_source_changed" | "secrets_unavailable" | "deployment_not_restorable" | "restore_secrets_unavailable" | "volume_name_bound" | "volume_attached" | "volume_preview" | "volume_name_undeclared" | "hostname_conflict" | "field_resource_not_found" | "field_resource_exists" | "field_incompatible" | "manifest_validation_failed" | "manifest_serialization_failed" | "plan_blocked" | "repository_unavailable" | "service_not_running" | "snapshot_unavailable" | "secret_generation_conflict" | "secret_unavailable" | "secret_missing" | "secret_key_usable" | "secret_storage_unavailable" | "secret_deleting" | "secret_access_conflict" | "secret_quota_exceeded" | "secret_referenced" | "secret_access_denied" | "secret_generation_required" | "secret_content_type" | "secret_body_invalid" | "secret_value_invalid" | "destination_url_required" | "destination_url_invalid" | "destination_application_unknown" | "delivery_not_retryable" | "dns_provider_credentials_required" | "dns_provider_credential_empty" | "dns_provider_check_failed" | "tunnel_change_failed" | "dns_provider_change_failed" | "tailnet_change_failed" | "tailnet_services_credentials_required" | "tailnet_services_credential_empty" | "tailnet_services_check_failed" | "addresses_change_failed" | "github_change_failed" | "public_address_invalid" | "integration_pinned" | "tailscale_missing" | "setup_address_not_ready" | "setup_restarting" | "setup_change_failed" | "github_app_connected" | "github_flow_unknown" | "github_start_failed" | "github_unavailable" | "github_webhook_hostname_missing" | "configuration_unavailable" | "server_busy" | "builder_not_configured" | "docker_unavailable" | "runtime_request_failed" | "git_build_failed" | "application_compilation_failed" | "storage_unavailable" | "schema_mismatch" | "stored_state_corrupt" | "invalid_error_response" | "service_missing" | "service_not_converged" | "task_failed" | "task_rejected" | "application_status" | "manifest_connection_ignored" | "manifest_decode_failed" | "api_version_unsupported" | "kind_unsupported" | "name_invalid" | "service_required" | "service_name_duplicate" | "volume_name_duplicate" | "service_dependency_missing" | "service_dependency_duplicate" | "service_dependency_count_excessive" | "service_dependency_cycle" | "rollout_monitor_invalid" | "rollout_start_first_writable_volume" | "rollback_without_health_check" | "replicas_out_of_range" | "image_invalid" | "git_credentials_inline" | "git_repository_invalid" | "git_transport_not_allowed" | "git_branch_invalid" | "git_commit_invalid" | "repository_path_invalid" | "sync_interval_invalid" | "environment_name_invalid" | "environment_value_invalid" | "environment_count_excessive" | "environment_value_excessive" | "build_arg_name_invalid" | "build_arg_value_invalid" | "build_arg_count_excessive" | "build_arg_value_excessive" | "build_arg_total_excessive" | "build_target_invalid" | "mount_volume_missing" | "mount_target_unsafe" | "mount_target_duplicate" | "mount_count_excessive" | "resource_limits_empty" | "cpu_limit_invalid" | "cpu_limit_excessive" | "memory_limit_invalid" | "port_invalid" | "healthcheck_path_invalid" | "healthcheck_command_invalid" | "healthcheck_interval_invalid" | "healthcheck_interval_excessive" | "healthcheck_timeout_invalid" | "healthcheck_start_period_excessive" | "healthcheck_retries_invalid" | "process_command_invalid" | "process_command_excessive" | "process_arguments_excessive" | "process_argument_invalid" | "service_count_excessive" | "volume_count_excessive" | "job_count_excessive" | "runtime_unavailable" | "routes_limit" | "route_name_duplicate" | "route_hostname_invalid" | "route_hostname_duplicate" | "route_target_invalid" | "route_service_missing" | "route_port_invalid" | "route_redirect_invalid" | "route_redirect_status_invalid" | "route_redirect_loop" | "route_visibility_invalid" | "secrets_excessive" | "secret_target_invalid" | "secret_name_duplicate" | "secret_generator_invalid" | "job_name_duplicate" | "job_service_missing" | "job_dependency_order_invalid" | "job_timeout_invalid" | "job_volume_access_invalid" | "job_setting_conflict" | "job_stops_services" | "template_invalid" | "variable_reserved" | "variable_namespace_unknown" | "variable_unknown" | "variable_undeclared" | "variable_not_allowed" | "variable_unavailable" | "variable_value_missing" | "variable_type_invalid" | "variable_name_invalid" | "variable_count_excessive" | "variable_value_excessive" | "preview_requires_repository" | "preview_limit_reached" | "setting_unknown" | "setting_unavailable" | "setting_configured" | "setting_invalid" | "preview_limits_defaulted" | "preview_replicas_capped" | "snapshot_too_large" | "snapshot_invalid" | "snapshot_base_unavailable" | "snapshot_timed_out" | "manifest_repository_required" | "environment_source_conflict" | "environment_sync_pinned" | "promotion_source_invalid" | "promotion_cycle" | "environment_declared" | "environment_unknown" | "variable_unresolved" | "secret_name_conflict" | "file_target_invalid" | "file_requires_repository" | "file_empty" | "file_too_large" | "file_count_excessive" | "file_total_excessive" | "source_unresolved" | "secret_unresolved" | "source_resolution_mismatch" | "file_unresolved" | "link_count_excessive" | "export_service_missing" | "export_duplicate" | "export_applications_empty" | "import_duplicate" | "import_unconnected" | "telemetry_receiver_duplicate" | "telemetry_receiver_replicas" | "telemetry_receiver_user" | "read_only_root_tmp_mount" | "telemetry_not_granted" | "release_incompatible" | "unowned_name_collision" | "immutable_configuration_drift" | "foreign_resource_ignored" | "service_update_failed" | "cleanup_deferred" | "image_unavailable";
         /**
          * @description Stable internal application identity. It is assigned by persistence and is not
          *     derived from editable application metadata. An application owns the shared
@@ -7161,6 +7255,72 @@ export interface components {
             };
         };
         /** @description Successful API response envelope. */
+        Envelope_PublicDns: {
+            /**
+             * @description This server's public addresses, where they come from, and the addresses
+             *     piqueld suggests, from `GET /api/v1/system/public-dns`.
+             */
+            data: {
+                /**
+                 * @description The addresses direct public routes' managed A and AAAA records point
+                 *     at; empty when none, which leaves those records to you.
+                 */
+                addresses: string[];
+                /**
+                 * @description Addresses this server reaches the internet from, as seen on its own
+                 *     network interfaces, without asking any outside service. Behind NAT or
+                 *     a load balancer, the address the internet sees is another one.
+                 */
+                candidates: components["schemas"]["AddressCandidate"][];
+                /**
+                 * @description Addresses saved through the API that the configuration file
+                 *     overrides, which apply again once it no longer sets them.
+                 */
+                overridden?: string[] | null;
+                /**
+                 * @description How public traffic reaches piqueld now. Only `direct` publishes the
+                 *     addresses: the tunnel has a CNAME record instead, and while public
+                 *     traffic is `off` no public route is served.
+                 */
+                public_traffic: components["schemas"]["PublicTraffic"];
+                /**
+                 * @description Where they come from: none (`default`), saved through the API
+                 *     (`changed`), or the configuration file's `ingress.public_addresses`
+                 *     (`configured`), which the API can't change.
+                 */
+                source: components["schemas"]["SettingSource"];
+            };
+        };
+        /** @description Successful API response envelope. */
+        Envelope_PublicDnsPreview: {
+            /**
+             * @description What saving a set of public addresses changes in DNS, from
+             *     `POST /api/v1/system/public-dns/addresses/check`. Nothing is written.
+             */
+            data: {
+                /** @description The addresses previewed, without duplicates. */
+                addresses: string[];
+                /**
+                 * Format: int32
+                 * @description Public route hostnames of applications the caller can't read, which
+                 *     the change affects too.
+                 */
+                hidden?: number;
+                /**
+                 * @description Each public hostname piqueld serves: the webhook and MCP hostnames and
+                 *     the public routes of applications the caller can read.
+                 */
+                hostnames: components["schemas"]["HostnameRecords"][];
+                /**
+                 * @description How public traffic reaches piqueld now, which decides whether the
+                 *     addresses are published.
+                 */
+                public_traffic: components["schemas"]["PublicTraffic"];
+                /** @description Why some addresses may not reach this server, one sentence each. */
+                warnings?: string[];
+            };
+        };
+        /** @description Successful API response envelope. */
         Envelope_ReadinessStatus: {
             /** @description Deployment prerequisites. Configuration APIs remain available when false. */
             data: {
@@ -8714,6 +8874,27 @@ export interface components {
          *     Unicode domains in their IDNA (Punycode) form.
          */
         Hostname: string;
+        /** @description One public hostname's A and AAAA records once the addresses change. */
+        HostnameRecords: {
+            /** @description What happens to its records. */
+            change: components["schemas"]["RecordChange"];
+            /**
+             * @description Its records now, such as `A 203.0.113.10`, where piqueld could read
+             *     them: in the zone of a DNS provider that sets `manage_records`.
+             */
+            current?: string[];
+            /**
+             * @description The records it needs, which piqueld writes, or you do when its
+             *     records are `manual`.
+             */
+            desired?: string[];
+            /** @description The hostname. */
+            hostname: string;
+            /** @description Why, for the CLI and the dashboard. */
+            message: string;
+            /** @description What it serves. */
+            serves: components["schemas"]["PublicHostnameUse"];
+        };
         /**
          * @description A syntactically valid requested container image reference.
          *
@@ -9892,6 +10073,83 @@ export interface components {
          * @enum {string}
          */
         Pruning: "history" | "images";
+        /**
+         * @description The public addresses to save, or to preview with
+         *     `POST /api/v1/system/public-dns/addresses/check`.
+         */
+        PublicAddressesRequest: {
+            /**
+             * @description IPv4 and IPv6 addresses, such as `["203.0.113.10", "2001:db8::10"]`.
+             *     Duplicates count once. Empty saves no addresses, which leaves direct
+             *     public routes' A and AAAA records to you.
+             */
+            addresses: string[];
+        };
+        /**
+         * @description This server's public addresses, where they come from, and the addresses
+         *     piqueld suggests, from `GET /api/v1/system/public-dns`.
+         */
+        PublicDns: {
+            /**
+             * @description The addresses direct public routes' managed A and AAAA records point
+             *     at; empty when none, which leaves those records to you.
+             */
+            addresses: string[];
+            /**
+             * @description Addresses this server reaches the internet from, as seen on its own
+             *     network interfaces, without asking any outside service. Behind NAT or
+             *     a load balancer, the address the internet sees is another one.
+             */
+            candidates: components["schemas"]["AddressCandidate"][];
+            /**
+             * @description Addresses saved through the API that the configuration file
+             *     overrides, which apply again once it no longer sets them.
+             */
+            overridden?: string[] | null;
+            /**
+             * @description How public traffic reaches piqueld now. Only `direct` publishes the
+             *     addresses: the tunnel has a CNAME record instead, and while public
+             *     traffic is `off` no public route is served.
+             */
+            public_traffic: components["schemas"]["PublicTraffic"];
+            /**
+             * @description Where they come from: none (`default`), saved through the API
+             *     (`changed`), or the configuration file's `ingress.public_addresses`
+             *     (`configured`), which the API can't change.
+             */
+            source: components["schemas"]["SettingSource"];
+        };
+        /**
+         * @description What saving a set of public addresses changes in DNS, from
+         *     `POST /api/v1/system/public-dns/addresses/check`. Nothing is written.
+         */
+        PublicDnsPreview: {
+            /** @description The addresses previewed, without duplicates. */
+            addresses: string[];
+            /**
+             * Format: int32
+             * @description Public route hostnames of applications the caller can't read, which
+             *     the change affects too.
+             */
+            hidden?: number;
+            /**
+             * @description Each public hostname piqueld serves: the webhook and MCP hostnames and
+             *     the public routes of applications the caller can read.
+             */
+            hostnames: components["schemas"]["HostnameRecords"][];
+            /**
+             * @description How public traffic reaches piqueld now, which decides whether the
+             *     addresses are published.
+             */
+            public_traffic: components["schemas"]["PublicTraffic"];
+            /** @description Why some addresses may not reach this server, one sentence each. */
+            warnings?: string[];
+        };
+        /**
+         * @description What a public hostname serves.
+         * @enum {string}
+         */
+        PublicHostnameUse: "route" | "webhooks" | "mcp";
         /** @description How public routes reach the gateway, with the tunnel's connection. */
         PublicIngressStatus: {
             /** @enum {string} */
@@ -9932,6 +10190,12 @@ export interface components {
             /** @description Docker is a compatible single-node Swarm manager. */
             swarm: components["schemas"]["DependencyStatus"];
         };
+        /**
+         * @description What happens to a public hostname's A and AAAA records once the
+         *     public addresses change.
+         * @enum {string}
+         */
+        RecordChange: "create" | "update" | "unchanged" | "release" | "manual" | "conflict" | "unpublished" | "unavailable";
         /** @description A redirect the gateway answers with. */
         Redirect: {
             /**
@@ -28616,6 +28880,198 @@ export interface operations {
             };
             /** @description TCP authority or browser origin is not trusted */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    publicDns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_PublicDns"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setPublicAddresses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicAddressesRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_PublicDns"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The request body stopped arriving */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    resetPublicAddresses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_PublicDns"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    checkPublicAddresses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicAddressesRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_PublicDnsPreview"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The request body stopped arriving */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

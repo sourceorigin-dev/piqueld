@@ -423,6 +423,17 @@ fn dns_providers_accept_credentials_only_from_files() {
     let shown = format!("{view:?} {config:?}");
     assert!(!shown.contains("-value"), "{shown}");
 
+    let omitted = DaemonConfig::from_toml("").expect("the config parses");
+    let empty = DaemonConfig::from_toml("[ingress]\npublic_addresses = []").expect("parses");
+    assert_eq!(
+        (
+            omitted.ingress.public_addresses,
+            empty.ingress.public_addresses
+        ),
+        (None, Some(Vec::new())),
+        "an empty list pins no addresses, while omitting it leaves them to Settings"
+    );
+
     for invalid in [
         "[[dns.providers]]\nkind = 'cloudflare'\napi_token = 'inline'",
         "[[dns.providers]]\nkind = 'route53'",
