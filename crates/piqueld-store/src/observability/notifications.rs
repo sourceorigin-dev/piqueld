@@ -417,10 +417,38 @@ impl Store {
             .execute(&mut *tx)
             .await
             .map_err(StoreError::database)?;
-            Self::enqueue(tx, event.id, category).await?;
+            Self::open_incident(tx, event.id, category).await?;
         }
         Ok(())
     }
+    /// Records a new failure and queues any matching deliveries.
+    async fn open_incident(
+        tx: &mut SqliteConnection,
+        event: i64,
+        category: NotificationCategory,
+    ) -> Result<(), StoreError> {
+        Self::record_incident(tx, event, category).await?;
+        Self::enqueue(tx, event, category).await
+    }
+
+    /// Records one transition per event, including a success that closes several conditions.
+    async fn record_incident(
+        tx: &mut SqliteConnection,
+        event: i64,
+        category: NotificationCategory,
+    ) -> Result<(), StoreError> {
+        let category = category.as_str();
+        sqlx::query!(
+            "INSERT INTO incidents(event_id,category) VALUES(?1,?2) ON CONFLICT(event_id) DO NOTHING",
+            event,
+            category,
+        )
+        .execute(tx)
+        .await
+        .map_err(StoreError::database)?;
+        Ok(())
+    }
+
     /// Queues a delivery of `event` to every enabled destination in its
     /// `notification_audience` receiving `category` since before it.
     async fn enqueue(
@@ -510,6 +538,7 @@ impl Store {
         .await
         .map_err(StoreError::database)?;
         if let Some(condition) = condition.filter(|condition| condition.notified != 0) {
+            Self::record_incident(tx, event, NotificationCategory::Recovery).await?;
             let recovery = NotificationCategory::Recovery.as_str();
             let failures = sqlx::query!(
                 "SELECT f.id AS \"id!\",d.id AS \"destination_id!\",d.name
@@ -757,7 +786,7 @@ impl Store {
         .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::database)? {
-            Self::enqueue(tx, condition.event_id, category).await?;
+            Self::open_incident(tx, condition.event_id, category).await?;
             sqlx::query!(
                 "UPDATE notification_conditions SET notified=1 WHERE key=?1",
                 condition_key,

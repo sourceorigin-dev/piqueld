@@ -1,13 +1,14 @@
 //! Shared observability operations, independent of HTTP and the browser.
 use super::{ApplicationError, ApplicationService};
 use piqueld_core::{
-    Event,
+    ApplicationId, EnvironmentId, Event,
     api::Page,
     observability::{
-        DaemonStats, DeploymentAnalytics, Diagnostic, EventFilter, NotificationDelivery,
+        DaemonStats, DeploymentAnalytics, Diagnostic, EventFilter, NotificationCategory,
+        NotificationDelivery,
     },
 };
-use piqueld_store::{NewAuditEvent, Visibility};
+use piqueld_store::{HistoryCursor, NewAuditEvent, Visibility};
 use std::collections::HashSet;
 use std::net::IpAddr;
 use std::sync::atomic::Ordering;
@@ -55,12 +56,42 @@ impl ApplicationService {
             .stream_events(filter, visible, after, limit)
             .await?)
     }
+    /// Reads retained history or resumes from the resource's explicit checkpoint.
+    pub(crate) async fn resume_events(
+        &self,
+        filter: &EventFilter,
+        visible: &Visibility,
+        cursor: Option<HistoryCursor>,
+        limit: usize,
+    ) -> Result<(Vec<Event>, HistoryCursor), ApplicationError> {
+        Ok(self
+            .store
+            .resume_events(filter, visible, cursor, limit)
+            .await?)
+    }
+
+    /// Reads notification transitions and their resume position within `visible`.
+    pub(crate) async fn stream_incidents(
+        &self,
+        visible: &Visibility,
+        application: Option<&ApplicationId>,
+        environment: Option<&EnvironmentId>,
+        category: Option<NotificationCategory>,
+        after: Option<HistoryCursor>,
+        limit: usize,
+    ) -> Result<(Vec<piqueld_store::Incident>, HistoryCursor), ApplicationError> {
+        Ok(self
+            .store
+            .stream_incidents(visible, application, environment, category, after, limit)
+            .await?)
+    }
+
     /// Records an unexpected boundary failure. A failed write keeps its ID in fallback logs.
     pub(crate) async fn record_diagnostic(
         &self,
         diagnostic: &Diagnostic,
         request_id: Option<&str>,
-        application: Option<&piqueld_core::EnvironmentId>,
+        application: Option<&EnvironmentId>,
         actor: piqueld_store::Attribution<'_>,
     ) {
         if let Err(error) = self

@@ -888,3 +888,126 @@ async fn clients_without_a_metadata_document_register_themselves() {
         (400, &json!("oauth_request_invalid"))
     );
 }
+
+/// Reads the JSON text from a history resource.
+async fn history(f: &GrantFixture, token: &str, uri: &str) -> Value {
+    let read = json!({"jsonrpc":"2.0","id":4,"method":"resources/read","params":{"uri":uri}});
+    let reply = mcp(&f.router, "localhost", token, &read).await.json();
+    let content = &reply["result"]["contents"][0];
+    assert_eq!(content["uri"], uri, "{reply}");
+    serde_json::from_str(content["text"].as_str().expect("text content")).expect("JSON history")
+}
+
+/// Records one attempted build in the selected production environment.
+async fn build_event(f: &GrantFixture, application: &str, failed: bool) -> i64 {
+    let mut db = sqlite::connect(&database(&f.temp)).await;
+    let (kind, code) = if failed {
+        ("operation_failed", Some("git_build_failed"))
+    } else {
+        ("operation_succeeded", None)
+    };
+    sqlx::query("INSERT INTO events(application_id,environment_id,kind,error_code,operation_id,attempt,created_at_ms)
+        SELECT application_id,id,?2,?3,'op-build',1,?4 FROM environments WHERE application_id=?1 AND name='production'")
+        .bind(application).bind(kind).bind(code).bind(piqueld_store::now_ms())
+        .execute(&mut db).await.expect("record the build").last_insert_rowid()
+}
+
+/// Raw events retain retries while incidents report one opening and one recovery
+/// even without a webhook. The same grants filter both histories before paging.
+#[tokio::test]
+async fn incident_resources_group_failures_and_resume_within_scope() {
+    let f = GrantFixture::new().await;
+    let (_, token) = agent(&f, ["apps:read", "events:read"]).await;
+    let templates = json!({"jsonrpc":"2.0","id":1,"method":"resources/templates/list"});
+    let listed = mcp(&f.router, "localhost", &token, &templates).await.json();
+    assert_eq!(
+        listed["result"]["resourceTemplates"]
+            .as_array()
+            .expect("templates")
+            .len(),
+        2
+    );
+    assert!(!listed.to_string().contains(&f.shop));
+    build_event(&f, &f.shop, true).await;
+    let first = build_event(&f, &f.blog, true).await;
+    let second = build_event(&f, &f.blog, true).await;
+    let recovered = build_event(&f, &f.blog, false).await;
+    f.store
+        .process_notifications()
+        .await
+        .expect("process events");
+    let raw = history(&f, &token, "piqueld://events?kind=operation_failed").await;
+    assert_eq!(raw["items"].as_array().expect("failures").len(), 2);
+    assert_eq!(raw["items"][0]["id"], first);
+    assert_eq!(raw["items"][1]["id"], second);
+    let uri = "piqueld://incidents?limit=1";
+    let page = history(&f, &token, uri).await;
+    assert_eq!(page, history(&f, &token, uri).await);
+    assert_eq!(page["items"][0]["category"], "build_failures");
+    assert_eq!(page["items"][0]["event"]["id"], first);
+    let cursor = page["next_cursor"].as_str().expect("resume cursor");
+    let rest = history(&f, &token, &format!("piqueld://incidents?cursor={cursor}")).await;
+    assert_eq!(rest["items"].as_array().expect("one recovery").len(), 1);
+    assert_eq!(rest["items"][0]["category"], "recovery");
+    assert_eq!(rest["items"][0]["event"]["id"], recovered);
+    for feed in ["events", "incidents"] {
+        let uri = format!("piqueld://{feed}?environment_id={}", f.shop_production);
+        assert_eq!(history(&f, &token, &uri).await["items"], json!([]));
+    }
+}
+
+/// A retained opening can precede newer events that have expired.
+#[tokio::test]
+async fn retained_history_pages_past_pruned_events() {
+    let f = GrantFixture::new().await;
+    let (_, token) = agent(&f, ["apps:read", "events:read"]).await;
+    let first = build_event(&f, &f.blog, true).await;
+    let second = build_event(&f, &f.blog, true).await;
+    let mut db = sqlite::connect(&database(&f.temp)).await;
+    sqlx::query("UPDATE events SET error_code='docker_request_failed',created_at_ms=0 WHERE id=?1")
+        .bind(second)
+        .execute(&mut db)
+        .await
+        .expect("open a second, older condition");
+    build_event(&f, &f.shop, true).await;
+    build_event(&f, &f.shop, false).await;
+    f.store
+        .process_notifications()
+        .await
+        .expect("process events");
+    f.store
+        .prune_events(i64::MAX)
+        .await
+        .expect("keep open conditions");
+    let last = build_event(&f, &f.blog, false).await;
+    f.store.process_notifications().await.expect("recover");
+    let mut positions = Vec::new();
+    for feed in ["incidents", "events"] {
+        let uri = format!("piqueld://{feed}?limit=1&application_id={}", f.blog);
+        let id = |page: &Value| {
+            let item = &page["items"][0];
+            item.get("event").unwrap_or(item)["id"].as_i64()
+        };
+        let page = history(&f, &token, &uri).await;
+        assert_eq!(id(&page), Some(first));
+        let cursor = page["next_cursor"].as_str().expect("next page");
+        let resume = format!("{uri}&cursor={cursor}");
+        let next = history(&f, &token, &resume).await;
+        assert_eq!(id(&next), Some(second));
+        let cursor = next["next_cursor"].as_str().expect("recovery page");
+        assert_eq!(
+            id(&history(&f, &token, &format!("{uri}&cursor={cursor}")).await),
+            Some(last)
+        );
+        positions.push(resume);
+    }
+    f.store
+        .prune_events(1)
+        .await
+        .expect("prune the second opening below the previous cutoff");
+    for uri in positions {
+        let read = json!({"jsonrpc":"2.0","id":4,"method":"resources/read","params":{"uri":uri}});
+        let reply = mcp(&f.router, "localhost", &token, &read).await.json();
+        assert_eq!(reply["error"]["data"]["code"], "history_expired", "{reply}");
+    }
+}
