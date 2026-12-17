@@ -48,7 +48,7 @@ macro_rules! mcp_tools {
 
 mcp_tools! {
     GetOverview = "get_overview" => "getOverview":
-        "Counts visible applications, environments, previews and healthy versus desired replicas. Check missing and stale observations before interpreting totals. Healthy tasks can exceed the desired count during a rollout. Follow active changes by `operation_id` with `get_operation`.";
+        "Counts visible applications, environments, previews and healthy versus desired replicas. Check missing and stale observations before interpreting totals. Healthy tasks can exceed the desired count during a rollout. Check `problems` for failed deployments even if runtime health recovered. A long-running change is still pending. Follow its `operation_id` with `get_operation_timeline`.";
     GetSystemStatus = "get_system_status" => "systemStatus":
         "Gets daemon and API versions and system status. Any agent can see the public MCP URL and the dashboard's tailnet address when configured. Agents never receive the tailnet login link.";
     GetEffectiveGrants = "get_effective_grants" => "authMe":

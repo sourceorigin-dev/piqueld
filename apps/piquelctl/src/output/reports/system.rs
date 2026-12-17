@@ -3,7 +3,8 @@
 use super::health;
 use crate::{profiles::ProfileSummary, support::join_or};
 use piqueld_client::{
-    DnsStatus, ImageStatus, PreviewUsage, RegistryImageStatus, SystemStatus, TelemetryStatus,
+    DnsStatus, ImageStatus, Overview, PreviewUsage, RegistryImageStatus, SystemStatus,
+    TelemetryStatus,
     observability::{Bytes, DaemonStats, Elapsed, Timestamp, Uptime},
     system::{
         AcmeAccount, Addresses, AddressesChange, BackendState, BuilderCheck, BuilderStatus,
@@ -896,4 +897,30 @@ report!(ProfilesReport<'_>, self, out, {
             ]
         },
     )
+});
+
+report!(Overview, self, out, {
+    out.label("As of", Timestamp(self.as_of_ms))?;
+    out.label("Applications", self.applications)?;
+    out.label("Environments", self.environments)?;
+    out.label("Previews", self.previews)?;
+    out.label("Active changes", self.active_count)?;
+    out.label("Needs attention", self.problem_count)?;
+    for item in &self.problems {
+        out.line(format_args!(
+            "{} / {}  {}  {}",
+            item.application,
+            item.environment,
+            item.kind.label(),
+            Timestamp(item.observed_at_ms)
+        ))?;
+        out.line(&item.reason)?;
+        if let Some(operation) = &item.operation_id {
+            out.label("Operation", operation)?;
+        }
+        if let Some(attempt) = item.attempt {
+            out.label("Attempt", attempt)?;
+        }
+    }
+    Ok(())
 });

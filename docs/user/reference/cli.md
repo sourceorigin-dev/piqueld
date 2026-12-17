@@ -510,6 +510,12 @@ size of those it removed since the daemon started. With a
 repository and its latest check, with `system:read`. `piquelctl builder check`
 checks it now, with `system:operate`, and exits 6 while it is unreachable.
 
+Run `piquelctl overview` on your machine with `apps:read` for the
+[findings that need attention](../dashboard.md#what-needs-attention).
+It shows the total and up to 50 findings with the time and reason.
+Use `piquelctl --json overview` for the full snapshot, including active
+changes and replica counts.
+
 `status` answers whether the daemon and its subsystems are up. Two more
 commands, both requiring `system:read`, show what the dashboard's Daemon
 status and Settings pages do:
@@ -551,6 +557,7 @@ written to stderr, so stdout remains valid JSON.
 | --- | --- |
 | `profiles` | `{ "profiles": [{ "name": string, "endpoint": string, "default": bool }] }` |
 | `status` | `SystemStatus` |
+| `overview` | `Overview` |
 | `resources` | `DaemonStats` |
 | `settings` | `HostConfiguration` |
 | `settings get` / `settings set` / `settings reset` | `Setting` |

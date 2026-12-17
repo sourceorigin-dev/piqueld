@@ -26,6 +26,16 @@ test('the overview sums up applications by their least healthy environment', asy
       }
     }
   });
+  await rewrite(page, '/api/v1/overview', data => {
+    data.problem_count = 2;
+    data.problems = [
+      { application_id: shop.app, application: 'shop', environment_id: staging.id, environment: 'staging',
+        preview: false, kind: 'deployment_failed', reason: 'image pull failed', observed_at_ms: Date.now(),
+        operation_id: 'operation-failed', attempt: 1 },
+      { application_id: blog.app, application: 'blog', environment_id: blog.env, environment: 'production',
+        preview: false, kind: 'unhealthy', reason: 'A service is missing or has not converged', observed_at_ms: Date.now() },
+    ];
+  });
   // The listing carries every environment's status and latest deployment.
   const perEnvironment: string[] = [];
   page.on('request', request => {
@@ -40,7 +50,7 @@ test('the overview sums up applications by their least healthy environment', asy
   const attention = page.getByRole('region', { name: 'Environments needing attention' });
   await expect(attention.getByRole('link')).toHaveCount(2);
   await expect(attention.getByRole('link', { name: /image pull failed/ }))
-    .toHaveAttribute('href', `/dashboard/applications/${shop.app}/environments/${staging.id}`);
+    .toHaveAttribute('href', `/dashboard/applications/${shop.app}/environments/${staging.id}/deployments/operation-failed`);
   const recent = page.locator('section', { has: page.getByRole('heading', { name: 'Recent deployments', exact: true }) });
   await expect(recent.getByRole('row')).toHaveCount(3);
   expect(perEnvironment).toEqual([]);

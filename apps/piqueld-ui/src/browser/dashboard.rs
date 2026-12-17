@@ -14,7 +14,7 @@ use leptos::task::spawn_local;
 use leptos_router::components::A;
 use leptos_router::hooks::use_location;
 use piqueld_client::{
-    Client, PreviewUsage,
+    Client, PreviewUsage, ProblemKind,
     access::{GlobalPermission, Permission},
     observability::Bytes,
     system::{
@@ -171,22 +171,17 @@ fn nav_link(href: &'static str, glyph: Icon, label: &'static str, exact: bool) -
     .into_any()
 }
 
-impl ApplicationHealth {
-    /// Whether to direct the operator to a failing environment.
-    const fn needs_attention(self) -> bool {
-        matches!(self, Self::Failed | Self::Degraded)
-    }
-}
-
 /// Overview page: application counts by health, system readiness and the
 /// newest deployments, all read from the shared dashboard signals.
 #[component]
 pub(super) fn OverviewPage() -> impl IntoView {
     let signals = dashboard_context().signals;
-    let count = move |predicate: fn(ApplicationHealth) -> bool| {
-        signals
-            .applications
-            .with(|rows| rows.iter().filter(|row| predicate(row.health())).count())
+    let healthy = move || {
+        signals.applications.with(|rows| {
+            rows.iter()
+                .filter(|row| row.health() == ApplicationHealth::Converged)
+                .count()
+        })
     };
     view! {
         <PageHeader
@@ -202,12 +197,12 @@ pub(super) fn OverviewPage() -> impl IntoView {
                 </A>
                 {metric(
                     "Healthy",
-                    move || count(|health| health == ApplicationHealth::Converged),
+                    healthy,
                     None::<&str>,
                 )}
                 {metric(
                     "Needs attention",
-                    move || count(ApplicationHealth::needs_attention),
+                    move || signals.overview.with(|snapshot| snapshot.as_ref().map_or(0, |s| s.problem_count)),
                     None::<&str>,
                 )}
                 {metric(
@@ -242,38 +237,51 @@ pub(super) fn OverviewPage() -> impl IntoView {
     }
 }
 
-/// Direct links to failed or degraded environments in the last dashboard refresh.
+/// Links each finding to the affected environment or preview.
 #[component]
 fn Attention() -> impl IntoView {
-    let applications = dashboard_context().signals.applications;
+    let overview = dashboard_context().signals.overview;
     move || {
-        let mut problems = Vec::new();
-        applications.with(|rows| {
-            for row in rows {
-                for env in &row.environments {
-                    let health = env.health();
-                    if !health.needs_attention() {
-                        continue;
-                    }
-                    let href =
-                        environment_href(row.application.id.as_str(), env.environment.id.as_str());
-                    let name = format!("{} / {}", row.application.name, env.environment.name);
-                    let message = env
-                        .status
-                        .as_ref()
-                        .and_then(|status| status.message.clone());
-                    problems.push(view! {
-                        <A attr:class="list-row" href={href}>
-                            {health.badge()}
-                            <span class="title">{name}<small>{message}</small></span>
-                            {Icon::ChevronRight.view()}
-                        </A>
-                    });
+        let snapshot = overview.get()?;
+        if snapshot.problems.is_empty() {
+            return None;
+        }
+        let shown = snapshot.problems.len();
+        let more = (usize::try_from(snapshot.problem_count).ok() != Some(shown))
+            .then(|| format!("Showing {shown} of {} findings", snapshot.problem_count));
+        let rows = snapshot
+            .problems
+            .into_iter()
+            .map(|item| {
+                let page = if item.preview {
+                    super::preview_href
+                } else {
+                    environment_href
+                };
+                let page = page(item.application_id.as_str(), item.environment_id.as_str());
+                let href = match (&item.operation_id, item.kind) {
+                    (Some(id), ProblemKind::DeploymentFailed) => deployment_href(&page, id),
+                    _ => page,
+                };
+                let name = format!("{} / {}", item.application, item.environment);
+                let tone = match item.kind {
+                    ProblemKind::DeploymentFailed
+                    | ProblemKind::EnvironmentFailed
+                    | ProblemKind::Unhealthy => Tone::Bad,
+                    ProblemKind::Stale | ProblemKind::LongRunning => Tone::Warn,
+                };
+                view! {
+                    <A attr:class="list-row" href={href}>
+                        {tone.badge(item.kind.label())}
+                        <span class="title">{name}<small>{item.reason}</small></span>
+                        {when(item.observed_at_ms)}
+                        {Icon::ChevronRight.view()}
+                    </A>
                 }
-            }
-        });
-        (!problems.is_empty()).then(|| view! {
-            <section class="list attention" aria-label="Environments needing attention">{problems}</section>
+            })
+            .collect_view();
+        Some(view! {
+            <section class="list attention" aria-label="Environments needing attention">{more}{rows}</section>
         })
     }
 }

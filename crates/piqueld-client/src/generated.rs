@@ -11926,7 +11926,7 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
-    /*Summarize visible applications and active changes
+    /*Summarize visible applications, changes and problems
 
     Sends a `GET` request to `/api/v1/overview`
 

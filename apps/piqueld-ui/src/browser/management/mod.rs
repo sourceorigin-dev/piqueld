@@ -237,7 +237,7 @@ impl EditorContext {
 
     /// Dashboard address of one of the application's previews.
     fn preview_href(self, preview: &str) -> String {
-        format!("/dashboard/applications/{}/previews/{preview}", self.id())
+        super::preview_href(&self.id(), preview)
     }
 
     /// Dashboard address of one of the application's environments or
