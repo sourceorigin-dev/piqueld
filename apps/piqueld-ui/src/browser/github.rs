@@ -366,6 +366,11 @@ fn Connected(
             && status.webhook_url.is_some()
             && matches!(check(), Some(Ok(check)) if !check.webhook_matches(&status))
     };
+    let refused = move || {
+        stored.get_value().0.webhook
+            && matches!(check(), Some(Ok(check))
+                if check.latest_delivery.as_ref().is_some_and(|delivery| delivery.status_code == 401))
+    };
     let has_hostname = status.webhook_url.is_some();
     let webhook = app.webhook;
     let last_delivery = match push {
@@ -481,7 +486,7 @@ fn Connected(
                             "Turn on push delivery"
                         </button>
                     })}
-                    <Show when={mismatch}>
+                    <Show when={move || mismatch() || refused()}>
                         <button type="button" class="btn btn-sm btn-primary"
                             disabled={move || outcome.busy.get()} on:click={enable}>
                             "Update webhook"
