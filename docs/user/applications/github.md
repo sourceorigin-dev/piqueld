@@ -159,8 +159,9 @@ A latest delivery that failed says why:
   it or a server at an old address. Compare the webhook URL
   `piquelctl github check` shows with piqueld's, and see
   [behind your own reverse proxy](../networking/webhooks.md#behind-your-own-reverse-proxy).
-- `0`, with no answer: GitHub couldn't reach the webhook hostname. Check its
-  DNS record and what serves it with `piquelctl addresses status`, as in
+- `0` or `failed to connect`, with no answer: GitHub couldn't reach the
+  webhook hostname. Check its DNS record and what serves it with
+  `piquelctl addresses status`, as in
   [receiving webhooks](../networking/webhooks.md#check-that-it-works).
 
 Connecting records a `github_app_changed` event in the

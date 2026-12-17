@@ -315,10 +315,10 @@ impl GithubDelivery {
     /// What to check after it failed, as a sentence without its final full
     /// stop, for the CLI and the dashboard; `None` when it succeeded.
     #[must_use]
-    pub const fn hint(&self) -> Option<&'static str> {
+    pub fn hint(&self) -> Option<&'static str> {
         Some(match self.status_code {
             200..=299 => return None,
-            0 => {
+            _ if self.status_code == 0 || self.status.contains("failed to connect") => {
                 "GitHub got no answer: check the webhook hostname's DNS record and what serves it, with `piquelctl addresses status`"
             }
             401 => {
