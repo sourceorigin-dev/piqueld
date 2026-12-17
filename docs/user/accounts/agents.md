@@ -220,6 +220,36 @@ available to investigate. In an incident these fields live under `event`.
 If the error data says `history_expired`, drop the cursor and read the
 remaining history again. Events past retention cannot be recovered.
 
+## Watch a history resource
+
+With an MCP 2026-07-28 client, check for `resources.subscribe` in
+`server/discover`. Read the resource through its last page. Include the
+last cursor in the URI you send to `subscriptions/listen` so you catch
+changes between reading and connecting. For example, the request's
+`notifications` field can be
+
+```json
+{
+  "resourceSubscriptions": [
+    "piqueld://incidents?application_id=app-example&category=build_failures&cursor=i1:42"
+  ]
+}
+```
+
+Request up to eight URIs. Check which ones the first message,
+`notifications/subscriptions/acknowledged`, accepted. On each
+`notifications/resources/updated`, read from your last saved cursor
+until caught up. The notification identifies the original URI and carries
+no event data. Save each cursor after handling its page. Deduplicate by
+event ID if an update repeats. The host decides whether to start an agent
+turn.
+
+Close the HTTP stream to cancel. If you lose the connection, reconnect
+with the latest saved cursor. On `history_expired`, reread retained history
+without a cursor before reconnecting. If access changes, check the agent's
+grants again. A client without subscription support can keep using
+`resources/read`.
+
 ## Plan and save a manifest with an agent
 
 If your MCP client shows `body: unknown`, give `plan_application` these

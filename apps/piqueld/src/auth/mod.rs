@@ -9,7 +9,7 @@ mod throttle;
 use management::Bearer;
 pub(crate) use secret::Secret;
 pub(crate) use sessions::OPERATOR_SESSION_LIFETIME;
-pub use sessions::{Credential, Identity};
+pub use sessions::{Credential, Identity, OAuthAccess};
 pub(crate) use throttle::bucket as network;
 
 #[cfg(test)]

@@ -510,7 +510,7 @@ pub(super) struct TailnetSource {
 impl TailnetSource {
     /// Reads the lookup and peer address a tailnet listener attached to a request; `None` on other
     /// listeners.
-    fn of(extensions: &http::Extensions) -> Option<Self> {
+    pub(super) fn of(extensions: &http::Extensions) -> Option<Self> {
         let lookup = extensions.get::<Arc<dyn TailnetLookup>>().cloned()?;
         let ConnectInfo(peer) = *extensions.get::<ConnectInfo<SocketAddr>>()?;
         Some(Self { lookup, peer })

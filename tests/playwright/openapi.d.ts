@@ -2662,9 +2662,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Call MCP tools as an agent
+         * Call tools, read resources or listen for updates as an agent
          * @description Stateless Streamable HTTP: each JSON-RPC message is one `POST`, answered
-         *     with JSON, and notifications with 202. Its tools call this API as the
+         *     with JSON, except for `subscriptions/listen` which streams server-sent
+         *     events. Notifications get 202. Its tools call this API as the
          *     agent, with its grants, so they see and change only what the agent may;
          *     `tools/list` lists only those the agent's grants could ever allow.
          *     Credentials other than agents get 403 `agent_required`. Rejections by
@@ -26417,13 +26418,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The JSON-RPC response */
+            /** @description JSON-RPC response or subscription stream */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": Record<string, never>;
+                    "text/event-stream": string;
                 };
             };
             /** @description A notification was accepted */

@@ -211,6 +211,20 @@ struct FollowEvents {
     done: bool,
 }
 
+impl Lease {
+    /// Rechecks the credential, binding and current scope of a history stream.
+    pub(super) async fn history(&mut self) -> Result<Visibility, super::lease::Ended> {
+        self.recheck(|state, identity| async move {
+            let grants = match &identity.oauth {
+                Some(token) => state.oauth_grants(&token.hash).await?,
+                None => state.grants(identity.actor()).await?,
+            };
+            Ok(super::access::history(&grants)?)
+        })
+        .await
+    }
+}
+
 impl Follow for FollowEvents {
     /// Access is rechecked before every message once due, so nothing read
     /// earlier is sent after the caller lost access to it.
@@ -220,14 +234,7 @@ impl Follow for FollowEvents {
         }
         loop {
             if self.lease.due() {
-                let checked = self
-                    .lease
-                    .recheck(|state: ApiState, identity: Identity| async move {
-                        Ok(super::access::history(
-                            &state.grants(identity.actor()).await?,
-                        )?)
-                    })
-                    .await;
+                let checked = self.lease.history().await;
                 match checked {
                     Ok(visible) if visible != self.visible => {
                         self.visible = visible;

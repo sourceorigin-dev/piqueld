@@ -5,6 +5,7 @@
 //! 404s for hidden targets, tailnet binding and audit records apply exactly
 //! as to any API request. Only agent credentials may call the endpoint.
 mod resources;
+mod subscriptions;
 mod tools;
 
 use super::{ApiError, ApiState, JSON, UnixPeer, UnixSocket, openapi::ApiErrors};
@@ -26,9 +27,9 @@ use rmcp::{
         InitializeRequestParams, InitializeResult, ListResourceTemplatesResult,
         ListResourcesResult, ListToolsResult, PaginatedRequestParams, ReadResourceRequestParams,
         ReadResourceResponse, ReadResourceResult, ResourceContents, ServerCapabilities,
-        ServerConfig, Tool,
+        ServerConfig, SubscriptionFilter, Tool,
     },
-    service::{MaybeSendFuture, RequestContext},
+    service::{MaybeSendFuture, RequestContext, SubscriptionContext},
     transport::{
         StreamableHttpServerConfig, StreamableHttpService,
         streamable_http_server::session::never::NeverSessionManager,
@@ -45,36 +46,53 @@ pub(super) use tools::McpTool;
 /// API router carries it as an extension; the router its tool calls go
 /// through carries none, so a tool call never reaches the endpoint again.
 #[derive(Clone)]
-pub(super) struct Endpoint(StreamableHttpService<Server, NeverSessionManager>);
+pub(super) struct Endpoint {
+    /// Every tool, resolved against the API.
+    catalog: Arc<Catalog>,
+    /// Records the MCP client an agent connects with.
+    state: ApiState,
+    /// The finished API router, without the endpoint.
+    api: Router,
+}
 
 impl Endpoint {
-    /// The endpoint whose tools resolve against `document` and call `api`,
-    /// the finished API router, with `state` recording MCP clients.
+    /// Resolves tools against `document` for dispatch to the finished API router.
     pub(super) fn new(document: &utoipa::openapi::OpenApi, state: ApiState, api: Router) -> Self {
-        let server = Server {
+        Self {
             catalog: Arc::new(Catalog::build(document)),
             state,
             api,
+        }
+    }
+
+    /// Binds the agent's grants before the SDK acknowledges any subscriptions.
+    fn service(
+        self,
+        subscription: Option<SubscriptionAccess>,
+    ) -> StreamableHttpService<Server, NeverSessionManager> {
+        let server = Server {
+            endpoint: self,
+            subscription,
         };
         let config = StreamableHttpServerConfig::default()
             .with_legacy_session_mode(false)
             .with_json_response(true)
-            .with_sse_keep_alive(None)
             .with_max_request_body_bytes(piqueld_core::api::MAX_REQUEST_BODY_BYTES)
             .disable_allowed_hosts()
             .disable_allowed_origins();
-        Self(StreamableHttpService::new(
+        StreamableHttpService::new(
             move || Ok(server.clone()),
             Arc::new(NeverSessionManager::default()),
             config,
-        ))
+        )
     }
 }
 
 /// Serves MCP to agents.
 ///
 /// Stateless Streamable HTTP: each JSON-RPC message is one `POST`, answered
-/// with JSON, and notifications with 202. Its tools call this API as the
+/// with JSON, except for `subscriptions/listen` which streams server-sent
+/// events. Notifications get 202. Its tools call this API as the
 /// agent, with its grants, so they see and change only what the agent may;
 /// `tools/list` lists only those the agent's grants could ever allow.
 /// Credentials other than agents get 403 `agent_required`. Rejections by
@@ -83,10 +101,10 @@ impl Endpoint {
     post,
     path = "/api/v1/mcp",
     operation_id = "mcp",
-    summary = "Call MCP tools as an agent",
+    summary = "Call tools, read resources or listen for updates as an agent",
     request_body(content = Object, description = "A JSON-RPC message", content_type = "application/json"),
     responses(
-        (status = 200, description = "The JSON-RPC response", body = Object, content_type = "application/json"),
+        (status = 200, description = "JSON-RPC response or subscription stream", content((Object = "application/json"), (String = "text/event-stream"))),
         (status = 202, description = "A notification was accepted"),
         ApiErrors<403>,
     )
@@ -104,19 +122,42 @@ pub(super) async fn serve(
         )
         .into_response();
     }
-    endpoint.0.handle(request).await.map(Body::new)
+    let subscription = if request
+        .headers()
+        .get("mcp-method")
+        .is_some_and(|method| method == "subscriptions/listen")
+        && let Ok(visible) = super::access::history(&identity.grants)
+    {
+        match endpoint.state.history_bounds().await {
+            Ok(bounds) => Some(SubscriptionAccess { visible, bounds }),
+            Err(error) => return ApiError::from(error).into_response(),
+        }
+    } else {
+        None
+    };
+    endpoint
+        .service(subscription)
+        .handle(request)
+        .await
+        .map(Body::new)
 }
 
-/// The MCP server behind the endpoint: the tools, the router their calls go
-/// through, and the state recording MCP clients.
+/// A stateless server with the caller's scope for subscription negotiation.
 #[derive(Clone)]
 struct Server {
-    /// Every tool, resolved against the API.
-    catalog: Arc<Catalog>,
-    /// Records the MCP client an agent connects with.
-    state: ApiState,
-    /// The finished API router, without the endpoint.
-    api: Router,
+    /// Shared router and catalog.
+    endpoint: Endpoint,
+    /// Initial visibility and cursor bounds for the synchronous subscription filter.
+    subscription: Option<SubscriptionAccess>,
+}
+
+/// Request snapshot taken before the SDK acknowledges any URIs.
+#[derive(Clone)]
+struct SubscriptionAccess {
+    /// What this agent may read.
+    visible: piqueld_store::Visibility,
+    /// Which positions the daemon has issued.
+    bounds: piqueld_store::HistoryBounds,
 }
 
 /// Copies each extension of the listed types the outer request carries into
@@ -191,7 +232,8 @@ impl Server {
             TailnetPeer,
         );
         extensions.insert(resolved.tool);
-        self.api
+        self.endpoint
+            .api
             .clone()
             .oneshot(request)
             .await
@@ -229,6 +271,7 @@ impl ServerHandler for Server {
             ServerCapabilities::builder()
                 .enable_tools()
                 .enable_resources()
+                .enable_resources_subscribe()
                 .build(),
         )
         .with_server_info(Implementation::new("piqueld", env!("CARGO_PKG_VERSION")))
@@ -266,7 +309,7 @@ impl ServerHandler for Server {
     ) -> Result<ReadResourceResponse, ErrorData> {
         let identity = Self::identity(Self::parts(&context)?)?;
         let page = History::parse(&request.uri)?
-            .read(&self.state, identity)
+            .read(&self.endpoint.state, identity)
             .await?;
         let text = serde_json::to_string(&page).map_err(|error| {
             log_error!(ERROR, error, "could not encode MCP history");
@@ -276,6 +319,22 @@ impl ServerHandler for Server {
             ResourceContents::text(text, request.uri).with_mime_type(JSON),
         ])
         .into())
+    }
+
+    /// Accepts only bounded, readable history selections.
+    fn accepted_subscription_filter(
+        &self,
+        requested: &SubscriptionFilter,
+    ) -> Option<SubscriptionFilter> {
+        Some(self.accepted_history(requested))
+    }
+
+    /// Follows the acknowledged resource URIs until the HTTP stream closes.
+    async fn listen(&self, context: SubscriptionContext) -> Result<(), ErrorData> {
+        tokio::select! {
+            () = context.cancelled() => Ok(()),
+            result = self.follow_history(&context) => result,
+        }
     }
 
     /// Records the MCP client on the agent's credential, then negotiates.
@@ -290,6 +349,7 @@ impl ServerHandler for Server {
             let name: String = client.name.chars().take(Self::CLIENT_LIMIT).collect();
             let version: String = client.version.chars().take(Self::CLIENT_LIMIT).collect();
             if let Err(error) = self
+                .endpoint
                 .state
                 .note_agent_client(credential, &name, &version)
                 .await
@@ -298,7 +358,11 @@ impl ServerHandler for Server {
             }
         }
         context.peer.set_peer_info(request.clone());
-        self.negotiate_initialize(&request)
+        let mut initialized = self.negotiate_initialize(&request)?;
+        if let Some(resources) = &mut initialized.capabilities.resources {
+            resources.subscribe = None;
+        }
+        Ok(initialized)
     }
 
     fn list_tools(
@@ -309,7 +373,7 @@ impl ServerHandler for Server {
         let tools = Self::parts(&context)
             .and_then(Self::identity)
             .map(|identity| {
-                let offered = self.catalog.offered_to(&identity.grants);
+                let offered = self.endpoint.catalog.offered_to(&identity.grants);
                 ListToolsResult::with_all_items(
                     offered
                         .map(|resolved| resolved.definition.clone())
@@ -320,7 +384,8 @@ impl ServerHandler for Server {
     }
 
     fn get_tool(&self, name: &str) -> Option<Tool> {
-        self.catalog
+        self.endpoint
+            .catalog
             .get(name)
             .map(|resolved| resolved.definition.clone())
     }
@@ -333,7 +398,7 @@ impl ServerHandler for Server {
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
         let parts = Self::parts(&context)?;
-        let resolved = self.catalog.get(&request.name).ok_or_else(|| {
+        let resolved = self.endpoint.catalog.get(&request.name).ok_or_else(|| {
             ErrorData::invalid_params(format!("unknown tool `{}`", request.name), None)
         })?;
         let call = match resolved.call(request.arguments.unwrap_or_default()) {

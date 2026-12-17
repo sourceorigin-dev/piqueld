@@ -14,6 +14,13 @@ use std::net::IpAddr;
 use std::sync::atomic::Ordering;
 
 impl ApplicationService {
+    /// Reads the current event and incident bounds for subscription negotiation.
+    pub(crate) async fn history_bounds(
+        &self,
+    ) -> Result<piqueld_store::HistoryBounds, ApplicationError> {
+        Ok(self.store.history_bounds().await?)
+    }
+
     /// Lists structured events with indexed filters, limited to `visible`.
     /// # Errors
     /// Returns invalid filters, cursors or storage failures.

@@ -230,7 +230,7 @@ impl History {
         })
     }
 
-    /// The stable resynchronization error applies to both resources.
+    /// The stable resynchronization error applies to both reads and listeners.
     fn read_error(error: ApplicationError) -> ErrorData {
         match error {
             ApplicationError::Store(StoreError::HistoryExpired) => ErrorData::invalid_params(
@@ -245,6 +245,49 @@ impl History {
                 ErrorData::internal_error("History unavailable", None)
             }
         }
+    }
+
+    /// Rejects out-of-scope filters and future cursors before acknowledging a watch.
+    pub(super) fn allowed(&self, access: &super::SubscriptionAccess) -> bool {
+        use piqueld_core::observability::EventScope;
+        let visible = &access.visible;
+        match &self.selection {
+            Selection::Events(filter) => {
+                let allowed = match filter.scope {
+                    Some(EventScope::Daemon) => visible.daemon,
+                    Some(EventScope::Application) => !visible.applications.is_empty(),
+                    None => true,
+                };
+                allowed
+                    && self
+                        .after
+                        .is_none_or(|cursor| access.bounds.includes_event(cursor))
+                    && filter.application_id.as_ref().is_none_or(|id| {
+                        ApplicationId::parse(id).is_ok_and(|id| visible.applications.contains(&id))
+                    })
+            }
+            Selection::Incidents(q) => {
+                self.after
+                    .is_none_or(|cursor| access.bounds.includes_incident(cursor))
+                    && q.application_id
+                        .as_ref()
+                        .is_none_or(|id| visible.applications.contains(id))
+            }
+        }
+    }
+
+    /// Advances a listener's private position and reports whether a match arrived.
+    pub(super) async fn advance(
+        &mut self,
+        state: &ApiState,
+        visible: &Visibility,
+    ) -> Result<bool, ErrorData> {
+        let (items, next) = self.page(state, visible).await.map_err(Self::read_error)?;
+        self.after = Some(next);
+        Ok(match items {
+            Items::Events(events) => !events.is_empty(),
+            Items::Incidents(incidents) => !incidents.is_empty(),
+        })
     }
 
     /// Both views apply visibility in SQL before the page limit.

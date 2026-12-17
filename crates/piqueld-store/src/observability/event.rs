@@ -33,6 +33,7 @@ pub struct HistoryCursor {
 }
 
 /// Retention and allocation bounds read in the same snapshot as a page.
+#[derive(Clone, Copy)]
 struct Coverage {
     /// Highest position removed by retention.
     pruned: i64,
@@ -40,6 +41,51 @@ struct Coverage {
     latest: i64,
     /// Changes even when a newly pruned row precedes `pruned`.
     prune_generation: i64,
+}
+
+/// Last issued positions and retention boundaries for both feeds.
+#[derive(Clone, Copy)]
+pub struct HistoryBounds {
+    /// Raw event IDs.
+    events: Coverage,
+    /// Announcement positions.
+    incidents: Coverage,
+}
+
+impl HistoryBounds {
+    /// Reads both feeds' bounds together for a history page or subscription.
+    async fn read(db: &mut SqliteConnection) -> Result<Self, StoreError> {
+        let row = sqlx::query!(
+            r#"SELECT prune_generation,pruned_incident,pruned_through_id,
+            COALESCE((SELECT seq FROM sqlite_sequence WHERE name='events'),0) AS "events!: i64",
+            COALESCE((SELECT seq FROM sqlite_sequence WHERE name='incidents'),0) AS "incidents!: i64"
+            FROM history_coverage WHERE singleton=1"#
+        )
+        .fetch_one(db)
+        .await
+        .map_err(StoreError::database)?;
+        let coverage = |latest, pruned| Coverage {
+            latest,
+            pruned,
+            prune_generation: row.prune_generation,
+        };
+        Ok(Self {
+            events: coverage(row.events, row.pruned_through_id),
+            incidents: coverage(row.incidents, row.pruned_incident),
+        })
+    }
+
+    /// Whether this event position could have been issued, even if it has expired.
+    #[must_use]
+    pub fn includes_event(&self, cursor: HistoryCursor) -> bool {
+        cursor.position <= self.events.latest
+    }
+
+    /// Whether this incident position could have been issued, even if it has expired.
+    #[must_use]
+    pub fn includes_incident(&self, cursor: HistoryCursor) -> bool {
+        cursor.position <= self.incidents.latest
+    }
 }
 
 impl Coverage {
@@ -113,6 +159,14 @@ struct IncidentRow {
 }
 
 impl Store {
+    /// Reads the current bounds before accepting a set of watches.
+    ///
+    /// # Errors
+    /// Returns storage errors.
+    pub async fn history_bounds(&self) -> Result<HistoryBounds, StoreError> {
+        HistoryBounds::read(&mut *self.connection().await?).await
+    }
+
     /// Checks the selection and returns its attempt number as stored in `SQLite`.
     ///
     /// # Errors
@@ -153,15 +207,7 @@ impl Store {
     ) -> Result<(Vec<Incident>, HistoryCursor), StoreError> {
         let paging = Paging::new(limit)?;
         let mut tx = self.snapshot().await?;
-        let coverage = sqlx::query_as!(
-            Coverage,
-            r#"SELECT prune_generation,pruned_incident AS "pruned!: i64",
-            COALESCE((SELECT seq FROM sqlite_sequence WHERE name='incidents'),0) AS "latest!: i64"
-            FROM history_coverage WHERE singleton=1"#
-        )
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(StoreError::database)?;
+        let coverage = HistoryBounds::read(&mut tx).await?.incidents;
         let after = coverage.resume(cursor)?;
         let mut query = QueryBuilder::new(
             "SELECT sequence,category,events.* FROM incidents JOIN events ON events.id=event_id WHERE sequence > ",
@@ -452,15 +498,7 @@ impl Store {
     ) -> Result<(Vec<Event>, HistoryCursor), StoreError> {
         let paging = Paging::new(limit)?;
         let mut tx = self.snapshot().await?;
-        let coverage = sqlx::query_as!(
-            Coverage,
-            r#"SELECT prune_generation,pruned_through_id AS "pruned!: i64",
-            COALESCE((SELECT seq FROM sqlite_sequence WHERE name='events'),0) AS "latest!: i64"
-            FROM history_coverage WHERE singleton=1"#
-        )
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(StoreError::database)?;
+        let coverage = HistoryBounds::read(&mut tx).await?.events;
         let after = coverage.resume(cursor)?;
         let mut query = EventRow::query(filter, visible, after, paging.fetch)?;
         let mut rows = query
