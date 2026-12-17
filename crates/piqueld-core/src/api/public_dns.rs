@@ -209,6 +209,9 @@ impl PublicDnsPreview {
         };
         match self.hidden {
             0 => writes,
+            1 => format!(
+                "{writes} The records of 1 more public route of an application you can't read may change too."
+            ),
             hidden => format!(
                 "{writes} The records of {hidden} more public routes of applications you can't read may change too."
             ),
@@ -244,14 +247,19 @@ impl PublicDnsPreview {
                 "{attention} hostnames' records conflict or couldn't be read."
             )),
         }
-        if sentences.is_empty() {
+        if sentences.is_empty() && !self.hostnames.is_empty() {
             sentences.push("The records piqueld manages match the public addresses.".to_owned());
         }
-        if self.hidden > 0 {
-            sentences.push(format!(
-                "{} public routes of applications you can't read weren't checked.",
-                self.hidden
-            ));
+        match self.hidden {
+            0 => {}
+            1 => sentences
+                .push("1 public route of an application you can't read wasn't checked.".to_owned()),
+            hidden => sentences.push(format!(
+                "{hidden} public routes of applications you can't read weren't checked."
+            )),
+        }
+        if sentences.is_empty() {
+            sentences.push("No public hostname is served.".to_owned());
         }
         sentences.join(" ")
     }

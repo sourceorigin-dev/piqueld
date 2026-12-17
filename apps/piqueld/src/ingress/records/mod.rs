@@ -402,11 +402,16 @@ impl Ingress {
             }
         }
         let desired = self.desired_records(Visibility::Public, &[], addresses);
-        self.certificates.dns.refresh().await;
+        let dns = &self.certificates.dns;
+        dns.refresh().await;
+        let undiscovered = dns.status().await.iter().any(|provider| {
+            provider.manage_records && !provider.healthy && provider.zones.is_empty()
+        });
         let mut previews = Vec::with_capacity(hostnames.len());
         for (hostname, (environment, serves)) in hostnames {
-            let (change, current, wanted, message) =
-                self.preview_hostname(&hostname, &desired).await;
+            let (change, current, wanted, message) = self
+                .preview_hostname(&hostname, &desired, undiscovered)
+                .await;
             previews.push((
                 environment,
                 HostnameRecords {
@@ -424,11 +429,14 @@ impl Ingress {
 
     /// What a pass would do to `hostname`'s records to make them `desired`,
     /// a direct public hostname's: the change, its records now where piqueld
-    /// can read them, the records it needs, and why.
+    /// can read them, the records it needs, and why. With `undiscovered`, a
+    /// provider that manages records has no zones because discovery failed,
+    /// so a hostname no zone holds is `unavailable` rather than `manual`.
     async fn preview_hostname(
         &self,
         hostname: &RouteHostname,
         desired: &Desired,
+        undiscovered: bool,
     ) -> (RecordChange, Vec<String>, Vec<String>, String) {
         let records =
             |records: &BTreeSet<Record>| records.iter().map(ToString::to_string).collect();
@@ -462,6 +470,14 @@ impl Ingress {
         let dns = &self.certificates.dns;
         let (provider, zone) = match dns.zone_for(&hostname.domain()).await {
             Ok((provider, zone)) if provider.manage_records => (provider, zone),
+            Err(_) if undiscovered => {
+                return (
+                    RecordChange::Unavailable,
+                    Vec::new(),
+                    wanted,
+                    "A DNS provider's zones couldn't be discovered, so whether piqueld manages these records isn't known. See System status.".to_owned(),
+                );
+            }
             _ if wanted.is_empty() => {
                 return manual(
                     "Point its A and AAAA records at this server's public addresses yourself.",
