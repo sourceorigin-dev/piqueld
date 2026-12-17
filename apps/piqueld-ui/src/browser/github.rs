@@ -331,7 +331,7 @@ fn Connected(
             |change| {
                 if change.activate {
                     format!(
-                        "Pointed {}'s webhook at piqueld. Unless it is already on, turn it on, which GitHub's API can't: open App settings, select Active under Webhook and Push under Subscribe to events, then Save changes.",
+                        "Pointed {}'s webhook at piqueld. Unless the webhook is already Active and subscribed to Push, turn both on, which GitHub's API can't: open App settings, select Active under Webhook and Push under Subscribe to events, then Save changes.",
                         change.app.slug
                     )
                 } else {
@@ -598,7 +598,7 @@ fn Create(
         } else {
             None
         };
-        let mode = Some(chosen());
+        let mode = mode.get_untracked();
         outcome.busy.set(true);
         outcome.message.set(None);
         leptos::task::spawn_local(async move {
