@@ -97,7 +97,7 @@ Update available: 0.3.0
 Release notes: https://github.com/sourceorigin-dev/piqueld/releases/tag/v0.3.0
 0.3.0
   Highlights
-  - Send deployment alerts to Slack.
+  - Slack alerts: Send deployment alerts to Slack.
   Backups
   - Restore a backup from the Updates dialog.
   Other fixes and performance improvements · 1

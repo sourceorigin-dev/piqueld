@@ -125,7 +125,7 @@ test('updates', async ({ page, account }) => {
     data.available = true;
     data.release_notes = [
       { version: { number: '0.3.0' }, sections: [
-        { heading: 'Highlights', changes: ['Send deployment alerts to Slack.'] },
+        { heading: 'Highlights', changes: ['Slack alerts: Send deployment alerts to Slack.'] },
         { heading: 'Backups', changes: ['Restore a backup from the Updates dialog.'] },
         { heading: 'Other fixes and performance improvements · 1', changes: [] },
       ], changelog: [
