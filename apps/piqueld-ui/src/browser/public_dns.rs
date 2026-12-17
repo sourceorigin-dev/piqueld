@@ -366,16 +366,6 @@ fn joined(addresses: &[std::net::IpAddr]) -> String {
 /// A preview's hostnames, each with what happens to its records, and its
 /// warnings.
 fn preview(preview: PublicDnsPreview) -> AnyView {
-    let hidden = (preview.hidden > 0).then(|| {
-        view! {
-            <p class="muted">
-                {format!(
-                    "{} more public routes of applications you can't read may change too.",
-                    preview.hidden,
-                )}
-            </p>
-        }
-    });
     let rows = if preview.hostnames.is_empty() {
         let none = (preview.hidden == 0)
             .then(|| view! { <p class="muted">"No public hostname is served."</p> });
@@ -405,7 +395,6 @@ fn preview(preview: PublicDnsPreview) -> AnyView {
                 .map(|warning| Tone::Warn.notice(warning))
                 .collect_view()}
             {rows}
-            {hidden}
         </div>
     }
     .into_any()

@@ -218,22 +218,32 @@ impl PublicDnsPreview {
         }
     }
 
+    /// How many public routes of applications the caller can't read the
+    /// preview leaves out, as a sentence for the CLI; `None` when none.
+    #[must_use]
+    pub fn hidden_note(&self) -> Option<String> {
+        match self.hidden {
+            0 => None,
+            1 => Some("1 public route of an application you can't read isn't shown.".to_owned()),
+            hidden => Some(format!(
+                "{hidden} public routes of applications you can't read aren't shown."
+            )),
+        }
+    }
+
     /// Whether the records in place match the previewed addresses, as a
     /// sentence for the dashboard: how many piqueld updates on its next pass,
     /// how many conflict or couldn't be read, and how many it didn't check
     /// because the caller can't read their applications.
     #[must_use]
     pub fn check_summary(&self) -> String {
-        let attention = self
-            .hostnames
-            .iter()
-            .filter(|hostname| {
-                matches!(
-                    hostname.change,
-                    RecordChange::Conflict | RecordChange::Unavailable
-                )
-            })
-            .count();
+        let count = |changes: &[RecordChange]| {
+            self.hostnames
+                .iter()
+                .filter(|hostname| changes.contains(&hostname.change))
+                .count()
+        };
+        let attention = count(&[RecordChange::Conflict, RecordChange::Unavailable]);
         let mut sentences = Vec::new();
         match self.writes() {
             0 => {}
@@ -247,8 +257,13 @@ impl PublicDnsPreview {
                 "{attention} hostnames' records conflict or couldn't be read."
             )),
         }
-        if sentences.is_empty() && !self.hostnames.is_empty() {
+        if sentences.is_empty() && count(&[RecordChange::Unchanged]) > 0 {
             sentences.push("The records piqueld manages match the public addresses.".to_owned());
+        } else if sentences.is_empty() && !self.hostnames.is_empty() {
+            sentences.push(
+                "piqueld publishes no record for these hostnames: see each one's change."
+                    .to_owned(),
+            );
         }
         match self.hidden {
             0 => {}

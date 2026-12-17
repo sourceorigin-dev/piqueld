@@ -649,11 +649,8 @@ report!(PublicDnsPreview, self, out, {
     if self.hostnames.is_empty() && self.hidden == 0 {
         out.line("No public hostname is served.")?;
     }
-    if self.hidden > 0 {
-        out.line(format_args!(
-            "{} more public routes of applications you can't read may change too.",
-            self.hidden
-        ))?;
+    if let Some(note) = self.hidden_note() {
+        out.line(note)?;
     }
     for warning in &self.warnings {
         out.label("Warning", warning)?;
