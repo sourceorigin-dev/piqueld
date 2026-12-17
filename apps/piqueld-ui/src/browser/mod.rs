@@ -7,6 +7,7 @@ mod agents;
 mod auth;
 mod builds;
 mod dashboard;
+mod dashboard_move;
 mod dns;
 mod format;
 mod github;

@@ -87,7 +87,7 @@ test('onboarding asks where to open piqueld, resumes the chosen address after a 
   expect(status.data.routes.public.enabled).toBe(false);
 
   await page.getByRole('button', { name: 'Choose another address', exact: true }).click();
-  await page.getByRole('radio', { name: /This computer/ }).check();
+  await page.getByRole('radio', { name: /No domain/ }).check();
   await proceed.click();
   await expect(page.getByRole('heading', { name: `Open piqueld at ${daemon.origin}`, exact: true })).toBeVisible();
   await expect(steps.getByRole('listitem').filter({ hasText: 'Dashboard address' })).toContainText('Ready');

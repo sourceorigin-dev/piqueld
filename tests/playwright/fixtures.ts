@@ -165,12 +165,12 @@ export async function me(page: Page): Promise<User> {
   if (!('user' in session)) throw new Error('signed in as the host operator, not an account');
   return session.user;
 }
-/** Opens invitation or setup `link` (choosing this computer when first-run
+/** Opens invitation or setup `link` (choosing No domain when first-run
  * onboarding asks where to open piqueld) and fills in its account form, the
  * display and passkey names only when given. */
 export async function fillRegistration(page: Page, link: string, username: string, names: { display?: string; passkey?: string } = {}) {
   await page.goto(link);
-  const localhost = page.getByRole('radio', { name: /This computer/ });
+  const localhost = page.getByRole('radio', { name: /No domain/ });
   const usernameField = page.getByLabel('Username', { exact: true });
   await expect(localhost.or(usernameField)).toBeVisible();
   if (await localhost.isVisible()) {

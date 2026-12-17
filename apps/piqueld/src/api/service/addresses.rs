@@ -26,7 +26,7 @@ impl PublicHostname {
     }
 
     /// Its hostname and where that comes from, in `addresses`.
-    fn read(self, addresses: &Addresses) -> (&Option<Hostname>, SettingSource) {
+    pub(super) fn read(self, addresses: &Addresses) -> (&Option<Hostname>, SettingSource) {
         match self {
             Self::Mcp => (&addresses.mcp_hostname, addresses.mcp_hostname_source),
             Self::Webhooks => (
@@ -209,7 +209,7 @@ impl ApplicationService {
 
     /// Checks `hostname` as `address` against the installation's other
     /// hostnames, with the dashboard at `public_url`.
-    fn check_hostname(
+    pub(super) fn check_hostname(
         &self,
         public_url: &str,
         address: PublicHostname,

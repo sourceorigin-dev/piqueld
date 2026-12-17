@@ -49,7 +49,7 @@ leak.
    works at the address you create it on, so pick the one you will keep
    using:
 
-   - **This computer:** piqueld's localhost listener, such as
+   - **No domain:** piqueld's localhost listener, such as
      `http://localhost:7845`, on the host or through the SSH port forward.
    - **Your tailnet:** piqueld's own [tailnet node](../networking/tailscale.md),
      at `https://<node>.<tailnet>.ts.net`. Keep or change its **Node name**,

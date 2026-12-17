@@ -83,8 +83,8 @@ impl ApplicationService {
     /// Sets the daemon setting `key` to `value`, or resets it to its default
     /// when `None`; it applies at once (see `Store::set_setting`).
     /// # Errors
-    /// Refusal, an unknown setting, a value it doesn't take or one that
-    /// doesn't apply here, or storage errors.
+    /// Refusal, a restart in progress, an unknown setting, a value it doesn't
+    /// take or one that doesn't apply here, or storage errors.
     pub async fn set_setting(
         &self,
         author: impl Into<piqueld_store::Author<'_>>,
@@ -102,6 +102,9 @@ impl ApplicationService {
         key: &str,
         value: Option<serde_json::Value>,
     ) -> Result<piqueld_core::api::Setting, ApplicationError> {
+        if self.restart_requested() {
+            return Err(ApplicationError::SetupRestarting);
+        }
         if piqueld_core::settings::SettingSpec::find(key)
             .is_ok_and(|spec| spec.key == super::setup::PRIVATE)
             && value.as_ref().and_then(serde_json::Value::as_bool) != Some(true)

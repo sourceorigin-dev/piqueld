@@ -8,10 +8,11 @@ use piqueld_client::{
     observability::{Bytes, DaemonStats, Elapsed, Timestamp, Uptime},
     system::{
         AcmeAccount, Addresses, AddressesChange, BackendState, BuilderCheck, BuilderStatus,
-        DnsProviderAccount, DnsProviders, HostConfiguration, IngressStatus, PublicDns,
-        PublicDnsPreview, PublicIngressStatus, PublicTraffic, RecordChange, SettingSource,
-        SystemCheck, TailnetServicesIntegration, TailnetStatus, TailscaleOverview,
-        TailscaleProgram, TunnelAccounts, TunnelSource, TunnelState, UpdateStatus,
+        DashboardMovePlan, DashboardMoveStarted, DnsProviderAccount, DnsProviders,
+        HostConfiguration, IngressStatus, PublicDns, PublicDnsPreview, PublicIngressStatus,
+        PublicTraffic, RecordChange, SettingSource, SystemCheck, TailnetServicesIntegration,
+        TailnetStatus, TailscaleOverview, TailscaleProgram, TunnelAccounts, TunnelSource,
+        TunnelState, UpdateStatus,
     },
 };
 use serde::Serialize;
@@ -520,6 +521,29 @@ report!(Addresses, self, out, {
 report!(AddressesChange, self, out, {
     self.addresses.render_human(out)?;
     out.line(self.summary())
+});
+
+report!(DashboardMovePlan, self, out, {
+    out.label("From", &self.from)?;
+    out.label("To", &self.to)?;
+    for account in &self.accounts {
+        out.label(
+            "Account",
+            format_args!("{account} needs a passkey at the new address"),
+        )?;
+    }
+    for dependency in &self.dependencies {
+        out.label("Also", dependency.advice())?;
+    }
+    out.line("piqueld restarts at the new address.")
+});
+
+report!(once DashboardMoveStarted, self, out, {
+    self.plan.render_human(out)?;
+    out.label("Enrollment link", &self.enrollment_url)?;
+    out.line(
+        "Once piqueld restarts, open the enrollment link to add a passkey at the new address. Other accounts need an enrollment link each: `piquelctl account enroll <ACCOUNT>`.",
+    )
 });
 
 report!(TailscaleOverview, self, out, {

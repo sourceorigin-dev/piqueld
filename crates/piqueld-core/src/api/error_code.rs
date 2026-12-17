@@ -314,6 +314,8 @@ string_enum! {
         SetupRestarting => "setup_restarting",
         /// 500: a setup change stopped in the daemon before it finished.
         SetupChangeFailed => "setup_change_failed",
+        /// 409: the dashboard is already at the address it would move to.
+        DashboardMoveUnavailable => "dashboard_move_unavailable",
 
         /// 409: a GitHub App is already connected; disconnect it first.
         GithubAppConnected => "github_app_connected",
