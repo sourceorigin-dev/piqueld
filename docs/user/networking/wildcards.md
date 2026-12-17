@@ -186,8 +186,9 @@ account when it is due, and retries failed ones at once. Switching back to
 an earlier directory reuses the account registered there.
 
 **Reset** on the card, or `piquelctl dns acme reset`, forgets the saved
-settings, including any the configuration file overrides: Let's Encrypt
-applies again, without an email.
+settings, including any the configuration file overrides. Fields the file
+sets keep their value, and the others return to their defaults: Let's
+Encrypt, without an email.
 
 piqueld registers without external account binding, so the authority must
 not require it: ZeroSSL, for example, can't be the directory. The authority
