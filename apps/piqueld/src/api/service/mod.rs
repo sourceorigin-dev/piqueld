@@ -472,6 +472,20 @@ impl ApplicationService {
         Ok(self.store.grants(actor).await?)
     }
 
+    /// Current grants for a subscription authenticated with an OAuth access token.
+    ///
+    /// # Errors
+    /// Returns a credential error for an expired token or paused agent, or a storage error.
+    pub(crate) async fn oauth_grants(&self, hash: &str) -> Result<Grants, ApplicationError> {
+        let owner = self
+            .store
+            .credential_owner(hash)
+            .await?
+            .filter(|owner| !owner.paused && owner.resource.is_some())
+            .ok_or(StoreError::CredentialRevoked)?;
+        Ok(owner.grants)
+    }
+
     /// Names the public hostname webhook deliveries arrive on, for the
     /// payload URLs shown to users.
     #[must_use]

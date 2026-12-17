@@ -46,7 +46,7 @@ pub use build::{BuildOutcome, LogAppend, LogEnding, ReusableBuild};
 pub use journal::JournalAction;
 pub(crate) use observability::DESTINATION_CHANGED;
 pub use observability::{
-    ContainerCursors, DestinationError, HistoryCursor, Incident, RetryError, traffic,
+    ContainerCursors, DestinationError, HistoryBounds, HistoryCursor, Incident, RetryError, traffic,
 };
 pub use secret::{SecretDeletion, SecretFailure, SecretPrecondition};
 mod operation;

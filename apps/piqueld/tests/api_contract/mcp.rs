@@ -30,15 +30,19 @@ async fn agent<const N: usize>(f: &GrantFixture, permissions: [&str; N]) -> (Str
 /// Sends the JSON-RPC `message` to the MCP endpoint on `host` as bearer
 /// `token`.
 async fn mcp(router: &axum::Router, host: &str, token: &str, message: &Value) -> Received {
-    let request = Request::post("/api/v1/mcp")
+    router.send(mcp_request(host, token, message)).await
+}
+
+/// Builds a stateless JSON-RPC request with both response types.
+fn mcp_request(host: &str, token: &str, message: &Value) -> Request<Body> {
+    Request::post("/api/v1/mcp")
         .header("host", host)
         .header("x-forwarded-for", "160.79.104.10")
         .header("authorization", format!("Bearer {token}"))
         .header("content-type", "application/json")
         .header("accept", "application/json, text/event-stream")
         .body(Body::from(message.to_string()))
-        .expect("the MCP request builds");
-    router.send(request).await
+        .expect("the MCP request builds")
 }
 
 /// A `tools/call` of `name` with `arguments`.
@@ -526,7 +530,10 @@ impl OAuthFixture {
     async fn approve(&self, params: &Value) -> String {
         let approval = json!({
             "request": params, "name": "claude.ai", "days": 1,
-            "grants": [{"permission": "apps:read", "applications": [self.f.blog]}],
+            "grants": [
+                {"permission": "apps:read", "applications": [self.f.blog]},
+                {"permission": "events:read", "applications": [self.f.blog]}
+            ],
         });
         let (status, approved) = self
             .website
@@ -599,6 +606,23 @@ async fn claude_connects_with_oauth_until_a_refresh_token_is_reused() {
     mcp(&o.website, "localhost", access, &get_blog)
         .await
         .assert_error(StatusCode::UNAUTHORIZED, "token_audience_mismatch");
+
+    let mut stream = listen(
+        &o.public,
+        "mcp.example.com",
+        access,
+        "piqueld://events?kind=operation_failed",
+    )
+    .await;
+    let mut db = sqlite::connect(&database(&o.f.temp)).await;
+    sqlx::query("UPDATE auth_oauth_tokens SET expires_at=1 WHERE kind='access'")
+        .execute(&mut db)
+        .await
+        .expect("expire only the access token");
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(31)).await;
+    tokio::time::resume();
+    assert_eq!(notification(&mut stream).await["id"], 7);
 
     let refresh = issued["refresh_token"].as_str().expect("a refresh token");
     let rotated = o.token(&rotation(refresh)).await;
@@ -1010,4 +1034,177 @@ async fn retained_history_pages_past_pruned_events() {
         let reply = mcp(&f.router, "localhost", &token, &read).await.json();
         assert_eq!(reply["error"]["data"]["code"], "history_expired", "{reply}");
     }
+}
+
+/// Opens an MCP notification stream and checks its first message.
+async fn listen(router: &axum::Router, host: &str, token: &str, uri: &str) -> Body {
+    let message = json!({
+        "jsonrpc":"2.0", "id":7, "method":"subscriptions/listen",
+        "params":{
+            "_meta":{
+                "io.modelcontextprotocol/protocolVersion":"2026-07-28",
+                "io.modelcontextprotocol/clientInfo":{"name":"monitor","version":"1"},
+                "io.modelcontextprotocol/clientCapabilities":{}
+            },
+            "notifications":{"resourceSubscriptions":[uri, "piqueld://unknown",
+                "piqueld://events?since_ms=100&until_ms=1", "piqueld://incidents?cursor=v1:42",
+                "piqueld://events?cursor=v1:999999", "piqueld://incidents?cursor=i1:999999"]}
+        }
+    });
+    let mut request = mcp_request(host, token, &message);
+    request.headers_mut().insert(
+        "mcp-protocol-version",
+        "2026-07-28".parse().expect("version"),
+    );
+    request.headers_mut().insert(
+        "mcp-method",
+        "subscriptions/listen".parse().expect("method"),
+    );
+    let response = router.open(request).await;
+    assert_eq!(response.headers()["content-type"], "text/event-stream");
+    let mut body = response.into_body();
+    let acknowledged = notification(&mut body).await;
+    assert_eq!(
+        acknowledged["method"], "notifications/subscriptions/acknowledged",
+        "{acknowledged}"
+    );
+    assert_eq!(
+        acknowledged["params"]["notifications"]["resourceSubscriptions"],
+        json!([uri])
+    );
+    body
+}
+
+/// Reads the next JSON-RPC message, skipping SSE keepalives.
+async fn notification(body: &mut Body) -> Value {
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while let Some(frame) = body.frame().await {
+            let frame = frame.expect("the stream is readable");
+            let Some(data) = frame.data_ref() else {
+                continue;
+            };
+            let text = std::str::from_utf8(data).expect("SSE text");
+            if let Some(data) = text.lines().find_map(|line| line.strip_prefix("data:")) {
+                return serde_json::from_str(data.trim()).expect("JSON-RPC notification");
+            }
+        }
+        panic!("the subscription closed");
+    })
+    .await
+    .expect("a subscription message arrives")
+}
+
+/// A failure between snapshot and listen is replayed. An unrelated write is
+/// quiet, and reconnecting from the last read skips previously handled IDs.
+#[tokio::test]
+async fn subscriptions_replay_matching_builds_and_end_on_revocation() {
+    let f = GrantFixture::new().await;
+    let (owner, token) = agent(&f, ["apps:read", "events:read"]).await;
+    let base = format!(
+        "piqueld://events?application_id={}&error_code=git_build_failed",
+        f.blog
+    );
+    let watch = |page: &Value| {
+        format!(
+            "{base}&cursor={}",
+            page["next_cursor"].as_str().expect("cursor")
+        )
+    };
+    let uri = watch(&history(&f, &token, &base).await);
+    let first = build_event(&f, &f.blog, true).await;
+    let mut body = listen(&f.router, "localhost", &token, &uri).await;
+    let updated = notification(&mut body).await;
+    assert_eq!(
+        updated["method"], "notifications/resources/updated",
+        "{updated}"
+    );
+    assert_eq!(updated["params"]["uri"], uri);
+    assert_eq!(
+        updated["params"]["_meta"]["io.modelcontextprotocol/subscriptionId"],
+        7
+    );
+    let page = history(&f, &token, &uri).await;
+    assert_eq!(page["items"][0]["id"], first);
+    drop(body);
+    let second = build_event(&f, &f.blog, true).await;
+    let uri = watch(&page);
+    let mut body = listen(&f.router, "localhost", &token, &uri).await;
+    assert_eq!(notification(&mut body).await["params"]["uri"], uri);
+    let page = history(&f, &token, &uri).await;
+    assert_eq!(page["items"].as_array().expect("new builds").len(), 1);
+    assert_eq!(page["items"][0]["id"], second);
+    build_event(&f, &f.shop, true).await;
+    f.store
+        .process_notifications()
+        .await
+        .expect("wake listeners");
+    tokio::time::timeout(Duration::from_millis(300), body.frame())
+        .await
+        .expect_err("an unrelated build produces no notification");
+    let third = build_event(&f, &f.blog, true).await;
+    f.store
+        .process_notifications()
+        .await
+        .expect("wake listeners");
+    assert_eq!(notification(&mut body).await["params"]["uri"], uri);
+    assert_eq!(
+        history(&f, &token, &watch(&page)).await["items"][0]["id"],
+        third
+    );
+    let (_, directory) = f
+        .router
+        .call(&owner, "GET", "/api/v1/auth/directory", Value::Null)
+        .await;
+    let agent = directory["credentials"]
+        .as_array()
+        .expect("credentials")
+        .iter()
+        .find(|credential| credential["kind"] == "agent")
+        .expect("agent");
+    let revoke = json!({"action":"revoke_credential","id":agent["id"]});
+    let (status, reply) = f
+        .router
+        .call(&owner, "POST", "/api/v1/auth/manage", revoke)
+        .await;
+    assert_eq!(status, 200, "{reply}");
+    build_event(&f, &f.blog, true).await;
+    f.store
+        .process_notifications()
+        .await
+        .expect("wake listeners");
+    let end = notification(&mut body).await;
+    assert_eq!(end["id"], 7, "{end}");
+    assert!(end["method"].is_null());
+}
+
+/// A listener cannot silently skip transitions that expired during a disconnect.
+#[tokio::test]
+async fn subscriptions_report_expired_incidents_before_resuming() {
+    let f = GrantFixture::new().await;
+    let (_, token) = agent(&f, ["apps:read", "events:read"]).await;
+    build_event(&f, &f.blog, true).await;
+    build_event(&f, &f.blog, false).await;
+    f.store
+        .process_notifications()
+        .await
+        .expect("process events");
+    let page = history(&f, &token, "piqueld://incidents?limit=1").await;
+    let cursor = page["next_cursor"].as_str().expect("cursor");
+    f.store
+        .prune_events(i64::MAX)
+        .await
+        .expect("expire transitions");
+    for uri in [
+        format!("piqueld://incidents?cursor={cursor}"),
+        "piqueld://incidents?cursor=i1:0".to_owned(),
+        "piqueld://events?cursor=v1:0".to_owned(),
+    ] {
+        let mut body = listen(&f.router, "localhost", &token, &uri).await;
+        let gap = notification(&mut body).await;
+        assert_eq!(gap["error"]["data"]["code"], "history_expired", "{gap}");
+    }
+    assert_eq!(
+        history(&f, &token, "piqueld://incidents").await["items"],
+        json!([])
+    );
 }

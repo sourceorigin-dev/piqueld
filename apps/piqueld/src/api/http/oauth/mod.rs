@@ -150,7 +150,7 @@ impl Issuer {
             return Ok(());
         }
         let public = request.extensions().get::<Self>();
-        let refusal = match (&identity.resource, public) {
+        let refusal = match (identity.oauth.as_ref().map(|token| &token.resource), public) {
             (None, None) => return Ok(()),
             (None, Some(issuer)) => format!(
                 "Only access tokens from OAuth sign-in work on {}; other credentials work on the website's address",

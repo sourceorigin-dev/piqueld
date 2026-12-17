@@ -728,6 +728,11 @@ error and request ID. The dashboard
 is served at `/dashboard/`; `/health` is an unversioned TCP liveness endpoint.
 The Unix socket serves the API alone. See [the CLI guide](cli.md) and
 [the generated contract](../../openapi-v1.json).
+
+`POST /api/v1/mcp` accepts one JSON-RPC message per request. Tool calls
+and resource reads return JSON. A [resource subscription](../accounts/agents.md#watch-a-history-resource)
+returns `text/event-stream` until cancelled or closed.
+
 OAuth access tokens, which MCP clients get when you
 [connect them](../networking/mcp.md#how-clients-sign-in), work only on the MCP
 endpoint they were issued for; elsewhere they return

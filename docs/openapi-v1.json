@@ -38927,7 +38927,7 @@
     },
     "/api/v1/mcp": {
       "post": {
-        "description": "Stateless Streamable HTTP: each JSON-RPC message is one `POST`, answered\nwith JSON, and notifications with 202. Its tools call this API as the\nagent, with its grants, so they see and change only what the agent may;\n`tools/list` lists only those the agent's grants could ever allow.\nCredentials other than agents get 403 `agent_required`. Rejections by\nthe MCP transport itself, such as a missing `Accept`, are plain text.",
+        "description": "Stateless Streamable HTTP: each JSON-RPC message is one `POST`, answered\nwith JSON, except for `subscriptions/listen` which streams server-sent\nevents. Notifications get 202. Its tools call this API as the\nagent, with its grants, so they see and change only what the agent may;\n`tools/list` lists only those the agent's grants could ever allow.\nCredentials other than agents get 403 `agent_required`. Rejections by\nthe MCP transport itself, such as a missing `Accept`, are plain text.",
         "operationId": "mcp",
         "requestBody": {
           "content": {
@@ -38947,9 +38947,14 @@
                 "schema": {
                   "type": "object"
                 }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
               }
             },
-            "description": "The JSON-RPC response"
+            "description": "JSON-RPC response or subscription stream"
           },
           "202": {
             "description": "A notification was accepted"
@@ -38975,7 +38980,7 @@
             "description": "The request body stopped arriving"
           }
         },
-        "summary": "Call MCP tools as an agent",
+        "summary": "Call tools, read resources or listen for updates as an agent",
         "x-piqueld-access": "authenticated"
       }
     },

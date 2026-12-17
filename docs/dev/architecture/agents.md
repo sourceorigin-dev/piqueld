@@ -7,7 +7,8 @@ grants [authorization](authorization.md#agents) allows agents.
 ## The endpoint
 
 The daemon serves MCP at `POST /api/v1/mcp`, over stateless Streamable HTTP:
-each JSON-RPC message is one request, answered with JSON, without sessions.
+each JSON-RPC message is one request. Ordinary calls return JSON.
+A `subscriptions/listen` response stays open as a server-sent event stream.
 The handler, `api::http::mcp::serve`, is an ordinary API route registered
 with `authenticated!`, so authentication, the tailnet binding check and the
 audit middleware run before it, as for any route. It refuses every
@@ -158,6 +159,23 @@ cursor and outbox alone.
 Incident cursors start with `i1:` and event cursors with `v1:`. The store
 checks positions against the last sequence issued by SQLite. Deleting the
 newest row can lower the largest retained ID without invalidating a cursor.
+
+### Subscriptions
+
+For MCP 2026-07-28, `rmcp` acknowledges accepted resource URIs and
+correlates subsequent updates with the listen request. The server binds
+the initial visibility and last issued positions to that request before
+negotiation. It omits invalid filters and future positions from the
+acknowledgement. An expired position still reports `history_expired`.
+
+Each listener takes an event stream permit, subscribes to store writes
+before the first read, then follows the same cursors as snapshot reads.
+It shares the
+HTTP event stream's pacing and access lease. For OAuth sign-ins the
+lease looks up the access token by hash on each recheck. An expired
+token or a change to history access ends the stream. Dropping the response
+cancels the handler and releases its permit. The server saves no
+subscription.
 
 ## Tools are API operations
 
