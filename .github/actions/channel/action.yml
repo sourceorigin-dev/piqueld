@@ -45,12 +45,19 @@ runs:
         git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
         git remote add origin "https://github.com/$GH_REPO.git"
         # Checks out the channels branch, or a new one before the first feed.
+        # Any other failure to read it stops the run, so the notes history
+        # isn't seeded without the builds before it.
         checkout() {
-          if git fetch --quiet --depth 1 origin channels; then
-            git checkout --quiet --force -B channels FETCH_HEAD
-          else
-            git checkout --quiet --orphan channels
-          fi
+          local found=0
+          git ls-remote --exit-code --heads origin channels >/dev/null || found=$?
+          case $found in
+            0)
+              git fetch --quiet --depth 1 origin channels
+              git checkout --quiet --force -B channels FETCH_HEAD
+              ;;
+            2) git checkout --quiet --orphan channels ;;
+            *) return "$found" ;;
+          esac
         }
         checkout
         # A rerun of an older build, such as an old release's, moves nothing.

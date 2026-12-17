@@ -1,7 +1,10 @@
-# The release summary escapes these characters outside inline code.
+# The release summary escapes these characters outside inline code, and
+# starts each highlight with a bold feature name.
 def plain:
-  gsub("`(?<code>[^`]+)`|&(?<entity>amp|lt|gt|#64|#91|#58);";
-    .code // {"amp":"&", "lt":"<", "gt":">", "#64":"@", "#91":"[", "#58":":"}[.entity]);
+  gsub("`(?<code>[^`]+)`|\\*\\*(?<bold>[^*]+)\\*\\*|&(?<entity>amp|lt|gt|#64|#91|#58);";
+    if .code then .code
+    elif .bold then .bold | plain
+    else {"amp":"&", "lt":"<", "gt":">", "#64":"@", "#91":"[", "#58":":"}[.entity] end);
 
 # A bullet of a summary or of GitHub's list of pull requests, as plain text.
 def change:
@@ -25,12 +28,12 @@ def lines:
     if $line | startswith("## ") then
       . + [{heading: ($line | ltrimstr("## ") | plain), changes: []}]
     elif $line | startswith("**Other fixes and performance improvements**") then
-      . + [{heading: ($line | gsub("\\*\\*"; "")), changes: []}]
+      . + [{heading: ($line | plain), changes: []}]
     else
       if length == 0 then [{changes: []}] else . end
       | .[-1].changes += [$line | change]
     end))
 }
 + if $changelog then
-    {changelog: [$changelog | split("</details>")[0] | lines | select(test("^[*-] ")) | change]}
+    {changelog: [$changelog | lines | select(test("^[*-] ")) | change]}
   else {} end
