@@ -801,6 +801,7 @@
           "tailnet_services_check_failed",
           "addresses_change_failed",
           "github_change_failed",
+          "public_address_invalid",
           "integration_pinned",
           "tailscale_missing",
           "setup_address_not_ready",
@@ -41896,7 +41897,7 @@
         "x-piqueld-access": "settings:manage"
       },
       "put": {
-        "description": "Fails with 409 `integration_pinned` while the configuration file sets\n`ingress.public_addresses`.",
+        "description": "Fails with 400 `public_address_invalid` for an address no other machine\nreaches, such as `127.0.0.1` or `0.0.0.0`, and 409 `integration_pinned`\nwhile the configuration file sets `ingress.public_addresses`.",
         "operationId": "setPublicAddresses",
         "requestBody": {
           "content": {
