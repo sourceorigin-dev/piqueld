@@ -10,6 +10,7 @@ pub mod traffic;
 
 pub use containers::ContainerCursors;
 pub use destinations::DestinationError;
+pub use event::{HistoryCursor, Incident};
 pub use notifications::RetryError;
 
 /// Error recorded on a delivery cancelled because its destination was

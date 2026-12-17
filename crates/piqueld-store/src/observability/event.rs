@@ -7,13 +7,202 @@ use crate::{
 use piqueld_core::{
     ErrorChain as _, Event, EventActor, EventDetail, EventKind, Operation,
     api::Page,
-    observability::{Diagnostic, DiagnosticCode, EventFilter, EventScope},
+    observability::{Diagnostic, DiagnosticCode, EventFilter, EventScope, NotificationCategory},
     sync::SystemActor,
     timeline::{PlanCoverage, StepKey},
 };
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection};
 
+/// A notification condition opening or recovering, with its source event.
+#[derive(serde::Serialize)]
+pub struct Incident {
+    /// Failure category or recovery.
+    pub category: NotificationCategory,
+    /// The original event, including its stable ID and diagnostic.
+    pub event: Event,
+}
+
+/// A history position and the pruning already accounted for when reading it.
+/// An open condition can keep an older row alive past the pruning boundary.
+#[derive(Clone, Copy, Debug)]
+pub struct HistoryCursor {
+    /// Last sequence or event ID covered by the page.
+    position: i64,
+    /// Retention pass at the start of a page inside a gap.
+    generation: Option<i64>,
+}
+
+/// Retention and allocation bounds read in the same snapshot as a page.
+struct Coverage {
+    /// Highest position removed by retention.
+    pruned: i64,
+    /// Last issued position, including deleted rows.
+    latest: i64,
+    /// Changes even when a newly pruned row precedes `pruned`.
+    prune_generation: i64,
+}
+
+impl Coverage {
+    /// Resumes after the previous page unless retention has overtaken it.
+    fn resume(&self, cursor: Option<HistoryCursor>) -> Result<i64, StoreError> {
+        match cursor {
+            Some(c) if c.position > self.latest => Err(StoreError::InvalidInput),
+            Some(c) if c.position < self.pruned && c.generation != Some(self.prune_generation) => {
+                Err(StoreError::HistoryExpired)
+            }
+            Some(c) => Ok(c.position),
+            None => Ok(0),
+        }
+    }
+
+    /// Records the retention pass only while paging through older retained rows.
+    fn cursor(&self, position: i64) -> HistoryCursor {
+        HistoryCursor {
+            position,
+            generation: (position < self.pruned).then_some(self.prune_generation),
+        }
+    }
+}
+
+impl std::str::FromStr for HistoryCursor {
+    type Err = StoreError;
+
+    fn from_str(cursor: &str) -> Result<Self, Self::Err> {
+        let (position, generation) = match cursor.split_once(':') {
+            Some((position, generation)) => (
+                position,
+                Some(
+                    generation
+                        .parse::<i64>()
+                        .map_err(StoreError::invalid_input)?,
+                ),
+            ),
+            None => (cursor, None),
+        };
+        let position = position.parse::<i64>().map_err(StoreError::invalid_input)?;
+        if position < 0 || generation.is_some_and(|n| n < 0) {
+            return Err(StoreError::InvalidInput);
+        }
+        Ok(Self {
+            position,
+            generation,
+        })
+    }
+}
+
+impl std::fmt::Display for HistoryCursor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.position)?;
+        if let Some(generation) = self.generation {
+            write!(f, ":{generation}")?;
+        }
+        Ok(())
+    }
+}
+
+/// One incident in announcement order.
+#[derive(sqlx::FromRow)]
+struct IncidentRow {
+    /// Resume position independent of the source event's time.
+    sequence: i64,
+    /// Stored notification category.
+    category: String,
+    /// The retained source event.
+    #[sqlx(flatten)]
+    event: EventRow,
+}
+
 impl Store {
+    /// Checks the selection and returns its attempt number as stored in `SQLite`.
+    ///
+    /// # Errors
+    /// Returns an input error for an inverted time range, malformed ID or oversized attempt.
+    pub fn validate_event_filter(filter: &EventFilter) -> Result<Option<i64>, StoreError> {
+        if filter
+            .since_ms
+            .zip(filter.until_ms)
+            .is_some_and(|(since, until)| since > until)
+        {
+            return Err(StoreError::InvalidInput);
+        }
+        if let Some(id) = &filter.application_id {
+            ApplicationId::parse(id).map_err(StoreError::invalid_input)?;
+        }
+        if let Some(id) = &filter.environment_id {
+            EnvironmentId::parse(id).map_err(StoreError::invalid_input)?;
+        }
+        filter
+            .attempt
+            .map(i64::try_from)
+            .transpose()
+            .map_err(StoreError::invalid_input)
+    }
+
+    /// Reads announced transitions and a resume position from one history snapshot.
+    ///
+    /// # Errors
+    /// Returns expired history, invalid pagination or a storage error.
+    pub async fn stream_incidents(
+        &self,
+        visible: &Visibility,
+        application: Option<&ApplicationId>,
+        environment: Option<&EnvironmentId>,
+        category: Option<NotificationCategory>,
+        cursor: Option<HistoryCursor>,
+        limit: usize,
+    ) -> Result<(Vec<Incident>, HistoryCursor), StoreError> {
+        let paging = Paging::new(limit)?;
+        let mut tx = self.snapshot().await?;
+        let coverage = sqlx::query_as!(
+            Coverage,
+            r#"SELECT prune_generation,pruned_incident AS "pruned!: i64",
+            COALESCE((SELECT seq FROM sqlite_sequence WHERE name='incidents'),0) AS "latest!: i64"
+            FROM history_coverage WHERE singleton=1"#
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
+        let after = coverage.resume(cursor)?;
+        let mut query = QueryBuilder::new(
+            "SELECT sequence,category,events.* FROM incidents JOIN events ON events.id=event_id WHERE sequence > ",
+        );
+        query.push_bind(after);
+        EventRow::restrict(&mut query, visible);
+        if let Some(id) = application {
+            query.push(" AND application_id=").push_bind(id.as_str());
+        }
+        if let Some(id) = environment {
+            query.push(" AND environment_id=").push_bind(id.as_str());
+        }
+        if let Some(category) = category {
+            query.push(" AND category=").push_bind(category.as_str());
+        }
+        query
+            .push(" ORDER BY sequence LIMIT ")
+            .push_bind(paging.fetch);
+        let mut rows = query
+            .build_query_as::<IncidentRow>()
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(StoreError::database)?;
+        tx.commit().await.map_err(StoreError::database)?;
+        let more = paging.truncate(&mut rows);
+        let checkpoint = match rows.last() {
+            Some(row) if more => row.sequence,
+            _ => coverage.latest,
+        };
+        let items = rows
+            .into_iter()
+            .map(|row| {
+                Ok(Incident {
+                    category: decode_name(&row.category)?,
+                    event: row.event.into_event()?,
+                })
+            })
+            .collect::<Result<_, StoreError>>()?;
+        Ok((items, coverage.cursor(checkpoint)))
+    }
+
     /// Records an event of `kind` copying the operation's current context
     /// (environment, generation, attempt, error, phase, resource).
     /// For a failed operation it attaches a diagnostic, reusing the one already
@@ -241,20 +430,39 @@ impl Store {
         after: i64,
         limit: usize,
     ) -> Result<(Vec<Event>, i64), StoreError> {
+        let cursor = (after > 0).then_some(HistoryCursor {
+            position: after,
+            generation: None,
+        });
+        let (items, next) = self.resume_events(filter, visible, cursor, limit).await?;
+        Ok((items, next.position))
+    }
+
+    /// Reads the first retained page with `None` or resumes from an explicit
+    /// checkpoint, including zero when the previous snapshot was empty.
+    ///
+    /// # Errors
+    /// Returns expired history, storage, decoding or invalid selection errors.
+    pub async fn resume_events(
+        &self,
+        filter: &EventFilter,
+        visible: &Visibility,
+        cursor: Option<HistoryCursor>,
+        limit: usize,
+    ) -> Result<(Vec<Event>, HistoryCursor), StoreError> {
         let paging = Paging::new(limit)?;
-        let mut query = EventRow::query(filter, visible, after, paging.fetch)?;
         let mut tx = self.snapshot().await?;
-        let coverage = sqlx::query!(
-            r#"SELECT pruned_through_id AS "pruned!: i64",
-            (SELECT COALESCE(MAX(id),0) FROM events) AS "latest!: i64"
+        let coverage = sqlx::query_as!(
+            Coverage,
+            r#"SELECT prune_generation,pruned_through_id AS "pruned!: i64",
+            COALESCE((SELECT seq FROM sqlite_sequence WHERE name='events'),0) AS "latest!: i64"
             FROM history_coverage WHERE singleton=1"#
         )
         .fetch_one(&mut *tx)
         .await
         .map_err(StoreError::database)?;
-        if after > 0 && after < coverage.pruned {
-            return Err(StoreError::HistoryExpired);
-        }
+        let after = coverage.resume(cursor)?;
+        let mut query = EventRow::query(filter, visible, after, paging.fetch)?;
         let mut rows = query
             .build_query_as::<EventRow>()
             .fetch_all(&mut *tx)
@@ -264,13 +472,13 @@ impl Store {
         let more = paging.truncate(&mut rows);
         let checkpoint = match rows.last() {
             Some(row) if more => row.id,
-            _ => coverage.latest.max(after),
+            _ => coverage.latest,
         };
         let items = rows
             .into_iter()
             .map(EventRow::into_event)
             .collect::<Result<_, StoreError>>()?;
-        Ok((items, checkpoint))
+        Ok((items, coverage.cursor(checkpoint)))
     }
     /// Parses an event page cursor into the last event ID already returned.
     ///
@@ -617,7 +825,7 @@ impl Store {
                 .ok_or(StoreError::Corrupt)?;
             sqlx::query!(
                 "UPDATE history_coverage
-                SET pruned_through_ms=MAX(COALESCE(pruned_through_ms,0),?1),pruned_through_id=MAX(pruned_through_id,?2)
+                SET prune_generation=prune_generation+1,pruned_through_ms=MAX(COALESCE(pruned_through_ms,0),?1),pruned_through_id=MAX(pruned_through_id,?2)
                 WHERE singleton=1",
                 last_time,
                 last_id,
@@ -724,19 +932,7 @@ impl EventRow {
         cursor: i64,
         fetch: i64,
     ) -> Result<QueryBuilder<'a, Sqlite>, StoreError> {
-        if filter
-            .since_ms
-            .zip(filter.until_ms)
-            .is_some_and(|(since, until)| since > until)
-        {
-            return Err(StoreError::InvalidInput);
-        }
-        if let Some(id) = &filter.application_id {
-            ApplicationId::parse(id).map_err(StoreError::invalid_input)?;
-        }
-        if let Some(id) = &filter.environment_id {
-            EnvironmentId::parse(id).map_err(StoreError::invalid_input)?;
-        }
+        let attempt = Store::validate_event_filter(filter)?;
         let mut query = QueryBuilder::new(
             "SELECT id, application_id, environment_id, operation_id, generation, attempt, kind, message, error_code, \
              phase, resource, created_at_ms, scope, action_id, retry, retry_delay_ms, duration_ms, \
@@ -763,10 +959,8 @@ impl EventRow {
                     .push_bind(value);
             }
         }
-        if let Some(attempt) = filter.attempt {
-            query
-                .push(" AND attempt = ")
-                .push_bind(i64::try_from(attempt).map_err(StoreError::invalid_input)?);
+        if let Some(attempt) = attempt {
+            query.push(" AND attempt = ").push_bind(attempt);
         }
         if let Some(since) = filter.since_ms {
             query.push(" AND created_at_ms >= ").push_bind(since);

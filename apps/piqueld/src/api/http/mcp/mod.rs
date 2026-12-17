@@ -4,6 +4,7 @@
 //! agent's credential and connection, so authentication, access checks,
 //! 404s for hidden targets, tailnet binding and audit records apply exactly
 //! as to any API request. Only agent credentials may call the endpoint.
+mod resources;
 mod tools;
 
 use super::{ApiError, ApiState, JSON, UnixPeer, UnixSocket, openapi::ApiErrors};
@@ -17,12 +18,15 @@ use axum::{
 use http::{StatusCode, header, request::Parts};
 use http_body_util::BodyExt as _;
 use piqueld_core::{ApiErrorCode, auth::CredentialKind, tailnet::TailnetPeer};
+use resources::{Feed, History};
 use rmcp::{
     ErrorData, RoleServer, ServerHandler,
     model::{
         CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
-        InitializeRequestParams, InitializeResult, ListToolsResult, PaginatedRequestParams,
-        ServerCapabilities, ServerConfig, Tool,
+        InitializeRequestParams, InitializeResult, ListResourceTemplatesResult,
+        ListResourcesResult, ListToolsResult, PaginatedRequestParams, ReadResourceRequestParams,
+        ReadResourceResponse, ReadResourceResult, ResourceContents, ServerCapabilities,
+        ServerConfig, Tool,
     },
     service::{MaybeSendFuture, RequestContext},
     transport::{
@@ -221,9 +225,57 @@ impl Server {
 
 impl ServerHandler for Server {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new("piqueld", env!("CARGO_PKG_VERSION")))
-            .with_instructions(Self::INSTRUCTIONS)
+        ServerConfig::new(
+            ServerCapabilities::builder()
+                .enable_tools()
+                .enable_resources()
+                .build(),
+        )
+        .with_server_info(Implementation::new("piqueld", env!("CARGO_PKG_VERSION")))
+        .with_instructions(Self::INSTRUCTIONS)
+    }
+
+    /// Lists the history views this agent can read.
+    fn list_resources(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        context: RequestContext<RoleServer>,
+    ) -> impl Future<Output = Result<ListResourcesResult, ErrorData>> + MaybeSendFuture + '_ {
+        std::future::ready(Feed::available(&context).map(|feeds| {
+            ListResourcesResult::with_all_items(feeds.iter().map(Feed::resource).collect())
+        }))
+    }
+
+    /// Lists their filter and pagination parameters.
+    fn list_resource_templates(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        context: RequestContext<RoleServer>,
+    ) -> impl Future<Output = Result<ListResourceTemplatesResult, ErrorData>> + MaybeSendFuture + '_
+    {
+        std::future::ready(Feed::available(&context).map(|feeds| {
+            ListResourceTemplatesResult::with_all_items(feeds.iter().map(Feed::template).collect())
+        }))
+    }
+
+    /// Returns one JSON page as MCP text content.
+    async fn read_resource(
+        &self,
+        request: ReadResourceRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<ReadResourceResponse, ErrorData> {
+        let identity = Self::identity(Self::parts(&context)?)?;
+        let page = History::parse(&request.uri)?
+            .read(&self.state, identity)
+            .await?;
+        let text = serde_json::to_string(&page).map_err(|error| {
+            log_error!(ERROR, error, "could not encode MCP history");
+            ErrorData::internal_error("History unavailable", None)
+        })?;
+        Ok(ReadResourceResult::new(vec![
+            ResourceContents::text(text, request.uri).with_mime_type(JSON),
+        ])
+        .into())
     }
 
     /// Records the MCP client on the agent's credential, then negotiates.

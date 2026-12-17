@@ -189,6 +189,37 @@ can advance the environment's `resolved_generation` without publishing a
 new deployment. A published target can still be converging. Follow an
 `operation_id` with `get_operation`.
 
+## Read events and incidents
+
+Use `resources/list` and `resources/templates/list` to discover the two
+history views. Both return JSON text through `resources/read`. An agent
+needs `events:read` on an application to see its events and `system:read`
+to see daemon history. Neither view includes workload logs.
+
+- Read `piqueld://events?kind=operation_failed` for every failed attempt.
+  The [event stream filters](../reference/api.md#event-history) apply.
+- Read `piqueld://incidents` for one opening per condition and one
+  `recovery` when it clears. A successful operation can clear several
+  conditions. Filter openings with `category=build_failures`,
+  `deployment_failures`, `service_degradation` or `daemon_failures`.
+  Omit the category to see recoveries too. No webhook is needed. The
+  notification worker records incidents as it processes events, including
+  service failures only once sustained. On upgrade, history starts with
+  open conditions already reported.
+
+Narrow either URI with `application_id` or `environment_id`. Read up to
+100 items at a time (50 by default), oldest first. For example, read
+`piqueld://incidents?application_id=app-example&limit=10`, then append
+`&cursor=i1:42` if the page returned `"next_cursor": "i1:42"`. Keep
+reading until `items` is empty. Save the entire cursor for the same URI
+and filters. Pass it back unchanged. Event and incident cursors aren't
+interchangeable.
+Incident cursors follow announcement order. Use the original event's `id`
+to deduplicate and its `operation_id`, `attempt` and `diagnostic.id` when
+available to investigate. In an incident these fields live under `event`.
+If the error data says `history_expired`, drop the cursor and read the
+remaining history again. Events past retention cannot be recovered.
+
 ## Plan and save a manifest with an agent
 
 If your MCP client shows `body: unknown`, give `plan_application` these

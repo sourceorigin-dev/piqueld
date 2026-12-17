@@ -55,14 +55,14 @@ pub(super) struct EventQuery {
     descending: Option<bool>,
     /// `next_cursor` from a previous page; for streams, a `v1:<event-id>` SSE ID to
     /// resume after.
-    cursor: Option<String>,
+    pub(super) cursor: Option<String>,
     /// Page size (defaults to 50), or stream batch size (defaults to 100).
     #[param(minimum = 1, maximum = 100)]
-    limit: Option<usize>,
+    pub(super) limit: Option<usize>,
 }
 impl EventQuery {
     /// Extracts the store filter; pagination fields are handled separately.
-    fn filter(&self) -> EventFilter {
+    pub(super) fn filter(&self) -> EventFilter {
         EventFilter {
             application_id: self.application_id.clone(),
             environment_id: self.environment_id.clone(),

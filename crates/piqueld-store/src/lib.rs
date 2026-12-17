@@ -45,7 +45,9 @@ pub use backup::{DatabaseCopy, DatabaseFile, DatabaseIdentity};
 pub use build::{BuildOutcome, LogAppend, LogEnding, ReusableBuild};
 pub use journal::JournalAction;
 pub(crate) use observability::DESTINATION_CHANGED;
-pub use observability::{ContainerCursors, DestinationError, RetryError, traffic};
+pub use observability::{
+    ContainerCursors, DestinationError, HistoryCursor, Incident, RetryError, traffic,
+};
 pub use secret::{SecretDeletion, SecretFailure, SecretPrecondition};
 mod operation;
 mod overview;

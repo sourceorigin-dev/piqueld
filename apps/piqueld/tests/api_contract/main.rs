@@ -1134,6 +1134,7 @@ struct Deployed {
 /// `apps:create` plus `apps:write` on `blog`, a `lead` holding only
 /// `accounts:manage`, and an `auditor` holding only `audit:read`.
 struct GrantFixture {
+    store: Arc<Store>,
     temp: TempDir,
     runtime: Arc<FakeRuntime>,
     state: ApiState,
@@ -1180,6 +1181,7 @@ impl GrantFixture {
             runtime,
             state,
             auth,
+            store,
             blog,
             shop,
             blog_production,

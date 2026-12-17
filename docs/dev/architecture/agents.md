@@ -138,6 +138,27 @@ credential deletes them. Pausing it refuses its access tokens like its own
 secret (401 `agent_paused`), but the token endpoint keeps rotating them, so
 the client stays connected and works again once the agent is resumed. `prune_auth` removes expired codes and tokens.
 
+## History resources
+
+The two generic resource templates contain no application names or IDs.
+Discovery and reads use `access::history`, the visibility check for the HTTP
+event stream. The store applies that scope before paging. The incident
+index records the notification worker's openings and recoveries in the
+same transaction as the condition change, independently of deliveries.
+A delayed health alert may refer to an older event, so the incident cursor
+tracks announcement order. Pruning a source event also removes its
+incident and advances the retention boundary. Deleting an application
+removes its incidents without invalidating other applications' cursors.
+An open condition can keep a row older than that boundary. A page
+ending on such a row includes the current retention pass in its cursor.
+If the next pass removes more rows, even below the same boundary, the
+reader must start again. Reading either resource leaves the notification
+cursor and outbox alone.
+
+Incident cursors start with `i1:` and event cursors with `v1:`. The store
+checks positions against the last sequence issued by SQLite. Deleting the
+newest row can lower the largest retained ID without invalidating a cursor.
+
 ## Tools are API operations
 
 The `mcp_tools!` table in
