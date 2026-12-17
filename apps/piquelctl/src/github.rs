@@ -61,7 +61,8 @@ pub(crate) enum GithubCommand {
         #[arg(long, value_enum)]
         mode: Option<Mode>,
         /// Finish in the dashboard, from a browser on any machine: print a
-        /// link to its Settings page, then wait until the app is connected.
+        /// link to its Settings page, without opening a browser here, then
+        /// wait until the app is connected.
         #[arg(long)]
         dashboard: bool,
         /// Print the page's address without opening a browser.
@@ -153,7 +154,7 @@ impl GithubCommand {
                     loopback_port: None,
                 };
                 let app = if *dashboard {
-                    Self::through_dashboard(client, console, &start, !*no_open).await?
+                    Self::through_dashboard(client, console, &start).await?
                 } else {
                     let code = Loopback::open()
                         .await?
@@ -189,15 +190,14 @@ impl GithubCommand {
         }
     }
 
-    /// Hands connecting over to the dashboard: prints, and opens when
-    /// `open`, the link to its Settings page with `start`'s choices, then
-    /// waits until an app is connected and returns it. Checking `start`
-    /// first refuses what the dashboard would.
+    /// Hands connecting over to the dashboard: prints the link to its
+    /// Settings page with `start`'s choices, then waits until an app is
+    /// connected and returns it. Checking `start` first refuses what the
+    /// dashboard would.
     async fn through_dashboard(
         client: &Client,
         console: &mut Console,
         start: &GithubAppStart,
-        open: bool,
     ) -> Result<GithubApp> {
         let status = client.github().await?;
         if status.app.is_some() {
@@ -229,9 +229,6 @@ impl GithubCommand {
             "Select Create GitHub App there, then again on GitHub. piquelctl waits until the app is connected; if you stop it, `piquelctl github show` says whether it was."
                 .into(),
         ])?;
-        if open {
-            crate::support::open_in_browser(&url)?;
-        }
         let _waiting = crate::support::Waiting::start();
         loop {
             wait::pause(POLL).await;

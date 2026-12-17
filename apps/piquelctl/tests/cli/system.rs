@@ -439,7 +439,6 @@ fn github_connect_hands_off_to_the_dashboard_and_waits_for_the_app() {
             "github",
             "connect",
             "--dashboard",
-            "--no-open",
             "--mode",
             "push",
             "--organization",
