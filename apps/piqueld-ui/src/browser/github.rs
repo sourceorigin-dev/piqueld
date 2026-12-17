@@ -85,6 +85,17 @@ pub(super) fn GithubCard() -> impl IntoView {
         refresh.track();
         async move { Client::browser().github().await.user_error() }
     });
+    let check = LocalResource::new(move || {
+        let connected =
+            data.with(|status| matches!(status, Some(Ok(status)) if status.app.is_some()));
+        async move {
+            if connected {
+                Some(Client::browser().check_github_app().await.user_error())
+            } else {
+                None
+            }
+        }
+    });
     let opened = RwSignal::new(false);
     let in_organization = RwSignal::new(false);
     let organization = RwSignal::new(String::new());
@@ -164,7 +175,7 @@ pub(super) fn GithubCard() -> impl IntoView {
                 "Loading the GitHub App…",
                 move |status| match status.app.clone() {
                     Some(app) => {
-                        view! { <Connected app={app} status={status} manage={manage} outcome={outcome} refresh={refresh} /> }
+                        view! { <Connected app={app} status={status} check={check} manage={manage} outcome={outcome} refresh={refresh} /> }
                             .into_any()
                     }
                     None if manage.get() => ().into_any(),
@@ -258,6 +269,8 @@ fn Connected(
     app: GithubApp,
     /// The daemon's GitHub connection the app is part of.
     status: GithubStatus,
+    /// What GitHub reports about the app; `None` until asked.
+    check: LocalResource<Option<Result<GithubCheck, String>>>,
     /// Whether the account may change it.
     manage: Signal<bool>,
     /// Shows how a change went.
@@ -265,10 +278,7 @@ fn Connected(
     /// Reloads the card once it changed.
     refresh: Refresh,
 ) -> impl IntoView {
-    let check = LocalResource::new(move || {
-        refresh.track();
-        async move { Client::browser().check_github_app().await.user_error() }
-    });
+    let check = move || check.get().flatten();
     let push = status.push().unwrap_or(GithubPush::Off);
     let (push_tone, push_state) = match push {
         GithubPush::Off => (Tone::Neutral, "Off"),
@@ -354,8 +364,7 @@ fn Connected(
         let (app, status) = stored.get_value();
         app.webhook
             && status.webhook_url.is_some()
-            && check
-                .with(|check| matches!(check, Some(Ok(check)) if !check.webhook_matches(&status)))
+            && matches!(check(), Some(Ok(check)) if !check.webhook_matches(&status))
     };
     let has_hostname = status.webhook_url.is_some();
     let webhook = app.webhook;
@@ -382,7 +391,7 @@ fn Connected(
                 </span>
             </li>
             {move || {
-                let (tone, state, summary) = match check.get() {
+                let (tone, state, summary) = match check() {
                     None => (Tone::Pending, "Checking", "Asking GitHub where the app is installed…".to_owned()),
                     Some(Err(message)) => (Tone::Warn, "Unknown", format!("Couldn't ask GitHub: {message}")),
                     Some(Ok(check)) => repository_access(&check),
@@ -402,14 +411,13 @@ fn Connected(
                     {push.summary()}
                     {(!push_next.is_empty()).then(|| format!(" {push_next}"))}
                     {move || mismatch().then(|| {
-                        check.get().and_then(Result::ok).and_then(|check| check.webhook_url).map_or_else(
+                        check().and_then(Result::ok).and_then(|check| check.webhook_url).map_or_else(
                             || " GitHub has no webhook URL for it: update the webhook.".to_owned(),
                             |url| format!(" GitHub delivers to {url}: update the webhook."),
                         )
                     })}
                     {move || {
-                        let unsubscribed: Vec<_> = check
-                            .get()
+                        let unsubscribed: Vec<_> = check()
                             .and_then(Result::ok)
                             .map_or_else(Vec::new, |check| check.installations)
                             .into_iter()
@@ -424,23 +432,28 @@ fn Connected(
                 </span>
             </li>
             {move || {
-                let latest = check.get().and_then(Result::ok).and_then(|check| check.latest_delivery);
-                (webhook || latest.is_some()).then(|| {
-                    let (tone, state, summary) = match &latest {
-                        Some(delivery) if delivery.succeeded() => (
-                            Tone::Ok,
-                            "Delivered",
-                            format!("GitHub delivered {} at {}: {} {}.", delivery.event, delivery.delivered_at, delivery.status_code, delivery.status),
-                        ),
-                        Some(delivery) => (
-                            Tone::Bad,
-                            "Failed",
-                            format!(
-                                "GitHub couldn't deliver {} at {}: {} {}. Check the webhook hostname's DNS record and what serves it, on the Addresses card.",
-                                delivery.event, delivery.delivered_at, delivery.status_code, delivery.status
+                let latest = check();
+                let listed = matches!(&latest, Some(Ok(check)) if check.latest_delivery.is_some());
+                (webhook || listed).then(|| {
+                    let (tone, state, summary) = match latest {
+                        None => (Tone::Pending, "Checking", "Asking GitHub for its latest delivery…".to_owned()),
+                        Some(Err(message)) => (Tone::Warn, "Unknown", format!("Couldn't ask GitHub: {message}")),
+                        Some(Ok(GithubCheck { latest_delivery: None, .. })) => (Tone::Neutral, "None", "GitHub lists no delivery yet. Push to a repository the app is installed on.".to_owned()),
+                        Some(Ok(GithubCheck { latest_delivery: Some(delivery), .. })) => match delivery.hint() {
+                            None => (
+                                Tone::Ok,
+                                "Delivered",
+                                format!("GitHub delivered {} at {}: {} {}.", delivery.event, delivery.delivered_at, delivery.status_code, delivery.status),
                             ),
-                        ),
-                        None => (Tone::Neutral, "None", "GitHub lists no delivery yet. Push to a repository the app is installed on.".to_owned()),
+                            Some(hint) => (
+                                Tone::Bad,
+                                "Failed",
+                                format!(
+                                    "GitHub couldn't deliver {} at {}: {} {}. {}.",
+                                    delivery.event, delivery.delivered_at, delivery.status_code, delivery.status, hint
+                                ),
+                            ),
+                        },
                     };
                     view! {
                         <li class="status-row" data-tone={tone.attr()}>
@@ -468,7 +481,7 @@ fn Connected(
                             "Turn on push delivery"
                         </button>
                     })}
-                    <Show when={move || webhook && has_hostname && mismatch()}>
+                    <Show when={mismatch}>
                         <button type="button" class="btn btn-sm btn-primary"
                             disabled={move || outcome.busy.get()} on:click={enable}>
                             "Update webhook"
@@ -655,7 +668,7 @@ fn Create(
                             "Repository access"
                         </span>
                         <span class="address-choice-note">
-                            "piqueld reads the repositories you choose. Applications that deploy on push check for pushes every few minutes."
+                            "piqueld reads the repositories you choose. To follow pushes, applications that deploy on push must poll."
                         </span>
                     </label>
                     <label class="address-choice">
