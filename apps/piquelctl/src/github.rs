@@ -460,7 +460,10 @@ report!(CheckReport, self, out, {
         "set a webhook hostname with `piquelctl addresses set-webhook`, then run `piquelctl github webhook enable`"
     };
     let webhook = match (&check.webhook_url, &self.status.webhook_url) {
-        _ if !app.webhook => format!("off in piqueld: to turn push delivery on, {enable}"),
+        (None, _) if !app.webhook => format!("off in piqueld: to turn push delivery on, {enable}"),
+        (Some(url), _) if !app.webhook => format!(
+            "{url}, but off in piqueld, which refuses its deliveries: if it is Active, clear it in the app's settings, or to turn push delivery on, {enable}"
+        ),
         (None, _) => format!("no URL set on GitHub: {enable}"),
         (Some(url), _) if check.webhook_matches(&self.status) => {
             format!("{url}, which is piqueld's")
@@ -512,7 +515,7 @@ report!(GithubWebhookChange, self, out, {
         self.app.slug
     ))?;
     if self.activate {
-        out.line("Unless the webhook is already on, turn it on in the app's settings, which GitHub's API can't: select Active under Webhook and Push under Subscribe to events, then Save changes.")?;
+        out.line("Unless the webhook is already Active and subscribed to Push, turn both on in the app's settings, which GitHub's API can't: select Active under Webhook and Push under Subscribe to events, then Save changes.")?;
     }
     out.label("Settings", self.app.settings_url())?;
     out.line("Then run `piquelctl github check` to see GitHub's deliveries.")

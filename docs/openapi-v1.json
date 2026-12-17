@@ -773,6 +773,7 @@
           "tailnet_services_credential_empty",
           "tailnet_services_check_failed",
           "addresses_change_failed",
+          "github_change_failed",
           "integration_pinned",
           "tailscale_missing",
           "setup_address_not_ready",
@@ -6345,8 +6346,23 @@
                 "type": "integer"
               },
               "public_traffic": {
-                "$ref": "#/components/schemas/PublicTraffic",
-                "description": "How public traffic reaches piqueld now, which decides what forwards\ndeliveries to it; `off` from older daemons."
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/PublicTraffic"
+                      }
+                    ],
+                    "description": "How public traffic reaches piqueld now, which decides what forwards\ndeliveries to it; absent from older daemons, which report no more\nthan whether the app has a webhook."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
               },
               "webhook_url": {
                 "description": "The URL GitHub delivers pushes to, on the webhook hostname; absent\nwhile piqueld has none.",
@@ -6369,7 +6385,7 @@
             "description": "The connected app once its webhook changed.",
             "properties": {
               "activate": {
-                "description": "Whether the app's webhook may still need turning on in its settings\non GitHub: **Active**, and the **Push** event, which GitHub's API\ncan't change. `false` only when piqueld held a webhook secret before\nand GitHub's latest delivery was a push piqueld accepted.",
+                "description": "Whether the app's webhook may still need turning on in its settings\non GitHub: **Active**, and the **Push** event, which GitHub's API\ncan't change. `false` only when piqueld held a webhook secret before,\nevery installation receives push events, and GitHub's latest delivery\nwas a push piqueld accepted.",
                 "type": "boolean"
               },
               "app": {
@@ -11248,8 +11264,23 @@
             "type": "integer"
           },
           "public_traffic": {
-            "$ref": "#/components/schemas/PublicTraffic",
-            "description": "How public traffic reaches piqueld now, which decides what forwards\ndeliveries to it; `off` from older daemons."
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/PublicTraffic"
+                  }
+                ],
+                "description": "How public traffic reaches piqueld now, which decides what forwards\ndeliveries to it; absent from older daemons, which report no more\nthan whether the app has a webhook."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
           },
           "webhook_url": {
             "description": "The URL GitHub delivers pushes to, on the webhook hostname; absent\nwhile piqueld has none.",
@@ -11263,7 +11294,7 @@
         "description": "The connected app once its webhook changed.",
         "properties": {
           "activate": {
-            "description": "Whether the app's webhook may still need turning on in its settings\non GitHub: **Active**, and the **Push** event, which GitHub's API\ncan't change. `false` only when piqueld held a webhook secret before\nand GitHub's latest delivery was a push piqueld accepted.",
+            "description": "Whether the app's webhook may still need turning on in its settings\non GitHub: **Active**, and the **Push** event, which GitHub's API\ncan't change. `false` only when piqueld held a webhook secret before,\nevery installation receives push events, and GitHub's latest delivery\nwas a push piqueld accepted.",
             "type": "boolean"
           },
           "app": {

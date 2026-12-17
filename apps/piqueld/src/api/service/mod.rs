@@ -138,6 +138,10 @@ pub enum ApplicationError {
     /// while shutting down.
     #[error("the tailnet change stopped before it finished")]
     TailnetChange(#[source] tokio::task::JoinError),
+    /// The task turning the GitHub App's push delivery on or off panicked,
+    /// or the daemon stopped it while shutting down.
+    #[error("the GitHub App change stopped before it finished")]
+    GithubChange(#[source] tokio::task::JoinError),
     /// A Tailscale program the tailnet node runs isn't on the daemon's
     /// `PATH`, so the node can't connect.
     #[error(transparent)]

@@ -22,7 +22,7 @@ impl ApplicationService {
         Ok(GithubStatus {
             app: self.store.github_app().await?,
             webhook_url: addresses.webhook_url(),
-            public_traffic: addresses.public_traffic,
+            public_traffic: Some(addresses.public_traffic),
             last_delivery_ms: (last_delivery_ms > 0).then_some(last_delivery_ms),
         })
     }
@@ -114,6 +114,10 @@ impl ApplicationService {
     ) -> Result<GithubWebhookChange, ApplicationError> {
         let author = author.into();
         let _changing = self.github_changing.lock().await;
+        self.store
+            .require_global(author.actor, GlobalPermission::SettingsManage)
+            .await?;
+        let before = self.store.github_app().await?.ok_or(StoreError::NotFound)?;
         if self.restart_requested() {
             return Err(ApplicationError::SetupRestarting);
         }
@@ -121,10 +125,6 @@ impl ApplicationService {
             .addresses()
             .webhook_url()
             .ok_or(ApplicationError::WebhookHostnameMissing)?;
-        self.store
-            .require_global(author.actor, GlobalPermission::SettingsManage)
-            .await?;
-        let before = self.store.github_app().await?.ok_or(StoreError::NotFound)?;
         self.store.require_secret_key().await?;
         let key = self.github_app_key().await?;
         let github = self.sources.github();
@@ -135,12 +135,15 @@ impl ApplicationService {
             .await?;
         self.github_delivery_ms.store(0, Ordering::Relaxed);
         let delivered = before.webhook
-            && github
-                .check(&key)
-                .await
-                .ok()
-                .and_then(|check| check.latest_delivery)
-                .is_some_and(|delivery| delivery.event == "push" && delivery.succeeded());
+            && github.check(&key).await.is_ok_and(|check| {
+                check
+                    .installations
+                    .iter()
+                    .all(|installation| installation.push)
+                    && check
+                        .latest_delivery
+                        .is_some_and(|delivery| delivery.event == "push" && delivery.succeeded())
+            });
         Ok(GithubWebhookChange {
             app,
             activate: !delivered,
@@ -174,7 +177,9 @@ impl ApplicationService {
         author: impl Into<Author<'_>>,
     ) -> Result<GithubApp, ApplicationError> {
         let _changing = self.github_changing.lock().await;
-        Ok(self.store.disconnect_github_app(author).await?)
+        let app = self.store.disconnect_github_app(author).await?;
+        self.github_delivery_ms.store(0, Ordering::Relaxed);
+        Ok(app)
     }
 
     /// The connected app's private key.

@@ -130,13 +130,23 @@ impl ApplicationService {
         if !signature.verifies(&secret, body) {
             return Err(WebhookError::Unauthorized);
         }
-        self.note_github_delivery();
-        let Some(push) = push
+        let delivery = match push
             .then(|| serde_json::from_slice::<Push>(body).ok())
             .flatten()
-        else {
-            return Ok(Delivery::Ignored);
+        {
+            Some(push) => self.hint_push(&push).await?,
+            None => Delivery::Ignored,
         };
+        self.note_github_delivery();
+        Ok(delivery)
+    }
+
+    /// Hints sync to list the repository `push` names for every application
+    /// reading it that deploys on the webhook's pushes.
+    ///
+    /// # Errors
+    /// Returns `Unavailable` when the applications cannot be read.
+    async fn hint_push(&self, push: &Push) -> Result<Delivery, WebhookError> {
         let pushed = push.repository.full_name.to_ascii_lowercase();
         let mut hinted = false;
         for application in self

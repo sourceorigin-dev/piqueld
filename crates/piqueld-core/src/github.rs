@@ -175,9 +175,10 @@ pub struct GithubStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub webhook_url: Option<String>,
     /// How public traffic reaches piqueld now, which decides what forwards
-    /// deliveries to it; `off` from older daemons.
+    /// deliveries to it; absent from older daemons, which report no more
+    /// than whether the app has a webhook.
     #[serde(default)]
-    pub public_traffic: PublicTraffic,
+    pub public_traffic: Option<PublicTraffic>,
     /// When piqueld last accepted a delivery signed with the app's webhook
     /// secret, in Unix milliseconds; absent when none arrived since piqueld
     /// started or the webhook last changed.
@@ -191,14 +192,15 @@ impl GithubStatus {
     #[must_use]
     pub fn webhook_readiness(&self) -> Option<&'static str> {
         self.webhook_url.as_ref()?;
-        Some(self.public_traffic.webhook_delivery())
+        Some(self.public_traffic?.webhook_delivery())
     }
 
     /// How far the connected app's push delivery got; `None` without an
-    /// app.
+    /// app, or from an older daemon, which doesn't say.
     #[must_use]
     pub fn push(&self) -> Option<GithubPush> {
         let app = self.app.as_ref()?;
+        self.public_traffic?;
         Some(
             match (app.webhook, &self.webhook_url, self.last_delivery_ms) {
                 (false, _, _) => GithubPush::Off,
@@ -337,8 +339,9 @@ pub struct GithubWebhookChange {
     pub app: GithubApp,
     /// Whether the app's webhook may still need turning on in its settings
     /// on GitHub: **Active**, and the **Push** event, which GitHub's API
-    /// can't change. `false` only when piqueld held a webhook secret before
-    /// and GitHub's latest delivery was a push piqueld accepted.
+    /// can't change. `false` only when piqueld held a webhook secret before,
+    /// every installation receives push events, and GitHub's latest delivery
+    /// was a push piqueld accepted.
     pub activate: bool,
 }
 

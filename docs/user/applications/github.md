@@ -199,7 +199,7 @@ changes.
    ```console
    $ piquelctl github webhook enable
    Pointed GitHub App piqueld-3f9c2a1b's webhook at piqueld's webhook URL, with a new secret.
-   Unless the webhook is already on, turn it on in the app's settings, which GitHub's API can't: select Active under Webhook and Push under Subscribe to events, then Save changes.
+   Unless the webhook is already Active and subscribed to Push, turn both on in the app's settings, which GitHub's API can't: select Active under Webhook and Push under Subscribe to events, then Save changes.
    Settings: https://github.com/organizations/example/settings/apps/piqueld-3f9c2a1b
    Then run `piquelctl github check` to see GitHub's deliveries.
    ```
@@ -208,9 +208,10 @@ changes.
 
 3. When the output asks you to turn the webhook on, do it on GitHub: its
    API can't. It asks after the first time, after push delivery was off,
-   and until GitHub's latest delivery is a push piqueld accepted. Open the
-   **Settings** address it prints. Under **Webhook**, select **Active**. Under
-   **Subscribe to events**, select **Push**. Then select **Save changes**.
+   and until every installation receives push events and GitHub's latest
+   delivery is a push piqueld accepted. Open the **Settings** address it
+   prints. Under **Webhook**, select **Active**. Under **Subscribe to
+   events**, select **Push**. Then select **Save changes**.
    A webhook that is already active and subscribed to **Push** needs
    nothing more.
 

@@ -555,7 +555,7 @@ impl Github {
         getrandom::fill(random.as_mut_slice()).map_err(GithubError::Random)?;
         let secret = Zeroizing::new(hex::encode(random.as_slice()));
         let jwt = Self::jwt(key)?;
-        self.send::<serde::de::IgnoredAny>(
+        self.respond(
             self.client
                 .patch(format!("{}/app/hook/config", self.api_url))
                 .bearer_auth(jwt.as_str())
@@ -575,6 +575,19 @@ impl Github {
         &self,
         request: reqwest::RequestBuilder,
     ) -> Result<T, GithubError> {
+        self.respond(request)
+            .await?
+            .json()
+            .await
+            .map_err(GithubError::unreachable)
+    }
+
+    /// Sends `request` with GitHub's API headers, and returns GitHub's
+    /// response once its status says it succeeded.
+    async fn respond(
+        &self,
+        request: reqwest::RequestBuilder,
+    ) -> Result<reqwest::Response, GithubError> {
         let response = request
             .header(reqwest::header::ACCEPT, "application/vnd.github+json")
             .header("X-GitHub-Api-Version", API_VERSION)
@@ -588,7 +601,7 @@ impl Github {
                 .map_or_else(|_| "no error message".to_owned(), |failure| failure.message);
             return Err(GithubError::Refused { status, message });
         }
-        response.json().await.map_err(GithubError::unreachable)
+        Ok(response)
     }
 }
 

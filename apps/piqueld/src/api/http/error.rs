@@ -842,6 +842,7 @@ impl From<ApplicationError> for ApiError {
             error @ E::DnsProviderChange(_) => Self::internal_kind(&error, InternalKind::Dns),
             error @ E::TailnetChange(_) => Self::internal_kind(&error, InternalKind::Tailnet),
             error @ E::AddressesChange(_) => Self::internal_kind(&error, InternalKind::Addresses),
+            error @ E::GithubChange(_) => Self::internal_kind(&error, InternalKind::Github),
             error @ E::SetupChange(_) => Self::internal_kind(&error, InternalKind::Setup),
             error @ E::UpdateFile { .. } => Self::internal_kind(&error, InternalKind::Update),
         }
@@ -861,6 +862,8 @@ enum InternalKind {
     Tailnet,
     /// Detached MCP hostname change stopped before finishing.
     Addresses,
+    /// Detached GitHub App webhook change stopped before finishing.
+    Github,
     /// Detached onboarding change stopped before finishing.
     Setup,
     /// Could not write the updater request file.
@@ -908,6 +911,11 @@ impl ApiError {
                 "MCP hostname change failed",
                 ApiErrorCode::AddressesChangeFailed,
                 "the MCP hostname change stopped before it finished; see the daemon's log",
+            ),
+            InternalKind::Github => (
+                "GitHub App change failed",
+                ApiErrorCode::GithubChangeFailed,
+                "the GitHub App change stopped before it finished; see the daemon's log",
             ),
             InternalKind::Setup => (
                 "setup change failed",
