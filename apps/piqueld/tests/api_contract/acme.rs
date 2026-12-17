@@ -99,8 +99,8 @@ async fn pinned_acme_fields_are_refused() {
 
     let pinned = client.acme_account().await.expect("the account reads");
     assert_eq!(
-        (pinned.email, pinned.email_source),
-        (None, SettingSource::Configured)
+        (pinned.email, pinned.email_source, pinned.overridden),
+        (None, SettingSource::Configured, Some(saved_email))
     );
     let error = api_error(
         client

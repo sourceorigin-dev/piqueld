@@ -97,6 +97,12 @@ pub(crate) enum CertificateName {
 }
 
 impl CertificateName {
+    /// Whether Tailscale issues this certificate, a Tailscale Service's,
+    /// rather than the ACME CA.
+    fn tailnet(&self) -> bool {
+        matches!(self, Self::Exact(hostname) if RouteHostname::from(hostname.clone()).tailnet_service().is_some())
+    }
+
     /// The name covering `hostname`, which belongs to `zone`.
     pub(crate) fn covering(hostname: &RouteHostname, zone: &Hostname) -> Self {
         if let Some(parent) = hostname.wildcard() {
@@ -563,8 +569,8 @@ impl AcmeChange<'_> {
     pub fn apply(mut self) {
         *self.cached = Some(self.account);
         *self.certificates.acme.write() = self.acme;
-        for entry in self.certificates.entries.write().values_mut() {
-            if !entry.tailnet() {
+        for (name, entry) in self.certificates.entries.write().iter_mut() {
+            if !name.tailnet() {
                 entry.backoff = Backoff::default();
             }
         }
@@ -572,14 +578,6 @@ impl AcmeChange<'_> {
 }
 
 impl Entry {
-    /// Whether Tailscale issues this certificate, for a Tailscale Service,
-    /// rather than the ACME CA.
-    fn tailnet(&self) -> bool {
-        self.hostnames
-            .iter()
-            .any(|name| name.tailnet_service().is_some())
-    }
-
     /// What keeps this certificate from being issued: no owning zone, or the
     /// latest failure.
     fn problem(&self) -> Option<String> {
@@ -740,7 +738,10 @@ impl Ingress {
     /// renewal failed.
     pub fn certificate_counts(&self) -> (usize, usize) {
         let entries = self.certificates.entries.read();
-        let acme = entries.values().filter(|entry| !entry.tailnet());
+        let acme = entries
+            .iter()
+            .filter(|(name, _)| !name.tailnet())
+            .map(|(_, entry)| entry);
         let failing = acme
             .clone()
             .filter(|entry| entry.problem().is_some())
