@@ -69,10 +69,11 @@ string_enum! {
 }
 
 impl AddressScope {
-    /// The scope of `address`.
+    /// The scope of `address`, an IPv4-mapped IPv6 address taking its IPv4
+    /// address's.
     #[must_use]
     pub const fn of(address: IpAddr) -> Self {
-        match address {
+        match address.to_canonical() {
             IpAddr::V4(v4) => {
                 let [first, second, ..] = v4.octets();
                 if v4.is_loopback()
@@ -193,15 +194,57 @@ impl PublicDnsPreview {
     }
 
     /// What saving the previewed addresses writes, as a sentence for the
-    /// CLI and the dashboard.
+    /// CLI and the dashboard, which says when hostnames of applications the
+    /// caller can't read may change too.
     #[must_use]
     pub fn summary(&self) -> String {
-        match self.writes() {
+        let writes = match self.writes() {
             0 => "Saving these addresses writes no DNS record.".to_owned(),
             1 => "Saving these addresses writes the DNS records of 1 hostname.".to_owned(),
             writes => {
                 format!("Saving these addresses writes the DNS records of {writes} hostnames.")
             }
+        };
+        match self.hidden {
+            0 => writes,
+            hidden => format!(
+                "{writes} The records of {hidden} more public routes of applications you can't read may change too."
+            ),
+        }
+    }
+
+    /// Whether the records in place match the previewed addresses, as a
+    /// sentence for the dashboard: how many piqueld updates on its next pass,
+    /// and how many conflict or couldn't be read.
+    #[must_use]
+    pub fn check_summary(&self) -> String {
+        let attention = self
+            .hostnames
+            .iter()
+            .filter(|hostname| {
+                matches!(
+                    hostname.change,
+                    RecordChange::Conflict | RecordChange::Unavailable
+                )
+            })
+            .count();
+        let mut sentences = Vec::new();
+        match self.writes() {
+            0 => {}
+            1 => sentences.push("1 hostname's records don't match yet: piqueld updates them on its next DNS pass.".to_owned()),
+            writes => sentences.push(format!("{writes} hostnames' records don't match yet: piqueld updates them on its next DNS pass.")),
+        }
+        match attention {
+            0 => {}
+            1 => sentences.push("1 hostname's records conflict or couldn't be read.".to_owned()),
+            attention => sentences.push(format!(
+                "{attention} hostnames' records conflict or couldn't be read."
+            )),
+        }
+        if sentences.is_empty() {
+            "The records piqueld manages match the public addresses.".to_owned()
+        } else {
+            sentences.join(" ")
         }
     }
 }

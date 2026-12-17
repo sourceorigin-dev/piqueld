@@ -646,7 +646,7 @@ report!(PublicDnsPreview, self, out, {
             format_args!("{}{records}. {}", hostname.change, hostname.message),
         )?;
     }
-    if self.hostnames.is_empty() {
+    if self.hostnames.is_empty() && self.hidden == 0 {
         out.line("No public hostname is served.")?;
     }
     if self.hidden > 0 {

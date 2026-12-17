@@ -176,6 +176,7 @@ happen:
 | `dns_provider_changed` | A DNS provider account piqueld stores was added, changed or removed. Whoever controls one can issue certificates and change records in its zones |
 | `github_app_changed` | The [GitHub App](../applications/github.md) was connected or disconnected, which changes the repositories piqueld can read, or its push delivery was turned on or off |
 | `tailnet_node_changed` | piqueld's tailnet node was connected, renamed or disconnected from the dashboard or `piquelctl`. A connected node serves the dashboard to the tailnet |
+| `addresses_changed` | The dashboard's address, the MCP or webhook hostname, or the [public addresses](../networking/dns-records.md#set-the-public-addresses) were changed or cleared from the dashboard or `piquelctl` |
 | `tailnet_services_changed` | Tailscale Services OAuth credentials were connected, changed or removed from the dashboard or `piquelctl`. Whoever controls them manages Tailscale Services on the tailnet |
 
 An unexpected `admin_recovery_issued` or `operator_sign_in_issued` means

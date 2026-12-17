@@ -131,9 +131,13 @@ pub enum ApplicationError {
     /// stopped it while shutting down.
     #[error("the DNS provider change stopped before it finished")]
     DnsProviderChange(#[source] tokio::task::JoinError),
-    /// The task changing the MCP hostname panicked, or the daemon stopped
-    /// it while shutting down.
-    #[error("the MCP hostname change stopped before it finished")]
+    /// A public address no other machine reaches, such as a loopback or
+    /// unspecified one.
+    #[error("{0} can't be a public address: no other machine reaches it")]
+    PublicAddressLocal(std::net::IpAddr),
+    /// The task changing the webhook or MCP hostname, or the public
+    /// addresses, panicked, or the daemon stopped it while shutting down.
+    #[error("the address change stopped before it finished")]
     AddressesChange(#[source] tokio::task::JoinError),
     /// The task changing the tailnet node panicked, or the daemon stopped it
     /// while shutting down.

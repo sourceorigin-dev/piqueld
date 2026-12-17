@@ -1,7 +1,8 @@
 //! This server's public addresses, which direct public routes' managed A and
 //! AAAA records point at, and previews of the records a change publishes.
 use super::access::Audited;
-use super::{ApiError, ApiJson, ApiState, ok, openapi::ApiErrors};
+use super::{ApiError, ApiJson, ApiState, detached, ok, openapi::ApiErrors};
+use crate::api::ApplicationError;
 use crate::auth::Identity;
 use axum::{Extension, extract::State, response::IntoResponse};
 use piqueld_core::access::{AppPermission, GlobalPermission};
@@ -31,8 +32,9 @@ pub(super) async fn status(
 /// stays as it is. Preview the change first with
 /// `POST /api/v1/system/public-dns/addresses/check`.
 ///
-/// Fails with 409 `integration_pinned` while the configuration file sets
-/// `ingress.public_addresses`.
+/// Fails with 400 `public_address_invalid` for an address no other machine
+/// reaches, such as `127.0.0.1` or `0.0.0.0`, and 409 `integration_pinned`
+/// while the configuration file sets `ingress.public_addresses`.
 #[utoipa::path(put,path="/api/v1/system/public-dns/addresses",operation_id="setPublicAddresses",request_body=PublicAddressesRequest,responses((status=200,body=Envelope<PublicDns>),ApiErrors<400, 409, 415>))]
 pub(super) async fn set(
     State(state): State<ApiState>,
@@ -40,10 +42,14 @@ pub(super) async fn set(
     audited: Audited,
     ApiJson(request): ApiJson<PublicAddressesRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let author = audited.author(&identity);
-    Ok(ok(state
-        .set_public_addresses(author, Some(request.unique()))
-        .await?))
+    let change = async move {
+        state
+            .set_public_addresses(audited.author(&identity), Some(request.unique()))
+            .await
+    };
+    Ok(ok(
+        detached(change, ApplicationError::AddressesChange).await?
+    ))
 }
 
 /// Forgets the saved public addresses, so none apply. piqueld stops keeping
@@ -58,8 +64,14 @@ pub(super) async fn reset(
     Extension(identity): Extension<Identity>,
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
-    let author = audited.author(&identity);
-    Ok(ok(state.set_public_addresses(author, None).await?))
+    let change = async move {
+        state
+            .set_public_addresses(audited.author(&identity), None)
+            .await
+    };
+    Ok(ok(
+        detached(change, ApplicationError::AddressesChange).await?
+    ))
 }
 
 /// Previews what saving these public addresses changes in each public

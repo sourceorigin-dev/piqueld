@@ -41,8 +41,9 @@ pub enum SecurityEvent {
     /// disconnected, which changes who manages Tailscale Services.
     TailnetServicesChanged,
     /// A stored address was changed or cleared: the dashboard's, which
-    /// changes the origin passkeys bind to, or the MCP endpoint's, which
-    /// changes where agents on the internet sign in.
+    /// changes the origin passkeys bind to, the MCP endpoint's, which
+    /// changes where agents on the internet sign in, or the public
+    /// addresses, which change where public hostnames' records point.
     AddressesChanged,
 }
 

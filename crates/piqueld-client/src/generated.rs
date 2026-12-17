@@ -13790,8 +13790,9 @@ impl Client {
     stays as it is. Preview the change first with
     `POST /api/v1/system/public-dns/addresses/check`
 
-    Fails with 409 `integration_pinned` while the configuration file sets
-    `ingress.public_addresses`.
+    Fails with 400 `public_address_invalid` for an address no other machine
+    reaches, such as `127.0.0.1` or `0.0.0.0`, and 409 `integration_pinned`
+    while the configuration file sets `ingress.public_addresses`.
 
     Sends a `PUT` request to `/api/v1/system/public-dns/addresses`
 

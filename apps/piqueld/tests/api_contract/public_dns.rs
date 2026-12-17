@@ -14,8 +14,9 @@ fn request(addresses: &[&str]) -> PublicAddressesRequest {
     }
 }
 
-/// Saving addresses stores them once each, saving none is distinct from
-/// resetting, and a preview warns about a private address without saving it.
+/// Saving addresses stores them once each, refusing one no other machine
+/// reaches, saving none is distinct from resetting, and a preview warns
+/// about a private address without saving it.
 #[tokio::test]
 async fn public_addresses_are_saved_previewed_and_reset() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
@@ -40,6 +41,15 @@ async fn public_addresses_are_saved_previewed_and_reset() {
     assert_eq!(
         store.public_addresses().await.expect("the store reads"),
         None
+    );
+
+    let local = client
+        .set_public_addresses(&request(&["203.0.113.10", "0.0.0.0"]))
+        .await;
+    let error = api_error(local.expect_err("an unreachable address is refused"));
+    assert_eq!(
+        (error.status, error.code.as_str()),
+        (400, "public_address_invalid")
     );
 
     let saved = client

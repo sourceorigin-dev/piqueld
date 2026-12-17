@@ -372,9 +372,9 @@ impl Ingress {
 
     /// What saving `addresses` as the public addresses would do to each
     /// public hostname's records: the webhook and MCP hostnames' and applied
-    /// public routes', each with its route's environment. Reads the records
-    /// in zones of providers that manage them, as a pass would, and writes
-    /// nothing.
+    /// public routes', each with its route's environment. Discovers the
+    /// providers' zones that are due, then reads the records in zones of
+    /// providers that manage them, as a pass would, and writes nothing.
     ///
     /// # Errors
     /// Returns storage errors; a provider that can't be read makes its
@@ -402,6 +402,7 @@ impl Ingress {
             }
         }
         let desired = self.desired_records(Visibility::Public, &[], addresses);
+        self.certificates.dns.refresh().await;
         let mut previews = Vec::with_capacity(hostnames.len());
         for (hostname, (environment, serves)) in hostnames {
             let (change, current, wanted, message) =

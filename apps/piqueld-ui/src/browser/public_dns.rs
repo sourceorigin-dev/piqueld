@@ -145,10 +145,7 @@ impl Card {
                     .await
             },
             move |preview| {
-                let message = match preview.writes() {
-                    0 => "The records match the public addresses.".to_owned(),
-                    writes => format!("{writes} hostnames' records don't match yet: piqueld updates them on its next DNS pass."),
-                };
+                let message = preview.check_summary();
                 self.checked.set(Some(preview));
                 message
             },
@@ -380,7 +377,9 @@ fn preview(preview: PublicDnsPreview) -> AnyView {
         }
     });
     let rows = if preview.hostnames.is_empty() {
-        view! { <p class="muted">"No public hostname is served."</p> }.into_any()
+        let none = (preview.hidden == 0)
+            .then(|| view! { <p class="muted">"No public hostname is served."</p> });
+        none.into_any()
     } else {
         view! {
             <div class="table-wrap">

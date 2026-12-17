@@ -149,7 +149,8 @@ impl ApplicationService {
     ///
     /// # Errors
     /// Returns 409 `integration_pinned` while the configuration file sets
-    /// them, or the store's refusal.
+    /// them, 400 `public_address_invalid` for an address no other machine
+    /// reaches, or the store's refusal.
     pub async fn set_public_addresses(
         &self,
         author: Author<'_>,
@@ -158,6 +159,13 @@ impl ApplicationService {
         let _applying = self.addresses_applying.lock().await;
         if self.pinned_public_addresses().is_some() {
             return Err(ApplicationError::IntegrationPinned(PINNED));
+        }
+        if let Some(&local) = addresses
+            .iter()
+            .flatten()
+            .find(|&&address| AddressScope::of(address) == AddressScope::Local)
+        {
+            return Err(ApplicationError::PublicAddressLocal(local));
         }
         self.store
             .set_public_addresses(author, addresses.as_deref())
