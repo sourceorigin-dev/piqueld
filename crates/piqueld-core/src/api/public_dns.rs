@@ -150,12 +150,14 @@ impl std::str::FromStr for PublicAddressesRequest {
 }
 
 impl PublicAddressesRequest {
-    /// The addresses in their order, each once.
+    /// The addresses in their order, each once, an IPv4-mapped IPv6
+    /// address as its IPv4 address.
     #[must_use]
     pub fn unique(self) -> Vec<IpAddr> {
         let mut seen = std::collections::BTreeSet::new();
         self.addresses
             .into_iter()
+            .map(|address| address.to_canonical())
             .filter(|address| seen.insert(*address))
             .collect()
     }
@@ -215,7 +217,8 @@ impl PublicDnsPreview {
 
     /// Whether the records in place match the previewed addresses, as a
     /// sentence for the dashboard: how many piqueld updates on its next pass,
-    /// and how many conflict or couldn't be read.
+    /// how many conflict or couldn't be read, and how many it didn't check
+    /// because the caller can't read their applications.
     #[must_use]
     pub fn check_summary(&self) -> String {
         let attention = self
@@ -242,10 +245,15 @@ impl PublicDnsPreview {
             )),
         }
         if sentences.is_empty() {
-            "The records piqueld manages match the public addresses.".to_owned()
-        } else {
-            sentences.join(" ")
+            sentences.push("The records piqueld manages match the public addresses.".to_owned());
         }
+        if self.hidden > 0 {
+            sentences.push(format!(
+                "{} public routes of applications you can't read weren't checked.",
+                self.hidden
+            ));
+        }
+        sentences.join(" ")
     }
 }
 

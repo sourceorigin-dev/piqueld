@@ -651,7 +651,7 @@ report!(PublicDnsPreview, self, out, {
     }
     if self.hidden > 0 {
         out.line(format_args!(
-            "{} more public routes of applications you can't read change too.",
+            "{} more public routes of applications you can't read may change too.",
             self.hidden
         ))?;
     }

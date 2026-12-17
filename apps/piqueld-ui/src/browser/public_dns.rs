@@ -370,7 +370,7 @@ fn preview(preview: PublicDnsPreview) -> AnyView {
         view! {
             <p class="muted">
                 {format!(
-                    "{} more public routes of applications you can't read change too.",
+                    "{} more public routes of applications you can't read may change too.",
                     preview.hidden,
                 )}
             </p>
