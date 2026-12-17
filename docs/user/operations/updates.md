@@ -74,10 +74,16 @@ for it, and a reminder if it is still the newest once piqueld's
 1. Select **Check for updates** at the foot of the sidebar, which reads
    **Update available** while a newer build is out, or **Updates** on
    **Daemon status**.
-2. Select **Check now**. Compare **Running** with **Newest build** and open
-   **Release notes** to see what changed.
+2. Select **Check now**. Compare **Running** with **Newest build**.
+3. Read **What’s changed** to see the changes in every newer build on your
+   channel, newest first. Each summary keeps the release’s highlights,
+   upgrade instructions and feature groups. Select **Full changelog** under
+   a summary to list every pull request in that build. Releases without a
+   summary show that list directly. Select **What’s changed** to collapse
+   the list.
+   **Release notes** opens the newest build’s release page.
 
-![The Updates dialog shows piqueld 0.2.0 running and 0.3.0 ready to install](../../images/operations/updates.png)
+![The Updates dialog shows piqueld 0.2.0 running and the changes in 0.3.0 and 0.2.1](../../images/operations/updates.png)
 
 To check from your machine, run `piquelctl`:
 
@@ -89,6 +95,18 @@ piquelctl update check
 piqueld 0.2.0 follows the stable channel
 Update available: 0.3.0
 Release notes: https://github.com/sourceorigin-dev/piqueld/releases/tag/v0.3.0
+0.3.0
+  Highlights
+  - Slack alerts: Send deployment alerts to Slack.
+  Backups
+  - Restore a backup from the Updates dialog.
+  Other fixes and performance improvements · 1
+  Full changelog
+  - feat(ui): send deployment alerts to Slack (#1042)
+  - feat(ui): restore a backup from the Updates dialog (#1051)
+  - fix(server): retry a failed backup upload (#1057)
+0.2.1
+  - Retry failed update checks sooner.
 To update: Install it with piquelctl update apply or the dashboard, or on the host: sudo piqueld update
 Last checked: 2026-11-25 09:12:44Z
 Checks: every hour
@@ -96,7 +114,8 @@ Checks: every hour
 
 `piquelctl update status` shows the same without checking. Through the API,
 they are [`GET /api/v1/system/updates`](../reference/api.md) and `POST
-/api/v1/system/updates/check`.
+/api/v1/system/updates/check`. Both return the changes in `release_notes`
+when available.
 
 ## Install the update
 
@@ -221,6 +240,9 @@ back to them, run the install script again to go forward.
 - **The dialog is waiting for piqueld to restart.** It keeps checking
   automatically. If piqueld hasn't answered after two minutes, run
   `journalctl -u piqueld-update` on the host to see how far the updater got.
+- **Only the release link appears for an update.** You can still install it.
+  If you use a mirror, copy `stable-notes.json` or `nightly-notes.json`
+  alongside the matching channel feed, then select **Check now**.
 - **The last check failed.** The dialog and `piquelctl update status` say why,
   and `piquelctl update check` exits with an error. piqueld tries again ten
   minutes later, then less often while it keeps failing, but never less often

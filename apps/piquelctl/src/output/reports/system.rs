@@ -216,6 +216,31 @@ report!(UpdateStatus, self, out, {
         Some(latest) if self.available => {
             out.label("Update available", &latest.version.number)?;
             out.label("Release notes", &latest.notes_url)?;
+            for notes in &self.release_notes {
+                out.heading(&notes.version.number)?;
+                if notes.sections.is_empty() && notes.changelog.is_empty() {
+                    out.line("  No changes listed.")?;
+                }
+                let changelog = (!notes.changelog.is_empty())
+                    .then_some((Some("Full changelog"), &notes.changelog));
+                let groups = notes
+                    .sections
+                    .iter()
+                    .map(|section| (section.heading.as_deref(), &section.changes))
+                    .chain(changelog);
+                for (heading, changes) in groups {
+                    if let Some(heading) = heading {
+                        out.line(format_args!("  {heading}"))?;
+                    }
+                    for change in changes {
+                        let mut lines = change.lines();
+                        out.line(format_args!("  - {}", lines.next().unwrap_or_default()))?;
+                        for line in lines {
+                            out.line(format_args!("    {line}"))?;
+                        }
+                    }
+                }
+            }
             if let Some(how) = self.how_to_update() {
                 out.label("To update", how)?;
             }

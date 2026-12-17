@@ -1006,12 +1006,13 @@ impl Controls {
             <div class="build-pair">
                 <div>
                     <span>"Running"</span>
-                    <strong>{status.current.number.clone()}</strong>
+                    <strong>{version(&status.current.number)}</strong>
                     <small>{commit}</small>
                 </div>
                 {self.newest(status)}
             </div>
             {how}
+            {release_notes(status)}
             <div>
                 <ul class="status-list update-builds">
                     {self.channel(status)}
@@ -1075,7 +1076,7 @@ impl Controls {
     fn newest(self, status: &UpdateStatus) -> AnyView {
         let newest = status.latest.as_ref().map(|latest| {
             view! {
-                <strong>{latest.version.number.clone()}</strong>
+                <strong>{version(&latest.version.number)}</strong>
                 <a href={latest.notes_url.clone()} target="_blank" rel="noreferrer">
                     "Release notes"
                 </a>
@@ -1178,6 +1179,81 @@ impl Controls {
             })
             .collect()
     }
+}
+
+/// Changes in each pending build, with the newest first.
+fn release_notes(status: &UpdateStatus) -> Option<AnyView> {
+    if !status.available || status.release_notes.is_empty() {
+        return None;
+    }
+    let releases = status.release_notes.iter().map(|notes| {
+        let sections = notes.sections.iter().map(|section| {
+            let heading = section.heading.clone().map(|title| {
+                if section.changes.is_empty() {
+                    view! { <p class="release-count">{title}</p> }.into_any()
+                } else {
+                    view! { <h5>{title}</h5> }.into_any()
+                }
+            });
+            let list = (!section.changes.is_empty()).then(|| changes(&section.changes));
+            view! { {heading} {list} }
+        });
+        let empty = (notes.sections.is_empty() && notes.changelog.is_empty())
+            .then(|| view! { <p>"No changes listed."</p> });
+        let changelog = (!notes.changelog.is_empty()).then(|| {
+            let count = match notes.changelog.len() {
+                1 => "1 pull request".to_owned(),
+                count => format!("{count} pull requests"),
+            };
+            view! {
+                <details class="changelog">
+                    <summary>"Full changelog" <span>{count}</span></summary>
+                    {changes(&notes.changelog)}
+                </details>
+            }
+        });
+        view! {
+            <section>
+                <h4>{version(&notes.version.number)}</h4>
+                <div>{sections.collect_view()}{empty}{changelog}</div>
+            </section>
+        }
+    });
+    Some(
+        view! {
+            <details class="release-notes" open>
+                <summary>"What’s changed"</summary>
+                {releases.collect_view()}
+            </details>
+        }
+        .into_any(),
+    )
+}
+
+/// `changes` as a bulleted list.
+fn changes(changes: &[String]) -> AnyView {
+    let items = changes
+        .iter()
+        .map(|change| view! { <li>{change.clone()}</li> })
+        .collect_view();
+    view! { <ul>{items}</ul> }.into_any()
+}
+
+/// A version `number` with any pre-release, such as
+/// `-nightly.20261215T161401`, set smaller and wrapping only after its
+/// first dot.
+fn version(number: &str) -> AnyView {
+    let (release, pre) = number
+        .split_once('-')
+        .map_or((number, None), |(release, pre)| (release, Some(pre)));
+    let pre = pre.map(|pre| {
+        let (name, rest) = pre
+            .split_once('.')
+            .map_or((pre, None), |(name, rest)| (name, Some(rest)));
+        let rest = rest.map(|rest| view! { "."<wbr />{rest.to_owned()} });
+        view! { <span class="version-pre">"-"{name.to_owned()}{rest}</span> }
+    });
+    view! { {release.to_owned()}{pre} }.into_any()
 }
 
 /// When the channel was last checked, or why that failed.

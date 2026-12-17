@@ -45,12 +45,19 @@ runs:
         git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
         git remote add origin "https://github.com/$GH_REPO.git"
         # Checks out the channels branch, or a new one before the first feed.
+        # Any other failure to read it stops the run, so the notes history
+        # isn't seeded without the builds before it.
         checkout() {
-          if git fetch --quiet --depth 1 origin channels; then
-            git checkout --quiet --force -B channels FETCH_HEAD
-          else
-            git checkout --quiet --orphan channels
-          fi
+          local found=0
+          git ls-remote --exit-code origin refs/heads/channels >/dev/null || found=$?
+          case $found in
+            0)
+              git fetch --quiet --depth 1 origin channels
+              git checkout --quiet --force -B channels FETCH_HEAD
+              ;;
+            2) git checkout --quiet --orphan channels ;;
+            *) return "$found" ;;
+          esac
         }
         checkout
         # A rerun of an older build, such as an old release's, moves nothing.
@@ -59,13 +66,40 @@ runs:
           echo "$CHANNEL.json already names a newer build, $(jq -r .version.number "$CHANNEL.json")"
           exit 0
         fi
+        # Keep the changes after a nightly's release expires.
+        notes="$CHANNEL-notes.json"
+        release_notes() {
+          local version release
+          version=$(jq -ec .version)
+          release="v$(jq -r .number <<<"$version")"
+          if gh api "repos/$GH_REPO/releases/tags/$release" >release.json 2>release.err; then
+            jq --argjson version "$version" -f "$GITHUB_ACTION_PATH/notes.jq" release.json
+          elif [ "$release" != "$tag" ] && grep -q 'HTTP 404' release.err; then
+            echo "::warning::$release has expired" >&2
+          else
+            echo "::error::reading $release failed: $(cat release.err)" >&2
+            return 1
+          fi
+        }
+        release_notes <"$feed" >new.json
+        # Seed the history from the feeds published before it existed.
+        if [ ! -f "$notes" ] && [ -f "$CHANNEL.json" ]; then
+          git fetch --quiet --unshallow origin channels
+          git log --format=%H -- "$CHANNEL.json" | while read -r revision; do
+            git show "$revision:$CHANNEL.json" | release_notes >>new.json
+          done
+        fi
         gh api --method DELETE "repos/$GH_REPO/git/refs/tags/$CHANNEL" >/dev/null 2>&1 || true
         gh api --method POST "repos/$GH_REPO/git/refs" \
           -f ref="refs/tags/$CHANNEL" -f sha="$commit" >/dev/null
         # Another channel's publish may push first: start again from it.
         for attempt in 1 2 3; do
           cp "$feed" "$CHANNEL.json"
-          git add "$CHANNEL.json"
+          if [ ! -f "$notes" ]; then echo '[]' >"$notes"; fi
+          jq --slurpfile new new.json '($new + .) | unique_by(.version.number)
+            | sort_by(.version.committed_at_ms) | reverse' "$notes" >"$notes.new"
+          mv "$notes.new" "$notes"
+          git add "$CHANNEL.json" "$notes"
           if git diff --cached --quiet; then
             echo "$CHANNEL.json already names $tag"
             exit 0

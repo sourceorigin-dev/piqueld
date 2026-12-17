@@ -45,6 +45,10 @@ pub struct UpdateStatus {
     /// feed; absent before one did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub latest: Option<Feed>,
+    /// Changes on this channel since the running build through `latest`,
+    /// newest first. Empty when up to date or when notes are unavailable.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub release_notes: Vec<ReleaseNotes>,
     /// Whether `latest` is newer than the running daemon.
     pub available: bool,
     /// When the channel was last checked, in Unix milliseconds; absent before
@@ -73,6 +77,30 @@ pub struct UpdateStatus {
     /// absent when a rollback needs none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rollback_restores: Option<String>,
+}
+
+/// One build's release notes from the channel history.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct ReleaseNotes {
+    /// The build these changes shipped in.
+    pub version: Version,
+    /// The release's sections in publication order.
+    pub sections: Vec<ReleaseSection>,
+    /// GitHub's list of the release's pull requests as plain text, which a
+    /// summary in `sections` collapses; empty when `sections` is that list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changelog: Vec<String>,
+}
+
+/// One group of changes in a release summary.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct ReleaseSection {
+    /// The section title, absent for an ungrouped list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading: Option<String>,
+    /// The section's bullets as plain text, with a line break before each
+    /// line of a code block. A standalone fix count has none.
+    pub changes: Vec<String>,
 }
 
 /// A backup the daemon took of its data directory before a newer build

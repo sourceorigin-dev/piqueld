@@ -1322,14 +1322,105 @@
         width: fit-content;
     }
 
+    .version-pre {
+        font-size: .7em;
+        font-weight: 500;
+        color: var(--muted);
+    }
+
+    .release-notes > summary,
     .recovery summary {
         cursor: pointer;
         color: var(--ink-soft);
         font-weight: 600;
     }
 
+    .release-notes[open] > summary,
     .recovery[open] summary {
         margin-bottom: 12px;
+    }
+
+    .release-notes section {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 16px;
+    }
+
+    .release-notes section + section {
+        margin-top: 16px;
+    }
+
+    .release-notes .version-pre {
+        font-size: .85em;
+    }
+
+    .release-notes h4 {
+        min-width: min(7em, 100%);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .release-notes section > div {
+        flex: 1 1 32em;
+        min-width: 0;
+    }
+
+    .release-notes h5 {
+        font-weight: 600;
+    }
+
+    .release-notes h5:not(:first-child) {
+        margin-top: 12px;
+    }
+
+    .release-notes h5 + ul {
+        margin-top: 4px;
+    }
+
+    .release-notes ul {
+        list-style: disc;
+        padding-left: 18px;
+        color: var(--ink-soft);
+    }
+
+    .release-notes li::marker {
+        color: var(--accent);
+    }
+
+    .release-notes li {
+        white-space: pre-line;
+    }
+
+    .release-notes li + li {
+        margin-top: 4px;
+    }
+
+    .release-notes .release-count:not(:first-child) {
+        margin-top: 12px;
+    }
+
+    .release-count {
+        color: var(--ink-soft);
+    }
+
+    .changelog {
+        margin-top: 10px;
+    }
+
+    .changelog summary {
+        width: fit-content;
+        cursor: pointer;
+        color: var(--accent);
+        font-weight: 500;
+    }
+
+    .changelog summary span {
+        margin-left: 6px;
+        color: var(--muted);
+        font-weight: 400;
+    }
+
+    .changelog[open] summary {
+        margin-bottom: 6px;
     }
 
     .update-builds {

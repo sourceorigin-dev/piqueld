@@ -180,6 +180,24 @@ publishes a build moves, through
   as of an old release's workflow, moves neither pointer. Feeds live on a branch, not on a release, as a
   release's files can't change once releases are immutable.
 
+Alongside the feed, the channel action publishes `stable-notes.json` or
+`nightly-notes.json`. Each lists the channel’s builds newest first, with
+each build’s `version` from its feed and `sections` from its GitHub release.
+Each section has an optional `heading` and a list of plain-text `changes`;
+the count of other fixes is a heading with no changes. A highlight's bold
+feature name becomes a label, wrapped lines join their item, and a code
+block's lines join it on lines of their own. Below a summary, `changelog`
+keeps GitHub’s list of pull requests from the collapsible full changelog.
+For releases without a summary, `sections` is that list.
+The first run reads earlier feeds from the branch history. It skips deleted
+releases. If another lookup fails, rerun the workflow to retry the import
+before the channel moves. The notes survive nightly release deletion.
+
+When a check finds a newer build, piqueld reads the notes through that build
+and keeps only those newer than the running daemon. It waits up to five
+seconds for notes. If they’re missing, stale or slow, the release link
+remains available.
+
 The nightlies are prereleases, so the latest release, which the install script
 installs, is always a stable one. A channel has neither pointer until its
 first build is published: the first nightly after this was set up, and the
