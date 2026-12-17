@@ -180,8 +180,9 @@ A latest delivery that failed says why:
 
 - `401`: GitHub reached piqueld, which refused the delivery's signature. Push
   delivery is off in piqueld, GitHub holds another secret, or another app
-  sent it. To give GitHub piqueld's secret, select **Update webhook** on the
-  GitHub card, or run `piquelctl github webhook enable`; see
+  sent it. To give GitHub piqueld's secret, select **Update webhook**, or
+  **Turn on push delivery** while it is off, on the GitHub card, or run
+  `piquelctl github webhook enable`; see
   [receiving webhooks](../networking/webhooks.md#troubleshooting).
 - `408`, `413` or `503`: piqueld answered, but couldn't take the delivery;
   the [responses](../networking/webhooks.md#what-piqueld-accepts) say why.

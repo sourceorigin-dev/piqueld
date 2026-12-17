@@ -322,7 +322,7 @@ impl GithubDelivery {
                 "GitHub got no answer: check the webhook hostname's DNS record and what serves it, with `piquelctl addresses status`"
             }
             401 => {
-                "piqueld refused its signature: push delivery is off in piqueld, GitHub holds another secret, or another app sent it. To give GitHub piqueld's secret, select Update webhook on the GitHub card, or run `piquelctl github webhook enable`"
+                "piqueld refused its signature: push delivery is off in piqueld, GitHub holds another secret, or another app sent it. To give GitHub piqueld's secret, select Update webhook, or Turn on push delivery while it is off, on the GitHub card, or run `piquelctl github webhook enable`"
             }
             408 | 413 | 503 => "piqueld answered but couldn't take it: see its logs",
             _ => {

@@ -367,7 +367,9 @@ fn Connected(
             && matches!(check(), Some(Ok(check)) if !check.webhook_matches(&status))
     };
     let refused = move || {
-        stored.get_value().0.webhook
+        let (app, status) = stored.get_value();
+        app.webhook
+            && status.webhook_url.is_some()
             && matches!(check(), Some(Ok(check))
                 if check.latest_delivery.as_ref().is_some_and(|delivery| delivery.status_code == 401))
     };
