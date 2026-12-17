@@ -189,6 +189,16 @@ can advance the environment's `resolved_generation` without publishing a
 new deployment. A published target can still be converging. Follow an
 `operation_id` with `get_operation`.
 
+Check `problem_count` and `problems` for [what needs attention](../dashboard.md#what-needs-attention).
+Each row names the environment or preview, the reason and `observed_at_ms`.
+Use the failed `operation_id` and `attempt` to investigate that deployment,
+even if another attempt is running. For `environment_failed`, read the reason.
+If a deletion is retrying, use its `operation_id` with `get_operation`.
+For a blocked plan, check the environment's status message.
+For a `long_running` change, call
+`get_operation_timeline` for current progress. If a health observation is
+`stale`, report its age and leave current health unknown.
+
 ## Read events and incidents
 
 Use `resources/list` and `resources/templates/list` to discover the two

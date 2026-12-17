@@ -18,12 +18,12 @@ use super::access::Audited;
 use super::{ApiError, ApiJson, ApiPath, ApiState, ok, openapi::ApiErrors};
 
 /// Counts visible applications, environments, previews and fresh replica
-/// observations, with the newest active operations. Requires `apps:read`.
+/// observations, with active changes and unresolved problems. Requires `apps:read`.
 #[utoipa::path(
     get,
     path = "/api/v1/overview",
     operation_id = "getOverview",
-    summary = "Summarize visible applications and active changes",
+    summary = "Summarize visible applications, changes and problems",
     responses(
         (status = 200, description = "Success", body = Envelope<Overview>),
         ApiErrors<500, 503>,

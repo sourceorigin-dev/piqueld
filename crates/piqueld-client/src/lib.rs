@@ -136,9 +136,9 @@ pub use previews::{
 };
 pub use sse::LiveStream;
 pub use system::{
-    CertificateStatus, DnsProviderStatus, DnsStatus, ImageStatus, Overview, RegistryImageStatus,
-    SnapshotLimits, SystemStatus, TailnetStatus, TelemetryDestinationStatus, TelemetryReceiver,
-    TelemetryStatus,
+    CertificateStatus, DnsProviderStatus, DnsStatus, ImageStatus, Overview, Problem, ProblemKind,
+    RegistryImageStatus, SnapshotLimits, SystemStatus, TailnetStatus, TelemetryDestinationStatus,
+    TelemetryReceiver, TelemetryStatus,
 };
 
 pub use piqueld_core::api::{

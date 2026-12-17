@@ -2884,7 +2884,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Summarize visible applications and active changes */
+        /** Summarize visible applications, changes and problems */
         get: operations["getOverview"];
         put?: never;
         post?: never;
@@ -6906,6 +6906,13 @@ export interface components {
                 previews: number;
                 /**
                  * Format: int64
+                 * @description Unresolved findings across all readable environments and previews.
+                 */
+                problem_count: number;
+                /** @description Up to 50 findings, deployment failures first, then newest observations. */
+                problems: components["schemas"]["Problem"][];
+                /**
+                 * Format: int64
                  * @description Observations too old to include in replica totals.
                  */
                 stale_observations: number;
@@ -9852,6 +9859,13 @@ export interface components {
             previews: number;
             /**
              * Format: int64
+             * @description Unresolved findings across all readable environments and previews.
+             */
+            problem_count: number;
+            /** @description Up to 50 findings, deployment failures first, then newest observations. */
+            problems: components["schemas"]["Problem"][];
+            /**
+             * Format: int64
              * @description Observations too old to include in replica totals.
              */
             stale_observations: number;
@@ -10156,6 +10170,40 @@ export interface components {
             /** @description Tailscale backend state of the node, such as `Running` or `NeedsLogin`. */
             state: string;
         };
+        /** @description Evidence for one unresolved finding in the snapshot. */
+        Problem: {
+            /** @description Application name. */
+            application: string;
+            /** @description Application to inspect. */
+            application_id: components["schemas"]["ApplicationId"];
+            /**
+             * Format: int64
+             * @description Attempt to inspect, when one started.
+             */
+            attempt?: number | null;
+            /** @description Environment name or preview slug. */
+            environment: string;
+            /** @description Affected environment or preview. */
+            environment_id: components["schemas"]["EnvironmentId"];
+            /** @description Which condition the evidence describes. */
+            kind: components["schemas"]["ProblemKind"];
+            /**
+             * Format: int64
+             * @description Last observation, in Unix milliseconds.
+             */
+            observed_at_ms: number;
+            /** @description Operation to inspect for a deployment, failed deletion or long-running change. */
+            operation_id?: string | null;
+            /** @description Whether this is a preview. */
+            preview: boolean;
+            /** @description What the daemon observed. */
+            reason: string;
+        };
+        /**
+         * @description What needs attention, independently for each environment.
+         * @enum {string}
+         */
+        ProblemKind: "deployment_failed" | "environment_failed" | "unhealthy" | "stale" | "long_running";
         /**
          * @description Promotes a release into a promoted environment, conditioned on the
          *     inspected application revision. By default the source environment's

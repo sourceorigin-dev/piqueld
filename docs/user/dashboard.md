@@ -64,8 +64,11 @@ The sidebar footer links to **Documentation** and shows daemon connectivity and 
 button. On a narrow screen, such as a phone, the sidebar is a bar at the top
 whose **Menu** button opens the navigation and the footer.
 
-The overview links directly to each failed or degraded environment, with its
-status message when available. The home page and Applications show the five most recent deployments
+On **Overview**, select a [finding](#what-needs-attention) under **Needs attention** to open the
+failed deployment or the affected environment or preview. The count covers
+all findings you can read. One environment can have several. The list shows
+up to 50, failed deployments first and newest observations first within each
+group. The home page and Applications show the five most recent deployments
 across applications, the latest of each environment; each row opens that
 deployment in its environment's history.
 Daemon status also runs the [installation checks](reference/cli.md#installation-checks)
@@ -586,6 +589,23 @@ final completed output loads. Opening shows the newest output; Load older output
 prepends preceding pages. Refresh replaces the output with the latest page.
 New captures retain timestamps and stdout/stderr identity, allowing daemon-side
 stream filtering. Expiration and truncation remain explicit.
+
+## What needs attention
+
+An older release can still serve traffic after a deployment fails. Check
+the deployment outcome and runtime health separately.
+
+| Finding | What it means | What clears it |
+| --- | --- | --- |
+| **Deploy failed** | The latest retained success or failure for this environment was a failure. | A retry, replacement or rollback succeeds. Queuing a change or recovering service health leaves the failure visible. |
+| **Environment issue** | The daemon couldn't reconcile the environment, for example because a plan was blocked or deletion failed. The same deployment error appears only once. | The environment leaves the failed or degraded state, or the deletion error clears on retry or completion. |
+| **Unhealthy** | A fresh scan found degraded services, or no services when replicas were expected. | A fresh scan no longer finds the problem. |
+| **Stale** | The last replica observation is older than three scan intervals, with a minimum age of 45 seconds. It can no longer establish health. | A fresh observation replaces it. |
+| **In progress** | The change has waited to start or run for at least five minutes. Check the last recorded step or wait and its time. | The change finishes or a new attempt starts its own clock. |
+
+A long wait or a step taking longer than the historical median doesn't
+prove a failure. Open the operation timeline for current progress, deadlines
+and retries. Use **Events** and **Errors** to investigate earlier incidents.
 
 ## Deployment timelines
 

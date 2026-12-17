@@ -6845,6 +6845,18 @@
                 "format": "int64",
                 "type": "integer"
               },
+              "problem_count": {
+                "description": "Unresolved findings across all readable environments and previews.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "problems": {
+                "description": "Up to 50 findings, deployment failures first, then newest observations.",
+                "items": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "type": "array"
+              },
               "stale_observations": {
                 "description": "Observations too old to include in replica totals.",
                 "format": "int64",
@@ -6860,7 +6872,9 @@
               "stale_observations",
               "fresh_since_ms",
               "active_count",
-              "active"
+              "active",
+              "problem_count",
+              "problems"
             ],
             "type": "object"
           }
@@ -13549,6 +13563,18 @@
             "format": "int64",
             "type": "integer"
           },
+          "problem_count": {
+            "description": "Unresolved findings across all readable environments and previews.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "problems": {
+            "description": "Up to 50 findings, deployment failures first, then newest observations.",
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "type": "array"
+          },
           "stale_observations": {
             "description": "Observations too old to include in replica totals.",
             "format": "int64",
@@ -13564,7 +13590,9 @@
           "stale_observations",
           "fresh_since_ms",
           "active_count",
-          "active"
+          "active",
+          "problem_count",
+          "problems"
         ],
         "type": "object"
       },
@@ -14259,6 +14287,78 @@
           "message"
         ],
         "type": "object"
+      },
+      "Problem": {
+        "description": "Evidence for one unresolved finding in the snapshot.",
+        "properties": {
+          "application": {
+            "description": "Application name.",
+            "type": "string"
+          },
+          "application_id": {
+            "$ref": "#/components/schemas/ApplicationId",
+            "description": "Application to inspect."
+          },
+          "attempt": {
+            "description": "Attempt to inspect, when one started.",
+            "format": "int64",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "environment": {
+            "description": "Environment name or preview slug.",
+            "type": "string"
+          },
+          "environment_id": {
+            "$ref": "#/components/schemas/EnvironmentId",
+            "description": "Affected environment or preview."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ProblemKind",
+            "description": "Which condition the evidence describes."
+          },
+          "observed_at_ms": {
+            "description": "Last observation, in Unix milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "operation_id": {
+            "description": "Operation to inspect for a deployment, failed deletion or long-running change.",
+            "nullable": true,
+            "type": "string"
+          },
+          "preview": {
+            "description": "Whether this is a preview.",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "What the daemon observed.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "application_id",
+          "application",
+          "environment_id",
+          "environment",
+          "preview",
+          "kind",
+          "observed_at_ms",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "ProblemKind": {
+        "description": "What needs attention, independently for each environment.",
+        "enum": [
+          "deployment_failed",
+          "environment_failed",
+          "unhealthy",
+          "stale",
+          "long_running"
+        ],
+        "type": "string"
       },
       "PromoteRequest": {
         "additionalProperties": false,
@@ -39693,7 +39793,7 @@
             "description": "Structured, sanitized error"
           }
         },
-        "summary": "Summarize visible applications and active changes",
+        "summary": "Summarize visible applications, changes and problems",
         "x-piqueld-access": "apps:read"
       }
     },

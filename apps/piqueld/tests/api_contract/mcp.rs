@@ -299,7 +299,88 @@ async fn overview_scopes_replica_observations_and_active_changes_together() {
     let stale = &reply["result"]["structuredContent"]["data"];
     assert_eq!(stale["missing_observations"], 1);
     assert_eq!(stale["stale_observations"], 1);
+    assert_eq!(stale["problem_count"], 1);
+    assert_eq!(stale["problems"][0]["kind"], "stale");
+    assert_eq!(stale["problems"][0]["preview"], true);
     assert_eq!(stale["healthy_replicas"], Value::Null);
+}
+
+/// A recovered runtime can still be serving an earlier deployment.
+#[tokio::test]
+async fn overview_keeps_failed_targets_until_their_own_replacement_succeeds() {
+    use piqueld_core::{
+        OperationState::{Failed, Requested, Running, Succeeded},
+        access::Scope,
+        observability::DiagnosticCode,
+    };
+    let f = GrantFixture::new().await;
+    let (_, token) = agent(&f, ["apps:read"]).await;
+    let blog = production(&f.state, &f.blog).await;
+    let shop = production(&f.state, &f.shop).await;
+    let deploy = async |id: &piqueld_core::EnvironmentId,
+                        failure: Option<piqueld_store::OperationFailure>| {
+        let op = f
+            .store
+            .request_deploy(id, None)
+            .await
+            .expect("request deployment");
+        f.store
+            .transition_operation(&op.id, Requested, Running, None)
+            .await
+            .expect("start");
+        let state = if failure.is_some() { Failed } else { Succeeded };
+        f.store
+            .transition_operation(&op.id, Running, state, failure.as_ref())
+            .await
+            .expect("finish");
+        op.id
+    };
+    for id in [&blog, &shop] {
+        deploy(id, None).await;
+        deploy(
+            id,
+            Some(piqueld_store::OperationFailure::new(
+                DiagnosticCode::ImageResolutionRejected,
+                "image unavailable",
+            )),
+        )
+        .await;
+    }
+    let mut db = sqlite::connect(&database(&f.temp)).await;
+    sqlx::query("UPDATE environment_status SET healthy_replicas=0,desired_replicas=1,health_observed_at_ms=?1,runtime_health='degraded'")
+        .bind(piqueld_store::now_ms()).execute(&mut db).await.expect("observe degradation");
+    let overview = async || f.store.overview(&Scope::All).await.expect("overview");
+    assert_eq!(overview().await.problem_count, 4);
+    sqlx::query("UPDATE environment_status SET healthy_replicas=1,runtime_health='ready'")
+        .execute(&mut db)
+        .await
+        .expect("recover");
+    assert_eq!(overview().await.problem_count, 2);
+    let read = call("get_overview", &json!({}));
+    let reply = mcp(&f.router, "localhost", &token, &read).await.json();
+    let scoped = &reply["result"]["structuredContent"]["data"];
+    assert_eq!(scoped["problem_count"], 1, "{reply}");
+    assert_eq!(scoped["problems"][0]["reason"], "image unavailable");
+    assert_eq!(scoped["problems"][0]["attempt"], 1);
+    assert!(!reply.to_string().contains(&f.shop));
+    let replacement = deploy(&blog, None).await;
+    let remaining = overview().await;
+    assert_eq!(remaining.problem_count, 1);
+    assert_eq!(remaining.problems[0].environment_id, shop);
+
+    let reason = "Plan blocked: port 80 in use";
+    f.store
+        .set_status_for_operation(
+            &replacement,
+            piqueld_core::ApplicationState::Degraded,
+            Some(reason),
+        )
+        .await
+        .expect("block the plan");
+    let reply = mcp(&f.router, "localhost", &token, &read).await.json();
+    let problems = &reply["result"]["structuredContent"]["data"]["problems"];
+    assert_eq!(problems[0]["kind"], "environment_failed");
+    assert_eq!(problems[0]["reason"], reason);
 }
 
 /// Credentials other than agents are refused the MCP endpoint.

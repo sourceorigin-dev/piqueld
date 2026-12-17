@@ -42,7 +42,7 @@ use leptos_router::hooks::use_params_map;
 use leptos_router::path;
 use piqueld_client::system::{ReadinessStatus, UpdateStatus};
 use piqueld_client::{
-    Client, ClientError, EnvironmentDetailView, ListApplicationsOptions, OperationKind,
+    Client, ClientError, EnvironmentDetailView, ListApplicationsOptions, OperationKind, Overview,
     SystemStatus,
 };
 use std::sync::{
@@ -56,6 +56,8 @@ use web_sys::window as browser_window;
 struct DashboardSnapshot {
     /// Daemon status.
     system: SystemStatus,
+    /// Visible findings when the account can read applications.
+    overview: Option<Overview>,
     /// Readiness checks, or why they could not be read.
     readiness: Result<ReadinessStatus, String>,
     /// Every application's row.
@@ -87,6 +89,8 @@ impl From<ClientError> for LoadFailure {
 struct DashboardSignals {
     /// Daemon status; `None` until the first refresh succeeds.
     system: RwSignal<Option<SystemStatus>>,
+    /// Findings from the same refresh as the application list.
+    overview: RwSignal<Option<Overview>>,
     /// Every application's row from the last successful refresh.
     applications: RwSignal<Vec<ApplicationRow>>,
     /// Whether the daemon was reachable at the last refresh.
@@ -133,6 +137,7 @@ impl DashboardSignals {
         let update = RwSignal::new(UpdateView::Idle);
         Self {
             system: RwSignal::new(None),
+            overview: RwSignal::new(None),
             applications: RwSignal::new(Vec::new()),
             connection: RwSignal::new(ConnectionState::Loading),
             data_state: RwSignal::new(DataState::Loading),
@@ -214,6 +219,7 @@ impl DashboardSignals {
     /// complete listing.
     fn apply(self, snapshot: DashboardSnapshot, client: &Client) {
         self.system.set(Some(snapshot.system));
+        self.overview.set(snapshot.overview);
         let (readiness, readiness_error) = match snapshot.readiness {
             Ok(readiness) => (Some(readiness), None),
             Err(error) => (None, Some(error)),
@@ -662,7 +668,7 @@ async fn environment_detail(
 impl DashboardSnapshot {
     /// Loads system status, readiness and every application page (bounded by
     /// `MAX_PAGES`), which carry each environment's status and latest
-    /// deployment. Only system status and listing failures abort; a readiness
+    /// deployment. System status, overview and listing failures abort. A readiness
     /// error is recorded in the snapshot.
     async fn fetch(client: &Client) -> Result<Self, LoadFailure> {
         let system = client.system_status().await?;
@@ -687,8 +693,14 @@ impl DashboardSnapshot {
                 break;
             }
         }
+        let overview = if applications.is_empty() {
+            None
+        } else {
+            Some(client.overview().await?)
+        };
         Ok(Self {
             system,
+            overview,
             readiness,
             applications,
             incomplete: pagination.incomplete(),
@@ -869,6 +881,11 @@ impl BestEffort for Result<(), wasm_bindgen::JsValue> {
 /// Dashboard address of one of `application`'s environments.
 fn environment_href(application: &str, environment: &str) -> String {
     format!("/dashboard/applications/{application}/environments/{environment}")
+}
+
+/// Dashboard address of one of `application`'s previews.
+fn preview_href(application: &str, preview: &str) -> String {
+    format!("/dashboard/applications/{application}/previews/{preview}")
 }
 
 /// Dashboard address of deployment `operation`, under `page`, the address

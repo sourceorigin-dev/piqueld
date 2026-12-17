@@ -452,6 +452,8 @@ pub(crate) enum Command {
     },
     /// Show whether the daemon responds, its version, and the health of its subsystems.
     Status,
+    /// Show visible applications, active changes and unresolved problems (requires apps:read).
+    Overview,
     /// Show the daemon process's resource usage, storage, retained history,
     /// and queues, measured at most every 5 seconds (requires system:read).
     Resources,

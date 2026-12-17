@@ -78,6 +78,7 @@ Commands:
 - [`piquelctl github`](#piquelctl-github): Connect, check or disconnect the GitHub App piqueld reads repositories and receives pushes through, and turn its push delivery on or off.
 - [`piquelctl notification`](#piquelctl-notification): Manage notification destinations and their deliveries.
 - [`piquelctl status`](#piquelctl-status): Show whether the daemon responds, its version, and the health of its subsystems.
+- [`piquelctl overview`](#piquelctl-overview): Show visible applications, active changes and unresolved problems (requires apps:read).
 - [`piquelctl resources`](#piquelctl-resources): Show the daemon process's resource usage, storage, retained history, and queues, measured at most every 5 seconds (requires system:read).
 - [`piquelctl settings`](#piquelctl-settings): Show and change the daemon's settings.
 - [`piquelctl doctor`](#piquelctl-doctor): Check this CLI's connection and the installation's health.
@@ -1186,6 +1187,14 @@ Show whether the daemon responds, its version, and the health of its subsystems.
 
 ```text
 piquelctl status [OPTIONS]
+```
+
+## `piquelctl overview`
+
+Show visible applications, active changes and unresolved problems (requires apps:read).
+
+```text
+piquelctl overview [OPTIONS]
 ```
 
 ## `piquelctl resources`

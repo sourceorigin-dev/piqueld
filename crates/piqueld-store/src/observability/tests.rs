@@ -2009,3 +2009,36 @@ async fn retention_reminds_only_of_events_without_a_time() {
         );
     }
 }
+
+/// A delete keeps running after an error. Its failure replaces the wait warning until retry.
+#[tokio::test]
+async fn overview_shows_the_error_while_deletion_retries() {
+    let (_temp, store) = Store::temporary().await;
+    let op = application(&store).await;
+    let env = store
+        .add_environment(&application_of(&store, &op).await, "staging")
+        .await;
+    let delete = store.request_delete(&env).await.expect("request deletion");
+    store.mark_running(&delete.id).await;
+    let failure = OperationFailure::new(DiagnosticCode::DockerRequestFailed, "volume in use");
+    store
+        .record_operation_error(&delete, &failure)
+        .await
+        .expect("record the deletion error");
+    sqlx::query("UPDATE operations SET started_at_ms=1 WHERE id=?1")
+        .bind(&delete.id)
+        .execute(&mut *store.connection().await.expect("connect"))
+        .await
+        .expect("age the delete");
+    let overview = async || {
+        store
+            .overview(&piqueld_core::access::Scope::All)
+            .await
+            .expect("read overview")
+    };
+    let snapshot = overview().await;
+    assert_eq!(snapshot.problem_count, 1);
+    assert_eq!(snapshot.problems[0].reason, "volume in use");
+    store.retry_operation(&delete).await.expect("retry");
+    assert_eq!(overview().await.problem_count, 0);
+}

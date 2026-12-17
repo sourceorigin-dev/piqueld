@@ -33,6 +33,10 @@ pub struct Overview {
     pub active_count: i64,
     /// Up to 50 active changes, newest first.
     pub active: Vec<ActiveChange>,
+    /// Unresolved findings across all readable environments and previews.
+    pub problem_count: i64,
+    /// Up to 50 findings, deployment failures first, then newest observations.
+    pub problems: Vec<Problem>,
 }
 
 /// A change in progress and the revisions known at the time of the snapshot.
@@ -68,4 +72,60 @@ pub struct ActiveChange {
     pub current_git_sha: Option<String>,
     /// Manifest commit of the requested deployment, when recorded.
     pub target_git_sha: Option<String>,
+}
+
+crate::names::string_enum! {
+    #[serde]
+    /// What needs attention, independently for each environment.
+    pub enum ProblemKind {
+        /// The last completed deployment outcome was a failure.
+        DeploymentFailed => "deployment_failed",
+        /// Reconciliation is degraded or failed, or a deletion is retrying after an error.
+        EnvironmentFailed => "environment_failed",
+        /// A fresh scan found degraded or missing services.
+        Unhealthy => "unhealthy",
+        /// The last replica observation is too old to assess health.
+        Stale => "stale",
+        /// A requested or running change has taken at least five minutes.
+        LongRunning => "long_running",
+    }
+}
+
+impl ProblemKind {
+    /// Short label for a finding in the overview.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::DeploymentFailed => "Deploy failed",
+            Self::EnvironmentFailed => "Environment issue",
+            Self::Unhealthy => "Unhealthy",
+            Self::Stale => "Stale",
+            Self::LongRunning => "In progress",
+        }
+    }
+}
+
+/// Evidence for one unresolved finding in the snapshot.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+pub struct Problem {
+    /// Application to inspect.
+    pub application_id: ApplicationId,
+    /// Application name.
+    pub application: String,
+    /// Affected environment or preview.
+    pub environment_id: EnvironmentId,
+    /// Environment name or preview slug.
+    pub environment: String,
+    /// Whether this is a preview.
+    pub preview: bool,
+    /// Which condition the evidence describes.
+    pub kind: ProblemKind,
+    /// Last observation, in Unix milliseconds.
+    pub observed_at_ms: i64,
+    /// What the daemon observed.
+    pub reason: String,
+    /// Operation to inspect for a deployment, failed deletion or long-running change.
+    pub operation_id: Option<String>,
+    /// Attempt to inspect, when one started.
+    pub attempt: Option<u64>,
 }
