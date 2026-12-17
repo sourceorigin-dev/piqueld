@@ -1,11 +1,11 @@
 {
   "version": {
-    "number": "0.2.0-nightly.20261215T210838",
-    "commit": "ae8831c4fb12a71dfc7ba8dfee46c5b28b413d16",
-    "committed_at_ms": 1797368918000,
+    "number": "0.2.0-nightly.20261216T222651",
+    "commit": "5db510ed7252209722a64edebbf6a7f8cc55e03d",
+    "committed_at_ms": 1797460011000,
     "channel": "nightly"
   },
-  "notes_url": "https://github.com/sourceorigin-dev/piqueld/releases/tag/v0.2.0-nightly.20261215T210838",
-  "archive_url": "https://github.com/sourceorigin-dev/piqueld/releases/download/v0.2.0-nightly.20261215T210838/piqueld-0.2.0-nightly.20261215T210838-x86_64-linux.tar.gz",
-  "archive_sha256": "00d78f92406b9e213f00ecc4b0dc1f49f022f099dce1f0bfc3ffd705f99e60f0"
+  "notes_url": "https://github.com/sourceorigin-dev/piqueld/releases/tag/v0.2.0-nightly.20261216T222651",
+  "archive_url": "https://github.com/sourceorigin-dev/piqueld/releases/download/v0.2.0-nightly.20261216T222651/piqueld-0.2.0-nightly.20261216T222651-x86_64-linux.tar.gz",
+  "archive_sha256": "1d68d9803aaaf5c7cb42ddad3fe33a3e917bfe40becf6b65658721b247bb978a"
 }
