@@ -138,6 +138,10 @@ pub enum ApplicationError {
     /// while shutting down.
     #[error("the tailnet change stopped before it finished")]
     TailnetChange(#[source] tokio::task::JoinError),
+    /// The task turning the GitHub App's push delivery on or off panicked,
+    /// or the daemon stopped it while shutting down.
+    #[error("the GitHub App change stopped before it finished")]
+    GithubChange(#[source] tokio::task::JoinError),
     /// A Tailscale program the tailnet node runs isn't on the daemon's
     /// `PATH`, so the node can't connect.
     #[error(transparent)]
@@ -155,6 +159,12 @@ pub enum ApplicationError {
     /// The daemon is already restarting to apply a chosen address.
     #[error("piqueld is already restarting to apply the new addresses")]
     SetupRestarting,
+    /// The GitHub App's push delivery needs a webhook hostname, and piqueld
+    /// runs without one.
+    #[error(
+        "piqueld has no webhook hostname for the GitHub App to deliver pushes to; set one first"
+    )]
+    WebhookHostnameMissing,
     /// The dashboard hostname has no unique DNS zone.
     #[error(transparent)]
     DashboardZone(piqueld_config::dns::ZoneError),
@@ -236,6 +246,12 @@ pub struct ApplicationService {
     known_addresses: Arc<observability::KnownAddresses>,
     /// Applications a webhook said moved, waiting for the sync worker.
     hints: Arc<sync::Hints>,
+    /// When piqueld last accepted a signed GitHub delivery, in Unix
+    /// milliseconds; `0` for none since it started or the webhook changed.
+    github_delivery_ms: Arc<std::sync::atomic::AtomicI64>,
+    /// Held while the GitHub App's credentials change, on GitHub and in the
+    /// store, so changes apply in order.
+    github_changing: Arc<tokio::sync::Mutex<()>>,
     /// Public hostname serving webhook deliveries, `ingress.webhook_hostname`.
     webhook_hostname: Option<piqueld_core::manifest::Hostname>,
     /// Public hostname serving the MCP endpoint, `ingress.mcp_hostname`.
@@ -334,6 +350,8 @@ impl ApplicationService {
             audit_lost: Arc::default(),
             known_addresses: Arc::default(),
             hints: Arc::default(),
+            github_delivery_ms: Arc::default(),
+            github_changing: Arc::default(),
             webhook_hostname: None,
             mcp_hostname: None,
             shutdown: tokio_util::sync::CancellationToken::new(),

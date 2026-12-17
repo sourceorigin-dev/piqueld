@@ -394,6 +394,8 @@ pub(crate) fn documented_router() -> OpenApiRouter<ApiState> {
         .routes(authenticated!(github::status))
         .routes(granted!(Global(SettingsManage) => github::start))
         .routes(granted!(Global(SettingsManage) => github::connect, github::disconnect))
+        .routes(authenticated!(github::check))
+        .routes(granted!(Global(SettingsManage) => github::enable_webhook, github::disable_webhook))
         .routes(authenticated!(openapi::openapi))
         .routes(authenticated!(mcp::serve))
         .routes(authenticated!(applications::list))

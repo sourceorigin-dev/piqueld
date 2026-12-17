@@ -4,7 +4,7 @@
 use crate::{Author, Store, StoreError, now_secs};
 use piqueld_core::{
     ApplicationId, EnvironmentId,
-    access::{AppPermission, Denied, Grants, Permission, Scope, Target},
+    access::{AppPermission, Denied, GlobalPermission, Grants, Permission, Scope, Target},
     auth::HostOperator,
 };
 use sqlx::SqliteConnection;
@@ -468,6 +468,23 @@ impl Store {
         let mut db = self.connection().await?;
         actor
             .require_on_environment(&mut db, permission, environment)
+            .await
+    }
+
+    /// Checks `actor`'s current grants for `permission` across the
+    /// installation, before a change made elsewhere first, like on GitHub or
+    /// Cloudflare, that its store write checks again.
+    ///
+    /// # Errors
+    /// Returns a refusal, a revoked credential, or storage errors.
+    pub async fn require_global(
+        &self,
+        actor: Actor<'_>,
+        permission: GlobalPermission,
+    ) -> Result<(), StoreError> {
+        let mut db = self.connection().await?;
+        actor
+            .require_on(&mut db, Permission::Global(permission), None)
             .await
     }
 

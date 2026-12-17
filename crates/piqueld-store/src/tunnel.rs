@@ -96,15 +96,6 @@ impl Store {
         )))
     }
 
-    /// Checks the caller before a remote tunnel change.
-    ///
-    /// # Errors
-    /// Returns permission or storage errors.
-    pub async fn authorize_tunnel(&self, author: Author<'_>) -> Result<(), StoreError> {
-        let mut connection = self.pool.acquire().await.map_err(StoreError::database)?;
-        author.actor.require_on(&mut connection, MANAGE, None).await
-    }
-
     /// Applies `change` and records the actor and action without credentials.
     ///
     /// # Errors

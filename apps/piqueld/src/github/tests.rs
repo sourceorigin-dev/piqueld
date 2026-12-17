@@ -13,13 +13,64 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 /// A GitHub API that converts any manifest code into the app `piqueld-test`
 /// of the organization `example`, is installed on `example/private` only,
 /// and issues the token `ghs_test` to requests signed by `key`, counting
-/// them in `issued`.
+/// them in `issued`. As the app, it lists that installation, without push
+/// events, and one failed `ping` delivery, and keeps the webhook
+/// configuration that requests signed by `key` set, with a JSON content type
+/// and a 64-character secret, which it returns.
 async fn fake_github(
     store: Arc<piqueld_store::Store>,
     key: openssl::pkey::PKey<openssl::pkey::Public>,
     issued: Arc<AtomicUsize>,
 ) -> Github {
+    let hook = Arc::new(parking_lot::Mutex::new(serde_json::json!({ "url": "" })));
+    let (patched, signer) = (Arc::clone(&hook), key.clone());
     let api = Router::new()
+        .route(
+            "/app/hook/config",
+            get(move || async move { Json(hook.lock().clone()) }).patch(
+                move |headers: HeaderMap, Json(config): Json<serde_json::Value>| async move {
+                    if !signed(&headers, &signer) {
+                        return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({})));
+                    }
+                    if config["content_type"] != "json"
+                        || config["secret"].as_str().map(str::len) != Some(64)
+                    {
+                        return (
+                            StatusCode::UNPROCESSABLE_ENTITY,
+                            Json(serde_json::json!({})),
+                        );
+                    }
+                    *patched.lock() = config.clone();
+                    (StatusCode::OK, Json(config))
+                },
+            ),
+        )
+        .route(
+            "/app/installations",
+            get(|| async {
+                Json(serde_json::json!([{
+                    "id": 42,
+                    "account": { "login": "example" },
+                    "repository_selection": "selected",
+                    "events": ["installation"],
+                    "suspended_at": null,
+                }]))
+            }),
+        )
+        .route(
+            "/app/hook/deliveries",
+            get(|| async {
+                Json(serde_json::json!([{
+                    "id": 1,
+                    "guid": "0b989ba4",
+                    "delivered_at": "2026-12-15T10:00:00Z",
+                    "redelivery": false,
+                    "event": "ping",
+                    "status_code": 502,
+                    "status": "Invalid HTTP Response: 502",
+                }]))
+            }),
+        )
         .route(
             "/app-manifests/{code}/conversions",
             post(|Path(code): Path<String>| async move {
@@ -54,12 +105,7 @@ async fn fake_github(
         .route(
             "/app/installations/42/access_tokens",
             post(move |headers: HeaderMap| async move {
-                let signed = headers
-                    .get("authorization")
-                    .and_then(|value| value.to_str().ok())
-                    .and_then(|value| value.strip_prefix("Bearer "))
-                    .is_some_and(|jwt| verifies(jwt, &key));
-                if !signed {
+                if !signed(&headers, &key) {
                     return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({})));
                 }
                 issued.fetch_add(1, Ordering::SeqCst);
@@ -75,6 +121,15 @@ async fn fake_github(
     let address = listener.local_addr().expect("the listener has an address");
     tokio::spawn(axum::serve(listener, api).into_future());
     Github::with_api(reqwest::Client::new(), format!("http://{address}"), store)
+}
+
+/// Whether `headers` carry a JWT signed by `key` and issued by the app `7`.
+fn signed(headers: &HeaderMap, key: &openssl::pkey::PKey<openssl::pkey::Public>) -> bool {
+    headers
+        .get("authorization")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .is_some_and(|jwt| verifies(jwt, key))
 }
 
 /// Whether `jwt` is signed by `key` and issued by the app `7`.
@@ -126,6 +181,7 @@ async fn a_started_flow_finishes_once_with_the_app_github_created() {
     let (_store, github, _issued) = harness(directory.path(), &key).await;
     let start = GithubAppStart {
         organization: Some(GithubLogin::parse("example").expect("the login is valid")),
+        mode: None,
         loopback_port: None,
     };
     let form = github
@@ -153,6 +209,7 @@ async fn a_started_flow_finishes_once_with_the_app_github_created() {
     assert_eq!(manifest["default_events"], serde_json::json!(["push"]));
     let loopback = GithubAppStart {
         organization: None,
+        mode: None,
         loopback_port: std::num::NonZeroU16::new(8123),
     };
     let returned_form = github
@@ -271,4 +328,48 @@ async fn git_reads_installed_repositories_with_a_reused_installation_token() {
     ] {
         assert!(super::Repository::parse(invalid).is_none(), "{invalid}");
     }
+}
+
+/// Pointing the webhook sends GitHub the URL and a new secret as the app,
+/// and checking reads back its installations, its webhook's URL and its
+/// latest delivery.
+#[tokio::test]
+async fn the_webhook_is_pointed_then_checked_as_the_app() {
+    let directory = tempfile::tempdir().expect("the temp dir is created");
+    let key = openssl::pkey::PKey::from_rsa(openssl::rsa::Rsa::generate(2048).expect("RSA"))
+        .expect("the key wraps");
+    let (_store, github, _issued) = harness(directory.path(), &key).await;
+    let key = super::GithubAppKey {
+        id: 7,
+        private_key: key
+            .private_key_to_pem_pkcs8()
+            .expect("the key encodes")
+            .into(),
+    };
+    let before = github.check(&key).await.expect("GitHub answers");
+    assert_eq!(before.webhook_url, None);
+
+    let url = "https://hooks.example.com/hooks/github";
+    let secret = github
+        .point_webhook(&key, url)
+        .await
+        .expect("GitHub takes the webhook");
+    assert_eq!(secret.len(), 64);
+    let check = github.check(&key).await.expect("GitHub answers");
+    assert_eq!(check.webhook_url.as_deref(), Some(url));
+    assert_eq!(
+        check.installations,
+        [piqueld_core::github::GithubInstallation {
+            account: "example".into(),
+            all_repositories: false,
+            push: false,
+            suspended: false,
+        }]
+    );
+    let delivery = check.latest_delivery.expect("a delivery is listed");
+    assert_eq!(
+        (delivery.event.as_str(), delivery.status_code),
+        ("ping", 502)
+    );
+    assert!(!delivery.succeeded());
 }

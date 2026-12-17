@@ -19,8 +19,9 @@ deploy every push to a branch.
   `apps:deploy` too; see [permissions](../accounts/permissions.md#grants).
 - To deploy on push with a GitHub webhook, GitHub must reach the daemon. It
   needs [HTTP ingress with a webhook hostname](../networking/webhooks.md)
-  whose DNS is public, and the [GitHub App](github.md), connected after the
-  webhook hostname was set and installed on the repository.
+  whose DNS is public, and the [GitHub App](github.md), installed on the
+  repository, with its
+  [push delivery](github.md#turn-push-delivery-on-or-off) on.
 
 ## Keep the manifest in the repository
 
@@ -334,15 +335,15 @@ applications that read the repository by that URL.
 1. Check that the GitHub App reports pushes:
 
    ```console
-   $ piquelctl github show
-   GitHub App: piqueld-3f9c2a1b (piqueld-3f9c2a1b), ID 1234567
-   Owner: example (organization)
-   Pushes: reported to the webhook hostname
-   …
+   $ piquelctl github check
+   Repository access: example: selected repositories
+   Webhook: https://hooks.example.com/hooks/github, which is piqueld's
+   Latest delivery: push at 2026-12-10T09:42:13Z: 204 OK
    ```
 
-   Install it on the repository at the `Install` address it prints, if it
-   isn't yet.
+   Install it on the repository at the `Install` address
+   `piquelctl github show` prints, if it isn't yet. If the webhook is off,
+   [turn push delivery on](github.md#turn-push-delivery-on-or-off).
 
 2. Switch the application to webhooks:
 

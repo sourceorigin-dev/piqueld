@@ -10958,7 +10958,9 @@ impl Client {
     /*Gets the daemon's GitHub connection
 
     Needs `system:read` or `settings:manage`. Returns the connected GitHub App,
-    without its private key or webhook secret.
+    without its private key or webhook secret, the webhook URL GitHub
+    delivers its pushes to, how public traffic reaches piqueld, and when
+    piqueld last accepted a signed delivery.
 
     Sends a `GET` request to `/api/v1/github`
 
@@ -11125,11 +11127,12 @@ impl Client {
     /*Starts connecting a GitHub App
 
     Returns the form a browser posts to GitHub, which creates the app with
-    read access to repository contents and, when the daemon has a webhook
-    hostname, reports pushes there. GitHub then sends the browser back to the
-    dashboard's settings page, with the code that finishes connecting it
-    within an hour. Fails with 409 `github_app_connected` while an app is
-    connected.
+    read access to repository contents. With `mode` `push`, or without a
+    `mode` while the daemon has a webhook hostname, the app also reports
+    pushes there. GitHub then sends the browser back to the dashboard's
+    settings page, with the code that finishes connecting it within an hour.
+    Fails with 409 `github_app_connected` while an app is connected, and 409
+    `github_webhook_hostname_missing` for `push` without a webhook hostname.
 
     Sends a `POST` request to `/api/v1/github/app/form`
 
@@ -11183,6 +11186,177 @@ impl Client {
                 crate::client::decode_response(response).await?,
             )),
             500u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            503u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /*Turns the GitHub App's push delivery on
+
+    Points the app's webhook on GitHub at the webhook hostname, with a new
+    secret piqueld stores, keeping the app and its installations; run it
+    again after the hostname changes. `activate` says whether the webhook
+    must still be made **Active** and subscribed to **Push** in the app's
+    settings on GitHub, which GitHub's API can't do. Fails with 404 without
+    an app, 409 `github_webhook_hostname_missing` without a webhook hostname,
+    409 `setup_restarting` while a restart applies a changed hostname, and
+    502 `github_unavailable` when GitHub refuses, which changes nothing.
+
+    Sends a `PUT` request to `/api/v1/github/app/webhook`
+
+    */
+    pub async fn enable_github_webhook<'a>(
+        &'a self,
+    ) -> Result<
+        ResponseValue<piqueld_core::api::Envelope<piqueld_core::github::GithubWebhookChange>>,
+        Error<piqueld_core::api::ErrorBody>,
+    > {
+        let url = format!("{}/api/v1/github/app/webhook", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .put(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "enable_github_webhook",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            404u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            409u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            502u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            503u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /*Turns the GitHub App's push delivery off, and returns the app
+
+    piqueld forgets the webhook's secret and refuses its deliveries. GitHub
+    keeps delivering until the webhook is turned off in the app's settings
+    there. Fails with 404 without an app.
+
+    Sends a `DELETE` request to `/api/v1/github/app/webhook`
+
+    */
+    pub async fn disable_github_webhook<'a>(
+        &'a self,
+    ) -> Result<
+        ResponseValue<piqueld_core::api::Envelope<piqueld_core::github::GithubApp>>,
+        Error<piqueld_core::api::ErrorBody>,
+    > {
+        let url = format!("{}/api/v1/github/app/webhook", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .delete(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "disable_github_webhook",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            404u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            503u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /*Checks the GitHub App on GitHub
+
+    Needs `system:read` or `settings:manage`. Reads, as the app, the accounts
+    it is installed on, the URL its webhook delivers to, and GitHub's latest
+    delivery attempt. Fails with 404 without an app, and 502
+    `github_unavailable` when GitHub can't be reached or refuses.
+
+    Sends a `GET` request to `/api/v1/github/check`
+
+    */
+    pub async fn check_github_app<'a>(
+        &'a self,
+    ) -> Result<
+        ResponseValue<piqueld_core::api::Envelope<piqueld_core::github::GithubCheck>>,
+        Error<piqueld_core::api::ErrorBody>,
+    > {
+        let url = format!("{}/api/v1/github/check", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "check_github_app",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            404u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            502u16 => Err(Error::ErrorResponse(
                 crate::client::decode_response(response).await?,
             )),
             503u16 => Err(Error::ErrorResponse(

@@ -1,11 +1,15 @@
 //! GitHub, through the daemon's GitHub App: creating the app with GitHub's
 //! app manifest flow, in which a browser posts the app's settings to GitHub
 //! and GitHub hands back a code the daemon exchanges for its credentials,
-//! and reading the repositories it is installed on with installation tokens.
+//! reading the repositories it is installed on with installation tokens,
+//! and checking and pointing its webhook as the app itself.
 
 use base64::Engine as _;
 use piqueld_core::ErrorChain as _;
-use piqueld_core::github::{GITHUB_URL, GithubAppCode, GithubAppForm, GithubAppStart, GithubLogin};
+use piqueld_core::github::{
+    GITHUB_URL, GithubAppCode, GithubAppForm, GithubAppStart, GithubCheck, GithubDelivery,
+    GithubInstallation, GithubLogin,
+};
 use piqueld_store::{GithubAppKey, NewGithubApp, Store};
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -33,6 +37,8 @@ const TOKEN_LIFETIME: Duration = Duration::from_mins(50);
 /// How long a repository the app isn't installed on is read anonymously
 /// before the app is asked again.
 const UNINSTALLED_LIFETIME: Duration = Duration::from_mins(1);
+/// Installations GitHub lists a page, its most.
+const INSTALLATIONS_PAGE: usize = 100;
 /// How long the app's signed requests are valid; GitHub accepts at most 10
 /// minutes.
 const JWT_LIFETIME_SECONDS: i64 = 540;
@@ -180,6 +186,37 @@ enum OwnerKind {
     /// A personal account, or any other kind.
     #[serde(other)]
     User,
+}
+
+/// An installation of the app, as GitHub lists it.
+#[derive(Deserialize)]
+struct ListedInstallation {
+    /// The account it is installed on; absent for an enterprise.
+    #[serde(default)]
+    account: Option<Account>,
+    /// `all` or `selected`.
+    repository_selection: String,
+    /// The events it receives.
+    #[serde(default)]
+    events: Vec<String>,
+    /// When the account suspended the app, if it did.
+    #[serde(default)]
+    suspended_at: Option<String>,
+}
+
+/// An account an installation belongs to.
+#[derive(Deserialize)]
+struct Account {
+    /// Its login.
+    login: String,
+}
+
+/// The app's webhook configuration on GitHub.
+#[derive(Deserialize)]
+struct HookConfig {
+    /// Where it delivers; empty or absent when unset.
+    #[serde(default)]
+    url: Option<String>,
 }
 
 /// GitHub's error body.
@@ -447,11 +484,110 @@ impl Github {
         })
     }
 
+    /// What GitHub says about the app `key` signs for: its installations,
+    /// its webhook's URL, and its latest delivery, read at once.
+    ///
+    /// # Errors
+    /// [`GithubError::Sign`], or a request's failure. A webhook GitHub has
+    /// no configuration or deliveries for reads as none.
+    pub async fn check(&self, key: &GithubAppKey) -> Result<GithubCheck, GithubError> {
+        let jwt = Self::jwt(key)?;
+        let get = |path: &str| {
+            self.client
+                .get(format!("{}{path}", self.api_url))
+                .bearer_auth(jwt.as_str())
+        };
+        let installations = async {
+            let mut listed = Vec::new();
+            for page in 1.. {
+                let next = self
+                    .send::<Vec<ListedInstallation>>(get(&format!(
+                        "/app/installations?per_page={INSTALLATIONS_PAGE}&page={page}"
+                    )))
+                    .await?;
+                let last = next.len() < INSTALLATIONS_PAGE;
+                listed.extend(next);
+                if last {
+                    break;
+                }
+            }
+            Ok::<_, GithubError>(listed)
+        };
+        let (installations, config, deliveries) = tokio::join!(
+            installations,
+            self.send::<HookConfig>(get("/app/hook/config")),
+            self.send::<Vec<GithubDelivery>>(get("/app/hook/deliveries?per_page=1")),
+        );
+        Ok(GithubCheck {
+            installations: installations?
+                .into_iter()
+                .map(|listed| GithubInstallation {
+                    account: listed
+                        .account
+                        .map_or_else(String::new, |account| account.login),
+                    all_repositories: listed.repository_selection == "all",
+                    push: listed.events.iter().any(|event| event == "push"),
+                    suspended: listed.suspended_at.is_some(),
+                })
+                .collect(),
+            webhook_url: GithubError::absent_as_none(config)?
+                .and_then(|config| config.url)
+                .filter(|url| !url.is_empty()),
+            latest_delivery: GithubError::absent_as_none(deliveries)?
+                .and_then(|deliveries| deliveries.into_iter().next()),
+        })
+    }
+
+    /// Points the webhook of the app `key` signs for at `url`, with a new
+    /// secret, which it returns for the store. GitHub's API can't make the
+    /// webhook active or subscribe it to events: its owner does that in the
+    /// app's settings.
+    ///
+    /// # Errors
+    /// [`GithubError::Random`], [`GithubError::Sign`], or the request's
+    /// failure, which leaves GitHub's configuration as it was.
+    pub async fn point_webhook(
+        &self,
+        key: &GithubAppKey,
+        url: &str,
+    ) -> Result<Zeroizing<String>, GithubError> {
+        let mut random = Zeroizing::new([0_u8; 32]);
+        getrandom::fill(random.as_mut_slice()).map_err(GithubError::Random)?;
+        let secret = Zeroizing::new(hex::encode(random.as_slice()));
+        let jwt = Self::jwt(key)?;
+        self.respond(
+            self.client
+                .patch(format!("{}/app/hook/config", self.api_url))
+                .bearer_auth(jwt.as_str())
+                .json(&serde_json::json!({
+                    "url": url,
+                    "content_type": "json",
+                    "insecure_ssl": "0",
+                    "secret": secret.as_str(),
+                })),
+        )
+        .await?;
+        Ok(secret)
+    }
+
     /// Sends `request` with GitHub's API headers and decodes its JSON body.
     async fn send<T: serde::de::DeserializeOwned>(
         &self,
         request: reqwest::RequestBuilder,
     ) -> Result<T, GithubError> {
+        self.respond(request)
+            .await?
+            .json()
+            .await
+            .map_err(GithubError::unreachable)
+    }
+
+    /// Sends `request` with GitHub's API headers, and returns GitHub's
+    /// response once its status says it succeeded.
+    async fn respond(
+        &self,
+        request: reqwest::RequestBuilder,
+    ) -> Result<reqwest::Response, GithubError> {
         let response = request
             .header(reqwest::header::ACCEPT, "application/vnd.github+json")
             .header("X-GitHub-Api-Version", API_VERSION)
@@ -465,7 +601,7 @@ impl Github {
                 .map_or_else(|_| "no error message".to_owned(), |failure| failure.message);
             return Err(GithubError::Refused { status, message });
         }
-        response.json().await.map_err(GithubError::unreachable)
+        Ok(response)
     }
 }
 
@@ -473,6 +609,17 @@ impl GithubError {
     /// GitHub couldn't be reached, as `error` says without its URL.
     fn unreachable(error: reqwest::Error) -> Self {
         Self::Unreachable(error.without_url())
+    }
+
+    /// `result`, with GitHub's 404 as `None`.
+    fn absent_as_none<T>(result: Result<T, Self>) -> Result<Option<T>, Self> {
+        match result {
+            Ok(value) => Ok(Some(value)),
+            Err(Self::Refused { status, .. }) if status == reqwest::StatusCode::NOT_FOUND => {
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
     }
 }
 

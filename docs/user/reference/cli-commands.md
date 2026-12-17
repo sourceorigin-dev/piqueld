@@ -75,7 +75,7 @@ Commands:
 - [`piquelctl profiles`](#piquelctl-profiles): List your connection profiles and their endpoints.
 - [`piquelctl completions`](#piquelctl-completions): Print the completion script of a shell.
 - [`piquelctl secrets`](#piquelctl-secrets): Manage the daemon's encryption key for secrets.
-- [`piquelctl github`](#piquelctl-github): Show or disconnect the GitHub App piqueld reads repositories and receives pushes through.
+- [`piquelctl github`](#piquelctl-github): Connect, check or disconnect the GitHub App piqueld reads repositories and receives pushes through, and turn its push delivery on or off.
 - [`piquelctl notification`](#piquelctl-notification): Manage notification destinations and their deliveries.
 - [`piquelctl status`](#piquelctl-status): Show whether the daemon responds, its version, and the health of its subsystems.
 - [`piquelctl resources`](#piquelctl-resources): Show the daemon process's resource usage, storage, retained history, and queues, measured at most every 5 seconds (requires system:read).
@@ -946,7 +946,7 @@ Options:
 
 ## `piquelctl github`
 
-Show or disconnect the GitHub App piqueld reads repositories and receives pushes through.
+Connect, check or disconnect the GitHub App piqueld reads repositories and receives pushes through, and turn its push delivery on or off.
 
 ```text
 piquelctl github [OPTIONS] <COMMAND>
@@ -954,18 +954,30 @@ piquelctl github [OPTIONS] <COMMAND>
 
 Commands:
 
-- [`piquelctl github show`](#piquelctl-github-show): Show the connected GitHub App, and where to install it on repositories.
+- [`piquelctl github show`](#piquelctl-github-show): Show the connected GitHub App, where to install it on repositories, and how far its push delivery got, with the next step.
+- [`piquelctl github check`](#piquelctl-github-check): Check the connected GitHub App on GitHub: the accounts it is installed on, the URL its webhook delivers to, and GitHub's latest delivery.
 - [`piquelctl github connect`](#piquelctl-github-connect): Create a GitHub App for piqueld on GitHub, and connect it.
+- [`piquelctl github webhook`](#piquelctl-github-webhook): Turn the GitHub App's push delivery on or off.
 - [`piquelctl github disconnect`](#piquelctl-github-disconnect): Disconnect the GitHub App, deleting its credentials.
 
 ## `piquelctl github show`
 
-Show the connected GitHub App, and where to install it on repositories.
+Show the connected GitHub App, where to install it on repositories, and how far its push delivery got, with the next step.
 
 Needs `system:read`.
 
 ```text
 piquelctl github show [OPTIONS]
+```
+
+## `piquelctl github check`
+
+Check the connected GitHub App on GitHub: the accounts it is installed on, the URL its webhook delivers to, and GitHub's latest delivery.
+
+Needs `system:read`.
+
+```text
+piquelctl github check [OPTIONS]
 ```
 
 ## `piquelctl github connect`
@@ -981,7 +993,47 @@ piquelctl github connect [OPTIONS]
 Options:
 
 - `--organization <ORGANIZATION>`: The organization to create the app in, such as `example`. By default, the account signed in to GitHub in the browser owns it.
+- `--mode <MODE>`: What the app does: `repositories` reads them only, and applications deploy pushes by polling; `push` also reports each push to the webhook hostname, which piqueld must have. By default, `push` when piqueld has a webhook hostname.
+  - `repositories`: Repository access only.
+  - `push`: Repository access and push delivery.
 - `--no-open`: Print the page's address without opening a browser.
+
+## `piquelctl github webhook`
+
+Turn the GitHub App's push delivery on or off.
+
+```text
+piquelctl github webhook [OPTIONS] <COMMAND>
+```
+
+Commands:
+
+- [`piquelctl github webhook enable`](#piquelctl-github-webhook-enable): Turn push delivery on: point the app's webhook on GitHub at the webhook hostname, with a new secret.
+- [`piquelctl github webhook disable`](#piquelctl-github-webhook-disable): Turn push delivery off: piqueld forgets the webhook's secret and refuses its deliveries.
+
+## `piquelctl github webhook enable`
+
+Turn push delivery on: point the app's webhook on GitHub at the webhook hostname, with a new secret.
+
+The app and its installations stay. Run it again after the webhook hostname changes. An app that gave repository access only still needs its webhook made Active, and subscribed to Push, in its settings on GitHub: the output links there. Needs `settings:manage`.
+
+```text
+piquelctl github webhook enable [OPTIONS]
+```
+
+## `piquelctl github webhook disable`
+
+Turn push delivery off: piqueld forgets the webhook's secret and refuses its deliveries.
+
+Applications that deploy on push with the webhook stop following pushes. Turn the webhook off in the app's settings on GitHub too. Needs `settings:manage`.
+
+```text
+piquelctl github webhook disable [OPTIONS]
+```
+
+Options:
+
+- `-y, --yes`: Skip the confirmation prompt.
 
 ## `piquelctl github disconnect`
 
@@ -1496,7 +1548,7 @@ Options:
 
 Receive GitHub webhook deliveries at `https://<hostname>/hooks/github`, for applications that deploy on push, and restart piqueld to apply it.
 
-The gateway serves it while public traffic is on; otherwise only your own reverse proxy does. A connected GitHub App keeps its webhook URL on GitHub: the output says what to change there. Refused while the configuration file sets `ingress.webhook_hostname` to another one, when the hostname is another of piqueld's, or when an application's route overlaps it. Needs `settings:manage`.
+The gateway serves it while public traffic is on; otherwise only your own reverse proxy does. A connected GitHub App keeps its webhook URL on GitHub until `piquelctl github webhook enable` points it here, as the output says. Refused while the configuration file sets `ingress.webhook_hostname` to another one, when the hostname is another of piqueld's, or when an application's route overlaps it. Needs `settings:manage`.
 
 ```text
 piquelctl addresses set-webhook [OPTIONS] <HOSTNAME>

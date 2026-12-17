@@ -115,6 +115,8 @@ async fn agents_call_api_operations_as_tools_within_their_grants() {
     for withheld in [
         "get_addresses",
         "get_tailscale",
+        "get_github",
+        "check_github_app",
         "list_events",
         "get_diagnostic",
         "apply_application",

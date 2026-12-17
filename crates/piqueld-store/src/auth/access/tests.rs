@@ -28,7 +28,7 @@ async fn only_unscoped_creators_receive_creator_grants() {
     let mut grants = Preset::Developer.grants(&Scope::one(blog.clone()));
     grants
         .grant(
-            Permission::Global(piqueld_core::access::GlobalPermission::AppsCreate),
+            Permission::Global(GlobalPermission::AppsCreate),
             &Scope::All,
         )
         .expect("grant succeeds");

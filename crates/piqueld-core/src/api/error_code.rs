@@ -286,6 +286,9 @@ string_enum! {
         /// 500: an MCP hostname change stopped in the daemon before it
         /// finished.
         AddressesChangeFailed => "addresses_change_failed",
+        /// 500: turning the GitHub App's push delivery on or off stopped in
+        /// the daemon before it finished.
+        GithubChangeFailed => "github_change_failed",
         /// 409: the configuration file sets this integration, so the API
         /// can't change it.
         IntegrationPinned => "integration_pinned",
@@ -309,6 +312,9 @@ string_enum! {
         GithubStartFailed => "github_start_failed",
         /// 502: GitHub couldn't be reached, or refused the request.
         GithubUnavailable => "github_unavailable",
+        /// 409: the GitHub App's push delivery needs a webhook hostname,
+        /// which piqueld doesn't have; set one first.
+        GithubWebhookHostnameMissing => "github_webhook_hostname_missing",
 
         /// 503: the effective host configuration is unavailable.
         ConfigurationUnavailable => "configuration_unavailable",

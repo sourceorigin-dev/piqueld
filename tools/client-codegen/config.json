@@ -821,6 +821,16 @@
       "rustType": "piqueld_core::github::GithubAppCode"
     },
     {
+      "schema": "Envelope_GithubCheck",
+      "name": "EnvelopeGithubCheck",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::github::GithubCheck>"
+    },
+    {
+      "schema": "Envelope_GithubWebhookChange",
+      "name": "EnvelopeGithubWebhookChange",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::github::GithubWebhookChange>"
+    },
+    {
       "schema": "Envelope_Vec_VolumeView",
       "name": "EnvelopeVecVolumeView",
       "rustType": "piqueld_core::api::Envelope<Vec<piqueld_core::api::VolumeView>>"

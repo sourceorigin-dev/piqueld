@@ -2528,7 +2528,9 @@ export interface paths {
         /**
          * Gets the daemon's GitHub connection.
          * @description Needs `system:read` or `settings:manage`. Returns the connected GitHub App,
-         *     without its private key or webhook secret.
+         *     without its private key or webhook secret, the webhook URL GitHub
+         *     delivers its pushes to, how public traffic reaches piqueld, and when
+         *     piqueld last accepted a signed delivery.
          */
         get: operations["github"];
         put?: never;
@@ -2580,13 +2582,70 @@ export interface paths {
         /**
          * Starts connecting a GitHub App.
          * @description Returns the form a browser posts to GitHub, which creates the app with
-         *     read access to repository contents and, when the daemon has a webhook
-         *     hostname, reports pushes there. GitHub then sends the browser back to the
-         *     dashboard's settings page, with the code that finishes connecting it
-         *     within an hour. Fails with 409 `github_app_connected` while an app is
-         *     connected.
+         *     read access to repository contents. With `mode` `push`, or without a
+         *     `mode` while the daemon has a webhook hostname, the app also reports
+         *     pushes there. GitHub then sends the browser back to the dashboard's
+         *     settings page, with the code that finishes connecting it within an hour.
+         *     Fails with 409 `github_app_connected` while an app is connected, and 409
+         *     `github_webhook_hostname_missing` for `push` without a webhook hostname.
          */
         post: operations["startGithubApp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/github/app/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Turns the GitHub App's push delivery on.
+         * @description Points the app's webhook on GitHub at the webhook hostname, with a new
+         *     secret piqueld stores, keeping the app and its installations; run it
+         *     again after the hostname changes. `activate` says whether the webhook
+         *     must still be made **Active** and subscribed to **Push** in the app's
+         *     settings on GitHub, which GitHub's API can't do. Fails with 404 without
+         *     an app, 409 `github_webhook_hostname_missing` without a webhook hostname,
+         *     409 `setup_restarting` while a restart applies a changed hostname, and
+         *     502 `github_unavailable` when GitHub refuses, which changes nothing.
+         */
+        put: operations["enableGithubWebhook"];
+        post?: never;
+        /**
+         * Turns the GitHub App's push delivery off, and returns the app.
+         * @description piqueld forgets the webhook's secret and refuses its deliveries. GitHub
+         *     keeps delivering until the webhook is turned off in the app's settings
+         *     there. Fails with 404 without an app.
+         */
+        delete: operations["disableGithubWebhook"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/github/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Checks the GitHub App on GitHub.
+         * @description Needs `system:read` or `settings:manage`. Reads, as the app, the accounts
+         *     it is installed on, the URL its webhook delivers to, and GitHub's latest
+         *     delivery attempt. Fails with 404 without an app, and 502
+         *     `github_unavailable` when GitHub can't be reached or refuses.
+         */
+        get: operations["checkGithubApp"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4042,7 +4101,7 @@ export interface components {
          *     new ones are added, so a client should expect codes it doesn't know.
          * @enum {string}
          */
-        ApiErrorCode: "invalid_request" | "path_invalid" | "query_invalid" | "pagination_invalid" | "build_query_invalid" | "force_invalid" | "logs_query_invalid" | "traffic_query_invalid" | "header_invalid" | "generation_invalid" | "content_type_unsupported" | "json_malformed" | "toml_malformed" | "request_body_too_large" | "request_body_unreadable" | "request_body_timeout" | "endpoint_not_found" | "method_not_allowed" | "not_found" | "request_id_conflict" | "upgrade_required" | "exec_request_missing" | "exec_request_timeout" | "application_id_invalid" | "environment_id_invalid" | "volume_id_invalid" | "preview_slot_invalid" | "destination_name_invalid" | "revision_invalid" | "source_invalid" | "release_invalid" | "promotion_invalid" | "authentication_required" | "authentication_invalid" | "authentication_busy" | "authentication_failed" | "setup_completed" | "setup_pending" | "account_conflict" | "account_lockout" | "origin_mismatch" | "browser_access_denied" | "untrusted_client" | "tailnet_unavailable" | "tailnet_binding_mismatch" | "agent_paused" | "permission_denied" | "permission_exceeded" | "credential_scoped" | "agent_required" | "oauth_request_invalid" | "token_audience_mismatch" | "reauthentication_required" | "precondition_required" | "generation_conflict" | "identity_conflict" | "repository_managed" | "application_busy" | "update_unavailable" | "update_running" | "update_request_failed" | "application_name_collision" | "application_state_conflict" | "history_expired" | "environment_required" | "environment_confirmation_required" | "environment_promoted" | "environment_not_promoted" | "promotion_source_in_use" | "promotion_source_not_ready" | "promotion_source_changed" | "secrets_unavailable" | "deployment_not_restorable" | "restore_secrets_unavailable" | "volume_name_bound" | "volume_attached" | "volume_preview" | "volume_name_undeclared" | "hostname_conflict" | "field_resource_not_found" | "field_resource_exists" | "field_incompatible" | "manifest_validation_failed" | "manifest_serialization_failed" | "plan_blocked" | "repository_unavailable" | "service_not_running" | "snapshot_unavailable" | "secret_generation_conflict" | "secret_unavailable" | "secret_missing" | "secret_key_usable" | "secret_storage_unavailable" | "secret_deleting" | "secret_access_conflict" | "secret_quota_exceeded" | "secret_referenced" | "secret_access_denied" | "secret_generation_required" | "secret_content_type" | "secret_body_invalid" | "secret_value_invalid" | "destination_url_required" | "destination_url_invalid" | "destination_application_unknown" | "delivery_not_retryable" | "dns_provider_credentials_required" | "dns_provider_credential_empty" | "dns_provider_check_failed" | "tunnel_change_failed" | "dns_provider_change_failed" | "tailnet_change_failed" | "tailnet_services_credentials_required" | "tailnet_services_credential_empty" | "tailnet_services_check_failed" | "addresses_change_failed" | "integration_pinned" | "tailscale_missing" | "setup_address_not_ready" | "setup_restarting" | "setup_change_failed" | "github_app_connected" | "github_flow_unknown" | "github_start_failed" | "github_unavailable" | "configuration_unavailable" | "server_busy" | "builder_not_configured" | "docker_unavailable" | "runtime_request_failed" | "git_build_failed" | "application_compilation_failed" | "storage_unavailable" | "schema_mismatch" | "stored_state_corrupt" | "invalid_error_response" | "service_missing" | "service_not_converged" | "task_failed" | "task_rejected" | "application_status" | "manifest_connection_ignored" | "manifest_decode_failed" | "api_version_unsupported" | "kind_unsupported" | "name_invalid" | "service_required" | "service_name_duplicate" | "volume_name_duplicate" | "service_dependency_missing" | "service_dependency_duplicate" | "service_dependency_count_excessive" | "service_dependency_cycle" | "rollout_monitor_invalid" | "rollout_start_first_writable_volume" | "rollback_without_health_check" | "replicas_out_of_range" | "image_invalid" | "git_credentials_inline" | "git_repository_invalid" | "git_transport_not_allowed" | "git_branch_invalid" | "git_commit_invalid" | "repository_path_invalid" | "sync_interval_invalid" | "environment_name_invalid" | "environment_value_invalid" | "environment_count_excessive" | "environment_value_excessive" | "build_arg_name_invalid" | "build_arg_value_invalid" | "build_arg_count_excessive" | "build_arg_value_excessive" | "build_arg_total_excessive" | "build_target_invalid" | "mount_volume_missing" | "mount_target_unsafe" | "mount_target_duplicate" | "mount_count_excessive" | "resource_limits_empty" | "cpu_limit_invalid" | "cpu_limit_excessive" | "memory_limit_invalid" | "port_invalid" | "healthcheck_path_invalid" | "healthcheck_command_invalid" | "healthcheck_interval_invalid" | "healthcheck_interval_excessive" | "healthcheck_timeout_invalid" | "healthcheck_start_period_excessive" | "healthcheck_retries_invalid" | "process_command_invalid" | "process_command_excessive" | "process_arguments_excessive" | "process_argument_invalid" | "service_count_excessive" | "volume_count_excessive" | "job_count_excessive" | "runtime_unavailable" | "routes_limit" | "route_name_duplicate" | "route_hostname_invalid" | "route_hostname_duplicate" | "route_target_invalid" | "route_service_missing" | "route_port_invalid" | "route_redirect_invalid" | "route_redirect_status_invalid" | "route_redirect_loop" | "route_visibility_invalid" | "secrets_excessive" | "secret_target_invalid" | "secret_name_duplicate" | "secret_generator_invalid" | "job_name_duplicate" | "job_service_missing" | "job_dependency_order_invalid" | "job_timeout_invalid" | "job_volume_access_invalid" | "job_setting_conflict" | "job_stops_services" | "template_invalid" | "variable_reserved" | "variable_namespace_unknown" | "variable_unknown" | "variable_undeclared" | "variable_not_allowed" | "variable_unavailable" | "variable_value_missing" | "variable_type_invalid" | "variable_name_invalid" | "variable_count_excessive" | "variable_value_excessive" | "preview_requires_repository" | "preview_limit_reached" | "setting_unknown" | "setting_unavailable" | "setting_configured" | "setting_invalid" | "preview_limits_defaulted" | "preview_replicas_capped" | "snapshot_too_large" | "snapshot_invalid" | "snapshot_base_unavailable" | "snapshot_timed_out" | "manifest_repository_required" | "environment_source_conflict" | "environment_sync_pinned" | "promotion_source_invalid" | "promotion_cycle" | "environment_declared" | "environment_unknown" | "variable_unresolved" | "secret_name_conflict" | "file_target_invalid" | "file_requires_repository" | "file_empty" | "file_too_large" | "file_count_excessive" | "file_total_excessive" | "source_unresolved" | "secret_unresolved" | "source_resolution_mismatch" | "file_unresolved" | "link_count_excessive" | "export_service_missing" | "export_duplicate" | "export_applications_empty" | "import_duplicate" | "import_unconnected" | "telemetry_receiver_duplicate" | "telemetry_receiver_replicas" | "telemetry_receiver_user" | "read_only_root_tmp_mount" | "telemetry_not_granted" | "release_incompatible" | "unowned_name_collision" | "immutable_configuration_drift" | "foreign_resource_ignored" | "service_update_failed" | "cleanup_deferred" | "image_unavailable";
+        ApiErrorCode: "invalid_request" | "path_invalid" | "query_invalid" | "pagination_invalid" | "build_query_invalid" | "force_invalid" | "logs_query_invalid" | "traffic_query_invalid" | "header_invalid" | "generation_invalid" | "content_type_unsupported" | "json_malformed" | "toml_malformed" | "request_body_too_large" | "request_body_unreadable" | "request_body_timeout" | "endpoint_not_found" | "method_not_allowed" | "not_found" | "request_id_conflict" | "upgrade_required" | "exec_request_missing" | "exec_request_timeout" | "application_id_invalid" | "environment_id_invalid" | "volume_id_invalid" | "preview_slot_invalid" | "destination_name_invalid" | "revision_invalid" | "source_invalid" | "release_invalid" | "promotion_invalid" | "authentication_required" | "authentication_invalid" | "authentication_busy" | "authentication_failed" | "setup_completed" | "setup_pending" | "account_conflict" | "account_lockout" | "origin_mismatch" | "browser_access_denied" | "untrusted_client" | "tailnet_unavailable" | "tailnet_binding_mismatch" | "agent_paused" | "permission_denied" | "permission_exceeded" | "credential_scoped" | "agent_required" | "oauth_request_invalid" | "token_audience_mismatch" | "reauthentication_required" | "precondition_required" | "generation_conflict" | "identity_conflict" | "repository_managed" | "application_busy" | "update_unavailable" | "update_running" | "update_request_failed" | "application_name_collision" | "application_state_conflict" | "history_expired" | "environment_required" | "environment_confirmation_required" | "environment_promoted" | "environment_not_promoted" | "promotion_source_in_use" | "promotion_source_not_ready" | "promotion_source_changed" | "secrets_unavailable" | "deployment_not_restorable" | "restore_secrets_unavailable" | "volume_name_bound" | "volume_attached" | "volume_preview" | "volume_name_undeclared" | "hostname_conflict" | "field_resource_not_found" | "field_resource_exists" | "field_incompatible" | "manifest_validation_failed" | "manifest_serialization_failed" | "plan_blocked" | "repository_unavailable" | "service_not_running" | "snapshot_unavailable" | "secret_generation_conflict" | "secret_unavailable" | "secret_missing" | "secret_key_usable" | "secret_storage_unavailable" | "secret_deleting" | "secret_access_conflict" | "secret_quota_exceeded" | "secret_referenced" | "secret_access_denied" | "secret_generation_required" | "secret_content_type" | "secret_body_invalid" | "secret_value_invalid" | "destination_url_required" | "destination_url_invalid" | "destination_application_unknown" | "delivery_not_retryable" | "dns_provider_credentials_required" | "dns_provider_credential_empty" | "dns_provider_check_failed" | "tunnel_change_failed" | "dns_provider_change_failed" | "tailnet_change_failed" | "tailnet_services_credentials_required" | "tailnet_services_credential_empty" | "tailnet_services_check_failed" | "addresses_change_failed" | "github_change_failed" | "integration_pinned" | "tailscale_missing" | "setup_address_not_ready" | "setup_restarting" | "setup_change_failed" | "github_app_connected" | "github_flow_unknown" | "github_start_failed" | "github_unavailable" | "github_webhook_hostname_missing" | "configuration_unavailable" | "server_busy" | "builder_not_configured" | "docker_unavailable" | "runtime_request_failed" | "git_build_failed" | "application_compilation_failed" | "storage_unavailable" | "schema_mismatch" | "stored_state_corrupt" | "invalid_error_response" | "service_missing" | "service_not_converged" | "task_failed" | "task_rejected" | "application_status" | "manifest_connection_ignored" | "manifest_decode_failed" | "api_version_unsupported" | "kind_unsupported" | "name_invalid" | "service_required" | "service_name_duplicate" | "volume_name_duplicate" | "service_dependency_missing" | "service_dependency_duplicate" | "service_dependency_count_excessive" | "service_dependency_cycle" | "rollout_monitor_invalid" | "rollout_start_first_writable_volume" | "rollback_without_health_check" | "replicas_out_of_range" | "image_invalid" | "git_credentials_inline" | "git_repository_invalid" | "git_transport_not_allowed" | "git_branch_invalid" | "git_commit_invalid" | "repository_path_invalid" | "sync_interval_invalid" | "environment_name_invalid" | "environment_value_invalid" | "environment_count_excessive" | "environment_value_excessive" | "build_arg_name_invalid" | "build_arg_value_invalid" | "build_arg_count_excessive" | "build_arg_value_excessive" | "build_arg_total_excessive" | "build_target_invalid" | "mount_volume_missing" | "mount_target_unsafe" | "mount_target_duplicate" | "mount_count_excessive" | "resource_limits_empty" | "cpu_limit_invalid" | "cpu_limit_excessive" | "memory_limit_invalid" | "port_invalid" | "healthcheck_path_invalid" | "healthcheck_command_invalid" | "healthcheck_interval_invalid" | "healthcheck_interval_excessive" | "healthcheck_timeout_invalid" | "healthcheck_start_period_excessive" | "healthcheck_retries_invalid" | "process_command_invalid" | "process_command_excessive" | "process_arguments_excessive" | "process_argument_invalid" | "service_count_excessive" | "volume_count_excessive" | "job_count_excessive" | "runtime_unavailable" | "routes_limit" | "route_name_duplicate" | "route_hostname_invalid" | "route_hostname_duplicate" | "route_target_invalid" | "route_service_missing" | "route_port_invalid" | "route_redirect_invalid" | "route_redirect_status_invalid" | "route_redirect_loop" | "route_visibility_invalid" | "secrets_excessive" | "secret_target_invalid" | "secret_name_duplicate" | "secret_generator_invalid" | "job_name_duplicate" | "job_service_missing" | "job_dependency_order_invalid" | "job_timeout_invalid" | "job_volume_access_invalid" | "job_setting_conflict" | "job_stops_services" | "template_invalid" | "variable_reserved" | "variable_namespace_unknown" | "variable_unknown" | "variable_undeclared" | "variable_not_allowed" | "variable_unavailable" | "variable_value_missing" | "variable_type_invalid" | "variable_name_invalid" | "variable_count_excessive" | "variable_value_excessive" | "preview_requires_repository" | "preview_limit_reached" | "setting_unknown" | "setting_unavailable" | "setting_configured" | "setting_invalid" | "preview_limits_defaulted" | "preview_replicas_capped" | "snapshot_too_large" | "snapshot_invalid" | "snapshot_base_unavailable" | "snapshot_timed_out" | "manifest_repository_required" | "environment_source_conflict" | "environment_sync_pinned" | "promotion_source_invalid" | "promotion_cycle" | "environment_declared" | "environment_unknown" | "variable_unresolved" | "secret_name_conflict" | "file_target_invalid" | "file_requires_repository" | "file_empty" | "file_too_large" | "file_count_excessive" | "file_total_excessive" | "source_unresolved" | "secret_unresolved" | "source_resolution_mismatch" | "file_unresolved" | "link_count_excessive" | "export_service_missing" | "export_duplicate" | "export_applications_empty" | "import_duplicate" | "import_unconnected" | "telemetry_receiver_duplicate" | "telemetry_receiver_replicas" | "telemetry_receiver_user" | "read_only_root_tmp_mount" | "telemetry_not_granted" | "release_incompatible" | "unowned_name_collision" | "immutable_configuration_drift" | "foreign_resource_ignored" | "service_update_failed" | "cleanup_deferred" | "image_unavailable";
         /**
          * @description Stable internal application identity. It is assigned by persistence and is not
          *     derived from editable application metadata. An application owns the shared
@@ -6393,8 +6452,9 @@ export interface components {
                 /** @description The app's name in its URLs, as in `https://github.com/apps/<slug>`. */
                 slug: string;
                 /**
-                 * @description Whether GitHub reports pushes to the daemon's webhook hostname, which
-                 *     it does when the daemon had one as the app was created.
+                 * @description Whether piqueld holds the secret of the app's webhook, so it accepts
+                 *     the pushes GitHub reports: the app was created to report them, or its
+                 *     webhook was turned on later.
                  */
                 webhook: boolean;
             };
@@ -6415,10 +6475,59 @@ export interface components {
             };
         };
         /** @description Successful API response envelope. */
+        Envelope_GithubCheck: {
+            /**
+             * @description What GitHub says about the connected app, read live with its key:
+             *     where it is installed, its webhook's URL, and its latest delivery.
+             */
+            data: {
+                /**
+                 * @description The accounts the app is installed on, each choosing the repositories
+                 *     it reads; empty until it is installed.
+                 */
+                installations: components["schemas"]["GithubInstallation"][];
+                latest_delivery?: components["schemas"]["GithubDelivery"] | (null);
+                /**
+                 * @description The URL the app's webhook delivers to, as set on GitHub; absent when
+                 *     none is set.
+                 */
+                webhook_url?: string | null;
+            };
+        };
+        /** @description Successful API response envelope. */
         Envelope_GithubStatus: {
-            /** @description The daemon's GitHub connection. */
+            /** @description The daemon's GitHub connection, and what its push delivery needs. */
             data: {
                 app?: components["schemas"]["GithubApp"] | (null);
+                /**
+                 * Format: int64
+                 * @description When piqueld last accepted a delivery signed with the app's webhook
+                 *     secret, in Unix milliseconds; absent when none arrived since piqueld
+                 *     started or the webhook last changed.
+                 */
+                last_delivery_ms?: number | null;
+                public_traffic?: components["schemas"]["PublicTraffic"] | (null);
+                /**
+                 * @description The URL GitHub delivers pushes to, on the webhook hostname; absent
+                 *     while piqueld has none.
+                 */
+                webhook_url?: string | null;
+            };
+        };
+        /** @description Successful API response envelope. */
+        Envelope_GithubWebhookChange: {
+            /** @description The connected app once its webhook changed. */
+            data: {
+                /**
+                 * @description Whether the app's webhook may still need turning on in its settings
+                 *     on GitHub: **Active**, and the **Push** event, which GitHub's API
+                 *     can't change. `false` only when piqueld held a webhook secret before,
+                 *     every installation receives push events, and GitHub's latest delivery
+                 *     was a push piqueld accepted.
+                 */
+                activate: boolean;
+                /** @description The app. */
+                app: components["schemas"]["GithubApp"];
             };
         };
         /** @description Successful API response envelope. */
@@ -8366,8 +8475,9 @@ export interface components {
             /** @description The app's name in its URLs, as in `https://github.com/apps/<slug>`. */
             slug: string;
             /**
-             * @description Whether GitHub reports pushes to the daemon's webhook hostname, which
-             *     it does when the daemon had one as the app was created.
+             * @description Whether piqueld holds the secret of the app's webhook, so it accepts
+             *     the pushes GitHub reports: the app was created to report them, or its
+             *     webhook was turned on later.
              */
             webhook: boolean;
         };
@@ -8388,11 +8498,12 @@ export interface components {
             state: string;
         };
         /**
-         * @description What the connected GitHub App needs on GitHub after the webhook hostname
-         *     changes. piqueld changes nothing on GitHub itself.
+         * @description What the connected GitHub App needs after the webhook hostname changes.
+         *     Changing the hostname changes nothing on GitHub: turning the app's push
+         *     delivery on or off, through the GitHub API, is a separate step.
          * @enum {string}
          */
-        GithubAppFollowUp: "none" | "update_webhook_url" | "reconnect";
+        GithubAppFollowUp: "none" | "update_webhook_url" | "enable_webhook";
         /**
          * @description The form that creates the app on GitHub: a browser posts `manifest`, as
          *     the form field of that name, to `url`. GitHub then sends the browser back
@@ -8406,8 +8517,13 @@ export interface components {
             url: string;
         };
         /**
-         * @description Starts connecting a GitHub App: who will own it, and where GitHub sends
-         *     the browser back to.
+         * @description What a GitHub App does for piqueld, chosen before GitHub creates it.
+         * @enum {string}
+         */
+        GithubAppMode: "repositories" | "push";
+        /**
+         * @description Starts connecting a GitHub App: who will own it, what it does, and where
+         *     GitHub sends the browser back to.
          */
         GithubAppStart: {
             /**
@@ -8418,13 +8534,92 @@ export interface components {
              *     the [`GithubAppCode`].
              */
             loopback_port?: number | null;
+            mode?: components["schemas"]["GithubAppMode"] | (null);
             organization?: components["schemas"]["GithubLogin"] | (null);
+        };
+        /**
+         * @description What GitHub says about the connected app, read live with its key:
+         *     where it is installed, its webhook's URL, and its latest delivery.
+         */
+        GithubCheck: {
+            /**
+             * @description The accounts the app is installed on, each choosing the repositories
+             *     it reads; empty until it is installed.
+             */
+            installations: components["schemas"]["GithubInstallation"][];
+            latest_delivery?: components["schemas"]["GithubDelivery"] | (null);
+            /**
+             * @description The URL the app's webhook delivers to, as set on GitHub; absent when
+             *     none is set.
+             */
+            webhook_url?: string | null;
+        };
+        /** @description One of GitHub's attempts at delivering to the app's webhook. */
+        GithubDelivery: {
+            /** @description When GitHub delivered it, as GitHub's RFC 3339 time. */
+            delivered_at: string;
+            /** @description Its event, such as `push` or `ping`. */
+            event: string;
+            /**
+             * @description GitHub's description of the result, such as `OK` or `Invalid HTTP
+             *     Response: 404`.
+             */
+            status: string;
+            /**
+             * Format: int32
+             * @description The HTTP status it was answered with, `204` from piqueld; `0` when
+             *     GitHub got no answer.
+             */
+            status_code: number;
+        };
+        /** @description An account the GitHub App is installed on. */
+        GithubInstallation: {
+            /** @description The account's login. */
+            account: string;
+            /**
+             * @description Whether the app reads all of its repositories, rather than selected
+             *     ones.
+             */
+            all_repositories: boolean;
+            /**
+             * @description Whether the installation receives `push` events, which needs the app
+             *     subscribed to them.
+             */
+            push: boolean;
+            /** @description Whether the account suspended the app. */
+            suspended: boolean;
         };
         /** @description A GitHub account or organization login, such as `example`. */
         GithubLogin: string;
-        /** @description The daemon's GitHub connection. */
+        /** @description The daemon's GitHub connection, and what its push delivery needs. */
         GithubStatus: {
             app?: components["schemas"]["GithubApp"] | (null);
+            /**
+             * Format: int64
+             * @description When piqueld last accepted a delivery signed with the app's webhook
+             *     secret, in Unix milliseconds; absent when none arrived since piqueld
+             *     started or the webhook last changed.
+             */
+            last_delivery_ms?: number | null;
+            public_traffic?: components["schemas"]["PublicTraffic"] | (null);
+            /**
+             * @description The URL GitHub delivers pushes to, on the webhook hostname; absent
+             *     while piqueld has none.
+             */
+            webhook_url?: string | null;
+        };
+        /** @description The connected app once its webhook changed. */
+        GithubWebhookChange: {
+            /**
+             * @description Whether the app's webhook may still need turning on in its settings
+             *     on GitHub: **Active**, and the **Push** event, which GitHub's API
+             *     can't change. `false` only when piqueld held a webhook secret before,
+             *     every installation receives push events, and GitHub's latest delivery
+             *     was a push piqueld accepted.
+             */
+            activate: boolean;
+            /** @description The app. */
+            app: components["schemas"]["GithubApp"];
         };
         /**
          * @description One grant on the wire: a permission on every application, or only on the
@@ -25610,6 +25805,171 @@ export interface operations {
             };
             /** @description Structured, sanitized error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    enableGithubWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_GithubWebhookChange"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    disableGithubWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_GithubApp"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    checkGithubApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_GithubCheck"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

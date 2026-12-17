@@ -9,10 +9,13 @@ use axum::{
     response::Html,
     routing::get,
 };
-use clap::Subcommand;
+use clap::{Subcommand, ValueEnum};
 use piqueld_client::{
     Client,
-    github::{GithubApp, GithubAppCode, GithubAppForm, GithubAppStart, GithubLogin, GithubStatus},
+    github::{
+        GithubApp, GithubAppCode, GithubAppForm, GithubAppMode, GithubAppStart, GithubCheck,
+        GithubLogin, GithubPush, GithubStatus, GithubWebhookChange,
+    },
     observability::Timestamp,
 };
 use serde::{Deserialize, Serialize};
@@ -22,11 +25,17 @@ use tokio::sync::{Notify, oneshot};
 /// `piquelctl github` subcommands.
 #[derive(Debug, Subcommand)]
 pub(crate) enum GithubCommand {
-    /// Show the connected GitHub App, and where to install it on
-    /// repositories.
+    /// Show the connected GitHub App, where to install it on repositories,
+    /// and how far its push delivery got, with the next step.
     ///
     /// Needs `system:read`.
     Show,
+    /// Check the connected GitHub App on GitHub: the accounts it is
+    /// installed on, the URL its webhook delivers to, and GitHub's latest
+    /// delivery.
+    ///
+    /// Needs `system:read`.
+    Check,
     /// Create a GitHub App for piqueld on GitHub, and connect it.
     ///
     /// GitHub creates the app in a browser on this machine: piquelctl opens a
@@ -40,9 +49,21 @@ pub(crate) enum GithubCommand {
         /// default, the account signed in to GitHub in the browser owns it.
         #[arg(long, value_parser = |value: &str| GithubLogin::parse(value))]
         organization: Option<GithubLogin>,
+        /// What the app does: `repositories` reads them only, and
+        /// applications deploy pushes by polling; `push` also reports each
+        /// push to the webhook hostname, which piqueld must have. By
+        /// default, `push` when piqueld has a webhook hostname.
+        #[arg(long, value_enum)]
+        mode: Option<Mode>,
         /// Print the page's address without opening a browser.
         #[arg(long)]
         no_open: bool,
+    },
+    /// Turn the GitHub App's push delivery on or off.
+    Webhook {
+        /// What to do.
+        #[command(subcommand)]
+        command: WebhookCommand,
     },
     /// Disconnect the GitHub App, deleting its credentials.
     ///
@@ -56,20 +77,90 @@ pub(crate) enum GithubCommand {
     },
 }
 
+/// `piquelctl github webhook` subcommands.
+#[derive(Debug, Subcommand)]
+pub(crate) enum WebhookCommand {
+    /// Turn push delivery on: point the app's webhook on GitHub at the
+    /// webhook hostname, with a new secret.
+    ///
+    /// The app and its installations stay. Run it again after the webhook
+    /// hostname changes. An app that gave repository access only still needs
+    /// its webhook made Active, and subscribed to Push, in its settings on
+    /// GitHub: the output links there. Needs `settings:manage`.
+    Enable,
+    /// Turn push delivery off: piqueld forgets the webhook's secret and
+    /// refuses its deliveries.
+    ///
+    /// Applications that deploy on push with the webhook stop following
+    /// pushes. Turn the webhook off in the app's settings on GitHub too.
+    /// Needs `settings:manage`.
+    Disable {
+        /// Skip the confirmation prompt.
+        #[arg(long, short)]
+        yes: bool,
+    },
+}
+
+/// What a new app does, as `connect --mode` takes it.
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub(crate) enum Mode {
+    /// Repository access only.
+    Repositories,
+    /// Repository access and push delivery.
+    Push,
+}
+
+impl From<Mode> for GithubAppMode {
+    fn from(mode: Mode) -> Self {
+        match mode {
+            Mode::Repositories => Self::Repositories,
+            Mode::Push => Self::Push,
+        }
+    }
+}
+
 impl GithubCommand {
     /// Runs a GitHub command.
     pub(crate) async fn run(&self, client: &Client, console: &mut Console) -> Result<()> {
         match self {
             Self::Show => console.emit(&client.github().await?),
+            Self::Check => {
+                let status = client.github().await?;
+                let Some(app) = status.app.clone() else {
+                    return console.emit(&status);
+                };
+                let check = client.check_github_app().await?;
+                console.emit(&CheckReport { app, status, check })
+            }
             Self::Connect {
                 organization,
+                mode,
                 no_open,
             } => {
+                let start = GithubAppStart {
+                    organization: organization.clone(),
+                    mode: mode.map(GithubAppMode::from),
+                    loopback_port: None,
+                };
                 let code = Loopback::open()
                     .await?
-                    .code(client, console, organization.clone(), !*no_open)
+                    .code(client, console, start, !*no_open)
                     .await?;
                 console.emit(&ConnectReport(client.connect_github_app(&code).await?))
+            }
+            Self::Webhook {
+                command: WebhookCommand::Enable,
+            } => console.emit(&client.enable_github_webhook().await?),
+            Self::Webhook {
+                command: WebhookCommand::Disable { yes },
+            } => {
+                console
+                    .confirm(
+                        *yes,
+                        "Turn off the GitHub App's push delivery? piqueld refuses its deliveries, and applications that deploy on push with the webhook stop following pushes.",
+                    )
+                    .await?;
+                console.emit(&DisableReport(client.disable_github_webhook().await?))
             }
             Self::Disconnect { yes } => {
                 console
@@ -138,19 +229,19 @@ impl Loopback {
         Ok(Self { listener, port })
     }
 
-    /// Starts creating the app `organization` owns, serves the page that
+    /// Starts creating the app `start` asks for, serves the page that
     /// continues to GitHub, opening it in a browser when `open`, and returns
     /// the code GitHub sends the browser back with.
     async fn code(
         self,
         client: &Client,
         console: &mut Console,
-        organization: Option<GithubLogin>,
+        start: GithubAppStart,
         open: bool,
     ) -> Result<GithubAppCode> {
         let start = GithubAppStart {
-            organization,
             loopback_port: Some(self.port),
+            ..start
         };
         let form = client.start_github_app(&start).await?;
         let (sender, receiver) = oneshot::channel();
@@ -289,17 +380,160 @@ report!(GithubStatus, self, out, {
             }
         ),
     )?;
-    out.label(
-        "Pushes",
-        if app.webhook {
-            "reported to the webhook hostname"
-        } else {
-            "not reported; the daemon had no webhook hostname when it was created"
-        },
-    )?;
     out.label("Connected", Timestamp(app.connected_at_ms))?;
     out.label("Install", app.install_url())?;
-    out.label("Settings", app.settings_url())
+    out.label("Settings", app.settings_url())?;
+    let Some(push) = self.push() else {
+        return Ok(());
+    };
+    out.label("Pushes", push.summary())?;
+    if let GithubPush::Receiving(at_ms) = push {
+        out.label("Last delivery", Timestamp(at_ms))?;
+    }
+    if let Some(url) = &self.webhook_url {
+        out.label("Webhook URL", url)?;
+    }
+    if let Some(readiness) = self.webhook_readiness() {
+        out.label("Webhook delivery", readiness)?;
+    }
+    let next = match (push, &self.webhook_url) {
+        (GithubPush::Off, None) => {
+            "To deploy pushes within seconds, set a webhook hostname with `piquelctl addresses set-webhook`, then run `piquelctl github webhook enable`."
+        }
+        (GithubPush::Off, Some(_)) => {
+            "To deploy pushes within seconds, run `piquelctl github webhook enable`."
+        }
+        (GithubPush::NoHostname, _) => {
+            "Set a webhook hostname with `piquelctl addresses set-webhook`, then run `piquelctl github webhook enable`; or run `piquelctl github webhook disable`."
+        }
+        (GithubPush::Waiting, _) => "Run `piquelctl github check` to see what GitHub reports.",
+        (GithubPush::Receiving(_), _) => return Ok(()),
+    };
+    out.label("Next", next)
+});
+
+/// The connected app as piqueld and GitHub see it.
+#[derive(Serialize)]
+struct CheckReport {
+    /// The connected app, also in `status`.
+    #[serde(skip)]
+    app: GithubApp,
+    /// piqueld's side.
+    status: GithubStatus,
+    /// GitHub's side.
+    check: GithubCheck,
+}
+report!(CheckReport, self, out, {
+    let app = &self.app;
+    let check = &self.check;
+    if check.installations.is_empty() {
+        out.label(
+            "Repository access",
+            format_args!(
+                "not installed on any account; install it at {}",
+                app.install_url()
+            ),
+        )?;
+    }
+    for installation in &check.installations {
+        out.label(
+            "Repository access",
+            format_args!(
+                "{}: {}{}",
+                installation.account,
+                if installation.all_repositories {
+                    "all repositories"
+                } else {
+                    "selected repositories"
+                },
+                if installation.suspended {
+                    ", suspended"
+                } else {
+                    ""
+                },
+            ),
+        )?;
+    }
+    let enable = if self.status.webhook_url.is_some() {
+        "run `piquelctl github webhook enable`"
+    } else {
+        "set a webhook hostname with `piquelctl addresses set-webhook`, then run `piquelctl github webhook enable`"
+    };
+    let webhook = match (&check.webhook_url, &self.status.webhook_url) {
+        (None, _) if !app.webhook => format!("off in piqueld: to turn push delivery on, {enable}"),
+        (Some(url), _) if !app.webhook => format!(
+            "{url}, but off in piqueld, which refuses its deliveries: if it is Active, clear it in the app's settings, or to turn push delivery on, {enable}"
+        ),
+        (None, _) => format!("no URL set on GitHub: {enable}"),
+        (Some(url), _) if check.webhook_matches(&self.status) => {
+            format!("{url}, which is piqueld's")
+        }
+        (Some(url), Some(expected)) => {
+            format!("{url}, but piqueld receives at {expected}: {enable}")
+        }
+        (Some(url), None) => format!("{url}, but piqueld has no webhook hostname: {enable}"),
+    };
+    out.label("Webhook", webhook)?;
+    if app.webhook {
+        let unsubscribed: Vec<_> = check
+            .installations
+            .iter()
+            .filter(|installation| !installation.push)
+            .map(|installation| installation.account.as_str())
+            .collect();
+        if !unsubscribed.is_empty() {
+            out.label(
+                "Push events",
+                format_args!(
+                    "not sent to {}: select Push under Subscribe to events, and Active under Webhook, at {}",
+                    unsubscribed.join(", "),
+                    app.settings_url()
+                ),
+            )?;
+        }
+    }
+    match &check.latest_delivery {
+        Some(delivery) => out.label(
+            "Latest delivery",
+            format_args!(
+                "{} at {}: {} {}{}{}",
+                delivery.event,
+                delivery.delivered_at,
+                delivery.status_code,
+                delivery.status,
+                if delivery.succeeded() { "" } else { ". " },
+                delivery.hint().unwrap_or_default()
+            ),
+        ),
+        None => out.label("Latest delivery", "none listed by GitHub"),
+    }
+});
+
+report!(GithubWebhookChange, self, out, {
+    out.line(format_args!(
+        "Pointed GitHub App {}'s webhook at piqueld's webhook URL, with a new secret.",
+        self.app.slug
+    ))?;
+    if self.activate {
+        out.line("Unless the webhook is already Active and subscribed to Push, turn both on in the app's settings, which GitHub's API can't: select Active under Webhook and Push under Subscribe to events, then Save changes.")?;
+    }
+    out.label("Settings", self.app.settings_url())?;
+    out.line("Then run `piquelctl github check` to see GitHub's deliveries.")
+});
+
+/// The app whose push delivery was turned off.
+#[derive(Serialize)]
+#[serde(transparent)]
+struct DisableReport(GithubApp);
+report!(DisableReport, self, out, {
+    out.line(format_args!(
+        "Turned off push delivery of GitHub App {}: piqueld refuses its deliveries.",
+        self.0.slug
+    ))?;
+    out.line(
+        "Clear Active under Webhook in the app's settings on GitHub, so it stops sending them:",
+    )?;
+    out.label("Settings", self.0.settings_url())
 });
 
 /// The disconnected app.
