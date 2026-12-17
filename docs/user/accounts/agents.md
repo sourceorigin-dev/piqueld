@@ -232,6 +232,8 @@ remaining history again. Events past retention cannot be recovered.
 
 ## Watch a history resource
 
+For a complete example, [monitor build failures and recovery](monitoring.md).
+
 With an MCP 2026-07-28 client, check for `resources.subscribe` in
 `server/discover`. Read the resource through its last page. Include the
 last cursor in the URI you send to `subscriptions/listen` so you catch

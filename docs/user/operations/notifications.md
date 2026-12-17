@@ -183,6 +183,8 @@ non-2xx answer fails the delivery at once. To send a failed delivery again, sele
 
 ## Receive notifications in your own service
 
+You can also [start a read-only agent task on a build failure](../accounts/monitoring.md#start-a-task-from-a-webhook).
+
 1. [Add a destination](#add-a-destination) pointing at your service, of kind
    **JSON webhook** in the dashboard, or with `piquelctl`:
 

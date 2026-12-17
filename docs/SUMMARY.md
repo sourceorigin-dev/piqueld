@@ -29,6 +29,7 @@
 - [Permissions](user/accounts/permissions.md)
 - [Signing in from the CLI and automation](user/accounts/cli-and-tokens.md)
 - [Agents](user/accounts/agents.md)
+  - [Monitor build failures](user/accounts/monitoring.md)
 - [Recovering access](user/accounts/recovery.md)
 - [Dashboard](user/dashboard.md)
 - [Connecting piqueld to Tailscale](user/networking/tailscale.md)
