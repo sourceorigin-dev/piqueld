@@ -99,7 +99,7 @@ pub struct ReleaseSection {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heading: Option<String>,
     /// The section's bullets as plain text, with a line break before each
-    /// line of a command. A standalone fix count has none.
+    /// line of a code block. A standalone fix count has none.
     pub changes: Vec<String>,
 }
 
