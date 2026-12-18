@@ -22,8 +22,8 @@ separate executable or Java.
 From the complete document it also writes the Playwright tests' API types,
 `tests/playwright/openapi.d.ts`, through the `openapi-typescript` package that
 `tests/playwright/package.json` pins, so `just generate` and
-`just openapi-check` need Node.js, pnpm and the tests' locked packages
-(`pnpm --dir tests/playwright install --frozen-lockfile --ignore-scripts`).
+`just openapi-check` need Node.js, pnpm and the TypeScript workspace's locked
+packages (`just setup-typescript`).
 They refuse, rather than install them, when the packages are missing.
 
 `config.json` replaces endpoint request and response schemas with their existing

@@ -1,0 +1,21 @@
+# Node.js, the pnpm that package.json pins, and the TypeScript workspace's
+# locked packages: the typescript job checks them, the browser suite runs
+# them, and `just generate` and `just openapi-check` run their
+# openapi-typescript.
+
+name: Node packages
+description: Installs Node.js, the pinned pnpm, and the workspace's locked packages.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      with:
+        node-version: '24'
+    - name: Install pinned pnpm locally
+      shell: bash
+      run: |
+        npm install --prefix "$RUNNER_TEMP/piqueld-node-tools" pnpm@12.3.4
+        echo "$RUNNER_TEMP/piqueld-node-tools/node_modules/.bin" >> "$GITHUB_PATH"
+    - shell: bash
+      run: pnpm install --frozen-lockfile --ignore-scripts

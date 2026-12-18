@@ -26,6 +26,7 @@ ui: [apps/piqueld-ui/**]
 cli: [apps/piquelctl/**]
 docker: [scripts/**]
 playwright: [tests/playwright/**]
+typescript: [packages/**]
 ";
 
 fn paths(paths: &[&str]) -> BTreeSet<String> {

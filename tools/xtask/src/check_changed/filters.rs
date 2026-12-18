@@ -34,6 +34,8 @@ named_enum! {
         Docker => "docker",
         /// The Playwright suite's inputs.
         Playwright => "playwright",
+        /// The TypeScript workspace's inputs.
+        Typescript => "typescript",
     }
 }
 

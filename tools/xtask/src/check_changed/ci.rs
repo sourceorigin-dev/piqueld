@@ -24,6 +24,8 @@ named_enum! {
         Msrv => "msrv",
         /// The `wasm-ui` job: the dashboard and client built for wasm32.
         WasmUi => "wasm-ui",
+        /// The `typescript` job: the TypeScript workspace's checks and advisories.
+        Typescript => "typescript",
         /// The `docker-integration` job: the Docker integration tests.
         DockerIntegration => "docker-integration",
         /// The `browser-playwright` job: the browser suite and the docs screenshots.
@@ -42,6 +44,7 @@ impl Job {
             Self::Checks => &[Filter::Rust, Filter::Deny, Filter::Scripts],
             Self::RustLint | Self::RustTest | Self::Msrv => &[Filter::Rust],
             Self::WasmUi => &[Filter::Ui],
+            Self::Typescript => &[Filter::Typescript],
             Self::DockerIntegration => &[Filter::Docker],
             Self::BrowserPlaywright => &[Filter::Playwright],
             Self::MacosCli => &[Filter::Cli],
@@ -63,6 +66,7 @@ impl Job {
             Self::RustTest => &[Recipe::Test, Recipe::DocTest],
             Self::Msrv => &[Recipe::Msrv],
             Self::WasmUi => &[Recipe::UiCheck, Recipe::CheckWasm, Recipe::TestWasm],
+            Self::Typescript => &[Recipe::TsCheck, Recipe::TsAudit],
             Self::DockerIntegration => &[Recipe::DockerTest],
             Self::BrowserPlaywright => &[Recipe::TestPlaywright, Recipe::DocsScreenshots],
             Self::MacosCli => &[Recipe::ValidateCli],
@@ -133,6 +137,10 @@ pub(super) enum Recipe {
     CheckWasm,
     /// `just test-wasm`: the transport tests in a headless browser.
     TestWasm,
+    /// `just ts-check`: the TypeScript workspace's formatting, lints and type checks.
+    TsCheck,
+    /// `just ts-audit`: advisories in the TypeScript workspace's packages.
+    TsAudit,
     /// `just docker-test`: the Docker integration tests.
     DockerTest,
     /// `just test-playwright`: the browser suite.
@@ -163,6 +171,8 @@ impl Recipe {
             Self::UiCheck => &["just", "ui-check"],
             Self::CheckWasm => &["just", "check-wasm"],
             Self::TestWasm => &["just", "test-wasm"],
+            Self::TsCheck => &["just", "ts-check"],
+            Self::TsAudit => &["just", "ts-audit"],
             Self::DockerTest => &["just", "docker-test"],
             Self::TestPlaywright => &["just", "test-playwright"],
             Self::DocsScreenshots => &["just", "docs-screenshots", "--update-snapshots=none"],
@@ -190,6 +200,8 @@ impl Recipe {
             | Self::UiCheck
             | Self::CheckWasm
             | Self::TestWasm
+            | Self::TsCheck
+            | Self::TsAudit
             | Self::DockerTest
             | Self::TestPlaywright
             | Self::DocsScreenshots
@@ -220,6 +232,8 @@ impl Recipe {
             | Self::DocTest
             | Self::UiCheck
             | Self::CheckWasm
+            | Self::TsCheck
+            | Self::TsAudit
             | Self::Docs => None,
         }
     }

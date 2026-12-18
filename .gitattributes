@@ -19,7 +19,7 @@ man/piquelctl.1 linguist-generated=true
 # Lockfiles.
 Cargo.lock linguist-generated=true
 flake.lock linguist-generated=true
-tests/playwright/pnpm-lock.yaml linguist-generated=true
+pnpm-lock.yaml linguist-generated=true
 .agents/skills/standard/** linguist-generated
 .agents/skills/cleanup/** linguist-generated
 .agents/skills/docs/** linguist-generated

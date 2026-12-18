@@ -2,7 +2,7 @@
 default: check-changed
 
 # Every local check CI runs, without modifying files.
-validate: fmt-check lint-ci standard lint check test doc doc-test audit unused openapi-check check-wasm test-playwright docs
+validate: fmt-check lint-ci ts-check ts-audit standard lint check test doc doc-test audit unused openapi-check check-wasm test-playwright docs
 
 build:
     @cargo build --workspace --locked
@@ -201,9 +201,20 @@ docs-serve *ARGS:
 docker-test *ARGS:
     @cargo xtask docker-test "$@"
 
+setup-typescript:
+    @pnpm install --frozen-lockfile --ignore-scripts
+
+ts-check: setup-typescript
+    @pnpm check
+
+ts-fmt: setup-typescript
+    @pnpm fmt
+
+ts-audit:
+    @pnpm audit --audit-level=moderate
+
 # Development-only setup: pinned JS packages and a containerized browser.
-setup-playwright:
-    @pnpm --dir tests/playwright install --frozen-lockfile --ignore-scripts
+setup-playwright: setup-typescript
     @docker pull "mcr.microsoft.com/playwright:v$(node -p 'require("./tests/playwright/package.json").devDependencies["@playwright/test"]')-noble"
 
 [positional-arguments]
@@ -219,7 +230,7 @@ docs-screenshots *ARGS: build-playwright
 build-playwright:
     @cargo build --locked --package piquelctl
     @cargo build --locked --package piqueld --features embedded-ui --example browser_fixture
-    @pnpm --dir tests/playwright check
+    @pnpm --dir tests/playwright typecheck
 
 settle-worktree:
     #!/usr/bin/env bash

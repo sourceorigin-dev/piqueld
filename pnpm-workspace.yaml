@@ -1,0 +1,15 @@
+# The TypeScript workspace, installed from the one pnpm-lock.yaml: the API
+# client package, the mobile app once it exists, and the browser tests.
+packages:
+  - packages/*
+  - apps/piqueld-mobile
+  - tests/playwright
+
+# Resolves only releases at least two weeks old, in minutes.
+minimumReleaseAge: 20160
+strictPeerDependencies: true
+
+# Keeps axe-core on a release at least two weeks old; @axe-core/playwright
+# accepts any 4.14 patch.
+overrides:
+  axe-core: 4.14.0

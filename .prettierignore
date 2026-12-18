@@ -1,0 +1,15 @@
+# Prettier formats only the TypeScript workspace: rustfmt, the docs and the
+# generators own the rest. The browser tests aren't formatted yet.
+/*
+!/package.json
+!/pnpm-workspace.yaml
+!/tsconfig*.json
+!/eslint.config.js
+!/packages/
+!/apps/
+/apps/*
+!/apps/piqueld-mobile/
+!/tests/
+/tests/*
+!/tests/typescript/
+*.md

@@ -6,8 +6,9 @@ builds with `embedded-ui` embed a dashboard built for the first, and every
 daemon build embeds a
 [health probe](architecture/docker-reconciliation.md#http-health-probe) built for the
 second. Generating the checked-in files, and checking they are fresh, also
-needs Node.js and pnpm with the Playwright tests' packages installed
-(`pnpm --dir tests/playwright install --frozen-lockfile --ignore-scripts`).
+needs Node.js and pnpm with the
+[TypeScript workspace's](typescript.md) packages installed
+(`just setup-typescript`).
 Nix is optional; `nix develop`
 provides a reproducible development shell and the flake contains deployable
 packages. macOS supports the CLI on Apple Silicon: use
@@ -25,7 +26,7 @@ just
 ```
 
 `just validate` runs most of CI's checks on the whole workspace: formatting,
-lints, the standard, compilation (for wasm32 too), tests, documentation tests,
+lints, the TypeScript workspace's checks, the standard, compilation (for wasm32 too), tests, documentation tests,
 dependency audits and unused dependencies, crate boundaries, the freshness of the checked-in generated files, the
 Playwright browser tests (run `just setup-playwright` first) and the book.
 Neither modifies a file. Some checks run separately, such as the browser

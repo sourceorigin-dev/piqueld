@@ -1,0 +1,26 @@
+{
+  "name": "@piqueld/workspace",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.3.4",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "fmt": "prettier --write .",
+    "check": "prettier --check . && eslint --max-warnings 0 . && pnpm --recursive --include-workspace-root typecheck && node --test tests/typescript/strictness.test.ts",
+    "typecheck": "tsc"
+  },
+  "prettier": {
+    "printWidth": 100
+  },
+  "devDependencies": {
+    "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.10.1",
+    "eslint": "10.16.0",
+    "prettier": "3.10.1",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0"
+  }
+}

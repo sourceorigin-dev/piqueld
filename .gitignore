@@ -36,8 +36,8 @@ target-ui/
 /result-*
 .direnv/
 
-# Playwright development dependencies and failure artifacts.
-/tests/playwright/node_modules/
+# The TypeScript workspace's packages, and Playwright's failure artifacts.
+node_modules/
 /tests/playwright/test-results/
 /tests/playwright/playwright-report/
 

@@ -7,7 +7,7 @@
     "noEmit": true,
     "types": ["node"],
     "lib": ["ES2022", "DOM"],
-    "skipLibCheck": true
+    "skipLibCheck": false
   },
   "include": ["**/*.ts"]
 }

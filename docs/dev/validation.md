@@ -27,6 +27,8 @@ by version.
 | Workflows, with shellcheck over their `run` steps, and shell scripts | `lint-ci` | `checks` |
 | Dependency policy and advisories | `audit` | `checks` |
 | Unused dependencies | `unused` | `checks` |
+| [TypeScript workspace](typescript.md) formatting, lints with no warnings, type checks and the lint configuration's proof | `ts-check` | `typescript` |
+| TypeScript package advisories | `ts-audit` | `typescript` |
 | The [engineering standard](https://crates.io/crates/sourceorigin-standard)'s rules, as `standard.toml` and `budget.toml` apply them, the crates' dependency boundaries and the API error codes, diagnostic codes, event kinds, stream messages and device login statuses named by their variants outside tests among them | `standard` | `standard` |
 | All-target, all-feature compilation and Clippy, plus wasm32 Clippy of the dashboard, client, and core, Clippy of each crate alone, and the standard's Dylint lints, natively and as wasm32 for the dashboard and client | `lint` | `rust (lint)` |
 | Rust documentation, private items included, with warnings denied | `doc` | `rust (lint)` |
@@ -95,7 +97,8 @@ validation and CI compare the committed artifacts without rewriting them. CI
 skips `check` and `build`: the stronger all-target Clippy and the test builds
 cover them. `fmt` and `generate` are editing commands whose results are
 checked above. `generate` and `openapi-check` need Node.js and pnpm for the
-Playwright tests' API types. `setup-playwright` installs the browser test dependencies, and
+Playwright tests' API types. `setup-typescript` installs the TypeScript
+workspace's packages, `setup-playwright` those and the browser image, and
 `setup-worktree` [prepares a new worktree](development.md#worktree-setup).
 `run`, `ctl`, `daemon`, `daemon-embedded`, `dev`, and `docs-serve` launch
 interactive processes and are not finite validation commands. `publish` and
@@ -147,6 +150,9 @@ measures the tests without checking a minimum; see
   with deployments to its fake Docker engine; with
   `--update-snapshots=none` it fails on an outdated one instead. See
   [documentation](documentation.md).
+- `ts-check` installs the TypeScript workspace's locked packages if they are
+  missing, then runs `pnpm check`; see
+  [TypeScript packages](typescript.md#check-a-change). `ts-fmt` formats.
 - `docs` runs `cargo xtask standard docs`, which fails on any mdBook warning,
   then checks every link and heading anchor in the book and in the
   repository's Markdown files, offline (see `lychee.toml`). Links to this
