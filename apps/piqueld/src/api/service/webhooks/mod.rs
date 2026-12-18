@@ -3,8 +3,7 @@
 //! hints that the repository it names moved: sync lists the branches itself,
 //! so a delivery cannot choose what deploys.
 use super::{ApplicationError, ApplicationService};
-use crate::github::Repository;
-use serde::Deserialize;
+use crate::github::webhook::Signature;
 
 /// Why a delivery was refused.
 #[derive(Debug, thiserror::Error)]
@@ -26,81 +25,6 @@ pub enum Delivery {
     Push,
     /// Any other event, such as GitHub's `ping`, which changes nothing.
     Ignored,
-}
-
-/// What a push delivery says, of which only the repository is read.
-#[derive(Deserialize)]
-struct Push {
-    /// The repository pushed to.
-    repository: PushedRepository,
-}
-
-/// The repository a push names.
-#[derive(Deserialize)]
-struct PushedRepository {
-    /// Its `owner/name`.
-    full_name: String,
-}
-
-/// A delivery's `X-Hub-Signature-256` header, `sha256=<64 hex digits>`: the
-/// HMAC-SHA256 of its body under the app's webhook secret.
-struct Signature([u8; 32]);
-
-impl Signature {
-    /// Parses the header value, or `None` when it is malformed.
-    fn parse(header: &str) -> Option<Self> {
-        let nibble = |digit: u8| {
-            char::from(digit)
-                .to_digit(16)
-                .and_then(|value| u8::try_from(value).ok())
-        };
-        let (pairs, []) = header.strip_prefix("sha256=")?.as_bytes().as_chunks::<2>() else {
-            return None;
-        };
-        let digest = pairs
-            .iter()
-            .map(|&[high, low]| Some(nibble(high)? << 4 | nibble(low)?))
-            .collect::<Option<Vec<_>>>()?;
-        Some(Self(digest.try_into().ok()?))
-    }
-
-    /// The signature of `body` under `secret`.
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(map_err_ignore, reason = "the error is the digest itself")
-    )]
-    fn of(secret: &[u8], body: &[u8]) -> Result<Self, openssl::error::ErrorStack> {
-        let key = openssl::pkey::PKey::hmac(secret)?;
-        let digest = openssl::sign::Signer::new(openssl::hash::MessageDigest::sha256(), &key)?
-            .sign_oneshot_to_vec(body)?;
-        Ok(Self(
-            digest
-                .try_into()
-                .map_err(|_| openssl::error::ErrorStack::get())?,
-        ))
-    }
-
-    /// Whether this signs `body` under `secret`, compared in constant time.
-    fn verifies(&self, secret: &[u8], body: &[u8]) -> bool {
-        match Self::of(secret, body) {
-            Ok(expected) => openssl::memcmp::eq(&expected.0, &self.0),
-            Err(error) => {
-                log_error!(ERROR, error, "webhook signature could not be computed");
-                false
-            }
-        }
-    }
-}
-
-/// The header form, `sha256=<hex>`, for tests sending deliveries.
-#[cfg(test)]
-impl std::fmt::Display for Signature {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("sha256=")?;
-        self.0
-            .iter()
-            .try_for_each(|byte| write!(formatter, "{byte:02x}"))
-    }
 }
 
 impl ApplicationService {
@@ -127,49 +51,15 @@ impl ApplicationService {
             .await
             .map_err(ApplicationError::from)?
             .ok_or(WebhookError::Unauthorized)?;
-        if !signature.verifies(&secret, body) {
-            return Err(WebhookError::Unauthorized);
-        }
-        let delivery = match push
-            .then(|| serde_json::from_slice::<Push>(body).ok())
-            .flatten()
-        {
-            Some(push) => self.hint_push(&push).await?,
-            None => Delivery::Ignored,
+        let notification = signature
+            .verify(&secret, push, body)
+            .map_err(|crate::github::webhook::InvalidSignature| WebhookError::Unauthorized)?;
+        let delivery = match notification {
+            Some(event) if self.hint_sync(&event).await? => Delivery::Push,
+            _ => Delivery::Ignored,
         };
         self.note_github_delivery();
         Ok(delivery)
-    }
-
-    /// Hints sync to list the repository `push` names for every application
-    /// reading it that deploys on the webhook's pushes.
-    ///
-    /// # Errors
-    /// Returns `Unavailable` when the applications cannot be read.
-    async fn hint_push(&self, push: &Push) -> Result<Delivery, WebhookError> {
-        let pushed = push.repository.full_name.to_ascii_lowercase();
-        let mut hinted = false;
-        for application in self
-            .store
-            .sync_applications()
-            .await
-            .map_err(ApplicationError::from)?
-        {
-            if matches!(
-                application.connection.sync,
-                piqueld_core::sync::RepositorySync::Webhook
-            ) && Repository::parse(&application.connection.repository.url)
-                .is_some_and(|repository| repository.key() == pushed)
-            {
-                self.hints.hint(application.id);
-                hinted = true;
-            }
-        }
-        Ok(if hinted {
-            Delivery::Push
-        } else {
-            Delivery::Ignored
-        })
     }
 
     /// Serves deliveries on `listener`, the webhook socket while ingress

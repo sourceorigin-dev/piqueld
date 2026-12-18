@@ -1,9 +1,15 @@
-//! Repository contents for one deployment.
+//! Repository contents for one deployment. Hosting events never supply revisions.
 
 use piqueld_core::manifest::valid_repository_path;
 use piqueld_docker::{DockerError, command::OutputLog};
 use std::{collections::BTreeMap, io, path::PathBuf, sync::Arc};
 use tokio::sync::Mutex;
+
+/// A verified hosting event that asks sync to check matching connections.
+pub(crate) trait Notification {
+    /// Whether this event concerns the configured repository.
+    fn matches(&self, connection: &piqueld_core::manifest::RepositoryManifest) -> bool;
+}
 
 /// Reads a repository into a private directory at one immutable revision.
 pub(crate) trait Provider {

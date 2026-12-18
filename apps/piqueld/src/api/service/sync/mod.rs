@@ -8,7 +8,9 @@
 //! deployment kept sync from acting on a head, and once after the daemon
 //! starts. A listing that fails never deploys anything: the repository is
 //! retried with exponential backoff, as it is when a submission fails.
-use super::{ApplicationService, ListedHead, Mutation, MutationResponse, SyncOutcome};
+use super::{
+    ApplicationError, ApplicationService, ListedHead, Mutation, MutationResponse, SyncOutcome,
+};
 use crate::git::{Checkouts, GitError, Heads};
 use futures_util::{StreamExt, stream};
 use piqueld_core::ErrorChain as _;
@@ -133,6 +135,24 @@ impl Due {
 }
 
 impl ApplicationService {
+    /// Wakes sync for matching webhook connections and returns whether any
+    /// matched. Fails if the application list cannot be read.
+    pub(super) async fn hint_sync(
+        &self,
+        event: &impl crate::repository::Notification,
+    ) -> Result<bool, ApplicationError> {
+        let mut hinted = false;
+        for application in self.store.sync_applications().await? {
+            if matches!(application.connection.sync, RepositorySync::Webhook)
+                && event.matches(&application.connection)
+            {
+                self.hints.hint(application.id);
+                hinted = true;
+            }
+        }
+        Ok(hinted)
+    }
+
     /// Runs the sync worker until `cancellation`, which also interrupts a
     /// pass in progress.
     pub(super) async fn sync(&self, cancellation: CancellationToken) {

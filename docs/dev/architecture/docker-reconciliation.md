@@ -84,6 +84,10 @@ rendered build settings) and its image is still in the engine. That build's
 image is then reused, and the build record names it. A deployment requested
 with `rebuild` builds every Git source regardless.
 
+A hosting provider verifies a delivery and identifies the repository to
+recheck. Sync lists the configured repository and submits the head it sees
+for each branch that moved. A GitHub push supplies no build inputs.
+
 The manifest reader and service builds share one `repository::Revisions`
 per preparation. The first checkout of a URL and branch records its commit.
 Other readers wait for that resolution, then request the commit in their own
