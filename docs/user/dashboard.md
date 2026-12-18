@@ -40,7 +40,8 @@ Retries use the captured deployment, not subsequent configuration edits.
 The piqueld logo links to the home page. The sidebar groups Overview,
 Applications, and Builds; the Observe section (Events, Errors, Analytics,
 Notifications); and the System section (Daemon status, Settings, Accounts,
-[Agents](accounts/agents.md), Audit). Notifications, Daemon status and Settings need `system:read`;
+[Agents](accounts/agents.md), Audit). Notifications and Daemon status need `system:read`. Settings
+needs `system:read`, or `settings:manage`, which alone shows only its Networking and Connections tabs;
 retrying a failed notification delivery needs `system:operate`, and changing
 a [daemon setting](operations/settings.md) `settings:manage`.
 Notifications lists [destinations](operations/notifications.md) and

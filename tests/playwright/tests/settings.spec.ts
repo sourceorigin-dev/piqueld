@@ -93,7 +93,9 @@ test('settings edit one value at a time and confirm shorter retention before sav
   await lifetime.fill('30');
   await lifetime.press('Enter');
   await expect(row('auth.max_token_days')).toContainText('Default: No limit');
-  await expect(page.getByRole('link', { name: 'Notifications', exact: true }).last()).toHaveAttribute('href', '/dashboard/notifications');
+  const general = page.getByRole('tabpanel', { name: 'General' });
+  await expect(general.getByRole('link', { name: 'Notifications', exact: true })).toHaveAttribute('href', '/dashboard/notifications');
+  await expect(general.getByRole('link', { name: 'Agents', exact: true })).toHaveAttribute('href', '/dashboard/agents');
 
   await tab('Resources');
   const memory = await edit('Default memory (bytes)');

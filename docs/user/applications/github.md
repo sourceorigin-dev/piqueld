@@ -115,7 +115,7 @@ machine, and waits there until the app is connected.
 
 ```console
 $ piquelctl github connect --dashboard --mode push
-Continue in a browser on any machine: https://piqueld.example.com/dashboard/settings?tab=integrations&github=connect&mode=push
+Continue in a browser on any machine: https://piqueld.example.com/dashboard/settings?tab=connections&github=connect&mode=push
 Select Create GitHub App there, then again on GitHub. piquelctl waits until the app is connected; if you stop it, `piquelctl github show` says whether it was.
 Connected GitHub App piqueld-3f9c2a1b of example.
 ```

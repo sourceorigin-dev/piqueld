@@ -288,11 +288,11 @@ fn Connected(
     };
     let push_next = match (push, &status.webhook_url) {
         (GithubPush::Off, None) => {
-            "To deploy pushes within seconds, set a webhook hostname on the Addresses card, then turn push delivery on."
+            "To deploy pushes within seconds, set a webhook hostname on the Networking tab's Addresses card, then turn push delivery on."
         }
         (GithubPush::Off, Some(_)) => "",
         (GithubPush::NoHostname, _) => {
-            "Set a webhook hostname on the Addresses card, then update the webhook, or turn push delivery off."
+            "Set a webhook hostname on the Networking tab's Addresses card, then update the webhook, or turn push delivery off."
         }
         (GithubPush::Waiting | GithubPush::Receiving(_), _) => {
             status.webhook_readiness().unwrap_or_default()
@@ -689,7 +689,7 @@ fn Create(
                         <span class="address-choice-note">
                             {move || match webhook_url.get() {
                                 Some(url) => format!("GitHub also reports each push to {url}, so applications deploy it within seconds."),
-                                None => "Needs a webhook hostname that GitHub can reach: set one on the Addresses card first. You can turn push delivery on later without a new app.".to_owned(),
+                                None => "Needs a webhook hostname that GitHub can reach: set one on the Networking tab's Addresses card first. You can turn push delivery on later without a new app.".to_owned(),
                             }}
                         </span>
                     </label>

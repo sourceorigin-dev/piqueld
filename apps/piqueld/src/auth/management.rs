@@ -225,7 +225,7 @@ impl Auth {
         }
         if bearer.tailnet.is_some() && !self.0.tokens.tailnet() {
             return Err(AuthError::Invalid(
-                "tailnet bindings need a running Tailscale dashboard node (Settings → Tailscale, piquelctl tailnet connect, or [tailscale]) or a dashboard hostname (ingress.private.dashboard_hostname)",
+                "tailnet bindings need a running Tailscale dashboard node (Settings → Connections → Tailscale, piquelctl tailnet connect, or [tailscale]) or a dashboard hostname (ingress.private.dashboard_hostname)",
             ));
         }
         let expires = bearer.days.map(|days| now_secs() + i64::from(days) * DAY);
