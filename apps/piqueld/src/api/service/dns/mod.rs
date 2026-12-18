@@ -65,7 +65,7 @@ impl ApplicationService {
             self.check_dashboard_dns(name, Some(replacement)).await?;
         }
         let account = self.store.put_dns_provider(author, name, request).await?;
-        self.apply_dns_providers(checked).await;
+        self.apply_dns_providers(checked).await?;
         Ok(account)
     }
 
@@ -84,8 +84,7 @@ impl ApplicationService {
         let _applying = self.addresses_applying.lock().await;
         self.check_dashboard_dns(name, None).await?;
         self.store.delete_dns_provider(author, name).await?;
-        self.apply_dns_providers(None).await;
-        Ok(())
+        self.apply_dns_providers(None).await
     }
 
     /// Protects the dashboard's certificate renewal across DNS account changes.
@@ -107,17 +106,22 @@ impl ApplicationService {
         Ok(())
     }
 
-    /// Applies the file providers followed by the stored accounts to the
-    /// running ingress, reusing the zones in `checked`. Holds the DNS update
-    /// lock from the read through the update. If the read fails, logs the
-    /// error and keeps the current providers.
-    pub(crate) async fn apply_dns_providers(&self, checked: Option<Checked>) {
+    /// Loads DNS providers at startup or after key recovery, logging read failures.
+    pub(crate) async fn restore_dns_providers(&self) {
+        if let Err(error) = self.apply_dns_providers(None).await {
+            log_error!(ERROR, error, "could not restore DNS providers");
+        }
+    }
+
+    /// Applies file providers followed by stored accounts, reusing the zones
+    /// in `checked`. A read failure leaves the running providers in place.
+    async fn apply_dns_providers(&self, checked: Option<Checked>) -> Result<(), ApplicationError> {
         let Some(ingress) = &self.ingress else {
-            return;
+            return Ok(());
         };
         let read = self.store.dns_provider_credentials();
         (self.dns)
-            .apply(read, async |stored| {
+            .try_apply(read, async |stored| {
                 let mut providers = self.file_dns_providers().to_vec();
                 providers.extend(stored.into_iter().map(|stored| DnsProviderConfig {
                     provider: stored.credentials.into(),
@@ -126,6 +130,7 @@ impl ApplicationService {
                 }));
                 ingress.replace_dns(providers, checked).await;
             })
-            .await;
+            .await
+            .map_err(ApplicationError::DnsProviderApply)
     }
 }

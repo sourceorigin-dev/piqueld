@@ -54,7 +54,7 @@ async fn stored_accounts_join_file_providers_at_the_ingress() {
     };
     (service.store.put_dns_provider(Daemon, &name, request).await).expect("the account is stored");
 
-    service.apply_dns_providers(None).await;
+    service.restore_dns_providers().await;
     let providers = ingress.dns_status().await.providers;
     let [file, stored] = providers.as_slice() else {
         panic!("expected both providers, got {providers:?}");

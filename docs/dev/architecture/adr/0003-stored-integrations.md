@@ -8,6 +8,9 @@ DNS providers are an exception to the section-wide pin below. Each
 lists these entries separately from named stored accounts. At startup and
 after each change, ingress uses both lists together, file entries first.
 Zone selection and conflict detection run across the combined list.
+If the credential read fails after a write, `Integration::try_apply` leaves
+ingress unchanged and the DNS endpoint reports that the change was saved
+but could not be applied.
 
 ## Context
 

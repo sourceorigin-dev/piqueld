@@ -840,6 +840,11 @@ those named accounts and applies changes at once. Only the configuration
 file can change or remove a provider listed here. Restart piqueld after
 editing the file.
 
+If piqueld saves a change but can't read back the stored credentials, it
+reports the error and keeps the previous providers active, even after a
+deletion. Check the saved accounts with `piquelctl dns provider list`.
+Fix the storage problem and restart piqueld to load them.
+
 If you upgrade from a version that ignored stored accounts while this file
 listed providers, run `piquelctl dns provider list` before upgrading.
 Previously unused accounts become active, including any with
