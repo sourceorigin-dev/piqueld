@@ -165,7 +165,7 @@ Consider the trade-offs first:
 
 ### Create the tunnel
 
-1. Save a [Cloudflare DNS provider](#use-cloudflare-as-a-dns-provider)
+1. Save a named [Cloudflare DNS provider](#use-cloudflare-as-a-dns-provider)
    with **Account › Cloudflare Tunnel › Edit** on the account that owns
    your public routes' zones. Enable route records to automate the DNS step.
 2. Once you have created your account, open
@@ -178,7 +178,8 @@ Consider the trade-offs first:
 
 Already have a locally managed tunnel? Select **Import an existing tunnel**,
 paste the credentials JSON and select **Import and connect**. Importing works
-without a stored DNS provider.
+without a stored DNS provider. If the configuration file already lists
+your provider, import the tunnel to avoid adding the same zones twice.
 
 To pause public routes, select **Turn off public traffic**. Private routes
 keep running. To keep public routes

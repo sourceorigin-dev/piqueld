@@ -30,7 +30,7 @@ impl Setup {
         let import = RwSignal::new(false);
         let create = if accounts.is_empty() {
             view! {
-                <p class="hint">"Add a Cloudflare DNS provider with Cloudflare Tunnel Edit on the account that owns your zones."</p>
+                <p class="hint">"To create a tunnel, add a named Cloudflare DNS provider with Cloudflare Tunnel Edit on the account that owns your zones. If the configuration file already lists that provider, import an existing tunnel to avoid duplicate zones."</p>
             }.into_any()
         } else {
             self.providers(accounts)
