@@ -219,7 +219,7 @@ other `_file` settings), `ingress.private.dashboard_hostname`,
 `ingress.tunnel.enabled`, `ingress.tunnel.credentials_file` (also a systemd
 credential, required while the tunnel is enabled), `ingress.webhook_hostname`,
 `ingress.mcp_hostname`,
-`dns.providers`, [`checkouts.max_bytes`](configuration.md#git-checkouts),
+`dns.providers`, `github.app`, [`checkouts.max_bytes`](configuration.md#git-checkouts),
 `telemetry.endpoint`, `telemetry.headers_file` (a systemd credential), and
 `telemetry.containers`, with the daemon's defaults. Unknown settings are
 rejected; [daemon settings](daemon-settings.md) go in `daemonSettings`, as
@@ -240,6 +240,23 @@ with a file pin, use `settings.ingress.private.services.oauth_client_id`,
 
 [Notification destinations](../operations/notifications.md) are managed with
 `piquelctl notification` or the dashboard, not the module.
+
+An existing [GitHub App](../applications/github.md#set-an-existing-app-in-the-configuration-file)
+is `settings.github.app`. Its private key and webhook secret are passed to
+the daemon as the `github-app-key` and `github-webhook-secret` systemd
+credentials, so neither enters the Nix store. Leave it null to connect the
+app in the dashboard:
+
+```nix
+services.piqueld.settings.github.app = {
+  id = 123456;
+  slug = "piqueld-example";
+  owner = "example";
+  organization = true;
+  private_key_file = config.age.secrets.github-app-key.path;
+  webhook_secret_file = config.age.secrets.github-webhook-secret.path; # optional
+};
+```
 
 [Telemetry export](../operations/telemetry.md) pushes traces, metrics
 and logs to an OTLP/gRPC collector, along with the

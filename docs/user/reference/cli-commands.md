@@ -1041,7 +1041,7 @@ Options:
 
 Disconnect the GitHub App, deleting its credentials.
 
-piqueld stops reading private repositories through it, and stops receiving its pushes. The app stays on GitHub: delete it on its settings page there. Needs `settings:manage`.
+piqueld stops reading private repositories through it, and stops receiving its pushes. The app stays on GitHub: delete it on its settings page there. While the daemon's configuration file sets an app, this deletes only the one connected before, and the file's stays in use. Needs `settings:manage`.
 
 ```text
 piquelctl github disconnect [OPTIONS]

@@ -75,6 +75,22 @@ let
     ]
   );
   providers = cfg.settings.dns.providers;
+  githubApp = cfg.settings.github.app;
+  # The GitHub App's files, by setting name and credential name.
+  githubFiles = lib.optionals (githubApp != null) (
+    lib.filter (file: file.path != null) [
+      {
+        setting = "private_key_file";
+        name = "github-app-key";
+        path = githubApp.private_key_file;
+      }
+      {
+        setting = "webhook_secret_file";
+        name = "github-webhook-secret";
+        path = githubApp.webhook_secret_file;
+      }
+    ]
+  );
   # Credential files of a DNS provider, by setting name.
   dnsFiles =
     provider: lib.filterAttrs (name: value: lib.hasSuffix "_file" name && value != null) provider;
@@ -83,6 +99,11 @@ let
     lib.foldl' lib.recursiveUpdate (withoutNulls cfg.settings) (
       [
         (lib.optionalAttrs (cfg.daemonSettings != { }) { settings = cfg.daemonSettings; })
+        (lib.optionalAttrs (githubApp != null) {
+          github.app = lib.listToAttrs (
+            map (file: lib.nameValuePair file.setting file.name) githubFiles
+          );
+        })
         {
           server.data_dir = cfg.dataDir;
           server.runtime_dir = cfg.runtimeDir;
@@ -380,6 +401,38 @@ in
               default = [ ];
               description = "DNS provider accounts piqueld uses for DNS-01 certificates and, with manage_records, routes' DNS records. Cloudflare needs api_token_file; OVH needs endpoint and the three OVH files. These providers are read-only in the dashboard and piquelctl. You can add other accounts alongside them.";
             };
+            github.app = lib.mkOption {
+              type = lib.types.nullOr (
+                lib.types.submodule {
+                  options = {
+                    id = lib.mkOption {
+                      type = lib.types.ints.positive;
+                      description = "The app's ID, under About on its settings page on GitHub.";
+                    };
+                    slug = lib.mkOption {
+                      type = lib.types.strMatching "[a-z0-9-]+";
+                      description = "The app's name in its URLs, as in https://github.com/apps/<slug>.";
+                    };
+                    owner = lib.mkOption {
+                      type = lib.types.str;
+                      description = "The account or organization owning the app.";
+                    };
+                    organization = lib.mkOption {
+                      type = lib.types.bool;
+                      default = false;
+                      description = "Whether owner is an organization.";
+                    };
+                    private_key_file = lib.mkOption {
+                      type = absolutePath;
+                      description = "Host file with one of the app's private keys, in PEM, such as an agenix secret, passed to piqueld as the github-app-key systemd credential.";
+                    };
+                    webhook_secret_file = credentialFile "Host file with the app's webhook secret, to receive the pushes it reports" " Without it, piqueld refuses them and only reads repositories.";
+                  };
+                }
+              );
+              default = null;
+              description = "An existing GitHub App piqueld reads private repositories and receives pushes as, keeping its installations. Setting it pins the app: the dashboard and piquelctl can't connect, change or disconnect it, and an app connected through them is kept, unused, until this is null again.";
+            };
             checkouts.max_bytes = lib.mkOption {
               type = lib.types.ints.positive;
               default = 4294967296;
@@ -548,6 +601,7 @@ in
         TimeoutStartSec = lib.mkIf cfg.restoreCompatible "15min";
         LoadCredential =
           map (credential: "${credential.name}:${credential.file}") settingCredentials
+          ++ map (file: "${file.name}:${file.path}") githubFiles
           ++ lib.concatLists (
             lib.imap0 (
               index: provider:

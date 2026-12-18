@@ -269,6 +269,36 @@ webhook stop following pushes. The app keeps reading repositories. Then
 clear **Active** under **Webhook** in the app's settings on GitHub, so it
 stops sending them.
 
+## Set an existing app in the configuration file
+
+On a host you configure declaratively, such as with NixOS, set an app you
+already have in the daemon's configuration file instead. piqueld acts as that
+app, so its installations, and the repositories each may read, stay as they
+are on GitHub. Its private key and webhook secret come from
+[credential files](../reference/configuration.md#credential-files):
+
+```toml
+[github.app]
+id = 123456                                   # under About on its settings page
+slug = "piqueld-example"                      # as in github.com/apps/<slug>
+owner = "example"
+organization = true                           # false for a personal account
+private_key_file = "github-app-key"           # a .pem key from its settings page
+webhook_secret_file = "github-webhook-secret" # optional: receive its pushes
+```
+
+With `webhook_secret_file`, piqueld accepts the pushes the app reports, so
+point the app's webhook at piqueld's [webhook URL](../networking/webhooks.md)
+in its settings on GitHub, with the same secret. Without it, piqueld refuses
+them and only reads repositories.
+
+Restart piqueld to apply the file. The **GitHub** card then reads **Set in
+the configuration file**: it still checks the app on GitHub, but connecting,
+turning push delivery on or off and disconnecting are left to the file. An
+app connected in the dashboard before is kept, unused, and comes back once
+the file no longer sets one; the card says **over a saved app**, and
+**Delete saved app**, or `piquelctl github disconnect`, deletes it.
+
 ## Disconnect the GitHub App
 
 Disconnecting deletes the app's credentials from piqueld. The app stays on

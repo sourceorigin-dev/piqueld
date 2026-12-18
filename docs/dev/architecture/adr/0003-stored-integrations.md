@@ -97,6 +97,10 @@ the same pattern, and adopt the shared rules as they move onto them. Until
 then, an integration may differ: the Cloudflare Tunnel refuses every change
 while pinned, removal included.
 
+The GitHub App's `[github.app]` pins the app as one integration. The
+running daemon reads the file's app in place of the stored one, which stays
+until it is disconnected, so the app's installations on GitHub carry over.
+
 ## Consequences
 
 - The database and the master key together reveal integration credentials,

@@ -20,6 +20,7 @@ use piqueld_client::{
         GithubApp, GithubAppCode, GithubAppForm, GithubAppMode, GithubAppStart, GithubCheck,
         GithubLogin, GithubPush, GithubStatus,
     },
+    system::SettingSource,
 };
 use wasm_bindgen::JsCast;
 
@@ -286,7 +287,12 @@ fn Connected(
         GithubPush::Waiting => (Tone::Pending, "Waiting"),
         GithubPush::Receiving(_) => (Tone::Ok, "Receiving"),
     };
+    let configured = status.source == SettingSource::Configured;
+    let saved = status.overrides_stored;
     let push_next = match (push, &status.webhook_url) {
+        (GithubPush::Off, _) if configured => {
+            "To deploy pushes within seconds, set webhook_secret_file under [github.app] in the configuration file and restart piqueld."
+        }
         (GithubPush::Off, None) => {
             "To deploy pushes within seconds, set a webhook hostname on the Addresses card, then turn push delivery on."
         }
@@ -307,19 +313,27 @@ fn Connected(
     let stored = StoredValue::new((app.clone(), status.clone()));
     let disconnect = move |_| {
         let (app, _) = stored.get_value();
-        let message = format!(
-            "Disconnect {}? piqueld stops reading private repositories through it and receiving its pushes. The app stays on GitHub.",
-            app.slug
-        );
+        let message = if configured {
+            "Delete the GitHub App saved before the configuration file set one? The configuration file's app stays in use.".to_owned()
+        } else {
+            format!(
+                "Disconnect {}? piqueld stops reading private repositories through it and receiving its pushes. The app stays on GitHub.",
+                app.slug
+            )
+        };
         confirm("Disconnect", message, move || {
             outcome.run(
                 async move { Client::browser().disconnect_github_app().await },
-                |app| {
-                    format!(
-                        "Disconnected {}. Delete it in its settings on GitHub: {}",
-                        app.slug,
-                        app.settings_url()
-                    )
+                move |app| {
+                    if configured {
+                        format!("Deleted the saved GitHub App {}.", app.slug)
+                    } else {
+                        format!(
+                            "Disconnected {}. Delete it in its settings on GitHub: {}",
+                            app.slug,
+                            app.settings_url()
+                        )
+                    }
                 },
                 refresh,
             );
@@ -477,24 +491,27 @@ fn Connected(
         </ul>
         <footer class="integration-foot">
             <span class="muted">
-                "Connected "
-                {when(app.connected_at_ms)}
+                {match (configured, saved) {
+                    (false, _) => view! { "Connected " {when(app.connected_at_ms)} }.into_any(),
+                    (true, false) => "Set in the configuration file".into_any(),
+                    (true, true) => "Set in the configuration file, over a saved app".into_any(),
+                }}
             </span>
-            <Show when={move || manage.get()}>
+            <Show when={move || manage.get() && (!configured || saved)}>
                 <div class="btn-group">
-                    {(!webhook && has_hostname).then(|| view! {
+                    {(!configured && !webhook && has_hostname).then(|| view! {
                         <button type="button" class="btn btn-sm btn-primary"
                             disabled={move || outcome.busy.get()} on:click={enable}>
                             "Turn on push delivery"
                         </button>
                     })}
-                    <Show when={move || mismatch() || refused()}>
+                    <Show when={move || !configured && (mismatch() || refused())}>
                         <button type="button" class="btn btn-sm btn-primary"
                             disabled={move || outcome.busy.get()} on:click={enable}>
                             "Update webhook"
                         </button>
                     </Show>
-                    {webhook.then(|| view! {
+                    {(!configured && webhook).then(|| view! {
                         <button type="button" class="btn btn-sm"
                             disabled={move || outcome.busy.get()} on:click={disable}>
                             "Turn off push delivery"
@@ -506,7 +523,7 @@ fn Connected(
                         disabled={move || outcome.busy.get()}
                         on:click={disconnect}
                     >
-                        "Disconnect"
+                        {if configured { "Delete saved app" } else { "Disconnect" }}
                     </button>
                 </div>
             </Show>

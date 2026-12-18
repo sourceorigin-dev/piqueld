@@ -6834,7 +6834,18 @@ export interface components {
                  *     started or the webhook last changed.
                  */
                 last_delivery_ms?: number | null;
+                /**
+                 * @description Whether an app connected through the API is kept, unused, while the
+                 *     configuration file sets another. It is used again once the file no
+                 *     longer sets one, and disconnecting deletes it.
+                 */
+                overrides_stored?: boolean;
                 public_traffic?: components["schemas"]["PublicTraffic"] | (null);
+                /**
+                 * @description Where the app comes from: `configured` while the daemon's
+                 *     configuration file sets it, which only the file changes.
+                 */
+                source?: components["schemas"]["SettingSource"];
                 /**
                  * @description The URL GitHub delivers pushes to, on the webhook hostname; absent
                  *     while piqueld has none.
@@ -9011,7 +9022,18 @@ export interface components {
              *     started or the webhook last changed.
              */
             last_delivery_ms?: number | null;
+            /**
+             * @description Whether an app connected through the API is kept, unused, while the
+             *     configuration file sets another. It is used again once the file no
+             *     longer sets one, and disconnecting deletes it.
+             */
+            overrides_stored?: boolean;
             public_traffic?: components["schemas"]["PublicTraffic"] | (null);
+            /**
+             * @description Where the app comes from: `configured` while the daemon's
+             *     configuration file sets it, which only the file changes.
+             */
+            source?: components["schemas"]["SettingSource"];
             /**
              * @description The URL GitHub delivers pushes to, on the webhook hostname; absent
              *     while piqueld has none.

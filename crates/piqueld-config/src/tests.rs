@@ -652,3 +652,45 @@ fn private_services_config_validates_oauth_and_tag() {
         DaemonConfig::from_toml(bad).expect_err(bad);
     }
 }
+
+/// `[github.app]` reads its key and secret from files, and refuses a key
+/// that isn't PEM without showing it.
+#[test]
+fn a_github_app_reads_its_credentials_from_files() {
+    let directory = tempfile::tempdir().expect("the temp dir is created");
+    let (key, secret) = (
+        directory.path().join("key"),
+        directory.path().join("secret"),
+    );
+    let pem = openssl::rsa::Rsa::generate(2048)
+        .and_then(|rsa| rsa.private_key_to_pem())
+        .expect("a key is generated");
+    std::fs::write(&secret, "webhook secret\n").expect("the file is written");
+    let parse = |contents: &[u8], webhook: bool| {
+        std::fs::write(&key, contents).expect("the file is written");
+        DaemonConfig::from_toml(&format!(
+            "[github.app]\nid = 7\nslug = 'piqueld-example'\nowner = 'example'\nprivate_key_file = '{}'\n{}",
+            key.display(),
+            if webhook {
+                format!("webhook_secret_file = '{}'", secret.display())
+            } else {
+                String::new()
+            }
+        ))
+    };
+    let config = parse(&pem, true).expect("the config parses");
+    let app = config.github.app.expect("the app is set");
+    assert_eq!((app.id, app.organization), (7, false));
+    assert_eq!(
+        app.webhook_secret.map(|s| s.expose().to_owned()).as_deref(),
+        Some("webhook secret")
+    );
+    let none = parse(&pem, false).expect("the config parses");
+    assert!(
+        none.github
+            .app
+            .is_some_and(|app| app.webhook_secret.is_none())
+    );
+    let refused = parse(b"not a key", false).expect_err("a key must be PEM");
+    assert!(!format!("{refused:?}").contains("not a key"), "{refused:?}");
+}

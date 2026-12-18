@@ -45,9 +45,8 @@ impl ApplicationService {
         let signature = signature
             .and_then(Signature::parse)
             .ok_or(WebhookError::Unauthorized)?;
-        let secret = self
-            .store
-            .github_webhook_secret()
+        let secret = (self.sources.github())
+            .webhook_secret()
             .await
             .map_err(ApplicationError::from)?
             .ok_or(WebhookError::Unauthorized)?;
