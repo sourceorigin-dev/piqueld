@@ -492,7 +492,8 @@ impl ApplicationService {
 
     /// Reports the ACME account DNS-01 certificates are ordered with:
     /// disabled without managed ingress, degraded while any certificate's
-    /// latest order or renewal failed, unconfigured without a contact email.
+    /// latest order or renewal failed, unconfigured without a contact email,
+    /// disabled while the configuration file pins none.
     async fn certificates_check(&self) -> SystemCheck {
         let check =
             |state, message: String| SystemCheck::new(SystemCheckId::Certificates, state, message);
@@ -515,6 +516,12 @@ impl ApplicationService {
                 ),
             )
             .next_step("The routes they cover say why; fix their DNS provider or the ACME account, and piqueld retries within a minute.");
+        }
+        if account.email.is_none() && account.email_source == SettingSource::Configured {
+            return check(
+                CheckState::Disabled,
+                "the configuration file pins the ACME account to no contact email".to_owned(),
+            );
         }
         if account.email.is_none() {
             return check(
@@ -549,7 +556,7 @@ impl ApplicationService {
         let (Some(app), Some(push)) = (&status.app, status.push()) else {
             return check(
                 CheckState::Unconfigured,
-                "no GitHub App is connected, so piqueld reads only public repositories".to_owned(),
+                "no GitHub App is connected, so piqueld reads private GitHub repositories only over SSH".to_owned(),
             )
             .next_step(
                 "Connect one with `piquelctl github connect`, or on the GitHub card in Settings.",
@@ -577,12 +584,12 @@ impl ApplicationService {
             (Some(url), Some(readiness)) => SystemCheck::new(
                 SystemCheckId::WebhookHostname,
                 CheckState::Ready,
-                format!("GitHub delivers pushes to {url}. {readiness}"),
+                format!("GitHub's push deliveries are received at {url}. {readiness}"),
             ),
             _ => SystemCheck::new(
                 SystemCheckId::WebhookHostname,
                 CheckState::Unconfigured,
-                "no webhook hostname is set, so applications that deploy on push find pushes by polling",
+                "no webhook hostname is set, so GitHub can't deliver pushes: applications that deploy on push by polling still find them, those waiting for the webhook don't",
             )
             .next_step("Set one with `piquelctl addresses set-webhook`, or on the Addresses card in Settings.")
             .action(CheckAction::configure(PublicHostname::Webhooks.setting())),
