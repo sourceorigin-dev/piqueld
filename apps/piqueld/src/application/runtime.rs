@@ -1,6 +1,7 @@
 //! Resolves accepted manifest inputs during operation execution.
 
 use super::{BoundaryError, GitBuildError, RuntimeBoundary};
+use crate::git::DeploymentSources;
 use crate::reconcile::ImagesInUse;
 use async_trait::async_trait;
 use futures_util::{StreamExt, TryStreamExt, stream};
@@ -57,8 +58,8 @@ pub struct ApplicationRuntime<D> {
     /// Whether Git sources build even when an earlier build's image could
     /// be reused.
     rebuild: bool,
-    /// The local snapshot `"self"` sources are checked out from, if any.
-    snapshot: Option<crate::git::snapshot::SnapshotSource>,
+    /// Revisions and local snapshot shared with the deployment's manifest.
+    sources: Option<DeploymentSources>,
     /// The lock image cleanup takes exclusively; see `ImagesInUse`.
     images: Arc<tokio::sync::RwLock<()>>,
     /// The controller's lock around Docker mutations; see `lock_mutations`.
@@ -93,7 +94,7 @@ impl<D> ApplicationRuntime<D> {
             progress: None,
             priority: BuildPriority::Environment,
             rebuild: false,
-            snapshot: None,
+            sources: None,
             images,
             mutations,
             checkouts: Arc::clone(sources.checkouts()),
@@ -148,13 +149,10 @@ impl<D> ApplicationRuntime<D> {
         self
     }
 
-    /// Checks `"self"` sources out from a local snapshot, if any.
+    /// Shares the manifest's repository inputs with service builds.
     #[must_use]
-    pub(crate) fn with_snapshot(
-        mut self,
-        snapshot: Option<crate::git::snapshot::SnapshotSource>,
-    ) -> Self {
-        self.snapshot = snapshot;
+    pub(crate) fn with_sources(mut self, sources: DeploymentSources) -> Self {
+        self.sources = Some(sources);
         self
     }
 }
@@ -287,11 +285,11 @@ impl<D: DockerApi> RuntimeBoundary for ApplicationRuntime<D> {
                     .record_plan(&progress.operation, steps, PlanCoverage::Preparation, None)
                     .await?;
             }
-            let sources = stream::iter(
-                pending
-                    .into_iter()
-                    .map(|(name, source)| self.prepare_source(environment, name, source)),
-            )
+            let fresh = DeploymentSources::default();
+            let repositories = self.sources.as_ref().unwrap_or(&fresh);
+            let sources = stream::iter(pending.into_iter().map(|(name, source)| {
+                self.prepare_source(repositories, environment, name, source)
+            }))
             .buffer_unordered(4)
             .try_collect::<Vec<_>>()
             .await;
@@ -383,6 +381,7 @@ impl<D: DockerApi> ApplicationRuntime<D> {
     /// failures are reported the same way as resolution failures.
     async fn prepare_source(
         &self,
+        repositories: &DeploymentSources,
         environment: &EnvironmentId,
         name: piqueld_core::ServiceName,
         source: Source,
@@ -410,8 +409,14 @@ impl<D: DockerApi> ApplicationRuntime<D> {
                     .store
                     .action_wait(&action, reason, deadline)
                     .await?;
-                self.resolve_source(environment, name.as_str(), source, Some(&action))
-                    .await
+                self.resolve_source(
+                    repositories,
+                    environment,
+                    name.as_str(),
+                    source,
+                    Some(&action),
+                )
+                .await
             }
             .await;
             progress
@@ -419,7 +424,7 @@ impl<D: DockerApi> ApplicationRuntime<D> {
                 .end_action(&action, result, BoundaryError::diagnostic)
                 .await
         } else {
-            self.resolve_source(environment, name.as_str(), source, None)
+            self.resolve_source(repositories, environment, name.as_str(), source, None)
                 .await
         };
         result.map(|source| (name, source))
@@ -429,6 +434,7 @@ impl<D: DockerApi> ApplicationRuntime<D> {
     /// Git source into a local image.
     async fn resolve_source(
         &self,
+        repositories: &DeploymentSources,
         environment: &EnvironmentId,
         name: &str,
         source: Source,
@@ -451,7 +457,14 @@ impl<D: DockerApi> ApplicationRuntime<D> {
                     return Err(BoundaryError::GitBuild(GitBuildError::NoFetchedCommit));
                 };
                 let (commit, image_id) = self
-                    .prepare_git(environment, name, &source, repository, build, journal)
+                    .prepare_git(
+                        repositories,
+                        (environment, name),
+                        &source,
+                        repository,
+                        build,
+                        journal,
+                    )
                     .await
                     .map_err(|error| match error {
                         GitBuildError::Tree(crate::repository::TreeError::Build(
@@ -485,16 +498,14 @@ impl<D: DockerApi> ApplicationRuntime<D> {
     /// progress the build runs unrecorded, and reuses nothing.
     async fn prepare_git(
         &self,
-        environment: &EnvironmentId,
-        service: &str,
+        repositories: &DeploymentSources,
+        (environment, service): (&EnvironmentId, &str),
         source: &Source,
         repository: &piqueld_core::manifest::GitRepository,
         build: &piqueld_core::manifest::ValidatedBuild,
         journal: Option<&JournalAction>,
     ) -> Result<(GitCommit, piqueld_core::BuiltImage), GitBuildError> {
         let docker = self.docker.as_ref();
-        let repository =
-            crate::git::snapshot::SnapshotSource::checkout(self.snapshot.as_ref(), repository);
         let unavailable = self.settings.borrow().effective().build.unavailable;
         let owner = (&self.instance_id, self.priority, unavailable);
         let Some((
@@ -504,7 +515,9 @@ impl<D: DockerApi> ApplicationRuntime<D> {
             journal,
         )) = self.progress.as_ref().zip(journal)
         else {
-            let checkout = self.checkouts.checkout(repository, None).await?;
+            let checkout = repositories
+                .checkout(&self.checkouts, repository, None)
+                .await?;
             let image = checkout.build(build, owner, docker, None).await?;
             return Ok((checkout.revision, image.image));
         };
@@ -520,7 +533,9 @@ impl<D: DockerApi> ApplicationRuntime<D> {
         .await?;
         let log = &attempt.log;
         let result = async {
-            let checkout = self.checkouts.checkout(repository, Some(log)).await?;
+            let checkout = repositories
+                .checkout(&self.checkouts, repository, Some(log))
+                .await?;
             log.commit(checkout.revision.as_str()).await?;
             let image = match self
                 .reusable_build(store, environment, source, &checkout.revision)

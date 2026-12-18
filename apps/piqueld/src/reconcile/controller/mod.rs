@@ -559,8 +559,8 @@ impl<D: DockerApi> Controller<D> {
             .with_progress(Arc::clone(&self.store), operation.id.clone(), deadline)
             .with_build_priority(&application.environment.kind)
             .with_rebuild(self.store.rebuild_requested(&operation.id).await?);
-        let (manifest, snapshot) = Box::pin(self.deployment_manifest(operation, tracking)).await?;
-        let runtime = runtime.with_snapshot(snapshot);
+        let (manifest, sources) = Box::pin(self.deployment_manifest(operation, tracking)).await?;
+        let runtime = runtime.with_sources(sources);
         let manifest =
             manifest.with_name(application.application.application.metadata().name.clone());
         let mut reusable = if operation.kind == OperationKind::Refresh {

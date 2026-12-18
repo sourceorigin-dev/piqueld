@@ -84,6 +84,14 @@ rendered build settings) and its image is still in the engine. That build's
 image is then reused, and the build record names it. A deployment requested
 with `rebuild` builds every Git source regardless.
 
+The manifest reader and service builds share one `repository::Revisions`
+per preparation. The first checkout of a URL and branch records its commit.
+Other readers wait for that resolution, then request the commit in their own
+bounded checkouts. Each checkout releases its disk space when its reader
+finishes. Sync starts with the commit it listed. A retry restores the
+manifest branch's commit from the deployment input. Local snapshots and
+explicit commits bypass branch resolution.
+
 Images build through Docker Buildx: on the engine's own builder, which yields
 a local image ID, or, with a `[build]` machine, on its BuildKit daemon through
 Buildx's `remote` driver, over TLS with the daemon's certificate verified

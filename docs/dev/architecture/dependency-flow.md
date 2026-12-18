@@ -102,7 +102,7 @@ Inside the daemon:
 | `auth` | Passkey ceremonies, account management with grant checks, invitations, and durable credentials |
 | `application` | Runtime boundary: resolve accepted inputs during execution, observe runtime for reads, and wake reconciliation |
 | `reconcile` | One async controller; resolve, observe, plan, execute, and verify |
-| `repository` | Private working trees, path checks and image builds |
+| `repository` | The content provider, revisions shared within one deployment and checked out files |
 | `git` | Branch listings, isolated bounded Git checkouts and local worktree snapshots |
 | `ingress` | The installation-owned Caddy gateway, certificates, and tunnel and tailnet listeners |
 | `tailnet` | The daemon's own tailnet node serving the website |
