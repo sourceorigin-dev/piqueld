@@ -31,6 +31,12 @@ byte for byte as `paths.rs` does; both clients' tests check
 packages (`just setup-typescript`).
 They refuse, rather than install them, when the packages are missing.
 
+Both clients escape path parameters with `piqueld_client`'s own
+`encode_path`, which escapes `\` and `^` as well, and refuse an empty, `.` or `..`
+parameter, which no URL can carry: URL parsers drop it or resolve it against
+the segment before. The generator points Progenitor's client at it, and the
+functions in `paths.rs` with a string parameter return a `PathError` for one.
+
 `config.json` replaces endpoint request and response schemas with their existing
 `piqueld-core` types. Add a mapping when an endpoint introduces a new top-level
 wire type. Schemas outside this list are removed from the client-specific copy

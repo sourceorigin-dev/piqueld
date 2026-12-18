@@ -1,6 +1,6 @@
 // Generated from the OpenAPI document. Run `just generate`; do not edit.
 
-use progenitor_client::encode_path;
+use crate::segment::{PathError, encode_path};
 
 /// `GET /api/v1/system/acme`
 #[must_use]
@@ -9,15 +9,25 @@ pub fn acme_account() -> String {
 }
 
 /// `POST /api/v1/applications/{id}/services`
-#[must_use]
-pub fn add_application_service(id: &str) -> String {
-    format!("/api/v1/applications/{id}/services", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn add_application_service(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/applications/{id}/services",
+        id = encode_path(id)?
+    ))
 }
 
 /// `POST /api/v1/applications/{id}/volumes`
-#[must_use]
-pub fn add_application_volume(id: &str) -> String {
-    format!("/api/v1/applications/{id}/volumes", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn add_application_volume(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/applications/{id}/volumes",
+        id = encode_path(id)?
+    ))
 }
 
 /// `GET /api/v1/system/addresses`
@@ -27,9 +37,14 @@ pub fn addresses() -> String {
 }
 
 /// `GET /api/v1/applications/{id}/secrets`
-#[must_use]
-pub fn application_secrets(id: &str) -> String {
-    format!("/api/v1/applications/{id}/secrets", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn application_secrets(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/applications/{id}/secrets",
+        id = encode_path(id)?
+    ))
 }
 
 /// `POST /api/v1/applications/apply`
@@ -45,13 +60,15 @@ pub fn apply_update() -> String {
 }
 
 /// `PUT /api/v1/environments/{id}/volumes/{name}`
-#[must_use]
-pub fn attach_volume(id: &str, name: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn attach_volume(id: &str, name: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/environments/{id}/volumes/{name}",
-        id = encode_path(id),
-        name = encode_path(name)
-    )
+        id = encode_path(id)?,
+        name = encode_path(name)?
+    ))
 }
 
 /// `POST /api/v1/auth/device/approve`
@@ -259,74 +276,95 @@ pub fn create_application() -> String {
 }
 
 /// `POST /api/v1/applications/{id}/environments`
-#[must_use]
-pub fn create_environment(id: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn create_environment(id: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/environments",
-        id = encode_path(id)
-    )
+        id = encode_path(id)?
+    ))
 }
 
 /// `POST /api/v1/applications/{id}/previews`
-#[must_use]
-pub fn create_preview(id: &str) -> String {
-    format!("/api/v1/applications/{id}/previews", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn create_preview(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/applications/{id}/previews",
+        id = encode_path(id)?
+    ))
 }
 
 /// `DELETE /api/v1/applications/{id}`
-#[must_use]
-pub fn delete_application(id: &str) -> String {
-    format!("/api/v1/applications/{id}", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn delete_application(id: &str) -> Result<String, PathError> {
+    Ok(format!("/api/v1/applications/{id}", id = encode_path(id)?))
 }
 
 /// `DELETE /api/v1/applications/{id}/secrets/{name}`
-#[must_use]
-pub fn delete_application_secret(id: &str, name: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn delete_application_secret(id: &str, name: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/secrets/{name}",
-        id = encode_path(id),
-        name = encode_path(name)
-    )
+        id = encode_path(id)?,
+        name = encode_path(name)?
+    ))
 }
 
 /// `DELETE /api/v1/system/dns/providers/{name}`
-#[must_use]
-pub fn delete_dns_provider(name: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn delete_dns_provider(name: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/system/dns/providers/{name}",
-        name = encode_path(name)
-    )
+        name = encode_path(name)?
+    ))
 }
 
 /// `DELETE /api/v1/environments/{id}`
-#[must_use]
-pub fn delete_environment(id: &str) -> String {
-    format!("/api/v1/environments/{id}", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn delete_environment(id: &str) -> Result<String, PathError> {
+    Ok(format!("/api/v1/environments/{id}", id = encode_path(id)?))
 }
 
 /// `DELETE /api/v1/environments/{id}/secrets/{name}`
-#[must_use]
-pub fn delete_environment_secret(id: &str, name: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn delete_environment_secret(id: &str, name: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/environments/{id}/secrets/{name}",
-        id = encode_path(id),
-        name = encode_path(name)
-    )
+        id = encode_path(id)?,
+        name = encode_path(name)?
+    ))
 }
 
 /// `DELETE /api/v1/notifications/destinations/{name}`
-#[must_use]
-pub fn delete_notification_destination(name: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn delete_notification_destination(name: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/notifications/destinations/{name}",
-        name = encode_path(name)
-    )
+        name = encode_path(name)?
+    ))
 }
 
 /// `DELETE /api/v1/previews/{id}`
-#[must_use]
-pub fn delete_preview(id: &str) -> String {
-    format!("/api/v1/previews/{id}", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn delete_preview(id: &str) -> Result<String, PathError> {
+    Ok(format!("/api/v1/previews/{id}", id = encode_path(id)?))
 }
 
 /// `DELETE /api/v1/system/tailnet-services`
@@ -336,30 +374,47 @@ pub fn delete_tailnet_services() -> String {
 }
 
 /// `DELETE /api/v1/volumes/{volume}`
-#[must_use]
-pub fn delete_volume(volume: &str) -> String {
-    format!("/api/v1/volumes/{volume}", volume = encode_path(volume))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn delete_volume(volume: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/volumes/{volume}",
+        volume = encode_path(volume)?
+    ))
 }
 
 /// `POST /api/v1/environments/{id}/deploy`
-#[must_use]
-pub fn deploy_environment(id: &str) -> String {
-    format!("/api/v1/environments/{id}/deploy", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn deploy_environment(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/environments/{id}/deploy",
+        id = encode_path(id)?
+    ))
 }
 
 /// `POST /api/v1/applications/{id}/previews/local`
-#[must_use]
-pub fn deploy_local_preview(id: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn deploy_local_preview(id: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/previews/local",
-        id = encode_path(id)
-    )
+        id = encode_path(id)?
+    ))
 }
 
 /// `POST /api/v1/previews/{id}/deploy`
-#[must_use]
-pub fn deploy_preview(id: &str) -> String {
-    format!("/api/v1/previews/{id}/deploy", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn deploy_preview(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/previews/{id}/deploy",
+        id = encode_path(id)?
+    ))
 }
 
 /// `GET /api/v1/analytics/deployments`
@@ -381,9 +436,14 @@ pub fn disconnect_github_app() -> String {
 }
 
 /// `DELETE /api/v1/applications/{id}/repository`
-#[must_use]
-pub fn disconnect_manifest_repository(id: &str) -> String {
-    format!("/api/v1/applications/{id}/repository", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn disconnect_manifest_repository(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/applications/{id}/repository",
+        id = encode_path(id)?
+    ))
 }
 
 /// `DELETE /api/v1/system/tailnet`
@@ -405,9 +465,14 @@ pub fn dns_providers() -> String {
 }
 
 /// `GET /api/v1/applications/{id}/manifest`
-#[must_use]
-pub fn download_application_manifest(id: &str) -> String {
-    format!("/api/v1/applications/{id}/manifest", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn download_application_manifest(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/applications/{id}/manifest",
+        id = encode_path(id)?
+    ))
 }
 
 /// `PUT /api/v1/github/app/webhook`
@@ -417,79 +482,124 @@ pub fn enable_github_webhook() -> String {
 }
 
 /// `GET /api/v1/environments/{id}/logs`
-#[must_use]
-pub fn environment_logs(id: &str) -> String {
-    format!("/api/v1/environments/{id}/logs", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn environment_logs(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/environments/{id}/logs",
+        id = encode_path(id)?
+    ))
 }
 
 /// `GET /api/v1/environments/{id}/secrets`
-#[must_use]
-pub fn environment_secrets(id: &str) -> String {
-    format!("/api/v1/environments/{id}/secrets", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn environment_secrets(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/environments/{id}/secrets",
+        id = encode_path(id)?
+    ))
 }
 
 /// `GET /api/v1/environments/{id}/status`
-#[must_use]
-pub fn environment_status(id: &str) -> String {
-    format!("/api/v1/environments/{id}/status", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn environment_status(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/environments/{id}/status",
+        id = encode_path(id)?
+    ))
 }
 
 /// `GET /api/v1/environments/{id}/traffic`
-#[must_use]
-pub fn environment_traffic(id: &str) -> String {
-    format!("/api/v1/environments/{id}/traffic", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn environment_traffic(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/environments/{id}/traffic",
+        id = encode_path(id)?
+    ))
 }
 
 /// `GET /api/v1/environments/{id}/exec`
-#[must_use]
-pub fn exec_environment_command(id: &str) -> String {
-    format!("/api/v1/environments/{id}/exec", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn exec_environment_command(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/environments/{id}/exec",
+        id = encode_path(id)?
+    ))
 }
 
 /// `GET /api/v1/applications/{id}`
-#[must_use]
-pub fn get_application(id: &str) -> String {
-    format!("/api/v1/applications/{id}", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn get_application(id: &str) -> Result<String, PathError> {
+    Ok(format!("/api/v1/applications/{id}", id = encode_path(id)?))
 }
 
 /// `GET /api/v1/environments/{id}/deployments/{deployment}`
-#[must_use]
-pub fn get_deployment(id: &str, deployment: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn get_deployment(id: &str, deployment: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/environments/{id}/deployments/{deployment}",
-        id = encode_path(id),
-        deployment = encode_path(deployment)
-    )
+        id = encode_path(id)?,
+        deployment = encode_path(deployment)?
+    ))
 }
 
 /// `GET /api/v1/diagnostics/{id}`
-#[must_use]
-pub fn get_diagnostic(id: &str) -> String {
-    format!("/api/v1/diagnostics/{id}", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn get_diagnostic(id: &str) -> Result<String, PathError> {
+    Ok(format!("/api/v1/diagnostics/{id}", id = encode_path(id)?))
 }
 
 /// `GET /api/v1/environments/{id}`
-#[must_use]
-pub fn get_environment(id: &str) -> String {
-    format!("/api/v1/environments/{id}", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn get_environment(id: &str) -> Result<String, PathError> {
+    Ok(format!("/api/v1/environments/{id}", id = encode_path(id)?))
 }
 
 /// `GET /api/v1/environments/{id}/detail`
-#[must_use]
-pub fn get_environment_detail(id: &str) -> String {
-    format!("/api/v1/environments/{id}/detail", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn get_environment_detail(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/environments/{id}/detail",
+        id = encode_path(id)?
+    ))
 }
 
 /// `GET /api/v1/operations/{id}`
-#[must_use]
-pub fn get_operation(id: &str) -> String {
-    format!("/api/v1/operations/{id}", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn get_operation(id: &str) -> Result<String, PathError> {
+    Ok(format!("/api/v1/operations/{id}", id = encode_path(id)?))
 }
 
 /// `GET /api/v1/operations/{id}/timeline`
-#[must_use]
-pub fn get_operation_timeline(id: &str) -> String {
-    format!("/api/v1/operations/{id}/timeline", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn get_operation_timeline(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/operations/{id}/timeline",
+        id = encode_path(id)?
+    ))
 }
 
 /// `GET /api/v1/overview`
@@ -499,15 +609,22 @@ pub fn get_overview() -> String {
 }
 
 /// `GET /api/v1/previews/{id}`
-#[must_use]
-pub fn get_preview(id: &str) -> String {
-    format!("/api/v1/previews/{id}", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn get_preview(id: &str) -> Result<String, PathError> {
+    Ok(format!("/api/v1/previews/{id}", id = encode_path(id)?))
 }
 
 /// `GET /api/v1/volumes/{volume}`
-#[must_use]
-pub fn get_volume(volume: &str) -> String {
-    format!("/api/v1/volumes/{volume}", volume = encode_path(volume))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn get_volume(volume: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/volumes/{volume}",
+        volume = encode_path(volume)?
+    ))
 }
 
 /// `GET /api/v1/github`
@@ -535,28 +652,37 @@ pub fn list_builds() -> String {
 }
 
 /// `GET /api/v1/environments/{id}/deployments/{deployment}/attempts`
-#[must_use]
-pub fn list_deployment_attempts(id: &str, deployment: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn list_deployment_attempts(id: &str, deployment: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/environments/{id}/deployments/{deployment}/attempts",
-        id = encode_path(id),
-        deployment = encode_path(deployment)
-    )
+        id = encode_path(id)?,
+        deployment = encode_path(deployment)?
+    ))
 }
 
 /// `GET /api/v1/environments/{id}/deployments`
-#[must_use]
-pub fn list_deployments(id: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn list_deployments(id: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/environments/{id}/deployments",
-        id = encode_path(id)
-    )
+        id = encode_path(id)?
+    ))
 }
 
 /// `GET /api/v1/environments/{id}/volumes`
-#[must_use]
-pub fn list_environment_volumes(id: &str) -> String {
-    format!("/api/v1/environments/{id}/volumes", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn list_environment_volumes(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/environments/{id}/volumes",
+        id = encode_path(id)?
+    ))
 }
 
 /// `GET /api/v1/events/kinds`
@@ -572,15 +698,25 @@ pub fn list_events() -> String {
 }
 
 /// `GET /api/v1/applications/{id}/previews`
-#[must_use]
-pub fn list_previews(id: &str) -> String {
-    format!("/api/v1/applications/{id}/previews", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn list_previews(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/applications/{id}/previews",
+        id = encode_path(id)?
+    ))
 }
 
 /// `GET /api/v1/applications/{id}/releases`
-#[must_use]
-pub fn list_releases(id: &str) -> String {
-    format!("/api/v1/applications/{id}/releases", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn list_releases(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/applications/{id}/releases",
+        id = encode_path(id)?
+    ))
 }
 
 /// `GET /api/v1/volumes`
@@ -626,27 +762,36 @@ pub fn plan_application() -> String {
 }
 
 /// `POST /api/v1/environments/{id}/promote/plan`
-#[must_use]
-pub fn plan_promotion(id: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn plan_promotion(id: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/environments/{id}/promote/plan",
-        id = encode_path(id)
-    )
+        id = encode_path(id)?
+    ))
 }
 
 /// `POST /api/v1/environments/{id}/promote`
-#[must_use]
-pub fn promote_environment(id: &str) -> String {
-    format!("/api/v1/environments/{id}/promote", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn promote_environment(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/environments/{id}/promote",
+        id = encode_path(id)?
+    ))
 }
 
 /// `POST /api/v1/applications/{id}/previews/prune`
-#[must_use]
-pub fn prune_previews(id: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn prune_previews(id: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/previews/prune",
-        id = encode_path(id)
-    )
+        id = encode_path(id)?
+    ))
 }
 
 /// `GET /api/v1/system/public-dns`
@@ -656,37 +801,48 @@ pub fn public_dns() -> String {
 }
 
 /// `PUT /api/v1/applications/{id}/secrets/{name}`
-#[must_use]
-pub fn put_application_secret(id: &str, name: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn put_application_secret(id: &str, name: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/secrets/{name}",
-        id = encode_path(id),
-        name = encode_path(name)
-    )
+        id = encode_path(id)?,
+        name = encode_path(name)?
+    ))
 }
 
 /// `PUT /api/v1/system/dns/providers/{name}`
-#[must_use]
-pub fn put_dns_provider(name: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn put_dns_provider(name: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/system/dns/providers/{name}",
-        name = encode_path(name)
-    )
+        name = encode_path(name)?
+    ))
 }
 
 /// `PUT /api/v1/notifications/destinations/{name}`
-#[must_use]
-pub fn put_notification_destination(name: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn put_notification_destination(name: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/notifications/destinations/{name}",
-        name = encode_path(name)
-    )
+        name = encode_path(name)?
+    ))
 }
 
 /// `PUT /api/v1/system/settings/{key}`
-#[must_use]
-pub fn put_setting(key: &str) -> String {
-    format!("/api/v1/system/settings/{key}", key = encode_path(key))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn put_setting(key: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/system/settings/{key}",
+        key = encode_path(key)?
+    ))
 }
 
 /// `PUT /api/v1/system/tailnet-services`
@@ -696,9 +852,14 @@ pub fn put_tailnet_services() -> String {
 }
 
 /// `POST /api/v1/environments/{id}/reconcile`
-#[must_use]
-pub fn reconcile_environment(id: &str) -> String {
-    format!("/api/v1/environments/{id}/reconcile", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn reconcile_environment(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/environments/{id}/reconcile",
+        id = encode_path(id)?
+    ))
 }
 
 /// `POST /api/v1/system/secrets/recover-key`
@@ -714,33 +875,39 @@ pub fn refresh_dns() -> String {
 }
 
 /// `POST /api/v1/environments/{id}/secrets/{name}/regenerate`
-#[must_use]
-pub fn regenerate_environment_secret(id: &str, name: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn regenerate_environment_secret(id: &str, name: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/environments/{id}/secrets/{name}/regenerate",
-        id = encode_path(id),
-        name = encode_path(name)
-    )
+        id = encode_path(id)?,
+        name = encode_path(name)?
+    ))
 }
 
 /// `DELETE /api/v1/applications/{id}/services/{service}`
-#[must_use]
-pub fn remove_application_service(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn remove_application_service(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `DELETE /api/v1/applications/{id}/volumes/{volume}`
-#[must_use]
-pub fn remove_application_volume(id: &str, volume: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn remove_application_volume(id: &str, volume: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/volumes/{volume}",
-        id = encode_path(id),
-        volume = encode_path(volume)
-    )
+        id = encode_path(id)?,
+        volume = encode_path(volume)?
+    ))
 }
 
 /// `DELETE /api/v1/system/addresses/mcp`
@@ -750,34 +917,44 @@ pub fn remove_mcp_hostname() -> String {
 }
 
 /// `DELETE /api/v1/applications/{id}/services/{service}/environment/{key}`
-#[must_use]
-pub fn remove_service_environment_entry(id: &str, service: &str, key: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn remove_service_environment_entry(
+    id: &str,
+    service: &str,
+    key: &str,
+) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/environment/{key}",
-        id = encode_path(id),
-        service = encode_path(service),
-        key = encode_path(key)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?,
+        key = encode_path(key)?
+    ))
 }
 
 /// `DELETE /api/v1/applications/{id}/services/{service}/file`
-#[must_use]
-pub fn remove_service_file(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn remove_service_file(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/file",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `DELETE /api/v1/applications/{id}/services/{service}/mount`
-#[must_use]
-pub fn remove_service_mount(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn remove_service_mount(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/mount",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `DELETE /api/v1/system/addresses/webhook`
@@ -787,9 +964,14 @@ pub fn remove_webhook_hostname() -> String {
 }
 
 /// `POST /api/v1/environments/{id}/rename`
-#[must_use]
-pub fn rename_environment(id: &str) -> String {
-    format!("/api/v1/environments/{id}/rename", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn rename_environment(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/environments/{id}/rename",
+        id = encode_path(id)?
+    ))
 }
 
 /// `DELETE /api/v1/system/acme`
@@ -805,9 +987,14 @@ pub fn reset_public_addresses() -> String {
 }
 
 /// `DELETE /api/v1/system/settings/{key}`
-#[must_use]
-pub fn reset_setting(key: &str) -> String {
-    format!("/api/v1/system/settings/{key}", key = encode_path(key))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn reset_setting(key: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/system/settings/{key}",
+        key = encode_path(key)?
+    ))
 }
 
 /// `POST /api/v1/system/updates/restore`
@@ -817,24 +1004,36 @@ pub fn restore_backup() -> String {
 }
 
 /// `POST /api/v1/environments/{id}/restore`
-#[must_use]
-pub fn restore_deployment(id: &str) -> String {
-    format!("/api/v1/environments/{id}/restore", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn restore_deployment(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/environments/{id}/restore",
+        id = encode_path(id)?
+    ))
 }
 
 /// `POST /api/v1/previews/{id}/restore`
-#[must_use]
-pub fn restore_preview_deployment(id: &str) -> String {
-    format!("/api/v1/previews/{id}/restore", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn restore_preview_deployment(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/previews/{id}/restore",
+        id = encode_path(id)?
+    ))
 }
 
 /// `POST /api/v1/notifications/deliveries/{id}/retry`
-#[must_use]
-pub fn retry_notification_delivery(id: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn retry_notification_delivery(id: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/notifications/deliveries/{id}/retry",
-        id = encode_path(id)
-    )
+        id = encode_path(id)?
+    ))
 }
 
 /// `POST /api/v1/system/updates/rollback`
@@ -850,131 +1049,203 @@ pub fn set_acme_account() -> String {
 }
 
 /// `PUT /api/v1/applications/{id}/exports`
-#[must_use]
-pub fn set_application_exports(id: &str) -> String {
-    format!("/api/v1/applications/{id}/exports", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_application_exports(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/applications/{id}/exports",
+        id = encode_path(id)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/generated-secrets`
-#[must_use]
-pub fn set_application_generated_secrets(id: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_application_generated_secrets(id: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/generated-secrets",
-        id = encode_path(id)
-    )
+        id = encode_path(id)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/imports`
-#[must_use]
-pub fn set_application_imports(id: &str) -> String {
-    format!("/api/v1/applications/{id}/imports", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_application_imports(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/applications/{id}/imports",
+        id = encode_path(id)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/jobs`
-#[must_use]
-pub fn set_application_jobs(id: &str) -> String {
-    format!("/api/v1/applications/{id}/jobs", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_application_jobs(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/applications/{id}/jobs",
+        id = encode_path(id)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/name`
-#[must_use]
-pub fn set_application_name(id: &str) -> String {
-    format!("/api/v1/applications/{id}/name", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_application_name(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/applications/{id}/name",
+        id = encode_path(id)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/routes`
-#[must_use]
-pub fn set_application_routes(id: &str) -> String {
-    format!("/api/v1/applications/{id}/routes", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_application_routes(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/applications/{id}/routes",
+        id = encode_path(id)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/variables`
-#[must_use]
-pub fn set_application_variables(id: &str) -> String {
-    format!("/api/v1/applications/{id}/variables", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_application_variables(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/applications/{id}/variables",
+        id = encode_path(id)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/volumes`
-#[must_use]
-pub fn set_application_volumes(id: &str) -> String {
-    format!("/api/v1/applications/{id}/volumes", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_application_volumes(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/applications/{id}/volumes",
+        id = encode_path(id)?
+    ))
 }
 
 /// `PUT /api/v1/environments/{id}/branch`
-#[must_use]
-pub fn set_environment_branch(id: &str) -> String {
-    format!("/api/v1/environments/{id}/branch", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_environment_branch(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/environments/{id}/branch",
+        id = encode_path(id)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/environments/{environment}/rollback`
-#[must_use]
-pub fn set_environment_rollback(id: &str, environment: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_environment_rollback(id: &str, environment: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/environments/{environment}/rollback",
-        id = encode_path(id),
-        environment = encode_path(environment)
-    )
+        id = encode_path(id)?,
+        environment = encode_path(environment)?
+    ))
 }
 
 /// `PUT /api/v1/environments/{id}/source`
-#[must_use]
-pub fn set_environment_source(id: &str) -> String {
-    format!("/api/v1/environments/{id}/source", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_environment_source(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/environments/{id}/source",
+        id = encode_path(id)?
+    ))
 }
 
 /// `PUT /api/v1/environments/{id}/sync`
-#[must_use]
-pub fn set_environment_sync(id: &str) -> String {
-    format!("/api/v1/environments/{id}/sync", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_environment_sync(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/environments/{id}/sync",
+        id = encode_path(id)?
+    ))
 }
 
 /// `PUT /api/v1/environments/{id}/telemetry`
-#[must_use]
-pub fn set_environment_telemetry(id: &str) -> String {
-    format!("/api/v1/environments/{id}/telemetry", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_environment_telemetry(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/environments/{id}/telemetry",
+        id = encode_path(id)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/environments/{environment}/visibility`
-#[must_use]
-pub fn set_environment_visibility(id: &str, environment: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_environment_visibility(id: &str, environment: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/environments/{environment}/visibility",
-        id = encode_path(id),
-        environment = encode_path(environment)
-    )
+        id = encode_path(id)?,
+        environment = encode_path(environment)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/repository`
-#[must_use]
-pub fn set_manifest_repository(id: &str) -> String {
-    format!("/api/v1/applications/{id}/repository", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_manifest_repository(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/applications/{id}/repository",
+        id = encode_path(id)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/repository/path`
-#[must_use]
-pub fn set_manifest_repository_path(id: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_manifest_repository_path(id: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/repository/path",
-        id = encode_path(id)
-    )
+        id = encode_path(id)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/repository/sync`
-#[must_use]
-pub fn set_manifest_repository_sync(id: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_manifest_repository_sync(id: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/repository/sync",
-        id = encode_path(id)
-    )
+        id = encode_path(id)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/repository/url`
-#[must_use]
-pub fn set_manifest_repository_url(id: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_manifest_repository_url(id: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/repository/url",
-        id = encode_path(id)
-    )
+        id = encode_path(id)?
+    ))
 }
 
 /// `PUT /api/v1/system/addresses/mcp`
@@ -990,364 +1261,440 @@ pub fn set_public_addresses() -> String {
 }
 
 /// `PUT /api/v1/applications/{id}/secrets/{name}/access`
-#[must_use]
-pub fn set_secret_access(id: &str, name: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_secret_access(id: &str, name: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/secrets/{name}/access",
-        id = encode_path(id),
-        name = encode_path(name)
-    )
+        id = encode_path(id)?,
+        name = encode_path(name)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/arguments`
-#[must_use]
-pub fn set_service_arguments(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_arguments(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/arguments",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/command`
-#[must_use]
-pub fn set_service_command(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_command(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/command",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/source/git/context`
-#[must_use]
-pub fn set_service_context(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_context(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/source/git/context",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/resources/cpu`
-#[must_use]
-pub fn set_service_cpu(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_cpu(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/resources/cpu",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/depends-on`
-#[must_use]
-pub fn set_service_depends_on(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_depends_on(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/depends-on",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/source/git/dockerfile`
-#[must_use]
-pub fn set_service_dockerfile(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_dockerfile(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/source/git/dockerfile",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/environment`
-#[must_use]
-pub fn set_service_environment(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_environment(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/environment",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/environment/{key}`
-#[must_use]
-pub fn set_service_environment_entry(id: &str, service: &str, key: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_environment_entry(
+    id: &str,
+    service: &str,
+    key: &str,
+) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/environment/{key}",
-        id = encode_path(id),
-        service = encode_path(service),
-        key = encode_path(key)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?,
+        key = encode_path(key)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/file`
-#[must_use]
-pub fn set_service_file(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_file(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/file",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/files`
-#[must_use]
-pub fn set_service_files(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_files(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/files",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/general`
-#[must_use]
-pub fn set_service_general(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_general(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/general",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/source/git/branch`
-#[must_use]
-pub fn set_service_git_branch(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_git_branch(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/source/git/branch",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/source/git/commit`
-#[must_use]
-pub fn set_service_git_commit(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_git_commit(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/source/git/commit",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/source/git/url`
-#[must_use]
-pub fn set_service_git_url(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_git_url(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/source/git/url",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/healthcheck/command`
-#[must_use]
-pub fn set_service_health_command(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_health_command(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/healthcheck/command",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/healthcheck/interval`
-#[must_use]
-pub fn set_service_health_interval(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_health_interval(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/healthcheck/interval",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/healthcheck/path`
-#[must_use]
-pub fn set_service_health_path(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_health_path(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/healthcheck/path",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/healthcheck/port`
-#[must_use]
-pub fn set_service_health_port(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_health_port(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/healthcheck/port",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/healthcheck/retries`
-#[must_use]
-pub fn set_service_health_retries(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_health_retries(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/healthcheck/retries",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/healthcheck/start-period`
-#[must_use]
-pub fn set_service_health_start_period(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_health_start_period(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/healthcheck/start-period",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/healthcheck/timeout`
-#[must_use]
-pub fn set_service_health_timeout(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_health_timeout(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/healthcheck/timeout",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/healthcheck`
-#[must_use]
-pub fn set_service_healthcheck(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_healthcheck(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/healthcheck",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/source/image`
-#[must_use]
-pub fn set_service_image(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_image(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/source/image",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/resources/memory`
-#[must_use]
-pub fn set_service_memory(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_memory(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/resources/memory",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/mount`
-#[must_use]
-pub fn set_service_mount(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_mount(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/mount",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/mounts`
-#[must_use]
-pub fn set_service_mounts(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_mounts(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/mounts",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/name`
-#[must_use]
-pub fn set_service_name(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_name(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/name",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/process`
-#[must_use]
-pub fn set_service_process(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_process(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/process",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/receives-telemetry`
-#[must_use]
-pub fn set_service_receives_telemetry(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_receives_telemetry(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/receives-telemetry",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/replicas`
-#[must_use]
-pub fn set_service_replicas(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_replicas(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/replicas",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/resources`
-#[must_use]
-pub fn set_service_resources(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_resources(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/resources",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/rollout`
-#[must_use]
-pub fn set_service_rollout(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_rollout(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/rollout",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/secrets`
-#[must_use]
-pub fn set_service_secrets(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_secrets(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/secrets",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/security`
-#[must_use]
-pub fn set_service_security(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_security(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/security",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/applications/{id}/services/{service}/source`
-#[must_use]
-pub fn set_service_source(id: &str, service: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn set_service_source(id: &str, service: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/applications/{id}/services/{service}/source",
-        id = encode_path(id),
-        service = encode_path(service)
-    )
+        id = encode_path(id)?,
+        service = encode_path(service)?
+    ))
 }
 
 /// `PUT /api/v1/system/addresses/webhook`
@@ -1375,12 +1722,14 @@ pub fn setup_connect_tailnet() -> String {
 }
 
 /// `DELETE /api/v1/setup/dns/providers/{name}`
-#[must_use]
-pub fn setup_delete_dns_provider(name: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn setup_delete_dns_provider(name: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/setup/dns/providers/{name}",
-        name = encode_path(name)
-    )
+        name = encode_path(name)?
+    ))
 }
 
 /// `DELETE /api/v1/setup/tailnet`
@@ -1396,12 +1745,14 @@ pub fn setup_plan() -> String {
 }
 
 /// `PUT /api/v1/setup/dns/providers/{name}`
-#[must_use]
-pub fn setup_put_dns_provider(name: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn setup_put_dns_provider(name: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/setup/dns/providers/{name}",
-        name = encode_path(name)
-    )
+        name = encode_path(name)?
+    ))
 }
 
 /// `POST /api/v1/setup/address`
@@ -1429,18 +1780,25 @@ pub fn setup_status() -> String {
 }
 
 /// `GET /api/v1/setup/tunnel/accounts/{provider}`
-#[must_use]
-pub fn setup_tunnel_accounts(provider: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn setup_tunnel_accounts(provider: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/setup/tunnel/accounts/{provider}",
-        provider = encode_path(provider)
-    )
+        provider = encode_path(provider)?
+    ))
 }
 
 /// `POST /api/v1/environments/{id}/start`
-#[must_use]
-pub fn start_environment(id: &str) -> String {
-    format!("/api/v1/environments/{id}/start", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn start_environment(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/environments/{id}/start",
+        id = encode_path(id)?
+    ))
 }
 
 /// `POST /api/v1/github/app/form`
@@ -1450,18 +1808,25 @@ pub fn start_github_app() -> String {
 }
 
 /// `POST /api/v1/environments/{id}/stop`
-#[must_use]
-pub fn stop_environment(id: &str) -> String {
-    format!("/api/v1/environments/{id}/stop", id = encode_path(id))
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn stop_environment(id: &str) -> Result<String, PathError> {
+    Ok(format!(
+        "/api/v1/environments/{id}/stop",
+        id = encode_path(id)?
+    ))
 }
 
 /// `GET /api/v1/environments/{id}/logs/stream`
-#[must_use]
-pub fn stream_environment_logs(id: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn stream_environment_logs(id: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/environments/{id}/logs/stream",
-        id = encode_path(id)
-    )
+        id = encode_path(id)?
+    ))
 }
 
 /// `GET /api/v1/events/stream`
@@ -1471,12 +1836,14 @@ pub fn stream_events() -> String {
 }
 
 /// `GET /api/v1/operations/{id}/timeline/stream`
-#[must_use]
-pub fn stream_operation_timeline(id: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn stream_operation_timeline(id: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/operations/{id}/timeline/stream",
-        id = encode_path(id)
-    )
+        id = encode_path(id)?
+    ))
 }
 
 /// `GET /api/v1/system/checks`
@@ -1528,21 +1895,25 @@ pub fn tailscale() -> String {
 }
 
 /// `POST /api/v1/notifications/destinations/{name}/test`
-#[must_use]
-pub fn test_notification_destination(name: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn test_notification_destination(name: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/notifications/destinations/{name}/test",
-        name = encode_path(name)
-    )
+        name = encode_path(name)?
+    ))
 }
 
 /// `GET /api/v1/system/tunnel/accounts/{provider}`
-#[must_use]
-pub fn tunnel_accounts(provider: &str) -> String {
-    format!(
+///
+/// # Errors
+/// `PathError` if a parameter is empty, `.` or `..`.
+pub fn tunnel_accounts(provider: &str) -> Result<String, PathError> {
+    Ok(format!(
         "/api/v1/system/tunnel/accounts/{provider}",
-        provider = encode_path(provider)
-    )
+        provider = encode_path(provider)?
+    ))
 }
 
 /// `GET /api/v1/system/tunnel`

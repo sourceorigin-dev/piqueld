@@ -38,7 +38,7 @@ impl Client {
         let url = format!(
             "{}{}",
             self.generated.baseurl,
-            paths::exec_environment_command(id)
+            paths::exec_environment_command(id)?
         );
         let request = serde_json::to_string(request).map_err(ClientError::invalid_request)?;
         let (reader, writer) = self.open_socket(url, request).await?;

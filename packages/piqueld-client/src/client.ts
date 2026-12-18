@@ -45,6 +45,8 @@ export type Failure =
       body: unknown;
       requestId: string | undefined;
     }
+  /** A path parameter no URL can carry, such as `..`: nothing was sent. */
+  | { kind: "invalid_request"; message: string }
   /** The request's `signal` aborted, with its reason. */
   | { kind: "cancelled"; reason: unknown }
   /** The request couldn't be sent, or its response read. */
@@ -57,7 +59,10 @@ export type Result<Data> =
 
 /** A request that failed before `openapi-fetch` could decode its response. */
 class RequestFailure extends Error {
-  readonly failure: Extract<Failure, { kind: "cancelled" | "transport" | "invalid_response" }>;
+  readonly failure: Extract<
+    Failure,
+    { kind: "invalid_request" | "cancelled" | "transport" | "invalid_response" }
+  >;
 
   constructor(failure: RequestFailure["failure"]) {
     super(failure.kind);
@@ -100,7 +105,16 @@ function serializeBody(body: unknown, headers?: Headers): unknown {
 export function createClient({ baseUrl, fetch, authorization }: ClientOptions): Client {
   const client = createFetchClient<paths>({
     baseUrl,
-    pathSerializer: fillPath,
+    pathSerializer(template, parameters) {
+      try {
+        return fillPath(template, parameters);
+      } catch (error) {
+        throw new RequestFailure({
+          kind: "invalid_request",
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
+    },
     bodySerializer: serializeBody,
     ...(fetch === undefined ? {} : { fetch }),
   });
