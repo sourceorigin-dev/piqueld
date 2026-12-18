@@ -72,7 +72,9 @@ macro_rules! setup_goals {
 }
 
 /// The Settings tab holding the integrations.
-const INTEGRATIONS: SetupPlace = SetupPlace::Dashboard("/dashboard/settings?tab=integrations");
+const INTEGRATIONS_TAB: &str = "/dashboard/settings?tab=integrations";
+/// Where the integrations are set up.
+const INTEGRATIONS: SetupPlace = SetupPlace::Dashboard(INTEGRATIONS_TAB);
 
 setup_goals! {
     Traffic => Ingress, "Route traffic", "traffic",
@@ -90,11 +92,10 @@ impl SetupGoal {
     /// set up.
     #[must_use]
     pub const fn repair(self) -> &'static str {
-        match (self, self.place()) {
-            (Self::Builder, _) => "/dashboard/builds",
-            (Self::Traffic | Self::Certificates | Self::Telemetry, _)
-            | (_, SetupPlace::Guide(_)) => "/dashboard/system",
-            (_, SetupPlace::Dashboard(href)) => href,
+        match self {
+            Self::Builder => "/dashboard/builds",
+            Self::Traffic | Self::Certificates | Self::Telemetry => "/dashboard/system",
+            Self::Dns | Self::GithubApp | Self::WebhookHostname => INTEGRATIONS_TAB,
         }
     }
 

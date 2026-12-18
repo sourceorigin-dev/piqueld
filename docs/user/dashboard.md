@@ -599,9 +599,9 @@ until nothing is left on it. It comes from the same
 [installation checks](reference/cli.md#installation-checks) as
 `piquelctl doctor`, so the two agree. It covers route traffic, public or
 private, a DNS provider, certificates, the GitHub App, the webhook
-hostname, the build machine and telemetry export. A feature that is working or on its way, set
-in the configuration file or by NixOS, or turned off on purpose doesn't
-appear. On its way means, for example, a GitHub App waiting for its first
+hostname, the build machine and telemetry export. A feature that is working or on its way,
+wherever it was set, the configuration file and NixOS included, or turned
+off on purpose doesn't appear. On its way means, for example, a GitHub App waiting for its first
 push since piqueld started.
 
 - **Not set up** lists the features nobody has set up yet. **Set up** opens

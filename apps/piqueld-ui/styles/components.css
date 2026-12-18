@@ -1154,6 +1154,14 @@
         list-style: none;
     }
 
+    .setup-items .title small {
+        white-space: normal;
+    }
+
+    .setup-checklist > .notice {
+        margin: 12px 16px 0;
+    }
+
     /* An open ring: the goal is still to do. */
     .setup-mark {
         flex: none;

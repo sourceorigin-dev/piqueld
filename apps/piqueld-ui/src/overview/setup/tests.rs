@@ -12,7 +12,8 @@ fn checks(states: &[(&str, &str)]) -> SystemChecks {
 
 /// Missing setup and failing connections are listed apart; goals working
 /// or on their way, turned off, or not goals at all, such as backups, are
-/// left out, and a dismissed goal only while it is not set up.
+/// left out, and a dismissed goal only while it is not set up. Once none
+/// is left, the checklist is empty.
 #[test]
 fn only_dismissed_setup_hides_and_failures_stay() {
     let report = checks(&[
@@ -35,12 +36,6 @@ fn only_dismissed_setup_hides_and_failures_stay() {
     assert_eq!(goals(&list.to_repair), [SetupGoal::Builder]);
     assert_eq!((list.done, list.total()), (2, 5));
     assert_eq!(SetupGoal::list(&dismissed), "builder,telemetry");
-}
-
-/// Once every goal is set up or dismissed, nothing is left to show.
-#[test]
-fn the_checklist_empties_once_nothing_remains() {
-    let report = checks(&[("github_app", "ready"), ("telemetry", "unconfigured")]);
-    let list = SetupChecklist::new(&report, &BTreeSet::from([SetupGoal::Telemetry]));
-    assert!(list.is_empty());
+    let settled = checks(&[("github_app", "ready"), ("telemetry", "unconfigured")]);
+    assert!(SetupChecklist::new(&settled, &dismissed).is_empty());
 }

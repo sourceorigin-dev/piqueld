@@ -184,11 +184,11 @@ fn title(item: &SetupItem) -> impl IntoView + use<> {
 /// `message` as a sentence, ending with a full stop and starting with an
 /// upper-case letter unless it starts with an address, such as `tls://…`.
 fn sentence(message: &str) -> String {
-    let starts_with_url = message
+    let starts_with_name = message
         .split_whitespace()
         .next()
-        .is_some_and(|word| word.contains("://"));
-    let mut sentence = if starts_with_url {
+        .is_some_and(|word| word.contains("://") || word.ends_with(':'));
+    let mut sentence = if starts_with_name {
         message.to_owned()
     } else {
         sentence_case(message)
@@ -229,7 +229,7 @@ fn set_up_row(item: &SetupItem, dismissed: Dismissed) -> impl IntoView + use<> {
                 <button
                     type="button"
                     class="btn btn-sm btn-ghost"
-                    aria-label={format!("Hide {} from the checklist", goal.title())}
+                    aria-label={format!("Not needed: {}", goal.title())}
                     on:click={move |_| dismissed.update(|goals| {
                         goals.insert(goal);
                     })}
