@@ -734,8 +734,8 @@ impl Ingress {
         *self.certificates.acme.write() = acme;
     }
 
-    /// The number of DNS-01 certificates, and of those whose latest order or
-    /// renewal failed.
+    /// The number of DNS-01 certificates, and of those a route still needs
+    /// whose latest order or renewal failed.
     pub fn certificate_counts(&self) -> (usize, usize) {
         let entries = self.certificates.entries.read();
         let acme = entries
@@ -744,7 +744,7 @@ impl Ingress {
             .map(|(_, entry)| entry);
         let failing = acme
             .clone()
-            .filter(|entry| entry.problem().is_some())
+            .filter(|entry| !entry.hostnames.is_empty() && entry.problem().is_some())
             .count();
         (acme.count(), failing)
     }

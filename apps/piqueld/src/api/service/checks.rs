@@ -3,7 +3,7 @@
 //! expected. Checks owned by other parts of the daemon live with them, such
 //! as [`crate::ingress::Ingress::docker_check`].
 
-use super::{ApplicationError, ApplicationService};
+use super::{ApplicationError, ApplicationService, addresses::PublicHostname};
 use crate::{backup::Backups, ingress::Ingress};
 use piqueld_core::ErrorChain as _;
 use piqueld_core::api::{
@@ -11,6 +11,7 @@ use piqueld_core::api::{
     SystemChecks, TailnetStatus,
 };
 use piqueld_core::build_machine::WhenUnavailable;
+use piqueld_core::github::GithubPush;
 use piqueld_core::tailnet::BackendState;
 use std::{os::unix::fs::MetadataExt, path::PathBuf, time::Duration};
 
@@ -254,7 +255,7 @@ impl ApplicationService {
     pub async fn system_checks(&self) -> Result<SystemChecks, ApplicationError> {
         let settings = &self.configuration()?.checks;
         let ingress = self.ingress.as_deref();
-        let (public_url, docker, ports, gateway, dns, secret_key, runtime) = tokio::join!(
+        let (public_url, docker, ports, gateway, dns, certificates, github, secret_key, runtime) = tokio::join!(
             settings.public_url_check(),
             Self::ingress_check(SystemCheckId::Docker, ingress.map(Ingress::docker_check)),
             Self::ingress_check(
@@ -263,6 +264,8 @@ impl ApplicationService {
             ),
             self.gateway_check(),
             self.dns_check(),
+            self.certificates_check(),
+            self.github_check(),
             self.store.secret_key_check(),
             settings.runtime_check(),
         );
@@ -276,7 +279,15 @@ impl ApplicationService {
                 runtime,
                 settings.backups_check(),
             ],
-            features: vec![gateway, dns, self.builder_check(), self.telemetry_check()],
+            features: vec![
+                gateway,
+                dns,
+                certificates,
+                github,
+                self.webhook_check(),
+                self.builder_check(),
+                self.telemetry_check(),
+            ],
         })
     }
 
@@ -477,6 +488,119 @@ impl ApplicationService {
                 count => format!("all {count} DNS providers answered with their zones"),
             },
         )
+    }
+
+    /// Reports the ACME account DNS-01 certificates are ordered with:
+    /// disabled without managed ingress or while the gateway serves no
+    /// traffic, degraded while any certificate's latest order or renewal
+    /// failed, disabled while the configuration file pins no contact email,
+    /// and unconfigured without one.
+    async fn certificates_check(&self) -> SystemCheck {
+        let check =
+            |state, message: String| SystemCheck::new(SystemCheckId::Certificates, state, message);
+        if self.ingress.is_none() {
+            return check(
+                CheckState::Disabled,
+                "ingress is not managed by this daemon".to_owned(),
+            );
+        }
+        if !self.store.settings().ingress.serves() {
+            return check(
+                CheckState::Disabled,
+                "public and private traffic are off, so piqueld orders no certificate".to_owned(),
+            );
+        }
+        let account = match self.acme().await {
+            Ok(account) => account,
+            Err(error) => return check(CheckState::Degraded, error.chain()),
+        };
+        if account.failing > 0 {
+            return check(
+                CheckState::Degraded,
+                format!(
+                    "{} of {} DNS-01 certificates failed their latest order or renewal",
+                    account.failing, account.certificates
+                ),
+            )
+            .next_step("Daemon status and `piquelctl status` say why each failed; fix its DNS provider or the ACME account, and piqueld retries it.");
+        }
+        if account.email.is_none() && account.email_source == SettingSource::Configured {
+            return check(
+                CheckState::Disabled,
+                "the configuration file pins the ACME account to no contact email".to_owned(),
+            );
+        }
+        if account.email.is_none() {
+            return check(
+                CheckState::Unconfigured,
+                format!(
+                    "the ACME account at {} has no contact email, so the certificate authority can't send expiry or policy notices",
+                    account.directory
+                ),
+            )
+            .next_step("Set one with `piquelctl dns acme set --email`, or on the Certificate authority card in Settings.")
+            .action(CheckAction::configure("ingress.acme.email"));
+        }
+        check(
+            CheckState::Ready,
+            format!(
+                "the ACME account at {} has a contact email, and no DNS-01 certificate fails",
+                account.directory
+            ),
+        )
+    }
+
+    /// Reports the GitHub App and how far its push delivery got:
+    /// unconfigured without an app, degraded while it reports pushes that no
+    /// webhook hostname receives, pending until the first delivery arrives.
+    async fn github_check(&self) -> SystemCheck {
+        let check =
+            |state, message: String| SystemCheck::new(SystemCheckId::GithubApp, state, message);
+        let status = match self.github().await {
+            Ok(status) => status,
+            Err(error) => return check(CheckState::Degraded, error.chain()),
+        };
+        let (Some(app), Some(push)) = (&status.app, status.push()) else {
+            return check(
+                CheckState::Unconfigured,
+                "no GitHub App is connected, so piqueld reads private GitHub repositories only over SSH".to_owned(),
+            )
+            .next_step(
+                "Connect one with `piquelctl github connect`, or on the GitHub card in Settings.",
+            );
+        };
+        let found = format!("{}: {}", app.name, push.summary());
+        match push {
+            GithubPush::Off | GithubPush::Receiving(_) => check(CheckState::Ready, found),
+            GithubPush::NoHostname => check(CheckState::Degraded, found)
+                .next_step("Set a webhook hostname with `piquelctl addresses set-webhook`, or turn push delivery off with `piquelctl github webhook disable`.")
+                .action(CheckAction::configure(PublicHostname::Webhooks.setting())),
+            GithubPush::Waiting => check(CheckState::Pending, found)
+                .next_step("Run `piquelctl github check` to see what GitHub reports.")
+                .action(CheckAction::Command {
+                    command: "piquelctl github check".to_owned(),
+                }),
+        }
+    }
+
+    /// Reports the webhook hostname GitHub delivers pushes to, and what
+    /// serves it; unconfigured without one.
+    fn webhook_check(&self) -> SystemCheck {
+        let addresses = self.addresses();
+        match (addresses.webhook_url(), addresses.webhook_readiness()) {
+            (Some(url), Some(readiness)) => SystemCheck::new(
+                SystemCheckId::WebhookHostname,
+                CheckState::Ready,
+                format!("The webhook URL to give GitHub is {url}. {readiness}"),
+            ),
+            _ => SystemCheck::new(
+                SystemCheckId::WebhookHostname,
+                CheckState::Unconfigured,
+                "no webhook hostname is set, so GitHub can't deliver pushes: applications that deploy on push by polling still find them, those waiting for the webhook don't",
+            )
+            .next_step("Set one with `piquelctl addresses set-webhook`, or on the Addresses card in Settings.")
+            .action(CheckAction::configure(PublicHostname::Webhooks.setting())),
+        }
     }
 
     /// Reports the build machine's latest check: pending before the first,

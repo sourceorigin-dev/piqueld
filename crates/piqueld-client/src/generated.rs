@@ -13699,13 +13699,13 @@ impl Client {
 
     Inspects the live installation read-only: the public URL and its
     certificate, Docker against ingress requirements, ports 80/443, ingress,
-    DNS providers, the build machine, telemetry export, the secret key, the API
-    socket's permissions, the tailnet node, and backups. Each check's state
-    (ready, pending, degraded, blocked, disabled or unconfigured) sets whether
-    it passes, warns, fails or is skipped. When action is needed, it carries a
-    next step and what that step changes. Returns 503 when the daemon has no
-    effective configuration, or `server_busy` while two runs are already in
-    progress.
+    DNS providers, the ACME account, the GitHub App, the webhook hostname, the
+    build machine, telemetry export, the secret key, the API socket, the
+    tailnet node, and backups. Each check's state (ready, pending, degraded,
+    blocked, disabled or unconfigured) sets whether it passes, warns, fails or
+    is skipped, with a next step and what it changes when action is needed.
+    Returns 503 without effective configuration, or `server_busy` while two
+    runs are already in progress.
 
     Sends a `GET` request to `/api/v1/system/checks`
 
