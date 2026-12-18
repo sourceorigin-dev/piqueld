@@ -419,14 +419,9 @@ impl Checkouts {
         }
     }
 
-    /// Clones the repository shallowly into a new directory and checks out
-    /// a detached commit, as committed, once it fits, streaming Git output
-    /// into `log` when supplied.
-    ///
-    /// A pinned `commit` is fetched explicitly (the branch may no longer
-    /// exist), with the default branch's whole history instead when the
-    /// server serves no unadvertised commit; otherwise the tip of `branch`
-    /// is used. The resolved `HEAD` must be a full commit hash.
+    /// Checks out the pinned commit or branch tip in a new directory once it
+    /// fits, streaming Git output into `log` when supplied. Records the
+    /// commit Git resolved as `HEAD`.
     ///
     /// # Errors
     /// Returns a Git failure, or [`TreeTooLarge`].
@@ -553,62 +548,91 @@ impl Checkouts {
         Ok(bytes)
     }
 
-    /// Clones `repository` shallowly into `root` without checking it out,
-    /// and fetches its pinned commit, if any (see [`Self::checkout`]).
+    /// Downloads the branch tip or pinned commit into `root` without checking
+    /// it out. If fetching the pin fails, fetches all branch histories.
+    /// The caller checks that the requested commit is present.
     async fn download(
         &self,
         repository: &GitRepository,
         root: &Path,
         log: Option<&dyn piqueld_docker::command::OutputLog>,
     ) -> Result<(), GitError> {
+        use piqueld_docker::command::LoggedCommand;
+
         let access = self.access(&repository.url).await;
-        let mut clone = Checkout::command();
-        access.apply(&mut clone);
-        clone.args([
-            "clone",
-            "--no-checkout",
-            "--single-branch",
-            "--depth=1",
-            "--no-local",
-        ]);
-        if repository.commit.is_none() {
-            clone.args(["--branch", &repository.branch]);
-        }
-        clone.arg("--").arg(&repository.url).arg(root);
-        piqueld_docker::command::LoggedCommand::run_recorded(
-            &mut clone,
-            "clone Git repository",
-            log,
-        )
-        .await?;
         let Some(commit) = &repository.commit else {
+            let mut clone = Checkout::command();
+            access.apply(&mut clone);
+            clone
+                .args([
+                    "clone",
+                    "--no-checkout",
+                    "--single-branch",
+                    "--depth=1",
+                    "--no-local",
+                    "--branch",
+                    &repository.branch,
+                    "--",
+                    &repository.url,
+                ])
+                .arg(root);
+            LoggedCommand::run_recorded(&mut clone, "clone Git repository", log).await?;
             return Ok(());
         };
-        let fetch = |arguments: &[&str]| {
-            let mut fetch = Checkout::command_in(root);
+        let format = if commit.len() == 64 {
+            "--object-format=sha256"
+        } else {
+            "--object-format=sha1"
+        };
+        let mut init = Checkout::command();
+        init.args(["init", "--quiet", format, "--"]).arg(root);
+        LoggedCommand::run_recorded(&mut init, "initialize Git repository", log).await?;
+        let fetch = |options: &[&str], revision: &str| {
+            let mut fetch = Checkout::command();
             access.apply(&mut fetch);
-            fetch.arg("fetch").args(arguments);
+            fetch
+                .arg("--git-dir")
+                .arg(root.join(".git"))
+                .arg("fetch")
+                .args(options)
+                .args(["--", &repository.url, revision]);
             fetch
         };
-        let pinned = piqueld_docker::command::LoggedCommand::run_recorded(
-            &mut fetch(&["--depth=1", "origin", commit]),
+        let pin = "refs/piqueld/pin";
+        let pinned = LoggedCommand::run_recorded(
+            &mut fetch(&["--depth=1"], &format!("+{commit}:{pin}")),
             "fetch pinned Git commit",
             log,
         )
         .await;
-        if pinned.is_err() {
-            piqueld_docker::command::LoggedCommand::run_recorded(
-                &mut fetch(&[
-                    "--unshallow",
-                    "origin",
-                    "+refs/heads/*:refs/remotes/origin/*",
-                ]),
+        if pinned.is_ok() {
+            LoggedCommand::run_recorded(
+                Checkout::command_in(root).args(["update-ref", "-d", pin]),
+                "remove temporary Git reference",
+                log,
+            )
+            .await?;
+        } else {
+            LoggedCommand::run_recorded(
+                &mut fetch(&[], "+refs/heads/*:refs/remotes/origin/*"),
                 "fetch Git history",
                 log,
             )
             .await?;
         }
-        Ok(())
+        let mut remote = Checkout::command_in(root);
+        remote.args(["remote", "add", "--", "origin"]);
+        if matches!(GitTransport::of(&repository.url), Ok(GitTransport::File))
+            && !repository.url.starts_with("file://")
+            && let Ok(path) = std::path::absolute(&repository.url)
+        {
+            remote.arg(path);
+        } else {
+            remote.arg(&repository.url);
+        }
+        LoggedCommand::run_recorded(&mut remote, "configure Git remote", log)
+            .await
+            .map_err(GitError::Command)
     }
 
     /// Runs `transfer`, which downloads into `directory`, and stops it,
