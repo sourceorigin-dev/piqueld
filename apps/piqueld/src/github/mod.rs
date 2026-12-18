@@ -4,6 +4,8 @@
 //! reading the repositories it is installed on with installation tokens,
 //! and checking and pointing its webhook as the app itself.
 
+pub(crate) mod webhook;
+
 use base64::Engine as _;
 use piqueld_core::ErrorChain as _;
 use piqueld_core::github::{

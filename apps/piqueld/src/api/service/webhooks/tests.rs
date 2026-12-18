@@ -3,10 +3,6 @@ use super::*;
 use crate::github::WEBHOOK_PATH;
 use tower::ServiceExt;
 
-/// GitHub's documented example: secret "It's a Secret to Everybody",
-/// payload "Hello, World!".
-const EXAMPLE: &str = "sha256=757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e17";
-
 /// GitHub's `X-Hub-Signature-256` for `body` under `secret`.
 fn sign(secret: &[u8], body: &[u8]) -> String {
     Signature::of(secret, body)
@@ -104,6 +100,14 @@ async fn only_signed_pushes_to_the_repository_hint_sync_which_deploys_the_head_i
         .await;
     assert_eq!(lister.listings(), 1);
     let later = start + std::time::Duration::from_secs(3600);
+    assert_eq!(
+        fixture
+            .service
+            .receive_webhook(Some(&valid), false, &body)
+            .await
+            .expect("a signed non-push is acknowledged"),
+        Delivery::Ignored
+    );
     let other = push("example/other");
     assert_eq!(
         deliver(
@@ -173,22 +177,4 @@ async fn pushes_do_not_hint_poll_mode_applications() {
         fixture.synced(&production).await,
         Vec::<(String, String)>::new()
     );
-}
-
-#[test]
-fn signatures_verify_only_their_secret_and_body() {
-    let secret = b"It's a Secret to Everybody";
-    let signature = Signature::parse(EXAMPLE).expect("the signature parses");
-    assert!(signature.verifies(secret, b"Hello, World!"));
-    assert!(!signature.verifies(secret, b"Hello, World?"));
-    assert!(!signature.verifies(b"another secret", b"Hello, World!"));
-    for malformed in [
-        "",
-        "sha1=757107ea0eb2509fc211221cce984b8a37570b6d",
-        &EXAMPLE[..EXAMPLE.len() - 2],
-        &EXAMPLE.replace('7', "g"),
-        &EXAMPLE.replacen('7', "+", 1),
-    ] {
-        assert!(Signature::parse(malformed).is_none(), "{malformed}");
-    }
 }
