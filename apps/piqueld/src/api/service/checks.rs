@@ -492,8 +492,9 @@ impl ApplicationService {
 
     /// Reports the ACME account DNS-01 certificates are ordered with:
     /// disabled without managed ingress, degraded while any certificate's
-    /// latest order or renewal failed, unconfigured without a contact email,
-    /// disabled while the configuration file pins none.
+    /// latest order or renewal failed, disabled while the gateway serves no
+    /// traffic or the configuration file pins no contact email, and
+    /// unconfigured without one.
     async fn certificates_check(&self) -> SystemCheck {
         let check =
             |state, message: String| SystemCheck::new(SystemCheckId::Certificates, state, message);
@@ -517,6 +518,12 @@ impl ApplicationService {
             )
             .next_step("The routes they cover say why; fix their DNS provider or the ACME account, and piqueld retries within a minute.");
         }
+        if !self.store.settings().ingress.serves() {
+            return check(
+                CheckState::Disabled,
+                "public and private traffic are off, so piqueld orders no certificate".to_owned(),
+            );
+        }
         if account.email.is_none() && account.email_source == SettingSource::Configured {
             return check(
                 CheckState::Disabled,
@@ -537,8 +544,8 @@ impl ApplicationService {
         check(
             CheckState::Ready,
             format!(
-                "the ACME account at {} has a contact email, and none of its {} DNS-01 certificates fail",
-                account.directory, account.certificates
+                "the ACME account at {} has a contact email, and no DNS-01 certificate fails",
+                account.directory
             ),
         )
     }
