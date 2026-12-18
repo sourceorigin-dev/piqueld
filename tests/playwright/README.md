@@ -27,11 +27,12 @@ just test-playwright --grep 'unsaved editor draft'
 pnpm --dir tests/playwright report
 ```
 
-`setup-playwright` explicitly installs locked JavaScript development packages under
-`tests/playwright/node_modules` and pulls `mcr.microsoft.com/playwright:v1.63.0-noble` into
+`setup-playwright` installs the locked packages of the
+[TypeScript workspace](../../docs/dev/typescript.md), these tests among them, with
+`just setup-typescript`, and pulls `mcr.microsoft.com/playwright:v1.63.0-noble` into
 Docker. It does not install a system browser or change a Nix profile. There is no
 Python or ChromeDriver dependency. Updating Playwright requires updating its exact
-version in `package.json` and the lockfile; the runner derives the matching image
+version in `package.json` and the root `pnpm-lock.yaml`; the runner derives the matching image
 tag from that version.
 
 `just validate` includes `test-playwright`, so run setup first.
@@ -40,7 +41,8 @@ short-lived browser container. Browser installation never happens implicitly
 while running tests: the image must already exist. The container uses host
 networking so `http://localhost:<port>` remains a WebAuthn secure context. This
 wrapper targets Linux; Docker Desktop requires host networking support enabled.
-It mounts only `tests/playwright/` read-only and removes the container when the command exits.
+It mounts only `tests/playwright/` and the workspace's `node_modules/`, read-only,
+and removes the container when the command exits.
 
 The tests, CLI, and fixture run on the host; only the browser runs in the container.
 Temporary state and Unix sockets are removed after each test. `CARGO_TARGET_DIR`

@@ -26,6 +26,8 @@ impl Workspace {
             .port();
         let engine = Engine::host().await?;
         let mut shutdown = Shutdown::listen()?;
+        let mount =
+            |path: &str| format!("{}:/workspace/{path}:ro", self.root().join(path).display());
         let browser = ContainerCreateBody {
             image: Some(format!("mcr.microsoft.com/playwright:v{version}-noble")),
             cmd: Some(
@@ -41,12 +43,12 @@ impl Workspace {
                 .map(str::to_owned)
                 .to_vec(),
             ),
-            working_dir: Some("/tests".to_owned()),
+            working_dir: Some("/workspace/tests/playwright".to_owned()),
             host_config: Some(HostConfig {
                 init: Some(true),
                 network_mode: Some("host".to_owned()),
                 ipc_mode: Some("host".to_owned()),
-                binds: Some(vec![format!("{}:/tests:ro", tests.display())]),
+                binds: Some(vec![mount("tests/playwright"), mount("node_modules")]),
                 ..HostConfig::default()
             }),
             ..ContainerCreateBody::default()

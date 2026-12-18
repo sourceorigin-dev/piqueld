@@ -44,8 +44,10 @@ rust:
   - docs/user/reference/manifest-settings.md
   - man/**
   - tests/playwright/openapi.d.ts
+  # openapi-check runs the browser tests' openapi-typescript.
   - tests/playwright/package.json
-  - tests/playwright/pnpm-lock.yaml
+  - pnpm-lock.yaml
+  - pnpm-workspace.yaml
 deny:
   - *workspace
   - deny.toml
@@ -73,6 +75,21 @@ playwright:
   - tools/**
   - examples/**
   - tests/playwright/**
+  - pnpm-lock.yaml
+  - pnpm-workspace.yaml
   # The screenshot specs follow the guides.
   - docs/user/**
   - docs/images/**
+# The TypeScript workspace: its configuration, lockfile and packages.
+typescript:
+  - *workspace
+  - package.json
+  - pnpm-lock.yaml
+  - pnpm-workspace.yaml
+  - tsconfig*.json
+  - eslint.config.js
+  - .prettierignore
+  - packages/**
+  - apps/piqueld-mobile/**
+  - tests/playwright/**
+  - tests/typescript/**

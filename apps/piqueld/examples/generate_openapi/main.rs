@@ -274,7 +274,7 @@ impl Generator {
     /// from the `openapi-typescript` their package pins, through pnpm.
     ///
     /// # Errors
-    /// If the tests' locked packages aren't installed as `pnpm-lock.yaml`
+    /// If the workspace's locked packages aren't installed as `pnpm-lock.yaml`
     /// says: pnpm refuses rather than installing them, so generating never
     /// rewrites the lockfile.
     fn openapi_typescript(&self, document: &str) -> Result<String> {
@@ -292,7 +292,7 @@ impl Generator {
         )
         .context(
             "generate the Playwright tests' API types with openapi-typescript, which needs Node.js, pnpm and the \
-             tests' packages: run `pnpm --dir tests/playwright install --frozen-lockfile --ignore-scripts`",
+             workspace's packages: run `pnpm install --frozen-lockfile --ignore-scripts`",
         )
     }
 
