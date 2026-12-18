@@ -7,8 +7,8 @@ This page shows how to install, check and add to it.
 
 ## Before you start
 
-You need Node.js 24 and pnpm 12.3.4, the version `package.json` pins.
-`nix develop` provides both. Install the locked packages, from the repository
+You need Node.js 24 and pnpm. `nix develop` provides both, and pnpm switches
+itself to 12.3.4, the version `package.json` pins. Install the locked packages, from the repository
 root:
 
 ```console

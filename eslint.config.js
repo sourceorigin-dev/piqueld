@@ -3,18 +3,28 @@
  * ESLint for the TypeScript workspace: typescript-eslint's strict and
  * stylistic type-checked rules, exhaustive switches, strict boolean
  * conditions, and suppressions that name their reason. `pnpm check` runs it
- * with `--max-warnings 0` on the workspace's own paths.
+ * with `--max-warnings 0`. It lints only the workspace, as `.prettierignore`
+ * formats only it.
  */
 
 import js from "@eslint/js";
 import comments from "@eslint-community/eslint-plugin-eslint-comments/configs";
-import { defineConfig } from "eslint/config";
+import { defineConfig, globalIgnores } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  {
-    ignores: ["**/node_modules/", "tests/typescript/fixtures/"],
-  },
+  globalIgnores([
+    "*",
+    "!eslint.config.js",
+    "!packages/",
+    "!apps/",
+    "apps/*",
+    "!apps/piqueld-mobile/",
+    "!tests/",
+    "tests/*",
+    "!tests/typescript/",
+    "tests/typescript/fixtures/",
+  ]),
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,
   tseslint.configs.stylisticTypeChecked,
