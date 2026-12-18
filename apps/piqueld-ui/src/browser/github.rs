@@ -20,6 +20,7 @@ use piqueld_client::{
         GithubApp, GithubAppCode, GithubAppForm, GithubAppMode, GithubAppStart, GithubCheck,
         GithubLogin, GithubPush, GithubStatus,
     },
+    system::SettingSource,
 };
 use wasm_bindgen::JsCast;
 
@@ -286,11 +287,22 @@ fn Connected(
         GithubPush::Waiting => (Tone::Pending, "Waiting"),
         GithubPush::Receiving(_) => (Tone::Ok, "Receiving"),
     };
+    let configured = status.source == SettingSource::Configured;
+    let saved = status.overrides_stored;
     let push_next = match (push, &status.webhook_url) {
+        (GithubPush::Off, None) if configured => {
+            "Set a webhook hostname on the Networking tab, then set the URL and secret in App settings and github.app.webhook_secret_file in the configuration file. Restart piqueld."
+        }
+        (GithubPush::Off, Some(_)) if configured => {
+            "Set the secret in App settings and github.app.webhook_secret_file in the configuration file. Restart piqueld."
+        }
         (GithubPush::Off, None) => {
             "To deploy pushes within seconds, set a webhook hostname on the Networking tab's Addresses card, then turn push delivery on."
         }
         (GithubPush::Off, Some(_)) => "",
+        (GithubPush::NoHostname, _) if configured => {
+            "Set a webhook hostname on the Networking tab, then enter the webhook URL in the app's settings on GitHub."
+        }
         (GithubPush::NoHostname, _) => {
             "Set a webhook hostname on the Networking tab's Addresses card, then update the webhook, or turn push delivery off."
         }
@@ -305,21 +317,34 @@ fn Connected(
         "Personal"
     };
     let stored = StoredValue::new((app.clone(), status.clone()));
+    let action = if configured {
+        "Delete saved app"
+    } else {
+        "Disconnect"
+    };
     let disconnect = move |_| {
         let (app, _) = stored.get_value();
-        let message = format!(
-            "Disconnect {}? piqueld stops reading private repositories through it and receiving its pushes. The app stays on GitHub.",
-            app.slug
-        );
-        confirm("Disconnect", message, move || {
+        let message = if configured {
+            "Delete the saved GitHub App credentials? The configured app stays in use.".to_owned()
+        } else {
+            format!(
+                "Disconnect {}? piqueld stops reading private repositories through it and receiving its pushes. The app stays on GitHub.",
+                app.slug
+            )
+        };
+        confirm(action, message, move || {
             outcome.run(
                 async move { Client::browser().disconnect_github_app().await },
-                |app| {
-                    format!(
-                        "Disconnected {}. Delete it in its settings on GitHub: {}",
-                        app.slug,
-                        app.settings_url()
-                    )
+                move |app| {
+                    if configured {
+                        format!("Deleted the saved GitHub App {}.", app.slug)
+                    } else {
+                        format!(
+                            "Disconnected {}. Delete it in its settings on GitHub: {}",
+                            app.slug,
+                            app.settings_url()
+                        )
+                    }
                 },
                 refresh,
             );
@@ -417,12 +442,21 @@ fn Connected(
                 <span class="status-summary">
                     {push.summary()}
                     {(!push_next.is_empty()).then(|| format!(" {push_next}"))}
-                    {move || mismatch().then(|| {
-                        check().and_then(Result::ok).and_then(|check| check.webhook_url).map_or_else(
+                    {move || {
+                        let expected = status.webhook_url.as_ref()?;
+                        let current = check()?.ok()?.webhook_url;
+                        if configured && current.as_ref() != Some(expected) {
+                            let actual = current.map_or_else(
+                                || "GitHub has no webhook URL.".to_owned(),
+                                |url| format!("GitHub delivers to {url}."),
+                            );
+                            return Some(format!(" {actual} Use {expected} in App settings."));
+                        }
+                        mismatch().then(|| current.map_or_else(
                             || " GitHub has no webhook URL for it: update the webhook.".to_owned(),
                             |url| format!(" GitHub delivers to {url}: update the webhook."),
-                        )
-                    })}
+                        ))
+                    }}
                     {move || {
                         let unsubscribed: Vec<_> = check()
                             .and_then(Result::ok)
@@ -446,7 +480,7 @@ fn Connected(
                         None => (Tone::Pending, "Checking", "Asking GitHub for its latest delivery…".to_owned()),
                         Some(Err(message)) => (Tone::Warn, "Unknown", format!("Couldn't ask GitHub: {message}")),
                         Some(Ok(GithubCheck { latest_delivery: None, .. })) => (Tone::Neutral, "None", "GitHub lists no delivery yet. Push to a repository the app is installed on.".to_owned()),
-                        Some(Ok(GithubCheck { latest_delivery: Some(delivery), .. })) => match delivery.hint() {
+                        Some(Ok(GithubCheck { latest_delivery: Some(delivery), .. })) => match delivery.hint(status.source) {
                             None => (
                                 Tone::Ok,
                                 "Delivered",
@@ -477,24 +511,27 @@ fn Connected(
         </ul>
         <footer class="integration-foot">
             <span class="muted">
-                "Connected "
-                {when(app.connected_at_ms)}
+                {match (configured, saved) {
+                    (false, _) => view! { "Connected " {when(app.connected_at_ms)} }.into_any(),
+                    (true, false) => "Set in the configuration file".into_any(),
+                    (true, true) => "Set in the configuration file, over a saved app".into_any(),
+                }}
             </span>
-            <Show when={move || manage.get()}>
+            <Show when={move || manage.get() && (!configured || saved)}>
                 <div class="btn-group">
-                    {(!webhook && has_hostname).then(|| view! {
+                    {(!configured && !webhook && has_hostname).then(|| view! {
                         <button type="button" class="btn btn-sm btn-primary"
                             disabled={move || outcome.busy.get()} on:click={enable}>
                             "Turn on push delivery"
                         </button>
                     })}
-                    <Show when={move || mismatch() || refused()}>
+                    <Show when={move || !configured && (mismatch() || refused())}>
                         <button type="button" class="btn btn-sm btn-primary"
                             disabled={move || outcome.busy.get()} on:click={enable}>
                             "Update webhook"
                         </button>
                     </Show>
-                    {webhook.then(|| view! {
+                    {(!configured && webhook).then(|| view! {
                         <button type="button" class="btn btn-sm"
                             disabled={move || outcome.busy.get()} on:click={disable}>
                             "Turn off push delivery"
@@ -506,7 +543,7 @@ fn Connected(
                         disabled={move || outcome.busy.get()}
                         on:click={disconnect}
                     >
-                        "Disconnect"
+                        {action}
                     </button>
                 </div>
             </Show>

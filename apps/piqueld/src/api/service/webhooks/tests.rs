@@ -178,3 +178,51 @@ async fn pushes_do_not_hint_poll_mode_applications() {
         Vec::<(String, String)>::new()
     );
 }
+
+/// The configuration file's app takes the place of the connected one: its
+/// secret signs deliveries, the API can't change it, and disconnecting
+/// deletes only the app connected before.
+#[tokio::test]
+async fn a_configured_app_takes_the_place_of_the_connected_one() {
+    let mut fixture = Fixture::new("{mode='webhook'}").await;
+    connect_app(&fixture, "stored secret").await;
+    let mut config = piqueld_config::DaemonConfig::from_toml("").expect("the defaults parse");
+    config.github.app = Some(piqueld_config::GithubAppConfig {
+        id: 8,
+        slug: "piqueld-configured".into(),
+        owner: piqueld_core::github::GithubLogin::parse("example").expect("the login is valid"),
+        organization: true,
+        private_key: "-----BEGIN PRIVATE KEY-----".into(),
+        webhook_secret: Some("configured secret".into()),
+    });
+    fixture.service = fixture.service.with_configuration(&config);
+    let service = &fixture.service;
+    let router = service.clone().webhook_router();
+    let body = br#"{"zen":"ping"}"#.to_vec();
+    for (secret, status) in [
+        ("stored secret", http::StatusCode::UNAUTHORIZED),
+        ("configured secret", http::StatusCode::NO_CONTENT),
+    ] {
+        let signature = sign(secret.as_bytes(), &body);
+        let delivered = deliver(&router, WEBHOOK_PATH, Some(&signature), body.clone()).await;
+        assert_eq!(delivered, status, "{secret}");
+    }
+    let status = service.github().await.expect("the status reads");
+    assert_eq!(status.app.map(|app| app.id), Some(8));
+    assert_eq!(status.source, piqueld_core::api::SettingSource::Configured);
+    assert!(status.overrides_stored);
+    assert!(matches!(
+        service
+            .disable_github_webhook(piqueld_store::Actor::Daemon)
+            .await,
+        Err(ApplicationError::IntegrationPinned(_))
+    ));
+    let deleted = (service
+        .disconnect_github_app(piqueld_store::Actor::Daemon)
+        .await)
+        .expect("the connected app is deleted");
+    assert_eq!(deleted.id, 7);
+    let status = service.github().await.expect("the status reads");
+    assert_eq!(status.app.map(|app| app.id), Some(8));
+    assert!(!status.overrides_stored);
+}

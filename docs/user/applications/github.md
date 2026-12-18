@@ -146,7 +146,7 @@ piqueld's side, and the next step:
 
 ```console
 $ piquelctl github show
-GitHub App: piqueld-3f9c2a1b (piqueld-3f9c2a1b), ID 1234567
+GitHub App: piqueld-3f9c2a1b, ID 1234567
 Owner: example (organization)
 Connected: 2026-12-10 09:30:00Z
 Install: https://github.com/apps/piqueld-3f9c2a1b/installations/new
@@ -180,7 +180,9 @@ A latest delivery that failed says why:
 
 - `401`: GitHub reached piqueld, which refused the delivery's signature. Push
   delivery is off in piqueld, GitHub holds another secret, or another app
-  sent it. To give GitHub piqueld's secret, select **Update webhook**, or
+  sent it. For a configured app, match the webhook secret on GitHub to
+  `github.app.webhook_secret_file` and restart piqueld after changing the file.
+  For a saved app, select **Update webhook**, or
   **Turn on push delivery** while it is off, on the GitHub card, or run
   `piquelctl github webhook enable`; see
   [receiving webhooks](../networking/webhooks.md#troubleshooting).
@@ -220,6 +222,10 @@ address `piquelctl github show` prints. On GitHub, select the installation,
 change the repositories, and select **Save**.
 
 ## Turn push delivery on or off
+
+For [an app set in the configuration file](#set-an-existing-app-in-the-configuration-file),
+change the webhook on GitHub and set or remove `webhook_secret_file`. Restart
+piqueld after changing the file. The steps below apply to saved apps.
 
 Turning push delivery on points the app's webhook on GitHub at piqueld's
 webhook URL, with a new secret, through GitHub's API. The app, its
@@ -269,6 +275,41 @@ webhook stop following pushes. The app keeps reading repositories. Then
 clear **Active** under **Webhook** in the app's settings on GitHub, so it
 stops sending them.
 
+## Set an existing app in the configuration file
+
+On a host you configure declaratively, such as with NixOS, set an app you
+already have in the daemon's configuration file instead. piqueld acts as that
+app, so its installations, and the repositories each may read, stay as they
+are on GitHub. Give the app read access to repository contents. piqueld
+requests read-only contents and metadata access for the repository it
+checks out. Its private key and webhook secret come from
+[credential files](../reference/configuration.md#credential-files):
+
+```toml
+[github.app]
+id = 123456                                   # under About on its settings page
+slug = "piqueld-example"                      # as in github.com/apps/<slug>
+owner = "example"
+organization = true                           # false for a personal account
+private_key_file = "github-app-key"           # a .pem key from its settings page
+webhook_secret_file = "github-webhook-secret" # optional: receive its pushes
+```
+
+With `webhook_secret_file`, piqueld accepts the pushes the app reports, so
+point the app's webhook at piqueld's [webhook URL](../networking/webhooks.md)
+in its settings on GitHub, with the same secret. Select **Active**, use
+`application/json` and subscribe to **Push** events. Without the secret file,
+piqueld refuses deliveries and only reads repositories.
+
+Restart piqueld to apply the file. The **GitHub** card reads **Set in the
+configuration file** and still checks the app on GitHub. To stop using it,
+remove `[github.app]` and restart piqueld.
+
+If the card says **over a saved app**, removing the section restores that
+app. **Delete saved app** or `piquelctl github disconnect` permanently
+deletes the saved credentials. The configured app stays active. Keep its
+installation on GitHub even if both sets of credentials belong to the same app.
+
 ## Disconnect the GitHub App
 
 Disconnecting deletes the app's credentials from piqueld. The app stays on
@@ -283,7 +324,7 @@ GitHub until you delete it there.
 
   It asks you to confirm first; in a script, add `--yes`.
 
-Then open the app's settings on GitHub, at the address the dashboard or
+If you no longer use the app anywhere, open its settings on GitHub at the address the dashboard or
 `piquelctl github disconnect` prints. Under **Advanced**, select
 **Delete GitHub App**.
 
@@ -319,8 +360,8 @@ Then open the app's settings on GitHub, at the address the dashboard or
   subscribed to push events. In its settings on GitHub, select **Push** under
   **Subscribe to events** and **Active** under **Webhook**, then save.
 - **`github check` says the webhook delivers elsewhere.** The webhook hostname
-  changed after the app was pointed at it. Run
-  `piquelctl github webhook enable` again.
+  changed after the app was pointed at it. For a configured app, update the URL
+  on GitHub. For a saved app, run `piquelctl github webhook enable` again.
 - **`github webhook enable` fails with `github_webhook_hostname_missing`.**
   piqueld has no webhook hostname. [Set one](../networking/webhooks.md#set-it-up)
   first.

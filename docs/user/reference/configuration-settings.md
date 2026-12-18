@@ -54,6 +54,12 @@ Type: table. Optional.
 
 The Docker Engine piqueld manages.
 
+### `github`
+
+Type: table. Optional.
+
+The GitHub App piqueld acts as.
+
 ### `ingress`
 
 Type: table. Optional.
@@ -256,6 +262,56 @@ Initialize a Docker Engine that is not part of a Swarm as a single-node Swarm.
 Type: string. Default: `"/var/run/docker.sock"`.
 
 The absolute path of the Docker Engine's Unix socket.
+
+## `[github]` table
+
+The `[github]` table.
+
+### `github.app`
+
+Type: table. Optional.
+
+The GitHub App piqueld reads private repositories and receives pushes as. Setting it pins the app: the API, `piquelctl github` and the dashboard can't connect, change or turn push delivery on or off, and an app connected through them is kept, unused, until the file no longer sets it.
+
+## `[github.app]` table
+
+An existing GitHub App, from its settings page on GitHub.
+
+### `github.app.id`
+
+Type: integer. Required.
+
+The app's ID, under About on its settings page.
+
+### `github.app.organization`
+
+Type: boolean. Default: `false`.
+
+Whether `owner` is an organization.
+
+### `github.app.owner`
+
+Type: string. Required.
+
+The account or organization owning it.
+
+### `github.app.private_key_file`
+
+Type: [credential file](#credential-file). Required.
+
+File holding one of the app's unencrypted RSA private keys, in PEM.
+
+### `github.app.slug`
+
+Type: string. Required.
+
+The app's name in its URLs, as in `https://github.com/apps/<slug>`.
+
+### `github.app.webhook_secret_file`
+
+Type: [credential file](#credential-file). Optional.
+
+File holding the app's webhook secret. Set it to receive the pushes the app reports to piqueld's webhook URL; without it, piqueld refuses them and only reads repositories.
 
 ## `[ingress]` table
 

@@ -107,7 +107,7 @@ report!(piqueld_client::SecretKeyRecovery, self, out, {
     }
     if self.disconnected_github_app {
         out.line(
-            "The GitHub App was disconnected with its private key; delete it on GitHub, then connect a new one.",
+            "Recovery deleted the saved GitHub App credentials. An app set in the configuration file stays active. Otherwise reconnect before deploying from private repositories.",
         )?;
     }
     if self.disconnected_tunnel {

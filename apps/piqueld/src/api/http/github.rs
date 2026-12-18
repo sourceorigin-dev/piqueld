@@ -38,7 +38,8 @@ pub(super) async fn status(
 /// `mode` while the daemon has a webhook hostname, the app also reports
 /// pushes there. GitHub then sends the browser back to the dashboard's
 /// settings page, with the code that finishes connecting it within an hour.
-/// Fails with 409 `github_app_connected` while an app is connected, and 409
+/// Fails with 409 `integration_pinned` while the configuration file sets
+/// the app, 409 `github_app_connected` while a saved app is connected, and 409
 /// `github_webhook_hostname_missing` for `push` without a webhook hostname.
 #[utoipa::path(post,path="/api/v1/github/app/form",operation_id="startGithubApp",
     request_body=GithubAppStart,
@@ -56,7 +57,8 @@ pub(super) async fn start(
 /// credentials, which are encrypted with the secret master key. Fails with
 /// 400 `github_flow_unknown` for a flow this daemon didn't start in the last
 /// hour or already finished, and 502 `github_unavailable` when GitHub
-/// refuses the code or can't be reached.
+/// refuses the code or can't be reached. Returns 409 `integration_pinned`
+/// while the configuration file sets the app.
 #[utoipa::path(post,path="/api/v1/github/app",operation_id="connectGithubApp",
     request_body=GithubAppCode,
     responses((status=200,body=Envelope<GithubApp>),ApiErrors<400, 409, 415, 502, 503>))]
@@ -73,8 +75,8 @@ pub(super) async fn connect(
 
 /// Disconnects the GitHub App, and returns it.
 ///
-/// Deletes its credentials. The app stays on GitHub, where its owner can
-/// delete it.
+/// Deletes only the saved credentials. A configured app stays active.
+/// The app stays on GitHub.
 #[utoipa::path(delete,path="/api/v1/github/app",operation_id="disconnectGithubApp",
     responses((status=200,body=Envelope<GithubApp>),ApiErrors<404, 503>))]
 pub(super) async fn disconnect(
@@ -112,7 +114,8 @@ pub(super) async fn check(
 /// again after the hostname changes. `activate` says whether the webhook
 /// must still be made **Active** and subscribed to **Push** in the app's
 /// settings on GitHub, which GitHub's API can't do. Fails with 404 without
-/// an app, 409 `github_webhook_hostname_missing` without a webhook hostname,
+/// an app, 409 `integration_pinned` while the configuration file sets it,
+/// 409 `github_webhook_hostname_missing` without a webhook hostname,
 /// 409 `setup_restarting` while a restart applies a changed hostname, and
 /// 502 `github_unavailable` when GitHub refuses, which changes nothing.
 #[utoipa::path(put,path="/api/v1/github/app/webhook",operation_id="enableGithubWebhook",
@@ -130,9 +133,10 @@ pub(super) async fn enable_webhook(
 ///
 /// piqueld forgets the webhook's secret and refuses its deliveries. GitHub
 /// keeps delivering until the webhook is turned off in the app's settings
-/// there. Fails with 404 without an app.
+/// there. Fails with 404 without an app or 409 `integration_pinned` while
+/// the configuration file sets the app.
 #[utoipa::path(delete,path="/api/v1/github/app/webhook",operation_id="disableGithubWebhook",
-    responses((status=200,body=Envelope<GithubApp>),ApiErrors<404, 503>))]
+    responses((status=200,body=Envelope<GithubApp>),ApiErrors<404, 409, 503>))]
 pub(super) async fn disable_webhook(
     State(state): State<ApiState>,
     Extension(identity): Extension<Identity>,

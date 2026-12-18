@@ -10929,7 +10929,8 @@ impl Client {
     credentials, which are encrypted with the secret master key. Fails with
     400 `github_flow_unknown` for a flow this daemon didn't start in the last
     hour or already finished, and 502 `github_unavailable` when GitHub
-    refuses the code or can't be reached.
+    refuses the code or can't be reached. Returns 409 `integration_pinned`
+    while the configuration file sets the app.
 
     Sends a `POST` request to `/api/v1/github/app`
 
@@ -10993,8 +10994,8 @@ impl Client {
     }
     /*Disconnects the GitHub App, and returns it
 
-    Deletes its credentials. The app stays on GitHub, where its owner can
-    delete it.
+    Deletes only the saved credentials. A configured app stays active.
+    The app stays on GitHub.
 
     Sends a `DELETE` request to `/api/v1/github/app`
 
@@ -11049,7 +11050,8 @@ impl Client {
     `mode` while the daemon has a webhook hostname, the app also reports
     pushes there. GitHub then sends the browser back to the dashboard's
     settings page, with the code that finishes connecting it within an hour.
-    Fails with 409 `github_app_connected` while an app is connected, and 409
+    Fails with 409 `integration_pinned` while the configuration file sets
+    the app, 409 `github_app_connected` while a saved app is connected, and 409
     `github_webhook_hostname_missing` for `push` without a webhook hostname.
 
     Sends a `POST` request to `/api/v1/github/app/form`
@@ -11119,7 +11121,8 @@ impl Client {
     again after the hostname changes. `activate` says whether the webhook
     must still be made **Active** and subscribed to **Push** in the app's
     settings on GitHub, which GitHub's API can't do. Fails with 404 without
-    an app, 409 `github_webhook_hostname_missing` without a webhook hostname,
+    an app, 409 `integration_pinned` while the configuration file sets it,
+    409 `github_webhook_hostname_missing` without a webhook hostname,
     409 `setup_restarting` while a restart applies a changed hostname, and
     502 `github_unavailable` when GitHub refuses, which changes nothing.
 
@@ -11179,7 +11182,8 @@ impl Client {
 
     piqueld forgets the webhook's secret and refuses its deliveries. GitHub
     keeps delivering until the webhook is turned off in the app's settings
-    there. Fails with 404 without an app.
+    there. Fails with 404 without an app or 409 `integration_pinned` while
+    the configuration file sets the app.
 
     Sends a `DELETE` request to `/api/v1/github/app/webhook`
 
@@ -11219,6 +11223,9 @@ impl Client {
                 crate::client::decode_response(response).await?,
             )),
             404u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            409u16 => Err(Error::ErrorResponse(
                 crate::client::decode_response(response).await?,
             )),
             503u16 => Err(Error::ErrorResponse(
@@ -14444,7 +14451,7 @@ impl Client {
     Discards stored and generated secrets, stored notification destinations,
     saved SSH repositories and their private keys, stored DNS providers and Cloudflare
     Tunnel credentials. Keeps pending deliveries to configured destinations.
-    Disconnects the GitHub App and stored Tailscale Services OAuth client.
+    Disconnects the saved GitHub App and stored Tailscale Services OAuth client.
     While encrypted values exist, the key must be missing, the wrong length or
     unable to decrypt any value (409 otherwise). An unreadable key returns 503
     `secret_storage_unavailable` without changes. With no values, recovery moves

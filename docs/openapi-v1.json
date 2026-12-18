@@ -6872,6 +6872,10 @@
                 "nullable": true,
                 "type": "integer"
               },
+              "overrides_stored": {
+                "description": "Whether an app connected through the API is kept, unused, while the\nconfiguration file sets another. It is used again once the file no\nlonger sets one, and disconnecting deletes it.",
+                "type": "boolean"
+              },
               "public_traffic": {
                 "oneOf": [
                   {
@@ -6890,6 +6894,10 @@
                     "type": "string"
                   }
                 ]
+              },
+              "source": {
+                "$ref": "#/components/schemas/SettingSource",
+                "description": "Where the app comes from: `configured` while the daemon's\nconfiguration file sets it, which only the file changes."
               },
               "webhook_url": {
                 "description": "The URL GitHub delivers pushes to, on the webhook hostname; absent\nwhile piqueld has none.",
@@ -8592,7 +8600,7 @@
                 "type": "integer"
               },
               "disconnected_github_app": {
-                "description": "Whether the GitHub App was disconnected, since its private key was\nencrypted.",
+                "description": "Whether recovery deleted the saved GitHub App credentials. An app\nset in the configuration file stays active.",
                 "type": "boolean"
               },
               "disconnected_tailnet_services": {
@@ -11863,7 +11871,8 @@
         "enum": [
           "none",
           "update_webhook_url",
-          "enable_webhook"
+          "enable_webhook",
+          "configured_webhook"
         ],
         "type": "string"
       },
@@ -12075,6 +12084,10 @@
             "nullable": true,
             "type": "integer"
           },
+          "overrides_stored": {
+            "description": "Whether an app connected through the API is kept, unused, while the\nconfiguration file sets another. It is used again once the file no\nlonger sets one, and disconnecting deletes it.",
+            "type": "boolean"
+          },
           "public_traffic": {
             "oneOf": [
               {
@@ -12093,6 +12106,10 @@
                 "type": "string"
               }
             ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/SettingSource",
+            "description": "Where the app comes from: `configured` while the daemon's\nconfiguration file sets it, which only the file changes."
           },
           "webhook_url": {
             "description": "The URL GitHub delivers pushes to, on the webhook hostname; absent\nwhile piqueld has none.",
@@ -16588,7 +16605,7 @@
             "type": "integer"
           },
           "disconnected_github_app": {
-            "description": "Whether the GitHub App was disconnected, since its private key was\nencrypted.",
+            "description": "Whether recovery deleted the saved GitHub App credentials. An app\nset in the configuration file stays active.",
             "type": "boolean"
           },
           "disconnected_tailnet_services": {
@@ -39202,7 +39219,7 @@
     },
     "/api/v1/github/app": {
       "delete": {
-        "description": "Deletes its credentials. The app stays on GitHub, where its owner can\ndelete it.",
+        "description": "Deletes only the saved credentials. A configured app stays active.\nThe app stays on GitHub.",
         "operationId": "disconnectGithubApp",
         "responses": {
           "200": {
@@ -39250,7 +39267,7 @@
         "x-piqueld-access": "settings:manage"
       },
       "post": {
-        "description": "Exchanges the code GitHub returned to the dashboard for the app's\ncredentials, which are encrypted with the secret master key. Fails with\n400 `github_flow_unknown` for a flow this daemon didn't start in the last\nhour or already finished, and 502 `github_unavailable` when GitHub\nrefuses the code or can't be reached.",
+        "description": "Exchanges the code GitHub returned to the dashboard for the app's\ncredentials, which are encrypted with the secret master key. Fails with\n400 `github_flow_unknown` for a flow this daemon didn't start in the last\nhour or already finished, and 502 `github_unavailable` when GitHub\nrefuses the code or can't be reached. Returns 409 `integration_pinned`\nwhile the configuration file sets the app.",
         "operationId": "connectGithubApp",
         "requestBody": {
           "content": {
@@ -39350,7 +39367,7 @@
     },
     "/api/v1/github/app/form": {
       "post": {
-        "description": "Returns the form a browser posts to GitHub, which creates the app with\nread access to repository contents. With `mode` `push`, or without a\n`mode` while the daemon has a webhook hostname, the app also reports\npushes there. GitHub then sends the browser back to the dashboard's\nsettings page, with the code that finishes connecting it within an hour.\nFails with 409 `github_app_connected` while an app is connected, and 409\n`github_webhook_hostname_missing` for `push` without a webhook hostname.",
+        "description": "Returns the form a browser posts to GitHub, which creates the app with\nread access to repository contents. With `mode` `push`, or without a\n`mode` while the daemon has a webhook hostname, the app also reports\npushes there. GitHub then sends the browser back to the dashboard's\nsettings page, with the code that finishes connecting it within an hour.\nFails with 409 `integration_pinned` while the configuration file sets\nthe app, 409 `github_app_connected` while a saved app is connected, and 409\n`github_webhook_hostname_missing` for `push` without a webhook hostname.",
         "operationId": "startGithubApp",
         "requestBody": {
           "content": {
@@ -39450,7 +39467,7 @@
     },
     "/api/v1/github/app/webhook": {
       "delete": {
-        "description": "piqueld forgets the webhook's secret and refuses its deliveries. GitHub\nkeeps delivering until the webhook is turned off in the app's settings\nthere. Fails with 404 without an app.",
+        "description": "piqueld forgets the webhook's secret and refuses its deliveries. GitHub\nkeeps delivering until the webhook is turned off in the app's settings\nthere. Fails with 404 without an app or 409 `integration_pinned` while\nthe configuration file sets the app.",
         "operationId": "disableGithubWebhook",
         "responses": {
           "200": {
@@ -39483,6 +39500,16 @@
             },
             "description": "Structured, sanitized error"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
           "503": {
             "content": {
               "application/json": {
@@ -39498,7 +39525,7 @@
         "x-piqueld-access": "settings:manage"
       },
       "put": {
-        "description": "Points the app's webhook on GitHub at the webhook hostname, with a new\nsecret piqueld stores, keeping the app and its installations; run it\nagain after the hostname changes. `activate` says whether the webhook\nmust still be made **Active** and subscribed to **Push** in the app's\nsettings on GitHub, which GitHub's API can't do. Fails with 404 without\nan app, 409 `github_webhook_hostname_missing` without a webhook hostname,\n409 `setup_restarting` while a restart applies a changed hostname, and\n502 `github_unavailable` when GitHub refuses, which changes nothing.",
+        "description": "Points the app's webhook on GitHub at the webhook hostname, with a new\nsecret piqueld stores, keeping the app and its installations; run it\nagain after the hostname changes. `activate` says whether the webhook\nmust still be made **Active** and subscribed to **Push** in the app's\nsettings on GitHub, which GitHub's API can't do. Fails with 404 without\nan app, 409 `integration_pinned` while the configuration file sets it,\n409 `github_webhook_hostname_missing` without a webhook hostname,\n409 `setup_restarting` while a restart applies a changed hostname, and\n502 `github_unavailable` when GitHub refuses, which changes nothing.",
         "operationId": "enableGithubWebhook",
         "responses": {
           "200": {
@@ -43514,7 +43541,7 @@
     },
     "/api/v1/system/secrets/recover-key": {
       "post": {
-        "description": "Discards stored and generated secrets, stored notification destinations,\nsaved SSH repositories and their private keys, stored DNS providers and Cloudflare\nTunnel credentials. Keeps pending deliveries to configured destinations.\nDisconnects the GitHub App and stored Tailscale Services OAuth client.\nWhile encrypted values exist, the key must be missing, the wrong length or\nunable to decrypt any value (409 otherwise). An unreadable key returns 503\n`secret_storage_unavailable` without changes. With no values, recovery moves\naside a wrong-length key. The next write generates a key. Accounts require\na passkey sign-in within 2 minutes. API tokens cannot recover the key.",
+        "description": "Discards stored and generated secrets, stored notification destinations,\nsaved SSH repositories and their private keys, stored DNS providers and Cloudflare\nTunnel credentials. Keeps pending deliveries to configured destinations.\nDisconnects the saved GitHub App and stored Tailscale Services OAuth client.\nWhile encrypted values exist, the key must be missing, the wrong length or\nunable to decrypt any value (409 otherwise). An unreadable key returns 503\n`secret_storage_unavailable` without changes. With no values, recovery moves\naside a wrong-length key. The next write generates a key. Accounts require\na passkey sign-in within 2 minutes. API tokens cannot recover the key.",
         "operationId": "recoverSecretKey",
         "responses": {
           "200": {

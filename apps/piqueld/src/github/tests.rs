@@ -104,16 +104,25 @@ async fn fake_github(
         )
         .route(
             "/app/installations/42/access_tokens",
-            post(move |headers: HeaderMap| async move {
-                if !signed(&headers, &key) {
-                    return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({})));
-                }
-                issued.fetch_add(1, Ordering::SeqCst);
-                (
-                    StatusCode::CREATED,
-                    Json(serde_json::json!({ "token": "ghs_test" })),
-                )
-            }),
+            post(
+                move |headers: HeaderMap, Json(request): Json<serde_json::Value>| async move {
+                    assert_eq!(
+                        request,
+                        serde_json::json!({
+                            "repositories": ["private"],
+                            "permissions": { "contents": "read", "metadata": "read" }
+                        })
+                    );
+                    if !signed(&headers, &key) {
+                        return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({})));
+                    }
+                    issued.fetch_add(1, Ordering::SeqCst);
+                    (
+                        StatusCode::CREATED,
+                        Json(serde_json::json!({ "token": "ghs_test" })),
+                    )
+                },
+            ),
         );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await

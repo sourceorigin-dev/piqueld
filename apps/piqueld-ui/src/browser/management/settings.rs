@@ -15,8 +15,10 @@ use piqueld_client::{
     Service, ServiceSecurity, Source, Typed, Volume,
     access::{AppPermission, GlobalPermission, Permission},
     edit::{ApplicationEdit, ServiceEdit, ServiceGeneral, ServiceProcess},
+    github::GithubPush,
     observability::Bytes,
     sync::RepositorySync,
+    system::SettingSource,
 };
 use std::collections::BTreeMap;
 
@@ -364,8 +366,8 @@ fn GithubWebhookStatus(
             .into_any();
         }
         match status.get().flatten() {
-            Some(github) => match github.app {
-                Some(app) if app.webhook => view! {
+            Some(github) => match (&github.app, github.push()) {
+                (Some(app), Some(GithubPush::Waiting | GithubPush::Receiving(_))) => view! {
                     <div class="integration-inline">
                         <div class="integration-inline-info">
                             {Icon::GitHub.view()}
@@ -382,24 +384,25 @@ fn GithubWebhookStatus(
                     </div>
                 }
                 .into_any(),
-                Some(app) => view! {
-                    <div class="integration-inline">
-                        <div class="integration-inline-info">
-                            {Icon::GitHub.view()}
-                            <strong>"GitHub App"</strong>
-                            {Tone::Warn.badge("Push delivery off")}
-                            <span class="muted">
-                                {format!(
-                                    "{} gives repository access only: turn its push delivery on in Settings.",
-                                    app.slug
-                                )}
-                            </span>
+                (Some(_), push) => {
+                    let (label, advice) = match push {
+                        Some(GithubPush::NoHostname) => ("No webhook hostname", "Set a webhook hostname in Settings and point the app's webhook at it."),
+                        _ if github.source == SettingSource::Configured => ("Push delivery off", "Set github.app.webhook_secret_file and restart piqueld."),
+                        _ => ("Push delivery off", "Turn on push delivery in Settings."),
+                    };
+                    view! {
+                        <div class="integration-inline">
+                            <div class="integration-inline-info">
+                                {Icon::GitHub.view()}
+                                <strong>"GitHub App"</strong>
+                                {Tone::Warn.badge(label)}
+                                <span class="muted">{advice}</span>
+                            </div>
+                            {settings_link("Settings")}
                         </div>
-                        {settings_link("Settings")}
-                    </div>
+                    }.into_any()
                 }
-                .into_any(),
-                None => view! {
+                (None, _) => view! {
                     <div class="integration-inline">
                         <div class="integration-inline-info">
                             {Icon::GitHub.view()}

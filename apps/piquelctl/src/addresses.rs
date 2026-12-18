@@ -44,8 +44,7 @@ pub(crate) enum AddressesCommand {
     ///
     /// The gateway serves it while public traffic is on; otherwise only your
     /// own reverse proxy does. A connected GitHub App keeps its webhook URL
-    /// on GitHub until `piquelctl github webhook enable` points it here, as
-    /// the output says. Refused while the
+    /// on GitHub. Follow the output to point it here. Refused while the
     /// configuration file sets `ingress.webhook_hostname` to another one, when the hostname
     /// is another of piqueld's, or when an application's route overlaps it.
     /// Needs `settings:manage`.

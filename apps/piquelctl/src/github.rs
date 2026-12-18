@@ -18,6 +18,7 @@ use piqueld_client::{
         GithubLogin, GithubPush, GithubStatus, GithubWebhookChange,
     },
     observability::Timestamp,
+    system::SettingSource,
 };
 use piqueld_core::wait;
 use serde::{Deserialize, Serialize};
@@ -75,11 +76,11 @@ pub(crate) enum GithubCommand {
         #[command(subcommand)]
         command: WebhookCommand,
     },
-    /// Disconnect the GitHub App, deleting its credentials.
+    /// Delete the saved GitHub App credentials.
     ///
-    /// piqueld stops reading private repositories through it, and stops
-    /// receiving its pushes. The app stays on GitHub: delete it on its
-    /// settings page there. Needs `settings:manage`.
+    /// A configured app stays in use. Otherwise piqueld stops receiving
+    /// pushes and reading private repositories through the app. The app
+    /// stays on GitHub. Needs `settings:manage`.
     Disconnect {
         /// Skip the confirmation prompt.
         #[arg(long, short)]
@@ -182,7 +183,7 @@ impl GithubCommand {
                 console
                     .confirm(
                         *yes,
-                        "Disconnect the GitHub App? piqueld stops reading private repositories through it and receiving its pushes.",
+                        "Delete the saved GitHub App credentials? Without a configured app, piqueld stops reading private repositories and receiving pushes through this app. An app set in the configuration file stays active.",
                     )
                     .await?;
                 console.emit(&DisconnectReport(client.disconnect_github_app().await?))
@@ -418,10 +419,14 @@ report!(GithubStatus, self, out, {
             "No GitHub App is connected; connect one with `piquelctl github connect`, or on the dashboard's Settings page.",
         );
     };
-    out.label(
-        "GitHub App",
-        format_args!("{} ({}), ID {}", app.name, app.slug, app.id),
-    )?;
+    if app.name == app.slug {
+        out.label("GitHub App", format_args!("{}, ID {}", app.slug, app.id))?;
+    } else {
+        out.label(
+            "GitHub App",
+            format_args!("{} ({}), ID {}", app.name, app.slug, app.id),
+        )?;
+    }
     out.label(
         "Owner",
         format_args!(
@@ -434,7 +439,12 @@ report!(GithubStatus, self, out, {
             }
         ),
     )?;
-    out.label("Connected", Timestamp(app.connected_at_ms))?;
+    let configured = self.source == SettingSource::Configured;
+    match (configured, self.overrides_stored) {
+        (false, _) => out.label("Connected", Timestamp(app.connected_at_ms))?,
+        (true, false) => out.label("Source", "configuration file")?,
+        (true, true) => out.label("Source", "configuration file, over a saved app")?,
+    }
     out.label("Install", app.install_url())?;
     out.label("Settings", app.settings_url())?;
     let Some(push) = self.push() else {
@@ -451,6 +461,12 @@ report!(GithubStatus, self, out, {
         out.label("Webhook delivery", readiness)?;
     }
     let next = match (push, &self.webhook_url) {
+        (GithubPush::Off, _) if configured => {
+            "Set a webhook hostname if needed, configure its URL and secret on GitHub, then set `github.app.webhook_secret_file` and restart piqueld."
+        }
+        (GithubPush::NoHostname, _) if configured => {
+            "Set a webhook hostname with `piquelctl addresses set-webhook`, and point the app's webhook at it in its settings on GitHub."
+        }
         (GithubPush::Off, None) => {
             "To deploy pushes within seconds, set a webhook hostname with `piquelctl addresses set-webhook`, then run `piquelctl github webhook enable`."
         }
@@ -508,16 +524,34 @@ report!(CheckReport, self, out, {
             ),
         )?;
     }
-    let enable = if self.status.webhook_url.is_some() {
-        "run `piquelctl github webhook enable`"
-    } else {
-        "set a webhook hostname with `piquelctl addresses set-webhook`, then run `piquelctl github webhook enable`"
+    let configured = self.status.source == SettingSource::Configured;
+    let enable = match (configured, &self.status.webhook_url) {
+        (true, Some(_)) => "update the webhook URL in the app's settings on GitHub",
+        (true, None) => "set a webhook hostname and update the webhook URL on GitHub",
+        (false, Some(_)) => "run `piquelctl github webhook enable`",
+        (false, None) => {
+            "set a webhook hostname with `piquelctl addresses set-webhook`, then run `piquelctl github webhook enable`"
+        }
     };
     let webhook = match (&check.webhook_url, &self.status.webhook_url) {
+        (current, expected) if configured && !app.webhook => {
+            let url = current.as_deref().unwrap_or("no URL set on GitHub");
+            let action = match expected {
+                Some(_) if check.webhook_matches(&self.status) => String::new(),
+                Some(url) => format!("set the webhook URL to {url} on GitHub, "),
+                None => format!("{enable}, "),
+            };
+            format!(
+                "{url}. Push delivery is off. To enable it, {action}set `github.app.webhook_secret_file` to the matching secret file and restart piqueld"
+            )
+        }
         (None, _) if !app.webhook => format!("off in piqueld: to turn push delivery on, {enable}"),
         (Some(url), _) if !app.webhook => format!(
             "{url}, but off in piqueld, which refuses its deliveries: if it is Active, clear it in the app's settings, or to turn push delivery on, {enable}"
         ),
+        (None, Some(expected)) if configured => {
+            format!("no URL set on GitHub. Set it to {expected} in the app's settings")
+        }
         (None, _) => format!("no URL set on GitHub: {enable}"),
         (Some(url), _) if check.webhook_matches(&self.status) => {
             format!("{url}, which is piqueld's")
@@ -556,7 +590,7 @@ report!(CheckReport, self, out, {
                 delivery.status_code,
                 delivery.status,
                 if delivery.succeeded() { "" } else { ". " },
-                delivery.hint().unwrap_or_default()
+                delivery.hint(self.status.source).unwrap_or_default()
             ),
         ),
         None => out.label("Latest delivery", "none listed by GitHub"),
@@ -596,7 +630,7 @@ report!(DisableReport, self, out, {
 struct DisconnectReport(GithubApp);
 report!(DisconnectReport, self, out, {
     out.line(format_args!(
-        "Disconnected GitHub App {}. Delete it on GitHub: {}",
+        "Deleted the saved credentials for {}. App settings: {}",
         self.0.slug,
         self.0.settings_url()
     ))

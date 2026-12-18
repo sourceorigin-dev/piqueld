@@ -9,10 +9,10 @@ pub(crate) mod webhook;
 use base64::Engine as _;
 use piqueld_core::ErrorChain as _;
 use piqueld_core::github::{
-    GITHUB_URL, GithubAppCode, GithubAppForm, GithubAppStart, GithubCheck, GithubDelivery,
-    GithubInstallation, GithubLogin,
+    GITHUB_URL, GithubApp, GithubAppCode, GithubAppForm, GithubAppStart, GithubCheck,
+    GithubDelivery, GithubInstallation, GithubLogin,
 };
-use piqueld_store::{GithubAppKey, NewGithubApp, Store};
+use piqueld_store::{GithubAppKey, NewGithubApp, Store, StoreError};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -136,6 +136,18 @@ pub struct Github {
     flows: parking_lot::Mutex<Vec<Flow>>,
     /// The last grant of each repository, by [`Repository::key`].
     grants: parking_lot::Mutex<HashMap<String, Grant>>,
+    /// The app the configuration file sets, which takes the place of the
+    /// stored one; set once, at startup.
+    configured: std::sync::OnceLock<Configured>,
+}
+
+/// The app the configuration file sets, and when the daemon started using
+/// it.
+struct Configured {
+    /// The file's `[github.app]`.
+    app: piqueld_config::GithubAppConfig,
+    /// When the daemon read it, in Unix milliseconds.
+    since_ms: i64,
 }
 
 /// The app's installation on a repository.
@@ -253,7 +265,55 @@ impl Github {
             store,
             flows: parking_lot::Mutex::default(),
             grants: parking_lot::Mutex::default(),
+            configured: std::sync::OnceLock::new(),
         }
+    }
+
+    /// Uses `app`, the configuration file's `[github.app]`, in place of the
+    /// stored app. Only the first call takes effect.
+    pub(crate) fn configure(&self, app: piqueld_config::GithubAppConfig) {
+        let since_ms = piqueld_store::now_ms();
+        drop(self.configured.set(Configured { app, since_ms }));
+    }
+
+    /// The public settings of the app pinned at startup, if any.
+    pub(crate) fn configured_app(&self) -> Option<GithubApp> {
+        let Configured { app, since_ms } = self.configured.get()?;
+        Some(GithubApp {
+            id: app.id,
+            slug: app.slug.clone(),
+            name: app.slug.clone(),
+            owner: app.owner.clone(),
+            organization: app.organization,
+            webhook: app.webhook_secret.is_some(),
+            connected_at_ms: *since_ms,
+        })
+    }
+
+    /// The private key of the app in use.
+    ///
+    /// # Errors
+    /// Returns secret storage or database errors.
+    pub(crate) async fn key(&self) -> Result<Option<GithubAppKey>, StoreError> {
+        let Some(Configured { app, .. }) = self.configured.get() else {
+            return self.store.github_app_key().await;
+        };
+        Ok(Some(GithubAppKey {
+            id: app.id,
+            private_key: Zeroizing::new(app.private_key.expose().as_bytes().to_vec()),
+        }))
+    }
+
+    /// The webhook secret of the app in use, if it receives pushes.
+    ///
+    /// # Errors
+    /// Returns secret storage or database errors.
+    pub(crate) async fn webhook_secret(&self) -> Result<Option<Zeroizing<Vec<u8>>>, StoreError> {
+        let Some(Configured { app, .. }) = self.configured.get() else {
+            return self.store.github_webhook_secret().await;
+        };
+        Ok((app.webhook_secret.as_ref())
+            .map(|secret| Zeroizing::new(secret.expose().as_bytes().to_vec())))
     }
 
     /// What a Git command reaching `url` authenticates with: an installation
@@ -265,7 +325,7 @@ impl Github {
         let Some(repository) = Repository::parse(url) else {
             return GitAccess::default();
         };
-        let key = match self.store.github_app_key().await {
+        let key = match self.key().await {
             Ok(Some(key)) => key,
             Ok(None) => return GitAccess::default(),
             Err(error) => {
@@ -359,7 +419,10 @@ impl Github {
                         self.api_url, installation.id
                     ))
                     .bearer_auth(jwt.as_str())
-                    .json(&serde_json::json!({ "repositories": [repository.name] })),
+                    .json(&serde_json::json!({
+                        "repositories": [repository.name],
+                        "permissions": Self::read_permissions(),
+                    })),
             )
             .await?;
         Ok(Some(token.token))
@@ -389,6 +452,11 @@ impl Github {
         Ok(Zeroizing::new(format!("{signed}.{}", encode(&signature))))
     }
 
+    /// The repository permissions requested for new apps and Git reads.
+    fn read_permissions() -> serde_json::Value {
+        serde_json::json!({ "contents": "read", "metadata": "read" })
+    }
+
     /// Starts a manifest flow creating the app `start` asks for, which
     /// returns to the dashboard at `public_url` and, given `webhook_url`,
     /// reports pushes there. Returns the form a browser posts to GitHub.
@@ -412,7 +480,7 @@ impl Github {
             "setup_url": settings,
             "setup_on_update": true,
             "public": false,
-            "default_permissions": { "contents": "read", "metadata": "read" },
+            "default_permissions": Self::read_permissions(),
         });
         if let Some(url) = webhook_url {
             manifest["hook_attributes"] = serde_json::json!({ "url": url, "active": true });

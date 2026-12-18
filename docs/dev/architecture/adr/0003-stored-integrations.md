@@ -113,6 +113,10 @@ deploy key sealed with its repository identifier. Configuration can pin
 server trust and individual repositories. Recovery deletes saved deploy
 keys and shared trust while leaving configuration intact.
 
+The GitHub App's `[github.app]` pins the app as one integration. The
+running daemon reads the file's app in place of the stored one, which stays
+until it is disconnected, so the app's installations on GitHub carry over.
+
 ## Consequences
 
 - The database and the master key together reveal integration credentials,

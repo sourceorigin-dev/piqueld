@@ -670,8 +670,8 @@ Names, generations, file references and deployment history remain; discarded
 versions are marked unavailable. Stored [notification destinations](../operations/notifications.md),
 whose URLs are encrypted with the same key, are deleted, and so are the DNS provider
 accounts piqueld stores, whose credentials are; create them again. Those in the
-configuration file stay. The [GitHub App](../applications/github.md), whose private key
-is encrypted with it too, is disconnected; delete it on GitHub, and connect a new one.
+configuration file stay. Recovery deletes saved [GitHub App](../applications/github.md)
+credentials too. An app set in the configuration file stays active.
 Recovery deletes the [SSH repositories](../applications/git-builds.md#read-private-repositories-over-ssh)
 saved in the dashboard, whose keys are encrypted with it; save them again
 with new keys. Recovery also removes the stored Tailscale Services OAuth client. Reconnect it
@@ -836,6 +836,30 @@ with 409 `integration_pinned`. A destination of the same name stored through
 the API is kept, receives nothing, and can still be deleted. It receives
 again once the file no longer declares the name. A
 changed URL counts as a new receiver, as it does through the API.
+
+## GitHub App
+
+`[github.app]` sets an existing [GitHub App](../applications/github.md) for
+piqueld to act as, from its settings page on GitHub, in place of one
+connected in the dashboard:
+
+```toml
+[github.app]
+id = 123456
+slug = "piqueld-example"
+owner = "example"
+organization = true                           # optional, false by default
+private_key_file = "github-app-key"           # PEM
+webhook_secret_file = "github-webhook-secret" # optional: accept its pushes
+```
+
+The key must be an unencrypted RSA private key in PEM format. piqueld reads
+it and the webhook secret at startup and keeps them in memory. While the
+table is set, the API
+refuses to connect an app or turn push delivery on or off with 409
+`integration_pinned`. Removing the table and restarting restores the
+previously saved app. Disconnecting permanently deletes the saved
+credentials, leaving nothing to restore. The configured app stays active.
 
 ## DNS providers
 
