@@ -151,3 +151,15 @@ test('updates', async ({ page, account }) => {
   await expect(page.getByText('Full changelog')).toBeVisible();
   await shoot(page, 'operations/updates');
 });
+
+test('telemetry collector', async ({ page, account }) => {
+  void account;
+  await rewrite(page, '/api/v1/system/configuration', data => { data.groups = {}; });
+  await rewrite(page, '/api/v1/system/telemetry/export', data => {
+    Object.assign(data, { endpoint: 'https://otel.example.com:4317', source: 'changed', stored: true, headers: true });
+  });
+  await page.goto('/dashboard/settings?tab=connections');
+  const collector = card(page, 'Telemetry collector');
+  await expect(collector.getByText('https://otel.example.com:4317')).toBeVisible();
+  await shoot(page, 'operations/telemetry-collector', collector, collector);
+});

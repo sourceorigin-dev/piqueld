@@ -9,8 +9,8 @@ use crate::{EnvironmentId, EnvironmentName};
 /// containers' logs and resource usage.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct TelemetryStatus {
-    /// The configured `[telemetry]` endpoint, if set and the caller has
-    /// `system:read`, then the receiving service of each granted environment
+    /// The collector, from `[telemetry] endpoint` or saved through the API,
+    /// if set and the caller has `system:read`, then the receiving service of each granted environment
     /// the caller can read.
     pub destinations: Vec<TelemetryDestinationStatus>,
     /// Whether container log and resource usage collection is enabled.
@@ -36,13 +36,14 @@ impl TelemetryStatus {
 pub struct TelemetryDestinationStatus {
     /// OTLP/gRPC endpoint: `https://`, `http://` or `unix://`.
     pub endpoint: String,
-    /// The file request headers were read from, such as
-    /// `from /run/credentials/piqueld.service/otlp-headers`; never their
-    /// values. Absent without headers.
+    /// Where request headers come from, such as
+    /// `from /run/credentials/piqueld.service/otlp-headers`, or `saved` for
+    /// headers saved through the API; never their values. Absent without
+    /// headers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub headers: Option<String>,
     /// The environment whose receiving service this is; absent for the
-    /// configured endpoint.
+    /// collector.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub receiver: Option<TelemetryReceiver>,
     /// When the collector last accepted an export, in Unix milliseconds;
@@ -95,6 +96,54 @@ impl TelemetryReceiver {
             application: None,
             environment: None,
         }
+    }
+}
+
+/// The collector the daemon exports its own telemetry to: the
+/// `[telemetry]` endpoint, or one saved through the API.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct TelemetryExport {
+    /// The OTLP/gRPC endpoint in use; absent while nothing is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub endpoint: Option<String>,
+    /// Whether headers are sent with each export; never their values.
+    #[serde(default)]
+    pub headers: bool,
+    /// Where the endpoint in use comes from: none (`default`), saved through
+    /// the API (`changed`), or `[telemetry] endpoint` in the configuration
+    /// file (`configured`).
+    #[serde(default)]
+    pub source: super::SettingSource,
+    /// Whether one is saved in the database, including one left unused
+    /// while the configuration file sets the endpoint.
+    #[serde(default)]
+    pub stored: bool,
+}
+
+/// What `PUT /api/v1/system/telemetry/export` takes: the collector and the
+/// headers sent to it.
+#[derive(Clone, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TelemetryExportRequest {
+    /// OTLP/gRPC collector. Use `https://host[:port]` or `http://host[:port]`
+    /// without credentials or a path, or `unix:///absolute/path` for a Unix socket.
+    pub endpoint: String,
+    /// gRPC metadata sent with every export, such as a collector token, one
+    /// `name: value` per line. Omit it to keep saved headers for the same
+    /// endpoint. To change endpoints, replace them or send an empty string
+    /// to remove them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headers: Option<String>,
+}
+
+/// Shows whether headers are given, never their values.
+impl std::fmt::Debug for TelemetryExportRequest {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("TelemetryExportRequest")
+            .field("endpoint", &self.endpoint)
+            .field("headers", &self.headers.as_ref().map(|_| "[REDACTED]"))
+            .finish()
     }
 }
 

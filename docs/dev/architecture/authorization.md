@@ -276,6 +276,11 @@ importer, and importer lists are filtered to readable applications.
 
 ## Telemetry receivers
 
+Reading the installation's collector at `GET /api/v1/system/telemetry/export`
+needs `system:read` or `settings:manage`. Saving, testing or removing the
+collector needs `settings:manage`. None of these actions grants an environment
+access to telemetry.
+
 `PUT /api/v1/environments/{id}/telemetry` requires `telemetry:grant` on the
 route and `apps:read` in the mutation. Without `telemetry:grant` it answers
 403 even for hidden applications; with it, hidden applications and previews

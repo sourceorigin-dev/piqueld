@@ -439,6 +439,11 @@ impl From<StoreError> for ApiError {
             StoreError::Destination(error) => error.into(),
             StoreError::DnsProvider(error) => error.into(),
             StoreError::TailnetServices(error) => error.into(),
+            StoreError::TelemetryHeadersChanged => Self::new(
+                StatusCode::CONFLICT,
+                ApiErrorCode::TelemetryExportInvalid,
+                value.to_string(),
+            ),
             StoreError::SshHostKeysMissing => Self::new(
                 StatusCode::BAD_REQUEST,
                 ApiErrorCode::SshHostInvalid,
@@ -877,6 +882,15 @@ impl From<ApplicationError> for ApiError {
                 "Git could not list the repository",
                 &error,
             ),
+            E::TelemetryExportInvalid(error) => bad(ApiErrorCode::TelemetryExportInvalid, &error),
+            E::TelemetryExportCheck(error) => Self::provider_check(
+                ApiErrorCode::TelemetryExportCheckFailed,
+                "the telemetry collector could not be checked",
+                &error,
+            ),
+            error @ E::TelemetryExportChange(_) => {
+                Self::internal_kind(&error, InternalKind::Telemetry)
+            }
             E::ManifestSerialization(error) => Self::internal_kind(&error, InternalKind::Manifest),
             error @ E::DnsProviderChange(_) => Self::internal_kind(&error, InternalKind::Dns),
             error @ E::TailnetChange(_) => Self::internal_kind(&error, InternalKind::Tailnet),
@@ -919,6 +933,8 @@ enum InternalKind {
     Acme,
     /// Detached onboarding change stopped before finishing.
     Setup,
+    /// Detached telemetry collector change stopped before finishing.
+    Telemetry,
     /// Could not write the updater request file.
     Update,
 }
@@ -984,6 +1000,11 @@ impl ApiError {
                 "setup change failed",
                 ApiErrorCode::SetupChangeFailed,
                 "the setup change stopped before it finished; see the daemon's log",
+            ),
+            InternalKind::Telemetry => (
+                "telemetry collector change failed",
+                ApiErrorCode::TelemetryExportChangeFailed,
+                "the telemetry collector change stopped before it finished; see the daemon's log",
             ),
             InternalKind::Update => (
                 "couldn't ask the updater",

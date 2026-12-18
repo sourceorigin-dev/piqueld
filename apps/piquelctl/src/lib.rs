@@ -28,6 +28,7 @@ mod snapshot;
 mod ssh_hosts;
 mod support;
 mod tailnet;
+mod telemetry;
 mod traffic;
 mod tunnel;
 mod volumes;

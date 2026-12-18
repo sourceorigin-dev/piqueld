@@ -226,6 +226,16 @@
       "rustType": "piqueld_core::build_machine::RemoteBuild"
     },
     {
+      "schema": "Envelope_TelemetryExport",
+      "name": "EnvelopeTelemetryExport",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::TelemetryExport>"
+    },
+    {
+      "schema": "TelemetryExportRequest",
+      "name": "TelemetryExportRequest",
+      "rustType": "piqueld_core::api::TelemetryExportRequest"
+    },
+    {
       "schema": "Envelope_TailscaleOverview",
       "name": "EnvelopeTailscaleOverview",
       "rustType": "piqueld_core::api::Envelope<piqueld_core::api::TailscaleOverview>"

@@ -86,6 +86,7 @@ Commands:
 - [`piquelctl tunnel`](#piquelctl-tunnel): Manage the Cloudflare Tunnel that carries public traffic. Changes need settings:manage.
 - [`piquelctl addresses`](#piquelctl-addresses): Show where piqueld serves the dashboard, the MCP endpoint and GitHub webhooks, and set the public MCP and webhook hostnames.
 - [`piquelctl tailnet`](#piquelctl-tailnet): Connect piqueld to Tailscale, and show what each capability needs.
+- [`piquelctl telemetry`](#piquelctl-telemetry): Set the collector the daemon exports its traces, metrics and logs to over OTLP.
 - [`piquelctl ssh-repositories`](#piquelctl-ssh-repositories): Let Git read private repositories over SSH with a key of piqueld's own, on hosts whose keys you trust.
 - [`piquelctl builder`](#piquelctl-builder): Connect, check and disconnect the build machine images build on.
 - [`piquelctl update`](#piquelctl-update): Check for, install and roll back piqueld updates.
@@ -936,7 +937,7 @@ Commands:
 
 Recover from a lost secret key by discarding every value it encrypted.
 
-Use only if `secrets.key` is lost with no backup. Discards stored and generated secrets for ALL applications and environments, stored notification destinations, saved SSH repositories and their private keys, stored DNS providers and Cloudflare Tunnel credentials. Disconnects the saved GitHub App and stored Tailscale Services OAuth client. File settings and public route mode stay unchanged. Restore values and integrations before deploying again. Requires `system:operate` and asks for browser confirmation if your passkey sign-in is over 2 minutes old.
+Use only if `secrets.key` is lost with no backup. Discards stored and generated secrets for ALL applications and environments, stored notification destinations, saved SSH repositories and their private keys, stored DNS providers and Cloudflare Tunnel credentials. Deletes the saved telemetry collector if it has encrypted headers. Disconnects the saved GitHub App and stored Tailscale Services OAuth client. File settings and public route mode stay unchanged. Restore values and integrations before deploying again. Requires `system:operate` and asks for browser confirmation if your passkey sign-in is over 2 minutes old.
 
 ```text
 piquelctl secrets recover-key [OPTIONS]
@@ -1848,6 +1849,67 @@ piquelctl tailnet services remove [OPTIONS]
 Options:
 
 - `-y, --yes`: Skip the confirmation prompt.
+
+## `piquelctl telemetry`
+
+Set the collector the daemon exports its traces, metrics and logs to over OTLP.
+
+```text
+piquelctl telemetry [OPTIONS] <COMMAND>
+```
+
+Commands:
+
+- [`piquelctl telemetry status`](#piquelctl-telemetry-status): Show the collector in use, where it comes from, and whether headers are sent to it. Needs `system:read` or `settings:manage`.
+- [`piquelctl telemetry set`](#piquelctl-telemetry-set): Save the OTLP/gRPC collector and export to it at once, without a restart.
+- [`piquelctl telemetry remove`](#piquelctl-telemetry-remove): Remove the saved collector and stop exporting to it at once.
+- [`piquelctl telemetry test`](#piquelctl-telemetry-test): Send one test log record to the collector in use. Needs `settings:manage`.
+
+## `piquelctl telemetry status`
+
+Show the collector in use, where it comes from, and whether headers are sent to it. Needs `system:read` or `settings:manage`.
+
+```text
+piquelctl telemetry status [OPTIONS]
+```
+
+## `piquelctl telemetry set`
+
+Save the OTLP/gRPC collector and export to it at once, without a restart.
+
+piqueld sends the collector a test log record first, and saves nothing if it is refused. Headers, such as a collector token, are read from `--headers-file`, one `name: value` per line. Omit it to keep saved headers for the same endpoint. To change endpoints, replace saved headers or pass `--no-headers`. Refused while `[telemetry] endpoint` is set in the configuration file. Needs `settings:manage`.
+
+```text
+piquelctl telemetry set [OPTIONS] --endpoint <URL>
+```
+
+Options:
+
+- `--endpoint <URL>`: The collector: `https://host[:port]`, `http://host[:port]` or `unix:///path`. Required.
+- `--headers-file <PATH>`: Read the headers sent with every export from this file, one `name: value` per line.
+- `--no-headers`: Remove the saved headers.
+
+## `piquelctl telemetry remove`
+
+Remove the saved collector and stop exporting to it at once.
+
+Works while `[telemetry] endpoint` is set in the configuration file, to delete a saved collector left behind. Needs `settings:manage`.
+
+```text
+piquelctl telemetry remove [OPTIONS]
+```
+
+Options:
+
+- `-y, --yes`: Skip the confirmation prompt.
+
+## `piquelctl telemetry test`
+
+Send one test log record to the collector in use. Needs `settings:manage`.
+
+```text
+piquelctl telemetry test [OPTIONS]
+```
 
 ## `piquelctl ssh-repositories`
 

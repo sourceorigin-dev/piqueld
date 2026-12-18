@@ -5,7 +5,7 @@ use super::*;
 /// Write routes that change no persistent state, such as a plan, a test
 /// send or an in-memory sign-in step, so they are recorded in the
 /// background.
-const BACKGROUND: [(&str, &str); 26] = [
+const BACKGROUND: [(&str, &str); 27] = [
     ("POST", "/api/v1/applications/plan"),
     ("POST", "/api/v1/mcp"),
     ("POST", "/api/v1/environments/{id}/promote/plan"),
@@ -27,6 +27,7 @@ const BACKGROUND: [(&str, &str); 26] = [
     ("POST", "/api/v1/system/addresses/dashboard/check"),
     ("POST", "/api/v1/system/ssh-hosts/{host}/scan"),
     ("POST", "/api/v1/system/ssh-repositories/{repository}/check"),
+    ("POST", "/api/v1/system/telemetry/export/test"),
     ("POST", "/api/v1/system/dns/refresh"),
     ("POST", "/api/v1/system/updates/check"),
     ("POST", "/api/v1/system/updates/apply"),
@@ -38,7 +39,7 @@ const BACKGROUND: [(&str, &str); 26] = [
 /// their record in the transaction committing them: acceptance, secrets,
 /// notifications, daemon settings, DNS providers, the tailnet node, the
 /// GitHub App, volumes, accounts and sign-ins.
-const COMMITTED: [(&str, &str); 79] = [
+const COMMITTED: [(&str, &str); 81] = [
     ("POST", "/api/v1/applications"),
     ("POST", "/api/v1/applications/apply"),
     ("DELETE", "/api/v1/applications/{id}"),
@@ -88,6 +89,8 @@ const COMMITTED: [(&str, &str); 79] = [
     ("DELETE", "/api/v1/system/ssh-repositories/{repository}"),
     ("PUT", "/api/v1/system/build-machine"),
     ("DELETE", "/api/v1/system/build-machine"),
+    ("PUT", "/api/v1/system/telemetry/export"),
+    ("DELETE", "/api/v1/system/telemetry/export"),
     ("PUT", "/api/v1/system/tailscale"),
     ("DELETE", "/api/v1/system/tailscale"),
     ("PUT", "/api/v1/system/settings/{key}"),

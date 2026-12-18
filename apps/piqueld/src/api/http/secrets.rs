@@ -312,7 +312,8 @@ pub(super) async fn delete_stored(
 ///
 /// Discards stored and generated secrets, stored notification destinations,
 /// saved SSH repositories and their private keys, stored DNS providers and Cloudflare
-/// Tunnel credentials. Keeps pending deliveries to configured destinations.
+/// Tunnel credentials. Deletes the saved telemetry collector if it has encrypted
+/// headers. Keeps pending deliveries to configured destinations.
 /// Disconnects the saved GitHub App and stored Tailscale Services OAuth client.
 /// While encrypted values exist, the key must be missing, the wrong length or
 /// unable to decrypt any value (409 otherwise). An unreadable key returns 503

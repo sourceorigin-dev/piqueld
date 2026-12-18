@@ -77,6 +77,8 @@ mod tailnet;
 pub mod tunnel;
 pub use tailnet::{StoredTailnetServices, TailnetServicesError, TailnetServicesSettings};
 mod telemetry;
+mod telemetry_export;
+pub use telemetry_export::StoredTelemetryExport;
 mod timeline;
 mod volume;
 pub use sync::{BranchHead, SyncApplication};
@@ -211,6 +213,9 @@ pub enum StoreError {
     /// No server keys are trusted for the repository's SSH host.
     #[error("verify the server keys for this host before saving the repository")]
     SshHostKeysMissing,
+    /// Saved headers changed while a telemetry export was being tested.
+    #[error("the saved collector headers changed during the test, try again")]
+    TelemetryHeadersChanged,
     /// A GitHub App is already connected; disconnect it first.
     #[error("a GitHub App is already connected")]
     GithubAppConnected,

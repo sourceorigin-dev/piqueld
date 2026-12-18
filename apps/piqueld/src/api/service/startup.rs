@@ -98,6 +98,7 @@ impl ApplicationService {
             .map_err(StartupError::BindWebhooks)?;
         let traffic = ingress.bind_traffic().await?;
         Box::pin(service.apply_build_machine(None)).await?;
+        service.apply_telemetry_export().await;
         service.record_start(config).await?;
         let auto_initialize_swarm = config.docker.auto_initialize_swarm;
         let background = service.clone();

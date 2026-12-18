@@ -1033,7 +1033,7 @@
     },
     "TelemetryConfig": {
       "additionalProperties": false,
-      "description": "Export of the daemon's traces, metrics and logs\nover OTLP/gRPC to a collector. Export is off until `endpoint` is set.",
+      "description": "Export of the daemon's traces, metrics and logs\nover OTLP/gRPC to a collector. Without `endpoint`, the collector is set\nfrom the dashboard or `piquelctl`, if at all.",
       "properties": {
         "containers": {
           "default": null,
@@ -1045,7 +1045,7 @@
         },
         "endpoint": {
           "default": null,
-          "description": "The OTLP/gRPC collector receiving every signal:\n`https://host[:port]`, `http://host[:port]` or `unix:///path` for a\nUnix socket, without credentials or a path.",
+          "description": "The OTLP/gRPC collector receiving every signal:\n`https://host[:port]`, `http://host[:port]` or `unix:///path` for a\nUnix socket, without credentials or a path. Setting it pins the\ncollector; leave it out to set one from the dashboard or `piquelctl`.",
           "type": [
             "string",
             "null"

@@ -546,7 +546,7 @@ in
               type = lib.types.nullOr (lib.types.strMatching "(https?://|unix:///).+");
               default = null;
               example = "unix:///run/otel/otlp.sock";
-              description = "OTLP/gRPC collector receiving the daemon's traces, metrics and logs: https://host:port, http://host:port, or unix:///path. Null disables export.";
+              description = "OTLP/gRPC collector receiving the daemon's traces, metrics and logs: https://host:port, http://host:port, or unix:///path. Setting it pins the collector; null leaves it to the dashboard and `piquelctl telemetry set`.";
             };
             telemetry.headers_file = credentialFile "Host file with gRPC headers for the collector, one `name: value` per line (such as `authorization: Bearer …`)" "";
             telemetry.containers = lib.mkOption {

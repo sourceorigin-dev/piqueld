@@ -904,7 +904,7 @@ The node port serving the website over HTTPS.
 
 ## `[telemetry]` table
 
-Export of the daemon's traces, metrics and logs over OTLP/gRPC to a collector. Export is off until `endpoint` is set.
+Export of the daemon's traces, metrics and logs over OTLP/gRPC to a collector. Without `endpoint`, the collector is set from the dashboard or `piquelctl`, if at all.
 
 ### `telemetry.containers`
 
@@ -916,7 +916,7 @@ Pins the daemon setting `telemetry.containers`, whether the output and resource 
 
 Type: string. Optional.
 
-The OTLP/gRPC collector receiving every signal: `https://host[:port]`, `http://host[:port]` or `unix:///path` for a Unix socket, without credentials or a path.
+The OTLP/gRPC collector receiving every signal: `https://host[:port]`, `http://host[:port]` or `unix:///path` for a Unix socket, without credentials or a path. Setting it pins the collector; leave it out to set one from the dashboard or `piquelctl`.
 
 ### `telemetry.headers_file`
 

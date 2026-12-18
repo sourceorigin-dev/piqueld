@@ -117,6 +117,11 @@ The GitHub App's `[github.app]` pins the app as one integration. The
 running daemon reads the file's app in place of the stored one, which stays
 until it is disconnected, so the app's installations on GitHub carry over.
 
+Telemetry export moves as a single integration: `[telemetry] endpoint` pins
+the collector, and its headers are encrypted like other credentials. A new
+collector must accept a test log record before it is saved. The
+`telemetry.containers` setting remains independent.
+
 ## Consequences
 
 - The database and the master key together reveal integration credentials,

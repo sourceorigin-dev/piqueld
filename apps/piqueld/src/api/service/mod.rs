@@ -192,6 +192,16 @@ pub enum ApplicationError {
     /// Git couldn't list a repository on an SSH host.
     #[error("Git could not list the repository")]
     SshHostCheck(#[source] crate::git::GitError),
+    /// The telemetry endpoint or headers don't parse.
+    #[error("{0}")]
+    TelemetryExportInvalid(String),
+    /// The collector refused a test export, or couldn't be reached.
+    #[error("the telemetry collector could not be checked")]
+    TelemetryExportCheck(#[source] crate::telemetry::TelemetryError),
+    /// The task changing the telemetry collector panicked, or the daemon
+    /// stopped it while shutting down.
+    #[error("the telemetry collector change stopped before it finished")]
+    TelemetryExportChange(#[source] tokio::task::JoinError),
     /// A requested change would stop serving the dashboard's active origin.
     #[error("{0}")]
     DashboardInUse(&'static str),
@@ -268,6 +278,9 @@ pub struct ApplicationService {
     /// The GitHub App, pinned while the configuration file sets
     /// `[github.app]`.
     github_app: integration::Integration,
+    /// The collector the daemon exports its telemetry to, pinned by
+    /// `[telemetry] endpoint`.
+    telemetry_export: integration::Integration<piqueld_config::TelemetryConfig>,
     /// The built images as of the last cleanup; `None` without a controller.
     images: Option<tokio::sync::watch::Receiver<piqueld_core::api::ImageStatus>>,
     /// The build machine images build on, if any, shared with the Docker
@@ -395,6 +408,7 @@ impl ApplicationService {
             tailnet_applying: Arc::default(),
             tailnet_services: integration::Integration::new("Tailscale Services settings"),
             github_app: integration::Integration::new("GitHub App credentials"),
+            telemetry_export: integration::Integration::new("Telemetry export settings"),
             images: None,
             build_machine: piqueld_docker::BuildMachine::default(),
             builds: integration::Integration::new("the build machine's builder and repository"),
@@ -614,6 +628,9 @@ impl ApplicationService {
                 tag: api.tag.clone(),
             }
         }));
+        let telemetry = &config.telemetry;
+        self.telemetry_export = (self.telemetry_export)
+            .pinned_by(telemetry.endpoint.is_some().then(|| telemetry.clone()));
         self
     }
 
@@ -627,7 +644,15 @@ impl ApplicationService {
         author: impl Into<Author<'_>>,
     ) -> Result<piqueld_core::api::SecretKeyRecovery, ApplicationError> {
         let _applying = self.addresses_applying.lock().await;
-        let recovery = self.store.recover_secret_key(author).await?;
+        let recovery = self.store.recover_secret_key(author).await;
+        if recovery
+            .as_ref()
+            .is_ok_and(|report| report.deleted_telemetry_export)
+            || recovery.is_err()
+        {
+            self.apply_telemetry_export().await;
+        }
+        let recovery = recovery?;
         if recovery.disconnected_tunnel
             && self.pinned_tunnel().is_none()
             && let Some(ingress) = &self.ingress

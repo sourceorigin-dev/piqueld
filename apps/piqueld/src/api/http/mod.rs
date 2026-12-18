@@ -56,6 +56,7 @@ mod setup;
 mod ssh_hosts;
 mod system;
 mod tailnet;
+mod telemetry;
 mod traffic;
 mod tunnel;
 mod ui;
@@ -400,6 +401,9 @@ pub(crate) fn documented_router() -> OpenApiRouter<ApiState> {
         .routes(granted!(Global(SettingsManage) => ssh_hosts::put_host, ssh_hosts::delete_host))
         .routes(granted!(Global(SettingsManage) => ssh_hosts::scan_host))
         .routes(granted!(Global(SettingsManage) => ssh_hosts::check_host))
+        .routes(authenticated!(telemetry::export))
+        .routes(granted!(Global(SettingsManage) => telemetry::put_export, telemetry::delete_export))
+        .routes(granted!(Global(SettingsManage) => telemetry::test_export))
         .routes(granted!(Global(SystemOperate) => system::check_builder))
         .routes(authenticated!(build_machine::status))
         .routes(granted!(Global(SettingsManage) => build_machine::put, build_machine::delete))

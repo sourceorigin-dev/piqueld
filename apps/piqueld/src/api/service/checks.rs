@@ -698,8 +698,9 @@ impl ApplicationService {
         else {
             return check(
                 CheckState::Unconfigured,
-                "no [telemetry] endpoint is set".to_owned(),
-            );
+                "no telemetry collector is set".to_owned(),
+            )
+            .next_step("Set a collector in Settings, or run `piquelctl telemetry set`.");
         };
         let state = match (destination.failing, destination.connected) {
             (true, _) => CheckState::Degraded,

@@ -420,7 +420,14 @@ endpoint = "https://otel.example.com:4317" # or "http://host:4317", "unix:///run
 headers_file = "otlp-headers"              # optional
 ```
 
-Without an endpoint, nothing is exported there; an application can still
+The file pins the collector. Without that pin, the daemon loads the saved
+endpoint and decrypts its headers from `telemetry_export`. A change through
+the API must pass a test log export before it updates the row. Headers can
+be reused only for the same endpoint. The write transaction checks that the
+encrypted headers tested are still current. The daemon swaps the collector
+without restarting, leaving receivers in place while the old queues drain.
+
+Even without a collector, an application can still
 [receive telemetry](#receiving-telemetry-in-an-application) from the daemon.
 `http://` sends in plain text, so use
 it only on loopback or a private network. `headers_file` holds gRPC metadata sent

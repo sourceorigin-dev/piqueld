@@ -134,6 +134,10 @@ when the complete normalized manifest is needed.
 | POST | `/api/v1/system/ssh-hosts/{host}/scan` | Read server keys and fingerprints without trusting them (`settings:manage`) |
 | POST | `/api/v1/system/ssh-repositories/{repository}/check` | Check read access with the repository's deploy key (`settings:manage`). Returns `{"data":true}` on success, 404 for an unmanaged repository or 422 if Git fails |
 | DELETE | `/api/v1/system/tailnet-services` | Remove the stored Tailscale Services OAuth credentials at once; existing Services stay in Tailscale (`settings:manage`). Works while `[ingress.private.services]` pins credentials. 404 when none are stored |
+| GET | `/api/v1/system/telemetry/export` | The [telemetry collector](../operations/telemetry.md#set-the-collector-from-the-dashboard) (`system:read` or `settings:manage`): `endpoint`, whether `headers` are sent (never their values), `source` (`default`, `changed` or `configured`) and `stored` |
+| PUT | `/api/v1/system/telemetry/export` | Save the collector `{"endpoint": "https://otel.example.com:4317", "headers": "authorization: Bearer …"}` after a test log record to it succeeds, and export there at once (`settings:manage`). Omit `headers` to keep saved headers for the same endpoint. To change endpoints, replace them or send `""` to remove them. A concurrent change to retained headers returns 409 `telemetry_export_invalid`. 400 `telemetry_export_invalid`, 409 `integration_pinned` while `[telemetry] endpoint` is set, 422 `telemetry_export_check_failed` when the collector refuses the test |
+| DELETE | `/api/v1/system/telemetry/export` | Remove the saved collector and stop exporting to it (`settings:manage`). Works while `[telemetry] endpoint` is set. 404 when none is saved |
+| POST | `/api/v1/system/telemetry/export/test` | Send one test log record to the collector in use (`settings:manage`). 404 without one, 422 `telemetry_export_check_failed` when it's refused |
 | GET | `/api/v1/system/tunnel` | Public traffic switch and mode, and [Cloudflare Tunnel](../networking/cloudflare.md#serve-public-routes-through-a-cloudflare-tunnel) selection, connection state and owner, without credentials (`system:read` or `settings:manage`) |
 | GET | `/api/v1/system/tunnel/accounts/{provider}` | Cloudflare accounts owning zones visible to this stored DNS provider (`settings:manage`). Creating a tunnel also needs Cloudflare Tunnel Edit on the chosen account. |
 | POST | `/api/v1/system/tunnel` | Change the public transport (`settings:manage`). Send `{"kind":"create","owner":{"provider":"cloudflare","account_id":"…","name":"piqueld"}}` or `{"kind":"import","credentials":"…"}` with the credentials JSON as a string. Both turn public traffic on. Use `connect` or `ports` with the saved `id` to change transport. Once stopped or switched to ports, `forget` with that ID removes the local connector, and `delete` also deletes a tunnel piqueld created at Cloudflare. File credentials pin the choice. |
@@ -1187,7 +1191,7 @@ discarding stored and generated values for **all applications and
 environments**. A key is lost, and recovered, only when something is
 encrypted (the database's key verifier, a stored or generated value, a
 notification destination's URL, a stored DNS provider account's credentials,
-the Tailscale Services OAuth secret, a saved SSH repository's key or the GitHub App's private key) and `secrets.key` is missing, does not hold exactly 32 bytes,
+a saved collector’s headers, the Tailscale Services OAuth secret, a saved SSH repository's key or the GitHub App's private key) and `secrets.key` is missing, does not hold exactly 32 bytes,
 or decrypts none of it. It returns 409 `secret_key_usable` while the key
 decrypts the verifier, when there is no verifier but the key decrypts a
 stored value or the GitHub App's key, or when nothing is encrypted and the key file
@@ -1202,7 +1206,8 @@ retry the request that failed). Discarded versions are
 marked unavailable; metadata, running Docker services and their secrets are
 preserved. Recreate the stored [notification destinations](../operations/notifications.md)
 and the SSH repositories and DNS provider accounts that recovery deletes. Entries declared in the
-configuration file stay active. Recovery deletes saved
+configuration file stay active. Recovery deletes the saved telemetry collector
+only if it has encrypted headers. Recovery deletes saved
 [GitHub App](../applications/github.md) credentials. Recovery also removes the stored Tailscale Services OAuth client.
 Reconnect both as needed. Recovery removes stored Cloudflare Tunnel credentials
 and preserves the selected public route mode. A tunnel with `source: missing`
@@ -1212,7 +1217,7 @@ new values for discarded generated secrets it mounts. Deployments that need
 discarded stored values fail with `secret_unavailable` and the logical names. The response contains
 `affected_environments`, `affected_applications`, `affected_secrets`,
 `discarded_versions`, `deleted_destinations`, `deleted_dns_providers`, `deleted_ssh_repositories`,
-`disconnected_github_app`,
+`deleted_telemetry_export`, `disconnected_github_app`,
 `disconnected_tailnet_services` and `disconnected_tunnel`. No key or
 secret value is returned. Repeating the request after a lost response returns
 `secret_key_usable`, because no stored value then needs the old key; it never

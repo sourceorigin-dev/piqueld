@@ -49,6 +49,8 @@ pub enum SecurityEvent {
     /// changes where builds, with their build arguments, run and where
     /// the images this host runs come from.
     BuildMachineChanged,
+    /// The telemetry collector or its headers were saved or removed.
+    TelemetryExportChanged,
     /// A stored address was changed or cleared: the dashboard's, which
     /// changes the origin passkeys bind to, the MCP endpoint's, which
     /// changes where agents on the internet sign in, or the public
@@ -58,7 +60,7 @@ pub enum SecurityEvent {
 
 impl SecurityEvent {
     /// Every security event.
-    const ALL: [Self; 17] = [
+    const ALL: [Self; 18] = [
         Self::AdminGranted,
         Self::PrivilegedToken,
         Self::DenialBurst,
@@ -75,6 +77,7 @@ impl SecurityEvent {
         Self::TailnetServicesChanged,
         Self::SshHostChanged,
         Self::BuildMachineChanged,
+        Self::TelemetryExportChanged,
         Self::AddressesChanged,
     ];
 
@@ -98,6 +101,7 @@ impl SecurityEvent {
             Self::TailnetServicesChanged => EventKind::TailnetServicesChanged,
             Self::SshHostChanged => EventKind::SshHostChanged,
             Self::BuildMachineChanged => EventKind::BuildMachineChanged,
+            Self::TelemetryExportChanged => EventKind::TelemetryExportChanged,
             Self::AddressesChanged => EventKind::AddressesChanged,
         }
     }
