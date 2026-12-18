@@ -383,9 +383,193 @@ fn valid_tailnet_tag(value: &str) -> bool {
         && bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
 }
 
+validated_string!(
+    /// A host Git reaches repositories on over SSH, such as `github.com`, or
+    /// `git.example.com:2222` on another port than 22: a lowercase DNS name
+    /// or IPv4 address.
+    SshHost,
+    SshHostError,
+    "SSH hosts must be a lowercase host name, followed by `:port` for another port than 22",
+    valid_ssh_host
+);
+
+impl SshHost {
+    /// The host an SSH repository URL reaches, `ssh://[user@]host[:port]/path`
+    /// or `[user@]host:path`, without port 22; `None` for any other URL, or
+    /// a host this type doesn't take, such as an IPv6 address.
+    #[must_use]
+    pub fn of_repository(url: &str) -> Option<Self> {
+        let authority = match url.strip_prefix("ssh://") {
+            Some(rest) => rest.split('/').next()?,
+            None if crate::manifest::GitTransport::of(url)
+                == Ok(crate::manifest::GitTransport::Ssh) =>
+            {
+                url.split(':').next()?
+            }
+            None => return None,
+        };
+        let host = authority
+            .rsplit_once('@')
+            .map_or(authority, |(_, host)| host);
+        let host = host.strip_suffix(":22").unwrap_or(host);
+        Self::parse(host.to_ascii_lowercase()).ok()
+    }
+
+    /// The host name, without the port.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        self.0
+            .split_once(':')
+            .map_or(self.as_str(), |(name, _)| name)
+    }
+
+    /// The port, when it isn't 22.
+    #[must_use]
+    pub fn port(&self) -> Option<&str> {
+        self.0.split_once(':').map(|(_, port)| port)
+    }
+
+    /// How a `known_hosts` file names it: `host`, or `[host]:port`.
+    #[must_use]
+    pub fn known_hosts_name(&self) -> String {
+        match self.port() {
+            Some(port) => format!("[{}]:{port}", self.name()),
+            None => self.0.clone(),
+        }
+    }
+}
+
+/// Whether `value` is a lowercase DNS name or IPv4 address, optionally with
+/// a `:port` from 1 to 65535 other than 22, written without leading zeros.
+fn valid_ssh_host(value: &str) -> bool {
+    let (name, port) = match value.split_once(':') {
+        Some((name, port)) => (name, Some(port)),
+        None => (value, None),
+    };
+    let port_valid = port.is_none_or(|port| {
+        !port.starts_with('0') && port.parse::<u16>().is_ok_and(|port| port > 0 && port != 22)
+    });
+    port_valid
+        && (1..=253).contains(&name.len())
+        && name.split('.').all(|label| {
+            (1..=63).contains(&label.len())
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        })
+}
+
+validated_string!(
+    /// A public SSH host key as a `known_hosts` file holds it after the host
+    /// names, `<type> <base64>`, such as `ssh-ed25519 AAAAC3Nza…`, without a
+    /// comment.
+    SshHostKey,
+    SshHostKeyError,
+    "SSH host keys must be `<type> <base64>`, such as `ssh-ed25519 AAAAC3Nza…`",
+    valid_ssh_host_key
+);
+
+impl SshHostKey {
+    /// The key's type, such as `ssh-ed25519`.
+    #[must_use]
+    pub fn kind(&self) -> &str {
+        self.0
+            .split_once(' ')
+            .map_or(self.0.as_str(), |(kind, _)| kind)
+    }
+
+    /// The keys in `text`, one a line, as `ssh-keyscan` prints them or a
+    /// `known_hosts` file holds them: `[hosts] <type> <base64> [comment]`.
+    /// Blank lines and `#` comments are skipped.
+    ///
+    /// # Errors
+    /// Returns the error of the first line that holds no key.
+    pub fn of_lines(text: &str) -> Result<Vec<Self>, SshHostKeyError> {
+        text.lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .map(|line| {
+                let fields: Vec<&str> = line.split_whitespace().collect();
+                (0..fields.len().min(2))
+                    .find_map(|start| {
+                        let pair = fields.get(start..start + 2)?;
+                        Self::parse(pair.join(" ")).ok()
+                    })
+                    .ok_or(SshHostKeyError)
+            })
+            .collect()
+    }
+}
+
+/// Whether `value` is a known key type, one space and a base64 key.
+fn valid_ssh_host_key(value: &str) -> bool {
+    const TYPES: [&str; 7] = [
+        "ssh-ed25519",
+        "ecdsa-sha2-nistp256",
+        "ecdsa-sha2-nistp384",
+        "ecdsa-sha2-nistp521",
+        "ssh-rsa",
+        "sk-ssh-ed25519@openssh.com",
+        "sk-ecdsa-sha2-nistp256@openssh.com",
+    ];
+    value.split_once(' ').is_some_and(|(kind, key)| {
+        TYPES.contains(&kind)
+            && !key.is_empty()
+            && key
+                .trim_end_matches('=')
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'+' || byte == b'/')
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{ApplicationName, ServiceName, VolumeName};
+    use super::{ApplicationName, ServiceName, SshHost, SshHostKey, VolumeName};
+
+    #[test]
+    fn ssh_hosts_come_from_ssh_urls_and_keys_from_keyscan_lines() {
+        let host = |url| SshHost::of_repository(url).map(|host| host.to_string());
+        assert_eq!(
+            host("git@GitHub.com:example/notes.git").as_deref(),
+            Some("github.com")
+        );
+        assert_eq!(
+            host("ssh://git@git.example.com:2222/notes.git").as_deref(),
+            Some("git.example.com:2222")
+        );
+        assert_eq!(
+            host("ssh://git.example.com:22/notes.git").as_deref(),
+            Some("git.example.com")
+        );
+        assert_eq!(host("https://github.com/example/notes"), None);
+        assert_eq!(host("/srv/notes"), None);
+        assert_eq!(
+            SshHost::parse("git.example.com:0"),
+            Err(super::SshHostError)
+        );
+        assert_eq!(
+            SshHost::parse("git.example.com:22"),
+            Err(super::SshHostError)
+        );
+
+        let keys = SshHostKey::of_lines(
+            "# github.com:22 SSH-2.0-babeld\n\
+             github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\n\
+             \n\
+             ecdsa-sha2-nistp256 AAAAE2VjZHNh= comment\n",
+        )
+        .expect("the lines hold keys");
+        assert_eq!(
+            keys.iter().map(SshHostKey::kind).collect::<Vec<_>>(),
+            ["ssh-ed25519", "ecdsa-sha2-nistp256"]
+        );
+        assert_eq!(
+            SshHostKey::of_lines("github.com ssh-dss AAAA"),
+            Err(super::SshHostKeyError)
+        );
+    }
 
     #[test]
     fn logical_names_enforce_boundaries_during_parsing_and_decoding() {

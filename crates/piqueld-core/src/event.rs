@@ -234,6 +234,9 @@ string_enum! {
         /// The Tailscale Services API integration was connected, changed or
         /// disconnected through the API.
         TailnetServicesChanged => "tailnet_services_changed",
+        /// A host Git reaches over SSH, its key or the host keys it trusts,
+        /// was saved or removed through the API.
+        SshHostChanged => "ssh_host_changed",
         /// A stored address piqueld serves itself at, the dashboard's
         /// (`auth.public_url`), the MCP endpoint's (`ingress.mcp_hostname`)
         /// or the webhooks' (`ingress.webhook_hostname`), or the public

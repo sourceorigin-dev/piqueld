@@ -256,6 +256,27 @@ directories, so a service whose image runs as an unprivileged user can read
 the files it was built with. Git runs with the daemon user's
 configuration and credentials but ignores the host-wide `/etc/gitconfig`, so an
 operator setting such as rewriting GitHub URLs to SSH does not reach checkouts.
+
+`[[checkouts.ssh_hosts]]` gives Git a key of piqueld's own on a host, and
+the only host keys it trusts there:
+
+```toml
+[[checkouts.ssh_hosts]]
+host = "github.com"
+private_key_file = "/run/agenix/github-deploy-key"
+host_keys = ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"]
+```
+
+`host` is a lowercase host name or IPv4 address, with `:port` for another
+port than 22, and appears once. `private_key_file` holds an OpenSSH private
+key without a passphrase. `host_keys` lists at least one key, `<type>
+<base64>` as `ssh-keyscan` prints them after the host name. For a repository
+on the host, Git signs in with that key only and checks the server against
+those keys only, ignoring the daemon user's `~/.ssh` and agent. The
+dashboard and `piquelctl ssh-hosts` show these hosts read-only, and save
+other hosts in the database, with their keys encrypted; an entry here takes
+the place of a saved host with the same name. See
+[reading private repositories over SSH](../applications/git-builds.md#read-private-repositories-over-ssh).
 `GET /api/v1/system/status` reports the limit, so `piquelctl
 preview deploy --local` can refuse a snapshot that would not fit before
 packing it.
@@ -664,7 +685,9 @@ whose URLs are encrypted with the same key, are deleted, and so are the DNS prov
 accounts piqueld stores, whose credentials are; create them again. Those in the
 configuration file stay. The [GitHub App](../applications/github.md), whose private key
 is encrypted with it too, is disconnected; delete it on GitHub, and connect a new one.
-Recovery also removes the stored Tailscale Services OAuth client. Reconnect it
+Recovery deletes the [SSH hosts](../applications/git-builds.md#read-private-repositories-over-ssh)
+saved in the dashboard, whose keys are encrypted with it; save them again
+with new keys. Recovery also removes the stored Tailscale Services OAuth client. Reconnect it
 to resume Service management. Existing Services and file pins remain.
 Recovery discards stored Cloudflare Tunnel credentials but keeps the selected
 public route mode. A disconnected tunnel never switches to ports 80 and 443

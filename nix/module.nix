@@ -79,6 +79,8 @@ let
   dnsFiles =
     provider: lib.filterAttrs (name: value: lib.hasSuffix "_file" name && value != null) provider;
   dnsCredential = index: setting: "dns-${toString index}-${lib.removeSuffix "_file" setting}";
+  sshHosts = cfg.settings.checkouts.ssh_hosts;
+  sshHostCredential = index: "ssh-host-${toString index}";
   generatedConfiguration = (pkgs.formats.toml { }).generate "piqueld.toml" (
     lib.foldl' lib.recursiveUpdate (withoutNulls cfg.settings) (
       [
@@ -92,6 +94,9 @@ let
               provider // lib.mapAttrs (setting: _: dnsCredential index setting) (dnsFiles provider)
             )
           ) providers;
+          checkouts.ssh_hosts = lib.imap0 (
+            index: host: host // { private_key_file = sshHostCredential index; }
+          ) sshHosts;
         }
       ]
       ++ map (credential: lib.setAttrByPath credential.setting credential.name) settingCredentials
@@ -380,6 +385,30 @@ in
               default = [ ];
               description = "DNS provider accounts piqueld uses for DNS-01 certificates and, with manage_records, routes' DNS records. Cloudflare needs api_token_file; OVH needs endpoint and the three OVH files. These providers are read-only in the dashboard and piquelctl. You can add other accounts alongside them.";
             };
+            checkouts.ssh_hosts = lib.mkOption {
+              type = lib.types.listOf (
+                lib.types.submodule {
+                  options = {
+                    host = lib.mkOption {
+                      type = lib.types.strMatching "[a-z0-9.-]+(:[1-9][0-9]*)?";
+                      example = "github.com";
+                      description = "Host Git reaches repositories on over SSH, with `:port` for another port than 22.";
+                    };
+                    private_key_file = lib.mkOption {
+                      type = absolutePath;
+                      description = "Host file with the OpenSSH private key, without a passphrase, Git signs in with, such as an agenix secret, passed to piqueld as a systemd credential.";
+                    };
+                    host_keys = lib.mkOption {
+                      type = lib.types.nonEmptyListOf lib.types.str;
+                      example = [ "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" ];
+                      description = "Host keys Git trusts on the host, `<type> <base64>` as `ssh-keyscan` prints them after the host name. Compare their fingerprints with the ones the host publishes.";
+                    };
+                  };
+                }
+              );
+              default = [ ];
+              description = "Hosts Git reads private repositories from with a key of their own and only the host keys listed. These hosts are read-only in the dashboard and piquelctl; you can save other hosts alongside them. Other hosts use the service user's ~/.ssh.";
+            };
             checkouts.max_bytes = lib.mkOption {
               type = lib.types.ints.positive;
               default = 4294967296;
@@ -553,7 +582,8 @@ in
               index: provider:
               lib.mapAttrsToList (setting: path: "${dnsCredential index setting}:${path}") (dnsFiles provider)
             ) providers
-          );
+          )
+          ++ lib.imap0 (index: host: "${sshHostCredential index}:${host.private_key_file}") sshHosts;
         User = "piqueld";
         Group = "piqueld";
         SupplementaryGroups = [ "docker" ];

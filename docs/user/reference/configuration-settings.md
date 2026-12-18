@@ -134,6 +134,34 @@ Type: integer of at least 1. Default: `4294967296` (4 GiB).
 
 The most bytes the finished checkouts held at once may take, history and working tree. Clones still downloading can take as much again. A checkout waits until it fits beside the others, and one larger than this, or a local snapshot that would be, is refused.
 
+### `checkouts.ssh_hosts`
+
+Type: array of tables. Optional.
+
+Hosts Git reaches repositories on over SSH, each with the key it signs in with and the host keys it trusts. Each pins its host: hosts left out can be set from the dashboard or `piquelctl ssh-hosts`. Repositories on other hosts use the daemon user's `~/.ssh`.
+
+## `[[checkouts.ssh_hosts]]` table
+
+A host Git reaches repositories on over SSH. Git signs in there with this key, and trusts only these host keys. The host can't then be changed from the dashboard or `piquelctl`.
+
+### `checkouts.ssh_hosts[].host`
+
+Type: string. Required.
+
+The host, as repository URLs name it, such as `github.com`, or `git.example.com:2222` on another port than 22.
+
+### `checkouts.ssh_hosts[].host_keys`
+
+Type: array of strings. Required.
+
+The host keys to trust, `<type> <base64>` as `ssh-keyscan` prints them after the host. Check their fingerprints with the ones the server publishes.
+
+### `checkouts.ssh_hosts[].private_key_file`
+
+Type: [credential file](#credential-file). Required.
+
+The OpenSSH private key Git signs in with, without a passphrase.
+
 ## `[dns]` table
 
 DNS provider accounts. piqueld uses them to obtain DNS-01 certificates and, where `manage_records` is set, to maintain routes' DNS records. It discovers each account's zones through the provider's API at startup and hourly; a hostname belongs to the provider with the longest matching zone.

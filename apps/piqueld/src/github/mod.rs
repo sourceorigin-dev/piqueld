@@ -96,17 +96,29 @@ struct Flow {
 pub(crate) struct GitAccess {
     /// The `Authorization` header Git sends to github.com.
     authorization: Option<Zeroizing<String>>,
+    /// The key and host keys of the SSH host Git reaches.
+    ssh: Option<crate::git::ssh::SshIdentity>,
 }
 
 impl GitAccess {
+    /// The same access, signing in to the SSH host with `ssh`.
+    #[must_use]
+    pub(crate) fn with_ssh(self, ssh: Option<crate::git::ssh::SshIdentity>) -> Self {
+        Self { ssh, ..self }
+    }
+
     /// Has `command`, a Git command, send the token to github.com through
-    /// its environment, never its arguments.
+    /// its environment, never its arguments, and sign in to an SSH host
+    /// with its key.
     pub(crate) fn apply(&self, command: &mut tokio::process::Command) {
         if let Some(authorization) = &self.authorization {
             command
                 .env("GIT_CONFIG_COUNT", "1")
                 .env("GIT_CONFIG_KEY_0", EXTRA_HEADER)
                 .env("GIT_CONFIG_VALUE_0", authorization.as_str());
+        }
+        if let Some(ssh) = &self.ssh {
+            ssh.apply(command);
         }
     }
 }
@@ -316,6 +328,7 @@ impl Github {
             token
         };
         GitAccess {
+            ssh: None,
             authorization: token.map(|token| {
                 let basic = base64::engine::general_purpose::STANDARD
                     .encode(format!("x-access-token:{}", token.as_str()));

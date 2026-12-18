@@ -97,6 +97,11 @@ the same pattern, and adopt the shared rules as they move onto them. Until
 then, an integration may differ: the Cloudflare Tunnel refuses every change
 while pinned, removal included.
 
+SSH hosts for Git are a list keyed by host, like DNS providers: each
+`[[checkouts.ssh_hosts]]` entry pins its own host only, and the API saves
+others beside them. A stored host's private key is sealed with its host as
+the context, and key recovery deletes the stored hosts.
+
 ## Consequences
 
 - The database and the master key together reveal integration credentials,

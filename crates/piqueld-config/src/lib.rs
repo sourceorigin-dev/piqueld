@@ -9,6 +9,7 @@ pub mod directories;
 pub mod dns;
 mod listeners;
 pub mod runtime_dir;
+mod ssh_hosts;
 pub mod tailscale;
 mod telemetry;
 mod tunnel;
@@ -18,6 +19,7 @@ pub use build::BuildConfig;
 use credential::Resolution;
 pub use credential::{Credential, CredentialError, CredentialFile};
 pub use listeners::ListenError;
+pub use ssh_hosts::SshHostConfig;
 pub use telemetry::{Headers, HeadersError, OtlpEndpoint, TelemetryConfig};
 pub use tunnel::{TunnelConfig, TunnelConfigError, TunnelCredentials};
 
@@ -299,6 +301,7 @@ impl DaemonConfig {
     /// `server.allowed_hosts` DNS hostname syntax, and the daemon settings.
     fn validate(&self) -> Result<(), ConfigError> {
         self.telemetry.validate()?;
+        SshHostConfig::validate(&self.checkouts.ssh_hosts)?;
         self.settings
             .check(&self.requirements())
             .map_err(|error| ConfigError::Invalid(format!("[settings]: {error}")))?;
@@ -887,6 +890,12 @@ pub struct CheckoutsConfig {
     /// this, or a local snapshot that would be, is refused.
     #[schema(value_type = u64, minimum = 1)]
     pub max_bytes: std::num::NonZeroU64,
+    /// Hosts Git reaches repositories on over SSH, each with the key it
+    /// signs in with and the host keys it trusts. Each pins its host: hosts
+    /// left out can be set from the dashboard or `piquelctl ssh-hosts`.
+    /// Repositories on other hosts use the daemon user's `~/.ssh`.
+    #[schema(default = json!([]))]
+    pub ssh_hosts: Vec<SshHostConfig>,
 }
 
 impl Default for CheckoutsConfig {
@@ -896,6 +905,7 @@ impl Default for CheckoutsConfig {
                 std::num::NonZeroU64::new(4 * 1024 * 1024 * 1024)
                     .expect("the default checkout budget is not zero")
             },
+            ssh_hosts: Vec::new(),
         }
     }
 }

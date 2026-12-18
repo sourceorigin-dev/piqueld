@@ -9,10 +9,10 @@ use piqueld_client::{
     system::{
         AcmeAccount, Addresses, AddressesChange, BackendState, BuilderCheck, BuilderStatus,
         DashboardMovePlan, DashboardMoveStarted, DnsProviderAccount, DnsProviders,
-        HostConfiguration, IngressStatus, PublicDns, PublicDnsPreview, PublicIngressStatus,
-        PublicTraffic, RecordChange, SettingSource, SystemCheck, TailnetServicesIntegration,
-        TailnetStatus, TailscaleOverview, TailscaleProgram, TunnelAccounts, TunnelSource,
-        TunnelState, UpdateStatus,
+        HostConfiguration, HostKey, IngressStatus, PublicDns, PublicDnsPreview,
+        PublicIngressStatus, PublicTraffic, RecordChange, SettingSource, SshHostView, SystemCheck,
+        TailnetServicesIntegration, TailnetStatus, TailscaleOverview, TailscaleProgram,
+        TunnelAccounts, TunnelSource, TunnelState, UpdateStatus,
     },
 };
 use serde::Serialize;
@@ -125,6 +125,47 @@ report!(piqueld_client::system::PrivateIngressStatus, self, out, {
             "Tailscale Services API",
             format_args!("{state} ({})", services_api.message),
         )?;
+    }
+    Ok(())
+});
+
+report!(Vec<SshHostView> as [SshHostView], self, out, {
+    if self.is_empty() {
+        return out.line(
+            "No SSH hosts: Git uses the daemon user's ~/.ssh (add one with `piquelctl ssh-hosts set`)",
+        );
+    }
+    for (index, host) in self.iter().enumerate() {
+        if index > 0 {
+            out.blank()?;
+        }
+        host.render_human(out)?;
+    }
+    Ok(())
+});
+
+report!(SshHostView, self, out, {
+    out.heading(self.host.as_str())?;
+    out.label("Source", self.source.label())?;
+    out.label("Public key", &self.public_key)?;
+    for key in &self.host_keys {
+        out.label(
+            "Trusts",
+            format_args!("{} {}", key.key.kind(), key.fingerprint),
+        )?;
+    }
+    if self.overrides_stored {
+        out.label(
+            "Saved host",
+            "unused while the configuration file sets this host",
+        )?;
+    }
+    Ok(())
+});
+
+report!(Vec<HostKey> as [HostKey], self, out, {
+    for key in self {
+        out.line(format_args!("{}  {}", key.fingerprint, key.key))?;
     }
     Ok(())
 });
