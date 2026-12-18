@@ -173,13 +173,23 @@ pub struct DnsProviderAccount {
     pub updated_at_ms: i64,
 }
 
-/// The DNS provider accounts stored in the database, and whether the
-/// configuration file's `[[dns.providers]]` replaces them.
+/// A read-only entry from `[[dns.providers]]`, without credentials.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct FileDnsProvider {
+    /// Provider kind, such as `cloudflare` or `ovh`.
+    pub kind: String,
+    /// Whether piqueld manages routes' DNS records in its zones.
+    pub manage_records: bool,
+}
+
+/// All DNS providers, without credentials.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct DnsProviders {
-    /// The configuration file lists DNS providers, which piqueld uses
-    /// instead of these, and which the API can't change.
+    /// Whether the daemon blocks changes to stored accounts.
     pub pinned: bool,
+    /// Read-only providers in configuration file order.
+    #[serde(default)]
+    pub file: Vec<FileDnsProvider>,
     /// The stored accounts, by name.
     pub accounts: Vec<DnsProviderAccount>,
 }
@@ -188,7 +198,7 @@ impl DnsProviders {
     /// Whether the host file or the database provides a DNS account.
     #[must_use]
     pub fn configured(&self) -> bool {
-        self.pinned || !self.accounts.is_empty()
+        self.pinned || !self.file.is_empty() || !self.accounts.is_empty()
     }
 }
 

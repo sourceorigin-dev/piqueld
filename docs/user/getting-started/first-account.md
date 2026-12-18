@@ -92,11 +92,15 @@ leak.
    ![The steps to dashboard.example.com, waiting for a DNS provider, with its form](../../images/getting-started/onboarding-domain.png)
 
    A step the configuration file blocks names the setting to change, such
-   as `dns.providers`, instead of asking for anything again. Change it and
-   restart piqueld, which ends the setup session: run `piquelctl setup`
-   again and open its new link. A provider stored in the dashboard whose
-   zones changed needs no restart: run `piquelctl dns refresh` on the host,
+   as `ingress.private`. Change it and restart piqueld. This ends the setup
+   session, so run `piquelctl setup` again and open its new link. If a
+   provider's zones changed, run `piquelctl dns refresh` on the host,
    then select **Check again**.
+
+   If two providers claim the same zone, keep just one. On the host, run
+   `piquelctl dns provider list` to see which accounts come from the file.
+   Remove a duplicate named account with `piquelctl dns provider delete NAME`
+   or remove its file entry and restart piqueld.
 
 4. Once the steps before it are ready, select **Move the dashboard**. piqueld
    saves the address, rotates the setup link and restarts. Your browser
@@ -194,9 +198,10 @@ sudo piquelctl setup status --tailscale
 ```
 
 Each step is `ready`, `pending` or `blocked`, with what to do next. A setting
-the configuration file sets, such as `[tailscale]` or `[[dns.providers]]`,
+the configuration file sets, such as `[tailscale]`,
 counts as done when it serves the address, and blocks the step with the
-setting to change when it doesn't.
+setting to change when it doesn't. If none of your DNS providers covers
+the dashboard hostname, you can add another during setup.
 
 To stop instead of waiting, add `--no-wait`. Continue later with the same
 address:

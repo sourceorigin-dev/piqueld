@@ -8,14 +8,15 @@ once, without restarting the daemon.
 The daemon's other settings describe its host, such as its listeners and its
 Docker socket. Those only change in its
 [configuration file](../reference/configuration.md), with a restart. The
-**Settings** page's **Integrations** tab also lists the DNS provider accounts
-stored in piqueld, and
-adds and changes them without a restart; see
+**Settings** page's **Integrations** tab lists all DNS providers. Select
+**Add provider** to add an account. For named accounts, use **Edit** or
+**Delete** to change or remove them without a restart. See
 [Cloudflare](../networking/cloudflare.md#set-it-up) and
-[OVH](../networking/ovh.md#set-it-up). When the configuration file lists
-`[[dns.providers]]`, piqueld uses those instead and ignores any stored
-accounts, which the card marks as unused rather than listing the file's
-providers. It can create, import and disconnect a
+[OVH](../networking/ovh.md#set-it-up). Rows marked **Read-only** follow the
+order of [`[[dns.providers]]`](../reference/configuration.md#dns-providers)
+in the configuration file. Edit the file and restart piqueld to change them.
+
+The **Integrations** tab can create, import and disconnect a
 [Cloudflare Tunnel](../networking/cloudflare.md#create-the-tunnel) for all
 public routes. It can also connect, rename and disconnect piqueld's
 [tailnet node](../reference/configuration.md#tailnet-node) and connect a

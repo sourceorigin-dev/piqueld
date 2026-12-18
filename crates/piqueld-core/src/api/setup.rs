@@ -27,8 +27,7 @@ pub struct SetupStatus {
     pub localhost: Option<String>,
     /// Status of piqueld's tailnet node, including its login URL while waiting.
     pub tailnet: TailnetStatus,
-    /// Stored DNS provider accounts, and whether the configuration file pins
-    /// its own instead.
+    /// Read-only DNS providers from the configuration file and stored accounts.
     pub dns_providers: DnsProviders,
     /// Public and private traffic, including a pending apps node login.
     #[serde(default)]

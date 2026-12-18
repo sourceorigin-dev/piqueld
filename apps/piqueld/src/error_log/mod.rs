@@ -229,7 +229,7 @@ impl Carrier for BoundaryError {
 impl Carrier for ApplicationError {
     fn free_text(&self) -> FreeText<'_> {
         match self {
-            Self::Store(store) => store.free_text(),
+            Self::Store(store) | Self::DnsProviderApply(store) => store.free_text(),
             Self::Runtime(boundary) => boundary.free_text(),
             Self::PreconditionRequired
             | Self::InvalidPagination

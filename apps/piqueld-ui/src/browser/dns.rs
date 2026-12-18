@@ -1,5 +1,4 @@
-//! The DNS providers card on `/settings`: the accounts piqueld stores, their
-//! zones as of the last check, and the dialog adding or changing one.
+//! DNS providers in Settings, their zones and the form for named accounts.
 use super::observability::{Outcome, Refresh};
 use super::ui::{Icon, Modal, Tone, checkbox, draft_form, loaded, text_field};
 use super::{UserError, access::can, confirm, dashboard_context};
@@ -9,13 +8,12 @@ use piqueld_client::{
     Client,
     access::{GlobalPermission, Permission},
     system::{
-        DnsProviderAccount, DnsProviderKind, DnsProviderName, DnsProviderStatus, OvhEndpoint,
+        DnsProviderAccount, DnsProviderKind, DnsProviderName, DnsProviderStatus, FileDnsProvider,
+        OvhEndpoint,
     },
 };
 
-/// The stored accounts, with buttons to add, edit and delete them for
-/// accounts with `settings:manage` once they have loaded. While the
-/// configuration file pins the providers, it says so and offers no changes.
+/// Lists all providers and lets settings managers change named accounts.
 #[component]
 pub(super) fn DnsProviders() -> impl IntoView {
     let refresh = Refresh::new();
@@ -23,18 +21,13 @@ pub(super) fn DnsProviders() -> impl IntoView {
         refresh.track();
         async move { Client::browser().dns_providers().await.user_error() }
     });
-    let pinned = Signal::derive(move || match data.get() {
-        Some(Ok(providers)) => Some(providers.pinned),
-        _ => None,
-    });
     let manage = can(Permission::Global(GlobalPermission::SettingsManage));
     let card = Card {
         refresh,
         outcome: Outcome::new(),
         form: DnsProviderForm::new(),
         opened: RwSignal::new(false),
-        changeable: Signal::derive(move || manage.get() && pinned.get() == Some(false)),
-        pinned: Signal::derive(move || pinned.get() == Some(true)),
+        changeable: Signal::derive(move || manage.get() && matches!(data.get(), Some(Ok(_)))),
         names: Signal::derive(move || match data.get() {
             Some(Ok(providers)) => providers
                 .accounts
@@ -64,12 +57,6 @@ pub(super) fn DnsProviders() -> impl IntoView {
                 </Show>
             </header>
             <div class="stack-sm">
-                <Show when={move || card.pinned.get()}>
-                    {Tone::Neutral
-                        .notice(
-                            "The configuration file lists DNS providers, so piqueld uses those and ignores the accounts here. Remove [[dns.providers]] from it to manage providers here.",
-                        )}
-                </Show>
                 {move || {
                     (!card.opened.get())
                         .then(|| card.outcome.message.get().map(|(tone, message)| tone.notice(message)))
@@ -78,10 +65,7 @@ pub(super) fn DnsProviders() -> impl IntoView {
                     data,
                     "Loading DNS providers…",
                     move |providers| {
-                        if providers.accounts.is_empty() && providers.pinned {
-                            return ().into_any();
-                        }
-                        if providers.accounts.is_empty() {
+                        if !providers.configured() {
                             return Tone::Neutral.badge("No providers");
                         }
                         view! {
@@ -97,6 +81,8 @@ pub(super) fn DnsProviders() -> impl IntoView {
                                         </tr>
                                     </thead>
                                     <tbody>
+                                        {providers.file.into_iter().enumerate()
+                                            .map(|(index, provider)| file_row(index, provider)).collect_view()}
                                         {providers
                                             .accounts
                                             .into_iter()
@@ -126,12 +112,8 @@ struct Card {
     form: DnsProviderForm,
     /// Whether the dialog is open.
     opened: RwSignal<bool>,
-    /// Whether the viewer may change accounts, and they have loaded without
-    /// the configuration file pinning them.
+    /// Whether accounts have loaded and the viewer can manage them.
     changeable: Signal<bool>,
-    /// Whether the configuration file pins the providers, leaving the
-    /// accounts unused.
-    pinned: Signal<bool>,
     /// The names of the stored accounts, so adding one can't silently
     /// replace an existing account.
     names: Signal<Vec<DnsProviderName>>,
@@ -208,9 +190,7 @@ impl Card {
         });
     }
 
-    /// The account's row: its provider, its zones as of the dashboard's last
-    /// status or that it is unused while pinned, whether piqueld manages its
-    /// records, and its buttons.
+    /// A named account with its latest zones and available actions.
     fn row(self, account: DnsProviderAccount) -> AnyView {
         let system = dashboard_context().signals.system;
         let name = account.name.to_string();
@@ -237,30 +217,8 @@ impl Card {
                     <strong>{name.clone()}</strong>
                 </td>
                 <td>{account.kind.label()}</td>
-                <td>
-                    {move || {
-                        if self.pinned.get() {
-                            view! {
-                                <span
-                                    class="muted"
-                                    title="The configuration file lists DNS providers, which piqueld uses instead"
-                                >
-                                    "Unused"
-                                </span>
-                            }
-                                .into_any()
-                        } else {
-                            zones(status())
-                        }
-                    }}
-                </td>
-                <td>
-                    {if account.manage_records {
-                        Tone::Ok.badge("managed")
-                    } else {
-                        Tone::Neutral.badge("manual")
-                    }}
-                </td>
+                <td>{move || zones(status())}</td>
+                <td>{records(account.manage_records)}</td>
                 <td class="actions">
                     <Show when={move || self.changeable.get()}>
                         <span class="btn-group btn-group-end">
@@ -326,6 +284,42 @@ impl Card {
                 </div>
             </Modal>
         }
+    }
+}
+
+/// A read-only provider and its zones at the same position in DNS status.
+fn file_row(index: usize, provider: FileDnsProvider) -> impl IntoView {
+    let system = dashboard_context().signals.system;
+    let status = move || {
+        system.with(|system| {
+            system
+                .as_ref()?
+                .dns
+                .providers
+                .get(index)
+                .filter(|status| status.name.is_none())
+                .cloned()
+        })
+    };
+    let kind = DnsProviderKind::parse(&provider.kind)
+        .map_or(provider.kind, |kind| kind.label().to_owned());
+    view! {
+        <tr>
+            <td><strong>{format!("Configuration #{}", index + 1)}</strong></td>
+            <td>{kind}</td>
+            <td>{move || zones(status())}</td>
+            <td>{records(provider.manage_records)}</td>
+            <td class="actions">{Tone::Neutral.badge("Read-only")}</td>
+        </tr>
+    }
+}
+
+/// Whether piqueld manages the provider's route records.
+fn records(managed: bool) -> AnyView {
+    if managed {
+        Tone::Ok.badge("managed")
+    } else {
+        Tone::Neutral.badge("manual")
     }
 }
 

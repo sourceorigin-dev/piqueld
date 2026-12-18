@@ -6,14 +6,14 @@ pub use piqueld_core::api::{
     DashboardMoveDependency, DashboardMovePlan, DashboardMoveRequest, DashboardMoveStarted,
     DatabaseBackup, DependencyStatus, DnsCredentials, DnsProviderAccount, DnsProviderKind,
     DnsProviderName, DnsProviderNameError, DnsProviderRequest, DnsProviderStatus, DnsProviders,
-    DnsRecordState, DnsRecords, DnsStatus, GithubAppFollowUp, HostConfiguration, HostnameRecords,
-    ImageStatus, IngressStatus, InstallMethod, InstalledBuild, McpHostnameRequest, Overview,
-    OvhEndpoint, PrivateIngressStatus, Problem, ProblemKind, Pruning, PublicAddressesRequest,
-    PublicDns, PublicDnsPreview, PublicHostnameUse, PublicIngressStatus, PublicTraffic,
-    ReadinessStatus, RecordChange, RegistryImageStatus, ReleaseNotes, ReleaseSection,
-    RestoreBackupRequest, RouteState, RouteStatus, Setting, SettingApplies, SettingChange,
-    SettingKind, SettingSource, SnapshotLimits, SystemCheck, SystemCheckId, SystemChecks,
-    SystemStatus, TailnetHostname, TailnetHostnameError, TailnetNodeRequest,
+    DnsRecordState, DnsRecords, DnsStatus, FileDnsProvider, GithubAppFollowUp, HostConfiguration,
+    HostnameRecords, ImageStatus, IngressStatus, InstallMethod, InstalledBuild, McpHostnameRequest,
+    Overview, OvhEndpoint, PrivateIngressStatus, Problem, ProblemKind, Pruning,
+    PublicAddressesRequest, PublicDns, PublicDnsPreview, PublicHostnameUse, PublicIngressStatus,
+    PublicTraffic, ReadinessStatus, RecordChange, RegistryImageStatus, ReleaseNotes,
+    ReleaseSection, RestoreBackupRequest, RouteState, RouteStatus, Setting, SettingApplies,
+    SettingChange, SettingKind, SettingSource, SnapshotLimits, SystemCheck, SystemCheckId,
+    SystemChecks, SystemStatus, TailnetHostname, TailnetHostnameError, TailnetNodeRequest,
     TailnetServicesApiStatus, TailnetServicesIntegration, TailnetServicesRequest, TailnetStatus,
     TailnetTag, TailnetTagError, TailscaleCapability, TailscaleCapabilityId, TailscaleOverview,
     TailscaleProgram, TailscaleRequest, TelemetryDestinationStatus, TelemetryReceiver,
@@ -77,8 +77,7 @@ impl Client {
         self.generated.refresh_dns().data().await
     }
 
-    /// Lists the DNS provider accounts piqueld stores, and whether the
-    /// configuration file pins its own instead.
+    /// Lists read-only DNS providers and stored accounts without credentials.
     ///
     /// # Errors
     /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
@@ -88,8 +87,7 @@ impl Client {
 
     /// Creates or changes the stored DNS provider account `name`, which
     /// applies at once. Fails with `dns_provider_check_failed` when the
-    /// provider refuses new credentials, and `integration_pinned` while the
-    /// configuration file lists DNS providers.
+    /// provider refuses new credentials.
     ///
     /// # Errors
     /// Returns [`ClientError`] when transport, decoding, or API response handling fails.

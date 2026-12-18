@@ -61,7 +61,7 @@ pub(super) async fn start_session(
 }
 
 /// Gets the current onboarding state: dashboard address, whether it is pinned,
-/// tailnet node status (including login URL while waiting), and stored DNS
+/// tailnet node status (including login URL while waiting), and DNS
 /// providers.
 #[utoipa::path(get,path="/api/v1/setup",operation_id="setupStatus",responses((status=200,body=Envelope<SetupStatus>),ApiErrors<401, 409>))]
 pub(super) async fn status(State(state): State<ApiState>) -> Result<impl IntoResponse, ApiError> {

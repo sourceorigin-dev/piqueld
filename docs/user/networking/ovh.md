@@ -75,10 +75,10 @@ same request is [`PUT /api/v1/system/dns/providers/{name}`](../reference/api.md)
 
 ### In the configuration file
 
-The configuration file can list the provider instead. piqueld then uses
-only the providers it lists, and the dashboard and `piquelctl` can't change
-stored ones. To remove the credentials of an account you stored before, run
-`piquelctl dns provider delete NAME`.
+You can also define the provider in the configuration file. It appears as
+**Read-only** in **Settings → Integrations → DNS providers**. To change or
+remove it, edit the file and restart piqueld. You can still add and manage
+other accounts in the dashboard or with `piquelctl`.
 
 1. Save each value in its own file that only root can read, such as agenix or
    sops-nix secrets.

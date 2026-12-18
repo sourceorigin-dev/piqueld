@@ -499,8 +499,9 @@ whether it manages route records,
 and each DNS-01 certificate with its hostnames, expiry and last error.
 `piquelctl dns refresh` checks the providers' credentials and zones now instead
 of at the next hourly discovery, then prints the same DNS lines.
-`piquelctl dns provider list`, `set` and `delete` manage the DNS provider
-accounts piqueld stores, with `settings:manage` to change them; the
+`piquelctl dns provider list` shows read-only providers in configuration
+file order, then stored accounts by name. Use `set` and `delete` to manage
+named accounts with `settings:manage`. The
 [Cloudflare](../networking/cloudflare.md#set-it-up) and
 [OVH](../networking/ovh.md#set-it-up) guides show `set`. `status` also
 reports how many images this installation built that
@@ -775,7 +776,7 @@ installation (`GET /api/v1/system/checks`, which needs `system:read`):
 | Docker Engine | Docker answers; with public or private traffic on, it is Engine 28+ with API 1.48+ |
 | Ports 80/443 | With public traffic on ports 80 and 443, they are held by the running managed Caddy gateway, or nothing on the host listens on them |
 | Ingress | The managed gateway serves routes, in tunnel mode the tunnel is connected, and the private listener is as Settings has it. `unconfigured` while `ingress.public` and `ingress.private` are unset, `disabled` once either is set off and neither is on, `pending` while a change to a listener or the tunnel applies, `degraded` when the gateway, the tunnel (including one still connecting) or the private listener fails, including a gateway that did not stop |
-| DNS providers | Every DNS provider answered its latest zone discovery with its zones; `pending` while saved providers wait for Docker Swarm or one has no zone yet, `degraded` when none is loaded and the saved ones can't be read, `unconfigured` without a provider. A failed certificate shows on its route instead |
+| DNS providers | Every DNS provider answered its latest zone discovery with its zones; `pending` while saved providers wait for Docker Swarm or one has no zone yet, `degraded` when saved providers can't be read at startup, `unconfigured` without a provider. A failed certificate shows on its route instead |
 | Build machine | Its `BuildKit` daemon and build registry answered the latest check; `pending` before the first, and when unreachable, `blocked` while `build.unavailable` is `fail` or `degraded` while it is `local`; `unconfigured` without `[build]` |
 | Telemetry export | The `[telemetry]` collector accepted the last export; `pending` until it does, and while a later export has failed for less than a minute; `degraded` after a minute of failures; `unconfigured` without an endpoint. Environments that receive telemetry aren't checked |
 | Secret key | `secrets.key` is a private file matching the stored verifier, or not needed yet |

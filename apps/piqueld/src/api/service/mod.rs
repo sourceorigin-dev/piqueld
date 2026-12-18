@@ -129,6 +129,9 @@ pub enum ApplicationError {
     /// check them.
     #[error("the DNS provider's credentials could not be checked")]
     DnsProviderCheck(#[source] piqueld_config::dns::provider::DnsError),
+    /// The account change committed, but ingress still uses its previous providers.
+    #[error("could not reload the saved DNS providers")]
+    DnsProviderApply(#[source] StoreError),
     /// The task changing a DNS provider account panicked, or the daemon
     /// stopped it while shutting down.
     #[error("the DNS provider change stopped before it finished")]
@@ -230,8 +233,7 @@ pub use piqueld_store::{
 pub struct ApplicationService {
     /// Managed ingress state, reported by readiness and used by plan previews.
     ingress: Option<Arc<crate::ingress::Ingress>>,
-    /// The DNS providers, pinned while the configuration file lists some,
-    /// which replace the stored ones.
+    /// Serializes updates to stored DNS accounts at the running ingress.
     dns: integration::Integration,
     /// The tailnet node: its status, and connecting it unless the
     /// configuration file pins it.
@@ -570,9 +572,6 @@ impl ApplicationService {
             daemon: config.clone(),
         }));
         self.updates = Arc::new(self.updates.configured(config));
-        self.dns = self
-            .dns
-            .pinned_by((!config.dns.providers.is_empty()).then_some(()));
         let services = config.ingress.private.services.api.as_ref();
         self.tailnet_services = self.tailnet_services.pinned_by(services.map(|api| {
             piqueld_store::TailnetServicesSettings {
@@ -600,7 +599,7 @@ impl ApplicationService {
         {
             Self::restore_tunnel(ingress, &self.store).await?;
         }
-        self.apply_dns_providers(None).await;
+        self.restore_dns_providers().await;
         self.apply_tailnet_services().await;
         Ok(recovery)
     }

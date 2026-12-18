@@ -81,18 +81,29 @@ impl<P> Integration<P> {
         read: impl Future<Output = Result<T, StoreError>>,
         apply: impl AsyncFnOnce(T),
     ) {
-        if self.is_pinned() {
-            return;
-        }
-        let _applying = self.applying.lock().await;
-        match read.await {
-            Ok(stored) => apply(stored).await,
-            Err(error) => log_error!(
+        if let Err(error) = self.try_apply(read, apply).await {
+            log_error!(
                 ERROR,
                 error,
                 integration = self.name,
                 "could not read a stored integration"
-            ),
+            );
         }
+    }
+
+    /// Like [`Self::apply`], with the caller handling read failures.
+    ///
+    /// # Errors
+    /// Returns the error from `read` and skips `apply` if the read fails.
+    pub(crate) async fn try_apply<T>(
+        &self,
+        read: impl Future<Output = Result<T, StoreError>>,
+        apply: impl AsyncFnOnce(T),
+    ) -> Result<(), StoreError> {
+        if !self.is_pinned() {
+            let _applying = self.applying.lock().await;
+            apply(read.await?).await;
+        }
+        Ok(())
     }
 }

@@ -781,6 +781,11 @@ impl From<ApplicationError> for ApiError {
                 "Too many requests like this one are running; try again shortly",
             ),
             E::Store(error) => error.into(),
+            E::DnsProviderApply(source) => {
+                let mut error = Self::from(source);
+                error.message.insert_str(0, "The DNS provider change was saved, but the previous providers are still active. Fix storage and restart piqueld. ");
+                error
+            }
             E::Github(error) => error.into(),
             E::Runtime(error) => error.into(),
             E::Auth(error) => error.into(),

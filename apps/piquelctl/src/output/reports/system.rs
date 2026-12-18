@@ -720,8 +720,19 @@ report!(DnsProviders, self, out, {
             "unused: the configuration file lists DNS providers, which piqueld uses instead",
         )?;
     }
-    if self.accounts.is_empty() {
-        out.line("No stored DNS providers.")?;
+    for (index, provider) in self.file.iter().enumerate() {
+        out.label(
+            "DNS provider",
+            format_args!(
+                "Configuration #{}: {}{} (read-only)",
+                index + 1,
+                provider.kind,
+                manages_records(provider.manage_records),
+            ),
+        )?;
+    }
+    if !self.configured() {
+        out.line("No DNS providers.")?;
     }
     for account in &self.accounts {
         crate::output::Report::render_human(account, out)?;

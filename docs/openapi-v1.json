@@ -4647,7 +4647,7 @@
         "type": "object"
       },
       "DnsProviders": {
-        "description": "The DNS provider accounts stored in the database, and whether the\nconfiguration file's `[[dns.providers]]` replaces them.",
+        "description": "All DNS providers, without credentials.",
         "properties": {
           "accounts": {
             "description": "The stored accounts, by name.",
@@ -4656,8 +4656,15 @@
             },
             "type": "array"
           },
+          "file": {
+            "description": "Read-only providers in configuration file order.",
+            "items": {
+              "$ref": "#/components/schemas/FileDnsProvider"
+            },
+            "type": "array"
+          },
           "pinned": {
-            "description": "The configuration file lists DNS providers, which piqueld uses\ninstead of these, and which the API can't change.",
+            "description": "Whether the daemon blocks changes to stored accounts.",
             "type": "boolean"
           }
         },
@@ -4779,7 +4786,7 @@
             "type": "array"
           },
           "providers": {
-            "description": "Providers, in configuration order, or by name when stored in the\ndatabase.",
+            "description": "Providers in configuration file order, then stored accounts by name.",
             "items": {
               "$ref": "#/components/schemas/DnsProviderStatus"
             },
@@ -5962,7 +5969,7 @@
         "description": "Successful API response envelope.",
         "properties": {
           "data": {
-            "description": "The DNS provider accounts stored in the database, and whether the\nconfiguration file's `[[dns.providers]]` replaces them.",
+            "description": "All DNS providers, without credentials.",
             "properties": {
               "accounts": {
                 "description": "The stored accounts, by name.",
@@ -5971,8 +5978,15 @@
                 },
                 "type": "array"
               },
+              "file": {
+                "description": "Read-only providers in configuration file order.",
+                "items": {
+                  "$ref": "#/components/schemas/FileDnsProvider"
+                },
+                "type": "array"
+              },
               "pinned": {
-                "description": "The configuration file lists DNS providers, which piqueld uses\ninstead of these, and which the API can't change.",
+                "description": "Whether the daemon blocks changes to stored accounts.",
                 "type": "boolean"
               }
             },
@@ -6002,7 +6016,7 @@
                 "type": "array"
               },
               "providers": {
-                "description": "Providers, in configuration order, or by name when stored in the\ndatabase.",
+                "description": "Providers in configuration file order, then stored accounts by name.",
                 "items": {
                   "$ref": "#/components/schemas/DnsProviderStatus"
                 },
@@ -8800,7 +8814,7 @@
               },
               "dns_providers": {
                 "$ref": "#/components/schemas/DnsProviders",
-                "description": "Stored DNS provider accounts, and whether the configuration file pins\nits own instead."
+                "description": "Read-only DNS providers from the configuration file and stored accounts."
               },
               "localhost": {
                 "description": "The origin piqueld's loopback HTTP listener serves, such as\n`http://localhost:7845`; none while `server.listen_mode` is `off`.",
@@ -11381,6 +11395,24 @@
           "notes_url",
           "archive_url",
           "archive_sha256"
+        ],
+        "type": "object"
+      },
+      "FileDnsProvider": {
+        "description": "A read-only entry from `[[dns.providers]]`, without credentials.",
+        "properties": {
+          "kind": {
+            "description": "Provider kind, such as `cloudflare` or `ovh`.",
+            "type": "string"
+          },
+          "manage_records": {
+            "description": "Whether piqueld manages routes' DNS records in its zones.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "manage_records"
         ],
         "type": "object"
       },
@@ -17499,7 +17531,7 @@
           },
           "dns_providers": {
             "$ref": "#/components/schemas/DnsProviders",
-            "description": "Stored DNS provider accounts, and whether the configuration file pins\nits own instead."
+            "description": "Read-only DNS providers from the configuration file and stored accounts."
           },
           "localhost": {
             "description": "The origin piqueld's loopback HTTP listener serves, such as\n`http://localhost:7845`; none while `server.listen_mode` is `off`.",
@@ -40457,7 +40489,7 @@
             "description": "Structured, sanitized error"
           }
         },
-        "summary": "Gets the current onboarding state: dashboard address, whether it is pinned,\ntailnet node status (including login URL while waiting), and stored DNS\nproviders.",
+        "summary": "Gets the current onboarding state: dashboard address, whether it is pinned,\ntailnet node status (including login URL while waiting), and DNS\nproviders.",
         "x-piqueld-access": "setup"
       }
     },
@@ -42365,7 +42397,7 @@
     },
     "/api/v1/system/dns/providers": {
       "get": {
-        "description": "Needs `system:read` or `settings:manage`. `pinned` is set while the\nconfiguration file lists DNS providers: piqueld uses those instead, and\nthe accounts here can only be deleted.",
+        "description": "Needs `system:read` or `settings:manage`. Only named accounts can be\nchanged or deleted through the API.",
         "operationId": "dnsProviders",
         "responses": {
           "200": {
@@ -42399,13 +42431,13 @@
             "description": "Structured, sanitized error"
           }
         },
-        "summary": "Lists the DNS provider accounts piqueld stores, without credentials.",
+        "summary": "Lists read-only DNS providers and named accounts without credentials.",
         "x-piqueld-access": "authenticated"
       }
     },
     "/api/v1/system/dns/providers/{name}": {
       "delete": {
-        "description": "piqueld stops using it at once. Records it created stay in its zones.\nWhile the configuration file lists DNS providers, deleting one only\nremoves its stored credentials. Returns 409 if the change would leave\nthe private dashboard without a unique DNS provider for certificate renewal.",
+        "description": "piqueld stops using it at once. Records it created stay in its zones.\nReturns 409 if the change would leave\nthe private dashboard without a unique DNS provider for certificate renewal.",
         "operationId": "deleteDnsProvider",
         "parameters": [
           {
@@ -42483,7 +42515,7 @@
         "x-piqueld-access": "settings:manage"
       },
       "put": {
-        "description": "Creating one requires `credentials`; omitted, an existing account keeps\nits own. New credentials are checked by listing the zones they reach:\n422 `dns_provider_check_failed` when the provider refuses them. The\nchange applies at once, without a restart. Fails with 409\n`integration_pinned` while the configuration file lists DNS providers,\n409 `setting_unavailable` if the private dashboard would lose its DNS zone,\nand 400 `dns_provider_credentials_required` or\n`dns_provider_credential_empty` for missing or empty credentials.",
+        "description": "Creating one requires `credentials`; omitted, an existing account keeps\nits own. New credentials are checked by listing the zones they reach:\n422 `dns_provider_check_failed` when the provider refuses them. The\nchange applies at once, without a restart. Fails with\n409 `setting_unavailable` if the private dashboard would lose its DNS zone,\nand 400 `dns_provider_credentials_required` or\n`dns_provider_credential_empty` for missing or empty credentials.",
         "operationId": "putDnsProvider",
         "parameters": [
           {

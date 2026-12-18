@@ -12251,7 +12251,7 @@ impl Client {
         }
     }
     /*Gets the current onboarding state: dashboard address, whether it is pinned,
-    tailnet node status (including login URL while waiting), and stored DNS
+    tailnet node status (including login URL while waiting), and DNS
     providers
 
     Sends a `GET` request to `/api/v1/setup`
@@ -13799,11 +13799,10 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
-    /*Lists the DNS provider accounts piqueld stores, without credentials
+    /*Lists read-only DNS providers and named accounts without credentials
 
-    Needs `system:read` or `settings:manage`. `pinned` is set while the
-    configuration file lists DNS providers: piqueld uses those instead, and
-    the accounts here can only be deleted.
+    Needs `system:read` or `settings:manage`. Only named accounts can be
+    changed or deleted through the API.
 
     Sends a `GET` request to `/api/v1/system/dns/providers`
 
@@ -13853,8 +13852,7 @@ impl Client {
     Creating one requires `credentials`; omitted, an existing account keeps
     its own. New credentials are checked by listing the zones they reach:
     422 `dns_provider_check_failed` when the provider refuses them. The
-    change applies at once, without a restart. Fails with 409
-    `integration_pinned` while the configuration file lists DNS providers,
+    change applies at once, without a restart. Fails with
     409 `setting_unavailable` if the private dashboard would lose its DNS zone,
     and 400 `dns_provider_credentials_required` or
     `dns_provider_credential_empty` for missing or empty credentials.
@@ -13927,8 +13925,7 @@ impl Client {
     /*Deletes a stored DNS provider account
 
     piqueld stops using it at once. Records it created stay in its zones.
-    While the configuration file lists DNS providers, deleting one only
-    removes its stored credentials. Returns 409 if the change would leave
+    Returns 409 if the change would leave
     the private dashboard without a unique DNS provider for certificate renewal.
 
     Sends a `DELETE` request to `/api/v1/system/dns/providers/{name}`

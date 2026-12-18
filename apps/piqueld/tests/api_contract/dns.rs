@@ -1,8 +1,6 @@
-//! DNS provider accounts: stored over the API unless the configuration file
-//! pins its own.
+//! DNS provider accounts from the configuration file and the API.
 use super::*;
 use piqueld_client::system::{DnsCredentials, DnsProviderKind, DnsProviderRequest};
-use piqueld_core::api::DnsProviderName;
 
 /// A Cloudflare account with `token` as its API token, leaving
 /// `manage_records` as it is.
@@ -94,11 +92,9 @@ async fn new_credentials_keep_whether_records_are_managed() {
     assert_eq!(listed.accounts, vec![rotated]);
 }
 
-/// While the configuration file lists DNS providers, the listing says so,
-/// changes are refused with `integration_pinned`, and stored accounts can
-/// still be deleted.
+/// A named account can be stored and removed alongside a file provider.
 #[tokio::test]
-async fn configured_providers_pin_the_stored_accounts() {
+async fn stored_accounts_coexist_with_configured_providers() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
     let token = temp.path().join("cloudflare-token");
     std::fs::write(&token, "token").expect("the token file is written");
@@ -108,32 +104,24 @@ async fn configured_providers_pin_the_stored_accounts() {
     ))
     .expect("the configuration parses");
     let store = open_store(&temp).await;
-    let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
+    let (_runtime, state) = contract_state(&temp, store, &config).await;
     let server = Server::tcp(state.with_configuration(&config).router(FakeAuth)).await;
     let client = server.client();
 
-    assert!(
-        client
-            .dns_providers()
-            .await
-            .expect("the accounts list")
-            .pinned
-    );
-    let put = api_error(
-        client
-            .put_dns_provider("main", &cloudflare("token"))
-            .await
-            .expect_err("the change is refused"),
-    );
-    assert_eq!((put.status, put.code.as_str()), (409, "integration_pinned"));
-
-    let name = DnsProviderName::parse("old").expect("the name parses");
-    store
-        .put_dns_provider(Daemon, &name, cloudflare("token"))
+    let created = client
+        .put_dns_provider("main", &cloudflare("another-token"))
         .await
-        .expect("an account is stored");
+        .expect("the account is stored");
+    let listed = client.dns_providers().await.expect("the accounts list");
+    assert!(!listed.pinned);
+    assert_eq!(listed.file.len(), 1);
+    assert_eq!(listed.file[0].kind, "cloudflare");
+    assert_eq!(listed.accounts, vec![created]);
     client
-        .delete_dns_provider("old")
+        .delete_dns_provider("main")
         .await
         .expect("the stored account is deleted");
+    let remaining = client.dns_providers().await.expect("the accounts list");
+    assert_eq!(remaining.file, listed.file);
+    assert_eq!(remaining.accounts, []);
 }

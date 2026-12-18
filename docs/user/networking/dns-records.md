@@ -25,10 +25,11 @@ pages describe.
    piquelctl dns provider set NAME --manage-records true
    ```
 
-   piqueld uses the change at once. If the configuration file lists the
-   providers, set
+   Changes to named accounts take effect immediately. For a provider marked
+   **Read-only**, set
    [`manage_records`](../reference/configuration-settings.md#dnsprovidersmanage_records)
-   on the provider there instead:
+   in the configuration file and restart piqueld. On NixOS, rebuild the
+   system after changing the provider:
 
    ```nix
    services.piqueld.settings.dns.providers = [

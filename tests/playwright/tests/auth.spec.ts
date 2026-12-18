@@ -101,11 +101,13 @@ test('onboarding names the setting that blocks a step instead of asking for cred
     restarting: false,
     steps: [
       {
-        id: 'dns_zone', state: 'blocked', message: 'No provider manages dashboard.example.com.', automatic: false,
-        next_step: 'Add a provider whose zone contains dashboard.example.com to [[dns.providers]] in the configuration file and restart piqueld.',
-        action: { kind: 'configure', key: 'dns.providers' },
+        id: 'dns_zone', state: 'ready', message: 'A DNS provider manages the zone.', automatic: false,
       },
-      { id: 'private_routes', state: 'pending', message: 'Private routes are off.', automatic: true },
+      {
+        id: 'private_routes', state: 'blocked', message: 'The configuration file turns private routes off.', automatic: false,
+        next_step: 'Enable private routes in the configuration file and restart piqueld.',
+        action: { kind: 'configure', key: 'ingress.private' },
+      },
       { id: 'address', state: 'pending', message: `The dashboard is at ${daemon.origin}.`, automatic: true },
       { id: 'access', state: 'pending', message: "Waits for the dashboard's new address.", automatic: false },
       { id: 'account', state: 'pending', message: 'Open the setup link.', automatic: false },
@@ -115,7 +117,7 @@ test('onboarding names the setting that blocks a step instead of asking for cred
   await page.getByRole('radio', { name: /Your own domain/ }).check();
   await page.getByLabel('Dashboard hostname', { exact: true }).fill('dashboard.example.com');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await expect(page.getByText('dns.providers', { exact: true })).toBeVisible();
+  await expect(page.getByText('ingress.private', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Check again', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Add a DNS provider', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Turn on private routes', exact: true })).toHaveCount(0);
