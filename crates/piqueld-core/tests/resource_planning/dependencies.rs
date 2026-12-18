@@ -141,10 +141,10 @@ fn active_repair_stops_at_a_dependency_still_converging() {
     assert_eq!(repair(&["server", "web"]), Some("web".to_owned()));
 }
 
-/// A service giving up a host port its dependency takes rolls out first,
-/// ahead of that dependency, so the port is free when the dependency binds it.
+/// A service giving up a host port another service takes rolls out first,
+/// ahead of its own dependencies, so the port is free when the other binds it.
 #[test]
-fn a_released_port_is_given_up_before_a_dependency_takes_it() {
+fn a_released_port_is_given_up_before_another_service_takes_it() {
     let mut desired = dependent_application();
     let port = piqueld_core::manifest::ValidatedPublishedPort {
         published: std::num::NonZeroU16::new(2525).expect("the port is nonzero"),

@@ -209,7 +209,7 @@ changes the service, so the service keeps the ports it had. Stop the other
 listener, or publish another port. An environment with automatic rollback
 returns to its previous deployment: deploy again once the port is free.
 Otherwise piqueld retries on its next full scan, so the port opens once it is
-free.
+free; a stopped environment retries only once you start it.
 
 **A deployment that moves a port to another service times out.** Before a
 [job](../reference/manifest.md#jobs) runs, piqueld starts the services it
