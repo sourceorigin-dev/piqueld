@@ -99,6 +99,28 @@ impl Sources {
     }
 }
 
+/// Repository inputs shared by a deployment's manifest and service builds.
+#[derive(Default)]
+pub(crate) struct DeploymentSources {
+    /// A preview's local repository, used only for the uploaded commit.
+    pub(crate) snapshot: Option<snapshot::SnapshotSource>,
+    /// Branch heads shared by this preparation, including any restored on retry.
+    pub(crate) revisions: crate::repository::Revisions<GitCommit>,
+}
+
+impl DeploymentSources {
+    /// Reads a service's source, or the manifest, at its deployment revision.
+    pub(crate) async fn checkout(
+        &self,
+        provider: &Checkouts,
+        repository: &GitRepository,
+        log: Option<&dyn piqueld_docker::command::OutputLog>,
+    ) -> Result<Checkout, GitError> {
+        let repository = snapshot::SnapshotSource::checkout(self.snapshot.as_ref(), repository);
+        self.revisions.checkout(provider, repository, log).await
+    }
+}
+
 /// The branch heads of a remote repository, listed with `git ls-remote`.
 pub(crate) struct Heads {
     /// The repository listed.
@@ -425,7 +447,7 @@ impl Checkouts {
     ///
     /// # Errors
     /// Returns a Git failure, or [`TreeTooLarge`].
-    pub(crate) async fn checkout(
+    async fn checkout(
         &self,
         repository: &GitRepository,
         log: Option<&dyn piqueld_docker::command::OutputLog>,
@@ -712,6 +734,33 @@ impl Checkouts {
 
 /// A Git working tree at its resolved commit.
 pub(crate) type Checkout = crate::repository::Checkout<GitCommit>;
+
+impl crate::repository::Provider for Checkouts {
+    type Source = GitRepository;
+    type Revision = GitCommit;
+    type Error = GitError;
+
+    fn tracking(source: &GitRepository) -> Option<(&str, &str)> {
+        source
+            .commit
+            .is_none()
+            .then_some((&source.url, &source.branch))
+    }
+
+    async fn materialize(
+        &self,
+        source: &GitRepository,
+        pin: Option<&GitCommit>,
+        log: Option<&dyn piqueld_docker::command::OutputLog>,
+    ) -> Result<Checkout, GitError> {
+        let pinned = pin.map(|commit| {
+            source.at(&piqueld_core::manifest::ManifestRevision::Commit(
+                commit.to_string(),
+            ))
+        });
+        self.checkout(pinned.as_ref().unwrap_or(source), log).await
+    }
+}
 
 impl Checkout {
     /// Most memory one Git allocation may take, such as an object being

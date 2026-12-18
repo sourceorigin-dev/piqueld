@@ -1,6 +1,6 @@
 //! Fetch a candidate manifest without changing accepted intent or runtime state.
 use super::{Controller, DockerApi, Operation, OperationError};
-use crate::git::snapshot::SnapshotSource;
+use crate::git::DeploymentSources;
 use piqueld_core::Phase;
 use piqueld_core::{
     ApiErrorCode, NormalizedApplication,
@@ -15,8 +15,8 @@ use piqueld_store::{DeploymentInput, Tracking};
 
 impl<D: DockerApi> Controller<D> {
     /// Resolves the rendered manifest an operation should deploy, with `"self"`
-    /// sources pinned to the commit it was fetched from, and, for a local
-    /// snapshot, the snapshot they are checked out from.
+    /// sources pinned to the fetched commit, and the repository inputs its
+    /// builds share, including any local snapshot.
     ///
     /// A captured rendering is reused on retry, so variables, a moving branch
     /// and mounted files are never re-read. Otherwise the repository is cloned
@@ -29,16 +29,18 @@ impl<D: DockerApi> Controller<D> {
         &self,
         operation: &Operation,
         environment: Tracking<'_>,
-    ) -> Result<(NormalizedApplication, Option<SnapshotSource>), OperationError> {
+    ) -> Result<(NormalizedApplication, DeploymentSources), OperationError> {
         let snapshot = self.store.deployment_snapshot(&operation.id).await?;
         let Some(input) = self.store.deployment_input(operation).await? else {
             return Ok((
                 snapshot.rendering.ok_or(StoreError::Corrupt)?.application,
-                None,
+                DeploymentSources::default(),
             ));
         };
         let backing = input.template.spec().manifest.as_ref();
-        let source = self.snapshot_source(&input.origin, backing)?;
+        let synced =
+            input.tracked_branch.is_some() && self.store.requested_by_sync(operation).await?;
+        let sources = self.deployment_sources(&input, synced)?;
         if input.fetched {
             let application = snapshot.rendering.ok_or(StoreError::Corrupt)?.application;
             return Ok((
@@ -46,7 +48,7 @@ impl<D: DockerApi> Controller<D> {
                     Some(commit) => application.pin_manifest_sources(commit),
                     None => application,
                 },
-                source,
+                sources,
             ));
         }
         let Some(backing) = backing else {
@@ -60,12 +62,13 @@ impl<D: DockerApi> Controller<D> {
                     &[],
                 )
                 .await?;
-            return Ok((rendering.application, None));
+            return Ok((rendering.application, sources));
         };
-        let repository = source
+        let repository = sources
+            .snapshot
             .as_ref()
             .map_or(&backing.repository, |source| &source.repository);
-        let checkout = self.fetch_manifest(operation, repository).await?;
+        let checkout = self.fetch_manifest(operation, &sources, repository).await?;
         let (template, fetched, mut warnings) = Box::pin(self.fetched_template(
             operation,
             &environment.environment().kind,
@@ -94,10 +97,9 @@ impl<D: DockerApi> Controller<D> {
         self.check_current(operation).await?;
         let branch_head = self
             .branch_head(
-                operation,
-                input.tracked_branch.as_deref(),
+                input.tracked_branch.as_deref().filter(|_| !synced),
                 backing,
-                (&checkout, source.is_some()),
+                (&checkout, sources.snapshot.is_some()),
             )
             .await?;
         self.store
@@ -113,7 +115,7 @@ impl<D: DockerApi> Controller<D> {
             rendering
                 .application
                 .pin_manifest_sources(checkout.revision.as_str()),
-            source,
+            sources,
         ))
     }
 
@@ -122,12 +124,12 @@ impl<D: DockerApi> Controller<D> {
     async fn fetch_manifest(
         &self,
         operation: &Operation,
+        sources: &DeploymentSources,
         repository: &piqueld_core::manifest::GitRepository,
     ) -> Result<crate::git::Checkout, OperationError> {
         let fetch = async {
-            self.sources
-                .checkouts()
-                .checkout(repository, None)
+            sources
+                .checkout(self.sources.checkouts(), repository, None)
                 .await
                 .map_err(|error| {
                     log_error!(ERROR, error, "manifest repository fetch failed");
@@ -187,22 +189,34 @@ impl<D: DockerApi> Controller<D> {
         Ok((deployed, template, warnings))
     }
 
-    /// The kept snapshot a deployment of `origin` from the repository of
-    /// `backing` checks out, if it is a local snapshot.
-    fn snapshot_source(
+    /// Returns the local snapshot or recorded manifest branch head, if available.
+    /// Fails if a local snapshot lacks a repository or a recorded commit is invalid.
+    fn deployment_sources(
         &self,
-        origin: &DeploymentOrigin,
-        backing: Option<&RepositoryManifest>,
-    ) -> Result<Option<SnapshotSource>, OperationError> {
-        match (origin, backing) {
-            (DeploymentOrigin::Local(local), Some(backing)) => Ok(Some(
+        input: &DeploymentInput,
+        synced: bool,
+    ) -> Result<DeploymentSources, OperationError> {
+        let mut sources = DeploymentSources::default();
+        let backing = input.template.spec().manifest.as_ref();
+        if let DeploymentOrigin::Local(local) = &input.origin {
+            let backing = backing.ok_or(StoreError::Corrupt)?;
+            sources.snapshot = Some(
                 self.sources
                     .snapshots()
                     .source(&backing.repository.url, &local.commit),
-            )),
-            (DeploymentOrigin::Local(_), None) => Err(StoreError::Corrupt.into()),
-            _ => Ok(None),
+            );
+        } else if let Some(RepositoryManifest { repository, .. }) = backing
+            && (synced || repository.commit.is_none())
+            && let Some(commit) = input.commit.as_ref().or(repository.commit.as_ref())
+        {
+            let commit = piqueld_core::GitCommit::parse(commit)
+                .map_err(crate::git::GitError::InvalidCommit)
+                .map_err(OperationError::ManifestFetchFailed)?;
+            sources
+                .revisions
+                .record(&repository.url, &repository.branch, commit);
         }
+        Ok(sources)
     }
 
     /// The head of `tracked`, the branch the environment tracked unpinned
@@ -216,7 +230,6 @@ impl<D: DockerApi> Controller<D> {
     /// head when requested.
     async fn branch_head(
         &self,
-        operation: &Operation,
         tracked: Option<&str>,
         backing: &RepositoryManifest,
         (checkout, local): (&crate::git::Checkout, bool),
@@ -224,9 +237,6 @@ impl<D: DockerApi> Controller<D> {
         let Some(tracked) = tracked else {
             return Ok(None);
         };
-        if self.store.requested_by_sync(operation).await? {
-            return Ok(None);
-        }
         let url = backing.repository.url.clone();
         let commit = if !local
             && backing.repository.commit.is_none()

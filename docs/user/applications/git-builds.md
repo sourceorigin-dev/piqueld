@@ -315,6 +315,12 @@ The service builds the commit the manifest was read from, so a deployment's
 manifest and images always come from one commit. It has no branch or commit
 of its own. Each environment builds the branch it follows.
 
+If you give several services the same repository URL and branch, piqueld
+resolves the branch once per deployment. When the manifest follows that
+branch too, those services build the manifest commit. Use `self` to build
+from a [local preview](previews.md) or to follow the manifest when you
+switch branches.
+
 ## Check that it works
 
 piqueld records every build, whether it succeeds or fails. In the dashboard,

@@ -26,6 +26,18 @@ impl Repository {
         application
     }
 
+    /// Returns a Git source configured to build the Dockerfile from `branch`.
+    fn branch_source(&self, branch: &str) -> piqueld_core::Source {
+        piqueld_core::Source::Git {
+            repository: SourceRepository::Git(GitRepository {
+                url: self.path().display().to_string(),
+                branch: branch.into(),
+                commit: None,
+            }),
+            build: git_fixture::dockerfile_build(),
+        }
+    }
+
     /// [`Self::manifest`] without services, as an application is first
     /// saved before it fetches its manifest.
     fn bootstrap(&self) -> ApplicationManifest {
@@ -693,6 +705,58 @@ async fn retry_after_reopening_store_uses_fetched_manifest_and_new_deploy_fetche
 }
 
 #[tokio::test]
+async fn a_branch_advance_after_manifest_fetch_cannot_change_the_build() {
+    let gate = Arc::new(Gate::default());
+    let harness = ControllerHarness::with_docker(FakeDocker {
+        resolution_gate: Some(Arc::clone(&gate)),
+        ..FakeDocker::default()
+    })
+    .await;
+    let repository = Repository::new();
+    let mut fetched = repository.manifest();
+    let web = &mut fetched.spec.services[0];
+    web.source = repository.branch_source("main");
+    let mut slow = web.clone();
+    slow.source = piqueld_core::Source::Image {
+        image: "ghcr.io/example/slow:1".into(),
+    };
+    slow.mounts.clear();
+    for index in 0..4 {
+        slow.name = format!("slow-{index}");
+        fetched.spec.services.insert(index, slow.clone());
+    }
+    repository.commit(&[("Dockerfile", b"FROM scratch\n")]);
+    let first = repository.push(&fetched);
+    let (_, environment) = harness.bootstrap(repository.bootstrap()).await;
+    let operation = harness.request_deploy(&environment, None, false).await;
+    let finish = harness.finish(&operation);
+    tokio::pin!(finish);
+    let mut advanced = false;
+    loop {
+        tokio::select! {
+            () = &mut finish => break,
+            () = gate.entered.notified() => {
+                if !advanced {
+                    repository.commit(&[("Dockerfile", b"build-fails\n")]);
+                    advanced = true;
+                }
+                gate.release.notify_waiters();
+            }
+        }
+    }
+    assert!(advanced);
+    let input = harness
+        .store
+        .deployment_input(&operation)
+        .await
+        .expect("the deployment input loads")
+        .expect("the manifest was fetched");
+    assert_eq!(input.commit.as_deref(), Some(first.as_str()));
+    let builds = harness.builds(&environment).await;
+    assert_eq!(builds[0].commit.as_deref(), Some(first.as_str()));
+}
+
+#[tokio::test]
 async fn self_sources_build_the_manifest_commit_including_one_time_revisions() {
     let repository = Repository::new();
     let harness = ControllerHarness::new().await;
@@ -847,7 +911,7 @@ async fn local_snapshots_deploy_their_manifest_and_build_self_sources_from_the_s
 }
 
 #[tokio::test]
-async fn retry_after_reopening_store_builds_self_sources_at_the_fetched_commit() {
+async fn retry_after_reopening_store_builds_shared_sources_at_the_fetched_commit() {
     let repository = Repository::new();
     let mut harness = ControllerHarness::new().await;
     repository.commit(&[]);
@@ -856,6 +920,9 @@ async fn retry_after_reopening_store_builds_self_sources_at_the_fetched_commit()
     let mut built = fetched.spec.services[0].clone();
     built.name = "built".into();
     built.source = self_source();
+    fetched.spec.services.push(built.clone());
+    built.name = "explicit".into();
+    built.source = repository.branch_source("feature");
     fetched.spec.services.push(built);
     let dockerfile = repository.path().join("Dockerfile");
     std::fs::write(&dockerfile, "FROM alpine:3.20\n").expect("write succeeds");
@@ -884,14 +951,13 @@ async fn retry_after_reopening_store_builds_self_sources_at_the_fetched_commit()
     assert_eq!(retry.id, failed.id);
     harness.finish(&retry).await;
     let resolved = harness.target(&environment).await;
-    let commit = resolved
+    let commits = resolved
         .services
         .iter()
-        .find_map(|service| match &service.source {
-            ResolvedSource::Git { commit, .. } => Some(commit.as_str()),
-            ResolvedSource::Image { .. } => None,
-        });
-    assert_eq!(commit, Some(pinned.as_str()));
+        .filter_map(|service| service.source.commit())
+        .map(piqueld_core::GitCommit::as_str)
+        .collect::<Vec<_>>();
+    assert_eq!(commits, [pinned.as_str(); 2]);
 }
 
 #[tokio::test]

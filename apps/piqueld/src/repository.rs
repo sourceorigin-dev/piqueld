@@ -2,7 +2,85 @@
 
 use piqueld_core::manifest::valid_repository_path;
 use piqueld_docker::{DockerError, command::OutputLog};
-use std::{io, path::PathBuf};
+use std::{collections::BTreeMap, io, path::PathBuf, sync::Arc};
+use tokio::sync::Mutex;
+
+/// Reads a repository into a private directory at one immutable revision.
+pub(crate) trait Provider {
+    /// A repository at a moving reference or a fixed revision.
+    type Source;
+    /// The immutable identity read from the repository.
+    type Revision: Clone;
+    /// A failure to resolve or materialize the source.
+    type Error;
+
+    /// Repository and reference to resolve together, absent for fixed revisions.
+    fn tracking(source: &Self::Source) -> Option<(&str, &str)>;
+
+    /// Reads the requested revision, resolving a moving reference only when
+    /// `pin` is absent. An unavailable pin fails the checkout.
+    fn materialize(
+        &self,
+        source: &Self::Source,
+        pin: Option<&Self::Revision>,
+        log: Option<&dyn OutputLog>,
+    ) -> impl Future<Output = Result<Checkout<Self::Revision>, Self::Error>> + Send;
+}
+
+/// Concurrent readers wait only for the first resolution of a reference.
+type Pin<R> = Arc<Mutex<Option<R>>>;
+
+/// The revisions shared by concurrent reads in a single preparation.
+pub(crate) struct Revisions<R> {
+    /// One writer per moving reference, until its first checkout succeeds.
+    pins: parking_lot::Mutex<BTreeMap<(String, String), Pin<R>>>,
+}
+
+impl<R> Default for Revisions<R> {
+    fn default() -> Self {
+        Self {
+            pins: parking_lot::Mutex::default(),
+        }
+    }
+}
+
+impl<R: Clone> Revisions<R> {
+    /// Remembers a branch head already fetched or recovered from the journal.
+    pub(crate) fn record(&mut self, repository: &str, reference: &str, revision: R) {
+        self.pins.get_mut().insert(
+            (repository.to_owned(), reference.to_owned()),
+            Arc::new(Mutex::new(Some(revision))),
+        );
+    }
+
+    /// Checks out `source` at its fixed or recorded revision. For a moving
+    /// reference, locks the map briefly, then holds the reference's lock
+    /// through the first checkout. A failure leaves it unpinned.
+    pub(crate) async fn checkout<P: Provider<Revision = R>>(
+        &self,
+        provider: &P,
+        source: &P::Source,
+        log: Option<&dyn OutputLog>,
+    ) -> Result<Checkout<R>, P::Error> {
+        let Some((repository, reference)) = P::tracking(source) else {
+            return provider.materialize(source, None, log).await;
+        };
+        let slot = Arc::clone(
+            self.pins
+                .lock()
+                .entry((repository.to_owned(), reference.to_owned()))
+                .or_default(),
+        );
+        let mut pin = slot.lock().await;
+        if let Some(revision) = pin.clone() {
+            drop(pin);
+            return provider.materialize(source, Some(&revision), log).await;
+        }
+        let checkout = provider.materialize(source, None, log).await?;
+        *pin = Some(checkout.revision.clone());
+        Ok(checkout)
+    }
+}
 
 /// A private working tree and the immutable revision it contains.
 pub(crate) struct Checkout<R> {

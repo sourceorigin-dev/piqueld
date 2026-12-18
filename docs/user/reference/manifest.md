@@ -519,8 +519,8 @@ editing configuration never leaves environments undeclared.
 
 ## Repository-backed manifests
 
-Manifest retrieval is independent from service source selection. Add this to an
-application to read its next configuration from Git when Deploy is requested:
+Add this to an application to read its next configuration from Git when you
+deploy:
 
 ```toml
 [spec.manifest]
@@ -585,11 +585,16 @@ omitted; when present it must still decode like any manifest's. When it names
 another repository URL or manifest path than the application's connection, the
 deployment records a `manifest_connection_ignored` warning, shown by
 `app deploy`/`env deploy` and on the dashboard's deployment snapshot. Change the
-connection with `piquelctl app repository url` or `path`. The fetched manifest
-and its commit are persisted for restart/retry; a new Deploy fetches again. A
-Git service source with an explicit repository resolves its own revision
-independently; `repository = "self"` builds the fetched manifest commit. Image
-sources are explicitly refreshed, even when the fetched manifest is unchanged.
+connection with `piquelctl app repository url` or `path`. A retry uses the
+saved manifest and commit, even after a restart. A new deployment fetches
+again and refreshes image sources even when the manifest is unchanged.
+
+Services that follow the same Git URL and branch build the same commit in a
+deployment. If the manifest follows that URL and branch too, they build the
+commit piqueld read the manifest from, even if the branch moves during the
+deployment. A service with its own pinned commit always builds that commit.
+Use `repository = "self"` to follow the manifest even when you select a
+one-off commit or deploy a local snapshot.
 
 Manifest connection settings do not change the runtime spec hash. Source
 builds, deployment, and rollback retain the behavior described above. Rename is
