@@ -582,6 +582,12 @@ pub enum SystemCheckId {
     Tailnet,
     /// Backups are recent.
     Backups,
+    /// The ACME account has a contact email and no DNS-01 certificate fails.
+    Certificates,
+    /// A GitHub App is connected, and receives pushes when it reports them.
+    GithubApp,
+    /// A webhook hostname receives GitHub's push deliveries.
+    WebhookHostname,
     /// A check a newer daemon added, which this client can't name.
     #[serde(other)]
     Other,
@@ -603,6 +609,9 @@ impl SystemCheckId {
             Self::RuntimeDirectory => "API socket",
             Self::Tailnet => "Tailnet node",
             Self::Backups => "Backups",
+            Self::Certificates => "Certificates",
+            Self::GithubApp => "GitHub App",
+            Self::WebhookHostname => "Webhook hostname",
             Self::Other => "Other check",
         }
     }
