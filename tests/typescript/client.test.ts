@@ -209,6 +209,18 @@ void test("a request that can't be sent is a transport failure", async () => {
   assert.deepEqual(result, { ok: false, failure: { kind: "transport", cause } });
 });
 
+void test("a path parameter no URL can carry is refused before sending", async () => {
+  const daemon = new Daemon(() => Response.json({}));
+  const result = await settle(
+    daemon.client().GET("/api/v1/environments/{id}", { params: { path: { id: ".." } } }),
+  );
+  assert.deepEqual(result, {
+    ok: false,
+    failure: { kind: "invalid_request", message: `".." can't be a path parameter` },
+  });
+  assert.equal(daemon.requests.length, 0);
+});
+
 /** Calls that must not type-check; never run. */
 export function missingPathParameters(client: ReturnType<typeof createClient>) {
   // @ts-expect-error -- getEnvironment's path needs its id.

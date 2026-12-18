@@ -69,6 +69,7 @@ mod editing;
 )]
 mod generated;
 mod secrets;
+mod segment;
 mod sse;
 
 /// Permissions and grants.
@@ -134,6 +135,7 @@ pub use previews::{
     PreviewLimitReached, PreviewLimits, PreviewSlot, PreviewSlug, PreviewUsage, PreviewView,
     PrunePreviewsRequest,
 };
+pub use segment::PathError;
 pub use sse::LiveStream;
 pub use system::{
     CertificateStatus, DnsProviderStatus, DnsStatus, ImageStatus, Overview, Problem, ProblemKind,

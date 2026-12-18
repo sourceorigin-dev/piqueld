@@ -47,6 +47,7 @@ if (result.ok) {
   | `denied`           | A 403: the caller may not, or must sign in with a passkey again.           |
   | `api`              | Any other error response, with its `error.code` and `error.request_id`.    |
   | `invalid_response` | A response that isn't the API's: a proxy's page, or a success not in JSON. |
+  | `invalid_request`  | A path parameter no URL can carry, such as `..`: nothing was sent.         |
   | `cancelled`        | The call's `signal` aborted, with its `reason`.                            |
   | `transport`        | The request couldn't be sent, or its response read.                        |
 
@@ -72,6 +73,8 @@ type Environment = Schemas["EnvironmentView"];
 - `operationPath` builds an operation's path, for a link or an event stream.
   Leaving out one of its path parameters is a type error. It escapes each
   parameter with `encodePath`, byte for byte as the Rust client does, and the
-  client's requests escape theirs the same way.
+  client's requests escape theirs the same way. A parameter that is empty,
+  `.` or `..` throws a `TypeError`: URL parsers would drop it or resolve it
+  against the segment before, so the request would reach another path.
 
 `just generate` writes `src/generated/`; never edit it by hand.

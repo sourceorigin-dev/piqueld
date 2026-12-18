@@ -10,11 +10,14 @@ import { operationPath } from "../src/index.ts";
 import vectors from "./path-escaping.json" with { type: "json" };
 
 void test("path parameters escape as the Rust client does", () => {
-  for (const { segment, encoded } of vectors) {
+  for (const { segment, encoded } of vectors.encoded) {
     assert.equal(
       operationPath("getEnvironment", { id: segment }),
       `/api/v1/environments/${encoded}`,
     );
+  }
+  for (const segment of vectors.rejected) {
+    assert.throws(() => operationPath("getEnvironment", { id: segment }), TypeError);
   }
 });
 

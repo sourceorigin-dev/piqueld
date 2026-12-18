@@ -1,46 +1,57 @@
-[
-  {
-    "segment": "web",
-    "encoded": "web"
-  },
-  {
-    "segment": "my app",
-    "encoded": "my%20app"
-  },
-  {
-    "segment": "café",
-    "encoded": "caf%C3%A9"
-  },
-  {
-    "segment": "🚀",
-    "encoded": "%F0%9F%9A%80"
-  },
-  {
-    "segment": "a/b",
-    "encoded": "a%2Fb"
-  },
-  {
-    "segment": "a%2Fb",
-    "encoded": "a%252Fb"
-  },
-  {
-    "segment": "a?b#c",
-    "encoded": "a%3Fb%23c"
-  },
-  {
-    "segment": "<{`\"}>",
-    "encoded": "%3C%7B%60%22%7D%3E"
-  },
-  {
-    "segment": "tab\there",
-    "encoded": "tab%09here"
-  },
-  {
-    "segment": "del",
-    "encoded": "del%7F"
-  },
-  {
-    "segment": ":@!$&'()*+,;=[]\\^|~",
-    "encoded": ":@!$&'()*+,;=[]\\^|~"
-  }
-]
+{
+  "encoded": [
+    {
+      "segment": "web",
+      "encoded": "web"
+    },
+    {
+      "segment": "my app",
+      "encoded": "my%20app"
+    },
+    {
+      "segment": "café",
+      "encoded": "caf%C3%A9"
+    },
+    {
+      "segment": "🚀",
+      "encoded": "%F0%9F%9A%80"
+    },
+    {
+      "segment": "a/b",
+      "encoded": "a%2Fb"
+    },
+    {
+      "segment": "a%2Fb",
+      "encoded": "a%252Fb"
+    },
+    {
+      "segment": "a?b#c",
+      "encoded": "a%3Fb%23c"
+    },
+    {
+      "segment": "<{`\"}>",
+      "encoded": "%3C%7B%60%22%7D%3E"
+    },
+    {
+      "segment": "tab\there",
+      "encoded": "tab%09here"
+    },
+    {
+      "segment": "del",
+      "encoded": "del%7F"
+    },
+    {
+      "segment": "a\\b^c",
+      "encoded": "a%5Cb%5Ec"
+    },
+    {
+      "segment": ":@!$&'()*+,;=[]|~",
+      "encoded": ":@!$&'()*+,;=[]|~"
+    },
+    {
+      "segment": "...",
+      "encoded": "..."
+    }
+  ],
+  "rejected": ["", ".", ".."]
+}

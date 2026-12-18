@@ -94,6 +94,14 @@ pub(super) fn ApplicationLogs(
     };
     let stream_url = paths::stream_environment_logs(&id);
     let open = move |after: String| {
+        let stream_url = match &stream_url {
+            Ok(url) => url.clone(),
+            Err(problem) => {
+                error.set(Some(format!("The logs could not be opened: {problem}")));
+                follow.set(Follow::Stopped);
+                return;
+            }
+        };
         let filters = [
             (
                 "service",
@@ -111,7 +119,7 @@ pub(super) fn ApplicationLogs(
             .collect::<Vec<_>>()
             .join("&");
         let url = if query.is_empty() {
-            stream_url.clone()
+            stream_url
         } else {
             format!("{stream_url}?{query}")
         };

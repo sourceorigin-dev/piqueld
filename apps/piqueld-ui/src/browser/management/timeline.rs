@@ -141,7 +141,14 @@ impl LiveTimeline {
     /// Opens the stream, which sends the whole timeline at once, then again
     /// on every change.
     fn connect(self) {
-        let url = paths::stream_operation_timeline(&self.operation.get_value());
+        let url = match paths::stream_operation_timeline(&self.operation.get_value()) {
+            Ok(url) => url,
+            Err(problem) => {
+                self.error
+                    .set(Some(format!("The timeline could not be opened: {problem}")));
+                return;
+            }
+        };
         let stream = EventStream::open(
             &url,
             &[StreamMessage::Timeline, StreamMessage::AccessEnded],
