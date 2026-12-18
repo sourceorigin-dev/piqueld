@@ -311,14 +311,7 @@ impl Tone {
     /// Small pill in this tone with a status `label`, shown in sentence case:
     /// its first letter in upper case, the rest as written.
     pub(super) fn badge(self, label: impl Into<String>) -> AnyView {
-        let label = label.into();
-        let mut rest = label.chars();
-        let label: String = rest
-            .next()
-            .into_iter()
-            .flat_map(char::to_uppercase)
-            .chain(rest)
-            .collect();
+        let label = sentence_case(&label.into());
         view! {
             <span class="badge" data-tone={self.attr()}>
                 {label}
@@ -655,13 +648,29 @@ pub(super) fn when(milliseconds: i64) -> AnyView {
     view! { <time title={timestamp(milliseconds)}>{relative(milliseconds)}</time> }.into_any()
 }
 
+/// `text` with its first letter in upper case, the rest as written.
+pub(super) fn sentence_case(text: &str) -> String {
+    let mut rest = text.chars();
+    rest.next()
+        .into_iter()
+        .flat_map(char::to_uppercase)
+        .chain(rest)
+        .collect()
+}
+
+/// The address of `page` of the user guide, such as `operations/settings`.
+pub(super) fn guide_url(page: &str) -> String {
+    format!("https://docs.piqueld.dev/user/{page}.html")
+}
+
 /// Opens a page of the user guide in a new tab.
 pub(super) fn guide(page: &'static str, label: &'static str) -> AnyView {
     view! {
-        <a class="guide" href={format!("https://docs.piqueld.dev/user/{page}.html")} target="_blank" rel="noreferrer">
+        <a class="guide" href={guide_url(page)} target="_blank" rel="noreferrer">
             {Icon::Book.view()} {label}
         </a>
-    }.into_any()
+    }
+    .into_any()
 }
 
 /// Explains a nearby control on hover, focus or tap. Escape dismisses the tip.

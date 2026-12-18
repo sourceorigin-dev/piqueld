@@ -71,6 +71,8 @@ up to 50, failed deployments first and newest observations first within each
 group. The home page and Applications show the five most recent deployments
 across applications, the latest of each environment; each row opens that
 deployment in its environment's history.
+With `system:read`, Overview also lists what is left to
+[set up](#finish-setting-up).
 Daemon status also runs the [installation checks](reference/cli.md#installation-checks)
 when it opens and on demand, showing each with its next step, and lists the
 [detached volumes](applications/volumes-and-files.md#delete-a-detached-volume)
@@ -589,6 +591,32 @@ final completed output loads. Opening shows the newest output; Load older output
 prepends preceding pages. Refresh replaces the output with the latest page.
 New captures retain timestamps and stdout/stderr identity, allowing daemon-side
 stream filtering. Expiration and truncation remain explicit.
+
+## Finish setting up
+
+With `system:read`, **Overview** shows a **Finish setting up** checklist
+until nothing is left on it. It comes from the same
+[installation checks](reference/cli.md#installation-checks) as
+`piquelctl doctor`, so the two agree. It covers route traffic, public or
+private, a DNS provider, certificates, the GitHub App, the webhook
+hostname, the build machine and telemetry export. Features that are working, on their way, or
+turned off on purpose don't appear, wherever they were set, the
+configuration file and NixOS included. On its way means, for example, a GitHub App waiting for its first
+push since piqueld started.
+
+- **Not set up** lists the features nobody has set up yet. **Set up** opens
+  the Settings tab that sets it up. For a feature only the configuration
+  file sets, **How to set up** opens its guide. **Not needed** hides it from
+  your checklist.
+- **Set up, not working** lists the features whose connection is degraded
+  or blocked, with what the check found and its next step. **Repair** opens
+  the page that shows what failed, or where to fix it. You can't hide these.
+
+The checks probe the network, so the checklist runs them when Overview opens
+and when you select **Check again**. Hiding an item is your own choice, kept
+in this browser for your account, and doesn't change the installation. To
+see hidden items again, select **Show hidden setup items** at the top of
+**Settings**.
 
 ## What needs attention
 

@@ -1123,6 +1123,54 @@
         color: var(--ok);
     }
 
+    /* The Overview's setup checklist. Its track has one segment per goal
+       that applies, filled for each one set up. */
+    .setup-progress {
+        display: flex;
+        gap: 4px;
+        margin: 14px 16px 2px;
+    }
+
+    .setup-progress > span {
+        flex: 1;
+        height: 4px;
+        background: var(--line-strong);
+    }
+
+    .setup-progress > span[data-done] {
+        background: var(--ok);
+    }
+
+    .setup-group {
+        padding: 12px 16px 2px;
+        font-size: 12px;
+        font-weight: 550;
+        color: var(--muted);
+    }
+
+    .setup-items {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .setup-items .title small {
+        white-space: normal;
+    }
+
+    .setup-checklist > .notice {
+        margin: 12px 16px 0;
+    }
+
+    /* An open ring: the goal is still to do. */
+    .setup-mark {
+        flex: none;
+        width: 14px;
+        height: 14px;
+        border: 1.5px dashed var(--line-strong);
+        border-radius: 50%;
+    }
+
     .attention {
         max-height: 15rem;
         overflow-y: auto;

@@ -37,6 +37,7 @@ pub(super) fn SettingsPage() -> impl IntoView {
         <PageHeader
             title="Settings"
         >
+            <super::setup::ShowHiddenSetup />
             {guide("operations/settings", "Settings guide")}
         </PageHeader>
         <Show when={move || readable.get()} fallback={move || view! {

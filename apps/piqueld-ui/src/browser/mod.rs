@@ -19,6 +19,7 @@ mod onboarding;
 mod public_dns;
 mod runtime;
 mod settings;
+mod setup;
 mod stream;
 mod tailnet;
 mod tunnel;
@@ -807,6 +808,30 @@ trait UserError<T> {
 impl<T> UserError<T> for Result<T, ClientError> {
     fn user_error(self) -> Result<T, String> {
         self.map_err(|error| error.user_message())
+    }
+}
+
+/// The value `localStorage` holds under `key`, if any and readable.
+fn stored(key: &str) -> Option<String> {
+    browser_window()?
+        .local_storage()
+        .ok()
+        .flatten()?
+        .get_item(key)
+        .ok()
+        .flatten()
+}
+
+/// Keeps `value` in `localStorage` under `key`. While storage is full or
+/// blocked, the value lasts only as long as the page.
+fn store(key: &str, value: &str) {
+    if let Some(storage) = browser_window().and_then(|window| window.local_storage().ok().flatten())
+    {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "storage may be full or blocked, and the value then lasts only as long as the page"
+        )]
+        let _ = storage.set_item(key, value);
     }
 }
 

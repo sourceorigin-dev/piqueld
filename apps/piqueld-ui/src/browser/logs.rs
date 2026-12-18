@@ -35,23 +35,11 @@ impl LogPreferences {
     /// `default`) that writes every change back.
     fn preference(name: &'static str, default: bool) -> RwSignal<bool> {
         let key = format!("piqueld.logs.{name}");
-        let storage = window().local_storage().ok().flatten();
-        let initial = storage
-            .as_ref()
-            .and_then(|storage| storage.get_item(&key).ok().flatten())
+        let initial = super::stored(&key)
             .and_then(|value| value.parse().ok())
             .unwrap_or(default);
         let value = RwSignal::new(initial);
-        Effect::new(move |_| {
-            let current = value.get();
-            if let Some(storage) = &storage {
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "storage may be full or blocked, and the setting then lasts only this session"
-                )]
-                let _ = storage.set_item(&key, &current.to_string());
-            }
-        });
+        Effect::new(move |_| super::store(&key, &value.get().to_string()));
         value
     }
 }
