@@ -1295,7 +1295,7 @@ so the service runs one replica (`port_replicas`) and rolls out stop-first
 The ports are part of the manifest and its hash, but piqueld publishes one only
 in an environment granted it (`piquelctl env ports APP ENV PORT...`, which
 requires `ports:publish`). Docker publishes it in host mode, so the container
-sees each client's address. Without the grant, the service runs without the
+sees each IPv4 client's address. Without the grant, the service runs without the
 port, and `app plan`, promotion plans and the deployment warn with
 `port_not_granted`. The ports follow the grant within seconds, without a
 deployment, which restarts the service. Before publishing a port, piqueld
