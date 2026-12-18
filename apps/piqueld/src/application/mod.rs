@@ -19,9 +19,12 @@ use std::collections::BTreeMap;
 /// diagnostics.
 #[derive(Debug, thiserror::Error)]
 pub enum GitBuildError {
-    /// The checkout or the image build failed.
+    /// The checkout failed.
     #[error("{0}")]
     Git(#[from] crate::git::GitError),
+    /// Reading or building the source tree failed.
+    #[error("{0}")]
+    Tree(#[from] crate::repository::TreeError),
     /// Recording the build failed.
     #[error("{0}")]
     Store(#[from] StoreError),

@@ -454,10 +454,11 @@ impl<D: DockerApi> ApplicationRuntime<D> {
                     .prepare_git(environment, name, &source, repository, build, journal)
                     .await
                     .map_err(|error| match error {
-                        GitBuildError::Git(crate::git::GitError::Build(
+                        GitBuildError::Tree(crate::repository::TreeError::Build(
                             docker @ DockerError::BuilderUnavailable(_),
                         )) => BoundaryError::Runtime(docker),
                         error @ (GitBuildError::Git(_)
+                        | GitBuildError::Tree(_)
                         | GitBuildError::Store(_)
                         | GitBuildError::Docker(_)
                         | GitBuildError::NoFetchedCommit) => BoundaryError::GitBuild(error),
@@ -505,7 +506,7 @@ impl<D: DockerApi> ApplicationRuntime<D> {
         else {
             let checkout = self.checkouts.checkout(repository, None).await?;
             let image = checkout.build(build, owner, docker, None).await?;
-            return Ok((checkout.commit, image.image));
+            return Ok((checkout.revision, image.image));
         };
         let attempt = crate::build::BuildAttempt::start(
             Arc::clone(store),
@@ -520,15 +521,15 @@ impl<D: DockerApi> ApplicationRuntime<D> {
         let log = &attempt.log;
         let result = async {
             let checkout = self.checkouts.checkout(repository, Some(log)).await?;
-            log.commit(checkout.commit.as_str()).await?;
+            log.commit(checkout.revision.as_str()).await?;
             let image = match self
-                .reusable_build(store, environment, source, &checkout.commit)
+                .reusable_build(store, environment, source, &checkout.revision)
                 .await?
             {
                 Some(earlier) => GitImage::Reused(earlier),
                 None => GitImage::Built(checkout.build(build, owner, docker, Some(log)).await?),
             };
-            Ok::<_, GitBuildError>((checkout.commit, image))
+            Ok::<_, GitBuildError>((checkout.revision, image))
         }
         .await;
         match result {
@@ -543,7 +544,7 @@ impl<D: DockerApi> ApplicationRuntime<D> {
             Err(error) => {
                 if !matches!(
                     error,
-                    GitBuildError::Git(crate::git::GitError::Build(
+                    GitBuildError::Tree(crate::repository::TreeError::Build(
                         DockerError::BuilderUnavailable(_)
                     ))
                 ) {

@@ -20,6 +20,7 @@ pub mod updater;
 mod certificate;
 pub mod git;
 pub mod github;
+pub mod repository;
 mod tcp_state;
 mod ticker;
 mod ui_bundle;
