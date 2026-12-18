@@ -71,7 +71,7 @@ is `{ "type": "preview", "branch": "feat/login", "slot": "agent-2", "slug":
 "notes-feat-login-agent-2-503aa8" }`; environments have `{ "type": "environment" }`.
 A preview's `name` is its slug and its `source` is its branch. Application
 views list previews separately in `previews`, never in `environments`, and the
-environment mutation endpoints (deploy, rename, branch, source, sync, telemetry,
+environment mutation endpoints (deploy, rename, branch, source, sync, telemetry, ports,
 promote, restore, delete, reconcile, stop, start) return 404 for a preview's ID, as the preview endpoints do for an
 environment's. The environment read endpoints (`GET /environments/{id}`,
 `detail`, `status`, `deployments` and their attempts, `logs`, `secrets`) accept

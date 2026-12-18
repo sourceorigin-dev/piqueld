@@ -18,12 +18,14 @@ use leptos_router::components::A;
 use leptos_router::hooks::use_navigate;
 use piqueld_client::sync::short_commit;
 use piqueld_client::{
-    ApplicationManifest, Client, EnvironmentChange, EnvironmentName, EnvironmentView,
-    RepositoryManifest, Rollback, Visibility,
+    ApplicationManifest, Client, EnvironmentChange, EnvironmentName, EnvironmentView, PortBinding,
+    PortState, RepositoryManifest, Rollback, Visibility,
     access::{AppPermission, GlobalPermission, Permission},
     edit::ApplicationEdit,
     sync::{SyncState, SyncedHead},
 };
+use std::collections::BTreeSet;
+use std::num::NonZeroU16;
 
 impl EditorContext {
     /// Sends `change` (see `mutate`, or `mutate_once` unless it is
@@ -811,6 +813,158 @@ fn EnvironmentTelemetry() -> impl IntoView {
     }
 }
 
+/// The tone and words of what a host port does now.
+const fn port_state(state: PortState) -> (Tone, &'static str) {
+    match state {
+        PortState::Serving => (Tone::Ok, "serving"),
+        PortState::Down => (Tone::Bad, "down"),
+        PortState::Pending => (Tone::Pending, "not published yet"),
+        PortState::NotGranted => (Tone::Warn, "not granted"),
+        PortState::Unused => (Tone::Neutral, "unused"),
+    }
+}
+
+/// The host TCP ports of the environment page's environment, from the
+/// runtime detail once loaded: each one it is granted or its services
+/// declare, where it forwards and what it does now. Holders of
+/// `ports:publish` grant a port, after confirming its exposure, and revoke
+/// one.
+#[component]
+fn EnvironmentPorts() -> impl IntoView {
+    let context = editor();
+    let detail = dashboard_context().signals.detail;
+    let id = StoredValue::new(context.environment_id());
+    let allowed = can(Permission::Global(GlobalPermission::PortsPublish));
+    let port = RwSignal::new(String::new());
+    let report = move || detail.get().and_then(|detail| detail.ports);
+    let disabled = move || {
+        !allowed.get()
+            || report().is_none()
+            || context.action_blocked()
+            || context.selected_deleting()
+    };
+    let title = move || (!allowed.get()).then_some("Requires the ports:publish permission.");
+    let granted = move || {
+        report()
+            .into_iter()
+            .flat_map(|report| report.granted)
+            .filter_map(NonZeroU16::new)
+            .collect::<BTreeSet<_>>()
+    };
+    let send = move |ports: BTreeSet<NonZeroU16>| {
+        let change = EnvironmentEdit::Ports {
+            id: id.get_value(),
+            ports,
+        };
+        context.change_environment(change, move |_| port.set(String::new()));
+    };
+    let grant = move |event: leptos::ev::SubmitEvent| {
+        event.prevent_default();
+        let Some(added) = port.get_untracked().trim().parse::<NonZeroU16>().ok() else {
+            context.set_error(Some(
+                "A port must be an integer between 1 and 65535.".into(),
+            ));
+            return;
+        };
+        let mut ports = granted();
+        ports.insert(added);
+        let message = format!(
+            "Grant environment {} host port {added}? Its services can then accept connections on it from the internet, on every address of this host.",
+            context.selected_name()
+        );
+        confirm("Grant port", message, move || send(ports));
+    };
+    let row = move |binding: PortBinding| {
+        let (tone, state) = port_state(binding.state);
+        let published = binding.published;
+        let revocable = !matches!(binding.state, PortState::NotGranted);
+        view! {
+            <tr>
+                <td>
+                    <strong>{published}</strong>
+                </td>
+                <td>
+                    {match (binding.service, binding.target) {
+                        (Some(service), Some(target)) => {
+                            view! { <code>{format!("{service}:{target}")}</code> }.into_any()
+                        }
+                        _ => view! { <span class="muted">"No service"</span> }.into_any(),
+                    }}
+                </td>
+                <td>{tone.badge(state)}</td>
+                <td>
+                    {revocable
+                        .then(|| {
+                            view! {
+                                <button
+                                    type="button"
+                                    class="btn btn-sm"
+                                    disabled={disabled}
+                                    title={title}
+                                    aria-label={format!("Revoke port {published}")}
+                                    on:click={move |_| {
+                                        let mut ports = granted();
+                                        ports.retain(|port| port.get() != published);
+                                        send(ports);
+                                    }}
+                                >
+                                    "Revoke"
+                                </button>
+                            }
+                        })}
+                </td>
+            </tr>
+        }
+    };
+    view! {
+        <section class="card">
+            <header>
+                <div>
+                    <h3>"Host ports"</h3>
+                    <p>
+                        "Each host TCP port granted to this environment is published by the service that declares it, with connections forwarded unchanged and from the client's own address. Granting or revoking a port publishes or withdraws it within seconds, which restarts the service. A port belongs to one environment at a time; previews never get one."
+                    </p>
+                </div>
+            </header>
+            {Tone::Warn.notice(
+                "A granted port is reachable from the internet on every address of this host, even when web traffic arrives through a Cloudflare Tunnel, unless a firewall blocks it.",
+            )}
+            {move || match report() {
+                None => empty("Loading the environment's ports."),
+                Some(report) if report.bindings.is_empty() => {
+                    empty(
+                        "No port is granted, and no service declares one. Declare ports on a service's Security tab.",
+                    )
+                }
+                Some(report) => {
+                    view! {
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th>"Port"</th>
+                                    <th>"Forwards to"</th>
+                                    <th>"State"</th>
+                                    <th aria-label="Actions"></th>
+                                </tr>
+                            </thead>
+                            <tbody>{report.bindings.into_iter().map(row).collect_view()}</tbody>
+                        </table>
+                    }
+                        .into_any()
+                }
+            }}
+            <form class="form-actions" on:submit={grant}>
+                <fieldset class="form-row" disabled={disabled} title={title}>
+                    {text_field("Port to grant", port)}
+                    <button type="submit" class="btn">
+                        "Grant port"
+                    </button>
+                </fieldset>
+            </form>
+        </section>
+    }
+}
+
 impl EditorContext {
     /// The visibility ceiling `[spec.environments.<name>]` gives the shown
     /// environment in the `saved` manifest its form saves to.
@@ -1066,6 +1220,7 @@ pub(super) fn EnvironmentSettings() -> impl IntoView {
         <EnvironmentVisibility />
         <EnvironmentRollback />
         <EnvironmentTelemetry />
+        <EnvironmentPorts />
         <section class="card">
             <header>
                 <div>

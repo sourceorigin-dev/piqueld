@@ -186,6 +186,8 @@ impl Environment {
             rollout: piqueld_core::manifest::ValidatedRollout::default(),
             receives_telemetry: false,
             telemetry: None,
+            ports: Vec::new(),
+            published: Vec::new(),
             security: piqueld_core::manifest::ServiceSecurity::default(),
         }
     }

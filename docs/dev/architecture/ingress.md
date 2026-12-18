@@ -60,9 +60,11 @@ are refused.
 Caddy runs one server per listener, each with its own routes
 (`ingress/configuration.rs`). Routes only target application services; the
 daemon's website and API reach the gateway only through the
-[webhook, MCP and dashboard sockets](#webhook-mcp-and-dashboard-sockets). Only the
-gateway publishes ports, and only the public listener's; in tunnel mode,
-nothing does.
+[webhook, MCP and dashboard sockets](#webhook-mcp-and-dashboard-sockets). Of the
+containers here, only the gateway publishes ports, and only the public
+listener's; in tunnel mode, none does. Application services publish only the
+TCP ports their environment is granted, outside the gateway; see
+[published ports](docker-reconciliation.md#published-ports).
 
 | Servers | Listen on | Serve |
 | --- | --- | --- |

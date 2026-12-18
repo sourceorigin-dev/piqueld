@@ -51,6 +51,8 @@ pub use observability::{
 pub use secret::{SecretDeletion, SecretFailure, SecretPrecondition};
 mod operation;
 mod overview;
+mod ports;
+pub use ports::PortConflict;
 mod preview;
 mod promotion;
 mod public_dns;
@@ -136,6 +138,9 @@ pub enum StoreError {
     /// A public hostname is reserved elsewhere.
     #[error(transparent)]
     Hostname(#[from] HostnameConflict),
+    /// A host port is reserved or held by another environment.
+    #[error(transparent)]
+    Port(#[from] PortConflict),
     /// An environment or preview could not be selected, renamed or created.
     #[error(transparent)]
     Environment(#[from] EnvironmentError),

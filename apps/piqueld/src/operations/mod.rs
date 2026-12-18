@@ -133,6 +133,10 @@ pub enum OperationError {
     /// A Docker request failed while performing the described operation.
     #[error("Docker request failed while {0}")]
     DockerRequestFailed(&'static str),
+    /// A service would publish a host port in use elsewhere, so it keeps
+    /// the ports it had.
+    #[error("{0}; the service keeps the ports it had")]
+    PortInUse(String),
     /// A local runtime value failed validation before a Docker request was made.
     #[error("Docker request validation failed while {0}")]
     ValidationFailed(&'static str),
@@ -230,6 +234,7 @@ impl OperationError {
             Self::ImageResolutionFailed(_) => DiagnosticCode::ImageResolutionFailed,
             Self::ImageResolutionRejected(_) => DiagnosticCode::ImageResolutionRejected,
             Self::DockerRequestFailed(_) => DiagnosticCode::DockerRequestFailed,
+            Self::PortInUse(_) => DiagnosticCode::PortInUse,
             Self::ValidationFailed(_) => DiagnosticCode::ValidationFailed,
             Self::ManifestFetchFailed(_) => DiagnosticCode::ManifestFetchFailed,
             Self::ServiceUpdateFailed(_) => DiagnosticCode::ServiceUpdateFailed,
@@ -318,6 +323,7 @@ impl OperationError {
             DockerError::PortInUse(_) => {
                 Self::DockerRequestFailed("start a container on a host port in use")
             }
+            DockerError::PortTaken { .. } => Self::PortInUse(error.to_string()),
             DockerError::BuilderUnavailable(_) => Self::BuilderUnavailable,
             DockerError::Registry(_) => Self::RegistryDeleteFailed,
             DockerError::Request(operation) | DockerError::RequestSource { operation, .. } => {

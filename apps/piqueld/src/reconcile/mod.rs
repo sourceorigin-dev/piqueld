@@ -99,9 +99,10 @@ impl<D> Controller<D> {
 
     /// `target` as reconciliation plans it against `observed`: with the
     /// ingress networks its routes and the `accepted` ones need, the links
-    /// it takes part in, its telemetry socket while its environment is
-    /// granted telemetry, whose directory the service update creates, and
-    /// no replicas while `stopped`. Prepared targets never carry any of them.
+    /// it takes part in, the host ports its environment is granted, its
+    /// telemetry socket while its environment is granted telemetry, whose
+    /// directory the service update creates, and no replicas while
+    /// `stopped`. Prepared targets never carry any of them.
     async fn runtime_target(
         &self,
         target: &piqueld_core::ResolvedApplication,
@@ -115,7 +116,8 @@ impl<D> Controller<D> {
                 target
                     .clone()
                     .with_ingress_routes(self.ingress_enabled(), accepted)
-                    .with_stopped(stopped),
+                    .with_stopped(stopped)
+                    .with_published_ports(&self.store.granted_ports(&target.id).await?),
                 observed,
             )
             .await?;

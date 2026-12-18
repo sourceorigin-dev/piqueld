@@ -5,9 +5,10 @@ manages private overlay networks, named volumes, Swarm secrets and configs, and
 replicated services and jobs, verifies ownership before mutations, and retains
 environments' volumes on deletion (deleting a preview removes its own). Service
 updates run one task at a time and pause on failure. By default they are
-start-first, except for services that mount any volume read-write or receive
-telemetry: those stop the old task before starting its replacement, so two tasks
-never write the same data directory or listen on the same socket, at the cost of
+start-first, except for services that mount any volume read-write, receive
+telemetry or publish ports: those stop the old task before starting its
+replacement, so two tasks never write the same data directory or listen on the
+same socket or host port, at the cost of
 a short downtime per rollout. A service's `rollout` block can set the order and
 the monitor window explicitly; observed services whose order or monitor differs
 from the effective setting are updated with `rollout` drift. Tasks are pinned to
@@ -537,6 +538,33 @@ while the environment is granted, observed under the lock that service
 updates take. That covers revoked and deleted environments, and a renamed
 receiver's old directory once its service is removed. At startup, it removes
 those of environments that no longer exist.
+
+## Published ports
+
+A service's declared `ports` are part of its desired state, but Docker
+publishes only those its environment is granted (the `published_ports` table,
+one environment per port): `ResolvedApplication::with_published_ports`
+projects them onto `DesiredService::published` each time the target is
+planned, like links and the telemetry mount, and never into a prepared target.
+Granting or revoking ports runs a full scan right away, so ordinary repair
+updates the service within seconds, with `ports` drift.
+
+`spec.rs` publishes each one in the endpoint spec as TCP in host mode, never
+through the routing mesh, whose ingress network rewrites the client's address.
+The runtime policy accepts only such ports, each host port once, and
+`observed_ports` reads them back. Declared ports count as a writable mount
+for the default rollout order, so it stays stop-first whether or not they are
+granted.
+
+Before creating or updating a service that would publish a host port its
+current spec doesn't, `ensure_service` runs `check_ports_free`: another Swarm
+service publishing it in either mode, a container of another service or none
+publishing it, or a listening socket in the daemon's `/proc/net/tcp` and
+`tcp6`, which are the host's since the daemon runs there, fails the action
+with `DockerError::PortTaken` (`port_in_use`, not retried) before Docker
+changes anything, so the service keeps its working ports. A development
+instance's engine runs in its own container, so there the socket check reads
+the development machine's listeners rather than the engine's.
 
 ## Security settings
 

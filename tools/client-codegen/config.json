@@ -836,6 +836,36 @@
       "rustType": "piqueld_core::api::EnvironmentTelemetryRequest"
     },
     {
+      "schema": "PublishedPort",
+      "name": "PublishedPort",
+      "rustType": "piqueld_core::manifest::PublishedPort"
+    },
+    {
+      "schema": "PortsValue",
+      "name": "PortsValue",
+      "rustType": "piqueld_core::edit::PortsValue"
+    },
+    {
+      "schema": "EnvironmentPortsRequest",
+      "name": "EnvironmentPortsRequest",
+      "rustType": "piqueld_core::api::EnvironmentPortsRequest"
+    },
+    {
+      "schema": "PortsReport",
+      "name": "PortsReport",
+      "rustType": "piqueld_core::api::PortsReport"
+    },
+    {
+      "schema": "PortBinding",
+      "name": "PortBinding",
+      "rustType": "piqueld_core::api::PortBinding"
+    },
+    {
+      "schema": "PortState",
+      "name": "PortState",
+      "rustType": "piqueld_core::api::PortState"
+    },
+    {
       "schema": "Envelope_GithubStatus",
       "name": "EnvelopeGithubStatus",
       "rustType": "piqueld_core::api::Envelope<piqueld_core::github::GithubStatus>"

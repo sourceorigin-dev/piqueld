@@ -432,6 +432,60 @@ async fn telemetry_sockets_are_mounted_while_the_environment_is_granted() {
     assert!(!sockets.exists(), "and removes the directories");
 }
 
+/// A declared port is published on the next scan after its environment is
+/// granted it, without a deployment, and withdrawn once revoked; one the
+/// environment isn't granted is never published.
+#[tokio::test]
+async fn declared_ports_are_published_only_while_granted() {
+    let mut harness = ControllerHarness::new().await;
+    let mut manifest = harness.application.to_manifest();
+    manifest.spec.services[0].ports = ["2525:25", "4650:465"]
+        .into_iter()
+        .map(|port| port.parse().expect("the port parses"))
+        .collect();
+    let id = harness.application.id().clone();
+    harness.set_application(
+        manifest
+            .validate()
+            .expect("the value validates")
+            .normalize(id),
+    );
+    let created = harness.create().await;
+    harness.finish(&created).await;
+    let environment = harness.environment().await;
+    let published = async |harness: &ControllerHarness| {
+        harness.observe(&environment).await.services[0]
+            .published
+            .iter()
+            .map(|port| (port.published.get(), port.target.get()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(published(&harness).await, [], "not granted yet");
+
+    let grant = |harness: &ControllerHarness, ports: &[u16]| {
+        let mutation = piqueld::api::Mutation::SetPorts {
+            id: environment.clone(),
+            ports: ports
+                .iter()
+                .copied()
+                .filter_map(std::num::NonZeroU16::new)
+                .collect(),
+        };
+        let applications = harness.applications();
+        async move {
+            Box::pin(applications.accept(Daemon, mutation, None, false, None))
+                .await
+                .expect("the port grant is accepted");
+        }
+    };
+    grant(&harness, &[2525, 993]).await;
+    harness.scan().await;
+    assert_eq!(published(&harness).await, [(2525, 25)]);
+    grant(&harness, &[]).await;
+    harness.scan().await;
+    assert_eq!(published(&harness).await, [], "revoking withdraws it");
+}
+
 /// Stopping scales every service to zero and reports the runtime stopped:
 /// the deployment that rolled out runs again with no replicas, and after a
 /// later one failed before rolling out, repair stops what runs. Starting

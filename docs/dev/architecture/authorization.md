@@ -282,6 +282,15 @@ route and `apps:read` in the mutation. Without `telemetry:grant` it answers
 answer 404. Revoking stops export before the response. Telemetry status lists
 only the receivers of readable applications.
 
+## Host ports
+
+`PUT /api/v1/environments/{id}/ports` requires `ports:publish` on the route
+and `apps:read` in the mutation, like telemetry: without `ports:publish` it
+answers 403 even for hidden applications; with it, hidden applications and
+previews answer 404. A refused port answers 409 `port_reserved` or
+`port_taken`, whose `details.environment_id` names the holder even when the
+caller can't read it, since `ports:publish` covers the whole installation.
+
 ## Tailnet-bound tokens
 
 A token may carry a `TailnetBinding`: a login name (containing `@`, up to 256

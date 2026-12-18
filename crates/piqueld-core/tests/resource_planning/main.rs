@@ -85,6 +85,7 @@ fn observed(desired: &ResolvedApplication) -> ObservedApplication {
             .services
             .iter()
             .map(|service| ObservedService {
+                published: service.published.clone(),
                 secrets: Vec::new(),
                 files: Vec::new(),
                 name: service.name.to_string(),

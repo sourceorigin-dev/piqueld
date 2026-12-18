@@ -16,7 +16,7 @@ use crate::manifest::domain::{
 };
 use crate::manifest::{
     FileMode, FileSource, JobRun, JobVolumeAccess, RepositoryFiles, RolloutPolicy, ServiceSecurity,
-    ValidatedHealthCheck, ValidatedResourceLimits, ValidatedRollout,
+    ValidatedHealthCheck, ValidatedPublishedPort, ValidatedResourceLimits, ValidatedRollout,
 };
 use crate::{
     DockerConfigName, DockerNetworkName, DockerServiceName, DockerVolumeName, EnvironmentId,
@@ -229,6 +229,15 @@ pub struct DesiredService {
     /// [`ResolvedApplication::with_telemetry`], never prepared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub telemetry: Option<TelemetryMount>,
+    /// Host TCP ports the manifest declares, published once their
+    /// environment is granted them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ports: Vec<ValidatedPublishedPort>,
+    /// The declared ports the environment is granted, which Docker
+    /// publishes. Projected at runtime by
+    /// [`ResolvedApplication::with_published_ports`], never prepared.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub published: Vec<ValidatedPublishedPort>,
 }
 }
 
@@ -353,20 +362,22 @@ impl DesiredService {
             security: service.security,
             receives_telemetry: service.receives_telemetry,
             telemetry: None,
+            ports: service.ports.clone(),
+            published: Vec::new(),
         })
     }
 
     /// The update policy Docker applies to this service; see
-    /// [`ValidatedRollout::policy`]. A telemetry receiver's socket counts as
-    /// a writable mount, granted or not, so its order doesn't change with
-    /// the grant.
+    /// [`ValidatedRollout::policy`]. A telemetry receiver's socket and
+    /// declared ports count as a writable mount, granted or not, so its order
+    /// doesn't change with a grant.
     #[must_use]
     pub fn rollout_policy(&self) -> RolloutPolicy {
         self.rollout.policy(
             self.mounts
                 .iter()
                 .map(|mount| mount.read_only)
-                .chain(self.receives_telemetry.then_some(false)),
+                .chain((self.receives_telemetry || !self.ports.is_empty()).then_some(false)),
         )
     }
 
@@ -476,6 +487,7 @@ impl DesiredJob {
         container.depends_on.clear();
         container.rollout = ValidatedRollout::default();
         container.receives_telemetry = false;
+        container.ports.clear();
         container.labels = environment_ownership.labels();
         container
             .labels

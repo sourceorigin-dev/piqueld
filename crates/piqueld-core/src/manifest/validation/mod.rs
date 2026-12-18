@@ -162,6 +162,8 @@ pub fn safe_decode_path(path: &str) -> String {
         "volume_access",
         "stop_service",
         "receives_telemetry",
+        "ports",
+        "published",
         "security",
         "user",
         "read_only_root",
@@ -450,13 +452,16 @@ impl ApplicationManifest {
             ApiErrorCode::VolumeNameDuplicate,
             &mut errors,
         );
+        let mut published = BTreeSet::new();
         for (index, service) in self.spec.services.iter().enumerate() {
+            let base = format!("spec.services[{index}]");
             service.validate(
-                &format!("spec.services[{index}]"),
+                &base,
                 &volume_names,
                 self.spec.manifest.is_some(),
                 &mut errors,
             );
+            service.validate_ports(&base, &mut published, &mut errors);
         }
         self.spec.validate_dependencies(&mut errors);
         self.spec.validate_telemetry_receiver(&mut errors);

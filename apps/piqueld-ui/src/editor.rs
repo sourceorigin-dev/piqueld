@@ -4,9 +4,9 @@
 //! parse either a literal or a reference when saved.
 use crate::form;
 use piqueld_client::{
-    Build, FileMode, FileSource, GitRepository, HealthCheck, ManifestRepository, Mount, REPLICAS,
-    ResourceLimits, Rollout, Service, ServiceFile, ServiceSecurity, Source, SourceRepository,
-    Template, Typed,
+    Build, FileMode, FileSource, GitRepository, HealthCheck, ManifestRepository, Mount,
+    PublishedPort, REPLICAS, ResourceLimits, Rollout, Service, ServiceFile, ServiceSecurity,
+    Source, SourceRepository, Template, Typed,
 };
 
 /// Independently saved service settings.
@@ -32,12 +32,14 @@ pub enum Section {
     Telemetry,
     /// Container user, read-only root, capabilities and privileges.
     Security,
+    /// Host TCP ports forwarded to the containers.
+    Ports,
     /// CPU and memory limits.
     Resources,
 }
 impl Section {
     /// All form groups, in the order their tab shows them.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::General,
         Self::Process,
         Self::Resources,
@@ -48,6 +50,7 @@ impl Section {
         Self::Dependencies,
         Self::Rollout,
         Self::Security,
+        Self::Ports,
         Self::Telemetry,
     ];
     /// Human-readable form heading.
@@ -64,6 +67,7 @@ impl Section {
             Self::Rollout => "Rollout",
             Self::Telemetry => "Telemetry",
             Self::Security => "Security",
+            Self::Ports => "Host ports",
             Self::Resources => "Resource limits",
         }
     }
@@ -75,7 +79,7 @@ impl Section {
             Self::General | Self::Process | Self::Resources => SectionTab::Image,
             Self::Environment | Self::Files | Self::Storage => SectionTab::Configuration,
             Self::Health | Self::Dependencies | Self::Rollout => SectionTab::Rollout,
-            Self::Security | Self::Telemetry => SectionTab::Security,
+            Self::Security | Self::Ports | Self::Telemetry => SectionTab::Security,
         }
     }
 }
@@ -89,7 +93,7 @@ pub enum SectionTab {
     Configuration,
     /// How it starts and updates.
     Rollout,
-    /// Container hardening and telemetry access.
+    /// Container hardening, host ports and telemetry access.
     Security,
 }
 impl SectionTab {
@@ -236,6 +240,9 @@ pub struct ServiceForm {
     pub receives_telemetry: bool,
     /// Security settings, with the user as typed.
     pub security: SecurityForm,
+    /// Published ports as typed: the host port, and the container port or
+    /// empty for the host port.
+    pub ports: Vec<(String, String)>,
     /// Optional CPU limit in millicores.
     pub cpu: String,
     /// Optional memory limit in bytes.
@@ -366,6 +373,16 @@ impl From<&Service> for ServiceForm {
             monitor: optional_text(service.rollout.monitor_seconds.as_ref()),
             receives_telemetry: service.receives_telemetry,
             security: SecurityForm::from(service.security),
+            ports: service
+                .ports
+                .iter()
+                .map(|port| {
+                    (
+                        port.published.to_string(),
+                        optional_text(port.target.as_ref()),
+                    )
+                })
+                .collect(),
             cpu: optional_text(
                 service
                     .resources
@@ -455,6 +472,23 @@ fn optional<T: std::str::FromStr>(value: &str, error: &str) -> Result<Option<Typ
 }
 
 impl ServiceForm {
+    /// The published ports, each a host port and an optional container port.
+    /// # Errors
+    /// Returns an actionable error for a port that is neither an integer nor
+    /// a `${{ }}` reference.
+    fn ports(&self) -> Result<Vec<PublishedPort>, String> {
+        const INVALID: &str = "Ports must be integers between 1 and 65535 or ${{ }} references.";
+        self.ports
+            .iter()
+            .map(|(published, target)| {
+                Ok(PublishedPort {
+                    published: form::parse(published.trim(), || INVALID.to_owned())?,
+                    target: optional(target, INVALID)?,
+                })
+            })
+            .collect()
+    }
+
     /// Builds the edited source.
     fn source(&self) -> Result<Source, String> {
         let repository = match self.source_kind {
@@ -602,6 +636,7 @@ impl ServiceForm {
             Section::Rollout => take!(rollout_order, monitor),
             Section::Telemetry => take!(receives_telemetry),
             Section::Security => take!(security),
+            Section::Ports => take!(ports),
             Section::Resources => take!(cpu, memory),
         }
         form
@@ -651,6 +686,7 @@ impl ServiceForm {
             Section::Rollout => service.rollout = self.rollout()?,
             Section::Telemetry => service.receives_telemetry = self.receives_telemetry,
             Section::Security => service.security = self.security.settings()?,
+            Section::Ports => service.ports = self.ports()?,
             Section::Resources => {
                 let cpu = optional(
                     &self.cpu,
@@ -697,7 +733,27 @@ mod tests {
             rollout: Rollout::default(),
             security: ServiceSecurity::default(),
             receives_telemetry: false,
+            ports: Vec::new(),
         }
+    }
+    #[test]
+    fn ports_save_an_empty_container_port_as_the_host_port() {
+        let mut saved = service();
+        let mut draft = ServiceForm::from(&saved);
+        draft.ports = vec![("25".into(), String::new()), ("2525".into(), "587".into())];
+        draft
+            .patch(Section::Ports, &mut saved)
+            .expect("the ports patch");
+        assert_eq!(
+            saved
+                .ports
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+            ["25", "2525:587"]
+        );
+        draft.ports = vec![("smtp".into(), String::new())];
+        assert!(draft.patch(Section::Ports, &mut saved).is_err());
     }
     #[test]
     fn saving_one_group_preserves_other_saved_settings() {

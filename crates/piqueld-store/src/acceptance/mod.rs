@@ -330,6 +330,7 @@ impl Store {
             | Mutation::SetBranch { id, .. }
             | Mutation::SetSync { id, .. }
             | Mutation::SetTelemetry { id, .. }
+            | Mutation::SetPorts { id, .. }
             | Mutation::Sync(crate::ListedHead { id, .. })
             | Mutation::Promotion(
                 PromotionMutation::SetSource { id, .. } | PromotionMutation::Promote { id, .. },
@@ -408,6 +409,7 @@ impl Store {
             | Mutation::SetSync { .. }
             | Mutation::Sync(_)
             | Mutation::SetTelemetry { .. }
+            | Mutation::SetPorts { .. }
             | Mutation::Preview(_)) => Self::fingerprint(mutation, force),
         }
     }
@@ -528,6 +530,7 @@ impl Store {
             Mutation::SetTelemetry { id, granted } => {
                 Self::set_telemetry_on(tx, id, granted, now).await
             }
+            Mutation::SetPorts { id, ports } => Self::set_ports_on(tx, id, ports, now).await,
             Mutation::Sync(listed) => Self::sync_on(tx, listed, now).await,
             Mutation::Delete { id } => {
                 let current = Self::checked_environment_on(tx, &id, expected).await?;

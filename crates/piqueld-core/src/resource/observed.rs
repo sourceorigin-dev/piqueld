@@ -14,7 +14,8 @@ use super::{
     TelemetryMount,
 };
 use crate::manifest::{
-    RolloutPolicy, ServiceSecurity, ValidatedHealthCheck, ValidatedResourceLimits,
+    RolloutPolicy, ServiceSecurity, ValidatedHealthCheck, ValidatedPublishedPort,
+    ValidatedResourceLimits,
 };
 use crate::{DockerVolumeName, EnvironmentId, ResourceKind};
 
@@ -388,6 +389,9 @@ pub struct ObservedService {
     /// while its socket is mounted, so it appears there instead.
     #[serde(default, skip_serializing_if = "ServiceSecurity::is_default")]
     pub security: ServiceSecurity,
+    /// Host TCP ports Docker publishes for the service.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub published: Vec<ValidatedPublishedPort>,
     /// Whether adapter-owned settings remain canonical.
     pub runtime_configuration_matches: bool,
     /// Task observations used to derive convergence.
@@ -516,6 +520,7 @@ impl ObservedService {
             ("rollout", self.rollout == Some(desired.rollout_policy())),
             ("telemetry", self.telemetry == desired.telemetry),
             ("security", self.security == desired.security),
+            ("ports", unordered_eq(&self.published, &desired.published)),
             ("runtime_policy", self.runtime_configuration_matches),
             ("labels", owned_label_subset(&self.labels, &desired.labels)),
         ]

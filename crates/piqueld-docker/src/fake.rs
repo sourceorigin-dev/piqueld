@@ -532,6 +532,7 @@ pub fn observed_service(desired: &DesiredService) -> ObservedService {
         rollout: Some(desired.rollout_policy()),
         security: desired.security,
         telemetry: desired.telemetry.clone(),
+        published: desired.published.clone(),
         runtime_configuration_matches: true,
         tasks: (1..=u64::from(desired.replicas))
             .map(|slot| ObservedTask {
@@ -1074,6 +1075,28 @@ impl DockerApi for FakeDocker {
             .iter()
             .find(|service| service.name == desired.name.as_str());
         Self::check_owned(existing.map(|service| &service.labels), &desired.labels)?;
+        if let Some((holder, port)) = observed
+            .services
+            .iter()
+            .filter(|service| service.name != desired.name.as_str())
+            .find_map(|service| {
+                desired
+                    .published
+                    .iter()
+                    .find(|port| {
+                        service
+                            .published
+                            .iter()
+                            .any(|held| held.published == port.published)
+                    })
+                    .map(|port| (service.name.clone(), port.published.get()))
+            })
+        {
+            return Err(DockerError::PortTaken {
+                port,
+                holder: format!("service {holder}"),
+            });
+        }
         observed
             .services
             .retain(|service| service.name != desired.name.as_str());

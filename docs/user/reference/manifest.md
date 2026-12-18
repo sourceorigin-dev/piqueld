@@ -53,16 +53,16 @@ Services support replicas, environment variables, command and argument arrays,
 health checks, startup dependencies, rollout settings, CPU/memory limits, mounts of declared
 named volumes, read-only [files](#files), file references to application secrets,
 opt-in [security](#security) hardening, and
-receiving the daemon's [telemetry](#telemetry-receivers). Named volumes are retained when an application
+receiving the daemon's [telemetry](#telemetry-receivers), and
+[published TCP ports](#published-ports). Named volumes are retained when an application
 is deleted. Secret values are never manifest fields (manifests may only ask piqueld to
-generate them), and there are no manifest
-fields for directly published ports. HTTP routes, by exact or wildcard
+generate them). HTTP routes, by exact or wildcard
 hostname, are declared in `spec.routes`; see [Routes](#routes) and
 [managed ingress](../networking/routes.md).
 
 Rollouts start each replacement task before stopping the old one, except for
 services that mount any volume without `read_only = true`, or that receive the
-daemon's [telemetry](#telemetry-receivers). Those stop the old task first so
+daemon's [telemetry](#telemetry-receivers), or that [publish ports](#published-ports). Those stop the old task first so
 single-writer stores such as PostgreSQL or SQLite never share their data
 directory, and are briefly unavailable during each rollout. A
 service can choose its own order; see [Rollout](#rollout).
@@ -1268,6 +1268,35 @@ mounts and files can't use `/run/piqueld/telemetry`. The receiving
 application sees every application's telemetry; see
 [receiving telemetry](../operations/telemetry.md#receive-telemetry-in-an-application)
 for the collector configuration and what that implies.
+
+## Published ports
+
+A service may forward host TCP ports to its container, for protocols other
+than HTTP, such as SMTP:
+
+```toml
+[[spec.services]]
+name = "stalwart"
+ports = [{ published = 25 }, { published = 2465, target = 465 }]
+```
+
+`target` defaults to `published`, and either may reference
+[variables](#variables). A service publishes at most 16 ports
+(`port_count_excessive`), each nonzero (`port_invalid`), and a host port once
+in the application (`port_duplicate`). Only one container can hold a host port,
+so the service runs one replica (`port_replicas`) and rolls out stop-first
+(`port_start_first` for an explicit `start-first`).
+
+The ports are part of the manifest and its hash, but piqueld publishes one only
+in an environment granted it (`piquelctl env ports APP ENV PORT...`, which
+requires `ports:publish`). Docker publishes it in host mode, so the container
+sees each client's address. Without the grant, the service runs without the
+port, and `app plan`, promotion plans and the deployment warn with
+`port_not_granted`. The ports follow the grant within seconds, without a
+deployment, which restarts the service. Before publishing a port, piqueld
+checks that no other program, container or service holds it, and otherwise
+fails with `port_in_use`, leaving the service as it was. Previews are never
+granted ports. See [Publishing TCP ports](../networking/tcp-ports.md).
 
 ## Jobs
 

@@ -198,6 +198,11 @@ impl ApplicationService {
             urls: Some(urls),
             links: Some(links),
             telemetry: Some(telemetry),
+            ports: Some(piqueld_core::api::PortsReport::new(
+                &self.store.granted_ports(id).await?,
+                stored.resolved.as_ref(),
+                &observed,
+            )),
             volumes: Some(volumes),
         })
     }
@@ -481,6 +486,7 @@ impl ApplicationService {
             ObservedApplication::default()
         };
         let granted = self.store.telemetry_granted(environment).await?;
+        let ports = self.store.granted_ports(environment).await?;
         let resolutions = ResolutionSet::default();
         let unresolved = app.preview_resolution(&resolutions);
         let desired = if unresolved.is_empty() {
@@ -490,7 +496,11 @@ impl ApplicationService {
                 .with_ingress(self.ingress_enabled());
             self.store.bind_existing_volumes(&mut desired).await?;
             let desired = self.store.with_links(desired, &observed).await?;
-            Some(self.telemetry.project(desired, granted))
+            Some(
+                self.telemetry
+                    .project(desired, granted)
+                    .with_published_ports(&ports),
+            )
         } else {
             None
         };
@@ -504,6 +514,7 @@ impl ApplicationService {
         plan.redact_configuration();
         plan.add_jobs(app, environment);
         plan.warn_telemetry(app, granted);
+        plan.warn_ports(app, &ports);
         if current.is_some() {
             let spec = app.spec();
             plan.warn_links(

@@ -537,6 +537,12 @@ Type: string. Required.
 
 Name of the service, unique in the application. The application's other services reach it by this name.
 
+### `spec.services[].ports`
+
+Type: array of tables. Optional.
+
+Host TCP ports forwarded to the containers, at most 16, each published only in environments an account with `ports:publish` grants it to, never in previews. The service then runs one replica and rolls out stop-first.
+
 ### `spec.services[].receives_telemetry`
 
 Type: boolean. Default: `false`.
@@ -681,6 +687,22 @@ Absolute path of the mount in the container, unique in the service. It can't be 
 Type: string. Required.
 
 Name of a volume in `spec.volumes`.
+
+## `[[spec.services.ports]]` table
+
+A host TCP port that forwards to a port of the service's container, once an account with `ports:publish` grants the port to the environment. Connections arrive unchanged, from the client's own address, and the application handles any TLS itself.
+
+### `spec.services[].ports[].published`
+
+Type: integer of at most 65535 or [typed template](#typed-template). Required.
+
+Host TCP port, from 1 to 65,535, unique in the application. Use a variable to publish another port in each environment.
+
+### `spec.services[].ports[].target`
+
+Type: integer of at most 65535 or [typed template](#typed-template). Optional.
+
+Container port the connections go to, from 1 to 65,535. `published` when unset.
 
 ## `[spec.services.resources]` table
 

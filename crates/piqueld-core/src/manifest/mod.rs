@@ -33,6 +33,7 @@ pub(crate) mod files;
 mod input;
 mod limits;
 pub(crate) mod links;
+mod ports;
 mod rollout;
 mod routes;
 mod security;
@@ -61,6 +62,7 @@ pub use input::{
 };
 pub use limits::PreviewLimits;
 pub use links::{Export, Import, ValidatedExport, ValidatedImport};
+pub use ports::{PublishedPort, ValidatedPublishedPort};
 pub use rollout::{
     Rollback, Rollout, RolloutOrder, RolloutOrderSource, RolloutPolicy, ValidatedRollout,
 };

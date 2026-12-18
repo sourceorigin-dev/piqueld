@@ -2,9 +2,10 @@
 pub use piqueld_core::api::{
     AcceptedPromotion, CreateEnvironmentRequest, DeploymentListView, DeploymentOrigin,
     DeploymentPage, DeploymentSummary, EnvironmentBranchRequest, EnvironmentDetailView,
-    EnvironmentRequest, EnvironmentSourceRequest, EnvironmentStatusView,
-    EnvironmentTelemetryRequest, EnvironmentView, PromoteRequest, ReleasePlan, ReleasePromotion,
-    RestoreRequest, RouteUrl, RunState, SecretProblem, TelemetryReport, UrlCondition, UrlState,
+    EnvironmentPortsRequest, EnvironmentRequest, EnvironmentSourceRequest, EnvironmentStatusView,
+    EnvironmentTelemetryRequest, EnvironmentView, PortBinding, PortState, PortsReport,
+    PromoteRequest, ReleasePlan, ReleasePromotion, RestoreRequest, RouteUrl, RunState,
+    SecretProblem, TelemetryReport, UrlCondition, UrlState,
 };
 pub use piqueld_core::{EnvironmentName, EnvironmentSource, PromotedFrom, TrackedBranch};
 
@@ -45,6 +46,24 @@ impl Client {
         let request = EnvironmentTelemetryRequest { granted };
         self.generated
             .set_environment_telemetry(id, None, &request)
+            .data()
+            .await
+    }
+
+    /// Grants an environment exactly `ports`, host TCP ports its services
+    /// then publish; none revokes every port.
+    ///
+    /// # Errors
+    /// Returns transport, API, or decoding errors; a reserved port or one
+    /// another environment holds is a conflict, and previews are not found.
+    pub async fn set_environment_ports(
+        &self,
+        id: &str,
+        ports: std::collections::BTreeSet<std::num::NonZeroU16>,
+    ) -> Result<EnvironmentView, ClientError> {
+        let request = EnvironmentPortsRequest { ports };
+        self.generated
+            .set_environment_ports(id, None, &request)
             .data()
             .await
     }

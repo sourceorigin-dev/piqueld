@@ -117,7 +117,33 @@ impl BollardDocker {
                 ..Default::default()
             }),
             update_config: Some(Self::update_config(desired.rollout_policy())),
+            endpoint_spec: Self::endpoint_spec(desired),
             ..Default::default()
+        })
+    }
+
+    /// Publishes each of the service's granted ports in host mode, so a
+    /// connection reaches the container from the client's own address
+    /// rather than through the routing mesh, which rewrites it. `None`
+    /// without any, keeping Docker's default virtual IP endpoint.
+    fn endpoint_spec(desired: &DesiredService) -> Option<bollard::models::EndpointSpec> {
+        (!desired.published.is_empty()).then(|| bollard::models::EndpointSpec {
+            mode: Some(bollard::models::EndpointSpecModeEnum::VIP),
+            ports: Some(
+                desired
+                    .published
+                    .iter()
+                    .map(|port| bollard::models::EndpointPortConfig {
+                        protocol: Some(bollard::models::EndpointPortConfigProtocolEnum::TCP),
+                        target_port: Some(i64::from(port.target.get())),
+                        published_port: Some(i64::from(port.published.get())),
+                        publish_mode: Some(
+                            bollard::models::EndpointPortConfigPublishModeEnum::HOST,
+                        ),
+                        name: None,
+                    })
+                    .collect(),
+            ),
         })
     }
 

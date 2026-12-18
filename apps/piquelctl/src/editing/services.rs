@@ -13,8 +13,8 @@ use crate::{
 };
 use clap::{Args, Subcommand};
 use piqueld_client::{
-    Client, ContainerUser, HealthCheck, Rollout, RolloutOrder, Service, ServiceSecurity, Source,
-    Template, Typed,
+    Client, ContainerUser, HealthCheck, PublishedPort, Rollout, RolloutOrder, Service,
+    ServiceSecurity, Source, Template, Typed,
     edit::{ApplicationEdit, ServiceEdit},
 };
 use std::collections::BTreeMap;
@@ -103,6 +103,15 @@ pub(crate) enum ServiceCommand {
     /// environments granted telemetry with `env telemetry`. At most one
     /// service per application can receive it, and it must run one replica.
     Telemetry(ReceivesTelemetryArgs),
+    /// Set the host TCP ports the service publishes, replacing its others.
+    ///
+    /// Each `PUBLISHED[:TARGET]` forwards host port PUBLISHED to container
+    /// port TARGET, PUBLISHED itself by default, such as `25` or `2525:25`.
+    /// Without any, the service publishes none. A port is published only in
+    /// environments granted it with `env ports`, never in previews, with the
+    /// connection unchanged and from the client's own address. The service
+    /// then runs one replica and rolls out stop-first.
+    Ports(PortsArgs),
     /// Harden the service's containers and its jobs'.
     ///
     /// Every setting is off unless you pass its flag, so running it without
@@ -167,6 +176,18 @@ pub(crate) struct ReceivesTelemetryArgs {
     /// to never receive it.
     #[arg(value_name = "on|off", action = clap::ArgAction::Set, value_parser = on_off())]
     enabled: bool,
+}
+/// Arguments of `app service ports`: the service, and the ports it
+/// publishes.
+#[derive(Debug, Args)]
+pub(crate) struct PortsArgs {
+    /// The service to change.
+    #[command(flatten)]
+    target: ServiceTarget,
+    /// Ports to publish, each `PUBLISHED[:TARGET]`. Either may reference
+    /// variables, such as `${{ vars.smtp_port }}:25`.
+    #[arg(value_name = "PUBLISHED[:TARGET]")]
+    ports: Vec<PublishedPort>,
 }
 /// Arguments of `app service security`: the service, and its container
 /// hardening.
@@ -398,6 +419,7 @@ impl AddServiceArgs {
             rollout: Rollout::default(),
             security: ServiceSecurity::default(),
             receives_telemetry: false,
+            ports: Vec::new(),
         })
     }
 }
@@ -433,6 +455,7 @@ impl ServiceCommand {
             Self::Telemetry(args) => args
                 .target
                 .field(ServiceEdit::ReceivesTelemetry(args.enabled)),
+            Self::Ports(args) => args.target.field(ServiceEdit::Ports(args.ports.clone())),
             Self::Security(args) => args.target.field(ServiceEdit::Security(ServiceSecurity {
                 user: args.user,
                 read_only_root: args.read_only_root,

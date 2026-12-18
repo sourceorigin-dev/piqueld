@@ -967,7 +967,8 @@ impl DockerApi for BollardDocker {
     ///    foreign ownership, and translate its network IDs to names.
     /// 3. Return early when the observation already matches; otherwise update
     ///    the inspected service ID at its inspected version. A service that
-    ///    vanished is recreated.
+    ///    vanished is recreated. Either way, fail first if a host port it
+    ///    would newly publish is in use elsewhere.
     async fn ensure_service(&self, desired: &DesiredService) -> Result<(), DockerError> {
         DockerTimeout::Request
             .run(
@@ -989,70 +990,69 @@ impl DockerApi for BollardDocker {
                         .or_request("find service by name")?;
                     let node_id = self.local_node_id().await?;
                     let spec = self.runtime_service_spec(desired, &node_id).await?;
-                    match matches.into_iter().find(|s| {
+                    let Some(existing) = matches.into_iter().find(|s| {
                         s.spec.as_ref().and_then(|s| s.name.as_deref())
                             == Some(desired.name.as_str())
-                    }) {
-                        Some(existing) => {
-                            let inspected = self
-                                .inspect_service_wire(
-                                    existing.id.as_deref().unwrap_or(desired.name.as_str()),
-                                )
-                                .await?;
-                            let Some(existing) = inspected else {
-                                return self.create_service_wire(&spec).await;
-                            };
-                            Self::check_ownership(
-                                existing
-                                    .spec
-                                    .as_ref()
-                                    .and_then(|s| s.labels.clone())
-                                    .unwrap_or_default(),
-                                &desired.labels,
-                                ResourceKind::Service,
-                                desired.name.as_str(),
-                            )?;
-                            let existing_spec = existing.spec.as_ref().ok_or(
-                                DockerError::Request("read existing service specification"),
-                            )?;
-                            let mut observed = Self::observe_service(
-                                existing_spec,
-                                &node_id,
-                                Vec::new(),
-                                existing
-                                    .update_status
-                                    .as_ref()
-                                    .and_then(|status| status.state),
-                            )?;
-                            let networks = self
-                                .client()?
-                                .list_networks(Some(ListNetworksOptionsBuilder::default().build()))
-                                .await
-                                .or_request("list service networks")?;
-                            let network_names = networks
-                                .into_iter()
-                                .filter_map(|network| Some((network.id?, network.name?)))
-                                .collect::<HashMap<_, _>>();
-                            Self::name_networks(&mut observed, &network_names);
-                            Self::observe_ingress_proxies(
-                                &mut observed,
-                                Self::spec_ingress_proxies(&spec),
-                            );
-                            if observed.matches(desired) {
-                                return Ok(());
-                            }
-                            let version = existing
-                                .version
-                                .and_then(|v| v.index)
-                                .ok_or(DockerError::Request("read existing service version"))?;
-                            let id = existing
-                                .id
-                                .as_deref()
-                                .ok_or(DockerError::Request("read existing service identity"))?;
-                            self.update_service_wire(id, version, &spec).await
-                        }
-                        None => self.create_service_wire(&spec).await,
+                    }) else {
+                        self.check_ports_free(desired, &[]).await?;
+                        return self.create_service_wire(&spec).await;
+                    };
+                    let inspected = self
+                        .inspect_service_wire(
+                            existing.id.as_deref().unwrap_or(desired.name.as_str()),
+                        )
+                        .await?;
+                    let Some(existing) = inspected else {
+                        self.check_ports_free(desired, &[]).await?;
+                        return self.create_service_wire(&spec).await;
+                    };
+                    Self::check_ownership(
+                        existing
+                            .spec
+                            .as_ref()
+                            .and_then(|s| s.labels.clone())
+                            .unwrap_or_default(),
+                        &desired.labels,
+                        ResourceKind::Service,
+                        desired.name.as_str(),
+                    )?;
+                    let existing_spec = existing
+                        .spec
+                        .as_ref()
+                        .ok_or(DockerError::Request("read existing service specification"))?;
+                    let mut observed = Self::observe_service(
+                        existing_spec,
+                        &node_id,
+                        Vec::new(),
+                        existing
+                            .update_status
+                            .as_ref()
+                            .and_then(|status| status.state),
+                    )?;
+                    let networks = self
+                        .client()?
+                        .list_networks(Some(ListNetworksOptionsBuilder::default().build()))
+                        .await
+                        .or_request("list service networks")?;
+                    let network_names = networks
+                        .into_iter()
+                        .filter_map(|network| Some((network.id?, network.name?)))
+                        .collect::<HashMap<_, _>>();
+                    Self::name_networks(&mut observed, &network_names);
+                    Self::observe_ingress_proxies(&mut observed, Self::spec_ingress_proxies(&spec));
+                    if observed.matches(desired) {
+                        return Ok(());
                     }
+                    self.check_ports_free(desired, &observed.published).await?;
+                    let version = existing
+                        .version
+                        .and_then(|v| v.index)
+                        .ok_or(DockerError::Request("read existing service version"))?;
+                    let id = existing
+                        .id
+                        .as_deref()
+                        .ok_or(DockerError::Request("read existing service identity"))?;
+                    self.update_service_wire(id, version, &spec).await
                 }),
             )
             .await

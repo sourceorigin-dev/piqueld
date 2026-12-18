@@ -794,6 +794,7 @@ impl ApplicationService {
     ) -> Result<MutationResponse, ApplicationError> {
         Self::check_submission(&mutation, expected_generation, force, request_id)?;
         let receivers = mutation.changes_receivers();
+        let ports = matches!(mutation, Mutation::SetPorts { .. });
         let stops = matches!(mutation, Mutation::Stop { .. });
         let started = match &mutation {
             Mutation::Reconcile { id } => Some(id.clone()),
@@ -823,10 +824,10 @@ impl ApplicationService {
         {
             self.hints.hint(stored.environment.application_id);
         }
-        if receivers {
-            if let Err(error) = self.receive_telemetry().await {
-                log_error!(WARN, error, "updating telemetry receivers failed");
-            }
+        if receivers && let Err(error) = self.receive_telemetry().await {
+            log_error!(WARN, error, "updating telemetry receivers failed");
+        }
+        if receivers || ports {
             self.runtime.trigger_full_scan();
         }
         Ok(response)

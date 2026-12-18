@@ -64,6 +64,7 @@ const COMMITTED: [(&str, &str); 75] = [
     ("POST", "/api/v1/environments/{id}/stop"),
     ("PUT", "/api/v1/environments/{id}/sync"),
     ("PUT", "/api/v1/environments/{id}/telemetry"),
+    ("PUT", "/api/v1/environments/{id}/ports"),
     ("PUT", "/api/v1/environments/{id}/volumes/{name}"),
     ("DELETE", "/api/v1/previews/{id}"),
     ("POST", "/api/v1/previews/{id}/deploy"),

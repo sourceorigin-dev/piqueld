@@ -75,6 +75,8 @@ fn desired_identity_matrices_reject_non_canonical_resources() {
         security: piqueld_core::manifest::ServiceSecurity::default(),
         receives_telemetry: false,
         telemetry: None,
+        ports: Vec::new(),
+        published: Vec::new(),
         networks: vec![
             DockerNetworkName::parse(
                 id.docker_resource_name(piqueld_core::ResourceKind::Network, None),

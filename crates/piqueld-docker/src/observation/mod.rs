@@ -8,7 +8,9 @@ use super::{
     ResourceLimits, ServiceSpec, TaskDiagnostic, TaskSpecContainerSpec, TaskState,
 };
 use bollard::models::{HealthStatusEnum, ServiceSpecUpdateConfigOrderEnum};
-use piqueld_core::manifest::{HealthTiming, RolloutOrder, RolloutPolicy, ServiceSecurity};
+use piqueld_core::manifest::{
+    HealthTiming, RolloutOrder, RolloutPolicy, ServiceSecurity, ValidatedPublishedPort,
+};
 use piqueld_core::resource::{RuntimeMessage, TELEMETRY_TARGET, TelemetryMount};
 
 impl BollardDocker {
@@ -200,10 +202,41 @@ impl BollardDocker {
             rollout: Self::observed_rollout(spec),
             telemetry: Self::observed_telemetry(container),
             security: Self::observed_security(container),
+            published: Self::observed_ports(spec),
             runtime_configuration_matches,
             tasks,
             convergence,
             update_message: None,
+        })
+    }
+
+    /// The TCP ports `spec` publishes in host mode, each with nonzero host and
+    /// container ports. The runtime policy refuses any other port.
+    pub(super) fn observed_ports(spec: &ServiceSpec) -> Vec<ValidatedPublishedPort> {
+        spec.endpoint_spec
+            .iter()
+            .flat_map(|endpoint| endpoint.ports.iter().flatten())
+            .filter_map(Self::host_port)
+            .collect()
+    }
+
+    /// `port` as a published port, if it is a TCP port published in host
+    /// mode with nonzero host and container ports.
+    pub(super) fn host_port(
+        port: &bollard::models::EndpointPortConfig,
+    ) -> Option<ValidatedPublishedPort> {
+        let nonzero = |value: Option<i64>| {
+            value
+                .and_then(|value| u16::try_from(value).ok())
+                .and_then(std::num::NonZeroU16::new)
+        };
+        (port.protocol == Some(bollard::models::EndpointPortConfigProtocolEnum::TCP)
+            && port.publish_mode == Some(bollard::models::EndpointPortConfigPublishModeEnum::HOST)
+            && port.name.as_deref().is_none_or(str::is_empty))
+        .then_some(())?;
+        Some(ValidatedPublishedPort {
+            published: nonzero(port.published_port)?,
+            target: nonzero(port.target_port)?,
         })
     }
 

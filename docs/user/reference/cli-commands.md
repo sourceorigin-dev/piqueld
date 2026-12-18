@@ -136,6 +136,7 @@ Options:
   - `accounts:manage`: Manage accounts with equal or less access, and invitations.
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.
+  - `ports:publish`: Grant environments host TCP ports to publish.
   - `notifications:manage`: Manage notification destinations.
   - `settings:manage`: Change daemon settings.
 - `--app <APPLICATION_ID>`: Limit the application permissions to this application.
@@ -230,6 +231,7 @@ Options:
   - `accounts:manage`: Manage accounts with equal or less access, and invitations.
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.
+  - `ports:publish`: Grant environments host TCP ports to publish.
   - `notifications:manage`: Manage notification destinations.
   - `settings:manage`: Change daemon settings.
 - `--app <NAME_OR_ID>`: Limit the application permissions to this application.
@@ -274,6 +276,7 @@ Options:
   - `accounts:manage`: Manage accounts with equal or less access, and invitations.
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.
+  - `ports:publish`: Grant environments host TCP ports to publish.
   - `notifications:manage`: Manage notification destinations.
   - `settings:manage`: Change daemon settings.
 - `--app <NAME_OR_ID>`: Limit the application permissions to this application.
@@ -492,6 +495,7 @@ Options:
   - `accounts:manage`: Manage accounts with equal or less access, and invitations.
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.
+  - `ports:publish`: Grant environments host TCP ports to publish.
   - `notifications:manage`: Manage notification destinations.
   - `settings:manage`: Change daemon settings.
 - `--app <NAME_OR_ID>`: Limit the application permissions to this application.
@@ -608,6 +612,7 @@ Options:
   - `accounts:manage`: Manage accounts with equal or less access, and invitations.
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.
+  - `ports:publish`: Grant environments host TCP ports to publish.
   - `notifications:manage`: Manage notification destinations.
   - `settings:manage`: Change daemon settings.
 - `--app <NAME_OR_ID>`: Limit the application permissions to this application.
@@ -689,6 +694,7 @@ Options:
   - `accounts:manage`: Manage accounts with equal or less access, and invitations.
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.
+  - `ports:publish`: Grant environments host TCP ports to publish.
   - `notifications:manage`: Manage notification destinations.
   - `settings:manage`: Change daemon settings.
 - `--app <NAME_OR_ID>`: Limit the application permissions to this application.
@@ -2038,6 +2044,7 @@ Commands:
 - [`piquelctl app service depends-on`](#piquelctl-app-service-depends-on): Set the services that must be healthy before this one rolls out.
 - [`piquelctl app service rollout`](#piquelctl-app-service-rollout): Set the order and monitor window of the service's rollouts.
 - [`piquelctl app service telemetry`](#piquelctl-app-service-telemetry): Choose whether the service receives the daemon's own telemetry.
+- [`piquelctl app service ports`](#piquelctl-app-service-ports): Set the host TCP ports the service publishes, replacing its others.
 - [`piquelctl app service security`](#piquelctl-app-service-security): Harden the service's containers and its jobs'.
 - [`piquelctl app service mount`](#piquelctl-app-service-mount): Mount a volume into a service, or remove a mount.
 - [`piquelctl app service secret`](#piquelctl-app-service-secret): Mount a secret into a service as a file, or remove a mount.
@@ -2500,6 +2507,30 @@ Arguments:
 - `<APP>`: Application name or stable ID.
 - `<SERVICE>`: Service name.
 - `<on|off>`: `on` to receive telemetry where the environment is granted it, `off` to never receive it. Values: `on`, `off`.
+
+Options:
+
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
+- `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
+- `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
+- `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
+- `-y, --yes`: Skip the confirmation prompt. You need it when not on a terminal.
+
+## `piquelctl app service ports`
+
+Set the host TCP ports the service publishes, replacing its others.
+
+Each `PUBLISHED[:TARGET]` forwards host port PUBLISHED to container port TARGET, PUBLISHED itself by default, such as `25` or `2525:25`. Without any, the service publishes none. A port is published only in environments granted it with `env ports`, never in previews, with the connection unchanged and from the client's own address. The service then runs one replica and rolls out stop-first.
+
+```text
+piquelctl app service ports [OPTIONS] <APP> <SERVICE> [PUBLISHED[:TARGET]]...
+```
+
+Arguments:
+
+- `<APP>`: Application name or stable ID.
+- `<SERVICE>`: Service name.
+- `[PUBLISHED[:TARGET]]...`: Ports to publish, each `PUBLISHED[:TARGET]`. Either may reference variables, such as `${{ vars.smtp_port }}:25`.
 
 Options:
 
@@ -4229,6 +4260,7 @@ Commands:
 - [`piquelctl env branch`](#piquelctl-env-branch): Point an environment at another branch of the manifest repository, or pin or unpin its commit.
 - [`piquelctl env sync`](#piquelctl-env-sync): Choose whether pushes to an environment's branch deploy it.
 - [`piquelctl env telemetry`](#piquelctl-env-telemetry): Grant an environment the daemon's telemetry, or revoke it.
+- [`piquelctl env ports`](#piquelctl-env-ports): Grant an environment host TCP ports, replacing those it had.
 - [`piquelctl env show`](#piquelctl-env-show): Show one environment, the manifest it deploys, and its status.
 - [`piquelctl env visibility`](#piquelctl-env-visibility): Cap the visibility of an environment's routes in the saved manifest.
 - [`piquelctl env rollback`](#piquelctl-env-rollback): Choose what happens when an environment's rollout fails.
@@ -4391,6 +4423,22 @@ Arguments:
 - `<APPLICATION>`: Application name or stable ID.
 - `<ENVIRONMENT>`: Environment name or stable ID.
 - `<on|off>`: `on` grants the environment every application's telemetry; `off` revokes it. Values: `on`, `off`.
+
+## `piquelctl env ports`
+
+Grant an environment host TCP ports, replacing those it had.
+
+Its services publish each granted port they declare with `app service ports`, on every address of the host: to the internet, unless a firewall stops it. Without ports, every port is revoked. The daemon publishes or withdraws them within seconds, which restarts the services involved; nothing is deployed. A port belongs to one environment at a time, and 80, 443, 2377 and 7946 are reserved. Needs the `ports:publish` permission. Previews are never granted ports.
+
+```text
+piquelctl env ports [OPTIONS] <APPLICATION> <ENVIRONMENT> [PORT]...
+```
+
+Arguments:
+
+- `<APPLICATION>`: Application name or stable ID.
+- `<ENVIRONMENT>`: Environment name or stable ID.
+- `[PORT]...`: Host TCP ports to grant, from 1 to 65535, such as `25 465 587 993`. Without any, every port is revoked.
 
 ## `piquelctl env show`
 
