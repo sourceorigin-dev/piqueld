@@ -287,6 +287,69 @@
       },
       "type": "object"
     },
+    "GithubAppConfig": {
+      "additionalProperties": false,
+      "description": "An existing GitHub App, from its settings page on GitHub.",
+      "properties": {
+        "id": {
+          "description": "The app's ID, under About on its settings page.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "organization": {
+          "description": "Whether `owner` is an organization.",
+          "type": "boolean"
+        },
+        "owner": {
+          "description": "The account or organization owning it.",
+          "type": "string"
+        },
+        "private_key_file": {
+          "$ref": "#/definitions/CredentialFile",
+          "description": "File holding one of the app's private keys, in PEM."
+        },
+        "slug": {
+          "description": "The app's name in its URLs, as in `https://github.com/apps/<slug>`.",
+          "type": "string"
+        },
+        "webhook_secret_file": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/definitions/CredentialFile",
+              "description": "File holding the app's webhook secret. Set it to receive the pushes\nthe app reports to piqueld's webhook URL; without it, piqueld refuses\nthem and only reads repositories."
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "slug",
+        "owner",
+        "private_key_file"
+      ],
+      "type": "object"
+    },
+    "GithubConfig": {
+      "additionalProperties": false,
+      "description": "The `[github]` table.",
+      "properties": {
+        "app": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/definitions/GithubAppConfig",
+              "description": "The GitHub App piqueld reads private repositories and receives pushes\nas. Setting it pins the app: the API, `piquelctl github` and the\ndashboard can't connect, change or turn push delivery on or off, and\nan app connected through them is kept, unused, until the file no\nlonger sets it."
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
     "Hostname": {
       "description": "A fully qualified public DNS name, such as `app.example.com`, in\nlowercase ASCII, without a scheme, port, path or wildcard. Write\nUnicode domains in their IDNA (Punycode) form.",
       "type": "string"
@@ -940,6 +1003,10 @@
     "docker": {
       "$ref": "#/definitions/DockerConfig",
       "description": "The Docker Engine piqueld manages."
+    },
+    "github": {
+      "$ref": "#/definitions/GithubConfig",
+      "description": "The GitHub App piqueld acts as."
     },
     "ingress": {
       "$ref": "#/definitions/IngressConfig",

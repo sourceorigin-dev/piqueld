@@ -245,6 +245,9 @@ pub struct ApplicationService {
     /// and tag of `[ingress.private.services]` while the configuration file
     /// sets it.
     tailnet_services: integration::Integration<piqueld_store::TailnetServicesSettings>,
+    /// The GitHub App, pinned while the configuration file sets
+    /// `[github.app]`.
+    github_app: integration::Integration,
     /// The built images as of the last cleanup; `None` without a controller.
     images: Option<tokio::sync::watch::Receiver<piqueld_core::api::ImageStatus>>,
     /// The build machine images build on, if the host has one.
@@ -367,6 +370,7 @@ impl ApplicationService {
             tailnet: None,
             tailnet_applying: Arc::default(),
             tailnet_services: integration::Integration::new("Tailscale Services settings"),
+            github_app: integration::Integration::new("GitHub App credentials"),
             images: None,
             builder: None,
             telemetry: crate::telemetry::Telemetry::default(),
@@ -572,6 +576,7 @@ impl ApplicationService {
             daemon: config.clone(),
         }));
         self.updates = Arc::new(self.updates.configured(config));
+        self.github_app = (self.github_app).pinned_by(config.github.app.as_ref().map(|_| ()));
         let services = config.ingress.private.services.api.as_ref();
         self.tailnet_services = self.tailnet_services.pinned_by(services.map(|api| {
             piqueld_store::TailnetServicesSettings {

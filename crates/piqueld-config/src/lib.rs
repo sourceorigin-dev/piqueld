@@ -7,6 +7,7 @@ mod build;
 mod credential;
 pub mod directories;
 pub mod dns;
+mod github;
 mod listeners;
 pub mod runtime_dir;
 pub mod tailscale;
@@ -17,6 +18,7 @@ mod view;
 pub use build::BuildConfig;
 use credential::Resolution;
 pub use credential::{Credential, CredentialError, CredentialFile};
+pub use github::{GithubAppConfig, GithubConfig};
 pub use listeners::ListenError;
 pub use telemetry::{Headers, HeadersError, OtlpEndpoint, TelemetryConfig};
 pub use tunnel::{TunnelConfig, TunnelConfigError, TunnelCredentials};
@@ -93,6 +95,9 @@ pub struct DaemonConfig {
     /// Export of the daemon's traces, metrics and logs over OTLP.
     #[serde(default)]
     pub telemetry: TelemetryConfig,
+    /// The GitHub App piqueld acts as.
+    #[serde(default)]
+    pub github: GithubConfig,
     /// The disk space Git checkouts may take.
     #[serde(default)]
     pub checkouts: CheckoutsConfig,

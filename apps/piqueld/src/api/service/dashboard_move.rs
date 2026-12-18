@@ -94,7 +94,7 @@ impl ApplicationService {
         if current.mcp_hostname.is_none() {
             dependencies.push(DashboardMoveDependency::McpAtDashboard);
         }
-        if self.store.github_app().await?.is_some() {
+        if self.sources.github().app().await?.is_some() {
             dependencies.push(DashboardMoveDependency::GithubApp);
         }
         let plan = DashboardMovePlan {

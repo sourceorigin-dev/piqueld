@@ -61,10 +61,13 @@ impl Sources {
         })
     }
 
-    /// Applies the daemon's `[checkouts] max_bytes`, before any checkout is
-    /// made.
+    /// Applies the daemon's `[checkouts] max_bytes` and `[github.app]`,
+    /// before any checkout is made.
     #[must_use]
     pub fn configured(self, config: &piqueld_config::DaemonConfig) -> Self {
+        if let Some(app) = &config.github.app {
+            self.github.configure(app.clone());
+        }
         Self {
             checkouts: Arc::new(self.checkouts.with_max_bytes(config.checkouts.max_bytes)),
             ..self

@@ -19,11 +19,15 @@ impl ApplicationService {
     pub async fn github(&self) -> Result<GithubStatus, ApplicationError> {
         let addresses = self.addresses();
         let last_delivery_ms = self.github_delivery_ms.load(Ordering::Relaxed);
+        let github = self.sources.github();
+        let stored = self.store.github_app().await?.is_some();
         Ok(GithubStatus {
-            app: self.store.github_app().await?,
+            app: github.app().await?,
             webhook_url: addresses.webhook_url(),
             public_traffic: Some(addresses.public_traffic),
             last_delivery_ms: (last_delivery_ms > 0).then_some(last_delivery_ms),
+            source: self.github_app.source(stored),
+            overrides_stored: github.is_configured() && stored,
         })
     }
 
@@ -48,6 +52,7 @@ impl ApplicationService {
         &self,
         start: &GithubAppStart,
     ) -> Result<GithubAppForm, ApplicationError> {
+        self.github_app.require_unpinned()?;
         self.require_no_github_app().await?;
         let webhook = self.addresses().webhook_url();
         let webhook = match start.mode {
@@ -77,6 +82,7 @@ impl ApplicationService {
         author: impl Into<Author<'_>>,
         code: &GithubAppCode,
     ) -> Result<GithubApp, ApplicationError> {
+        self.github_app.require_unpinned()?;
         let _changing = self.github_changing.lock().await;
         self.require_no_github_app().await?;
         self.store.require_secret_key().await?;
@@ -112,6 +118,7 @@ impl ApplicationService {
         &self,
         author: impl Into<Author<'_>>,
     ) -> Result<GithubWebhookChange, ApplicationError> {
+        self.github_app.require_unpinned()?;
         let author = author.into();
         let _changing = self.github_changing.lock().await;
         self.store
@@ -160,6 +167,7 @@ impl ApplicationService {
         &self,
         author: impl Into<Author<'_>>,
     ) -> Result<GithubApp, ApplicationError> {
+        self.github_app.require_unpinned()?;
         let _changing = self.github_changing.lock().await;
         let app = self.store.github_app().await?.ok_or(StoreError::NotFound)?;
         let app = self.store.set_github_webhook(author, app.id, None).await?;
@@ -168,6 +176,8 @@ impl ApplicationService {
     }
 
     /// Disconnects the GitHub App, which stays on GitHub, and returns it.
+    /// While the configuration file sets an app, this deletes only the one
+    /// connected through the API before.
     ///
     /// # Errors
     /// [`StoreError::NotFound`] when none is connected, refusal, or storage
@@ -178,7 +188,9 @@ impl ApplicationService {
     ) -> Result<GithubApp, ApplicationError> {
         let _changing = self.github_changing.lock().await;
         let app = self.store.disconnect_github_app(author).await?;
-        self.github_delivery_ms.store(0, Ordering::Relaxed);
+        if !self.github_app.is_pinned() {
+            self.github_delivery_ms.store(0, Ordering::Relaxed);
+        }
         Ok(app)
     }
 
@@ -188,8 +200,9 @@ impl ApplicationService {
     /// [`StoreError::NotFound`] without an app, or storage errors.
     async fn github_app_key(&self) -> Result<GithubAppKey, ApplicationError> {
         Ok(self
-            .store
-            .github_app_key()
+            .sources
+            .github()
+            .key()
             .await?
             .ok_or(StoreError::NotFound)?)
     }

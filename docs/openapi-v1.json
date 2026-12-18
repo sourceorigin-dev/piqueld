@@ -6739,6 +6739,10 @@
                 "nullable": true,
                 "type": "integer"
               },
+              "overrides_stored": {
+                "description": "Whether an app connected through the API is kept, unused, while the\nconfiguration file sets another. It is used again once the file no\nlonger sets one, and disconnecting deletes it.",
+                "type": "boolean"
+              },
               "public_traffic": {
                 "oneOf": [
                   {
@@ -6757,6 +6761,10 @@
                     "type": "string"
                   }
                 ]
+              },
+              "source": {
+                "$ref": "#/components/schemas/SettingSource",
+                "description": "Where the app comes from: `configured` while the daemon's\nconfiguration file sets it, which only the file changes."
               },
               "webhook_url": {
                 "description": "The URL GitHub delivers pushes to, on the webhook hostname; absent\nwhile piqueld has none.",
@@ -11798,6 +11806,10 @@
             "nullable": true,
             "type": "integer"
           },
+          "overrides_stored": {
+            "description": "Whether an app connected through the API is kept, unused, while the\nconfiguration file sets another. It is used again once the file no\nlonger sets one, and disconnecting deletes it.",
+            "type": "boolean"
+          },
           "public_traffic": {
             "oneOf": [
               {
@@ -11816,6 +11828,10 @@
                 "type": "string"
               }
             ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/SettingSource",
+            "description": "Where the app comes from: `configured` while the daemon's\nconfiguration file sets it, which only the file changes."
           },
           "webhook_url": {
             "description": "The URL GitHub delivers pushes to, on the webhook hostname; absent\nwhile piqueld has none.",

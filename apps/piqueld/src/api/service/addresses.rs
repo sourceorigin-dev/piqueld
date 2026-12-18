@@ -167,7 +167,7 @@ impl ApplicationService {
         self.check_hostname(&addresses.public_url, address, hostname.clone())?;
         let github_app = match address {
             PublicHostname::Mcp => GithubAppFollowUp::None,
-            PublicHostname::Webhooks => match self.store.github_app().await? {
+            PublicHostname::Webhooks => match self.sources.github().app().await? {
                 Some(app) if app.webhook => GithubAppFollowUp::UpdateWebhookUrl,
                 Some(_) if hostname.is_some() => GithubAppFollowUp::EnableWebhook,
                 _ => GithubAppFollowUp::None,

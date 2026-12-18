@@ -794,6 +794,28 @@ discovery, and the traffic socket the gateway writes its access log to.
 See [Serving an application over HTTPS](../networking/routes.md) for route
 status, and [managing DNS records](../networking/dns-records.md) for DNS.
 
+## GitHub App
+
+`[github.app]` sets an existing [GitHub App](../applications/github.md) for
+piqueld to act as, from its settings page on GitHub, in place of one
+connected in the dashboard:
+
+```toml
+[github.app]
+id = 123456
+slug = "piqueld-example"
+owner = "example"
+organization = true                           # optional, false by default
+private_key_file = "github-app-key"           # PEM
+webhook_secret_file = "github-webhook-secret" # optional: accept its pushes
+```
+
+The key must be a PEM private key. It and the webhook secret are read at
+startup and kept in memory, never stored. While the table is set, the API
+refuses to connect an app or turn push delivery on or off with 409
+`integration_pinned`. Disconnecting still works, and deletes the app stored
+before, which is used again once the table is removed.
+
 ## DNS providers
 
 `[[dns.providers]]` lists DNS provider accounts. piqueld uses them to obtain

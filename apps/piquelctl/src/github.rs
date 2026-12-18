@@ -18,6 +18,7 @@ use piqueld_client::{
         GithubLogin, GithubPush, GithubStatus, GithubWebhookChange,
     },
     observability::Timestamp,
+    system::SettingSource,
 };
 use piqueld_core::wait;
 use serde::{Deserialize, Serialize};
@@ -79,7 +80,9 @@ pub(crate) enum GithubCommand {
     ///
     /// piqueld stops reading private repositories through it, and stops
     /// receiving its pushes. The app stays on GitHub: delete it on its
-    /// settings page there. Needs `settings:manage`.
+    /// settings page there. While the daemon's configuration file sets an
+    /// app, this deletes only the one connected before, and the file's
+    /// stays in use. Needs `settings:manage`.
     Disconnect {
         /// Skip the confirmation prompt.
         #[arg(long, short)]
@@ -434,7 +437,12 @@ report!(GithubStatus, self, out, {
             }
         ),
     )?;
-    out.label("Connected", Timestamp(app.connected_at_ms))?;
+    let configured = self.source == SettingSource::Configured;
+    match (configured, self.overrides_stored) {
+        (false, _) => out.label("Connected", Timestamp(app.connected_at_ms))?,
+        (true, false) => out.label("Source", "configuration file")?,
+        (true, true) => out.label("Source", "configuration file, over a stored app")?,
+    }
     out.label("Install", app.install_url())?;
     out.label("Settings", app.settings_url())?;
     let Some(push) = self.push() else {
@@ -451,6 +459,12 @@ report!(GithubStatus, self, out, {
         out.label("Webhook delivery", readiness)?;
     }
     let next = match (push, &self.webhook_url) {
+        (GithubPush::Off, _) if configured => {
+            "To deploy pushes within seconds, set `webhook_secret_file` under `[github.app]` in the configuration file and restart piqueld."
+        }
+        (GithubPush::NoHostname, _) if configured => {
+            "Set a webhook hostname with `piquelctl addresses set-webhook`, and point the app's webhook at it in its settings on GitHub."
+        }
         (GithubPush::Off, None) => {
             "To deploy pushes within seconds, set a webhook hostname with `piquelctl addresses set-webhook`, then run `piquelctl github webhook enable`."
         }

@@ -9,10 +9,10 @@ pub(crate) mod webhook;
 use base64::Engine as _;
 use piqueld_core::ErrorChain as _;
 use piqueld_core::github::{
-    GITHUB_URL, GithubAppCode, GithubAppForm, GithubAppStart, GithubCheck, GithubDelivery,
-    GithubInstallation, GithubLogin,
+    GITHUB_URL, GithubApp, GithubAppCode, GithubAppForm, GithubAppStart, GithubCheck,
+    GithubDelivery, GithubInstallation, GithubLogin,
 };
-use piqueld_store::{GithubAppKey, NewGithubApp, Store};
+use piqueld_store::{GithubAppKey, NewGithubApp, Store, StoreError};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -136,6 +136,18 @@ pub struct Github {
     flows: parking_lot::Mutex<Vec<Flow>>,
     /// The last grant of each repository, by [`Repository::key`].
     grants: parking_lot::Mutex<HashMap<String, Grant>>,
+    /// The app the configuration file sets, which takes the place of the
+    /// stored one; set once, at startup.
+    configured: std::sync::OnceLock<Configured>,
+}
+
+/// The app the configuration file sets, and when the daemon started using
+/// it.
+struct Configured {
+    /// The file's `[github.app]`.
+    app: piqueld_config::GithubAppConfig,
+    /// When the daemon read it, in Unix milliseconds.
+    since_ms: i64,
 }
 
 /// The app's installation on a repository.
@@ -253,7 +265,65 @@ impl Github {
             store,
             flows: parking_lot::Mutex::default(),
             grants: parking_lot::Mutex::default(),
+            configured: std::sync::OnceLock::new(),
         }
+    }
+
+    /// Uses `app`, the configuration file's `[github.app]`, in place of the
+    /// stored app. Only the first call takes effect.
+    pub(crate) fn configure(&self, app: piqueld_config::GithubAppConfig) {
+        let since_ms = piqueld_store::now_ms();
+        drop(self.configured.set(Configured { app, since_ms }));
+    }
+
+    /// Whether the configuration file sets the app.
+    pub(crate) fn is_configured(&self) -> bool {
+        self.configured.get().is_some()
+    }
+
+    /// The app in use: the configuration file's, else the stored one.
+    ///
+    /// # Errors
+    /// Returns a storage or decoding error.
+    pub(crate) async fn app(&self) -> Result<Option<GithubApp>, StoreError> {
+        let Some(Configured { app, since_ms }) = self.configured.get() else {
+            return self.store.github_app().await;
+        };
+        Ok(Some(GithubApp {
+            id: app.id,
+            slug: app.slug.clone(),
+            name: app.slug.clone(),
+            owner: app.owner.clone(),
+            organization: app.organization,
+            webhook: app.webhook_secret.is_some(),
+            connected_at_ms: *since_ms,
+        }))
+    }
+
+    /// The private key of the app in use.
+    ///
+    /// # Errors
+    /// Returns secret storage or database errors.
+    pub(crate) async fn key(&self) -> Result<Option<GithubAppKey>, StoreError> {
+        let Some(Configured { app, .. }) = self.configured.get() else {
+            return self.store.github_app_key().await;
+        };
+        Ok(Some(GithubAppKey {
+            id: app.id,
+            private_key: Zeroizing::new(app.private_key.expose().as_bytes().to_vec()),
+        }))
+    }
+
+    /// The webhook secret of the app in use, if it receives pushes.
+    ///
+    /// # Errors
+    /// Returns secret storage or database errors.
+    pub(crate) async fn webhook_secret(&self) -> Result<Option<Zeroizing<Vec<u8>>>, StoreError> {
+        let Some(Configured { app, .. }) = self.configured.get() else {
+            return self.store.github_webhook_secret().await;
+        };
+        Ok((app.webhook_secret.as_ref())
+            .map(|secret| Zeroizing::new(secret.expose().as_bytes().to_vec())))
     }
 
     /// What a Git command reaching `url` authenticates with: an installation
@@ -265,7 +335,7 @@ impl Github {
         let Some(repository) = Repository::parse(url) else {
             return GitAccess::default();
         };
-        let key = match self.store.github_app_key().await {
+        let key = match self.key().await {
             Ok(Some(key)) => key,
             Ok(None) => return GitAccess::default(),
             Err(error) => {

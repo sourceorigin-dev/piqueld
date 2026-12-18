@@ -184,6 +184,15 @@ pub struct GithubStatus {
     /// started or the webhook last changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_delivery_ms: Option<i64>,
+    /// Where the app comes from: `configured` while the daemon's
+    /// configuration file sets it, which only the file changes.
+    #[serde(default)]
+    pub source: crate::api::SettingSource,
+    /// Whether an app connected through the API is kept, unused, while the
+    /// configuration file sets another. It is used again once the file no
+    /// longer sets one, and disconnecting deletes it.
+    #[serde(default)]
+    pub overrides_stored: bool,
 }
 
 impl GithubStatus {
