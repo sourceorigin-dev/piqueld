@@ -10,9 +10,9 @@ fn checks(states: &[(&str, &str)]) -> SystemChecks {
     serde_json::from_value(json!({"checks": [], "features": features})).expect("the checks parse")
 }
 
-/// Missing setup and failing connections are listed apart; goals working,
-/// turned off, or not goals at all, such as backups, are left out, and a
-/// dismissed goal only while it is not set up.
+/// Missing setup and failing connections are listed apart; goals working
+/// or on their way, turned off, or not goals at all, such as backups, are
+/// left out, and a dismissed goal only while it is not set up.
 #[test]
 fn only_dismissed_setup_hides_and_failures_stay() {
     let report = checks(&[
@@ -20,6 +20,7 @@ fn only_dismissed_setup_hides_and_failures_stay() {
         ("dns", "disabled"),
         ("github_app", "unconfigured"),
         ("webhook_hostname", "unconfigured"),
+        ("certificates", "pending"),
         ("builder", "degraded"),
         ("telemetry", "unconfigured"),
         ("backups", "unconfigured"),
@@ -32,7 +33,7 @@ fn only_dismissed_setup_hides_and_failures_stay() {
         [SetupGoal::GithubApp, SetupGoal::WebhookHostname]
     );
     assert_eq!(goals(&list.to_repair), [SetupGoal::Builder]);
-    assert_eq!((list.done, list.total()), (1, 4));
+    assert_eq!((list.done, list.total()), (2, 5));
     assert_eq!(SetupGoal::list(&dismissed), "builder,telemetry");
 }
 

@@ -86,13 +86,14 @@ setup_goals! {
 }
 
 impl SetupGoal {
-    /// Where it is repaired: where it is set up, or the Daemon status page
-    /// for a feature only the configuration file sets up.
+    /// Where it is repaired: the page showing what failed, or where it is
+    /// set up.
     #[must_use]
     pub const fn repair(self) -> &'static str {
-        match self.place() {
-            SetupPlace::Dashboard(href) => href,
-            SetupPlace::Guide(_) => "/dashboard/system",
+        match (self, self.place()) {
+            (Self::Builder, _) => "/dashboard/builds",
+            (Self::Traffic | Self::Telemetry, _) | (_, SetupPlace::Guide(_)) => "/dashboard/system",
+            (_, SetupPlace::Dashboard(href)) => href,
         }
     }
 
@@ -128,10 +129,11 @@ pub struct SetupItem {
 pub struct SetupChecklist {
     /// Goals never set up and not dismissed, which the account may dismiss.
     pub to_set_up: Vec<SetupItem>,
-    /// Goals set up but pending, degraded or blocked, which can't be
-    /// dismissed: they are incidents, not setup.
+    /// Goals set up but degraded or blocked, which can't be dismissed: they
+    /// are incidents, not setup.
     pub to_repair: Vec<SetupItem>,
-    /// Goals set up and working.
+    /// Goals set up and working, or on their way, such as a GitHub App
+    /// waiting for its first push since the daemon started.
     pub done: usize,
 }
 
@@ -150,12 +152,12 @@ impl SetupChecklist {
                 check: check.clone(),
             };
             match state {
-                CheckState::Ready => list.done += 1,
+                CheckState::Ready | CheckState::Pending => list.done += 1,
                 CheckState::Unconfigured if !dismissed.contains(&goal) => {
                     list.to_set_up.push(item);
                 }
                 CheckState::Unconfigured | CheckState::Disabled => {}
-                CheckState::Pending | CheckState::Degraded | CheckState::Blocked => {
+                CheckState::Degraded | CheckState::Blocked => {
                     list.to_repair.push(item);
                 }
             }

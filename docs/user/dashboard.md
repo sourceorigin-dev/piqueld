@@ -599,16 +599,18 @@ until nothing is left on it. It comes from the same
 [installation checks](reference/cli.md#installation-checks) as
 `piquelctl doctor`, so the two agree. It covers route traffic, public or
 private, a DNS provider, certificates, the GitHub App, the webhook
-hostname, the build machine and telemetry export. A feature that is working, set in the
-configuration file or by NixOS, or turned off on purpose doesn't appear.
+hostname, the build machine and telemetry export. A feature that is working or on its way, set
+in the configuration file or by NixOS, or turned off on purpose doesn't
+appear. On its way means, for example, a GitHub App waiting for its first
+push since piqueld started.
 
 - **Not set up** lists the features nobody has set up yet. **Set up** opens
   the Settings tab that sets it up. For a feature only the configuration
   file sets, **How to set up** opens its guide. **Not needed** hides it from
   your checklist.
-- **Set up, not working** lists the features whose connection is pending,
-  degraded or blocked, with what the check found and its next step.
-  **Repair** opens where to fix it. You can't hide these.
+- **Set up, not working** lists the features whose connection is degraded
+  or blocked, with what the check found and its next step. **Repair** opens
+  the page that shows what failed, or where to fix it. You can't hide these.
 
 The checks probe the network, so the checklist runs them when Overview opens
 and when you select **Check again**. Hiding an item is your own choice, kept

@@ -1,7 +1,7 @@
 //! The Overview's setup checklist, built from the installation checks
 //! `piquelctl doctor` runs, and the Settings action that shows the goals it
 //! hides again.
-use super::ui::{Icon, Tone, row_detail};
+use super::ui::{Icon, Tone, guide_url, row_detail, sentence_case};
 use super::{UserError, access::can, auth::signed_in, store, stored};
 use crate::overview::{SetupChecklist, SetupGoal, SetupItem, SetupPlace};
 use leptos::prelude::*;
@@ -110,6 +110,7 @@ fn Checklist() -> impl IntoView {
         let list = list.get().filter(|list| !list.is_empty())?;
         let done = list.done;
         let total = list.total();
+        let hideable = !list.to_set_up.is_empty();
         let set_up = (!list.to_set_up.is_empty()).then(|| {
             let rows = list
                 .to_set_up
@@ -133,7 +134,10 @@ fn Checklist() -> impl IntoView {
                 <header>
                     <div>
                         <h3 id="setup-checklist-heading">"Finish setting up"</h3>
-                        <p>{format!("{done} of {total} set up. Hide what you don't need; Settings shows it again.")}</p>
+                        <p>
+                            {format!("{done} of {total} set up.")}
+                            {hideable.then_some(" Hide what you don't need; Settings shows it again.")}
+                        </p>
                     </div>
                     <button
                         type="button"
@@ -177,16 +181,18 @@ fn title(item: &SetupItem) -> impl IntoView + use<> {
     }
 }
 
-/// `message` as a sentence: its first letter in upper case, with a full
-/// stop.
+/// `message` as a sentence, ending with a full stop and starting with an
+/// upper-case letter unless it starts with an address, such as `tls://…`.
 fn sentence(message: &str) -> String {
-    let mut rest = message.chars();
-    let mut sentence: String = rest
+    let starts_with_url = message
+        .split_whitespace()
         .next()
-        .into_iter()
-        .flat_map(char::to_uppercase)
-        .chain(rest)
-        .collect();
+        .is_some_and(|word| word.contains("://"));
+    let mut sentence = if starts_with_url {
+        message.to_owned()
+    } else {
+        sentence_case(message)
+    };
     if !sentence.ends_with('.') {
         sentence.push('.');
     }
@@ -204,7 +210,7 @@ fn set_up_row(item: &SetupItem, dismissed: Dismissed) -> impl IntoView + use<> {
         SetupPlace::Guide(page) => view! {
             <a
                 class="btn btn-sm"
-                href={format!("https://docs.piqueld.dev/user/{page}.html")}
+                href={guide_url(page)}
                 target="_blank"
                 rel="noreferrer"
             >
