@@ -182,7 +182,8 @@ fn title(item: &SetupItem) -> impl IntoView + use<> {
 }
 
 /// `message` as a sentence, ending with a full stop and starting with an
-/// upper-case letter unless it starts with an address, such as `tls://…`.
+/// upper-case letter unless it starts with an address, such as `tls://…`,
+/// or a name, such as `cloudflare-main:`.
 fn sentence(message: &str) -> String {
     let starts_with_name = message
         .split_whitespace()
