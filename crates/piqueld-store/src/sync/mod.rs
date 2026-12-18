@@ -152,6 +152,13 @@ impl Store {
             Some(&ManifestRevision::Commit(head.to_owned())),
         )
         .await?;
+        sqlx::query!(
+            "UPDATE deployment_inputs SET requested_by_sync=1 WHERE operation_id=?1",
+            operation.id
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
         let message = format!("branch {branch} moved to {head}");
         Self::operation_event(
             tx,
@@ -223,13 +230,13 @@ impl Store {
     }
 
     /// [`Self::requested_by_sync`] on an existing connection or transaction,
-    /// where a missing operation is a storage error.
+    /// where a missing deployment input is a storage error.
     pub(super) async fn requested_by_sync_on(
         connection: &mut SqliteConnection,
         operation: &super::Operation,
     ) -> Result<bool, StoreError> {
         sqlx::query_scalar!(
-            r#"SELECT actor_system IS NOT NULL AS "sync!: bool" FROM operations WHERE id=?1"#,
+            r#"SELECT requested_by_sync AS "sync!: bool" FROM deployment_inputs WHERE operation_id=?1"#,
             operation.id
         )
         .fetch_one(connection)

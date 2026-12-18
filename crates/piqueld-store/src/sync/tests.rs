@@ -87,6 +87,59 @@ async fn operations(store: &Store, id: &EnvironmentId) -> i64 {
 }
 
 #[tokio::test]
+async fn an_operator_retry_keeps_the_sync_pin_after_event_pruning() {
+    use piqueld_core::{OperationState, auth::HostOperator, observability::DiagnosticCode};
+
+    let (_temp, store) = Store::temporary().await;
+    let id = notes(&store).await;
+    store.deployed_at(&id, A).await;
+    let SyncOutcome::Deployed(deployed) = sync(&store, &id, B).await else {
+        panic!("sync deploys the new head")
+    };
+    store.mark_running(&deployed.operation_id).await;
+    store
+        .transition_operation(
+            &deployed.operation_id,
+            OperationState::Running,
+            OperationState::Failed,
+            Some(&crate::OperationFailure::new(
+                DiagnosticCode::ServiceUpdateFailed,
+                "Update paused",
+            )),
+        )
+        .await
+        .expect("the deployment fails");
+    store.prune_events(i64::MAX).await.expect("events expire");
+    let actor = Actor::Operator {
+        operator: HostOperator { uid: 1000 },
+        session: None,
+    };
+    store
+        .accept(
+            actor,
+            Mutation::Reconcile { id: id.clone() },
+            None,
+            false,
+            None,
+        )
+        .await
+        .expect("the operator retries");
+    let retry = store
+        .latest_operation_for_environment(&id)
+        .await
+        .expect("read the retry")
+        .expect("the retry exists");
+    assert_eq!(retry.id, deployed.operation_id);
+    assert_eq!(retry.state, OperationState::Requested);
+    assert!(
+        store
+            .requested_by_sync(&retry)
+            .await
+            .expect("load the sync origin")
+    );
+}
+
+#[tokio::test]
 async fn a_moved_head_deploys_once_by_its_actor_and_pushes_coalesce_while_deploying() {
     let (_temp, store) = Store::temporary().await;
     let id = notes(&store).await;
