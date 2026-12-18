@@ -4,12 +4,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { components } from './openapi.js';
+import type { Schemas } from '@piqueld/client';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const bin = process.env.PIQUELD_PLAYWRIGHT_BIN_DIR ?? resolve(root, process.env.CARGO_TARGET_DIR ?? 'target', 'debug');
-/** The API's schemas, generated from its OpenAPI document. */
-export type Schemas = components['schemas'];
+export type { Schemas };
 export type User = Schemas['User'];
 export type Session = Schemas['Session'];
 export type Account = Schemas['Account'];

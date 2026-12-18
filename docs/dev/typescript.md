@@ -36,9 +36,10 @@ It installs the packages if they are missing, then runs `pnpm check`:
 3. `tsc` type-checks each package, with the flags in `tsconfig.base.json`,
    such as `strict`, `noUncheckedIndexedAccess` and
    `exactOptionalPropertyTypes`.
-4. `tests/typescript` lints fixtures that each break one rule, an unsafe
-   assignment and a missing union case, and fails unless ESLint reports that
-   rule.
+4. `node --test` runs each package's `test/*.test.ts`, and
+   `tests/typescript/*.test.ts`. Those lint fixtures that each break one rule,
+   an unsafe assignment and a missing union case, and fail unless ESLint
+   reports that rule.
 
 `just ts-audit` checks the locked packages for advisories. CI's `typescript`
 job runs both recipes, and `just check-changed` runs them when a change
@@ -58,7 +59,11 @@ matches the `typescript` filter in `.github/filters.yml`.
    pnpm install
    ```
 
-4. Run `just ts-check`.
+4. To test it, add `packages/<name>/test/tsconfig.json`, extending
+   `../../../tsconfig.base.json` and adding `"types": ["node"]`, and tests
+   named `test/*.test.ts` that use `node:test`. Make its `typecheck` script
+   `tsc && tsc -p test`.
+5. Run `just ts-check`.
 
 `pnpm-workspace.yaml`, `.prettierignore`, `eslint.config.js` and
 `.github/filters.yml` already cover `packages/*` and `apps/piqueld-mobile`.
@@ -76,7 +81,9 @@ pnpm resolves only releases at least two weeks old (`minimumReleaseAge` in
 
 ## Generated code
 
-Generated TypeScript is written by `just generate` and never edited by hand;
+Generated TypeScript, such as `@piqueld/client`'s API types in
+`packages/piqueld-client/src/generated/`, is written by `just generate` and
+never edited by hand;
 `just openapi-check` fails while it is stale. `tsc` checks it with the rest of
 its package, declaration files included, as the base sets `skipLibCheck` to
 `false`. Add it to the ignores in `eslint.config.js` and to

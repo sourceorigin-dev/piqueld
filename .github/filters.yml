@@ -43,9 +43,11 @@ rust:
   - docs/user/reference/configuration-settings.md
   - docs/user/reference/manifest-settings.md
   - man/**
-  - tests/playwright/openapi.d.ts
-  # openapi-check runs the browser tests' openapi-typescript.
-  - tests/playwright/package.json
+  - packages/piqueld-client/src/generated/**
+  # piqueld-client's path_escaping test reads the TypeScript client's vectors.
+  - packages/piqueld-client/test/path-escaping.json
+  # openapi-check runs the TypeScript client's openapi-typescript.
+  - packages/piqueld-client/package.json
   - pnpm-lock.yaml
   - pnpm-workspace.yaml
 deny:

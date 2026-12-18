@@ -34,7 +34,7 @@ by version.
 | Rust documentation, private items included, with warnings denied | `doc` | `rust (lint)` |
 | Native workspace tests, against the real embedded dashboard | `test` | `rust (test)` |
 | Documentation tests | `doc-test` | `rust (test)` |
-| Generated API specification, client, Playwright API types, JSON Schemas, command and settings references, and manual pages freshness | `openapi-check` | `rust (lint)` |
+| Generated API specification, Rust client, TypeScript client types and routes, JSON Schemas, command and settings references, and manual pages freshness | `openapi-check` | `rust (lint)` |
 | Published crates on the minimum supported Rust, `rust-version` | `msrv` | `msrv` |
 | Browser compilation | `ui-check`, `check-wasm` | `wasm-ui` |
 | Real browser transport tests | `test-wasm` | `wasm-ui` |
@@ -97,7 +97,7 @@ validation and CI compare the committed artifacts without rewriting them. CI
 skips `check` and `build`: the stronger all-target Clippy and the test builds
 cover them. `fmt` and `generate` are editing commands whose results are
 checked above. `generate` and `openapi-check` need Node.js and pnpm for the
-Playwright tests' API types. `setup-typescript` installs the TypeScript
+TypeScript client's API types. `setup-typescript` installs the TypeScript
 workspace's packages, `setup-playwright` those and the browser image, and
 `setup-worktree` [prepares a new worktree](development.md#worktree-setup).
 `run`, `ctl`, `daemon`, `daemon-embedded`, `dev`, and `docs-serve` launch

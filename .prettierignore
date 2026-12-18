@@ -13,3 +13,4 @@
 /tests/*
 !/tests/typescript/
 *.md
+/packages/piqueld-client/src/generated/

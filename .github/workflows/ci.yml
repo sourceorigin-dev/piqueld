@@ -153,7 +153,7 @@ jobs:
           cache-directories: target-ui
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: ./.github/actions/dashboard
-      # `just openapi-check` generates the Playwright tests' API types.
+      # `just openapi-check` generates the TypeScript client's API types.
       - if: matrix.name == 'lint'
         uses: ./.github/actions/node-packages
       - run: ${{ matrix.run }}

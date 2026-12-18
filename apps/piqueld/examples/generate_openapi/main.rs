@@ -1,8 +1,8 @@
 //! Generates or checks the `OpenAPI` specification, its Rust client bindings
-//! and operation paths, the Playwright tests' TypeScript types, the
-//! standalone application manifest and daemon configuration JSON Schemas, the
-//! documentation's settings references rendered from those schemas, and the
-//! daemon's manual page. `piquelctl`'s
+//! and operation paths, the TypeScript client's API types and route table,
+//! the standalone application manifest and daemon configuration JSON
+//! Schemas, the documentation's settings references rendered from those
+//! schemas, and the daemon's manual page. `piquelctl`'s
 //! `cli_reference` example renders the command reference and its manual page;
 //! it depends on the client this generates, so it runs as a separate step.
 #![expect(
@@ -14,7 +14,7 @@ mod manual;
 mod settings_reference;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
-use heck::ToSnakeCase;
+use heck::{ToLowerCamelCase, ToSnakeCase};
 use manual::Manual;
 use piqueld::api::http::openapi_document;
 use piqueld_config::DaemonConfig;
@@ -86,10 +86,10 @@ impl Generator {
             .context("read Progenitor configuration")?,
         )
         .context("parse Progenitor configuration")?;
-        let operation_paths = Self::generate_paths(paths)?;
+        let operations = Operation::all(paths)?;
         let client = self.generate_client(document.clone(), &config)?;
         let document = format!("{}\n", serde_json::to_string_pretty(&document)?);
-        let playwright_types = self.openapi_typescript(&document)?;
+        let typescript_types = self.openapi_typescript(&document)?;
         let manifest_schema = ApplicationManifest::json_schema();
         let manifest_settings = SettingsPage::MANIFEST.render(&manifest_schema)?;
         let manifest_schema = format!("{}\n", serde_json::to_string_pretty(&manifest_schema)?);
@@ -106,10 +106,17 @@ impl Generator {
             ("docs/application-manifest.schema.json", manifest_schema),
             ("docs/piqueld-config.schema.json", config_schema),
             ("crates/piqueld-client/src/generated.rs", client),
-            ("tests/playwright/openapi.d.ts", playwright_types),
+            (
+                "packages/piqueld-client/src/generated/openapi.ts",
+                typescript_types,
+            ),
             (
                 "crates/piqueld-client/src/paths.rs",
-                self.rustfmt(&operation_paths)?,
+                self.rustfmt(&Self::rust_paths(&operations)?)?,
+            ),
+            (
+                "packages/piqueld-client/src/generated/routes.ts",
+                Self::typescript_routes(&operations)?,
             ),
             (SettingsPage::MANIFEST.path, manifest_settings),
             (SettingsPage::CONFIG.path, config_settings),
@@ -180,82 +187,75 @@ impl Generator {
         ))
     }
 
-    /// Generates the source of `piqueld_client::paths` from the document's
-    /// `paths`: one function per operation, named after its operation ID as
-    /// the generated client's methods are, that builds the operation's path
-    /// with its path parameters percent-encoded as the client encodes them.
-    /// It reads the complete document, so it also covers the operations
-    /// Progenitor's copy drops, such as the exec WebSocket.
-    fn generate_paths(paths: &Map<String, Value>) -> Result<String> {
-        let mut functions = BTreeMap::new();
-        for (path, item) in paths {
-            let operations = item
-                .as_object()
-                .with_context(|| format!("OpenAPI path {path} is not an object"))?;
-            for (method, operation) in operations {
-                let Some(operation) = operation.as_object() else {
+    /// Generates the source of `piqueld_client::paths` from `operations`:
+    /// one function per operation, named as the generated client's methods
+    /// are, that builds the operation's path with its path parameters
+    /// percent-encoded as the client encodes them.
+    ///
+    /// # Errors
+    /// If an operation's path parameter is undeclared or has an unsupported
+    /// type.
+    fn rust_paths(operations: &[Operation]) -> Result<String> {
+        let mut functions = String::new();
+        for operation in operations {
+            let mut template = String::new();
+            let mut parameters = Vec::new();
+            let mut arguments = String::new();
+            for (index, part) in operation.path.split(['{', '}']).enumerate() {
+                if index % 2 == 0 {
+                    template.push_str(part);
                     continue;
-                };
-                let id = operation
-                    .get("operationId")
-                    .and_then(Value::as_str)
-                    .with_context(|| format!("{method} {path} has no operation ID"))?;
-                let name = id.to_snake_case();
-                let mut template = String::new();
-                let mut parameters = Vec::new();
-                let mut arguments = String::new();
-                for (index, part) in path.split(['{', '}']).enumerate() {
-                    if index % 2 == 0 {
-                        template.push_str(part);
-                        continue;
-                    }
-                    let format = operation
-                        .get("parameters")
-                        .and_then(Value::as_array)
-                        .into_iter()
-                        .flatten()
-                        .find(|parameter| {
-                            parameter.get("in").and_then(Value::as_str) == Some("path")
-                                && parameter.get("name").and_then(Value::as_str) == Some(part)
-                        })
-                        .and_then(|parameter| parameter.get("schema"))
-                        .map(|schema| {
-                            (
-                                schema.get("type").and_then(Value::as_str),
-                                schema.get("format").and_then(Value::as_str),
-                            )
-                        });
-                    let kind = match format {
-                        Some((Some("string"), _)) => {
-                            write!(arguments, ", {part} = encode_path({part})")?;
-                            "&str"
-                        }
-                        Some((Some("integer"), Some("int64"))) => "i64",
-                        _ => bail!("{id}'s path parameter {part} has an unsupported type"),
-                    };
-                    write!(template, "{{{part}}}")?;
-                    parameters.push(format!("{part}: {kind}"));
                 }
-                let body = if parameters.is_empty() {
-                    format!("String::from({template:?})")
-                } else {
-                    format!("format!({template:?}{arguments})")
+                let kind = match operation.parameter(part)? {
+                    PathParameter::String => {
+                        write!(arguments, ", {part} = encode_path({part})")?;
+                        "&str"
+                    }
+                    PathParameter::Integer => "i64",
                 };
-                let function = format!(
-                    "/// `{} {path}`\n#[must_use]\npub fn {name}({}) -> String {{ {body} }}\n\n",
-                    method.to_uppercase(),
-                    parameters.join(", ")
-                );
-                ensure!(
-                    functions.insert(name, function).is_none(),
-                    "two operations are named {id}"
-                );
+                write!(template, "{{{part}}}")?;
+                parameters.push(format!("{part}: {kind}"));
             }
+            let body = if parameters.is_empty() {
+                format!("String::from({template:?})")
+            } else {
+                format!("format!({template:?}{arguments})")
+            };
+            write!(
+                functions,
+                "/// `{} {}`\n#[must_use]\npub fn {}({}) -> String {{ {body} }}\n\n",
+                operation.method.to_uppercase(),
+                operation.path,
+                operation.name,
+                parameters.join(", ")
+            )?;
         }
         Ok(format!(
             "// Generated from the OpenAPI document. Run `just generate`; do not edit.\n\n\
-             use progenitor_client::encode_path;\n\n{}",
-            functions.into_values().collect::<String>()
+             use progenitor_client::encode_path;\n\n{functions}"
+        ))
+    }
+
+    /// Generates `@piqueld/client`'s route table from `operations`: each
+    /// operation's method and path template under its name in lower camel
+    /// case, which `operationPath` fills in.
+    fn typescript_routes(operations: &[Operation]) -> Result<String> {
+        let mut entries = String::new();
+        for operation in operations {
+            write!(
+                entries,
+                "  /** `{} {}` */\n  {}: {{ method: \"{}\", path: \"{}\" }},\n",
+                operation.method.to_uppercase(),
+                operation.path,
+                operation.name.to_lower_camel_case(),
+                operation.method,
+                operation.path
+            )?;
+        }
+        Ok(format!(
+            "// Generated from the OpenAPI document. Run `just generate`; do not edit.\n\n\
+             /** Each API operation's HTTP method and path template, by operation name. */\n\
+             export const routes = {{\n{entries}}} as const;\n"
         ))
     }
 
@@ -270,8 +270,8 @@ impl Generator {
         .context("format generated Rust with rustfmt")
     }
 
-    /// The Playwright tests' TypeScript types for the `OpenAPI` `document`,
-    /// from the `openapi-typescript` their package pins, through pnpm.
+    /// `@piqueld/client`'s TypeScript types for the `OpenAPI` `document`,
+    /// from the `openapi-typescript` the package pins, through pnpm.
     ///
     /// # Errors
     /// If the workspace's locked packages aren't installed as `pnpm-lock.yaml`
@@ -281,7 +281,7 @@ impl Generator {
         Self::filter(
             Command::new("pnpm")
                 .arg("--dir")
-                .arg(self.artifacts.root().join("tests/playwright"))
+                .arg(self.artifacts.root().join("packages/piqueld-client"))
                 .args([
                     "--silent",
                     "--config.verify-deps-before-run=error",
@@ -291,7 +291,7 @@ impl Generator {
             document,
         )
         .context(
-            "generate the Playwright tests' API types with openapi-typescript, which needs Node.js, pnpm and the \
+            "generate the TypeScript client's API types with openapi-typescript, which needs Node.js, pnpm and the \
              workspace's packages: run `pnpm install --frozen-lockfile --ignore-scripts`",
         )
     }
@@ -420,6 +420,98 @@ impl Generator {
         }
         schemas.retain(|name, _| retained.contains(name.as_str()));
         Ok(())
+    }
+}
+
+/// One `OpenAPI` operation, as the path builders see it.
+struct Operation<'a> {
+    /// Its operation ID in snake case, as the Rust client names it.
+    name: String,
+    /// Its HTTP method, in lower case.
+    method: &'a str,
+    /// Its path template, with `{name}` for each path parameter.
+    path: &'a str,
+    /// The operation's `OpenAPI` object.
+    object: &'a Map<String, Value>,
+}
+
+/// The type of a path parameter, which decides how it is written into a path.
+enum PathParameter {
+    /// A string, percent-encoded.
+    String,
+    /// A 64-bit integer, written in decimal.
+    Integer,
+}
+
+impl<'a> Operation<'a> {
+    /// Every operation in the document's `paths`, sorted by name.
+    ///
+    /// # Errors
+    /// If a path item isn't an object, an operation has no operation ID, or
+    /// two share a name.
+    fn all(paths: &'a Map<String, Value>) -> Result<Vec<Self>> {
+        let mut operations = BTreeMap::new();
+        for (path, item) in paths {
+            let methods = item
+                .as_object()
+                .with_context(|| format!("OpenAPI path {path} is not an object"))?;
+            for (method, object) in methods {
+                let Some(object) = object.as_object() else {
+                    continue;
+                };
+                let id = object
+                    .get("operationId")
+                    .and_then(Value::as_str)
+                    .with_context(|| format!("{method} {path} has no operation ID"))?;
+                let name = id.to_snake_case();
+                ensure!(
+                    !operations.contains_key(&name),
+                    "two operations are named {id}"
+                );
+                operations.insert(
+                    name.clone(),
+                    Self {
+                        name,
+                        method,
+                        path,
+                        object,
+                    },
+                );
+            }
+        }
+        Ok(operations.into_values().collect())
+    }
+
+    /// The type of the path parameter `name`.
+    ///
+    /// # Errors
+    /// If the operation doesn't declare it, or declares an unsupported type.
+    fn parameter(&self, name: &str) -> Result<PathParameter> {
+        let schema = self
+            .object
+            .get("parameters")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .find(|parameter| {
+                parameter.get("in").and_then(Value::as_str) == Some("path")
+                    && parameter.get("name").and_then(Value::as_str) == Some(name)
+            })
+            .and_then(|parameter| parameter.get("schema"));
+        let kind = schema
+            .and_then(|schema| schema.get("type"))
+            .and_then(Value::as_str);
+        let format = schema
+            .and_then(|schema| schema.get("format"))
+            .and_then(Value::as_str);
+        match (kind, format) {
+            (Some("string"), _) => Ok(PathParameter::String),
+            (Some("integer"), Some("int64")) => Ok(PathParameter::Integer),
+            _ => bail!(
+                "{}'s path parameter {name} has an unsupported type",
+                self.name
+            ),
+        }
     }
 }
 
