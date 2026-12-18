@@ -2966,7 +2966,7 @@ export interface paths {
         };
         /**
          * Gets the current onboarding state: dashboard address, whether it is pinned,
-         *     tailnet node status (including login URL while waiting), and stored DNS
+         *     tailnet node status (including login URL while waiting), and DNS
          *     providers.
          */
         get: operations["setupStatus"];
@@ -3456,10 +3456,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Lists the DNS provider accounts piqueld stores, without credentials.
-         * @description Needs `system:read` or `settings:manage`. `pinned` is set while the
-         *     configuration file lists DNS providers: piqueld uses those instead, and
-         *     the accounts here can only be deleted.
+         * Lists read-only DNS providers and named accounts without credentials.
+         * @description Needs `system:read` or `settings:manage`. Only named accounts can be
+         *     changed or deleted through the API.
          */
         get: operations["dnsProviders"];
         put?: never;
@@ -3483,8 +3482,7 @@ export interface paths {
          * @description Creating one requires `credentials`; omitted, an existing account keeps
          *     its own. New credentials are checked by listing the zones they reach:
          *     422 `dns_provider_check_failed` when the provider refuses them. The
-         *     change applies at once, without a restart. Fails with 409
-         *     `integration_pinned` while the configuration file lists DNS providers,
+         *     change applies at once, without a restart. Fails with
          *     409 `setting_unavailable` if the private dashboard would lose its DNS zone,
          *     and 400 `dns_provider_credentials_required` or
          *     `dns_provider_credential_empty` for missing or empty credentials.
@@ -3494,8 +3492,7 @@ export interface paths {
         /**
          * Deletes a stored DNS provider account.
          * @description piqueld stops using it at once. Records it created stay in its zones.
-         *     While the configuration file lists DNS providers, deleting one only
-         *     removes its stored credentials. Returns 409 if the change would leave
+         *     Returns 409 if the change would leave
          *     the private dashboard without a unique DNS provider for certificate renewal.
          */
         delete: operations["deleteDnsProvider"];
@@ -5932,17 +5929,13 @@ export interface components {
             /** @description Zones discovered through the provider's API, including conflicting ones. */
             zones: string[];
         };
-        /**
-         * @description The DNS provider accounts stored in the database, and whether the
-         *     configuration file's `[[dns.providers]]` replaces them.
-         */
+        /** @description All DNS providers, without credentials. */
         DnsProviders: {
             /** @description The stored accounts, by name. */
             accounts: components["schemas"]["DnsProviderAccount"][];
-            /**
-             * @description The configuration file lists DNS providers, which piqueld uses
-             *     instead of these, and which the API can't change.
-             */
+            /** @description Read-only providers in configuration file order. */
+            file?: components["schemas"]["FileDnsProvider"][];
+            /** @description Whether the daemon blocks changes to stored accounts. */
             pinned: boolean;
         };
         /**
@@ -5983,10 +5976,7 @@ export interface components {
         DnsStatus: {
             /** @description Certificates that routes need, or that are kept until they expire. */
             certificates: components["schemas"]["CertificateStatus"][];
-            /**
-             * @description Providers, in configuration order, or by name when stored in the
-             *     database.
-             */
+            /** @description Providers in configuration file order, then stored accounts by name. */
             providers: components["schemas"]["DnsProviderStatus"][];
         };
         /** @description A Docker config name, distinct from other resource kinds. */
@@ -6556,17 +6546,13 @@ export interface components {
         };
         /** @description Successful API response envelope. */
         Envelope_DnsProviders: {
-            /**
-             * @description The DNS provider accounts stored in the database, and whether the
-             *     configuration file's `[[dns.providers]]` replaces them.
-             */
+            /** @description All DNS providers, without credentials. */
             data: {
                 /** @description The stored accounts, by name. */
                 accounts: components["schemas"]["DnsProviderAccount"][];
-                /**
-                 * @description The configuration file lists DNS providers, which piqueld uses
-                 *     instead of these, and which the API can't change.
-                 */
+                /** @description Read-only providers in configuration file order. */
+                file?: components["schemas"]["FileDnsProvider"][];
+                /** @description Whether the daemon blocks changes to stored accounts. */
                 pinned: boolean;
             };
         };
@@ -6579,10 +6565,7 @@ export interface components {
             data: {
                 /** @description Certificates that routes need, or that are kept until they expire. */
                 certificates: components["schemas"]["CertificateStatus"][];
-                /**
-                 * @description Providers, in configuration order, or by name when stored in the
-                 *     database.
-                 */
+                /** @description Providers in configuration file order, then stored accounts by name. */
                 providers: components["schemas"]["DnsProviderStatus"][];
             };
         };
@@ -7809,10 +7792,7 @@ export interface components {
             data: {
                 /** @description The dashboard's and the MCP endpoint's addresses. */
                 addresses: components["schemas"]["Addresses"];
-                /**
-                 * @description Stored DNS provider accounts, and whether the configuration file pins
-                 *     its own instead.
-                 */
+                /** @description Read-only DNS providers from the configuration file and stored accounts. */
                 dns_providers: components["schemas"]["DnsProviders"];
                 /**
                  * @description The origin piqueld's loopback HTTP listener serves, such as
@@ -8824,6 +8804,13 @@ export interface components {
             notes_url: string;
             /** @description The build: its version, commit and channel. */
             version: components["schemas"]["Version"];
+        };
+        /** @description A read-only entry from `[[dns.providers]]`, without credentials. */
+        FileDnsProvider: {
+            /** @description Provider kind, such as `cloudflare` or `ovh`. */
+            kind: string;
+            /** @description Whether piqueld manages routes' DNS records in its zones. */
+            manage_records: boolean;
         };
         /**
          * @description Octal file permissions from `0000` to `0777`, written as text such as
@@ -11614,10 +11601,7 @@ export interface components {
         SetupStatus: {
             /** @description The dashboard's and the MCP endpoint's addresses. */
             addresses: components["schemas"]["Addresses"];
-            /**
-             * @description Stored DNS provider accounts, and whether the configuration file pins
-             *     its own instead.
-             */
+            /** @description Read-only DNS providers from the configuration file and stored accounts. */
             dns_providers: components["schemas"]["DnsProviders"];
             /**
              * @description The origin piqueld's loopback HTTP listener serves, such as

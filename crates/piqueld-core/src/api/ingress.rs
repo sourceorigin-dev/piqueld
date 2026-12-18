@@ -498,8 +498,7 @@ pub struct TailscaleRequest {
 /// the database, and the DNS-01 certificates it issues through them.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct DnsStatus {
-    /// Providers, in configuration order, or by name when stored in the
-    /// database.
+    /// Providers in configuration file order, then stored accounts by name.
     pub providers: Vec<DnsProviderStatus>,
     /// Certificates that routes need, or that are kept until they expire.
     pub certificates: Vec<CertificateStatus>,

@@ -378,7 +378,7 @@ in
                 }
               );
               default = [ ];
-              description = "DNS provider accounts piqueld uses for DNS-01 certificates and, with manage_records, routes' DNS records. Cloudflare needs api_token_file; OVH needs endpoint and the three OVH files. Setting it pins the DNS providers: piqueld uses only these, and the providers stored through the dashboard or piquelctl go unused.";
+              description = "DNS provider accounts piqueld uses for DNS-01 certificates and, with manage_records, routes' DNS records. Cloudflare needs api_token_file; OVH needs endpoint and the three OVH files. These providers are read-only in the dashboard and piquelctl. You can add other accounts alongside them.";
             };
             checkouts.max_bytes = lib.mkOption {
               type = lib.types.ints.positive;

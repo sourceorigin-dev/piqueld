@@ -1320,15 +1320,15 @@ piquelctl dns provider [OPTIONS] <COMMAND>
 
 Commands:
 
-- [`piquelctl dns provider list`](#piquelctl-dns-provider-list): List the stored DNS provider accounts, without their credentials.
+- [`piquelctl dns provider list`](#piquelctl-dns-provider-list): List read-only providers from the configuration file and named accounts.
 - [`piquelctl dns provider set`](#piquelctl-dns-provider-set): Store a DNS provider account, or change one.
 - [`piquelctl dns provider delete`](#piquelctl-dns-provider-delete): Delete a stored DNS provider account.
 
 ## `piquelctl dns provider list`
 
-List the stored DNS provider accounts, without their credentials.
+List read-only providers from the configuration file and named accounts.
 
-Says so when the configuration file lists DNS providers, which piqueld uses instead. Needs `system:read` or `settings:manage`.
+Credentials stay hidden. Needs `system:read` or `settings:manage`.
 
 ```text
 piquelctl dns provider list [OPTIONS]
@@ -1338,7 +1338,7 @@ piquelctl dns provider list [OPTIONS]
 
 Store a DNS provider account, or change one.
 
-`--cloudflare` or `--ovh` sets the account's credentials, read from the files you name or asked for on a terminal. Without either, the account keeps its credentials. piqueld checks new credentials with the provider first, and uses the account at once, without a restart. Refused while the configuration file lists DNS providers. Needs `settings:manage`.
+`--cloudflare` or `--ovh` sets the account's credentials, read from the files you name or asked for on a terminal. Without either, the account keeps its credentials. piqueld checks new credentials with the provider first, and uses the account at once, without a restart. Needs `settings:manage`.
 
 ```text
 piquelctl dns provider set [OPTIONS] <NAME>
@@ -1364,7 +1364,7 @@ Options:
 
 Delete a stored DNS provider account.
 
-piqueld stops using it at once. The DNS records it created stay in its zones. Works while the configuration file lists DNS providers, to remove the credentials stored before. Needs `settings:manage`.
+piqueld stops using it at once. The DNS records it created stay in its zones. Needs `settings:manage`.
 
 ```text
 piquelctl dns provider delete [OPTIONS] <NAME>

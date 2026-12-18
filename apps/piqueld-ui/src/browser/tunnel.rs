@@ -25,12 +25,10 @@ impl Setup {
         let accounts: Vec<_> = providers
             .accounts
             .into_iter()
-            .filter(|provider| !providers.pinned && provider.kind == DnsProviderKind::Cloudflare)
+            .filter(|provider| provider.kind == DnsProviderKind::Cloudflare)
             .collect();
         let import = RwSignal::new(false);
-        let create = if providers.pinned {
-            Tone::Neutral.notice("DNS providers are set in the configuration file. Import an existing tunnel to use local credentials.")
-        } else if accounts.is_empty() {
+        let create = if accounts.is_empty() {
             view! {
                 <p class="hint">"Add a Cloudflare DNS provider with Cloudflare Tunnel Edit on the account that owns your zones."</p>
             }.into_any()

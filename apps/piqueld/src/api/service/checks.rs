@@ -413,18 +413,13 @@ impl ApplicationService {
             Some(ingress) => ingress.dns_status().await.providers,
             None => Vec::new(),
         };
-        if providers.is_empty() {
-            let saved = if self.dns.is_pinned() {
-                Ok(Vec::new())
-            } else {
-                self.store.dns_provider_credentials().await
+        if providers.iter().all(|provider| provider.name.is_none()) {
+            let saved = match self.store.dns_provider_credentials().await {
+                Ok(saved) => saved,
+                Err(error) => return check(CheckState::Degraded, error.chain()),
             };
-            return match saved {
-                Ok(saved) if saved.is_empty() => check(
-                    CheckState::Unconfigured,
-                    "no DNS provider is set up, so routes' DNS records and certificates come from elsewhere".to_owned(),
-                ),
-                Ok(saved) => check(
+            if !saved.is_empty() {
+                return check(
                     CheckState::Pending,
                     format!(
                         "{} saved DNS provider(s) aren't loaded yet; piqueld loads them once Docker Swarm is ready",
@@ -432,9 +427,14 @@ impl ApplicationService {
                     ),
                 )
                 .next_step("If Docker Swarm is ready and this stays, restart piqueld to load them.")
-                .action(CheckAction::Restart),
-                Err(error) => check(CheckState::Degraded, error.chain()),
-            };
+                .action(CheckAction::Restart);
+            }
+            if providers.is_empty() {
+                return check(
+                    CheckState::Unconfigured,
+                    "no DNS provider is set up, so routes' DNS records and certificates come from elsewhere".to_owned(),
+                );
+            }
         }
         let describe = |provider: &&piqueld_core::api::DnsProviderStatus| {
             let name = provider

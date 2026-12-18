@@ -37,7 +37,7 @@ impl ApplicationService {
     }
 
     /// Current onboarding state: the addresses and where each comes from,
-    /// unredacted tailnet status, and stored DNS providers.
+    /// unredacted tailnet status, and DNS providers.
     ///
     /// # Errors
     /// Returns storage errors when listing stored DNS providers fails.

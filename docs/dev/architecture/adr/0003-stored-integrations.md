@@ -1,7 +1,13 @@
 # ADR 0003: Integrations are stored, and the configuration file pins them
 
 Status: accepted, 2026-12-10. The shared rules (point 5) were adopted
-2026-12-13.
+2026-12-13. Amended 2026-12-18 for DNS providers (PQD-308).
+
+DNS providers are an exception to the section-wide pin below. Each
+`[[dns.providers]]` entry is read-only and has no account name. The API
+lists these entries separately from named stored accounts. At startup and
+after each change, ingress uses both lists together, file entries first.
+Zone selection and conflict detection run across the combined list.
 
 ## Context
 

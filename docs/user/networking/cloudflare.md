@@ -70,10 +70,10 @@ the same request is
 
 #### In the configuration file
 
-The configuration file can list the provider instead. piqueld then uses
-only the providers it lists, and the dashboard and `piquelctl` can't change
-stored ones. To remove the credentials of an account you stored before, run
-`piquelctl dns provider delete NAME`.
+You can also define the provider in the configuration file. It appears as
+**Read-only** in **Settings → Integrations → DNS providers**. To change or
+remove it, edit the file and restart piqueld. You can still add and manage
+other accounts in the dashboard or with `piquelctl`.
 
 1. Save the token in a file that only root can read, such as an agenix or
    sops-nix secret.
@@ -177,8 +177,8 @@ Consider the trade-offs first:
    without restarting piqueld. You can follow the connection on this page.
 
 Already have a locally managed tunnel? Select **Import an existing tunnel**,
-paste the credentials JSON and select **Import and connect**. This works
-even when the DNS providers are pinned in the configuration file.
+paste the credentials JSON and select **Import and connect**. Importing works
+without a stored DNS provider.
 
 To pause public routes, select **Turn off public traffic**. Private routes
 keep running. To keep public routes

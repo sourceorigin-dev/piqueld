@@ -230,8 +230,7 @@ pub use piqueld_store::{
 pub struct ApplicationService {
     /// Managed ingress state, reported by readiness and used by plan previews.
     ingress: Option<Arc<crate::ingress::Ingress>>,
-    /// The DNS providers, pinned while the configuration file lists some,
-    /// which replace the stored ones.
+    /// Serializes updates to stored DNS accounts at the running ingress.
     dns: integration::Integration,
     /// The tailnet node: its status, and connecting it unless the
     /// configuration file pins it.
@@ -570,9 +569,6 @@ impl ApplicationService {
             daemon: config.clone(),
         }));
         self.updates = Arc::new(self.updates.configured(config));
-        self.dns = self
-            .dns
-            .pinned_by((!config.dns.providers.is_empty()).then_some(()));
         let services = config.ingress.private.services.api.as_ref();
         self.tailnet_services = self.tailnet_services.pinned_by(services.map(|api| {
             piqueld_store::TailnetServicesSettings {

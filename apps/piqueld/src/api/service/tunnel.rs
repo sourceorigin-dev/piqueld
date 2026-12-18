@@ -121,7 +121,6 @@ impl ApplicationService {
         &self,
         name: &DnsProviderName,
     ) -> Result<(Cloudflare, &reqwest::Client), ApplicationError> {
-        self.dns.require_unpinned()?;
         let http = self
             .ingress
             .as_ref()

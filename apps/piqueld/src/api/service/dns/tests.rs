@@ -30,34 +30,44 @@ pub(in crate::api::service) async fn service(
     (service, ingress)
 }
 
-/// Stored accounts reach the running ingress, unless the configuration
-/// file pins the providers.
+/// Reloading and removing stored accounts keeps the file provider in use.
 #[tokio::test]
-async fn stored_accounts_reach_the_ingress_unless_pinned() {
+async fn stored_accounts_join_file_providers_at_the_ingress() {
+    let directory = tempfile::tempdir().expect("the temp dir is created");
+    let (service, ingress) = service(directory.path(), true).await;
+    let mut config = piqueld_config::DaemonConfig::default();
+    config.dns.providers.push(DnsProviderConfig {
+        provider: DnsCredentials::Cloudflare {
+            api_token: "file".into(),
+        }
+        .into(),
+        manage_records: true,
+        name: None,
+    });
+    let service = service.with_configuration(&config);
     let name = DnsProviderName::parse("main").expect("the name parses");
-    for pinned in [false, true] {
-        let directory = tempfile::tempdir().expect("the temp dir is created");
-        let (mut service, ingress) = service(directory.path(), true).await;
-        service.dns = service.dns.pinned_by(pinned.then_some(()));
-        let request = DnsProviderRequest {
-            credentials: Some(DnsCredentials::Cloudflare {
-                api_token: "token".into(),
-            }),
-            manage_records: None,
-        };
-        (service.store.put_dns_provider(Daemon, &name, request).await)
-            .expect("the account is stored");
+    let request = DnsProviderRequest {
+        credentials: Some(DnsCredentials::Cloudflare {
+            api_token: "stored".into(),
+        }),
+        manage_records: None,
+    };
+    (service.store.put_dns_provider(Daemon, &name, request).await).expect("the account is stored");
 
-        service.apply_dns_providers(None).await;
+    service.apply_dns_providers(None).await;
+    let providers = ingress.dns_status().await.providers;
+    let [file, stored] = providers.as_slice() else {
+        panic!("expected both providers, got {providers:?}");
+    };
+    assert!(file.name.is_none() && file.manage_records);
+    assert_eq!(stored.name.as_ref(), Some(&name));
 
-        let used: Vec<_> = (ingress.dns_status().await.providers.into_iter())
-            .map(|provider| provider.name)
-            .collect();
-        let expected = if pinned {
-            vec![]
-        } else {
-            vec![Some(name.clone())]
-        };
-        assert_eq!(used, expected, "pinned: {pinned}");
-    }
+    service
+        .delete_dns_provider(Daemon, &name)
+        .await
+        .expect("the account is deleted");
+    assert_eq!(
+        ingress.dns_status().await.providers,
+        std::slice::from_ref(file)
+    );
 }

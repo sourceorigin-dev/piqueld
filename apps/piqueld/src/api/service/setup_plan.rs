@@ -372,9 +372,6 @@ impl ApplicationService {
                 CheckState::Ready,
                 format!("A DNS provider manages {hostname}'s zone."),
             ),
-            Err(error) if providers.pinned => step(CheckState::Blocked, error.to_string())
-                .next_step(format!("Add a provider whose zone contains {hostname} to [[dns.providers]] in the configuration file and restart piqueld."))
-                .action(CheckAction::configure("dns.providers")),
             Err(error) => step(CheckState::Blocked, error.to_string())
                 .next_step(format!("Store an account whose zone contains {hostname}, or check the providers' zones again."))
                 .action(CheckAction::Command {

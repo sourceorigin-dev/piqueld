@@ -158,10 +158,9 @@ pub(crate) enum AddressesCommand {
 /// `piquelctl dns provider` subcommands.
 #[derive(Debug, Subcommand)]
 pub(crate) enum ProviderCommand {
-    /// List the stored DNS provider accounts, without their credentials.
+    /// List read-only providers from the configuration file and named accounts.
     ///
-    /// Says so when the configuration file lists DNS providers, which piqueld
-    /// uses instead. Needs `system:read` or `settings:manage`.
+    /// Credentials stay hidden. Needs `system:read` or `settings:manage`.
     List,
     /// Store a DNS provider account, or change one.
     ///
@@ -169,14 +168,12 @@ pub(crate) enum ProviderCommand {
     /// the files you name or asked for on a terminal. Without either, the
     /// account keeps its credentials. piqueld checks new credentials with the
     /// provider first, and uses the account at once, without a restart.
-    /// Refused while the configuration file lists DNS providers. Needs
-    /// `settings:manage`.
+    /// Needs `settings:manage`.
     Set(SetArgs),
     /// Delete a stored DNS provider account.
     ///
     /// piqueld stops using it at once. The DNS records it created stay in
-    /// its zones. Works while the configuration file lists DNS providers,
-    /// to remove the credentials stored before. Needs `settings:manage`.
+    /// its zones. Needs `settings:manage`.
     Delete {
         /// Account name.
         name: DnsProviderName,
@@ -372,9 +369,8 @@ impl AddressesCommand {
 }
 
 impl ProviderCommand {
-    /// Runs a provider command. `set` reads the stored accounts first, so
-    /// it refuses before reading any credential while the configuration
-    /// file pins the providers, or when a new account has none.
+    /// Runs a provider command. Checks whether the daemon accepts changes
+    /// and whether the account needs credentials before reading them.
     async fn run(&self, client: &Client, console: &mut Console) -> Result<()> {
         match self {
             Self::List => console.emit(&client.dns_providers().await?),

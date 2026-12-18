@@ -12,11 +12,10 @@ use super::access::Audited;
 
 use super::{ApiError, ApiJson, ApiPath, ApiState, detached, ok, openapi::ApiErrors};
 
-/// Lists the DNS provider accounts piqueld stores, without credentials.
+/// Lists read-only DNS providers and named accounts without credentials.
 ///
-/// Needs `system:read` or `settings:manage`. `pinned` is set while the
-/// configuration file lists DNS providers: piqueld uses those instead, and
-/// the accounts here can only be deleted.
+/// Needs `system:read` or `settings:manage`. Only named accounts can be
+/// changed or deleted through the API.
 #[utoipa::path(get,path="/api/v1/system/dns/providers",operation_id="dnsProviders",responses((status=200,body=Envelope<DnsProviders>),ApiErrors<403, 503>))]
 pub(super) async fn providers(
     State(state): State<ApiState>,
@@ -33,8 +32,7 @@ pub(super) async fn providers(
 /// Creating one requires `credentials`; omitted, an existing account keeps
 /// its own. New credentials are checked by listing the zones they reach:
 /// 422 `dns_provider_check_failed` when the provider refuses them. The
-/// change applies at once, without a restart. Fails with 409
-/// `integration_pinned` while the configuration file lists DNS providers,
+/// change applies at once, without a restart. Fails with
 /// 409 `setting_unavailable` if the private dashboard would lose its DNS zone,
 /// and 400 `dns_provider_credentials_required` or
 /// `dns_provider_credential_empty` for missing or empty credentials.
@@ -56,8 +54,7 @@ pub(super) async fn put_provider(
 /// Deletes a stored DNS provider account.
 ///
 /// piqueld stops using it at once. Records it created stay in its zones.
-/// While the configuration file lists DNS providers, deleting one only
-/// removes its stored credentials. Returns 409 if the change would leave
+/// Returns 409 if the change would leave
 /// the private dashboard without a unique DNS provider for certificate renewal.
 #[utoipa::path(delete,path="/api/v1/system/dns/providers/{name}",operation_id="deleteDnsProvider",params(("name"=String,Path)),responses((status=200,body=Envelope<bool>),ApiErrors<400, 404, 409, 503>))]
 pub(super) async fn delete_provider(

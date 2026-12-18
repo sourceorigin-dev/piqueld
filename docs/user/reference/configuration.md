@@ -833,12 +833,18 @@ permissions or adding a zone, run `piquelctl dns refresh`, press **Check DNS
 providers** in the dashboard's System status panel, or call
 `POST /api/v1/system/dns/refresh`. Replacing a credential file needs a restart.
 
-Instead of listing providers here, you can store them in piqueld with
-`piquelctl dns provider set` or `PUT /api/v1/system/dns/providers/{name}`,
-which encrypt their credentials and apply at once. While this file lists any `[[dns.providers]]`, piqueld
-uses only those, and refuses to change stored accounts with 409
-`integration_pinned`; deleting them still works, to remove their
-credentials after moving to this file.
+piqueld uses these accounts alongside any you add under **Settings →
+Integrations → DNS providers**, with `piquelctl dns provider set` or through
+`PUT /api/v1/system/dns/providers/{name}`. It encrypts the credentials of
+those named accounts and applies changes at once. Only the configuration
+file can change or remove a provider listed here. Restart piqueld after
+editing the file.
+
+If you upgrade from a version that ignored stored accounts while this file
+listed providers, run `piquelctl dns provider list` before upgrading.
+Previously unused accounts become active, including any with
+`manage_records` enabled. Remove obsolete accounts with
+`piquelctl dns provider delete NAME` to avoid duplicate zones.
 
 A hostname belongs to the provider with the longest matching
 zone; a zone claimed by two providers is a conflict and is not used. See
