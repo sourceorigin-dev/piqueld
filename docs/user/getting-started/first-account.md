@@ -97,6 +97,11 @@ leak.
    provider's zones changed, run `piquelctl dns refresh` on the host,
    then select **Check again**.
 
+   If two providers claim the same zone, keep just one. On the host, run
+   `piquelctl dns provider list` to see which accounts come from the file.
+   Remove a duplicate named account with `piquelctl dns provider delete NAME`
+   or remove its file entry and restart piqueld.
+
 4. Once the steps before it are ready, select **Move the dashboard**. piqueld
    saves the address, rotates the setup link and restarts. Your browser
    waits, then opens the new address with the fresh link, which goes on to

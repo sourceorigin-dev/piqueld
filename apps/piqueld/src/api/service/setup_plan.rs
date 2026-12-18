@@ -3,6 +3,7 @@
 //! taking the next one through the same operations onboarding uses.
 use super::{ApplicationError, ApplicationService, Author};
 use crate::auth::{Auth, AuthError};
+use piqueld_config::dns::ZoneError;
 use piqueld_core::api::{
     BackendState, CheckAction, CheckState, SettingSource, SetupAdvance, SetupGoal, SetupPlan,
     SetupRouteChange, SetupRoutes, SetupStep, SetupStepId as Id, TailnetHostname,
@@ -361,7 +362,9 @@ impl ApplicationService {
                 "piqueld runs without its gateway, which manages certificates.".to_owned(),
             ));
         };
-        if ingress.dns_status().await.providers.is_empty() {
+        if ingress.dns_status().await.providers.len()
+            < providers.file.len() + providers.accounts.len()
+        {
             return Ok(step(
                 CheckState::Pending,
                 "piqueld hasn't loaded the saved DNS providers yet, which it does once Docker Swarm is ready; its logs say why if it doesn't.".to_owned(),
@@ -372,7 +375,9 @@ impl ApplicationService {
                 CheckState::Ready,
                 format!("A DNS provider manages {hostname}'s zone."),
             ),
-            Err(error) => step(CheckState::Blocked, error.to_string())
+            Err(error @ ZoneError::Conflict(_)) => step(CheckState::Blocked, error.to_string())
+                .next_step("Keep one provider for this zone. Remove the duplicate with `piquelctl dns provider delete NAME` or edit the configuration file and restart piqueld.".to_owned()),
+            Err(error @ ZoneError::NoZone(_)) => step(CheckState::Blocked, error.to_string())
                 .next_step(format!("Store an account whose zone contains {hostname}, or check the providers' zones again."))
                 .action(CheckAction::Command {
                     command: "piquelctl dns refresh".to_owned(),
