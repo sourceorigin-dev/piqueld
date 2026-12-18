@@ -64,8 +64,7 @@ mod editing;
 /// The endpoint bindings Progenitor generates from the daemon's API description.
 #[expect(
     unreachable_pub,
-    clippy::unwrap_used,
-    reason = "Progenitor writes the generated client with `pub` items and unwraps its HTTP client's build"
+    reason = "Progenitor writes the generated client with `pub` items"
 )]
 mod generated;
 mod secrets;

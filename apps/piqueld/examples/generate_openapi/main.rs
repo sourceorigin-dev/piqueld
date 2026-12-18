@@ -140,7 +140,9 @@ impl Generator {
         let inner = "crate::client::ClientState"
             .parse()
             .map_err(|error| anyhow!("parse generated client state type: {error}"))?;
-        settings.with_inner_type(inner);
+        settings
+            .with_inner_type(inner)
+            .with_hooks(progenitor::HooksMode::Expected);
         for replacement in &config.replacements {
             settings.with_replacement(
                 &replacement.name,
@@ -149,9 +151,10 @@ impl Generator {
             );
         }
 
-        let tokens = progenitor::Generator::new(&settings)
-            .generate_tokens(&spec)
-            .context("generate Progenitor client")?;
+        let tokens = progenitor::Generator::build(&settings, &spec)
+            .context("process OpenAPI document with Progenitor")?
+            .generate_sdk()
+            .into_stream();
         let syntax = syn::parse2(tokens).context("parse generated Rust")?;
         let source = prettyplease::unparse(&syntax).replace("/**", "/*");
         let decoder = "ResponseValue::from_response(response).await";
@@ -171,11 +174,7 @@ impl Generator {
 )]
 #![expect(
     dead_code,
-    reason = "Progenitor emits ConversionError even though all schemas use shared types"
-)]
-#![expect(
-    private_interfaces,
-    reason = "generated constructors take the crate-private ClientState inside this private module"
+    reason = "the client supplies its own HTTP client, snapshot upload and event stream"
 )]
 #![expect(
     clippy::allow_attributes,

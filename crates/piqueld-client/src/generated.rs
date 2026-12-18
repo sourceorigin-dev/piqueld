@@ -8,11 +8,7 @@
 )]
 #![expect(
     dead_code,
-    reason = "Progenitor emits ConversionError even though all schemas use shared types"
-)]
-#![expect(
-    private_interfaces,
-    reason = "generated constructors take the crate-private ClientState inside this private module"
+    reason = "the client supplies its own HTTP client, snapshot upload and event stream"
 )]
 #![expect(
     clippy::allow_attributes,
@@ -23,37 +19,15 @@
 #[allow(unused_imports)]
 pub use progenitor_client::{ByteStream, ClientInfo, Error, ResponseValue};
 #[allow(unused_imports)]
-use progenitor_client::{ClientHooks, OperationInfo, RequestBuilderExt, encode_path};
+use progenitor_client::{ClientHooks, OperationInfo, QueryParam, RequestBuilderExt, encode_path};
+/// Items consumers will typically use such as the Client.
+pub mod prelude {
+    #[allow(unused_imports)]
+    pub use super::Client;
+}
 /// Types used as operation parameters and responses.
 #[allow(clippy::all)]
-pub mod types {
-    /// Error types.
-    pub mod error {
-        /// Error from a `TryFrom` or `FromStr` implementation.
-        pub struct ConversionError(::std::borrow::Cow<'static, str>);
-        impl ::std::error::Error for ConversionError {}
-        impl ::std::fmt::Display for ConversionError {
-            fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> Result<(), ::std::fmt::Error> {
-                ::std::fmt::Display::fmt(&self.0, f)
-            }
-        }
-        impl ::std::fmt::Debug for ConversionError {
-            fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> Result<(), ::std::fmt::Error> {
-                ::std::fmt::Debug::fmt(&self.0, f)
-            }
-        }
-        impl From<&'static str> for ConversionError {
-            fn from(value: &'static str) -> Self {
-                Self(value.into())
-            }
-        }
-        impl From<String> for ConversionError {
-            fn from(value: String) -> Self {
-                Self(value.into())
-            }
-        }
-    }
-}
+pub mod types {}
 #[derive(Clone, Debug)]
 /*Client for piqueld API
 
@@ -71,7 +45,10 @@ impl Client {
     /// `baseurl` is the base URL provided to the internal
     /// `reqwest::Client`, and should include a scheme and hostname,
     /// as well as port and a path stem if applicable.
-    pub fn new(baseurl: &str, inner: crate::client::ClientState) -> Self {
+    ///
+    /// Returns an error if the `reqwest::Client` cannot be built,
+    /// for example when the TLS backend fails to initialize.
+    pub fn new(baseurl: &str, inner: crate::client::ClientState) -> Result<Self, reqwest::Error> {
         #[cfg(not(target_arch = "wasm32"))]
         let client = {
             let dur = ::std::time::Duration::from_secs(15u64);
@@ -81,7 +58,7 @@ impl Client {
         };
         #[cfg(target_arch = "wasm32")]
         let client = reqwest::ClientBuilder::new();
-        Self::new_with_client(baseurl, client.build().unwrap(), inner)
+        Ok(Self::new_with_client(baseurl, client.build()?, inner))
     }
     /// Construct a new client with an existing `reqwest::Client`,
     /// allowing more control over its configuration.
@@ -115,7 +92,14 @@ impl ClientInfo<crate::client::ClientState> for Client {
         &self.inner
     }
 }
-impl ClientHooks<crate::client::ClientState> for &Client {}
+const _: () = {
+    #[allow(dead_code)]
+    fn assert_client_hooks()
+    where
+        Client: ClientHooks<crate::client::ClientState>,
+    {
+    }
+};
 #[allow(clippy::all)]
 impl Client {
     /*Gets deployment analytics for a time window
@@ -155,12 +139,9 @@ impl Client {
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
-            .query(&progenitor_client::QueryParam::new(
-                "environment_id",
-                &environment_id,
-            ))
-            .query(&progenitor_client::QueryParam::new("since_ms", &since_ms))
-            .query(&progenitor_client::QueryParam::new("until_ms", &until_ms))
+            .query(&QueryParam::new("environment_id", &environment_id))
+            .query(&QueryParam::new("since_ms", &since_ms))
+            .query(&QueryParam::new("until_ms", &until_ms))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -220,9 +201,9 @@ impl Client {
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
-            .query(&progenitor_client::QueryParam::new("cursor", &cursor))
-            .query(&progenitor_client::QueryParam::new("limit", &limit))
-            .query(&progenitor_client::QueryParam::new("name", &name))
+            .query(&QueryParam::new("cursor", &cursor))
+            .query(&QueryParam::new("limit", &limit))
+            .query(&QueryParam::new("name", &name))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -284,7 +265,7 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new("deploy", &deploy))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -381,12 +362,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new(
                 "delete_environments",
                 &delete_environments,
             ))
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -474,10 +455,7 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new(
-                "environment",
-                &environment,
-            ))
+            .query(&QueryParam::new("environment", &environment))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -624,15 +602,12 @@ impl Client {
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
-            .query(&progenitor_client::QueryParam::new(
-                "environments",
-                &environments,
-            ))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("environments", &environments))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -717,7 +692,7 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -818,12 +793,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -926,12 +901,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -1023,12 +998,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -1120,12 +1095,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -1217,12 +1192,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -1314,12 +1289,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -1461,12 +1436,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -1717,8 +1692,8 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/octet-stream"),
             )
             .body(body)
-            .query(&progenitor_client::QueryParam::new("branch", &branch))
-            .query(&progenitor_client::QueryParam::new("slot", &slot))
+            .query(&QueryParam::new("branch", &branch))
+            .query(&QueryParam::new("slot", &slot))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -1882,7 +1857,7 @@ impl Client {
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
-            .query(&progenitor_client::QueryParam::new("cursor", &cursor))
+            .query(&QueryParam::new("cursor", &cursor))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -1955,12 +1930,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -2054,12 +2029,12 @@ impl Client {
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -2142,12 +2117,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -2239,12 +2214,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -2336,12 +2311,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -2433,12 +2408,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -2610,19 +2585,13 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/octet-stream"),
             )
             .body(body)
-            .query(&progenitor_client::QueryParam::new(
-                "environments",
-                &environments,
-            ))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("environments", &environments))
+            .query(&QueryParam::new(
                 "expected_environments",
                 &expected_environments,
             ))
-            .query(&progenitor_client::QueryParam::new(
-                "expected_previews",
-                &expected_previews,
-            ))
-            .query(&progenitor_client::QueryParam::new("previews", &previews))
+            .query(&QueryParam::new("expected_previews", &expected_previews))
+            .query(&QueryParam::new("previews", &previews))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -2853,12 +2822,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -2954,12 +2923,12 @@ impl Client {
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -3045,12 +3014,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -3145,12 +3114,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -3245,12 +3214,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -3345,12 +3314,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -3448,12 +3417,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -3552,12 +3521,12 @@ impl Client {
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -3643,12 +3612,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -3743,12 +3712,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -3843,12 +3812,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -3943,12 +3912,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -4043,12 +4012,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -4143,12 +4112,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -4243,12 +4212,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -4343,12 +4312,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -4443,12 +4412,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -4543,12 +4512,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -4643,12 +4612,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -4743,12 +4712,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -4843,12 +4812,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -4943,12 +4912,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -5043,12 +5012,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -5143,12 +5112,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -5243,12 +5212,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -5343,12 +5312,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -5443,12 +5412,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -5543,12 +5512,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -5643,12 +5612,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -5743,12 +5712,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -5843,12 +5812,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -5943,12 +5912,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -6043,12 +6012,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -6143,12 +6112,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -6243,12 +6212,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -6343,12 +6312,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -6443,12 +6412,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -6543,12 +6512,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -6643,12 +6612,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -6743,12 +6712,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -6840,12 +6809,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -6937,12 +6906,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -7034,12 +7003,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -7135,12 +7104,12 @@ impl Client {
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -7230,19 +7199,13 @@ impl Client {
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
-            .query(&progenitor_client::QueryParam::new(
-                "credential_id",
-                &credential_id,
-            ))
-            .query(&progenitor_client::QueryParam::new(
-                "credential_kind",
-                &credential_kind,
-            ))
-            .query(&progenitor_client::QueryParam::new("cursor", &cursor))
-            .query(&progenitor_client::QueryParam::new("limit", &limit))
-            .query(&progenitor_client::QueryParam::new("outcome", &outcome))
-            .query(&progenitor_client::QueryParam::new("user_id", &user_id))
-            .query(&progenitor_client::QueryParam::new("username", &username))
+            .query(&QueryParam::new("credential_id", &credential_id))
+            .query(&QueryParam::new("credential_kind", &credential_kind))
+            .query(&QueryParam::new("cursor", &cursor))
+            .query(&QueryParam::new("limit", &limit))
+            .query(&QueryParam::new("outcome", &outcome))
+            .query(&QueryParam::new("user_id", &user_id))
+            .query(&QueryParam::new("username", &username))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -8446,16 +8409,10 @@ impl Client {
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
-            .query(&progenitor_client::QueryParam::new(
-                "application_id",
-                &application_id,
-            ))
-            .query(&progenitor_client::QueryParam::new("cursor", &cursor))
-            .query(&progenitor_client::QueryParam::new(
-                "environment_id",
-                &environment_id,
-            ))
-            .query(&progenitor_client::QueryParam::new("limit", &limit))
+            .query(&QueryParam::new("application_id", &application_id))
+            .query(&QueryParam::new("cursor", &cursor))
+            .query(&QueryParam::new("environment_id", &environment_id))
+            .query(&QueryParam::new("limit", &limit))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -8518,8 +8475,8 @@ impl Client {
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
-            .query(&progenitor_client::QueryParam::new("before", &before))
-            .query(&progenitor_client::QueryParam::new("stream", &stream))
+            .query(&QueryParam::new("before", &before))
+            .query(&QueryParam::new("stream", &stream))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -8702,11 +8659,11 @@ impl Client {
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -8790,7 +8747,7 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -8888,14 +8845,14 @@ impl Client {
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
-            .query(&progenitor_client::QueryParam::new("branch", &branch))
-            .query(&progenitor_client::QueryParam::new("commit", &commit))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("branch", &branch))
+            .query(&QueryParam::new("commit", &commit))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
-            .query(&progenitor_client::QueryParam::new("rebuild", &rebuild))
+            .query(&QueryParam::new("force", &force))
+            .query(&QueryParam::new("rebuild", &rebuild))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -8974,9 +8931,9 @@ impl Client {
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
-            .query(&progenitor_client::QueryParam::new("cursor", &cursor))
-            .query(&progenitor_client::QueryParam::new("limit", &limit))
-            .query(&progenitor_client::QueryParam::new("view", &view))
+            .query(&QueryParam::new("cursor", &cursor))
+            .query(&QueryParam::new("limit", &limit))
+            .query(&QueryParam::new("view", &view))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -9105,7 +9062,7 @@ impl Client {
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
-            .query(&progenitor_client::QueryParam::new("cursor", &cursor))
+            .query(&QueryParam::new("cursor", &cursor))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -9238,13 +9195,10 @@ impl Client {
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
-            .query(&progenitor_client::QueryParam::new("service", &service))
-            .query(&progenitor_client::QueryParam::new(
-                "since_seconds",
-                &since_seconds,
-            ))
-            .query(&progenitor_client::QueryParam::new("stream", &stream))
-            .query(&progenitor_client::QueryParam::new("tail", &tail))
+            .query(&QueryParam::new("service", &service))
+            .query(&QueryParam::new("since_seconds", &since_seconds))
+            .query(&QueryParam::new("stream", &stream))
+            .query(&QueryParam::new("tail", &tail))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -9315,9 +9269,9 @@ impl Client {
         let mut request = self
             .client
             .get(url)
-            .query(&progenitor_client::QueryParam::new("after", &after))
-            .query(&progenitor_client::QueryParam::new("service", &service))
-            .query(&progenitor_client::QueryParam::new("stream", &stream))
+            .query(&QueryParam::new("after", &after))
+            .query(&QueryParam::new("service", &service))
+            .query(&QueryParam::new("stream", &stream))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -9398,7 +9352,7 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -9574,11 +9528,11 @@ impl Client {
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -9661,7 +9615,7 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -10029,7 +9983,7 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -10118,11 +10072,11 @@ impl Client {
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -10264,11 +10218,11 @@ impl Client {
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -10510,10 +10464,10 @@ impl Client {
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
-            .query(&progenitor_client::QueryParam::new("hostname", &hostname))
-            .query(&progenitor_client::QueryParam::new("service", &service))
-            .query(&progenitor_client::QueryParam::new("since_ms", &since_ms))
-            .query(&progenitor_client::QueryParam::new("until_ms", &until_ms))
+            .query(&QueryParam::new("hostname", &hostname))
+            .query(&QueryParam::new("service", &service))
+            .query(&QueryParam::new("since_ms", &since_ms))
+            .query(&QueryParam::new("until_ms", &until_ms))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -10736,38 +10690,20 @@ impl Client {
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
-            .query(&progenitor_client::QueryParam::new("action_id", &action_id))
-            .query(&progenitor_client::QueryParam::new(
-                "application_id",
-                &application_id,
-            ))
-            .query(&progenitor_client::QueryParam::new("attempt", &attempt))
-            .query(&progenitor_client::QueryParam::new("cursor", &cursor))
-            .query(&progenitor_client::QueryParam::new(
-                "descending",
-                &descending,
-            ))
-            .query(&progenitor_client::QueryParam::new(
-                "environment_id",
-                &environment_id,
-            ))
-            .query(&progenitor_client::QueryParam::new(
-                "error_code",
-                &error_code,
-            ))
-            .query(&progenitor_client::QueryParam::new(
-                "errors_only",
-                &errors_only,
-            ))
-            .query(&progenitor_client::QueryParam::new("kind", &kind))
-            .query(&progenitor_client::QueryParam::new("limit", &limit))
-            .query(&progenitor_client::QueryParam::new(
-                "operation_id",
-                &operation_id,
-            ))
-            .query(&progenitor_client::QueryParam::new("scope", &scope))
-            .query(&progenitor_client::QueryParam::new("since_ms", &since_ms))
-            .query(&progenitor_client::QueryParam::new("until_ms", &until_ms))
+            .query(&QueryParam::new("action_id", &action_id))
+            .query(&QueryParam::new("application_id", &application_id))
+            .query(&QueryParam::new("attempt", &attempt))
+            .query(&QueryParam::new("cursor", &cursor))
+            .query(&QueryParam::new("descending", &descending))
+            .query(&QueryParam::new("environment_id", &environment_id))
+            .query(&QueryParam::new("error_code", &error_code))
+            .query(&QueryParam::new("errors_only", &errors_only))
+            .query(&QueryParam::new("kind", &kind))
+            .query(&QueryParam::new("limit", &limit))
+            .query(&QueryParam::new("operation_id", &operation_id))
+            .query(&QueryParam::new("scope", &scope))
+            .query(&QueryParam::new("since_ms", &since_ms))
+            .query(&QueryParam::new("until_ms", &until_ms))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -10897,38 +10833,20 @@ impl Client {
         let mut request = self
             .client
             .get(url)
-            .query(&progenitor_client::QueryParam::new("action_id", &action_id))
-            .query(&progenitor_client::QueryParam::new(
-                "application_id",
-                &application_id,
-            ))
-            .query(&progenitor_client::QueryParam::new("attempt", &attempt))
-            .query(&progenitor_client::QueryParam::new("cursor", &cursor))
-            .query(&progenitor_client::QueryParam::new(
-                "descending",
-                &descending,
-            ))
-            .query(&progenitor_client::QueryParam::new(
-                "environment_id",
-                &environment_id,
-            ))
-            .query(&progenitor_client::QueryParam::new(
-                "error_code",
-                &error_code,
-            ))
-            .query(&progenitor_client::QueryParam::new(
-                "errors_only",
-                &errors_only,
-            ))
-            .query(&progenitor_client::QueryParam::new("kind", &kind))
-            .query(&progenitor_client::QueryParam::new("limit", &limit))
-            .query(&progenitor_client::QueryParam::new(
-                "operation_id",
-                &operation_id,
-            ))
-            .query(&progenitor_client::QueryParam::new("scope", &scope))
-            .query(&progenitor_client::QueryParam::new("since_ms", &since_ms))
-            .query(&progenitor_client::QueryParam::new("until_ms", &until_ms))
+            .query(&QueryParam::new("action_id", &action_id))
+            .query(&QueryParam::new("application_id", &application_id))
+            .query(&QueryParam::new("attempt", &attempt))
+            .query(&QueryParam::new("cursor", &cursor))
+            .query(&QueryParam::new("descending", &descending))
+            .query(&QueryParam::new("environment_id", &environment_id))
+            .query(&QueryParam::new("error_code", &error_code))
+            .query(&QueryParam::new("errors_only", &errors_only))
+            .query(&QueryParam::new("kind", &kind))
+            .query(&QueryParam::new("limit", &limit))
+            .query(&QueryParam::new("operation_id", &operation_id))
+            .query(&QueryParam::new("scope", &scope))
+            .query(&QueryParam::new("since_ms", &since_ms))
+            .query(&QueryParam::new("until_ms", &until_ms))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -11401,8 +11319,8 @@ impl Client {
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
-            .query(&progenitor_client::QueryParam::new("cursor", &cursor))
-            .query(&progenitor_client::QueryParam::new("limit", &limit))
+            .query(&QueryParam::new("cursor", &cursor))
+            .query(&QueryParam::new("limit", &limit))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -15563,7 +15481,7 @@ impl Client {
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
-            .query(&progenitor_client::QueryParam::new("detached", &detached))
+            .query(&QueryParam::new("detached", &detached))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -15715,9 +15633,4 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
-}
-/// Items consumers will typically use such as the Client.
-pub mod prelude {
-    #[allow(unused_imports)]
-    pub use super::Client;
 }

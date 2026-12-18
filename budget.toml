@@ -5,7 +5,7 @@
 piquelctl = 22
 piqueld = 43
 piqueld-build = 1
-piqueld-client = 16
+piqueld-client = 14
 piqueld-config = 3
 piqueld-core = 16
 piqueld-docker = 7
