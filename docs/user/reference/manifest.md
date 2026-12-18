@@ -1088,7 +1088,8 @@ A dependency without a health check counts once its replicas are running, so
 declare one on databases and other slow starters. Dependencies that are
 already converged and unchanged do not delay the dependent. A service that
 gives up a [host port](../networking/tcp-ports.md) one of its dependencies
-takes rolls out first, so the port is free when the dependency binds it. A failed or
+takes rolls out first, ahead of all its dependencies, so the port is free when
+that dependency binds it. A failed or
 timed-out dependency leaves its dependents unchanged. Each dependency gets the
 full `reconciliation.convergence_timeout_seconds` to converge, since the
 deadline restarts whenever a service converges.
@@ -1129,7 +1130,8 @@ down; so does [`piquelctl`](cli.md) while it waits for a deployment.
 
 Both fields are optional, and an empty or missing block keeps the defaults:
 the order is derived from the mounts (`stop-first` when any volume is mounted
-writable or the service receives telemetry, `start-first` otherwise) and the monitor window is 30 seconds. The
+writable, the service receives telemetry or it publishes host ports,
+`start-first` otherwise) and the monitor window is 30 seconds. The
 order must be one of the two values above, and `monitor_seconds` must be
 between 1 and 3,600 (`rollout_monitor_invalid`). Docker only reports an update
 as complete once the last replacement's monitor window has passed, so keep it

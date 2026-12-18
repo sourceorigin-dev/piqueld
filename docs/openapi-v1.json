@@ -15859,7 +15859,7 @@
                     "$ref": "#/components/schemas/Typed_RolloutOrder"
                   }
                 ],
-                "description": "`stop-first` stops the old container before starting its replacement,\nwith a short downtime. `start-first` starts the replacement first, so\nboth briefly run side by side. When unset, `stop-first` if the service\nmounts a volume writable or receives telemetry, `start-first`\notherwise."
+                "description": "`stop-first` stops the old container before starting its replacement,\nwith a short downtime. `start-first` starts the replacement first, so\nboth briefly run side by side. When unset, `stop-first` if the service\nmounts a volume writable, receives telemetry or publishes host ports,\n`start-first` otherwise."
               },
               {
                 "enum": [

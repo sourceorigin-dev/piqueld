@@ -13,8 +13,8 @@ pub struct Rollout {
     /// `stop-first` stops the old container before starting its replacement,
     /// with a short downtime. `start-first` starts the replacement first, so
     /// both briefly run side by side. When unset, `stop-first` if the service
-    /// mounts a volume writable or receives telemetry, `start-first`
-    /// otherwise.
+    /// mounts a volume writable, receives telemetry or publishes host ports,
+    /// `start-first` otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub order: Option<Typed<RolloutOrder>>,
     /// Seconds Docker watches each new container for failure before it

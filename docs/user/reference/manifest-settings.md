@@ -734,7 +734,7 @@ Seconds Docker watches each new container for failure before it replaces the nex
 
 Type: `"stop-first"`, `"start-first"` or [typed template](#typed-template). Optional.
 
-`stop-first` stops the old container before starting its replacement, with a short downtime. `start-first` starts the replacement first, so both briefly run side by side. When unset, `stop-first` if the service mounts a volume writable or receives telemetry, `start-first` otherwise.
+`stop-first` stops the old container before starting its replacement, with a short downtime. `start-first` starts the replacement first, so both briefly run side by side. When unset, `stop-first` if the service mounts a volume writable, receives telemetry or publishes host ports, `start-first` otherwise.
 
 ## `[[spec.services.secrets]]` table
 

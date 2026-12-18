@@ -383,7 +383,8 @@ impl<D: DockerApi> Controller<D> {
     /// 2. Runs requested, cleanly running, or retry-due operations.
     /// 3. Otherwise plans the latest target against fresh observations: blocked
     ///    plans degrade the environment, converged plans mark it ready, and drift
-    ///    after success (or a cleared permanent blocker) reopens the operation.
+    ///    after success, a cleared permanent blocker, or a freed host port
+    ///    while the environment runs reopens the operation.
     ///
     /// Observation failures are recorded as deduplicated diagnostics, not errors.
     async fn scan_latest_operation(
@@ -476,6 +477,9 @@ impl<D: DockerApi> Controller<D> {
             && let Some(target) = target
             && !application.delete_intent()
         {
+            if self.store.is_stopped(application.id()).await? {
+                return Ok(());
+            }
             let running = PlanRequest::Reconcile {
                 desired: self.runtime_target(target, &[], &observed, false).await?,
             };
