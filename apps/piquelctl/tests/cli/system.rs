@@ -444,7 +444,7 @@ fn github_connect_hands_off_to_the_dashboard_and_waits_for_the_app() {
     assert_eq!(assert_json_success(&output), app);
     assert!(
         String::from_utf8_lossy(&output.stderr).contains(
-            "https://piqueld.example.com/dashboard/settings?tab=integrations&github=connect&mode=push&organization=example"
+            "https://piqueld.example.com/dashboard/settings?tab=connections&github=connect&mode=push&organization=example"
         ),
         "{output:?}"
     );

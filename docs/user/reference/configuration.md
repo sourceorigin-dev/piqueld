@@ -493,7 +493,7 @@ the login state, certificate expiry, and whether `auth.public_url` matches. If
 Instead of `[tailscale]`, you can connect the node while piqueld runs. This
 needs `settings:manage`.
 
-On the dashboard, open **Settings**, then its **Integrations** tab, and
+On the dashboard, open **Settings**, then its **Connections** tab, and
 select **Connect** on the **Tailscale** card, or **Edit** if an OAuth client
 is already stored. Enter a **Dashboard node name**, such as `piqueld`, then
 select **Connect** (**Save** when editing). Once the card shows **Log in the dashboard
@@ -669,7 +669,7 @@ to resume Service management. Existing Services and file pins remain.
 Recovery discards stored Cloudflare Tunnel credentials but keeps the selected
 public route mode. A disconnected tunnel never switches to ports 80 and 443
 on its own. Recovery leaves the tunnel in your Cloudflare account.
-To reconnect, open **Settings → Integrations → Cloudflare Tunnel** and
+To reconnect, open **Settings → Connections → Cloudflare Tunnel** and
 select **Replace tunnel**. Import a backup of the credentials or create
 a new tunnel. You can also use `piquelctl tunnel import` or `piquelctl tunnel create`.
 The gateway can stay on throughout, including when it serves the dashboard.
@@ -685,7 +685,7 @@ secure erasure from existing backups. Back up the new key with the database.
 
 ## Managed application ingress
 
-**Settings** → **General** → **Ingress** controls public traffic, on ports 80
+**Settings** → **Networking** → **Ingress** controls public traffic, on ports 80
 and 443 or through a Cloudflare Tunnel, and private traffic on the tailnet,
 each on its own. The [daemon settings](../operations/settings.md)
 `ingress.public` and `ingress.private` default to off, and the gateway runs
@@ -739,7 +739,7 @@ auth_key_file = "ts-apps-auth-key"   # $CREDENTIALS_DIRECTORY/ts-apps-auth-key
 both nodes run. The apps node uses a key only for its first login. While
 `auth_key_file` is set, piqueld reads it on every start. Without one, use
 a tagged OAuth client or open **Log in the apps node** under **Settings**
-→ **Integrations** → **Tailscale**. While private traffic,
+→ **Connections** → **Tailscale**. While private traffic,
 `ingress.private`, is off, private routes report `disabled`.
 See [private routes](../networking/private-routes.md).
 
@@ -761,7 +761,7 @@ credentials_file = "cloudflared-tunnel.json"   # from `cloudflared tunnel create
 
 The file is read once at startup. It pins how public traffic arrives, not
 whether it is on, which `ingress.public` decides, and overrides any selection
-saved in **Settings → Integrations**. Remove the
+saved in **Settings → Connections**. Remove the
 override and restart to restore that selection. Each public hostname needs a
 proxied CNAME to
 `<tunnel-id>.cfargotunnel.com`, and Cloudflare sees public traffic in plaintext.
@@ -837,7 +837,7 @@ providers** in the dashboard's System status panel, or call
 `POST /api/v1/system/dns/refresh`. Replacing a credential file needs a restart.
 
 piqueld uses these accounts alongside any you add under **Settings →
-Integrations → DNS providers**, with `piquelctl dns provider set` or through
+Connections → DNS providers**, with `piquelctl dns provider set` or through
 `PUT /api/v1/system/dns/providers/{name}`. It encrypts the credentials of
 those named accounts and applies changes at once. Only the configuration
 file can change or remove a provider listed here. Restart piqueld after

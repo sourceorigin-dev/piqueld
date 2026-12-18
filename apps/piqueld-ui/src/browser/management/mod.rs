@@ -413,8 +413,9 @@ impl EditorContext {
             | Tab::Access
             | Tab::Activity
             | Tab::General
+            | Tab::Connections
+            | Tab::Resources
             | Tab::Retention
-            | Tab::Integrations
             | Tab::Host
             | Tab::Section(_) => false,
         }

@@ -209,7 +209,7 @@ impl GithubCommand {
             .as_ref()
             .map_or(String::new(), |login| format!("&organization={login}"));
         let url = format!(
-            "{}/dashboard/settings?tab=integrations&github=connect{mode}{organization}",
+            "{}/dashboard/settings?tab=connections&github=connect{mode}{organization}",
             client.addresses().await?.public_url
         );
         console.prompt_lines(&[

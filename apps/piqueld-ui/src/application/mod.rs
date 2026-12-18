@@ -16,7 +16,8 @@ pub enum Tab {
     Overview,
     /// The application's services.
     Services,
-    /// The application's routes and links.
+    /// The application's routes and links, or how the installation serves
+    /// traffic and its own addresses.
     Networking,
     /// The application's shared variables and secrets.
     Configuration,
@@ -48,12 +49,14 @@ pub enum Tab {
     Access,
     /// An agent's audit trail.
     Activity,
-    /// The installation's daemon settings that delete nothing.
+    /// The installation's updates, sign-in limits and reconciliation.
     General,
+    /// The external services the installation connects to.
+    Connections,
+    /// What the installation builds, previews and accepts at once.
+    Resources,
     /// The installation's daemon settings that keep history and images.
     Retention,
-    /// The external services the installation connects to.
-    Integrations,
     /// The host's settings, from the daemon's configuration file.
     Host,
     /// A settings tab of a service's page.
@@ -84,8 +87,9 @@ impl Tab {
             Self::Access => "Access",
             Self::Activity => "Activity",
             Self::General => "General",
+            Self::Connections => "Connections",
+            Self::Resources => "Resources",
             Self::Retention => "Retention",
-            Self::Integrations => "Integrations",
             Self::Host => "Host",
             Self::Section(tab) => tab.title(),
         }

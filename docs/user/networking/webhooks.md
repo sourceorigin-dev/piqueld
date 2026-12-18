@@ -33,7 +33,7 @@ which it accepts the GitHub App's webhooks, and nothing else.
    hostname while public traffic is on, and otherwise only
    [your own reverse proxy](#behind-your-own-reverse-proxy) does.
 
-   - In the dashboard, open **Settings**, then the **Integrations** tab. On
+   - In the dashboard, open **Settings**, then the **Networking** tab. On
      the **Addresses** card, select **Set webhook hostname**. Enter the
      hostname, select **Check** to see whether piqueld accepts it, then
      select **Save and restart**. The dashboard shows the restart's progress
@@ -174,7 +174,7 @@ there instead.
 
 ## Check that it works
 
-The **Addresses** card, on the **Integrations** tab of **Settings**, shows
+The **Addresses** card, on the **Networking** tab of **Settings**, shows
 the **Webhook URL** and what delivers it. Or show it with `piquelctl`:
 
 ```console

@@ -47,19 +47,22 @@ Notifications lists [destinations](operations/notifications.md) and
 deliveries. With `notifications:manage` it adds, edits, tests and deletes
 destinations: their kind, URL (write-only), categories with an optional message
 each, applications and previews.
-Settings has four tabs. **General** includes the [ingress switches](operations/settings.md#serve-deployed-routes)
-and other daemon settings. **Retention** controls how long to keep history
-and images. **Integrations** lists DNS providers, the
-[public addresses](networking/dns-records.md#set-the-public-addresses) public routes' records point at, the
-[certificate authority](networking/wildcards.md#choose-the-certificate-authority) DNS-01 certificates come from, the
-[dashboard’s tailnet node](networking/tailscale.md),
-[Tailscale Services](networking/private-routes.md#use-a-tailscale-service-instead-of-a-domain),
+Settings has six tabs. **General** holds update checks, token and agent
+lifetimes and reconciliation, and links to Notifications and Agents.
+**Networking** holds the [ingress switches](operations/settings.md#serve-deployed-routes),
 the **Addresses** card, which shows the dashboard's address and sets the
 [public MCP hostname](networking/mcp.md) and the
-[webhook hostname](networking/webhooks.md), and the
-[GitHub App](applications/github.md). With `settings:manage`, you can
-connect or disconnect these integrations. **Host** shows the host's read-only
-settings.
+[webhook hostname](networking/webhooks.md), the
+[public addresses](networking/dns-records.md#set-the-public-addresses) public routes' records point at, and the
+[certificate authority](networking/wildcards.md#choose-the-certificate-authority) DNS-01 certificates come from.
+**Connections** lists the [GitHub App](applications/github.md), DNS
+providers, the [Cloudflare Tunnel](networking/cloudflare.md#create-the-tunnel),
+the [dashboard’s tailnet node](networking/tailscale.md) and
+[Tailscale Services](networking/private-routes.md#use-a-tailscale-service-instead-of-a-domain).
+With `settings:manage`, you can connect or disconnect them. **Resources**
+limits builds, previews and local snapshot uploads. **Retention** controls
+how long to keep history and images. **Host** shows the host's read-only
+settings. Links to the former **Integrations** tab open **Connections**.
 The sidebar footer links to **Documentation** and shows daemon connectivity and the signed-in account with a sign-out
 button. On a narrow screen, such as a phone, the sidebar is a bar at the top
 whose **Menu** button opens the navigation and the footer.

@@ -58,7 +58,7 @@ test('onboarding goes straight to the account at a configured address, survives 
   await expect(page.getByText(`piquelctl login --url ${daemon.origin}`, { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Connect an agent', exact: true })).toHaveAttribute('href', '/dashboard/agents/new');
   await expect(page.getByRole('link', { name: 'Open applications', exact: true })).toHaveAttribute('href', '/dashboard/applications');
-  await expect(page.getByRole('link', { name: 'Open Settings', exact: true })).toHaveAttribute('href', '/dashboard/settings?tab=integrations');
+  await expect(page.getByRole('link', { name: 'Open Settings', exact: true })).toHaveAttribute('href', '/dashboard/settings?tab=networking');
   await expect(page.getByRole('link', { name: 'CLI reference', exact: true })).toHaveAttribute('href', 'https://docs.piqueld.dev/user/reference/cli.html');
   await page.getByRole('link', { name: 'Go to the dashboard', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard\/$/);

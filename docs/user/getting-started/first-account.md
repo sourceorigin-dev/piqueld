@@ -129,12 +129,12 @@ Onboarding then shows **You're all set**, signed in, with what you can do
 next, each with a link to its page of this guide:
 
 - **Serve apps on the internet:** **Open Settings** opens
-  **Settings → Integrations**, where you connect a
-  [Cloudflare Tunnel](../networking/cloudflare.md#create-the-tunnel) and
-  give hosted agents such as claude.ai a
-  [public MCP hostname](../networking/mcp.md). To listen on host ports
-  instead, turn on [public traffic](../networking/routes.md#enable-the-gateway)
-  in **Settings → General → Ingress**.
+  **Settings → Networking**, where you turn on
+  [public traffic](../networking/routes.md#enable-the-gateway) under
+  **Ingress** and give hosted agents such as claude.ai a
+  [public MCP hostname](../networking/mcp.md). To keep host ports closed,
+  connect a [Cloudflare Tunnel](../networking/cloudflare.md#create-the-tunnel)
+  in **Settings → Connections** instead.
 - **Connect an AI agent:** **Connect an agent** opens the dashboard's
   [new agent](../accounts/agents.md#create-an-agent) page.
 - **Deploy your first application:** **Open applications** opens the

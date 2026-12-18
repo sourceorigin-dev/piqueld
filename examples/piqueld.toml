@@ -76,7 +76,7 @@ public_addresses = []
 # Private routes, served to the tailnet through a second tailnet node, the apps
 # node: a Tailscale container beside the gateway, named
 # piqueld-apps.<tailnet>.ts.net. Its state lives in <data_dir>/ingress/tailscale.
-# Use Settings → Integrations → Tailscale Services for tagged login or a
+# Use Settings → Connections → Tailscale Services for tagged login or a
 # manual login link. Only custom domains require DNS-01 through a provider.
 [ingress.private]
 hostname = "piqueld-apps"

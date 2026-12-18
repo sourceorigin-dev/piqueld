@@ -270,7 +270,7 @@ test('connecting GitHub', async ({ page, account }) => {
   await rewrite(page, '/api/v1/system/configuration', data => { data.groups = {}; });
   const webhookUrl = 'https://hooks.example.com/hooks/github';
   await rewrite(page, '/api/v1/github', data => { data.webhook_url = webhookUrl; });
-  await page.goto('/dashboard/settings?tab=integrations');
+  await page.goto('/dashboard/settings?tab=connections');
   const github = card(page, 'GitHub');
   await github.getByRole('button', { name: 'Connect GitHub' }).click();
   const dialog = page.getByRole('dialog');

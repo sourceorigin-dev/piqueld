@@ -1,4 +1,4 @@
-//! The GitHub card of the `/settings` page's Integrations tab: the connected
+//! The GitHub card of the `/settings` page's Connections tab: the connected
 //! GitHub App, with its repository access, push delivery and deliveries, and
 //! connecting one through GitHub's app manifest flow, for repository access
 //! alone or with push delivery. GitHub sends the browser back to this page
@@ -25,9 +25,9 @@ use wasm_bindgen::JsCast;
 
 /// How often the card reads the app again, for changes made elsewhere.
 const REFRESH: std::time::Duration = std::time::Duration::from_secs(30);
-/// The settings tab holding the integrations: GitHub, the addresses, DNS
-/// providers, Cloudflare Tunnel and Tailscale.
-pub(super) const SETTINGS: &str = "/dashboard/settings?tab=integrations";
+/// The settings tab holding the connections: GitHub, DNS providers,
+/// Cloudflare Tunnel and Tailscale.
+pub(super) const SETTINGS: &str = "/dashboard/settings?tab=connections";
 /// Why GitHub's page couldn't be opened.
 const UNOPENED: &str = "Couldn't open GitHub's page.";
 

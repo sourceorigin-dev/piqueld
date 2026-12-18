@@ -155,7 +155,7 @@ impl Tailscaled {
             };
             if login_url.is_some() && status.borrow().login_url.is_none() {
                 tracing::info!(
-                    "Tailnet login pending. Open Settings → Integrations → Tailscale or run piqueld tailnet-login-url on the host."
+                    "Tailnet login pending. Open Settings → Connections → Tailscale or run piqueld tailnet-login-url on the host."
                 );
             }
             status.send_replace(TailnetStatus {
