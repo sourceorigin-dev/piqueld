@@ -156,8 +156,8 @@ pub(crate) struct RolloutArgs {
     target: ServiceTarget,
     /// `stop-first` stops the old task before starting its replacement, and
     /// `start-first` starts the replacement first. By default, the order is
-    /// `stop-first` when the service mounts a volume writable, else
-    /// `start-first`.
+    /// `stop-first` when the service mounts a volume writable, receives
+    /// telemetry or declares host ports, else `start-first`.
     #[arg(long, value_name = "ORDER")]
     order: Option<Typed<RolloutOrder>>,
     /// Seconds Docker watches each replacement task for failure, from 1 to

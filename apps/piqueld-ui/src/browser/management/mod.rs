@@ -115,8 +115,15 @@ impl EditorContext {
     }
 
     /// Refreshes the dashboard, so lists and the runtime detail catch up with
-    /// a change.
+    /// a change. Until the detail reloads, it has no port report, so the Host
+    /// ports card waits for the grants the change left.
     fn refresh_dashboard(self) {
+        self.signals().detail.maybe_update(|detail| {
+            detail
+                .as_mut()
+                .and_then(|detail| detail.ports.take())
+                .is_some()
+        });
         self.dashboard
             .with_value(|dashboard| dashboard.refresh.run(()));
     }

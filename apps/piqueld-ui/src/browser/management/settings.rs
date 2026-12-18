@@ -788,7 +788,7 @@ impl Section {
                 "Deploy rolls this service out only after the selected services are healthy, or running when they have no health check."
             }
             Section::Rollout => {
-                "Stop-first never runs two replicas on the same data but is briefly unavailable; start-first avoids downtime. Derived stops first only when a volume is mounted writable."
+                "Stop-first never runs two replicas on the same data but is briefly unavailable; start-first avoids downtime. Derived stops first when a volume is mounted writable, the service receives telemetry or it declares host ports."
             }
             Section::Telemetry => {
                 "In environments granted telemetry, the service gets the daemon's traces, metrics and logs from every application, over an OTLP socket it listens on at /run/piqueld/telemetry/otlp.sock, and runs as the daemon's user. At most one service per application."

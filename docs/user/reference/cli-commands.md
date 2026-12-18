@@ -2489,7 +2489,7 @@ Options:
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
 - `-y, --yes`: Skip the confirmation prompt. You need it when not on a terminal.
-- `--order <ORDER>`: `stop-first` stops the old task before starting its replacement, and `start-first` starts the replacement first. By default, the order is `stop-first` when the service mounts a volume writable, else `start-first`.
+- `--order <ORDER>`: `stop-first` stops the old task before starting its replacement, and `start-first` starts the replacement first. By default, the order is `stop-first` when the service mounts a volume writable, receives telemetry or declares host ports, else `start-first`.
 - `--monitor-seconds <SECONDS>`: Seconds Docker watches each replacement task for failure, from 1 to 3600. By default, 30.
 
 ## `piquelctl app service telemetry`
