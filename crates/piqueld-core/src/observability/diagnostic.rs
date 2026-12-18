@@ -250,7 +250,7 @@ impl DiagnosticCode {
     pub const fn deployment_failure(self) -> Option<DeploymentFailure> {
         match self {
             Self::JobFailed | Self::JobTimeout => Some(DeploymentFailure::Job),
-            Self::ServiceUpdateFailed => Some(DeploymentFailure::Rollout),
+            Self::ServiceUpdateFailed | Self::PortInUse => Some(DeploymentFailure::Rollout),
             _ => None,
         }
     }

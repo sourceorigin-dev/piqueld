@@ -660,7 +660,8 @@ string_enum! {
         TelemetryReceiverUser => "telemetry_receiver_user",
         /// A service publishes more than 16 ports.
         PortCountExcessive => "port_count_excessive",
-        /// Two services, or one service twice, publish the same host port.
+        /// Two services, or one service twice, publish the same host port, or
+        /// two host ports of a service reach the same container port.
         PortDuplicate => "port_duplicate",
         /// A service publishing ports runs more than one replica.
         PortReplicas => "port_replicas",

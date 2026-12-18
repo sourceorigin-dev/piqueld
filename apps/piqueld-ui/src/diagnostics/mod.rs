@@ -60,6 +60,7 @@ impl Failure {
             | Phase::RemoveNetwork
             | Phase::RetainVolume
             | Phase::DetachNetwork
+            | Phase::WithdrawPorts
             | Phase::RemoveVolumes
             | Phase::RemoveSecrets
             | Phase::Routing

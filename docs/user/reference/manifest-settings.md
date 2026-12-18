@@ -690,7 +690,7 @@ Name of a volume in `spec.volumes`.
 
 ## `[[spec.services.ports]]` table
 
-A host TCP port that forwards to a port of the service's container, once an account with `ports:publish` grants the port to the environment. Connections arrive unchanged, from the client's own address, and the application handles any TLS itself.
+A host TCP port that forwards to a port of the service's container, once an account with `ports:publish` grants the port to the environment. Connections arrive unchanged and, over IPv4, from the client's own address; the application handles any TLS itself.
 
 ### `spec.services[].ports[].published`
 

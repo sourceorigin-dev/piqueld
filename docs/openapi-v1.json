@@ -14026,6 +14026,7 @@
           "remove_network",
           "retain_volume",
           "detach_network",
+          "withdraw_ports",
           "remove_volumes",
           "remove_secrets",
           "routing",
@@ -14307,7 +14308,7 @@
         "description": "The host ports of an environment, by port.",
         "properties": {
           "bindings": {
-            "description": "Every port granted or declared by its current runtime target.",
+            "description": "Every port granted, declared by its current runtime target or still\npublished by one of its services.",
             "items": {
               "$ref": "#/components/schemas/PortBinding"
             },
@@ -15021,7 +15022,7 @@
       },
       "PublishedPort": {
         "additionalProperties": false,
-        "description": "A host TCP port that forwards to a port of the service's container, once\nan account with `ports:publish` grants the port to the environment.\nConnections arrive unchanged, from the client's own address, and the\napplication handles any TLS itself.",
+        "description": "A host TCP port that forwards to a port of the service's container, once\nan account with `ports:publish` grants the port to the environment.\nConnections arrive unchanged and, over IPv4, from the client's own\naddress; the application handles any TLS itself.",
         "properties": {
           "published": {
             "$ref": "#/components/schemas/Typed_u16",
@@ -20575,7 +20576,7 @@
             "description": "Logical service name."
           },
           "ports": {
-            "description": "Host TCP ports forwarded to the containers once granted. Omitted when\nempty so existing specification hashes stay stable.",
+            "description": "Host TCP ports forwarded to the containers once granted. Omitted from\nthe specification when empty.",
             "items": {
               "$ref": "#/components/schemas/ValidatedPublishedPort"
             },
@@ -36845,7 +36846,7 @@
     },
     "/api/v1/environments/{id}/ports": {
       "put": {
-        "description": "Its services publish each granted port they declare in `ports` on every\naddress of the host, to the internet unless a firewall stops it, so\ngranting needs `ports:publish` as well as reading the application. A port\nbelongs to one environment at a time (`port_taken`), and piqueld reserves\n80, 443, 2377 and 7946 (`port_reserved`). The controller publishes or\nwithdraws ports within seconds, which restarts the services involved;\nbefore publishing a port, it checks that no other program, container or\nservice uses it. Previews are never granted ports and are `NotFound`.\nNeeds no application revision.",
+        "description": "Its services publish each granted port they declare in `ports` on every\naddress of the host, to the internet unless a firewall stops it.\nGranting needs `ports:publish` as well as reading the application. A port\nbelongs to one environment at a time (`port_taken`), and piqueld reserves\n80, 443, 2377 and 7946 (`port_reserved`). The controller publishes or\nwithdraws ports within seconds, which restarts the services involved;\nbefore publishing a port, it checks that no other program, container or\nservice uses it. Previews are never granted ports and are `NotFound`.\nNeeds no application revision.",
         "operationId": "setEnvironmentPorts",
         "parameters": [
           {

@@ -648,7 +648,7 @@
     },
     "PublishedPort": {
       "additionalProperties": false,
-      "description": "A host TCP port that forwards to a port of the service's container, once\nan account with `ports:publish` grants the port to the environment.\nConnections arrive unchanged, from the client's own address, and the\napplication handles any TLS itself.",
+      "description": "A host TCP port that forwards to a port of the service's container, once\nan account with `ports:publish` grants the port to the environment.\nConnections arrive unchanged and, over IPv4, from the client's own\naddress; the application handles any TLS itself.",
       "properties": {
         "published": {
           "$ref": "#/definitions/Typed_u16",

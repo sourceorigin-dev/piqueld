@@ -288,8 +288,9 @@ only the receivers of readable applications.
 and `apps:read` in the mutation, like telemetry: without `ports:publish` it
 answers 403 even for hidden applications; with it, hidden applications and
 previews answer 404. A refused port answers 409 `port_reserved` or
-`port_taken`, whose `details.environment_id` names the holder even when the
-caller can't read it, since `ports:publish` covers the whole installation.
+`port_taken`, whose `details.environment_id` names the holder only when the
+caller can read it: acceptance redacts it otherwise, like the previews of
+`preview_limit_reached`.
 
 ## Tailnet-bound tokens
 

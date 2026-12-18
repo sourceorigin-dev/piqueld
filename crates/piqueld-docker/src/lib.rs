@@ -440,6 +440,15 @@ pub trait DockerApi: Send + Sync + 'static {
         network: &str,
         ownership: &BTreeMap<String, String>,
     ) -> Result<(), DockerError>;
+    /// Stops a managed service publishing every host port outside `keep`,
+    /// after rechecking its ownership, and leaves the rest of its current
+    /// specification alone. A missing service counts as done.
+    async fn withdraw_ports(
+        &self,
+        service: &str,
+        keep: &BTreeSet<u16>,
+        ownership: &BTreeMap<String, String>,
+    ) -> Result<(), DockerError>;
     /// Starts the run of `job`. Any existing service of the same job, including
     /// a finished run of the same operation, is removed first. Fails, without
     /// waiting, while a run of the job, or a task or container of a service

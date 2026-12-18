@@ -11,9 +11,9 @@ use utoipa::ToSchema;
 
 /// A host TCP port that forwards to a port of the service's container, once
 /// an account with `ports:publish` grants the port to the environment.
-/// Connections arrive unchanged, from the client's own address, and the
-/// application handles any TLS itself.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+/// Connections arrive unchanged and, over IPv4, from the client's own
+/// address; the application handles any TLS itself.
+#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PublishedPort {
     /// Host TCP port, from 1 to 65,535, unique in the application. Use a
@@ -99,8 +99,7 @@ impl Service {
     /// Checks the ports the service at `base` publishes: at most
     /// [`ValidatedPublishedPort::MAX_PER_SERVICE`], nonzero literals, a host
     /// port no earlier service of the application in `taken` publishes, one
-    /// replica and no start-first rollout, since only one container can hold
-    /// a host port.
+    /// host port per container port, one replica and no start-first rollout.
     pub(super) fn validate_ports(
         &self,
         base: &str,
@@ -120,8 +119,22 @@ impl Service {
                 ),
             ));
         }
+        let mut targets = BTreeSet::new();
         for (index, port) in self.ports.iter().enumerate() {
             let path = format!("{base}.ports[{index}]");
+            if let Some(target) = port
+                .target
+                .as_ref()
+                .map_or(port.published.literal(), Typed::literal)
+                .filter(|target| **target != 0)
+                && !targets.insert(*target)
+            {
+                errors.push(ValidationError::new(
+                    ApiErrorCode::PortDuplicate,
+                    format!("{path}.target"),
+                    format!("container port {target} receives more than one host port"),
+                ));
+            }
             if port.published.literal() == Some(&0) {
                 errors.push(ValidatedPublishedPort::zero(&format!("{path}.published")));
             } else if let Some(published) = port.published.literal()

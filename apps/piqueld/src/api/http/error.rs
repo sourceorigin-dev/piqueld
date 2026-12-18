@@ -341,9 +341,8 @@ impl ApiError {
         Self::new(StatusCode::CONFLICT, code, error.to_string()).details(details)
     }
 
-    /// Maps hostname reservation conflicts, naming the hostname, the sibling
-    /// environment reserving it if any, and the route an installation
-    /// hostname would take over when the caller can read it.
+    /// Maps host port grant conflicts, naming the port, and the environment
+    /// holding it when the caller can read it.
     fn from_port_conflict(error: &piqueld_store::PortConflict) -> Self {
         use piqueld_store::PortConflict;
         match error {
@@ -358,10 +357,16 @@ impl ApiError {
                 ApiErrorCode::PortTaken,
                 error.to_string(),
             )
-            .details(json!({"port": port, "environment_id": environment})),
+            .details(match environment {
+                Some(environment) => json!({"port": port, "environment_id": environment}),
+                None => json!({"port": port}),
+            }),
         }
     }
 
+    /// Maps hostname reservation conflicts, naming the hostname, the sibling
+    /// environment reserving it if any, and the route an installation
+    /// hostname would take over when the caller can read it.
     fn from_hostname_conflict(error: HostnameConflict) -> Self {
         match error {
             HostnameConflict::Reserved { hostname } => Self::new(

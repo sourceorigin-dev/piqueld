@@ -2077,8 +2077,8 @@ export interface paths {
         /**
          * Sets the host TCP ports an environment is granted.
          * @description Its services publish each granted port they declare in `ports` on every
-         *     address of the host, to the internet unless a firewall stops it, so
-         *     granting needs `ports:publish` as well as reading the application. A port
+         *     address of the host, to the internet unless a firewall stops it.
+         *     Granting needs `ports:publish` as well as reading the application. A port
          *     belongs to one environment at a time (`port_taken`), and piqueld reserves
          *     80, 443, 2377 and 7946 (`port_reserved`). The controller publishes or
          *     withdraws ports within seconds, which restarts the services involved;
@@ -10100,7 +10100,7 @@ export interface components {
          *     they are, so history and analytics group old and new actions together.
          * @enum {string}
          */
-        Phase: "preparing" | "fetching_manifest" | "building_git" | "resolving_image" | "planning" | "run_job" | "remove_jobs" | "ensure_network" | "ensure_volume" | "ensure_service" | "wait_for_service" | "wait_for_service_removal" | "remove_service" | "remove_network" | "retain_volume" | "detach_network" | "remove_volumes" | "remove_secrets" | "routing" | "observation" | "ensure_swarm" | "remove_image" | "delete_registry_image" | "ingress_create_network" | "ingress_remove_network" | "ingress_start_gateway" | "ingress_stop_gateway" | "ingress_remove_container" | "ingress_pull_image" | "ingress_replace_gateway" | "ingress_start_tunnel" | "ingress_start_tailnet" | "ingress_recover_gateway" | "ingress_configure_routes" | "ingress_dns_create" | "ingress_dns_update" | "ingress_dns_delete" | "ingress_tailnet_service_create" | "ingress_tailnet_service_update" | "ingress_tailnet_service_delete" | "ingress_certificate_issue" | "ingress_certificate_renew" | "ingress_certificate_delete" | "ingress_certificate_challenge_delete";
+        Phase: "preparing" | "fetching_manifest" | "building_git" | "resolving_image" | "planning" | "run_job" | "remove_jobs" | "ensure_network" | "ensure_volume" | "ensure_service" | "wait_for_service" | "wait_for_service_removal" | "remove_service" | "remove_network" | "retain_volume" | "detach_network" | "withdraw_ports" | "remove_volumes" | "remove_secrets" | "routing" | "observation" | "ensure_swarm" | "remove_image" | "delete_registry_image" | "ingress_create_network" | "ingress_remove_network" | "ingress_start_gateway" | "ingress_stop_gateway" | "ingress_remove_container" | "ingress_pull_image" | "ingress_replace_gateway" | "ingress_start_tunnel" | "ingress_start_tailnet" | "ingress_recover_gateway" | "ingress_configure_routes" | "ingress_dns_create" | "ingress_dns_update" | "ingress_dns_delete" | "ingress_tailnet_service_create" | "ingress_tailnet_service_update" | "ingress_tailnet_service_delete" | "ingress_certificate_issue" | "ingress_certificate_renew" | "ingress_certificate_delete" | "ingress_certificate_challenge_delete";
         /** @description Ordered runtime plan and its diagnostics. */
         Plan: {
             /** @description Ordered actions to execute. */
@@ -10198,7 +10198,10 @@ export interface components {
         PortState: "serving" | "down" | "pending" | "not_granted" | "unused";
         /** @description The host ports of an environment, by port. */
         PortsReport: {
-            /** @description Every port granted or declared by its current runtime target. */
+            /**
+             * @description Every port granted, declared by its current runtime target or still
+             *     published by one of its services.
+             */
             bindings: components["schemas"]["PortBinding"][];
             /** @description The ports it is granted. */
             granted: number[];
@@ -10574,8 +10577,8 @@ export interface components {
         /**
          * @description A host TCP port that forwards to a port of the service's container, once
          *     an account with `ports:publish` grants the port to the environment.
-         *     Connections arrive unchanged, from the client's own address, and the
-         *     application handles any TLS itself.
+         *     Connections arrive unchanged and, over IPv4, from the client's own
+         *     address; the application handles any TLS itself.
          */
         PublishedPort: {
             /**
@@ -12930,8 +12933,8 @@ export interface components {
             /** @description Logical service name. */
             name: components["schemas"]["ServiceName"];
             /**
-             * @description Host TCP ports forwarded to the containers once granted. Omitted when
-             *     empty so existing specification hashes stay stable.
+             * @description Host TCP ports forwarded to the containers once granted. Omitted from
+             *     the specification when empty.
              */
             ports?: components["schemas"]["ValidatedPublishedPort"][];
             /**

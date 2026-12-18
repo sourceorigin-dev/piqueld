@@ -211,7 +211,7 @@ impl BollardDocker {
     }
 
     /// The TCP ports `spec` publishes in host mode, each with nonzero host and
-    /// container ports. The runtime policy refuses any other port.
+    /// container ports.
     pub(super) fn observed_ports(spec: &ServiceSpec) -> Vec<ValidatedPublishedPort> {
         spec.endpoint_spec
             .iter()

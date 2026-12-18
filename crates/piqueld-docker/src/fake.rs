@@ -1078,7 +1078,11 @@ impl DockerApi for FakeDocker {
         if let Some((holder, port)) = observed
             .services
             .iter()
-            .filter(|service| service.name != desired.name.as_str())
+            .filter(|service| {
+                [INSTANCE_LABEL, APPLICATION_LABEL]
+                    .iter()
+                    .any(|key| service.labels.get(*key) != desired.labels.get(*key))
+            })
             .find_map(|service| {
                 desired
                     .published
@@ -1161,6 +1165,28 @@ impl DockerApi for FakeDocker {
         existing
             .networks
             .retain(|attachment| attachment.network != network);
+        Ok(())
+    }
+
+    async fn withdraw_ports(
+        &self,
+        service: &str,
+        keep: &BTreeSet<u16>,
+        ownership: &BTreeMap<String, String>,
+    ) -> Result<(), DockerError> {
+        let _probe = self.mutations.enter().await;
+        let mut observed = self.observed.lock().await;
+        let Some(existing) = observed
+            .services
+            .iter_mut()
+            .find(|existing| existing.name == service)
+        else {
+            return Ok(());
+        };
+        Self::check_owned(Some(&existing.labels), ownership)?;
+        existing
+            .published
+            .retain(|port| keep.contains(&port.published.get()));
         Ok(())
     }
 

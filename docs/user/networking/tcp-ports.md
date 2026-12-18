@@ -8,8 +8,9 @@ HTTPS only.
 A published port carries the connection unchanged. piqueld doesn't terminate
 TLS on it, so STARTTLS and implicit TLS (such as SMTPS on 465 or IMAPS on 993)
 work as the application sets them up, with its own certificates. The
-application sees each client's real address, which a mail server needs for
-SPF checks, rate limits and logs.
+application sees each IPv4 client's real address, which a mail server needs
+for SPF checks, rate limits and logs; see
+[How clients reach the service](#how-clients-reach-the-service) for IPv6.
 
 Publishing a port takes two steps, by different people:
 
@@ -157,6 +158,12 @@ host port straight to the container, keeping the client's address. Clients
 can't claim another address: there is no proxy in between, and no PROXY
 protocol header to trust.
 
+This holds over IPv4. Services get no IPv6 address, so Docker relays a client
+connecting over IPv6 through its own proxy, and the service sees a Docker
+gateway address instead of the client's. A service that needs every client's
+address, such as a mail server, should be reached over IPv4 only: publish an
+`A` record for its name, not an `AAAA` record.
+
 Leave the PROXY protocol off in the application: in Stalwart, list no proxy
 trusted networks. If you put a load balancer in front of the host that
 sends PROXY protocol headers, trust only that balancer's addresses, so a
@@ -173,8 +180,10 @@ security group or firewall as well.
 
 ## DNS and your provider
 
-- Point the name clients use straight at the host's public address: an `A`
-  record (and `AAAA` for IPv6), and for mail an `MX` record naming it. In
+- Point the name clients use straight at the host's public IPv4 address with
+  an `A` record, and for mail an `MX` record naming it. Leave out an `AAAA`
+  record, as [How clients reach the service](#how-clients-reach-the-service)
+  explains. In
   Cloudflare, leave the record **DNS only**: its proxy carries HTTP, not SMTP or
   IMAP.
 - That record reveals the host's address, even when your web traffic arrives
@@ -191,7 +200,8 @@ security group or firewall as well.
 
 **The deployment fails with `port_in_use`.** Another program, container or
 service on the host already listens on the port. piqueld checks before it
-changes the service, so the service keeps the ports it had. Stop the other
+changes the service, so the service keeps the ports it had, and an environment
+with automatic rollback returns to its previous deployment. Stop the other
 listener, or publish another port, then deploy again.
 
 **A port stays `pending`.** Check the environment's latest operation, with
@@ -202,5 +212,6 @@ the port.
 [Firewalls](#firewalls) and [DNS and your provider](#dns-and-your-provider).
 
 **The application logs a Docker address, not the client's.** The connection
-came from the host itself, or through a proxy you added. Test from outside, and
-see [How clients reach the service](#how-clients-reach-the-service).
+came over IPv6, from the host itself, or through a proxy you added. Remove the
+name's `AAAA` record, test from outside over IPv4, and see
+[How clients reach the service](#how-clients-reach-the-service).

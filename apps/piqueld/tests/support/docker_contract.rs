@@ -16,7 +16,10 @@ use piqueld_core::resource::{
 };
 use piqueld_core::{EnvironmentId, InstanceId, ResourceKind};
 use piqueld_docker::{DockerApi, DockerError, Exec, ExecIo, JobOutput, JobRuns, JobStatus};
-use std::{collections::BTreeMap, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    time::Duration,
+};
 
 /// The image every service and job runs.
 pub(crate) const IMAGE: &str = "alpine:3.20";
@@ -41,6 +44,7 @@ macro_rules! scenarios {
         $test!(service_updates_are_observed);
         $test!(hardened_services_are_observed);
         $test!(detaching_a_network_changes_only_the_service_networks);
+        $test!(published_ports_are_observed_until_withdrawn);
         $test!(removing_services_and_networks_is_idempotent);
         $test!(secrets_are_only_changed_by_their_owner);
         $test!(missing_images_are_rejected);
@@ -371,6 +375,46 @@ impl<D: DockerApi> Contract<D> {
         )
         .await;
         assert_eq!(drift().await, ["networks"]);
+    }
+
+    /// A service publishing a host port converges and is observed as desired;
+    /// withdrawing the port leaves it publishing none, which is `ports`
+    /// drift, and withdrawing it again changes nothing.
+    pub(crate) async fn published_ports_are_observed_until_withdrawn(&self) {
+        self.ensure_storage(&self.environment).await;
+        let port = |value: u16| std::num::NonZeroU16::new(value).expect("the port is nonzero");
+        let published = 30_000
+            + u16::try_from(uuid::Uuid::now_v7().as_u128() % 20_000).expect("the offset fits");
+        let service = DesiredService {
+            published: vec![piqueld_core::manifest::ValidatedPublishedPort {
+                published: port(published),
+                target: port(8080),
+            }],
+            ..self.environment.service("web")
+        };
+        self.docker
+            .ensure_service(&service)
+            .await
+            .expect("ensure service succeeds");
+        self.converged(&service).await;
+        let withdraw = async || {
+            self.docker
+                .withdraw_ports(
+                    service.name.as_str(),
+                    &BTreeSet::new(),
+                    &self.environment.labels,
+                )
+                .await
+                .expect("withdraw ports succeeds");
+        };
+        withdraw().await;
+        withdraw().await;
+        let observed = self.observe().await;
+        assert_eq!(Self::service(&observed, &service).published, []);
+        assert_eq!(
+            Self::service(&observed, &service).drift(&service),
+            ["ports"]
+        );
     }
 
     /// A network fails removal, as a retryable request, while a service is

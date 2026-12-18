@@ -1,6 +1,6 @@
 //! Host TCP ports granted to environments, whose services then publish them.
 use super::{Store, StoreError, acceptance::Accepted};
-use piqueld_core::api::{DiagnosticView, RESERVED_PORTS};
+use piqueld_core::api::RESERVED_PORTS;
 use piqueld_core::{EnvironmentId, EventKind, PlanDiagnostic, ResolvedApplication};
 use sqlx::SqliteConnection;
 use std::collections::BTreeSet;
@@ -16,12 +16,12 @@ pub enum PortConflict {
         port: u16,
     },
     /// Another environment holds the port.
-    #[error("host port {port} is granted to environment {environment}; revoke it there first")]
+    #[error("host port {port} is granted to another environment; revoke it there first")]
     Taken {
         /// The port asked for.
         port: u16,
-        /// The environment holding it.
-        environment: EnvironmentId,
+        /// The environment holding it, when the caller may read it.
+        environment: Option<EnvironmentId>,
     },
 }
 
@@ -46,8 +46,8 @@ impl Store {
 
     /// Grants environment `id` exactly `ports` and responds with it,
     /// recording `environment_ports_changed` when that changes them.
-    /// Previews are never granted ports: they are `NotFound`. Nothing it
-    /// deploys changes, so the application revision stays.
+    /// Previews are never granted ports: they are `NotFound`. Leaves the
+    /// application revision unchanged.
     ///
     /// # Errors
     /// Refuses a reserved port, or one another environment holds, with
@@ -95,7 +95,9 @@ impl Store {
                 if let Some(holder) = holder {
                     return Err(PortConflict::Taken {
                         port,
-                        environment: EnvironmentId::parse(holder).map_err(StoreError::corrupt)?,
+                        environment: Some(
+                            EnvironmentId::parse(holder).map_err(StoreError::corrupt)?,
+                        ),
                     }
                     .into());
                 }
@@ -157,21 +159,11 @@ impl Store {
             if granted.contains(&published) {
                 continue;
             }
-            let warning = DiagnosticView::from(PlanDiagnostic::port_not_granted(
-                service.as_str(),
-                published,
-            ));
-            let json = serde_json::to_string(&warning).map_err(StoreError::corrupt)?;
-            let (code, message) = (warning.code.as_str(), warning.message.as_str());
-            self.write(sqlx::query!(
-                "UPDATE deployments SET warnings_json=json_insert(warnings_json,'$[#]',json(?1)) WHERE id=?2 AND NOT EXISTS (SELECT 1 FROM json_each(warnings_json) WHERE json_extract(value,'$.code')=?3 AND json_extract(value,'$.message')=?4)",
-                json,
+            self.warn_deployment(
                 operation_id,
-                code,
-                message
-            ))
-            .await
-            .map_err(StoreError::database)?;
+                PlanDiagnostic::port_not_granted(service.as_str(), published),
+            )
+            .await?;
         }
         Ok(())
     }
@@ -226,7 +218,7 @@ mod tests {
         );
         assert!(matches!(
             grant(&store, staging, &[2525, 587]).await,
-            Err(StoreError::Port(PortConflict::Taken { port: 587, ref environment })) if environment == production
+            Err(StoreError::Port(PortConflict::Taken { port: 587, environment: Some(ref environment) })) if environment == production
         ));
         assert!(matches!(
             grant(&store, staging, &[443]).await,

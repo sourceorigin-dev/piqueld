@@ -127,9 +127,8 @@ pub enum Mutation {
         granted: bool,
     },
     /// Grant an environment exactly these host TCP ports, which its
-    /// services then publish. Needs no application revision, since it
-    /// changes nothing the environment deploys, but `ports:publish` (see
-    /// [`Self::required_installation`]).
+    /// services then publish. Needs `ports:publish` (see
+    /// [`Self::required_installation`]) and no application revision.
     SetPorts {
         /// Stable environment ID.
         id: EnvironmentId,
@@ -446,8 +445,8 @@ impl Mutation {
     }
 
     /// The installation-wide permission this mutation needs besides
-    /// [`Self::required`]: granting telemetry reaches every application's,
-    /// and granting ports exposes the host.
+    /// [`Self::required`]: `telemetry:grant` to grant telemetry,
+    /// `ports:publish` to grant ports.
     #[must_use]
     pub(crate) const fn required_installation(
         &self,
@@ -540,9 +539,10 @@ impl Mutation {
     }
 
     /// Whether submitting this change without `force` lacks the revision
-    /// precondition it needs: every change but reconcile, stopping, restores, sync,
-    /// telemetry and port grants and previews needs the inspected revision, and saves over a nonzero one also the
-    /// inspected identity.
+    /// precondition it needs. Every change needs the inspected revision
+    /// except reconcile, stopping, restores, sync, telemetry and port grants,
+    /// and previews. Saves over a nonzero revision also need the inspected
+    /// identity.
     #[must_use]
     pub const fn lacks_precondition(&self, expected_generation: Option<u64>) -> bool {
         match self {

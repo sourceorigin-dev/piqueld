@@ -339,8 +339,8 @@ pub struct ValidatedService {
     /// specification hashes stay stable.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub receives_telemetry: bool,
-    /// Host TCP ports forwarded to the containers once granted. Omitted when
-    /// empty so existing specification hashes stay stable.
+    /// Host TCP ports forwarded to the containers once granted. Omitted from
+    /// the specification when empty.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ports: Vec<super::ValidatedPublishedPort>,
 }

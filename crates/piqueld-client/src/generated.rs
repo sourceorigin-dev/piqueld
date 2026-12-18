@@ -9411,8 +9411,8 @@ impl Client {
     /*Sets the host TCP ports an environment is granted
 
     Its services publish each granted port they declare in `ports` on every
-    address of the host, to the internet unless a firewall stops it, so
-    granting needs `ports:publish` as well as reading the application. A port
+    address of the host, to the internet unless a firewall stops it.
+    Granting needs `ports:publish` as well as reading the application. A port
     belongs to one environment at a time (`port_taken`), and piqueld reserves
     80, 443, 2377 and 7946 (`port_reserved`). The controller publishes or
     withdraws ports within seconds, which restarts the services involved;

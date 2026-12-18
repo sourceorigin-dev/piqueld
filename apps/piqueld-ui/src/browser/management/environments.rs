@@ -851,12 +851,16 @@ fn EnvironmentPorts() -> impl IntoView {
             .filter_map(NonZeroU16::new)
             .collect::<BTreeSet<_>>()
     };
-    let send = move |ports: BTreeSet<NonZeroU16>| {
+    let send = move |ports: BTreeSet<NonZeroU16>, granting: bool| {
         let change = EnvironmentEdit::Ports {
             id: id.get_value(),
             ports,
         };
-        context.change_environment(change, move |_| port.set(String::new()));
+        context.change_environment(change, move |_| {
+            if granting {
+                port.set(String::new());
+            }
+        });
     };
     let grant = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
@@ -866,18 +870,20 @@ fn EnvironmentPorts() -> impl IntoView {
             ));
             return;
         };
-        let mut ports = granted();
-        ports.insert(added);
         let message = format!(
             "Grant environment {} host port {added}? Its services can then accept connections on it from the internet, on every address of this host.",
             context.selected_name()
         );
-        confirm("Grant port", message, move || send(ports));
+        confirm("Grant port", message, move || {
+            let mut ports = granted();
+            ports.insert(added);
+            send(ports, true);
+        });
     };
     let row = move |binding: PortBinding| {
         let (tone, state) = port_state(binding.state);
         let published = binding.published;
-        let revocable = !matches!(binding.state, PortState::NotGranted);
+        let revocable = granted().iter().any(|port| port.get() == published);
         view! {
             <tr>
                 <td>
@@ -905,7 +911,7 @@ fn EnvironmentPorts() -> impl IntoView {
                                     on:click={move |_| {
                                         let mut ports = granted();
                                         ports.retain(|port| port.get() != published);
-                                        send(ports);
+                                        send(ports, false);
                                     }}
                                 >
                                     "Revoke"
@@ -922,7 +928,7 @@ fn EnvironmentPorts() -> impl IntoView {
                 <div>
                     <h3>"Host ports"</h3>
                     <p>
-                        "Each host TCP port granted to this environment is published by the service that declares it, with connections forwarded unchanged and from the client's own address. Granting or revoking a port publishes or withdraws it within seconds, which restarts the service. A port belongs to one environment at a time; previews never get one."
+                        "Each host TCP port granted to this environment is published by the service that declares it, with connections forwarded unchanged and, over IPv4, from the client's own address. Granting or revoking a port publishes or withdraws it within seconds, which restarts the service. A port belongs to one environment at a time; previews never get one."
                     </p>
                 </div>
             </header>

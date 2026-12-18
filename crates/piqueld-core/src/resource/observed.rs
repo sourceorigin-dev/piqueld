@@ -592,6 +592,28 @@ impl ObservedApplication {
         self.linked_networks.sort_by(|a, b| a.name.cmp(&b.name));
     }
 
+    /// Names of `environment`'s services publishing a host port outside
+    /// `granted`, the ports the environment holds now.
+    #[must_use]
+    pub fn revoked_ports(
+        &self,
+        instance: &InstanceId,
+        environment: &EnvironmentId,
+        granted: &BTreeSet<u16>,
+    ) -> Vec<&str> {
+        self.services
+            .iter()
+            .filter(|service| service.is_owned_by(instance, environment))
+            .filter(|service| {
+                service
+                    .published
+                    .iter()
+                    .any(|port| !granted.contains(&port.published.get()))
+            })
+            .map(|service| service.name.as_str())
+            .collect()
+    }
+
     /// Attachments of `environment`'s services to link networks that none of
     /// `granted` grants them, as service and network names. `granted` are
     /// the environment's active and prepared targets projected with its

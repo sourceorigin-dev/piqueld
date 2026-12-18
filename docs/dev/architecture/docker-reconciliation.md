@@ -547,7 +547,10 @@ one environment per port): `ResolvedApplication::with_published_ports`
 projects them onto `DesiredService::published` each time the target is
 planned, like links and the telemetry mount, and never into a prepared target.
 Granting or revoking ports runs a full scan right away, so ordinary repair
-updates the service within seconds, with `ports` drift.
+updates the service within seconds, with `ports` drift. Revocation doesn't
+wait for repair: like revoked links, `enforce_ports` (`reconcile/links.rs`)
+withdraws every port the environment no longer holds from its services' live
+specs on each full scan, so a failed deployment never keeps one open.
 
 `spec.rs` publishes each one in the endpoint spec as TCP in host mode, never
 through the routing mesh, whose ingress network rewrites the client's address.

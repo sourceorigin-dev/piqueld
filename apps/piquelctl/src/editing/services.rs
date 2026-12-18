@@ -109,8 +109,8 @@ pub(crate) enum ServiceCommand {
     /// port TARGET, PUBLISHED itself by default, such as `25` or `2525:25`.
     /// Without any, the service publishes none. A port is published only in
     /// environments granted it with `env ports`, never in previews, with the
-    /// connection unchanged and from the client's own address. The service
-    /// then runs one replica and rolls out stop-first.
+    /// connection unchanged and, over IPv4, from the client's own address.
+    /// The service then runs one replica and rolls out stop-first.
     Ports(PortsArgs),
     /// Harden the service's containers and its jobs'.
     ///

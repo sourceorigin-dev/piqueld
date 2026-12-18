@@ -1,24 +1,26 @@
-//! Checks that the host ports a service is about to publish are free, so an
-//! update never replaces a working service with one that can't bind.
+//! Checks that the host ports a service is about to publish are free before
+//! Docker updates it.
 use super::{BollardDocker, DesiredService, DockerError, ListServicesOptionsBuilder};
 use crate::errors::BollardResult;
 use crate::identity::SWARM_SERVICE_NAME_LABEL;
+use bollard::models::{EndpointPortConfigProtocolEnum, PortSummaryTypeEnum};
 use bollard::query_parameters::ListContainersOptionsBuilder;
 use piqueld_core::manifest::ValidatedPublishedPort;
-use std::collections::BTreeSet;
+use piqueld_core::resource::{APPLICATION_LABEL, INSTANCE_LABEL};
+use piqueld_core::tcp_state::TcpRow;
+use std::collections::{BTreeSet, HashMap};
 
 /// The kernel's TCP socket tables: IPv4, then IPv6.
 const SOCKET_TABLES: [&str; 2] = ["/proc/net/tcp", "/proc/net/tcp6"];
-/// The `st` column of a listening socket in [`SOCKET_TABLES`].
-const LISTEN: &str = "0A";
 
 impl BollardDocker {
     /// Fails with [`DockerError::PortTaken`] when a host port `desired`
-    /// publishes, and `current` doesn't already, is published by another
-    /// Swarm service, in either mode, or by a container of another service
-    /// or none, or when another program on this host listens on it. The
-    /// daemon runs on the engine's host, so its socket tables are the
-    /// host's.
+    /// publishes, and `current` doesn't already hold, is published over TCP by a
+    /// Swarm service of another environment, in either mode, or by a
+    /// container of such a service or of none, or when another program on
+    /// this host listens on it. Its own environment's services, and the
+    /// listeners of the ports they publish, are left to the plan, which
+    /// moves ports between them.
     pub(super) async fn check_ports_free(
         &self,
         desired: &DesiredService,
@@ -39,16 +41,20 @@ impl BollardDocker {
             .list_services(Some(ListServicesOptionsBuilder::default().build()))
             .await
             .or_request("list services publishing ports")?;
+        let same_environment = |labels: Option<&HashMap<String, String>>| {
+            [INSTANCE_LABEL, APPLICATION_LABEL]
+                .iter()
+                .all(|key| labels.and_then(|labels| labels.get(*key)) == desired.labels.get(*key))
+        };
+        let mut siblings = BTreeSet::from([desired.name.to_string()]);
+        let mut sibling_ports = BTreeSet::new();
         for service in services {
             let name = service
                 .spec
                 .as_ref()
                 .and_then(|spec| spec.name.clone())
                 .unwrap_or_default();
-            if name == desired.name.as_str() {
-                continue;
-            }
-            let ports = service
+            let mut ports = service
                 .spec
                 .iter()
                 .filter_map(|spec| spec.endpoint_spec.as_ref())
@@ -65,12 +71,39 @@ impl BollardDocker {
                         .iter()
                         .flat_map(|endpoint| endpoint.ports.iter().flatten()),
                 )
-                .filter_map(|port| port.published_port);
-            if let Some(port) = ports
-                .filter_map(|port| u16::try_from(port).ok())
-                .find(|port| added.contains(port))
-            {
-                return Err(taken(port, format!("service {name}")));
+                .filter(|port| {
+                    !matches!(
+                        port.protocol,
+                        Some(
+                            EndpointPortConfigProtocolEnum::UDP
+                                | EndpointPortConfigProtocolEnum::SCTP
+                        )
+                    )
+                })
+                .filter_map(|port| port.published_port)
+                .filter_map(|port| u16::try_from(port).ok());
+            if name == desired.name.as_str() {
+                continue;
+            }
+            if same_environment(service.spec.as_ref().and_then(|spec| spec.labels.as_ref())) {
+                siblings.insert(name);
+                sibling_ports.extend(ports);
+                continue;
+            }
+            if let Some(port) = ports.find(|port| added.contains(port)) {
+                let managed = service
+                    .spec
+                    .as_ref()
+                    .and_then(|spec| spec.labels.as_ref())
+                    .is_some_and(|labels| labels.contains_key(APPLICATION_LABEL));
+                return Err(taken(
+                    port,
+                    if managed {
+                        "a service of another environment".to_owned()
+                    } else {
+                        format!("service {name}")
+                    },
+                ));
             }
         }
         let containers = self
@@ -83,7 +116,7 @@ impl BollardDocker {
                 .labels
                 .as_ref()
                 .and_then(|labels| labels.get(SWARM_SERVICE_NAME_LABEL))
-                .is_some_and(|service| service == desired.name.as_str())
+                .is_some_and(|service| siblings.contains(service))
             {
                 continue;
             }
@@ -91,6 +124,12 @@ impl BollardDocker {
                 .ports
                 .iter()
                 .flatten()
+                .filter(|port| {
+                    !matches!(
+                        port.typ,
+                        Some(PortSummaryTypeEnum::UDP | PortSummaryTypeEnum::SCTP)
+                    )
+                })
                 .filter_map(|port| port.public_port)
                 .find(|port| added.contains(port))
             {
@@ -106,7 +145,7 @@ impl BollardDocker {
         if let Some(port) = Self::host_listeners()
             .await
             .into_iter()
-            .find(|port| added.contains(port))
+            .find(|port| added.contains(port) && !sibling_ports.contains(port))
         {
             return Err(taken(port, "another program on the host".to_owned()));
         }
@@ -119,42 +158,9 @@ impl BollardDocker {
         let mut ports = BTreeSet::new();
         for table in SOCKET_TABLES {
             if let Ok(contents) = tokio::fs::read_to_string(table).await {
-                ports.extend(Self::listening_ports(&contents));
+                ports.extend(TcpRow::listening_ports(&contents));
             }
         }
         ports
-    }
-
-    /// The local ports of listening sockets in a `/proc/net/tcp` table,
-    /// whose lines after the header read `sl local_address rem_address st
-    /// …`, with `local_address` as `<hex address>:<hex port>`.
-    ///
-    /// ```text
-    ///   0: 00000000:0019 00000000:0000 0A ...  -> 25
-    /// ```
-    pub(super) fn listening_ports(table: &str) -> impl Iterator<Item = u16> + '_ {
-        table.lines().skip(1).filter_map(|line| {
-            let mut fields = line.split_whitespace().skip(1);
-            let local = fields.next()?;
-            let state = fields.nth(1)?;
-            let (_, port) = local.rsplit_once(':')?;
-            (state == LISTEN)
-                .then(|| u16::from_str_radix(port, 16).ok())
-                .flatten()
-        })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::BollardDocker;
-
-    #[test]
-    fn only_listening_sockets_hold_a_port() {
-        let table = "  sl  local_address rem_address   st tx_queue rx_queue\n   0: 00000000:0019 00000000:0000 0A 00000000:00000000\n   1: 0100007F:1F90 0100007F:D431 01 00000000:00000000\n   2: 00000000000000000000000000000000:01D1 00000000000000000000000000000000:0000 0A 00000000:00000000\n";
-        assert_eq!(
-            BollardDocker::listening_ports(table).collect::<Vec<_>>(),
-            [25, 465]
-        );
     }
 }

@@ -1,14 +1,14 @@
-//! Keeps link networks to what the links grant now, whatever state the
-//! environments they link are in.
+//! Keeps link networks and host ports to what is granted now, whatever
+//! state the environments they serve are in.
 
 use super::{Controller, DockerApi, DockerError, OperationError, StoreError};
 use piqueld_core::Phase;
 use piqueld_core::{EnvironmentId, ObservedApplication, resource::APPLICATION_LABEL};
 
 impl<D: DockerApi> Controller<D> {
-    /// Keeps `id`'s link networks ([`Self::enforce_links`]), then its
-    /// telemetry sockets ([`Self::enforce_telemetry`]), to what it is
-    /// granted now.
+    /// Keeps `id`'s link networks ([`Self::enforce_links`]), host ports
+    /// ([`Self::enforce_ports`]) and telemetry sockets
+    /// ([`Self::enforce_telemetry`]) to what it is granted now.
     pub(super) async fn enforce_grants(
         &self,
         id: &EnvironmentId,
@@ -16,7 +16,30 @@ impl<D: DockerApi> Controller<D> {
         observed: &ObservedApplication,
     ) -> Result<(), OperationError> {
         Box::pin(self.enforce_links(id, operation_id, observed)).await?;
+        self.enforce_ports(id, operation_id, observed).await?;
         self.enforce_telemetry(id).await
+    }
+
+    /// Stops `id`'s services publishing the host ports it is no longer
+    /// granted, as `observed` shows them, without waiting for a rollout: a
+    /// failed deployment never keeps a revoked port open. Runs on full scans
+    /// and as an environment's deletion ends. Each change is journaled under
+    /// `operation_id`.
+    async fn enforce_ports(
+        &self,
+        id: &EnvironmentId,
+        operation_id: &str,
+        observed: &ObservedApplication,
+    ) -> Result<(), OperationError> {
+        let granted = self.store.granted_ports(id).await?;
+        let ownership = self.ownership_labels(id);
+        for service in observed.revoked_ports(self.store.instance_id(), id, &granted) {
+            self.journaled_link_change(operation_id, Phase::WithdrawPorts, service, || {
+                self.docker.withdraw_ports(service, &granted, &ownership)
+            })
+            .await?;
+        }
+        Ok(())
     }
 
     /// Detaches `id`'s services from the link networks its links no longer

@@ -797,7 +797,7 @@ impl Section {
                 "Harden the service's containers and its jobs'. Images that run as root, write outside their volumes and /tmp, or need a capability may fail to start with these on."
             }
             Section::Ports => {
-                "Forward host TCP ports to the containers, unchanged and from the client's own address, for protocols such as SMTP. A port is published only in environments granted it on their Settings tab, never in previews. Leave the container port blank to use the host port. A service with ports runs one replica and rolls out stop-first."
+                "Forward host TCP ports to the containers, unchanged and, over IPv4, from the client's own address, for protocols such as SMTP. A port is published only in environments granted it on their Settings tab, never in previews. Leave the container port blank to use the host port. A service with ports runs one replica and rolls out stop-first."
             }
             Section::Resources => "Leave a limit blank to use the runtime default.",
         }

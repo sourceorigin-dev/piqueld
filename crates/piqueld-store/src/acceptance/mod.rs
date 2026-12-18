@@ -3,7 +3,7 @@ use super::auth::access::{EnvironmentOwner, Holder};
 use super::{
     Actor, Author, Operation, OperationKind, Store, StoreError, StoredApplication, now_ms,
 };
-use crate::EnvironmentError;
+use crate::{EnvironmentError, PortConflict};
 use crate::{Mutation, MutationResponse, PreviewMutation, PromotionMutation, decode_json};
 use piqueld_core::EventKind;
 use piqueld_core::access::{AppPermission, Grants, Target};
@@ -149,6 +149,24 @@ impl Store {
                 return Err(StoreError::Environment(
                     EnvironmentError::PreviewLimitReached(reached),
                 ));
+            }
+            Err(StoreError::Port(PortConflict::Taken {
+                port,
+                environment: Some(holder),
+            })) => {
+                let visible = match actor
+                    .require_on_environment(&mut tx, AppPermission::Read, &holder)
+                    .await
+                {
+                    Ok(()) => true,
+                    Err(StoreError::Denied(_)) => false,
+                    Err(error) => return Err(error),
+                };
+                return Err(PortConflict::Taken {
+                    port,
+                    environment: visible.then_some(holder),
+                }
+                .into());
             }
             accepted => accepted?,
         };

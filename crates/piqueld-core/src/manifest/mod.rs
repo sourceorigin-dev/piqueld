@@ -14,6 +14,7 @@ macro_rules! sort_unordered {
             service.secrets.sort();
             service.files.sort();
             service.depends_on.sort();
+            service.ports.sort();
         }
         for job in &mut spec.jobs {
             job.secrets.sort();

@@ -399,7 +399,7 @@ impl PlanDiagnostic {
             DiagnosticSeverity::Warning,
             service,
             format!(
-                "this environment is not granted host port {port}, so the service runs without publishing it until `piquelctl env ports APP ENV` grants it"
+                "this environment is not granted host port {port}, so the service runs without publishing it until it is granted, which a preview never is: on the environment's Host ports card, or with `piquelctl env ports APP ENV {port} ...` listing every port the environment keeps"
             ),
         )
     }
@@ -798,18 +798,14 @@ impl Plan {
             })
     }
 
-    /// Plans the transition from `observed` to `desired`.
-    ///
-    /// Action order is significant for execution:
-    /// 1. Ensure missing networks and volumes (dependencies of services).
-    /// 2. Retain obsolete owned volumes; data is never deleted.
-    /// 3. Ensure missing or drifted services, followed by service waits. An
-    ///    ensure whose dependencies are still converging follows their waits.
-    /// 4. Only when everything above is converged and unblocked, remove
-    ///    obsolete services (then wait for removal) and obsolete networks.
-    ///    Otherwise their cleanup is reported as deferred.
-    ///
-    /// `blocked_names` is shared so each colliding name is reported once.
+    /// Plans the transition from `observed` to `desired`, in execution order:
+    /// 1. Ensure missing networks and volumes; retain obsolete owned volumes.
+    /// 2. Remove obsolete services holding a host port a desired service
+    ///    publishes, and wait for their removal.
+    /// 3. Ensure missing or drifted services, then their waits; an ensure
+    ///    whose dependencies still converge follows their waits.
+    /// 4. Once all that converged unblocked, remove obsolete services (then
+    ///    wait) and networks; otherwise report their cleanup deferred.
     fn reconcile(desired: &ResolvedApplication, observed: &ObservedApplication) -> Self {
         let mut plan = Self::default();
         let mut blocked_names = BTreeSet::new();
@@ -817,9 +813,10 @@ impl Plan {
         let volumes_ready = plan.ensure_volumes(desired, observed, &mut blocked_names);
         let infrastructure_ready = networks_ready && volumes_ready;
         plan.retain_obsolete_volumes(desired, observed);
+        let handed_off = plan.hand_off_ports(desired, observed);
         let services_ready = plan.ensure_services(desired, observed, &mut blocked_names);
         let cleanup_ready = infrastructure_ready && services_ready && !plan.is_blocked();
-        plan.remove_obsolete_services(desired, observed, cleanup_ready);
+        plan.remove_obsolete_services(desired, observed, cleanup_ready, &handed_off);
         plan.remove_obsolete_networks(desired, observed, cleanup_ready);
         plan
     }
@@ -1036,13 +1033,62 @@ impl Plan {
         ready
     }
 
+    /// Removes owned services no longer desired that publish a host port a
+    /// desired service publishes, then waits for their removal, and returns
+    /// their names.
+    fn hand_off_ports<'a>(
+        &mut self,
+        desired: &ResolvedApplication,
+        observed: &'a ObservedApplication,
+    ) -> BTreeSet<&'a str> {
+        let wanted = desired
+            .services
+            .iter()
+            .map(|service| service.name.as_str())
+            .collect::<BTreeSet<_>>();
+        let published = desired
+            .services
+            .iter()
+            .flat_map(|service| &service.published)
+            .map(|port| port.published)
+            .collect::<BTreeSet<_>>();
+        let handed_off = sorted_by_name(&observed.services, |service| &service.name)
+            .into_iter()
+            .filter(|service| !wanted.contains(service.name.as_str()))
+            .filter(|service| service.is_owned_by(&desired.instance_id, &desired.id))
+            .filter(|service| {
+                service
+                    .published
+                    .iter()
+                    .any(|port| published.contains(&port.published))
+            })
+            .map(|service| service.name.as_str())
+            .collect::<BTreeSet<_>>();
+        for name in &handed_off {
+            self.actions.push(PlanAction::new(
+                ActionKind::RemoveService {
+                    name: (*name).to_owned(),
+                },
+                ActionReason::Obsolete,
+            ));
+        }
+        self.actions.extend(
+            handed_off
+                .iter()
+                .map(|name| PlanAction::wait_for_service_removal(name)),
+        );
+        handed_off
+    }
+
     /// Removes owned services no longer desired once `cleanup_ready`, appending
     /// all removal waits after the removals. Otherwise defers their cleanup.
+    /// Skips those `handed_off` already removes.
     fn remove_obsolete_services(
         &mut self,
         desired: &ResolvedApplication,
         observed: &ObservedApplication,
         cleanup_ready: bool,
+        handed_off: &BTreeSet<&str>,
     ) {
         let wanted = desired
             .services
@@ -1053,6 +1099,7 @@ impl Plan {
         for service in sorted_by_name(&observed.services, |service| &service.name)
             .into_iter()
             .filter(|service| !wanted.contains(service.name.as_str()))
+            .filter(|service| !handed_off.contains(service.name.as_str()))
         {
             if service.is_owned_by(&desired.instance_id, &desired.id) {
                 if cleanup_ready {

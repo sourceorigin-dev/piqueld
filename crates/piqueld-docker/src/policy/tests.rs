@@ -103,9 +103,8 @@ fn authored_rollout_is_observed_back() {
     assert_eq!(BollardDocker::observed_rollout(&spec), None);
 }
 
-/// Granted ports are published in host mode, which keeps the client's
-/// address, accepted by the policy and observed back; a port in ingress
-/// mode, or over UDP, is drift.
+/// Granted ports are published in host mode, accepted by the policy and
+/// observed back; a port in ingress mode, or over UDP, is drift.
 #[test]
 fn published_ports_are_host_mode_tcp() {
     let mut mail = desired(Vec::new());

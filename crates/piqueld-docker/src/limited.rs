@@ -250,6 +250,14 @@ impl<D: DockerApi> DockerApi for LimitedDocker<D> {
     ) -> Result<(), DockerError> {
         self.inner.detach_network(service, network, ownership).await
     }
+    async fn withdraw_ports(
+        &self,
+        service: &str,
+        keep: &std::collections::BTreeSet<u16>,
+        ownership: &BTreeMap<String, String>,
+    ) -> Result<(), DockerError> {
+        self.inner.withdraw_ports(service, keep, ownership).await
+    }
     async fn start_job(&self, job: &piqueld_core::DesiredJobRun) -> Result<(), DockerError> {
         self.inner.start_job(job).await
     }

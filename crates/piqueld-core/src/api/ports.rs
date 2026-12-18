@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use std::num::NonZeroU16;
 use utoipa::ToSchema;
 
+use crate::resource::SERVICE_LABEL;
 use crate::{ObservedApplication, ResolvedApplication, ServiceName};
 
 /// Host ports no environment may be granted: the gateway's HTTP and HTTPS
@@ -61,13 +62,16 @@ pub struct PortBinding {
 pub struct PortsReport {
     /// The ports it is granted.
     pub granted: Vec<u16>,
-    /// Every port granted or declared by its current runtime target.
+    /// Every port granted, declared by its current runtime target or still
+    /// published by one of its services.
     pub bindings: Vec<PortBinding>,
 }
 
 impl PortsReport {
     /// Reports the ports of an environment `granted` those ports, whose
-    /// current runtime target is `target`, as `observed` in Docker.
+    /// current runtime target is `target`, as `observed` in Docker. A port a
+    /// service still publishes without its target declaring it, such as one
+    /// being withdrawn, is listed as it is served.
     #[must_use]
     pub fn new(
         granted: &BTreeSet<u16>,
@@ -104,14 +108,35 @@ impl PortsReport {
                 })
             })
             .collect::<Vec<_>>();
-        let declared = bindings
+        let mut listed = bindings
             .iter()
             .map(|binding| binding.published)
             .collect::<BTreeSet<_>>();
+        for service in &observed.services {
+            for port in &service.published {
+                let published = port.published.get();
+                if !listed.insert(published) {
+                    continue;
+                }
+                bindings.push(PortBinding {
+                    published,
+                    service: service
+                        .labels
+                        .get(SERVICE_LABEL)
+                        .and_then(|name| ServiceName::parse(name.clone()).ok()),
+                    target: Some(port.target.get()),
+                    state: if service.healthy_replicas() > 0 {
+                        PortState::Serving
+                    } else {
+                        PortState::Down
+                    },
+                });
+            }
+        }
         bindings.extend(
             granted
                 .iter()
-                .filter(|port| !declared.contains(port))
+                .filter(|port| !listed.contains(port))
                 .map(|&published| PortBinding {
                     published,
                     service: None,
