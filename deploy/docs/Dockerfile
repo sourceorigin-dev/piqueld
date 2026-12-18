@@ -9,13 +9,14 @@
 # `nix develop .#docs` shell as `just docs` and CI.
 FROM nixos/nix:2.35.4@sha256:f159a58f390677f41e8e900a74b6e2f9c7f27b364122ae6acf7a652ce6c551c0 AS book
 ENV NIX_CONFIG="experimental-features = nix-command flakes"
-# The flake alone first, so editing the book keeps the toolchain layer cached.
+# Copy the docs shell inputs first so book edits keep the toolchain layer cached.
 WORKDIR /flake
-COPY flake.nix flake.lock ./
+COPY flake.nix flake.lock rust-toolchain.toml ./
 RUN nix develop .#docs --command mdbook --version
 WORKDIR /book
 COPY book.toml ./
 COPY docs docs
+COPY apps/piqueld/piqueld.service apps/piqueld/
 COPY apps/piqueld-ui/assets apps/piqueld-ui/assets
 RUN nix develop /flake#docs --command mdbook build
 

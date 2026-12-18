@@ -338,12 +338,7 @@ To install piqueld without the script, do what it does yourself, on the host:
    sudo install -m 644 piqueld.service /etc/systemd/system/
    ```
 
-   It runs the daemon as the `piqueld` user:
-
-   ```ini
-   {{#include ../../../apps/piqueld/piqueld.service:7:}}
-   ```
-
+   The [unit](#systemd-unit) runs the daemon as the `piqueld` user.
    systemd creates the data directory, `/var/lib/piqueld`, and the runtime
    directory holding the API socket, `/run/piqueld`. The daemon runs `git`,
    `ssh` and `docker`, and `tailscale` and `tailscaled` for its own tailnet
@@ -363,6 +358,14 @@ To install piqueld without the script, do what it does yourself, on the host:
 
 To update piqueld, install the new release's binaries, manual pages and unit
 the same way, then restart it with `sudo systemctl restart piqueld`.
+
+### systemd unit
+
+Step 4 installs this `piqueld.service` file.
+
+```ini
+{{#include ../../../apps/piqueld/piqueld.service:7:}}
+```
 
 ### Build from source
 
@@ -398,7 +401,7 @@ several minutes.
 
 Then follow the steps above from step 2. Save the unit from
 [`apps/piqueld/piqueld.service`](https://github.com/sourceorigin-dev/piqueld/blob/main/apps/piqueld/piqueld.service),
-which step 4 shows.
+shown in [systemd unit](#systemd-unit).
 
 Cargo installs no manual pages. Save them from
 [`man`](https://github.com/sourceorigin-dev/piqueld/tree/main/man) in the
