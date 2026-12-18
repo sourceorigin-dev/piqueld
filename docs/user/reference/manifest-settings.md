@@ -702,7 +702,7 @@ Host TCP port, from 1 to 65,535, unique in the application. Use a variable to pu
 
 Type: integer of at most 65535 or [typed template](#typed-template). Optional.
 
-Container port the connections go to, from 1 to 65,535. `published` when unset.
+Container port the connections go to, from 1 to 65,535, reached by no other host port of the service. `published` when unset.
 
 ## `[spec.services.resources]` table
 

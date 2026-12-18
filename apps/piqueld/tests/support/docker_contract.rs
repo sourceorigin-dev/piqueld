@@ -44,7 +44,7 @@ macro_rules! scenarios {
         $test!(service_updates_are_observed);
         $test!(hardened_services_are_observed);
         $test!(detaching_a_network_changes_only_the_service_networks);
-        $test!(published_ports_are_observed_until_withdrawn);
+        $test!(published_ports_move_between_services_until_withdrawn);
         $test!(removing_services_and_networks_is_idempotent);
         $test!(secrets_are_only_changed_by_their_owner);
         $test!(missing_images_are_rejected);
@@ -377,21 +377,39 @@ impl<D: DockerApi> Contract<D> {
         assert_eq!(drift().await, ["networks"]);
     }
 
-    /// A service publishing a host port converges and is observed as desired;
-    /// withdrawing the port leaves it publishing none, which is `ports`
-    /// drift, and withdrawing it again changes nothing.
-    pub(crate) async fn published_ports_are_observed_until_withdrawn(&self) {
+    /// A service publishing a host port converges and is observed as desired.
+    /// Once it is removed, another service of its environment passes the
+    /// port check and takes the port at once, while the first one's task may
+    /// still be stopping, and converges. Withdrawing the port leaves it
+    /// publishing none, which is `ports` drift, and withdrawing it again
+    /// changes nothing.
+    pub(crate) async fn published_ports_move_between_services_until_withdrawn(&self) {
         self.ensure_storage(&self.environment).await;
         let port = |value: u16| std::num::NonZeroU16::new(value).expect("the port is nonzero");
         let published = 30_000
             + u16::try_from(uuid::Uuid::now_v7().as_u128() % 20_000).expect("the offset fits");
-        let service = DesiredService {
+        let publishing = |name: &str| DesiredService {
             published: vec![piqueld_core::manifest::ValidatedPublishedPort {
                 published: port(published),
                 target: port(8080),
             }],
-            ..self.environment.service("web")
+            ..self.environment.service(name)
         };
+        let previous = publishing("web");
+        self.docker
+            .ensure_service(&previous)
+            .await
+            .expect("ensure service succeeds");
+        self.converged(&previous).await;
+        self.docker
+            .remove_service(previous.name.as_str(), &self.environment.labels)
+            .await
+            .expect("remove service succeeds");
+        let service = publishing("mail");
+        self.docker
+            .check_ports(&service, &[])
+            .await
+            .expect("a port its environment releases is free");
         self.docker
             .ensure_service(&service)
             .await

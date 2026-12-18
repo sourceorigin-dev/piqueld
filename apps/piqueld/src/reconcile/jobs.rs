@@ -124,7 +124,7 @@ impl<D: DockerApi> Controller<D> {
                 .find(|projected| projected.logical_name == job.logical_name)
                 .map(|projected| projected.for_operation(job.operation()));
             let plan = Plan::from_request(&PlanRequest::Reconcile { desired }, &observed);
-            self.check_plan(operation, &plan).await?;
+            self.check_plan(operation, &plan, &observed).await?;
             let Some(action) = plan.next_job_preparation(target, job, &observed) else {
                 return Ok(projected.unwrap_or_else(|| job.clone()));
             };

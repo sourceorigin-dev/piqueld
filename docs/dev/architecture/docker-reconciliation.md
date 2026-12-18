@@ -559,13 +559,20 @@ The runtime policy accepts only such ports, each host port once, and
 for the default rollout order, so it stays stop-first whether or not they are
 granted.
 
-Before creating or updating a service that would publish a host port its
-current spec doesn't, `ensure_service` runs `check_ports_free`: another Swarm
-service publishing it in either mode, a container of another service or none
-publishing it, or a listening socket in the daemon's `/proc/net/tcp` and
-`tcp6`, which are the host's since the daemon runs there, fails the action
-with `DockerError::PortTaken` (`port_in_use`, not retried) before Docker
-changes anything, so the service keeps its working ports. A development
+Every plan the controller checks, before a rollout or job preparation runs
+its next action, passes `DockerApi::check_ports` for each service it ensures,
+and `ensure_service` runs the same `check_ports_free` before creating or
+updating a service that would publish a host port its current spec doesn't.
+Another Swarm service publishing it in either mode, a container of another
+environment's service or of none publishing it, or a listening socket in the
+daemon's `/proc/net/tcp` and `tcp6`, which are the host's since the daemon
+runs there, fails the operation with `DockerError::PortTaken`
+(`port_in_use`) before Docker changes anything, so the services keep their
+working ports. Containers and listeners of the environment's own services,
+and task containers whose service was removed and are still stopping, don't
+count: the plan moves ports between them, and Swarm starts a task once its
+port is free. The operation fails at once; later full scans retry it without
+another deployment. A development
 instance's engine runs in its own container, so there the socket check reads
 the development machine's listeners rather than the engine's.
 

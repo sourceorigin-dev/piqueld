@@ -330,7 +330,7 @@ impl<D: DockerApi> Controller<D> {
                 PlanRequest::Delete { .. } | PlanRequest::Preview { .. } => request.clone(),
             };
             let plan = Plan::from_request(&runtime_request, &observed);
-            self.check_plan(operation, &plan).await?;
+            self.check_plan(operation, &plan, &observed).await?;
             let steps = plan.steps();
             if recorded.as_ref() != Some(&steps) {
                 self.store
@@ -355,7 +355,6 @@ impl<D: DockerApi> Controller<D> {
                 }
                 return Ok(stopped);
             };
-            Box::pin(self.check_ports(&plan, &observed)).await?;
             self.execute_action(
                 action,
                 operation,
@@ -376,10 +375,8 @@ impl<D: DockerApi> Controller<D> {
         }
     }
 
-    /// Checks every host port `plan`'s services would newly publish before
-    /// any of its actions runs, so a port in use fails the operation before
-    /// a hand-off removes the service holding another port. `observed` says
-    /// what each service holds now.
+    /// Fails with `port_in_use` when a host port `plan`'s services would
+    /// newly publish, beyond what each holds in `observed`, is taken.
     async fn check_ports(
         &self,
         plan: &Plan,
@@ -519,11 +516,13 @@ impl<D: DockerApi> Controller<D> {
 
     /// Rejects a blocked plan with its classified error, after recording it
     /// with the first resource that blocks it, which the operation's phase
-    /// then names.
+    /// then names, then checks the host ports its services would newly
+    /// publish ([`Self::check_ports`]) against `observed`.
     pub(super) async fn check_plan(
         &self,
         operation: &Operation,
         plan: &Plan,
+        observed: &piqueld_core::ObservedApplication,
     ) -> Result<(), OperationError> {
         tracing::debug!(
             actions = plan.actions.len(),
@@ -535,7 +534,7 @@ impl<D: DockerApi> Controller<D> {
             .iter()
             .find(|diagnostic| diagnostic.blocking)
         else {
-            return Ok(());
+            return Box::pin(self.check_ports(plan, observed)).await;
         };
         self.store
             .record_plan(

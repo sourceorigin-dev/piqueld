@@ -205,7 +205,15 @@ security group or firewall as well.
 service on the host already listens on the port. piqueld checks before it
 changes the service, so the service keeps the ports it had, and an environment
 with automatic rollback returns to its previous deployment. Stop the other
-listener, or publish another port, then deploy again.
+listener, or publish another port, then deploy again. piqueld also retries
+on its next full scan, so the port opens once it is free.
+
+**A deployment that moves a port to another service times out.** Before a
+[job](../reference/manifest.md#jobs) runs, piqueld starts the services it
+depends on while the rest of the environment keeps running. If one of them
+takes a port another service gives up in the same deployment, it waits for
+the port until the deployment times out. Move the port in two deployments:
+remove it from the service that has it, then add it to the other.
 
 **A port stays `pending`.** Check the environment's latest operation, with
 `piquelctl env show` or on its page: a `port_in_use` failure names what holds

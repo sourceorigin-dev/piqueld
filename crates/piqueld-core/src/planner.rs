@@ -966,13 +966,17 @@ impl Plan {
                 .filter(|found| found.name == service.name.as_str())
                 .flat_map(|found| &found.published)
                 .any(|port| {
-                    !service.published.contains(port)
-                        && desired.services.iter().any(|other| {
-                            other
-                                .published
-                                .iter()
-                                .any(|taker| taker.published == port.published)
-                        })
+                    let publishes = |taker: &DesiredService| {
+                        taker
+                            .published
+                            .iter()
+                            .any(|own| own.published == port.published)
+                    };
+                    !publishes(service)
+                        && desired
+                            .services
+                            .iter()
+                            .any(|other| other.name != service.name && publishes(other))
                 })
         };
         let (releasing, rest): (Vec<_>, Vec<_>) = ordered

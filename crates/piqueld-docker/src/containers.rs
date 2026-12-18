@@ -138,13 +138,13 @@ impl BollardDocker {
             .collect())
     }
 
-    /// Describes `container` when `instance` runs it.
-    fn managed_container(
-        container: ContainerSummary,
+    /// A container's `labels`, with those of the Swarm service in `services`,
+    /// keyed by ID, that runs it as a task, which its own labels lack.
+    pub(super) fn task_labels(
+        labels: Option<&HashMap<String, String>>,
         services: &HashMap<String, HashMap<String, String>>,
-        instance: &InstanceId,
-    ) -> Option<ManagedContainer> {
-        let mut labels = container.labels.unwrap_or_default();
+    ) -> HashMap<String, String> {
+        let mut labels = labels.cloned().unwrap_or_default();
         if let Some(service) = labels
             .get(SWARM_SERVICE_ID_LABEL)
             .and_then(|id| services.get(id))
@@ -153,6 +153,16 @@ impl BollardDocker {
                 labels.entry(key.clone()).or_insert_with(|| value.clone());
             }
         }
+        labels
+    }
+
+    /// Describes `container` when `instance` runs it.
+    fn managed_container(
+        container: ContainerSummary,
+        services: &HashMap<String, HashMap<String, String>>,
+        instance: &InstanceId,
+    ) -> Option<ManagedContainer> {
+        let labels = Self::task_labels(container.labels.as_ref(), services);
         let label = |key: &str| labels.get(key).map(String::as_str);
         if !label_flag_set(label(MANAGED_LABEL)) || label(INSTANCE_LABEL) != Some(instance.as_str())
         {

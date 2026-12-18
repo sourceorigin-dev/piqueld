@@ -2,7 +2,7 @@
 //! Docker updates it.
 use super::{BollardDocker, DesiredService, DockerError, ListServicesOptionsBuilder};
 use crate::errors::BollardResult;
-use crate::identity::SWARM_SERVICE_NAME_LABEL;
+use crate::identity::SWARM_SERVICE_ID_LABEL;
 use bollard::models::{EndpointPortConfigProtocolEnum, PortSummaryTypeEnum};
 use bollard::query_parameters::ListContainersOptionsBuilder;
 use piqueld_core::manifest::ValidatedPublishedPort;
@@ -19,9 +19,11 @@ impl BollardDocker {
     /// Swarm service of another environment, in either mode, or by a
     /// container of such a service or of none, or when another program on
     /// this host listens on it. A service running no replica binds nothing,
-    /// so it passes. Its own environment's services, and the
-    /// listeners of the ports its running ones publish, are left to the
-    /// plan, which moves ports between them.
+    /// so it passes. Its own environment's services and containers, a task
+    /// container still stopping after its service was removed, and the
+    /// listeners of the ports they publish, are left to the plan, which moves
+    /// ports between them, and to Swarm, which starts a task once its port is
+    /// free.
     pub(super) async fn check_ports_free(
         &self,
         desired: &DesiredService,
@@ -50,8 +52,8 @@ impl BollardDocker {
                 .iter()
                 .all(|key| labels.and_then(|labels| labels.get(*key)) == desired.labels.get(*key))
         };
-        let mut siblings = BTreeSet::from([desired.name.to_string()]);
         let mut sibling_ports = BTreeSet::new();
+        let mut service_labels = HashMap::new();
         for service in services {
             let name = service
                 .spec
@@ -86,6 +88,16 @@ impl BollardDocker {
                 })
                 .filter_map(|port| port.published_port)
                 .filter_map(|port| u16::try_from(port).ok());
+            if let Some(id) = &service.id {
+                service_labels.insert(
+                    id.clone(),
+                    service
+                        .spec
+                        .as_ref()
+                        .and_then(|spec| spec.labels.clone())
+                        .unwrap_or_default(),
+                );
+            }
             if name == desired.name.as_str() {
                 continue;
             }
@@ -100,7 +112,6 @@ impl BollardDocker {
                 if running {
                     sibling_ports.extend(ports);
                 }
-                siblings.insert(name);
                 continue;
             }
             if let Some(port) = ports.find(|port| added.contains(port)) {
@@ -125,15 +136,7 @@ impl BollardDocker {
             .await
             .or_request("list containers publishing ports")?;
         for container in containers {
-            if container
-                .labels
-                .as_ref()
-                .and_then(|labels| labels.get(SWARM_SERVICE_NAME_LABEL))
-                .is_some_and(|service| siblings.contains(service))
-            {
-                continue;
-            }
-            if let Some(port) = container
+            let mut ports = container
                 .ports
                 .iter()
                 .flatten()
@@ -143,13 +146,17 @@ impl BollardDocker {
                         Some(PortSummaryTypeEnum::UDP | PortSummaryTypeEnum::SCTP)
                     )
                 })
-                .filter_map(|port| port.public_port)
-                .find(|port| added.contains(port))
-            {
-                let managed = container
-                    .labels
-                    .as_ref()
-                    .is_some_and(|labels| labels.contains_key(APPLICATION_LABEL));
+                .filter_map(|port| port.public_port);
+            let labels = Self::task_labels(container.labels.as_ref(), &service_labels);
+            let stopping = labels
+                .get(SWARM_SERVICE_ID_LABEL)
+                .is_some_and(|id| !service_labels.contains_key(id));
+            if stopping || same_environment(Some(&labels)) {
+                sibling_ports.extend(ports);
+                continue;
+            }
+            if let Some(port) = ports.find(|port| added.contains(port)) {
+                let managed = labels.contains_key(APPLICATION_LABEL);
                 let name = container
                     .names
                     .iter()
