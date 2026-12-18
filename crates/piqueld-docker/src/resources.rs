@@ -958,6 +958,20 @@ impl DockerApi for BollardDocker {
             .await
     }
 
+    /// Runs [`Self::check_ports_free`] within the request timeout.
+    async fn check_ports(
+        &self,
+        desired: &DesiredService,
+        held: &[piqueld_core::manifest::ValidatedPublishedPort],
+    ) -> Result<(), DockerError> {
+        DockerTimeout::Request
+            .run(
+                "check host ports",
+                Box::pin(self.check_ports_free(desired, held)),
+            )
+            .await
+    }
+
     /// Creates the service, or updates an owned one whose observed state no
     /// longer matches `desired`.
     ///

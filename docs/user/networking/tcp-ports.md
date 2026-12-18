@@ -78,8 +78,9 @@ host port, such as `published = "${{ vars.smtp_port }}"`, so staging can
 publish 2525 while production publishes 25.
 
 The [manifest reference](../reference/manifest-settings.md) lists the rules:
-at most 16 ports a service, each host port once in the application, one
-replica, and no `start-first` rollout.
+at most 16 ports a service, each host port once in the application, each
+container port reached by one host port, one replica, and no `start-first`
+rollout.
 
 Until an environment is granted a port, its service runs without publishing
 it, and `piquelctl app plan` and each deployment warn with
@@ -138,7 +139,9 @@ Port: 465 to stalwart:465: not granted; `env ports` grants it
 | `not_granted` | A service declares it, but the environment isn't granted it |
 | `unused` | Granted, but no deployed service declares it |
 
-The dashboard shows the same states on the **Host ports** card.
+A port Docker still publishes shows as `serving` or `down` until Docker stops
+publishing it, such as in the seconds after you revoke it. The dashboard shows
+the same states on the **Host ports** card.
 
 Then connect from a machine outside the host's network, such as a phone on
 mobile data, and check the address the application logs:

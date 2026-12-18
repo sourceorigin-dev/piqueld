@@ -19,8 +19,8 @@ pub struct PublishedPort {
     /// Host TCP port, from 1 to 65,535, unique in the application. Use a
     /// variable to publish another port in each environment.
     pub published: Typed<u16>,
-    /// Container port the connections go to, from 1 to 65,535. `published`
-    /// when unset.
+    /// Container port the connections go to, from 1 to 65,535, reached by
+    /// no other host port of the service. `published` when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<Typed<u16>>,
 }
@@ -122,28 +122,31 @@ impl Service {
         let mut targets = BTreeSet::new();
         for (index, port) in self.ports.iter().enumerate() {
             let path = format!("{base}.ports[{index}]");
+            let mut duplicate = false;
+            if port.published.literal() == Some(&0) {
+                errors.push(ValidatedPublishedPort::zero(&format!("{path}.published")));
+            } else if let Some(published) = port.published.literal()
+                && !taken.insert(*published)
+            {
+                duplicate = true;
+                errors.push(ValidationError::new(
+                    ApiErrorCode::PortDuplicate,
+                    format!("{path}.published"),
+                    format!("host port {published} is published more than once"),
+                ));
+            }
             if let Some(target) = port
                 .target
                 .as_ref()
                 .map_or(port.published.literal(), Typed::literal)
                 .filter(|target| **target != 0)
                 && !targets.insert(*target)
+                && !duplicate
             {
                 errors.push(ValidationError::new(
                     ApiErrorCode::PortDuplicate,
                     format!("{path}.target"),
                     format!("container port {target} receives more than one host port"),
-                ));
-            }
-            if port.published.literal() == Some(&0) {
-                errors.push(ValidatedPublishedPort::zero(&format!("{path}.published")));
-            } else if let Some(published) = port.published.literal()
-                && !taken.insert(*published)
-            {
-                errors.push(ValidationError::new(
-                    ApiErrorCode::PortDuplicate,
-                    format!("{path}.published"),
-                    format!("host port {published} is published more than once"),
                 ));
             }
             if port

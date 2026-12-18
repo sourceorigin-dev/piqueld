@@ -946,8 +946,9 @@ impl Plan {
     /// services only get a wait; failed updates and unowned names block the
     /// plan. Ensures come first so independent services roll out together.
     /// An ensure whose dependency is still converging is deferred behind that
-    /// dependency's wait, unless it runs no replica, and the remaining waits
-    /// follow every ensure.
+    /// dependency's wait, unless it runs no replica or gives up a host port
+    /// another service takes, which goes first; the remaining waits follow
+    /// every ensure.
     fn ensure_services(
         &mut self,
         desired: &ResolvedApplication,
@@ -958,7 +959,27 @@ impl Plan {
         let mut waits: Vec<(&str, PlanAction)> = Vec::new();
         let mut deferred = Vec::new();
         let (ordered, cyclic) = desired.services.startup_order();
-        for service in ordered.into_iter().chain(cyclic) {
+        let taken = |service: &DesiredService| {
+            observed
+                .services
+                .iter()
+                .filter(|found| found.name == service.name.as_str())
+                .flat_map(|found| &found.published)
+                .any(|port| {
+                    !service.published.contains(port)
+                        && desired.services.iter().any(|other| {
+                            other
+                                .published
+                                .iter()
+                                .any(|taker| taker.published == port.published)
+                        })
+                })
+        };
+        let (releasing, rest): (Vec<_>, Vec<_>) = ordered
+            .into_iter()
+            .chain(cyclic)
+            .partition(|service| taken(service));
+        for service in releasing.into_iter().chain(rest) {
             let reason = match observed
                 .services
                 .iter()

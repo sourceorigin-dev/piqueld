@@ -9,6 +9,7 @@ use super::{
 };
 use async_trait::async_trait;
 use futures_util::StreamExt as _;
+use piqueld_core::manifest::ValidatedPublishedPort;
 use piqueld_core::resource::{
     APPLICATION_LABEL, Convergence, DesiredService, INSTANCE_LABEL, MANAGED_LABEL, ManagedVolume,
     ObservedApplication, ObservedNetwork, ObservedService, ObservedTask, ObservedVolume, Ownership,
@@ -551,6 +552,44 @@ pub fn observed_service(desired: &DesiredService) -> ObservedService {
 }
 
 impl FakeDocker {
+    /// Fails with [`DockerError::PortTaken`] when `desired`, running any
+    /// replica, would publish a host port a service of another environment
+    /// among `services` publishes.
+    fn port_conflict(
+        services: &[ObservedService],
+        desired: &DesiredService,
+    ) -> Result<(), DockerError> {
+        if desired.replicas == 0 {
+            return Ok(());
+        }
+        let holder = services
+            .iter()
+            .filter(|service| {
+                [INSTANCE_LABEL, APPLICATION_LABEL]
+                    .iter()
+                    .any(|key| service.labels.get(*key) != desired.labels.get(*key))
+            })
+            .find_map(|service| {
+                desired
+                    .published
+                    .iter()
+                    .find(|port| {
+                        service
+                            .published
+                            .iter()
+                            .any(|held| held.published == port.published)
+                    })
+                    .map(|port| (service.name.clone(), port.published.get()))
+            });
+        match holder {
+            Some((holder, port)) => Err(DockerError::PortTaken {
+                port,
+                holder: format!("service {holder}"),
+            }),
+            None => Ok(()),
+        }
+    }
+
     /// Tells every watcher of container starts that container `id` started,
     /// forgetting those that stopped watching.
     fn started(&self, id: &str) {
@@ -1067,6 +1106,14 @@ impl DockerApi for FakeDocker {
         Ok(())
     }
 
+    async fn check_ports(
+        &self,
+        desired: &DesiredService,
+        _held: &[ValidatedPublishedPort],
+    ) -> Result<(), DockerError> {
+        Self::port_conflict(&self.observed.lock().await.services, desired)
+    }
+
     async fn ensure_service(&self, desired: &DesiredService) -> Result<(), DockerError> {
         let _probe = self.mutations.enter().await;
         let mut observed = self.observed.lock().await;
@@ -1075,32 +1122,7 @@ impl DockerApi for FakeDocker {
             .iter()
             .find(|service| service.name == desired.name.as_str());
         Self::check_owned(existing.map(|service| &service.labels), &desired.labels)?;
-        if let Some((holder, port)) = observed
-            .services
-            .iter()
-            .filter(|service| {
-                [INSTANCE_LABEL, APPLICATION_LABEL]
-                    .iter()
-                    .any(|key| service.labels.get(*key) != desired.labels.get(*key))
-            })
-            .find_map(|service| {
-                desired
-                    .published
-                    .iter()
-                    .find(|port| {
-                        service
-                            .published
-                            .iter()
-                            .any(|held| held.published == port.published)
-                    })
-                    .map(|port| (service.name.clone(), port.published.get()))
-            })
-        {
-            return Err(DockerError::PortTaken {
-                port,
-                holder: format!("service {holder}"),
-            });
-        }
+        Self::port_conflict(&observed.services, desired)?;
         observed
             .services
             .retain(|service| service.name != desired.name.as_str());

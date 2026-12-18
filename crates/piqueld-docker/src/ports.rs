@@ -18,14 +18,18 @@ impl BollardDocker {
     /// publishes, and `current` doesn't already hold, is published over TCP by a
     /// Swarm service of another environment, in either mode, or by a
     /// container of such a service or of none, or when another program on
-    /// this host listens on it. Its own environment's services, and the
-    /// listeners of the ports they publish, are left to the plan, which
-    /// moves ports between them.
+    /// this host listens on it. A service running no replica binds nothing,
+    /// so it passes. Its own environment's services, and the
+    /// listeners of the ports its running ones publish, are left to the
+    /// plan, which moves ports between them.
     pub(super) async fn check_ports_free(
         &self,
         desired: &DesiredService,
         current: &[ValidatedPublishedPort],
     ) -> Result<(), DockerError> {
+        if desired.replicas == 0 {
+            return Ok(());
+        }
         let added = desired
             .published
             .iter()
@@ -86,8 +90,17 @@ impl BollardDocker {
                 continue;
             }
             if same_environment(service.spec.as_ref().and_then(|spec| spec.labels.as_ref())) {
+                let running = service
+                    .spec
+                    .as_ref()
+                    .and_then(|spec| spec.mode.as_ref())
+                    .and_then(|mode| mode.replicated.as_ref())
+                    .and_then(|replicated| replicated.replicas)
+                    .is_some_and(|replicas| replicas > 0);
+                if running {
+                    sibling_ports.extend(ports);
+                }
                 siblings.insert(name);
-                sibling_ports.extend(ports);
                 continue;
             }
             if let Some(port) = ports.find(|port| added.contains(port)) {
@@ -133,13 +146,24 @@ impl BollardDocker {
                 .filter_map(|port| port.public_port)
                 .find(|port| added.contains(port))
             {
+                let managed = container
+                    .labels
+                    .as_ref()
+                    .is_some_and(|labels| labels.contains_key(APPLICATION_LABEL));
                 let name = container
                     .names
                     .iter()
                     .flatten()
                     .next()
                     .map_or("", |name| name.trim_start_matches('/'));
-                return Err(taken(port, format!("container {name}")));
+                return Err(taken(
+                    port,
+                    if managed {
+                        "a service of another environment".to_owned()
+                    } else {
+                        format!("container {name}")
+                    },
+                ));
             }
         }
         if let Some(port) = Self::host_listeners()

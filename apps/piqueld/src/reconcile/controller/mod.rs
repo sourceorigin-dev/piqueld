@@ -355,6 +355,7 @@ impl<D: DockerApi> Controller<D> {
                 }
                 return Ok(stopped);
             };
+            Box::pin(self.check_ports(&plan, &observed)).await?;
             self.execute_action(
                 action,
                 operation,
@@ -373,6 +374,29 @@ impl<D: DockerApi> Controller<D> {
                 deadline = tokio::time::Instant::now() + self.convergence_timeout();
             }
         }
+    }
+
+    /// Checks every host port `plan`'s services would newly publish before
+    /// any of its actions runs, so a port in use fails the operation before
+    /// a hand-off removes the service holding another port. `observed` says
+    /// what each service holds now.
+    async fn check_ports(
+        &self,
+        plan: &Plan,
+        observed: &piqueld_core::ObservedApplication,
+    ) -> Result<(), OperationError> {
+        for action in &plan.actions {
+            let piqueld_core::ActionKind::EnsureService { service } = &action.kind else {
+                continue;
+            };
+            let held = observed
+                .services
+                .iter()
+                .find(|found| found.name == service.name.as_str() && found.replicas > 0)
+                .map_or(&[][..], |found| found.published.as_slice());
+            self.docker.check_ports(service, held).await?;
+        }
+        Ok(())
     }
 
     /// Publishes `operation`'s prepared target, then stages the routes of

@@ -468,6 +468,7 @@ impl<D: DockerApi> Controller<D> {
                 DiagnosticCode::OwnershipConflict
                     | DiagnosticCode::DockerConfigurationConflict
                     | DiagnosticCode::ServiceUpdateFailed
+                    | DiagnosticCode::PortInUse
                     | DiagnosticCode::PlanBlocked
             )
         );

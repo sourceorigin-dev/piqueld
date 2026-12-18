@@ -8,16 +8,19 @@ use piqueld_core::{EnvironmentId, ObservedApplication, resource::APPLICATION_LAB
 impl<D: DockerApi> Controller<D> {
     /// Keeps `id`'s link networks ([`Self::enforce_links`]), host ports
     /// ([`Self::enforce_ports`]) and telemetry sockets
-    /// ([`Self::enforce_telemetry`]) to what it is granted now.
+    /// ([`Self::enforce_telemetry`]) to what it is granted now. Each runs
+    /// even when an earlier one fails; the first failure is returned.
     pub(super) async fn enforce_grants(
         &self,
         id: &EnvironmentId,
         operation_id: &str,
         observed: &ObservedApplication,
     ) -> Result<(), OperationError> {
-        Box::pin(self.enforce_links(id, operation_id, observed)).await?;
-        self.enforce_ports(id, operation_id, observed).await?;
-        self.enforce_telemetry(id).await
+        let links = Box::pin(self.enforce_links(id, operation_id, observed)).await;
+        let ports = Box::pin(self.enforce_ports(id, operation_id, observed)).await;
+        links
+            .and(ports)
+            .and(Box::pin(self.enforce_telemetry(id)).await)
     }
 
     /// Stops `id`'s services publishing the host ports it is no longer
@@ -34,7 +37,7 @@ impl<D: DockerApi> Controller<D> {
         let granted = self.store.granted_ports(id).await?;
         let ownership = self.ownership_labels(id);
         for service in observed.revoked_ports(self.store.instance_id(), id, &granted) {
-            self.journaled_link_change(operation_id, Phase::WithdrawPorts, service, || {
+            self.journaled_grant_change(operation_id, Phase::WithdrawPorts, service, || {
                 self.docker.withdraw_ports(service, &granted, &ownership)
             })
             .await?;
@@ -71,7 +74,7 @@ impl<D: DockerApi> Controller<D> {
         let instance = self.store.instance_id();
         let ownership = self.ownership_labels(id);
         for (service, network) in observed.revoked_links(instance, id, &granted) {
-            self.journaled_link_change(operation_id, Phase::DetachNetwork, service, || {
+            self.journaled_grant_change(operation_id, Phase::DetachNetwork, service, || {
                 self.docker.detach_network(service, network, &ownership)
             })
             .await?;
@@ -93,7 +96,7 @@ impl<D: DockerApi> Controller<D> {
                 continue;
             }
             let ownership = self.ownership_labels(&importer);
-            self.journaled_link_change(operation_id, Phase::RemoveNetwork, &network.name, || {
+            self.journaled_grant_change(operation_id, Phase::RemoveNetwork, &network.name, || {
                 self.docker.remove_network(&network.name, &ownership)
             })
             .await?;
@@ -129,7 +132,7 @@ impl<D: DockerApi> Controller<D> {
 
     /// Runs `change` under the mutation lock as a journaled `action` on
     /// `resource`.
-    async fn journaled_link_change<F: Future<Output = Result<(), DockerError>>>(
+    async fn journaled_grant_change<F: Future<Output = Result<(), DockerError>>>(
         &self,
         operation_id: &str,
         action: Phase,

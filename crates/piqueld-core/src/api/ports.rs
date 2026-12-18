@@ -69,57 +69,21 @@ pub struct PortsReport {
 
 impl PortsReport {
     /// Reports the ports of an environment `granted` those ports, whose
-    /// current runtime target is `target`, as `observed` in Docker. A port a
-    /// service still publishes without its target declaring it, such as one
-    /// being withdrawn, is listed as it is served.
+    /// current runtime target is `target`, as `observed` in Docker. A port
+    /// Docker publishes is listed as it is served, whatever the target
+    /// declares or the grant says, until Docker stops publishing it.
     #[must_use]
     pub fn new(
         granted: &BTreeSet<u16>,
         target: Option<&ResolvedApplication>,
         observed: &ObservedApplication,
     ) -> Self {
-        let mut bindings = target
-            .into_iter()
-            .flat_map(|target| &target.services)
-            .flat_map(|service| {
-                let observed = observed
-                    .services
-                    .iter()
-                    .find(|observed| observed.name == service.name.as_str());
-                service.ports.iter().map(move |port| {
-                    let published = port.published.get();
-                    let state = match observed {
-                        _ if !granted.contains(&published) => PortState::NotGranted,
-                        Some(observed) if observed.published.contains(port) => {
-                            if observed.healthy_replicas() > 0 {
-                                PortState::Serving
-                            } else {
-                                PortState::Down
-                            }
-                        }
-                        _ => PortState::Pending,
-                    };
-                    PortBinding {
-                        published,
-                        service: Some(service.logical_name.clone()),
-                        target: Some(port.target.get()),
-                        state,
-                    }
-                })
-            })
-            .collect::<Vec<_>>();
-        let mut listed = bindings
+        let mut bindings = observed
+            .services
             .iter()
-            .map(|binding| binding.published)
-            .collect::<BTreeSet<_>>();
-        for service in &observed.services {
-            for port in &service.published {
-                let published = port.published.get();
-                if !listed.insert(published) {
-                    continue;
-                }
-                bindings.push(PortBinding {
-                    published,
+            .flat_map(|service| {
+                service.published.iter().map(|port| PortBinding {
+                    published: port.published.get(),
                     service: service
                         .labels
                         .get(SERVICE_LABEL)
@@ -129,6 +93,28 @@ impl PortsReport {
                         PortState::Serving
                     } else {
                         PortState::Down
+                    },
+                })
+            })
+            .collect::<Vec<_>>();
+        let mut listed = bindings
+            .iter()
+            .map(|binding| binding.published)
+            .collect::<BTreeSet<_>>();
+        for service in target.into_iter().flat_map(|target| &target.services) {
+            for port in &service.ports {
+                let published = port.published.get();
+                if !listed.insert(published) {
+                    continue;
+                }
+                bindings.push(PortBinding {
+                    published,
+                    service: Some(service.logical_name.clone()),
+                    target: Some(port.target.get()),
+                    state: if granted.contains(&published) {
+                        PortState::Pending
+                    } else {
+                        PortState::NotGranted
                     },
                 });
             }

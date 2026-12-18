@@ -232,6 +232,13 @@ impl<D: DockerApi> DockerApi for LimitedDocker<D> {
     async fn ensure_volume(&self, value: &DesiredVolume) -> Result<(), DockerError> {
         self.inner.ensure_volume(value).await
     }
+    async fn check_ports(
+        &self,
+        desired: &DesiredService,
+        held: &[piqueld_core::manifest::ValidatedPublishedPort],
+    ) -> Result<(), DockerError> {
+        self.inner.check_ports(desired, held).await
+    }
     async fn ensure_service(&self, value: &DesiredService) -> Result<(), DockerError> {
         self.inner.ensure_service(value).await
     }

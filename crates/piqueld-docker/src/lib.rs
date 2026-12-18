@@ -423,6 +423,14 @@ pub trait DockerApi: Send + Sync + 'static {
     async fn ensure_network(&self, desired: &DesiredNetwork) -> Result<(), DockerError>;
     /// Creates or verifies a managed volume.
     async fn ensure_volume(&self, desired: &DesiredVolume) -> Result<(), DockerError>;
+    /// Fails with [`DockerError::PortTaken`] when a host port `desired`
+    /// publishes, and `held` doesn't, is taken outside its environment;
+    /// [`Self::ensure_service`] checks the same before it changes anything.
+    async fn check_ports(
+        &self,
+        desired: &DesiredService,
+        held: &[piqueld_core::manifest::ValidatedPublishedPort],
+    ) -> Result<(), DockerError>;
     /// Creates or updates a managed service.
     async fn ensure_service(&self, desired: &DesiredService) -> Result<(), DockerError>;
     /// Removes a managed service after rechecking its ownership.

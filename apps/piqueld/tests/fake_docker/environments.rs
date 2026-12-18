@@ -486,9 +486,9 @@ async fn declared_ports_are_published_only_while_granted() {
     assert_eq!(published(&harness).await, [], "revoking withdraws it");
 }
 
-/// A renamed service takes its port over, and a deployment that fails to
-/// publish one, as another environment holds it, keeps the port it had
-/// until a revocation withdraws it.
+/// A renamed service takes its port over. A rename that would also publish
+/// a port another environment holds fails before the hand-off, so the
+/// service keeps the port it had until a revocation withdraws it.
 #[tokio::test]
 async fn a_port_moves_with_its_service_and_closes_when_revoked() {
     let harness = ControllerHarness::new().await;
@@ -544,7 +544,11 @@ async fn a_port_moves_with_its_service_and_closes_when_revoked() {
     holder.labels.clear();
     holder.published[0].published = std::num::NonZeroU16::new(2526).expect("the port is nonzero");
     harness.docker.observed.lock().await.services.push(holder);
-    manifest.spec.services[0].ports = vec!["2526:26".parse().expect("the port parses")];
+    manifest.spec.services[0].name = "moved".into();
+    manifest.spec.services[0].ports = ["2525:25", "2526:26"]
+        .into_iter()
+        .map(|port| port.parse().expect("the port parses"))
+        .collect();
     let conflicting = harness.apply(manifest, None).await;
     assert_eq!(
         harness.scan_result(&conflicting).await,
