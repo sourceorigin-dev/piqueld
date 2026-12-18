@@ -3,7 +3,7 @@
  * ESLint for the TypeScript workspace: typescript-eslint's strict and
  * stylistic type-checked rules, exhaustive switches, strict boolean
  * conditions, and suppressions that name their reason. `pnpm check` runs it
- * with `--max-warnings 0`.
+ * with `--max-warnings 0` on the workspace's own paths.
  */
 
 import js from "@eslint/js";
@@ -13,7 +13,7 @@ import tseslint from "typescript-eslint";
 
 export default defineConfig(
   {
-    ignores: ["**/node_modules/", "target/", "tests/typescript/fixtures/", "tests/playwright/"],
+    ignores: ["**/node_modules/", "tests/typescript/fixtures/"],
   },
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,

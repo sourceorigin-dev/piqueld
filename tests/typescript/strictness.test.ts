@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 import { ESLint } from "eslint";
 
-const eslint = new ESLint({ cwd: new URL("../..", import.meta.url).pathname, ignore: false });
+const eslint = new ESLint({ cwd: `${import.meta.dirname}/../..`, ignore: false });
 
 /** Lints the fixture `name` and returns the rules it breaks. */
 async function brokenRules(name: string): Promise<(string | null)[]> {
