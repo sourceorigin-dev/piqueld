@@ -270,9 +270,22 @@ impl Auth {
         };
         Ok((secret, invitation))
     }
+    /// A day-long enrollment invitation, and its link at `origin`, which
+    /// adds a passkey to an existing account there.
+    ///
+    /// # Errors
+    /// Returns [`AuthError::Random`] without entropy.
+    pub(crate) fn enrollment_at(origin: &str) -> Result<(NewInvitation, String)> {
+        let (secret, invitation) = Self::new_invitation()?;
+        Ok((invitation, Self::link_at(origin, "enroll", secret.as_str())))
+    }
     /// Builds a dashboard link carrying `secret` in the `kind` fragment, e.g.
     /// `https://piqueld.example.com/dashboard/auth#invite=<secret>`.
     pub(super) fn link(&self, kind: &str, secret: &str) -> String {
-        format!("{}/dashboard/auth#{kind}={secret}", self.origin())
+        Self::link_at(self.origin(), kind, secret)
+    }
+    /// [`Self::link`] for the dashboard at `origin`.
+    pub(super) fn link_at(origin: &str, kind: &str, secret: &str) -> String {
+        format!("{origin}/dashboard/auth#{kind}={secret}")
     }
 }

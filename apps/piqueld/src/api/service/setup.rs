@@ -4,8 +4,8 @@
 use super::{ApplicationError, ApplicationService, Author};
 use crate::auth::{Auth, AuthError};
 use piqueld_core::api::{
-    BackendState, PublicTraffic, SettingSource, SetupAddress, SetupAddressResult, SetupRouteChange,
-    SetupRouteSwitch, SetupRoutes, SetupStatus,
+    BackendState, DashboardAddress, PublicTraffic, SettingSource, SetupAddress, SetupAddressResult,
+    SetupRouteChange, SetupRouteSwitch, SetupRoutes, SetupStatus,
 };
 use piqueld_core::auth::SetupLinkAccess;
 use piqueld_core::manifest::Hostname;
@@ -215,26 +215,14 @@ impl ApplicationService {
         if address != SetupAddress::Current && current.public_url_pinned() {
             return Err(ApplicationError::IntegrationPinned("auth.public_url"));
         }
-        match address {
-            SetupAddress::Custom { hostname } => {
-                self.check_custom_domain(&hostname).await?;
-                stored.dashboard_hostname = Some(hostname);
-                stored.public_url = None;
-            }
-            SetupAddress::Localhost if self.listener().is_none() => {
-                return Err(ApplicationError::SetupAddressNotReady(
-                    "server.listen_mode is off, so nothing serves localhost. Set it to \"localhost\" in the configuration file and restart piqueld first.",
-                ));
-            }
-            SetupAddress::Localhost | SetupAddress::Tailnet => {
-                stored.dashboard_hostname = None;
-                stored.public_url = if address == SetupAddress::Tailnet {
-                    Some(self.tailnet_origin()?)
-                } else {
-                    None
-                };
-            }
-            SetupAddress::Current => {}
+        let chosen = match address {
+            SetupAddress::Current => None,
+            SetupAddress::Localhost => Some(DashboardAddress::Localhost),
+            SetupAddress::Tailnet => Some(DashboardAddress::Tailnet),
+            SetupAddress::Custom { hostname } => Some(DashboardAddress::Custom { hostname }),
+        };
+        if let Some(chosen) = chosen {
+            self.choose_dashboard(chosen, &mut stored).await?;
         }
         if mcp_hostname != current.mcp_hostname {
             if current.mcp_hostname_pinned() {
@@ -266,6 +254,32 @@ impl ApplicationService {
         let author = author.into();
         self.store.check_addresses(author.actor, &stored).await?;
         self.switch_addresses(author, auth, &stored, url).await
+    }
+
+    /// Checks that `address` can serve the dashboard now, and sets it as the
+    /// dashboard's address in `stored`.
+    ///
+    /// # Errors
+    /// Returns address-not-ready, hostname-conflict or DNS zone conflicts.
+    pub(super) async fn choose_dashboard(
+        &self,
+        address: DashboardAddress,
+        stored: &mut piqueld_store::Addresses,
+    ) -> Result<(), ApplicationError> {
+        (stored.dashboard_hostname, stored.public_url) = match address {
+            DashboardAddress::Custom { hostname } => {
+                self.check_custom_domain(&hostname).await?;
+                (Some(hostname), None)
+            }
+            DashboardAddress::Localhost if self.listener().is_none() => {
+                return Err(ApplicationError::SetupAddressNotReady(
+                    "server.listen_mode is off, so nothing serves localhost. Set it to \"localhost\" in the configuration file and restart piqueld first.",
+                ));
+            }
+            DashboardAddress::Localhost => (None, None),
+            DashboardAddress::Tailnet => (None, Some(self.tailnet_origin()?)),
+        };
+        Ok(())
     }
 
     /// Checks the private listener and DNS zone before moving the dashboard.

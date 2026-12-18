@@ -2,22 +2,24 @@
 pub use piqueld_core::api::{
     AcmeAccount, AcmeSettings, AcmeSettingsError, AddressCandidate, AddressScope, Addresses,
     AddressesChange, BackendState, BuilderCheck, BuilderStatus, BuiltOn, CertificateStatus,
-    CheckAction, CheckState, CheckStatus, CloudflareAccount, DatabaseBackup, DependencyStatus,
-    DnsCredentials, DnsProviderAccount, DnsProviderKind, DnsProviderName, DnsProviderNameError,
-    DnsProviderRequest, DnsProviderStatus, DnsProviders, DnsRecordState, DnsRecords, DnsStatus,
-    GithubAppFollowUp, HostConfiguration, HostnameRecords, ImageStatus, IngressStatus,
-    InstallMethod, InstalledBuild, McpHostnameRequest, Overview, OvhEndpoint, PrivateIngressStatus,
-    Problem, ProblemKind, Pruning, PublicAddressesRequest, PublicDns, PublicDnsPreview,
-    PublicHostnameUse, PublicIngressStatus, PublicTraffic, ReadinessStatus, RecordChange,
-    RegistryImageStatus, ReleaseNotes, ReleaseSection, RestoreBackupRequest, RouteState,
-    RouteStatus, Setting, SettingApplies, SettingChange, SettingKind, SettingSource,
-    SnapshotLimits, SystemCheck, SystemCheckId, SystemChecks, SystemStatus, TailnetHostname,
-    TailnetHostnameError, TailnetNodeRequest, TailnetServicesApiStatus, TailnetServicesIntegration,
-    TailnetServicesRequest, TailnetStatus, TailnetTag, TailnetTagError, TailscaleCapability,
-    TailscaleCapabilityId, TailscaleOverview, TailscaleProgram, TailscaleRequest,
-    TelemetryDestinationStatus, TelemetryReceiver, TelemetryStatus, TunnelAccounts, TunnelChange,
-    TunnelOwner, TunnelSource, TunnelState, TunnelStatus, UpdateAction, UpdateRun, UpdateRunPhase,
-    UpdateRunState, UpdateStatus, WebhookHostnameRequest,
+    CheckAction, CheckState, CheckStatus, CloudflareAccount, DashboardAddress,
+    DashboardMoveDependency, DashboardMovePlan, DashboardMoveRequest, DashboardMoveStarted,
+    DatabaseBackup, DependencyStatus, DnsCredentials, DnsProviderAccount, DnsProviderKind,
+    DnsProviderName, DnsProviderNameError, DnsProviderRequest, DnsProviderStatus, DnsProviders,
+    DnsRecordState, DnsRecords, DnsStatus, GithubAppFollowUp, HostConfiguration, HostnameRecords,
+    ImageStatus, IngressStatus, InstallMethod, InstalledBuild, McpHostnameRequest, Overview,
+    OvhEndpoint, PrivateIngressStatus, Problem, ProblemKind, Pruning, PublicAddressesRequest,
+    PublicDns, PublicDnsPreview, PublicHostnameUse, PublicIngressStatus, PublicTraffic,
+    ReadinessStatus, RecordChange, RegistryImageStatus, ReleaseNotes, ReleaseSection,
+    RestoreBackupRequest, RouteState, RouteStatus, Setting, SettingApplies, SettingChange,
+    SettingKind, SettingSource, SnapshotLimits, SystemCheck, SystemCheckId, SystemChecks,
+    SystemStatus, TailnetHostname, TailnetHostnameError, TailnetNodeRequest,
+    TailnetServicesApiStatus, TailnetServicesIntegration, TailnetServicesRequest, TailnetStatus,
+    TailnetTag, TailnetTagError, TailscaleCapability, TailscaleCapabilityId, TailscaleOverview,
+    TailscaleProgram, TailscaleRequest, TelemetryDestinationStatus, TelemetryReceiver,
+    TelemetryStatus, TunnelAccounts, TunnelChange, TunnelOwner, TunnelSource, TunnelState,
+    TunnelStatus, UpdateAction, UpdateRun, UpdateRunPhase, UpdateRunState, UpdateStatus,
+    WebhookHostnameRequest,
 };
 
 use crate::{
@@ -357,6 +359,34 @@ impl Client {
     /// response handling fails, such as `acme_check_failed`.
     pub async fn reset_acme_account(&self) -> Result<AcmeAccount, ClientError> {
         self.generated.reset_acme_account().data().await
+    }
+
+    /// Checks moving the dashboard to `request.address` as
+    /// [`Self::move_dashboard`] would, and says what the move involves,
+    /// saving nothing.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API
+    /// response handling fails, such as a pinned or unready address.
+    pub async fn check_dashboard_move(
+        &self,
+        request: &DashboardMoveRequest,
+    ) -> Result<DashboardMovePlan, ClientError> {
+        self.generated.check_dashboard_move(request).data().await
+    }
+
+    /// Moves the dashboard to `request.address` and restarts piqueld there.
+    /// Returns an enrollment link that adds a passkey to the caller's account
+    /// there.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API
+    /// response handling fails, such as a stale passkey sign-in.
+    pub async fn move_dashboard(
+        &self,
+        request: &DashboardMoveRequest,
+    ) -> Result<DashboardMoveStarted, ClientError> {
+        self.generated.move_dashboard(request).data().await
     }
 
     /// Checks the build machine's `BuildKit` daemon and its build registry

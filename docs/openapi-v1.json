@@ -888,6 +888,7 @@
           "setup_address_not_ready",
           "setup_restarting",
           "setup_change_failed",
+          "dashboard_move_unavailable",
           "github_app_connected",
           "github_flow_unknown",
           "github_start_failed",
@@ -2933,6 +2934,136 @@
           "queued_operations",
           "pending_deliveries",
           "failed_deliveries"
+        ],
+        "type": "object"
+      },
+      "DashboardAddress": {
+        "description": "An address the dashboard can move to. None of them is public: each is\nserved only on this host, the tailnet, or through the private gateway.",
+        "oneOf": [
+          {
+            "description": "The loopback HTTP listener's origin, `http://localhost:<server.port>`.\nRefused while `server.listen_mode` is `off`.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "localhost"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "piqueld's running tailnet node's HTTPS address.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "tailnet"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A hostname of your own, served over HTTPS to the tailnet through the\nprivate gateway. Needs private routes, a signed-in apps node and a\nDNS provider for the hostname's zone.",
+            "properties": {
+              "hostname": {
+                "$ref": "#/components/schemas/Hostname",
+                "description": "The hostname, such as `piqueld.example.com`."
+              },
+              "kind": {
+                "enum": [
+                  "custom"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "hostname",
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "DashboardMoveDependency": {
+        "description": "Something that follows the dashboard's address and needs changing when it\nmoves.",
+        "enum": [
+          "sessions",
+          "mcp_at_dashboard",
+          "github_app"
+        ],
+        "type": "string"
+      },
+      "DashboardMovePlan": {
+        "description": "What moving the dashboard to a new address involves.",
+        "properties": {
+          "accounts": {
+            "description": "The usernames of every account. Passkeys belong to an address, so\neach account needs a new one at the new address.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "dependencies": {
+            "description": "What else follows the dashboard's address and needs changing.",
+            "items": {
+              "$ref": "#/components/schemas/DashboardMoveDependency"
+            },
+            "type": "array"
+          },
+          "from": {
+            "description": "The dashboard's origin now.",
+            "type": "string"
+          },
+          "to": {
+            "description": "The origin it moves to.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "accounts",
+          "dependencies"
+        ],
+        "type": "object"
+      },
+      "DashboardMoveRequest": {
+        "additionalProperties": false,
+        "description": "Moves, or checks moving, the dashboard to `address`.",
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/DashboardAddress",
+            "description": "Where the dashboard moves."
+          }
+        },
+        "required": [
+          "address"
+        ],
+        "type": "object"
+      },
+      "DashboardMoveStarted": {
+        "description": "A dashboard move: piqueld restarts at the new address.",
+        "properties": {
+          "enrollment_url": {
+            "description": "A one-time link that adds a passkey to the caller's account at the\nnew address, valid for a day. Open it once piqueld restarts.",
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/DashboardMovePlan",
+            "description": "What the move involves."
+          }
+        },
+        "required": [
+          "plan",
+          "enrollment_url"
         ],
         "type": "object"
       },
@@ -5395,6 +5526,76 @@
               "queued_operations",
               "pending_deliveries",
               "failed_deliveries"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_DashboardMovePlan": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "What moving the dashboard to a new address involves.",
+            "properties": {
+              "accounts": {
+                "description": "The usernames of every account. Passkeys belong to an address, so\neach account needs a new one at the new address.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "dependencies": {
+                "description": "What else follows the dashboard's address and needs changing.",
+                "items": {
+                  "$ref": "#/components/schemas/DashboardMoveDependency"
+                },
+                "type": "array"
+              },
+              "from": {
+                "description": "The dashboard's origin now.",
+                "type": "string"
+              },
+              "to": {
+                "description": "The origin it moves to.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "from",
+              "to",
+              "accounts",
+              "dependencies"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_DashboardMoveStarted": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "A dashboard move: piqueld restarts at the new address.",
+            "properties": {
+              "enrollment_url": {
+                "description": "A one-time link that adds a passkey to the caller's account at the\nnew address, valid for a day. Open it once piqueld restarts.",
+                "type": "string"
+              },
+              "plan": {
+                "$ref": "#/components/schemas/DashboardMovePlan",
+                "description": "What the move involves."
+              }
+            },
+            "required": [
+              "plan",
+              "enrollment_url"
             ],
             "type": "object"
           }
@@ -16221,7 +16422,8 @@
           "create_invitation",
           "create_enrollment",
           "set_grants",
-          "recover_secret_key"
+          "recover_secret_key",
+          "move_dashboard"
         ],
         "type": "string"
       },
@@ -41493,6 +41695,186 @@
         },
         "summary": "Reports the addresses piqueld serves itself at: the dashboard's origin,\nthe public MCP hostname and the webhook hostname, each with where it\ncomes from, and how public traffic reaches piqueld now. `configured`\nmeans the configuration file sets it, so the API can't change it.",
         "x-piqueld-access": "authenticated"
+      }
+    },
+    "/api/v1/system/addresses/dashboard": {
+      "put": {
+        "description": "Returns a one-time enrollment link that adds a passkey to the caller's\naccount at the new address. Needs an account with a passkey sign-in\nwithin 2 minutes; the host operator can't move the dashboard. Fails like\n`checkDashboardMove`.",
+        "operationId": "moveDashboard",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardMoveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_DashboardMoveStarted"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "`reauthentication_required`: the action needs a passkey sign-in within the last 2 minutes. When `details.step_up` is true, confirm with a passkey (`authReauthenticateStart`) and send the request again, except a refused registration finish, which consumed its ceremony: start again from `authRegistrationStart`. API tokens never can. Also returned when the TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Moves the dashboard to another address on this host, the tailnet or the\nprivate gateway, never a public one, and restarts piqueld there.",
+        "x-piqueld-access": "settings:manage"
+      }
+    },
+    "/api/v1/system/addresses/dashboard/check": {
+      "post": {
+        "description": "Fails like moving it: 409 `integration_pinned` while the configuration\nfile sets the dashboard's address, `setup_pending` before the first\naccount exists, `dashboard_move_unavailable` when the dashboard is\nalready there, `setup_address_not_ready`\nwhen nothing serves the address yet, and `hostname_conflict`.",
+        "operationId": "checkDashboardMove",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardMoveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_DashboardMovePlan"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Checks moving the dashboard to another address, as moving it would, and\nsays what the move involves: the accounts that need a passkey at the new\naddress and what else follows the dashboard's address. Saves nothing.",
+        "x-piqueld-access": "settings:manage"
       }
     },
     "/api/v1/system/addresses/mcp": {

@@ -1,6 +1,6 @@
 //! The addresses card on `/settings`: where piqueld serves the dashboard,
-//! its MCP endpoint and GitHub webhooks, and the dialog setting the public
-//! MCP and webhook hostnames.
+//! its MCP endpoint and GitHub webhooks, the button moving the dashboard,
+//! and the dialog setting the public MCP and webhook hostnames.
 use super::observability::{Outcome, Refresh};
 use super::ui::{Modal, Tone, loaded, text_field};
 use super::{DashboardSignals, UserError, access::can, confirm, dashboard_context};
@@ -149,14 +149,16 @@ pub(super) fn Addresses() -> impl IntoView {
         checking: RwSignal::new(false),
         manage: can(Permission::Global(GlobalPermission::SettingsManage)),
         signals: dashboard_context().signals,
+        mover: super::dashboard_move::Mover::new(),
     };
     view! {
         <section class="card">
             <header>
                 <div>
                     <h3>"Addresses"</h3>
-                    <p>"Manage the public hostnames for hosted agents and GitHub pushes."</p>
+                    <p>"Move the dashboard, and manage the public hostnames for hosted agents and GitHub pushes."</p>
                     <span class="btn-group">
+                        {super::ui::guide("networking/moving-the-dashboard", "Moving the dashboard")}
                         {super::ui::guide("networking/mcp", "MCP setup")}
                         {super::ui::guide("networking/webhooks", "Receiving webhooks")}
                     </span>
@@ -170,6 +172,7 @@ pub(super) fn Addresses() -> impl IntoView {
                 {loaded(data, "Loading the addresses…", move |addresses| card.body(&addresses))}
             </div>
             {card.dialog()}
+            {card.mover.view()}
         </section>
     }
 }
@@ -194,6 +197,8 @@ struct Card {
     /// The dashboard's shared state, which follows the restart a change
     /// starts.
     signals: DashboardSignals,
+    /// The dialog moving the dashboard.
+    mover: super::dashboard_move::Mover,
 }
 
 impl Card {
@@ -335,6 +340,7 @@ impl Card {
     /// endpoint and the webhook URL, with what delivers webhooks.
     fn body(self, addresses: &Addresses) -> AnyView {
         let dashboard = addresses.public_url.clone();
+        let pinned = addresses.public_url_pinned();
         let readiness = addresses
             .webhook_readiness()
             .map(|readiness| view! { <p class="muted">{readiness}</p> });
@@ -342,10 +348,15 @@ impl Card {
             <dl class="kv">
                 <dt>"Dashboard"</dt>
                 <dd>
-                    <a href={dashboard.clone()} target="_blank" rel="noopener noreferrer">
-                        {dashboard.clone()}
-                    </a>
-                    {configured(addresses.public_url_pinned())}
+                    <span class="btn-group">
+                        <a href={dashboard.clone()} target="_blank" rel="noopener noreferrer">
+                            {dashboard.clone()}
+                        </a>
+                        {configured(pinned)}
+                        <Show when={move || self.manage.get() && !pinned}>
+                            {self.mover.button()}
+                        </Show>
+                    </span>
                 </dd>
                 <dt>"MCP endpoint"</dt>
                 <dd>

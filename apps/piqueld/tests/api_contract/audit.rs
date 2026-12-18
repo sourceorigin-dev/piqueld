@@ -5,7 +5,7 @@ use super::*;
 /// Write routes that change no persistent state, such as a plan, a test
 /// send or an in-memory sign-in step, so they are recorded in the
 /// background.
-const BACKGROUND: [(&str, &str); 23] = [
+const BACKGROUND: [(&str, &str); 24] = [
     ("POST", "/api/v1/applications/plan"),
     ("POST", "/api/v1/mcp"),
     ("POST", "/api/v1/environments/{id}/promote/plan"),
@@ -24,6 +24,7 @@ const BACKGROUND: [(&str, &str); 23] = [
     ("POST", "/api/v1/system/builder/check"),
     ("POST", "/api/v1/system/addresses/webhook/check"),
     ("POST", "/api/v1/system/public-dns/addresses/check"),
+    ("POST", "/api/v1/system/addresses/dashboard/check"),
     ("POST", "/api/v1/system/dns/refresh"),
     ("POST", "/api/v1/system/updates/check"),
     ("POST", "/api/v1/system/updates/apply"),
@@ -35,7 +36,7 @@ const BACKGROUND: [(&str, &str); 23] = [
 /// their record in the transaction committing them: acceptance, secrets,
 /// notifications, daemon settings, DNS providers, the tailnet node, the
 /// GitHub App, volumes, accounts and sign-ins.
-const COMMITTED: [(&str, &str); 74] = [
+const COMMITTED: [(&str, &str); 75] = [
     ("POST", "/api/v1/applications"),
     ("POST", "/api/v1/applications/apply"),
     ("DELETE", "/api/v1/applications/{id}"),
@@ -113,6 +114,7 @@ const COMMITTED: [(&str, &str); 74] = [
     ("DELETE", "/api/v1/system/public-dns/addresses"),
     ("PUT", "/api/v1/system/acme"),
     ("DELETE", "/api/v1/system/acme"),
+    ("PUT", "/api/v1/system/addresses/dashboard"),
 ];
 
 /// Whether `operation` is a typed edit, which submits through acceptance

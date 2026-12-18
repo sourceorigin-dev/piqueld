@@ -1,4 +1,4 @@
-//! Where the owner will open piqueld: this computer, their tailnet, or
+//! Where the owner will open piqueld: its localhost address, their tailnet, or
 //! their own domain on it.
 use super::super::ui::{guide, text_field};
 use super::Wizard;
@@ -87,7 +87,7 @@ impl Wizard {
             </p>
             <fieldset disabled={move || self.busy.get()}>
                 <div class="address-choices" role="radiogroup" aria-label="Dashboard address">
-                    {option(Choice::Localhost, "This computer", localhost)}
+                    {option(Choice::Localhost, "No domain", localhost)}
                     {option(Choice::Tailscale, "Your tailnet", tailscale)}
                     {option(
                         Choice::Domain,

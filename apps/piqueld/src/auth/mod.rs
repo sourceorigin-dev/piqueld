@@ -395,11 +395,8 @@ impl Auth {
         let parsed = piqueld_config::AuthConfig::validate_origin(origin)?;
         let secret = Secret::generate()?;
         let hash = Self::hash(secret.as_str());
-        let link = format!(
-            "{}/dashboard/auth#invite={}",
-            parsed.origin().ascii_serialization(),
-            secret.as_str()
-        );
+        let origin = parsed.origin().ascii_serialization();
+        let link = Self::link_at(&origin, "invite", secret.as_str());
         Ok((hash, link))
     }
 

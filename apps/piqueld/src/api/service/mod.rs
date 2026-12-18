@@ -4,6 +4,7 @@ mod acme;
 mod addresses;
 mod admission;
 mod checks;
+mod dashboard_move;
 mod dns;
 mod exec;
 mod github;
@@ -171,6 +172,9 @@ pub enum ApplicationError {
     /// A requested change would stop serving the dashboard's active origin.
     #[error("{0}")]
     DashboardInUse(&'static str),
+    /// The dashboard can't move to the requested address.
+    #[error("{0}")]
+    DashboardMove(&'static str),
     /// The chosen onboarding dashboard address is not ready yet.
     #[error("{0}")]
     SetupAddressNotReady(&'static str),

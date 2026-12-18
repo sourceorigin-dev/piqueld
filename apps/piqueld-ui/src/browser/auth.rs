@@ -75,6 +75,16 @@ pub(super) enum ActionError {
     Message(String),
 }
 
+impl ActionError {
+    /// What the dashboard shows for it: an API refusal by its message alone.
+    pub(super) fn user_message(&self) -> String {
+        match self {
+            Self::Client(error) => error.user_message(),
+            Self::Json(_) | Self::Message(_) => self.to_string(),
+        }
+    }
+}
+
 /// A value thrown by the browser's passkey ceremony, by its message.
 impl From<JsValue> for ActionError {
     fn from(error: JsValue) -> Self {
@@ -151,7 +161,7 @@ async fn reauthenticate() -> Result<(), ActionError> {
 ///
 /// It runs in a task spawned by [`Feedback::run`], which keeps the reactive
 /// owner, so it can reach the prompt `Gate` provides.
-async fn confirmed<T, E, F>(request: impl Fn() -> F) -> Result<T, ActionError>
+pub(super) async fn confirmed<T, E, F>(request: impl Fn() -> F) -> Result<T, ActionError>
 where
     E: Into<ActionError>,
     F: Future<Output = Result<T, E>>,
@@ -294,7 +304,7 @@ impl Feedback {
                     self.revision.try_update(|n| *n += 1);
                 }
                 Err(error) => {
-                    self.error.try_set(error.to_string());
+                    self.error.try_set(error.user_message());
                 }
             }
             self.busy.try_set(false);

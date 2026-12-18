@@ -263,6 +263,7 @@ impl Carrier for ApplicationError {
             | Self::AcmeChange(_)
             | Self::DashboardZone(_)
             | Self::DashboardInUse(_)
+            | Self::DashboardMove(_)
             | Self::SetupAddressNotReady(_)
             | Self::SetupRestarting
             | Self::WebhookHostnameMissing

@@ -204,6 +204,12 @@ pub fn check_builder() -> String {
     String::from("/api/v1/system/builder/check")
 }
 
+/// `POST /api/v1/system/addresses/dashboard/check`
+#[must_use]
+pub fn check_dashboard_move() -> String {
+    String::from("/api/v1/system/addresses/dashboard/check")
+}
+
 /// `POST /api/v1/system/updates/check`
 #[must_use]
 pub fn check_for_updates() -> String {
@@ -587,6 +593,12 @@ pub fn list_volumes() -> String {
 #[must_use]
 pub fn mcp() -> String {
     String::from("/api/v1/mcp")
+}
+
+/// `PUT /api/v1/system/addresses/dashboard`
+#[must_use]
+pub fn move_dashboard() -> String {
+    String::from("/api/v1/system/addresses/dashboard")
 }
 
 /// `GET /api/v1/notifications/deliveries`

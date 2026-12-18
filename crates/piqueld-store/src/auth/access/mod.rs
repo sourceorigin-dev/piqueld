@@ -271,7 +271,7 @@ impl Caller<'_> {
     ///
     /// # Errors
     /// Returns a storage error.
-    pub(super) async fn load(self, db: &mut SqliteConnection) -> Result<Authority, StoreError> {
+    pub(crate) async fn load(self, db: &mut SqliteConnection) -> Result<Authority, StoreError> {
         let now = now_secs();
         let idle = now - super::SESSION_IDLE_SECS;
         let row = sqlx::query!(
@@ -333,7 +333,7 @@ impl Authority {
     ///
     /// # Errors
     /// Returns [`Denied::Reauthenticate`].
-    pub(super) fn require_fresh(&self) -> Result<(), StoreError> {
+    pub(crate) fn require_fresh(&self) -> Result<(), StoreError> {
         self.proof
             .require_fresh(now_secs())
             .map(drop)
@@ -343,7 +343,7 @@ impl Authority {
     /// Requires a credential with the account's full access: scoped
     /// credentials cannot create credentials or change their own account, so
     /// they cannot outlive or exceed their own limits.
-    pub(super) fn require_unscoped(&self) -> Result<(), StoreError> {
+    pub(crate) fn require_unscoped(&self) -> Result<(), StoreError> {
         if self.scoped {
             Err(StoreError::Denied(Denied::Scoped))
         } else {

@@ -2,8 +2,8 @@ import { register, card, environmentTab, rewrite } from '../fixtures.js';
 import { test, environment, manifest, Piquelctl, routes, shoot } from './docs.js';
 
 // docs/user/networking: hello from the first application, with the route its
-// guide adds, the dialog adding a DNS provider, and the preview of public
-// addresses.
+// guide adds, the dialog adding a DNS provider, the one moving the
+// dashboard, and the preview of public addresses.
 test('networking', async ({ page, daemon, cli, passkeys }) => {
   void passkeys;
   await register(page, daemon.setup, 'alice');
@@ -45,6 +45,12 @@ test('networking', async ({ page, daemon, cli, passkeys }) => {
   await dialog.getByRole('textbox', { name: 'Name' }).fill('cloudflare');
   await shoot(page, 'networking/dns-provider');
   await page.keyboard.press('Escape');
+  await card(page, 'Addresses').getByRole('button', { name: 'Move', exact: true }).click();
+  const move = page.getByRole('dialog', { name: 'Move the dashboard' });
+  await move.getByText('Your own domain', { exact: true }).click();
+  await move.getByRole('textbox', { name: 'Hostname' }).fill('piqueld.example.com');
+  await shoot(page, 'networking/dashboard-move');
+
   // This host's own addresses would show: suggest a documentation one, and
   // preview records as a provider managing example.com would.
   await rewrite(page, '/api/v1/system/public-dns', data => {
