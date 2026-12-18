@@ -377,7 +377,7 @@ impl<D: DockerApi> Controller<D> {
 
     /// Fails with `port_in_use` when a host port `plan`'s services would
     /// newly publish, beyond what each holds in `observed`, is taken.
-    async fn check_ports(
+    pub(super) async fn check_ports(
         &self,
         plan: &Plan,
         observed: &piqueld_core::ObservedApplication,

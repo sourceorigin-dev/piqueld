@@ -472,6 +472,11 @@ impl<D: DockerApi> Controller<D> {
                     | DiagnosticCode::PlanBlocked
             )
         );
+        if Self::failure(latest) == Some(DiagnosticCode::PortInUse)
+            && Box::pin(self.check_ports(&plan, &observed)).await.is_err()
+        {
+            return Ok(());
+        }
         if (latest.state == OperationState::Succeeded && plan.requires_execution()) || was_blocked {
             if running {
                 return Box::pin(self.run_operation(latest, cancellation)).await;

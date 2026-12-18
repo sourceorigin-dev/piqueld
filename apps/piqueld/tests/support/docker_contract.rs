@@ -378,43 +378,47 @@ impl<D: DockerApi> Contract<D> {
     }
 
     /// A service publishing a host port converges and is observed as desired.
-    /// Once it is removed, another service of its environment passes the
-    /// port check and takes the port at once, while the first one's task may
-    /// still be stopping, and converges. Withdrawing the port leaves it
-    /// publishing none, which is `ports` drift, and withdrawing it again
-    /// changes nothing.
+    /// Once it is updated to publish none, or removed, another service of its
+    /// environment passes the port check and takes the port at once, while
+    /// the first one's task may still be stopping, and converges. Withdrawing
+    /// the port leaves it publishing none, which is `ports` drift, and
+    /// withdrawing it again changes nothing.
     pub(crate) async fn published_ports_move_between_services_until_withdrawn(&self) {
         self.ensure_storage(&self.environment).await;
         let port = |value: u16| std::num::NonZeroU16::new(value).expect("the port is nonzero");
         let published = 30_000
             + u16::try_from(uuid::Uuid::now_v7().as_u128() % 20_000).expect("the offset fits");
-        let publishing = |name: &str| DesiredService {
-            published: vec![piqueld_core::manifest::ValidatedPublishedPort {
-                published: port(published),
-                target: port(8080),
-            }],
-            ..self.environment.service(name)
+        let take = async |name: &str| {
+            let service = DesiredService {
+                published: vec![piqueld_core::manifest::ValidatedPublishedPort {
+                    published: port(published),
+                    target: port(8080),
+                }],
+                ..self.environment.service(name)
+            };
+            self.docker
+                .check_ports(&service, &[])
+                .await
+                .expect("a port its environment releases is free");
+            self.docker
+                .ensure_service(&service)
+                .await
+                .expect("ensure service succeeds");
+            self.converged(&service).await;
+            service
         };
-        let previous = publishing("web");
+        let web = take("web").await;
         self.docker
-            .ensure_service(&previous)
+            .ensure_service(&self.environment.service("web"))
             .await
             .expect("ensure service succeeds");
-        self.converged(&previous).await;
+        let mail = take("mail").await;
         self.docker
-            .remove_service(previous.name.as_str(), &self.environment.labels)
+            .remove_service(mail.name.as_str(), &self.environment.labels)
             .await
             .expect("remove service succeeds");
-        let service = publishing("mail");
-        self.docker
-            .check_ports(&service, &[])
-            .await
-            .expect("a port its environment releases is free");
-        self.docker
-            .ensure_service(&service)
-            .await
-            .expect("ensure service succeeds");
-        self.converged(&service).await;
+        let service = take("smtp").await;
+        assert_eq!(Self::service(&self.observe().await, &web).published, []);
         let withdraw = async || {
             self.docker
                 .withdraw_ports(

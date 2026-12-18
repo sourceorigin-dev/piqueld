@@ -1283,7 +1283,8 @@ ports = [{ published = 25 }, { published = 2465, target = 465 }]
 `target` defaults to `published`, and either may reference
 [variables](#variables). A service publishes at most 16 ports
 (`port_count_excessive`), each nonzero (`port_invalid`), and a host port once
-in the application (`port_duplicate`). Only one container can hold a host port,
+in the application, with each container port reached by one host port
+(`port_duplicate`). Only one container can hold a host port,
 so the service runs one replica (`port_replicas`) and rolls out stop-first
 (`port_start_first` for an explicit `start-first`).
 
