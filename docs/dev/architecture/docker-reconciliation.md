@@ -195,7 +195,10 @@ with `deployment_superseded`.
 Every action is followed by observation and fresh planning. No action cursor or
 execution plan is stored. Plans place a service's create or update after the
 convergence waits of its `depends_on` services, so dependents roll out only once
-their dependencies are healthy; independent services still start together. On shutdown,
+their dependencies are healthy; independent services still start together. A
+service that gives up a host port one of its dependencies, direct or
+transitive, takes rolls out first, so the port is free when that dependency
+binds it. On shutdown,
 running attempts are cancelled and get 10 seconds to record their outcome. Interrupted attempts are recorded on startup, then
 requested again. Each started attempt increments its operation's attempt number.
 

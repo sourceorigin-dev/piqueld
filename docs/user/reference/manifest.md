@@ -1086,7 +1086,9 @@ A deployment rolls a service out only after every service in its `depends_on`
 converges in that deployment: all replicas run and pass their health checks.
 A dependency without a health check counts once its replicas are running, so
 declare one on databases and other slow starters. Dependencies that are
-already converged and unchanged do not delay the dependent. A failed or
+already converged and unchanged do not delay the dependent. A service that
+gives up a [host port](../networking/tcp-ports.md) one of its dependencies
+takes rolls out first, so the port is free when the dependency binds it. A failed or
 timed-out dependency leaves its dependents unchanged. Each dependency gets the
 full `reconciliation.convergence_timeout_seconds` to converge, since the
 deadline restarts whenever a service converges.

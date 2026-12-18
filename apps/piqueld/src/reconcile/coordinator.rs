@@ -523,8 +523,8 @@ impl<D: DockerApi> Controller<D> {
     /// The prepared target the unpromoted operation may still roll out, if
     /// any, as `observed` shows the runtime. A failed job or a cancellation
     /// ends the deployment once no job container can still be running, and so
-    /// does a failure whose own plan a conflict blocks, which only an operator
-    /// resolves, or a host port in use. A deployment whose job that stops services succeeded stays
+    /// does a failure a host port in use causes, or one whose own plan a
+    /// conflict only an operator resolves blocks. A deployment whose job that stops services succeeded stays
     /// stopped until it continues, as those services would run against data in
     /// the new format. Other failures are retried, so restoring the active
     /// target meanwhile would only churn their prerequisites.
