@@ -60,8 +60,8 @@ matches the `typescript` filter in `.github/filters.yml`.
 
 4. Run `just ts-check`.
 
-`pnpm-workspace.yaml`, `.prettierignore` and `.github/filters.yml` already
-cover `packages/*` and `apps/piqueld-mobile`.
+`pnpm-workspace.yaml`, `.prettierignore`, `eslint.config.js` and
+`.github/filters.yml` already cover `packages/*` and `apps/piqueld-mobile`.
 
 ## Add a dependency
 
